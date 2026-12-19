@@ -13,9 +13,10 @@ const environment = { DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'test-operator-token-0123
 const input = characterPool.input.parse({ target: 'preview', draft: draftId, expectedRevision: '3', coreVersion });
 const entryIdOf = (index: number) => `entry_01890d57-02d8-7cc1-98a1-${String(index + 100).padStart(12, '0')}`;
 
-type Replacement = { entryId: string; type: string; target: { packageId: string; entryId: string }; patch: unknown[] };
+type Replacement = { entryId: string; type: string; target: { packageId: string; entryId: string }; patch?: unknown[]; textPatch?: unknown };
 
-function server() {
+function server(coreVersion = '5.6.0') {
+  const release = buildWorkshopCharacterPoolDlcRelease(coreVersion);
   const state = {
     revision: 3,
     packageId: dlcPackageId as string,
@@ -24,7 +25,7 @@ function server() {
     conflicts: {} as Record<string, string>,
     additions: [] as { entryId: string; type: string; label: string; localId: string | null }[],
     replacements: [] as Replacement[],
-    offeredTargets: release.entries.map(({ target }, index) => ({ entryId: target.entryId, kind: 'regex', label: `Slot ${index}` })),
+    offeredTargets: release.entries.map(({ target, type }, index) => ({ entryId: target.entryId, kind: type, label: `Slot ${index}` })),
     created: 0,
   };
   const writes: { method: string; path: string; body: { schemaVersion: number; data: Record<string, unknown> } }[] = [];
@@ -46,8 +47,8 @@ function server() {
       }
       if (path.endsWith('/entries')) {
         const entryId = entryIdOf(state.created++);
-        const { type, target, patch } = body.data.entry as Omit<Replacement, 'entryId'>;
-        state.replacements.push({ entryId, type, target, patch });
+        const { type, target, patch, textPatch } = body.data.entry as Omit<Replacement, 'entryId'>;
+        state.replacements.push({ entryId, type, target, patch, textPatch });
         return answer({ ...draft, revision: state.revision, changed: true, payloadBytes: 1, entryId }, 1, 201);
       }
       const replacement = state.replacements.find(({ entryId }) => path.endsWith(`/entries/${entryId}`));
@@ -68,7 +69,7 @@ function server() {
       expect(Object.fromEntries(url.searchParams)).toEqual({ ownerId: 'daoyuan.core', ownerVersion: coreVersion });
       return answer({ ownerId: 'daoyuan.core', ownerVersion: coreVersion, entries: state.offeredTargets });
     }
-    if (path.endsWith('/entries')) return answer({ ...draft, contentVersion: 4, entries: [
+    if (path.endsWith('/entries')) return answer({ ...draft, contentVersion: release.contentVersion, entries: [
       ...state.additions.map((addition, order) => ({ ...addition, operation: 'add', order })),
       ...state.replacements.map(({ entryId, type, target }) => ({
         entryId, type, operation: 'replace', target,
@@ -76,15 +77,15 @@ function server() {
     ] }, 3);
     const replacement = state.replacements.find(({ entryId }) => path.endsWith(`/entries/${entryId}`));
     if (replacement !== undefined) return answer({
-      ...draft, entryId: replacement.entryId, contentVersion: 4,
-      entry: { type: replacement.type, operation: 'replace', target: replacement.target, patch: replacement.patch },
+      ...draft, entryId: replacement.entryId, contentVersion: release.contentVersion,
+      entry: { type: replacement.type, operation: 'replace', target: replacement.target, patch: replacement.patch, textPatch: replacement.textPatch },
     }, 4);
     throw new Error(`Unexpected ${method} ${path}`);
   }));
   return { state, writes };
 }
 
-function stored(index: number, patch: unknown[] = [...release.entries[index]!.patch]): Replacement {
+function stored(index: number, patch: unknown[] = [...release.entries.filter(entry => entry.type === 'regex')[index]!.patch]): Replacement {
   return { entryId: `entry_01890d57-02d8-7cc1-98a1-${String(index + 900).padStart(12, '0')}`, type: 'regex', target: release.entries[index]!.target, patch };
 }
 
@@ -117,6 +118,14 @@ it('plans every slot without writing, then writes the relations and eight replac
   expect(result).toMatchObject({ status: 'passed', data: { applied: true, revision: 12, changed: true } });
   expect((result.data as { slots: { entryId: string }[] }).slots.map(({ entryId }) => entryId))
     .toEqual(release.entries.map((_, index) => entryIdOf(index)));
+});
+
+it('round-trips the controller text patch with the eight 5.7.0 Regex replacements', async () => {
+  const remote = server('5.7.0');
+  const { context } = await createTestCapabilityContext({}, { environment });
+  const result = await runPromise(characterPool.run({ ...input, coreVersion: '5.7.0', apply: true }, context));
+  expect(remote.writes.at(-1)?.body.data.entry).toEqual(buildWorkshopCharacterPoolDlcRelease('5.7.0').entries.at(-1));
+  expect(result).toMatchObject({ status: 'passed', data: { applied: true, revision: 13 } });
 });
 
 it('updates only changed slots, leaves identical ones and creates missing ones', async () => {
@@ -160,7 +169,7 @@ it.each([
   }, 'adds a regex entry'],
   ['a replacement of another entry', (state: ReturnType<typeof server>['state']) => {
     state.replacements = [{ ...stored(0), target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.other' } }];
-  }, 'which is not a character-pool slot'],
+  }, 'which is not an injection target'],
   ['two replacements of one slot', (state: ReturnType<typeof server>['state']) => {
     state.replacements = [stored(0), { ...stored(0), entryId: entryIdOf(60) }];
   }, 'both target'],

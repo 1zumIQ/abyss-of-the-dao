@@ -69,6 +69,7 @@ describe('the official character-pool DLC releases', () => {
 
 describe.each(WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS)('the character-pool DLC release %s', (coreVersion) => {
   const release = buildWorkshopCharacterPoolDlcRelease(coreVersion);
+  const slots = release.entries.filter(entry => entry.type === 'regex');
 
   it('requires exactly its core and replaces the eight character-pool Regex without additions', () => {
     expect(release).toMatchObject({
@@ -79,23 +80,23 @@ describe.each(WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS)('the character-pool DLC
       conflicts: {},
     });
     expect(Object.keys(release.dependencies)).toEqual(['daoyuan.core']);
-    expect(release.entries).toHaveLength(8);
-    expect(release.entries.map(({ target }) => target)).toEqual(
+    expect(release.entries).toHaveLength(coreVersion === '5.7.0' ? 9 : 8);
+    expect(slots.map(({ target }) => target)).toEqual(
       members.map(({ sourceEntryId }) => ({ packageId: 'daoyuan.core', entryId: sourceEntryId })),
     );
     const replacementSchema = workshopReplacementEntrySchema('regex', 'released');
-    for (const entry of release.entries) {
+    for (const entry of slots) {
       expect(entry).toMatchObject({ type: 'regex', operation: 'replace' });
       expect(replacementSchema.parse(entry)).toEqual(entry);
     }
-    expect(Object.isFrozen(release.entries[0]?.patch)).toBe(true);
+    expect(Object.isFrozen(slots[0]?.patch)).toBe(true);
   });
 
   it('targets built-in Regex of the exact card and changes only their find expression and replacement', async () => {
     const { core, originals } = await exactCard(coreVersion);
     const builtins = new Map(core.card.entries.map((entry) => [entry.entryId, entry] as const));
 
-    for (const [slotIndex, entry] of release.entries.entries()) {
+    for (const [slotIndex, entry] of slots.entries()) {
       expect(builtins.get(entry.target.entryId)).toMatchObject({ kind: 'regex', provenance: 'source-backed' });
       const original = originalContent(originals, entry.target.entryId);
       const evaluation = evaluateWorkshopEntryPatch({
@@ -136,7 +137,7 @@ describe.each(WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS)('the character-pool DLC
       : []);
 
     expect(generatedBySource.size).toBe(published.schemaVersion === CARD_MANIFEST_SCHEMA_VERSION ? 8 : 0);
-    for (const [slotIndex, entry] of release.entries.entries()) {
+    for (const [slotIndex, entry] of slots.entries()) {
       const generated = generatedBySource.get(entry.target.entryId);
       if (generated === undefined) continue;
       expect(generated.entryId).toBe(members[slotIndex]?.generatedEntryId);
