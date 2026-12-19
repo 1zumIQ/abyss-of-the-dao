@@ -27,6 +27,7 @@ import {
   publicationBuildPlanWireSchema,
   publicationBuildPlanWireSchemaV1V2,
   publicationBuildPlanWireSchemaV1V3,
+  publicationBuildPlanWireSchemaV1V4,
   publicationImagePathnameVersion,
 } from './build-plan';
 import { releasePublicationIdSchema } from './release-publication';
@@ -36,7 +37,7 @@ import {
   publicationObjectIdSchema,
 } from './shared';
 
-const PublicationBuildSchemaVersion = 5 as const;
+const PublicationBuildSchemaVersion = 6 as const;
 
 const publicationSignedManifestSchemaV1 = z.strictObject({
   manifest: dymodManifestSchemaV1,
@@ -97,10 +98,14 @@ const publicationBuildDataSchemaV4Base = publicationBuildDataSchemaV3Base.extend
 });
 /** Build v5 records Plan v4 and Manifest v4; every other field keeps its v4 meaning. */
 const publicationBuildDataSchemaV5Base = publicationBuildDataSchemaV4Base.extend({
-  buildPlan: publicationBuildPlanWireSchema,
+  buildPlan: publicationBuildPlanWireSchemaV1V4,
   signedManifest: publicationSignedManifestSchemaV5,
 });
-function refinePublicationBuildDataSchemaV1(build: z.infer<typeof publicationBuildDataSchemaV1Base> | z.infer<typeof publicationBuildDataSchemaV2Base> | z.infer<typeof publicationBuildDataSchemaV3Base> | z.infer<typeof publicationBuildDataSchemaV4Base> | z.infer<typeof publicationBuildDataSchemaV5Base>, context: z.RefinementCtx): void {
+/** Build v6 records Plan v5, which may name its CardManifests by stored hash. */
+const publicationBuildDataSchemaV6Base = publicationBuildDataSchemaV5Base.extend({
+  buildPlan: publicationBuildPlanWireSchema,
+});
+function refinePublicationBuildDataSchemaV1(build: z.infer<typeof publicationBuildDataSchemaV1Base> | z.infer<typeof publicationBuildDataSchemaV2Base> | z.infer<typeof publicationBuildDataSchemaV3Base> | z.infer<typeof publicationBuildDataSchemaV4Base> | z.infer<typeof publicationBuildDataSchemaV5Base> | z.infer<typeof publicationBuildDataSchemaV6Base>, context: z.RefinementCtx): void {
   const plan = build.buildPlan.data;
   const lineage = plan.sourceLineage;
   if (build.releasePublicationId !== lineage.releasePublicationId) {
@@ -184,20 +189,31 @@ export const publicationBuildWireSchemaV1V4 = z.discriminatedUnion('schemaVersio
   publicationBuildEnvelopeSchemaV3,
   publicationBuildEnvelopeSchemaV4,
 ]);
-export const publicationBuildDataSchemaV5 = publicationBuildDataSchemaV5Base.superRefine(refinePublicationBuildDataSchemaV1);
+const publicationBuildDataSchemaV5 = publicationBuildDataSchemaV5Base.superRefine(refinePublicationBuildDataSchemaV1);
 const publicationBuildEnvelopeSchemaV5 = createEnvelopeSchema(5, publicationBuildDataSchemaV5);
-export const publicationBuildWireSchema = z.discriminatedUnion('schemaVersion', [
+/** Shipped Build versions frozen inside PackageRelease v6. */
+export const publicationBuildWireSchemaV1V5 = z.discriminatedUnion('schemaVersion', [
   publicationBuildEnvelopeSchemaV1,
   publicationBuildEnvelopeSchemaV2,
   publicationBuildEnvelopeSchemaV3,
   publicationBuildEnvelopeSchemaV4,
   publicationBuildEnvelopeSchemaV5,
 ]);
-export type PublicationBuildData = z.infer<typeof publicationBuildDataSchemaV5>;
+export const publicationBuildDataSchemaV6 = publicationBuildDataSchemaV6Base.superRefine(refinePublicationBuildDataSchemaV1);
+const publicationBuildEnvelopeSchemaV6 = createEnvelopeSchema(6, publicationBuildDataSchemaV6);
+export const publicationBuildWireSchema = z.discriminatedUnion('schemaVersion', [
+  publicationBuildEnvelopeSchemaV1,
+  publicationBuildEnvelopeSchemaV2,
+  publicationBuildEnvelopeSchemaV3,
+  publicationBuildEnvelopeSchemaV4,
+  publicationBuildEnvelopeSchemaV5,
+  publicationBuildEnvelopeSchemaV6,
+]);
+export type PublicationBuildData = z.infer<typeof publicationBuildDataSchemaV6>;
 
 export const publicationBuildCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationBuildSchemaVersion,
-  dataSchema: publicationBuildDataSchemaV5,
+  dataSchema: publicationBuildDataSchemaV6,
   persistedSchema: publicationBuildWireSchema,
   migrate: (persisted) => persisted.data,
 });

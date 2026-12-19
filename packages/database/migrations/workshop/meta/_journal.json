@@ -330,6 +330,13 @@
       "when": 1797338770844,
       "tag": "20261215124610_contract_release_entry_replacements",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797718664108,
+      "tag": "20261219221744_expand_approval_card_manifests",
+      "breakpoints": true
     }
   ]
 }
