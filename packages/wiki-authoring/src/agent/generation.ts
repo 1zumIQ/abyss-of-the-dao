@@ -584,8 +584,11 @@ export type WikiGenerationLaneRuntime = Readonly<{
   >;
   readProposed(runId: string, entryIds: readonly string[]): Promise<readonly string[]>;
   propose(input: WikiGeneratedProposalInput): Promise<boolean>;
-  /** Starts one publication run. A failed start loses nothing, so it never throws. */
-  startPublication(): Promise<void>;
+  /**
+   * Starts one publication run of this package. A failed start loses
+   * nothing, so it never throws.
+   */
+  startPublication(packageId: string): Promise<void>;
   /**
    * What the lane's Agent spent, claimed for one report: `null` once its
    * Agent was released or reconciliation already reported it, so a lane's
@@ -887,7 +890,7 @@ export function runWikiGenerationLane(
       }));
       if (!input.review && unsettled.some(({ status }) => status === 'selected')) {
         yield* workflowStep(step, `${label}: publish`, POLICIES.persistence, Effect.gen(function* () {
-          yield* portStep(() => runtime.startPublication());
+          yield* portStep(() => runtime.startPublication(input.packageId));
           return null;
         }));
       }
