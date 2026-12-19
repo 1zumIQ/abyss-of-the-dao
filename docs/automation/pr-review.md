@@ -31,28 +31,32 @@ other affected paths and failure modes.
    independent edits? Look for copied limits, defaults, comparisons and
    fallback checks. For example, trace an editor limit to the validator
    and verify that both use the same definition and counting unit.
-3. **Check how variants are built.** Verify that TypeScript variants
+3. **Audit consumers field by field.** For every new field in a shared type,
+   state object, schema or result, locate every production consumer separately
+   from test-only references. A field with no production consumer is a P3
+   maintenance finding when it adds state or duplicates a rule.
+4. **Check how variants are built.** Verify that TypeScript variants
    derive from or compose the owning definition and runtime schemas reuse
    their source schemas. Check inferred input and output types across
    defaults and transforms. Follow actual runtime values through validation
    and redaction. A narrower type alone cannot remove fields. For independent
    contracts, check the lifecycle and [schema evolution](../architecture/schema-evolution.md)
    rules before suggesting shared types or removing readers.
-4. **Review ownership and maintenance cost.** Check
+5. **Review ownership and maintenance cost.** Check
    [architecture](../../CONTRIBUTING.md#architecture) and
    [project boundaries](../architecture/project-structure.md). Follow
    imports through public entries to see what enters each runtime. Look
    for parallel implementations left after a move, unnecessary conversions,
    or new state that can fall out of sync. Check the applicable
    [implementation conventions](../../CONTRIBUTING.md#language-and-implementation).
-5. **Challenge the changed paths.** Trace a normal request, a boundary
+6. **Challenge the changed paths.** Trace a normal request, a boundary
    case and a failure relevant to the change. Check authorization and
    data exposure at trust boundaries. For async work, examine concurrent
    updates, [retries and cancellation](../development/effect.md), partial
    writes and cleanup. For hot paths, estimate work per event as data grows.
    For UI changes, check navigation, accessibility, responsive layout and
    what users see during loading, errors and recovery.
-6. **Test the reasoning.** Read [test contracts](../../CONTRIBUTING.md#test-contracts)
+7. **Test the reasoning.** Read [test contracts](../../CONTRIBUTING.md#test-contracts)
    and [writing tests](../development/writing-tests.md). Would the test fail
    with the original bug? Does a mock bypass the changed behavior? Check
    that rejected inputs still fail and that removed assertions have equivalent

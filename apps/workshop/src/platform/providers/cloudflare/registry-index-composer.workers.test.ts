@@ -33,7 +33,7 @@ it.each(['identity', 'crypto'] as const)('delivers frozen representation %s fail
   try {
     await composeRegistryIndexPublicationV1({
       ...input,
-      resolveOpeningDirectory: async () => openingDirectory,
+      resolveOpeningDirectory: async () => ({ directory: openingDirectory, stored: false }),
       frozenIndexIdentity: fault === 'crypto' ? current.verifiedIndex.identity
         : { sha256: '0'.repeat(64), byteLength: verifiedIndex.identity.byteLength },
     });

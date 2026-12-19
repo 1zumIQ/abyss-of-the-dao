@@ -82,7 +82,8 @@ export type WikiAdministrationHandlerDependencies = GenerationCommands & Readonl
   database: WorkshopDatabaseExecutor;
   loadRelease: (identity: Readonly<{ packageId: string; version: string }>) => Promise<Release | null>;
   /** Requests one publication run. It never rejects: a start that fails is reported by its owner. */
-  requestPublication: () => Promise<'started' | 'unavailable' | 'failed'>;
+  /** Asks for a publish run of the packages these entries belong to. */
+  requestPublication: (entryIds: readonly string[]) => Promise<'started' | 'unavailable' | 'failed'>;
   now?: () => Date;
 }>;
 
@@ -261,7 +262,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
         return { action: 'mark_reviewed', changed, unchanged: pairs.length - changed, remaining: more && changed > 0 };
       }
 
-      let changed = 0;
+      const changed: string[] = [];
       for (const { entryId, revisionId } of pairs) {
         if (revisionId === null) continue;
         const outcome = yield* portStep(() => database((connection) => setWikiEntryVisibility(connection, {
@@ -272,16 +273,16 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
           visibility: 'hidden',
           reason: action.reason,
         })));
-        if (outcome.status === 'selected') changed += 1;
+        if (outcome.status === 'selected') changed.push(entryId);
       }
-      const publication = changed === 0
+      const publication = changed.length === 0
         ? 'none' as const
-        : (yield* portStep(() => dependencies.requestPublication())) === 'started' ? 'started' as const : 'not_started' as const;
+        : (yield* portStep(() => dependencies.requestPublication(changed))) === 'started' ? 'started' as const : 'not_started' as const;
       return {
         action: 'hide',
-        changed,
-        unchanged: pairs.length - changed,
-        remaining: more && changed > 0,
+        changed: changed.length,
+        unchanged: pairs.length - changed.length,
+        remaining: more && changed.length > 0,
         publication,
       };
     }));

@@ -14,6 +14,7 @@
     "./domain/visible-state": "./src/domain/visible-state.ts",
     "./server": "./src/server/index.ts",
     "./server/administration-read": "./src/server/administration-read.ts",
+    "./server/approval-catalog": "./src/server/approval-catalog.ts",
     "./server/artifact-builder": "./src/server/artifact-builder.ts",
     "./server/canonical": "./src/server/canonical.ts",
     "./server/cleanup-service": "./src/server/cleanup-service.ts",

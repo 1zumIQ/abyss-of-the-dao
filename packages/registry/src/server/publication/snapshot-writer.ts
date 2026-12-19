@@ -27,6 +27,8 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   composeRegistryBootstrapBaseV1,
   type RegistryIndexCompositionBaseV1,
+  type RegistryIndexCompositionPreviousV1,
+  type ResolvedOpeningDirectoryV1,
   type RegistryIndexPublicationCompositionV1,
 } from './index-composer';
 import {
@@ -185,22 +187,32 @@ export function createRegistrySnapshotWriter<Transaction>(
     );
   });
 
-  /** `previous` is the verified Index `index` overlays, or null for a bootstrap base. */
+  /** `previous` is the verified Index `index` overlays with its change, or null for a bootstrap base. */
   const projectOpeningDirectory = Effect.fn('registry.publication.project-opening-directory')(function* (
     index: RegistryIndex,
-    previous: RegistryIndex | null,
+    previous: RegistryIndexCompositionPreviousV1 | null,
     incoming: ReleasePublicationProjection | undefined,
-  ): Effect.fn.Return<VerifiedOpeningDirectoryV1, unknown> {
-    return yield* composeRegistryOpeningDirectory({
+  ): Effect.fn.Return<ResolvedOpeningDirectoryV1, unknown> {
+    const previousRead: { directory: VerifiedOpeningDirectoryV1 | null } = { directory: null };
+    const readOpeningDirectory = promiseFunction(Effect.fn('registry.publication.read-previous-opening-directory')(function* (
+      locator: OpeningDirectoryLocator,
+    ): Effect.fn.Return<VerifiedOpeningDirectoryV1 | null, unknown> {
+      previousRead.directory = yield* readReusableOpeningDirectory(locator);
+      return previousRead.directory;
+    }));
+    const directory = yield* composeRegistryOpeningDirectory({
       index,
       incoming: incoming === undefined ? undefined : {packageId: incoming.source.package.packageId, version: incoming.source.release.version, get bytes() { return incoming.verifiedDocument.identity.bytes; }},
-      previous: previous === null ? undefined : { index: previous, readOpeningDirectory: promiseFunction(readReusableOpeningDirectory) },
+      previous: previous === null ? undefined : { ...previous, readOpeningDirectory },
       readReleaseDocument: pathname => runPromise(Effect.gen(function* () {
         const object = yield* awaitPort(blobPlatform.publicStore.get(pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000}));
         if (object === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'An exact opening directory release is unavailable');
         return yield* awaitPort(readWorkshopBlobWithinLimit(object, RELEASE_DOCUMENT_MAX_CANONICAL_BYTES));
       })),
     });
+    // A rebuild can reach the same identity after a failed read, when the stored object may be missing.
+    const stored = previousRead.directory?.identity.sha256 === directory.identity.sha256;
+    return Object.freeze({ directory, stored });
   });
 
   const planAndSealRegistrySnapshot = Effect.fn('registry.publication.plan-and-seal-registry-snapshot')(function* (input: Readonly<{
@@ -229,6 +241,7 @@ export function createRegistrySnapshotWriter<Transaction>(
         indexSha256: composition.verifiedIndex.identity.sha256,
         indexByteLength: composition.verifiedIndex.identity.byteLength,
         openingDirectory: composition.verifiedIndex.current.openingDirectory === null ? null : { ...composition.verifiedIndex.current.openingDirectory, objectId: generateId() },
+        publisherProjectionChanged: composition.change === null ? null : composition.change.publisherIds.length > 0,
       })
     )));
     if (!planMatchesCompositionBase(plan, compositionBase.expectedPointer)) {
@@ -239,7 +252,10 @@ export function createRegistrySnapshotWriter<Transaction>(
     yield* awaitPort(beforeIndexPublication?.(plan));
     if (plan.openingDirectoryObject !== null) {
       const directoryObject = plan.openingDirectoryObject;
-      if (composition.kind !== 'snapshot_renewal' || directoryObject.status !== 'verified') {
+      // Like a renewal, a directory whose object this composition just read
+      // back is already stored, so a verified object is not written again.
+      const stored = composition.kind === 'snapshot_renewal' || composition.openingDirectoryStored;
+      if (!stored || directoryObject.status !== 'verified') {
         let directory: VerifiedOpeningDirectoryV1;
         if (composition.kind === 'snapshot_renewal') {
           const bytes = yield* readPublishedOpeningDirectoryBytes({pathname: directoryObject.pathname, byteLength: directoryObject.canonicalByteLength});

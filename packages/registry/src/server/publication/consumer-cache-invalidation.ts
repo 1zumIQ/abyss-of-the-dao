@@ -57,17 +57,21 @@ function planInvalidation(
       pagePaths.add(workshopExactReleasePagePath(pkg.packageId, version));
     }
   };
-  const addPublisherFamily = (publisherId: string) => {
+  // Sibling pages show only their own package and its publisher, so they
+  // change only when the snapshot changed that publisher's name or avatar.
+  const addPublisherFamily = (publisherId: string, request: RegistryConsumerCacheRequestRead) => {
     addPublisherPage(publisherId);
+    if (!request.publisherProjectionChanged) return;
     for (const pkg of packages) {
       if (packagePublisherId(pkg.packageId) === publisherId) addPackagePages(pkg);
     }
   };
-  const addCollections = () => {
+  const addCollections = (request: RegistryConsumerCacheRequestRead) => {
     pagePaths.add('/workshop');
     addScope({ kind: 'directory' });
     addScope({ kind: 'targets' });
-    addScope({ kind: 'opening-directory' });
+    // Its response is exactly the directory's bytes.
+    if (request.openingDirectoryChanged) addScope({ kind: 'opening-directory' });
   };
   const addPackageSelection = (packageId: string) => {
     addScope({ kind: 'package-summary', packageId });
@@ -91,12 +95,12 @@ function planInvalidation(
         const pkg = byRecord.get(request.packageRecordId);
         if (pkg === undefined) return { kind: 'all' };
         const publisherId = packagePublisherId(pkg.packageId);
-        addCollections();
+        addCollections(request);
         addPackageSelection(pkg.packageId);
         addPackagePages(pkg);
         if (publisherId !== null) {
           // Publication also converges this publisher's frozen public projection.
-          addPublisherFamily(publisherId);
+          addPublisherFamily(publisherId, request);
           addPublisherReads(publisherId, true);
         }
         break;
@@ -105,7 +109,7 @@ function planInvalidation(
         pagePaths.add('/workshop');
         addScope({ kind: 'directory' });
         addScope({ kind: 'targets' });
-        addPublisherFamily(request.publisherId);
+        addPublisherFamily(request.publisherId, request);
         addPublisherReads(request.publisherId, true);
         break;
       case 'package_withdrawn':
@@ -113,7 +117,7 @@ function planInvalidation(
         const pkg = byRecord.get(request.packageRecordId);
         if (pkg === undefined) return { kind: 'all' };
         const publisherId = packagePublisherId(pkg.packageId);
-        addCollections();
+        addCollections(request);
         addScope({ kind: 'package', packageId: pkg.packageId });
         addPackagePages(pkg);
         addPublisherPage(publisherId);
@@ -124,7 +128,7 @@ function planInvalidation(
       case 'release_restored': {
         const pkg = byRecord.get(request.packageRecordId);
         if (pkg === undefined) return { kind: 'all' };
-        addCollections();
+        addCollections(request);
         addPackageSelection(pkg.packageId);
         addScope({
           kind: 'release-availability',
@@ -183,11 +187,13 @@ export function createRegistryConsumerCacheInvalidationService<Transaction>(
     const packageRecordIds: string[] = [];
     const publisherIds: string[] = [];
     for (const request of requests) {
-      if (request.kind === 'publisher_profile_changed') publisherIds.push(request.publisherId);
+      // Only a changed publisher projection reaches the sibling packages.
+      const familyChanged = request.publisherProjectionChanged;
+      if (request.kind === 'publisher_profile_changed' && familyChanged) publisherIds.push(request.publisherId);
       if (!('packageRecordId' in request)) continue;
       packageRecordIds.push(request.packageRecordId);
       const publisherId = packagePublisherId(request.packageId);
-      if (request.kind === 'release_published' && publisherId !== null) publisherIds.push(publisherId);
+      if (request.kind === 'release_published' && familyChanged && publisherId !== null) publisherIds.push(publisherId);
     }
     const packages = packageRecordIds.length === 0 && publisherIds.length === 0
       ? []

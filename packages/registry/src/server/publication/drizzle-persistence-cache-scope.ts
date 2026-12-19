@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
 import { registryTrustDomainSchema } from '@daoyuan/domain/registry/authority';
@@ -12,6 +13,7 @@ import {
   workshopPackages,
   workshopRegistryPublicationRequests,
   workshopRegistryRequestKind,
+  workshopRegistrySnapshots,
   workshopRegistryRequestStatus,
 } from '@daoyuan/database/workshop/schema';
 import { REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS } from '@daoyuan/registry/domain/consumer-cache-invalidation';
@@ -44,6 +46,8 @@ const requestRowSchema = z.object({
   trustDomain: registryTrustDomainSchema,
   status: z.enum(workshopRegistryRequestStatus.enumValues),
   kind: z.enum(workshopRegistryRequestKind.enumValues),
+  openingDirectoryChanged: z.boolean(),
+  publisherProjectionChanged: z.boolean(),
 });
 
 function invalidScopeFacts(cause?: unknown): never {
@@ -60,6 +64,12 @@ function decodeFact<Schema extends z.ZodType>(schema: Schema, value: unknown): z
  * Projects each request's scope facts from its row, its package row and, for
  * yank and restore, its release row. `{data,publisherId}` is the same path in
  * every stored source version; the rest of the source is never selected.
+ * The directory counts as unchanged only when the request's snapshot and the
+ * snapshot it succeeded both pin the same directory object, which is one row
+ * per content identity, or both pin none. Publisher convergence is the fact
+ * the writer recorded on the snapshot when it composed it. A delayed refresh
+ * so reads what that publication did, never the latest state; a snapshot
+ * without the fact, or a request without a snapshot, counts as changed.
  */
 export const readConsumerCacheRequests = Effect.fn('registry.publication.persistence.read-consumer-cache-requests')(function* (
   transaction: WorkshopDatabaseTransaction,
@@ -67,6 +77,8 @@ export const readConsumerCacheRequests = Effect.fn('registry.publication.persist
 ): Effect.fn.Return<readonly RegistryConsumerCacheRequestRead[], unknown> {
   const requestIds = [...new Set(parseInput(requestIdsInputSchema, requestIdsInput))];
   const request = workshopRegistryPublicationRequests;
+  const snapshot = workshopRegistrySnapshots;
+  const previousSnapshot = alias(workshopRegistrySnapshots, 'previous_snapshot');
   const rows = yield* awaitPort(transaction.select({
     requestId: request.requestId,
     environment: request.environment,
@@ -78,7 +90,15 @@ export const readConsumerCacheRequests = Effect.fn('registry.publication.persist
     version: workshopPackageReleases.version,
     publisherId: sql<string | null>`case when ${request.kind} = 'publisher_profile_changed'
       then ${request.sourceEnvelope} #>> '{data,publisherId}' end`,
+    // Two absent pins (historical Indexes without a directory) are the same
+    // directory; a request without a snapshot or predecessor is unknown.
+    openingDirectoryChanged: sql<boolean>`case
+      when ${snapshot.snapshotId} is null or ${previousSnapshot.snapshotId} is null then true
+      else ${snapshot.openingDirectoryObjectId} is distinct from ${previousSnapshot.openingDirectoryObjectId} end`,
+    publisherProjectionChanged: sql<boolean>`coalesce(${snapshot.publisherProjectionChanged}, true)`,
   }).from(request)
+    .leftJoin(snapshot, eq(snapshot.requestId, request.requestId))
+    .leftJoin(previousSnapshot, eq(previousSnapshot.snapshotId, snapshot.previousSnapshotId))
     .leftJoin(workshopPackages, eq(workshopPackages.packageRecordId, request.packageRecordId))
     // release_id is null for every kind but yank and restore.
     .leftJoin(workshopPackageReleases, and(

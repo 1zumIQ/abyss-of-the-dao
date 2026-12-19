@@ -21,6 +21,7 @@ import {
 import { builtinDlcNode, normalizeReleaseRelations } from './historical-relations';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   analyzeSelectedDependencyGraph,
   findSelectedDependencyPathToCore,
@@ -363,4 +364,58 @@ export function resolveParsedPrePublicationCandidate(
     compatibleCoreVersions,
     attempts,
   };
+}
+
+/**
+ * The catalog packages a candidate's resolution can read: its dependency and
+ * replacement-owner targets and, transitively, every dependency target of
+ * every release of a package reached that way; its conflict targets, which
+ * relation checks name; never the candidate's own package, which resolution
+ * replaces. Every CardManifest stays.
+ */
+function prePublicationCandidateClosure(
+  candidate: ParsedCandidate,
+  snapshot: TrustedCatalogSnapshotDataV2,
+): TrustedCatalogSnapshotDataV2 {
+  const packagesById = new Map(snapshot.packages.map((workshopPackage) => [workshopPackage.id, workshopPackage]));
+  const included = new Set<string>();
+  const pending: string[] = [];
+  const reach = (packageId: string) => {
+    if (included.has(packageId)) return;
+    included.add(packageId);
+    pending.push(packageId);
+  };
+  for (const targetId of Object.keys(candidate.dependencies)) reach(targetId);
+  for (const entry of candidate.entries) {
+    if (entry.operation === 'replace') reach(entry.target.packageId);
+  }
+  for (let packageId = pending.pop(); packageId !== undefined; packageId = pending.pop()) {
+    for (const release of packagesById.get(packageId)?.releases ?? []) {
+      for (const targetId of Object.keys(release.dependencies)) reach(targetId);
+    }
+  }
+  for (const targetId of Object.keys(candidate.conflicts)) included.add(targetId);
+  included.delete(candidate.id);
+  return {
+    cardManifests: snapshot.cardManifests,
+    packages: snapshot.packages.filter(({ id }) => included.has(id)),
+  };
+}
+
+/**
+ * The part of `snapshot` that an approval freezes for its candidate: the
+ * packages its resolution can read, once resolving against them is proven to
+ * give `resolution`, the result against the whole snapshot. Otherwise the
+ * whole snapshot, so a frozen catalog never decides differently.
+ */
+export function freezePrePublicationCandidateCatalog(
+  candidate: ParsedCandidate,
+  snapshot: TrustedCatalogSnapshotDataV2,
+  resolution: PrePublicationCandidateResolutionV1 = resolveParsedPrePublicationCandidate(candidate, snapshot),
+): TrustedCatalogSnapshotDataV2 {
+  const closure = prePublicationCandidateClosure(candidate, snapshot);
+  if (closure.packages.length === snapshot.packages.length) return snapshot;
+  return canonicalJsonEquals(resolveParsedPrePublicationCandidate(candidate, closure), resolution)
+    ? closure
+    : snapshot;
 }

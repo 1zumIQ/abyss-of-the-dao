@@ -76,15 +76,17 @@ function sha(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 12);
 }
 
-/** Both selection readers over fixed selections. */
+/** Both selection readers over fixed selections; a scoped read returns the named packages' entries. */
 export function selectionReaders(selections: WikiPublicationSelections): WikiPublicationSelectionReaders {
   const documents = new Map(selections.entries.map((entry) => [entry.revisionId, entry]));
   return {
-    readSelections: async () => ({
+    readSelections: async (packageIds) => ({
       builtin: selections.builtin,
-      entries: selections.entries.map(({ document: _document, editions, ...entry }) => ({
-        ...entry, editions: editions.map(({ revisionId, sourceReleaseId }) => ({ revisionId, sourceReleaseId })),
-      })),
+      entries: selections.entries
+        .filter(({ packageId }) => packageIds === undefined || packageIds.includes(packageId))
+        .map(({ document: _document, editions, ...entry }) => ({
+          ...entry, editions: editions.map(({ revisionId, sourceReleaseId }) => ({ revisionId, sourceReleaseId })),
+        })),
     }),
     readEntries: async (entries) => entries.map(({ revisionId }) => documents.get(revisionId)!),
   };

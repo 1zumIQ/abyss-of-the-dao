@@ -11,14 +11,18 @@ import {
   createWikiCatalogPointerPort,
   readPublishedWorkshopEntryRevision,
   readPublishedWorkshopPackage,
+  WIKI_PUBLICATION_MAX_PACKAGES,
   wikiPublicationWorkflowInputCodec,
   type WikiDatasetStore,
   type WikiPublishedDatasets,
   type WikiPublicationOrigin,
   type WikiPublicationWorkflowInput,
 } from '@daoyuan/wiki-authoring/publication';
+import { readWikiPackagesOfEntries } from '@daoyuan/wiki-authoring/server/publication-source';
 import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+
+import { withWorkshopDb } from '@/platform/database';
 
 import { reportPassBudgetEnded } from './scheduled-pass-budget';
 
@@ -110,16 +114,36 @@ const REQUEST_BOUNDARY = Object.freeze({
 /**
  * Asks for one publish run after a selection or a source's availability
  * changed. Every Workshop caller that commits such a change calls this, with
- * the IDs its own records carry.
+ * the IDs its own records carry and the packages whose selections the change
+ * may have touched. Without them, or with more than a run names, the run
+ * reads every package.
  */
 export function requestWikiPublication(
   origin: keyof typeof REQUEST_BOUNDARY,
   correlation: Pick<WikiPublicationRequestContext, 'executionId' | 'workItemId'> = {},
+  packageIds?: readonly string[],
 ): Promise<WikiPublicationStart> {
+  const named = [...new Set(packageIds)];
   return runPromise(startWikiPublicationRun(
     env,
-    { task: 'publish', origin },
+    {
+      task: 'publish',
+      origin,
+      ...(named.length === 0 || named.length > WIKI_PUBLICATION_MAX_PACKAGES ? {} : { packageIds: named }),
+    },
     { boundary: REQUEST_BOUNDARY[origin], ...correlation },
+  ));
+}
+
+/**
+ * Asks for one publish run after an editor changed these entries' selections.
+ * A failed read of their packages asks for a run that reads every package.
+ */
+export function requestWikiEditorPublication(entryIds: readonly string[]): Promise<WikiPublicationStart> {
+  return runPromise(portStep(() => withWorkshopDb((database) => readWikiPackagesOfEntries(database, entryIds))).pipe(
+    // The run then reads every package, which includes these entries'.
+    Effect.orElseSucceed(() => undefined),
+    Effect.flatMap((packageIds) => portStep(() => requestWikiPublication('editor', {}, packageIds))),
   ));
 }
 

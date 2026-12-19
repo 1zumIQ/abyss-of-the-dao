@@ -16,6 +16,7 @@
     "./domain/directory-sort": "./src/domain/directory-sort.ts",
     "./domain/errors": "./src/domain/errors.ts",
     "./domain/favorite-packages": "./src/domain/favorite-packages.ts",
+    "./domain/index-projection-change": "./src/domain/index-projection-change.ts",
     "./domain/metadata-queue-message": "./src/domain/metadata-queue-message.ts",
     "./domain/modal-entry-presentation": "./src/domain/modal-entry-presentation.ts",
     "./domain/presentation": "./src/domain/presentation.ts",

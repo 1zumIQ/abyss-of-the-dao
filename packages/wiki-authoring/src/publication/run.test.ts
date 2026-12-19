@@ -43,6 +43,20 @@ describe('runWikiPublicationTask', () => {
     expect([...store.values.values()].some(({ value }) => value.includes(first.entryId))).toBe(false);
   });
 
+  it('passes a publish run\u2019s packages to the publication, and none for a takedown', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const asked: Array<readonly string[] | undefined> = [];
+    const publish = (datasets: WikiPublishedDatasets, packageIds?: readonly string[]) => {
+      asked.push(packageIds);
+      return selecting(second)(datasets);
+    };
+
+    await runWikiPublicationTask({ task: 'publish', origin: 'source_event', packageIds: [first.packageId] }, { store, pointer: store.pointer }, publish);
+    await runWikiPublicationTask(takedown, { store, pointer: store.pointer }, publish);
+
+    expect(asked).toEqual([[first.packageId], undefined]);
+  });
+
   it('refuses a takedown of an entry the selections still publish, for good', async () => {
     const store = createMemoryWikiDatasetStore();
     const failure = await runWikiPublicationTask(takedown, { store, pointer: store.pointer }, selecting(first))
@@ -69,6 +83,7 @@ describe('observeWikiPublicationRun', () => {
     status: 'published',
     catalog: 'c'.repeat(64),
     fingerprint: 'f'.repeat(64),
+    selections: 'packages',
     writes: 5,
     withoutSearch: false,
   };

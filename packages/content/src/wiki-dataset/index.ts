@@ -395,6 +395,14 @@ export const wikiCatalogDatasetSchema = z.object({
    * and in catalogs written before it existed, which then project again.
    */
   projection: wikiResourceRevisionSchema.optional(),
+  /**
+   * A Workshop Dataset's selection hash, which the catalog's fingerprint
+   * covers. Only the publication Workflow reads it, to carry a Dataset whose
+   * package did not change into the next catalog without reading its
+   * selections. Absent on builtin Datasets and in catalogs written before it
+   * existed, whose next publication reads every selection.
+   */
+  selection: wikiResourceRevisionSchema.optional(),
 });
 export type WikiCatalogDataset = z.infer<typeof wikiCatalogDatasetSchema>;
 

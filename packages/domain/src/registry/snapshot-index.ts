@@ -18,8 +18,9 @@ import {
   cardManifestDataSchemaV1,
   type PublishedCardManifest,
 } from '@daoyuan/domain/card-manifest';
-import { assertStrictJson, sameParsedJson } from '@daoyuan/schema/canonical-json';
+import { assertStrictJson, requireCanonicalJson, sameParsedJson } from '@daoyuan/schema/canonical-json';
 import {
+  downlevelReadBackEquals,
   lowerDownlevelExactly,
   lowestRepresentableDownlevel,
   type DownlevelReadBack,
@@ -1068,6 +1069,16 @@ type HistoricalCompactWire = RegistryIndexWireV4 | RegistryIndexWireV5 | Registr
 type RegistryIndexEncodedWire = HistoricalCompactWire | RegistryIndexWireV7;
 
 /**
+ * Lowest first. The exactness round trip alone decides each version: it
+ * lowers, validates and reads back the whole Index, card manifests included.
+ */
+const registryIndexDownlevels: readonly DownlevelVersion<RegistryIndex, 4 | 5 | 6, HistoricalCompactWire>[] = [
+  registryIndexDownlevelV4,
+  registryIndexDownlevelV5,
+  registryIndexDownlevelV6,
+];
+
+/**
  * New publications emit the lowest registered version that represents the
  * Index exactly: v4 while every release is entry-content 1 with a release-keyed
  * thumbnail, v5 with script counts, v6 with shared thumbnails and v7 with native single-core cards. An Index
@@ -1079,12 +1090,41 @@ export function encodeRegistryIndexWire(index: RegistryIndex): RegistryIndexEnco
   const reference = readBackRegistryIndex(currentWire);
   if (!reference.success) return currentWire as RegistryIndexEncodedWire;
   const lowered = lowestRepresentableDownlevel<RegistryIndex, HistoricalCompactWire>(
-    [registryIndexDownlevelV4, registryIndexDownlevelV5, registryIndexDownlevelV6],
+    registryIndexDownlevels,
     index,
     readBackRegistryIndex,
     reference.data,
   );
   return lowered.success ? lowered.data : currentWire as RegistryIndexEncodedWire;
+}
+
+function canonicalRegistryIndexBytes(wire: unknown): Uint8Array {
+  return new TextEncoder().encode(requireCanonicalJson(wire));
+}
+
+/**
+ * The authenticated Index whose bytes are those of `encodeRegistryIndexWire`.
+ * Each candidate's canonical readback, which the writer needs anyway, is also
+ * its exactness check, so no wire is validated and read back twice. Rejects
+ * when the current version cannot represent the Index.
+ */
+export async function encodeVerifiedRegistryIndex(index: RegistryIndex) {
+  const reference = (await authenticateRegistryIndexCanonicalBytes(
+    canonicalRegistryIndexBytes(compactRegistryIndexWire(index, RegistryIndexSchemaVersion)),
+  )).decode();
+  for (const downlevel of registryIndexDownlevels) {
+    const wire = downlevel.lower(index);
+    let candidate: typeof reference;
+    try {
+      candidate = (await authenticateRegistryIndexCanonicalBytes(canonicalRegistryIndexBytes(wire))).decode();
+    } catch {
+      // Like a failed schema check: this version cannot hold the Index.
+      continue;
+    }
+    if (candidate.sourceSchemaVersion === downlevel.schemaVersion
+      && downlevelReadBackEquals(candidate.current, reference.current)) return candidate;
+  }
+  return reference;
 }
 
 /**
@@ -1162,6 +1202,20 @@ export function registryReleaseByVersion<Package extends RegistryPackageV6>(
   version: string,
 ): Package['releases'][number] | undefined {
   return releaseByVersion(pkg.releases, version) as Package['releases'][number] | undefined;
+}
+
+/**
+ * The release every public projection shows for a package: the newest
+ * available release of an available package, or null when nothing is visible.
+ */
+export function registryVisibleRelease(
+  pkg: RegistryPackageV6,
+): Extract<RegistryAvailablePackageReleaseV6, Readonly<{ availability: 'available' }>> | null {
+  if (pkg.availability !== 'available') return null;
+  return pkg.releases.find((release): release is Extract<
+    RegistryAvailablePackageReleaseV6,
+    Readonly<{ availability: 'available' }>
+  > => release.availability === 'available') ?? null;
 }
 
 type DecodedRegistryIndex = Readonly<{

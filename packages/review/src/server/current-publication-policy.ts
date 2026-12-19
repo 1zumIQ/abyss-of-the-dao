@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  freezePrePublicationCandidateCatalog,
   prePublicationPackageCandidateSchemaV1,
   resolveParsedPrePublicationCandidate,
 } from '@daoyuan/domain/resolution';
@@ -10,11 +11,8 @@ import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/con
 
 import type { FrozenWorkshopValidationCatalog } from '@daoyuan/validation/server/catalog';
 
-export function resolveSubmissionPublicationCandidate(
-  content: StoredSubmissionContentData,
-  catalog: TrustedCatalogSnapshotDataV2,
-) {
-  const candidate = prePublicationPackageCandidateSchemaV1.parse({
+function submissionPublicationCandidate(content: StoredSubmissionContentData) {
+  return prePublicationPackageCandidateSchemaV1.parse({
     id: content.package.id,
     type: content.package.type,
     version: content.package.version,
@@ -22,26 +20,37 @@ export function resolveSubmissionPublicationCandidate(
     conflicts: content.conflicts,
     entries: workshopCandidateEntries(content.entries),
   });
-  return resolveParsedPrePublicationCandidate(candidate, catalog);
+}
+
+export function resolveSubmissionPublicationCandidate(
+  content: StoredSubmissionContentData,
+  catalog: TrustedCatalogSnapshotDataV2,
+) {
+  return resolveParsedPrePublicationCandidate(submissionPublicationCandidate(content), catalog);
 }
 
 /**
  * Rechecks only mutable publication facts. The immutable ValidationRun and its
  * findings remain frozen; this uses the same production resolver semantics as
- * M9 against the transaction-local current catalog.
+ * M9 against the transaction-local current catalog. A publishable submission
+ * gets the part of that catalog its approval freezes; otherwise null.
  */
-export function isSubmissionCurrentlyPublishable(
+export function submissionApprovalCatalog(
   content: StoredSubmissionContentData,
   catalog: FrozenWorkshopValidationCatalog,
-): boolean {
+): TrustedCatalogSnapshotDataV2 | null {
   try {
     const currentCatalog = catalog.envelope.data;
     const currentPackage = currentCatalog.packages.find(({ id }) => id === content.package.id);
     if (currentPackage?.releases.some(({ version }) => version === content.package.version)) {
-      return false;
+      return null;
     }
-    return resolveSubmissionPublicationCandidate(content, currentCatalog).resolvable;
+    const candidate = submissionPublicationCandidate(content);
+    const resolution = resolveParsedPrePublicationCandidate(candidate, currentCatalog);
+    return resolution.resolvable
+      ? freezePrePublicationCandidateCatalog(candidate, currentCatalog, resolution)
+      : null;
   } catch {
-    return false;
+    return null;
   }
 }

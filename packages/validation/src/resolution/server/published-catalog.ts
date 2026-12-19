@@ -6,10 +6,13 @@ import {
 } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import semver from 'semver';
+import { z } from 'zod';
 
 import {
   trustedCardManifestFromDistribution,
+  trustedCatalogPackageListSchema,
   trustedCatalogSnapshotDataSchemaV2,
+  trustedPackageSchemaV2,
   type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV2,
   type TrustedPackageV2,
@@ -18,6 +21,7 @@ import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
 import type { WorkshopTrustedPackageCatalogReadPort } from './trusted-package-catalog';
 
@@ -60,24 +64,40 @@ export function createPublishedTrustedCardManifestLoader(
   };
 }
 
-const loadPublishedCardManifests = createPublishedTrustedCardManifestLoader({
+/** The Git-owned CardManifests of this build, loaded and parsed once per isolate. */
+export const loadPublishedTrustedCardManifests = createPublishedTrustedCardManifestLoader({
   coreVersions: CARD_MANIFEST_CORE_VERSIONS,
   loadSnapshot: loadPublishedCardCoreSnapshot,
 });
 
-const packageCatalog = trustedCatalogSnapshotDataSchemaV2.pick({ packages: true });
+/**
+ * One package as the catalog lists it: releases in SemVer order, parsed and
+ * frozen. The value depends on this package alone, so a reader may keep it
+ * while the package's own facts are unchanged.
+ */
+export function parseTrustedCatalogPackage(workshopPackage: TrustedPackageV2): TrustedPackageV2 {
+  return deepFreeze(trustedPackageSchemaV2.parse({
+    ...workshopPackage,
+    releases: [...workshopPackage.releases].sort((left, right) => (
+      semver.compare(left.version, right.version)
+    )),
+  }));
+}
 
-function normalizeTrustedPackages(
+const parsedPackageList = z.object({
+  packages: trustedCatalogPackageListSchema(z.custom<TrustedPackageV2>()),
+});
+
+/**
+ * Orders packages that `parseTrustedCatalogPackage` returned by ID, so database
+ * query plans cannot change catalog identity, and applies the list rules.
+ */
+export function listTrustedCatalogPackages(
   packages: readonly TrustedPackageV2[],
-): readonly TrustedPackageV2[] {
-  return [...packages]
-    .map((workshopPackage) => ({
-      ...workshopPackage,
-      releases: [...workshopPackage.releases].sort((left, right) => (
-        semver.compare(left.version, right.version)
-      )),
-    }))
-    .sort((left, right) => compareBinaryText(left.id, right.id));
+): TrustedPackageV2[] {
+  return parsedPackageList.parse({
+    packages: [...packages].sort((left, right) => compareBinaryText(left.id, right.id)),
+  }).packages;
 }
 
 /**
@@ -88,11 +108,11 @@ export function createPublishedWorkshopTrustedCatalogLoader<Transaction>(
   packages: WorkshopTrustedPackageCatalogReadPort<Transaction>,
 ): (transaction: Transaction) => Promise<TrustedCatalogSnapshotDataV2> {
   return (transaction) => runPromise(Effect.gen(function* () {
-    const cardManifests = yield* portStep(loadPublishedCardManifests);
+    const cardManifests = yield* portStep(loadPublishedTrustedCardManifests);
     const trustedPackages = yield* portStep(() => packages.loadTrustedPackages(transaction));
     return {
       cardManifests: [...cardManifests],
-      ...packageCatalog.parse({ packages: normalizeTrustedPackages(trustedPackages) }),
+      packages: listTrustedCatalogPackages(trustedPackages.map(parseTrustedCatalogPackage)),
     };
   }));
 }

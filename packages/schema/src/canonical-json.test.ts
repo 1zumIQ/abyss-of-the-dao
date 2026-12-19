@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   CanonicalJsonStringLengths,
+  CanonicalJsonTexts,
   canonicalJsonByteLength,
   canonicalJsonEquals,
   canonicalizeJson,
@@ -13,6 +14,27 @@ import {
 } from '@daoyuan/schema/canonical-json';
 
 describe('canonical JSON', () => {
+  it('records only its own text of a deeply frozen value and reuses it', () => {
+    const part = Object.freeze({ b: Object.freeze([1, 2]), a: 'x' });
+    const shallow = Object.freeze({ b: [1, 2], a: 'x' });
+    const texts = new CanonicalJsonTexts();
+    expect(texts.record(part)).toBe('{"a":"x","b":[1,2]}');
+    expect(texts.record(shallow)).toBe('{"a":"x","b":[1,2]}');
+    expect(canonicalizeJson({ parts: [part, shallow] }, texts))
+      .toBe(canonicalizeJson({ parts: [part, shallow] }));
+
+    // The recorded part is copied; the shallowly frozen one was not recorded and is walked again.
+    const walked = vi.spyOn(Object, 'getOwnPropertyDescriptor');
+    try {
+      requireCanonicalJson({ parts: [part, shallow] }, texts);
+      const visited = walked.mock.calls.map(([target]) => target);
+      expect(visited).not.toContain(part);
+      expect(visited).toContain(shallow);
+    } finally {
+      walked.mockRestore();
+    }
+  });
+
   it('streams the same bytes across surrogate, escape and field boundaries', () => {
     const body = '雪'.repeat(16383) + '😀\n"\\\u0000'.repeat(8000);
     // An unescaped string of the same length must never mask the escapes in body.

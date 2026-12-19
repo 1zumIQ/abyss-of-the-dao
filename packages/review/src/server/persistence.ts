@@ -28,6 +28,7 @@ import type {
   StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import type { FrozenPublicationPlan } from '@daoyuan/publication/domain/build-plan';
+import type { ApprovalCardManifestRecord } from '@daoyuan/publication/server/approval-catalog';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 
@@ -117,6 +118,8 @@ export type PersistReviewDecisionRecord = Readonly<{
     buildPlan: FrozenPublicationPlan;
     buildPlanEnvelope: unknown;
     buildPlanHash: string;
+    /** The CardManifests the plan's approval catalog names, stored with the publication. */
+    approvalCardManifests: readonly ApprovalCardManifestRecord[];
   }> | null;
   details: ReviewDecisionDetailsDataV1;
   detailsEnvelope: unknown;
