@@ -152,12 +152,24 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
   }
 });
 
-it('preserves recorded DLC membership when removing a managed package after a card rename', async () => {
-  const { adapter, harness, installedIds } = await bundleHarness();
+async function disabledBundleHarness() {
+  const { adapter, harness, installedIds, bundleIds } = await bundleHarness();
+  adapter.state = {
+    ...adapter.state,
+    worldbooks: adapter.state.worldbooks.map(book => ({
+      ...book, entries: book.entries.map(entry => bundleIds.has(entry.uid) ? { ...entry, enabled: false } : entry),
+    })),
+  };
+  return { adapter, harness, installedIds };
+}
+
+it.each([0, 1])('preserves %i selected DLCs when removing a package after a card rename', async count => {
+  const { adapter, harness, installedIds } = await disabledBundleHarness();
+  const installedBuiltinDlcs = installedIds.slice(0, count);
   const install = plan((await capture(harness)).snapshotId);
   await apply(harness, currentPlan({
     ...install,
-    target: { ...install.target, coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: installedIds },
+    target: { ...install.target, coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs },
   }), 'install_before_rename');
 
   adapter.state = { ...adapter.state, cardName: 'Renamed card' };
@@ -167,17 +179,11 @@ it('preserves recorded DLC membership when removing a managed package after a ca
     ...remove,
     source: { ...remove.source, installedBuiltinDlcs: snapshot.installation?.installedBuiltinDlcs },
   }), 'remove_after_rename', []);
-  expect(managedLedger(adapter)).toMatchObject({ packages: [], installedBuiltinDlcs: installedIds });
+  expect((await capture(createHarness(adapter))).installation).toMatchObject({ packages: [], installedBuiltinDlcs });
 });
 
 it('records a membership-only removal and rejects a stale claim even when all native switches are off', async () => {
-  const { adapter, harness, installedIds, bundleIds } = await bundleHarness();
-  adapter.state = {
-    ...adapter.state,
-    worldbooks: adapter.state.worldbooks.map(book => ({
-      ...book, entries: book.entries.map(entry => bundleIds.has(entry.uid) ? { ...entry, enabled: false } : entry),
-    })),
-  };
+  const { harness, installedIds } = await disabledBundleHarness();
   const side = { packages: [], primaryWorldbooks: [], cardRegexes: [] };
   const proposal = async (source: string[] | undefined, installedBuiltinDlcs: string[]) => currentPlan({
     kind: 'source-target', snapshotId: (await capture(harness)).snapshotId,
