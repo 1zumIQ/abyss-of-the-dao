@@ -24,6 +24,7 @@ import {
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
 import { runnerTimers } from '@daoyuan/effect-kit/timers';
+import { CanonicalJsonStringLengths } from '@daoyuan/schema/canonical-json';
 
 import type {
   CapturedWorkshopTavernState,
@@ -766,12 +767,15 @@ export class WorkshopTavernController {
       freshness?: WorkshopTavernReadFreshness;
       preflightWrites?: ReadonlySet<string>;
       bindingReadback?: object;
+      snapshotLengths?: CanonicalJsonStringLengths;
     } = {},
   ): Effect.Effect<FullCapture, unknown> {
     return this.#withReadScope(
       scope,
       options.freshness ?? 'durable',
-      (reader) => this.#captureFrom(reader, installationHint, this.#scriptActivationUnconfirmed, options.preflightWrites),
+      (reader) => this.#captureFrom(
+        reader, installationHint, this.#scriptActivationUnconfirmed, options.preflightWrites, options.snapshotLengths,
+      ),
       options.bindingReadback,
     ).pipe(Effect.tap((capture) => Effect.sync(() => {
       if (capture.characterScriptCapture?.activeMatchesStored === true) this.#scriptActivationUnconfirmed = false;
@@ -784,6 +788,7 @@ export class WorkshopTavernController {
     installationHint?: string,
     compareActiveScripts = false,
     preflightWrites?: ReadonlySet<string>,
+    snapshotLengths?: CanonicalJsonStringLengths,
   ): Effect.fn.Return<FullCapture, unknown> {
     const scan = yield* reader.scanOwnership();
     if (
@@ -946,7 +951,7 @@ export class WorkshopTavernController {
       diagnostics,
       locators.scripts,
     );
-    let byteLength = admitWorkshopTavernSnapshotSize(snapshot, 'snapshot-encoding');
+    let byteLength = admitWorkshopTavernSnapshotSize(snapshot, 'snapshot-encoding', snapshotLengths);
     // Admit each optional scope whole, unusable items included, only after
     // required content: a covered scope is accounted for item by item. The
     // snapshot and CAS read set must describe the same captured coverage.
@@ -957,7 +962,7 @@ export class WorkshopTavernController {
       if (result === null || Result.isFailure(result)) continue;
       const external = result.success.regexes.map(regex => ({ scope, regex }));
       const unusable = result.success.unusableItems.map(item => ({ ...item, scope: coverageKey }));
-      const length = admitExternalRegexScope(snapshot, byteLength, external, unusable);
+      const length = admitExternalRegexScope(snapshot, byteLength, external, unusable, snapshotLengths);
       if (length === null) continue;
       byteLength = length;
       snapshot = {
@@ -1163,6 +1168,8 @@ export class WorkshopTavernController {
         scope,
         sourceState,
         targetState: buildTargetState(preparedPlan, sourceState, scope),
+        // Released with this record: by a new preparation, a reset or the apply's writes.
+        snapshotLengths: new CanonicalJsonStringLengths(),
       };
       // Preflight rereads both books. Only a possible write needs a second
       // representation containing the host's unmodeled fields.
@@ -1332,7 +1339,10 @@ export class WorkshopTavernController {
     const persist = Effect.gen({ self: this }, function* () {
       const prepared = pending!;
       pending = null;
-      const preflight = yield* this.#captureCurrent(action, installationId, { preflightWrites: prepared.writeWorldbooks });
+      const preflight = yield* this.#captureCurrent(action, installationId, {
+        preflightWrites: prepared.writeWorldbooks,
+        snapshotLengths: prepared.snapshotLengths,
+      });
       if (!this.#isActionCurrent(actionEpoch)) return yield* invalidated();
       if (!preflightMatches(prepared, preflight)) {
         this.#refuseApply(emit, message.actionId, prepared, writes, 'stale', failureDiagnostic);
