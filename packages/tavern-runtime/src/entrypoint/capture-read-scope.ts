@@ -14,6 +14,7 @@ import { WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT, sameHostValue } from '@dao
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { runnerTimers } from '@daoyuan/effect-kit/timers';
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
 import { HostOperationEndedError, WorkshopTavernHostError } from '../host-operations/errors';
 import type {
@@ -604,7 +605,9 @@ const captureWorkshopCharacterRegexes = Effect.fn('tavern.capture-character-rege
   }
   return Object.freeze({
     target,
-    rawRegexes: Object.freeze(cloneHostValue(frame.window, persistedRegexes)),
+    // Parsed from this scope's own response, which no host code holds:
+    // freezing it keeps every consumer from changing it without a copy.
+    rawRegexes: deepFreeze(persistedRegexes),
   }) satisfies CharacterRegexCapture;
 }, thrownAsFailure);
 
@@ -672,7 +675,8 @@ const captureWorkshopCharacterScripts = Effect.fn('tavern.capture-character-scri
   const identifiesCharacter = helperIdentifiesCharacter(frame, final);
   return Object.freeze({
     target: Object.freeze({ sessionIndex: initial.characterId, avatar: initial.avatar }),
-    rawTrees: captureRawScriptTrees(frame, persisted),
+    // As for Regexes, the persisted collection is this scope's own response.
+    rawTrees: deepFreeze(persisted),
     containerWritable: characterScriptTreesWritable(persistedCharacter),
     synchronized: comparison.loaded === 'compared' && comparison.differences?.length === 0,
     synchronization,
