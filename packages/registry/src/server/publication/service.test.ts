@@ -494,6 +494,7 @@ function createHarness(options: Readonly<{
   let indexObject: RegistryPublicationObjectRead | null = null;
   let openingDirectoryObject: RegistryPublicationObjectRead | null = null;
   let snapshot: RegistryPublicationSnapshotRead | null = null;
+  const plannedPublisherProjectionChanges: (boolean | null | undefined)[] = [];
   let head: RegistryPublicationHeadRead | null = previousSnapshot === null ? null : {
     trustDomain: 'preview',
     environment: 'preview',
@@ -649,6 +650,7 @@ function createHarness(options: Readonly<{
     },
     planIndexSnapshot: async (_transaction, input) => {
       if (request === null || request.allocatedGeneration === null) throw new Error('missing claim');
+      plannedPublisherProjectionChanges.push(input.publisherProjectionChanged);
       if (snapshot !== null && (
         snapshot.indexSha256 !== input.indexSha256
         || snapshot.indexByteLength !== input.indexByteLength
@@ -994,6 +996,7 @@ function createHarness(options: Readonly<{
       return index;
     },
     getSnapshot: () => snapshot,
+    plannedPublisherProjectionChanges,
     getPointer: () => pointer.current,
     publicObjects,
     publicReads,
@@ -1210,6 +1213,8 @@ describe('Workshop Registry publication orchestration', () => {
     const published = await prepareAndPublish(harness);
 
     expect(published).toMatchObject({ status: 'succeeded', kind: 'release_published', recovery: 'committed' });
+    // A bootstrap base has no previous Index, so no publisher is known unchanged.
+    expect(harness.plannedPublisherProjectionChanges).toEqual([null]);
     expect(harness.getRequest()).toMatchObject({
       status: 'succeeded',
       source: {
