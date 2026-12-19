@@ -667,12 +667,8 @@ judgments. Applause, sharing, authentication, notification, script-analysis and 
 policies retain their own capability owners. The [shared rule specification](../compose/spec/workshop-rule-engine.md)
 defines execution semantics and scenario-specific compatibility constraints.
 
-- Each business invariant has one judgment implementation. Independent trust
-  boundaries execute the shared judgment without copying it.
-- Decode untrusted input at its owning boundary, then rely on established internal
-  invariants. Do not add consumer-specific limits, schema copies or fallback
-  validation merely because data crosses a package. A genuinely distinct trust
-  boundary or supported scenario difference remains explicit and verified.
+Apply [data modeling](./data-modeling.md) to shared judgments and their variants.
+
 - Rule definitions own identity, semantic version, finding codes, parameters and
   locations. Standard scenario rulesets own rule selection, order and severity.
   Consumers select a scenario without locally redefining its policy.
@@ -769,7 +765,7 @@ Shared Tavern message/event identities belong to Domain. Host state, dispatch,
 installation and persistence belong to Tavern Runtime. Creator and Widget
 consumers do not maintain a second authoritative Host entry index.
 
-Each schema, state and business rule has one owner. Public URLs, protocols,
+Public URLs, protocols,
 persisted values, signing semantics, historical readers and independent delivery
 lifecycles retain the constraints in [schema evolution](./schema-evolution.md).
 Package ownership does not change those contracts or CDN publication authority.
