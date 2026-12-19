@@ -225,4 +225,7 @@ export const WORKSHOP_OPENING_PRESETS_EMBED_PATH = `${WORKSHOP_EMBED_ROOT}/openi
 export const WORKSHOP_EMBED_NOT_FOUND_PATH = `${WORKSHOP_EMBED_ROOT}/not-found` as const;
 export const WORKSHOP_EMBED_ERROR_PATH = `${WORKSHOP_EMBED_ROOT}/error` as const;
 
-export { cardBundleRelease, bundleEntryId, bundleUid, bundleOwner, cardBundles, bundledReleases, BUNDLE_CORE_VERSION } from './bundles';
+export {
+  cardBundleRelease, bundleEntryId, bundleUid, bundleOwner, cardBundles, bundledReleases,
+  BUNDLE_CORE_VERSION, BUNDLE_MIGRATION_SOURCE_VERSION,
+} from './bundles';

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { decodeCardOriginalsDocument, decodeCardOriginalsPart } from '@daoyuan/domain/card-manifest/originals';
-import { bundleUid } from '@daoyuan/content/workshop-identity';
+import { bundledReleases, bundleUid } from '@daoyuan/content/workshop-identity';
 import { loadVerifiedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { readRegisteredCardSourceFile } from '@daoyuan/card-data/source-originals/files';
 import { buildRegisteredCardOriginalsDocument } from '@daoyuan/card-data/source-originals';
@@ -11,7 +11,10 @@ it('reconstructs every preinstalled addition from the published card part withou
   const source = await readRegisteredCardSourceFile(core.card.coreVersion);
   const built = await buildRegisteredCardOriginalsDocument(core.card.coreVersion, source);
   const releases = buildWorkshopBundleReleases(core, decodeCardOriginalsDocument(built.json));
-  expect(releases.map(pkg => pkg.ordering.worldbookOrder.length)).toEqual([8, 4, 4]);
+  expect(releases.map(pkg => ({
+    packageId: pkg.packageId,
+    uids: pkg.ordering.worldbookOrder.map(id => pkg.bindings[id]!.uid),
+  }))).toEqual(bundledReleases.map(({ packageId, uids }) => ({ packageId, uids })));
   for (const pkg of releases) {
     for (const id of pkg.ordering.worldbookOrder) {
       const binding = pkg.bindings[id]!;
