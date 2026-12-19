@@ -419,6 +419,18 @@ export const trustedPackageSchemaV2 = z.discriminatedUnion('availability', [
   createUnavailableTrustedPackageSchema(trustedPackageReleaseSchemaV2),
 ]);
 
+/**
+ * A catalog's package list. A reader that parsed each package on its own
+ * passes a schema that keeps those values, so only the list rule runs again.
+ */
+export function trustedCatalogPackageListSchema<
+  PackageSchema extends z.ZodType<{ id: string }>,
+>(packageSchema: PackageSchema) {
+  return z.array(packageSchema).superRefine((packages, context) => {
+    unique(packages, ({ id }) => id, context, 'Catalog package IDs must be unique');
+  });
+}
+
 function createTrustedCatalogSnapshotDataSchema<
   PackageSchema extends z.ZodType<{ id: string }>,
 >(packageSchema: PackageSchema, manifestSchema: z.ZodType<z.infer<typeof trustedCardManifestSchemaV1>> = trustedCardManifestSchemaV1) {
@@ -428,9 +440,7 @@ function createTrustedCatalogSnapshotDataSchema<
         unique(manifests, ({ coreVersion }) => coreVersion, context, 'Core versions must be unique');
         unique(manifests, ({ cardManifestHash }) => cardManifestHash, context, 'CardManifest hashes must be unique');
       }),
-    packages: z.array(packageSchema).superRefine((packages, context) => {
-      unique(packages, ({ id }) => id, context, 'Catalog package IDs must be unique');
-    }),
+    packages: trustedCatalogPackageListSchema(packageSchema),
   });
 }
 

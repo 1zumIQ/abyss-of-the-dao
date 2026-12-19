@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   CanonicalJsonStringLengths,
+  type CanonicalJsonTexts,
   canonicalJsonByteLength,
   canonicalJsonEquals,
   canonicalizeJson,
@@ -13,6 +14,20 @@ import {
 } from '@daoyuan/schema/canonical-json';
 
 describe('canonical JSON', () => {
+  it('copies the recorded text of a frozen subtree and walks a mutable one', () => {
+    const part = Object.freeze({ b: [1, 2], a: 'x' });
+    const mutable = { b: [1, 2], a: 'x' };
+    const known: CanonicalJsonTexts = new WeakMap([[part, '{"a":"x","b":[1,2]}']]);
+    expect(canonicalizeJson({ parts: [part, mutable] }, known))
+      .toBe(canonicalizeJson({ parts: [part, mutable] }));
+
+    // A recorded text stands for its frozen subtree without walking it again.
+    known.set(part, '"recorded"');
+    known.set(mutable, '"ignored"');
+    expect(requireCanonicalJson({ parts: [part, mutable] }, known))
+      .toBe('{"parts":["recorded",{"a":"x","b":[1,2]}]}');
+  });
+
   it('streams the same bytes across surrogate, escape and field boundaries', () => {
     const body = '雪'.repeat(16383) + '😀\n"\\\u0000'.repeat(8000);
     // An unescaped string of the same length must never mask the escapes in body.

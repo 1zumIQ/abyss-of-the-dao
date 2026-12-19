@@ -4,24 +4,56 @@ import { eq } from 'drizzle-orm';
 
 import {
   createDrizzleWorkshopTrustedPackageCatalogReadPort,
+  type WorkshopTrustedCatalogRecords,
 } from '@daoyuan/validation/resolution/server/drizzle-trusted-package-catalog';
+import {
+  listTrustedCatalogPackages,
+  loadPublishedTrustedCardManifests,
+  parseTrustedCatalogPackage,
+} from '@daoyuan/validation/resolution/server/published-catalog';
+import {
+  projectTrustedPackage,
+  WorkshopTrustedPackageCatalogIntegrityError,
+  type WorkshopCatalogReleaseFactsById,
+} from '@daoyuan/validation/resolution/server/trusted-package-catalog';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopTrustedCatalogIdentity } from '@daoyuan/database/workshop/schema';
-import type { TrustedPackageV2 } from '@daoyuan/domain/resolution/contracts';
+import type { TrustedCardManifestV1, TrustedPackageV2 } from '@daoyuan/domain/resolution/contracts';
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
+import { requireCanonicalJson, type CanonicalJsonTexts } from '@daoyuan/schema/canonical-json';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import * as Effect from 'effect/Effect';
-import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
-import type { FrozenWorkshopValidationCatalog, WorkshopValidationCatalogPort } from './catalog';
-import { createPublishedWorkshopValidationCatalogPort } from './published-catalog';
+import {
+  freezeWorkshopValidationCatalog,
+  type FrozenWorkshopValidationCatalog,
+  type WorkshopValidationCatalogPort,
+} from './catalog';
 
 const MAX_CACHED_CANONICAL_BYTES = 8 * 1024 * 1024;
-// One frozen projection per database binding, at most two bindings and 8 MiB of
-// canonical content in total. No TTL: every hit verifies the transaction's identity.
-const cachedCatalogs = new Map<string, Readonly<{
+
+/**
+ * One package's catalog value, kept while the facts it was projected from are
+ * unchanged. Opening-only packages project to no value.
+ */
+type CatalogPackagePart = Readonly<{ key: string; value: TrustedPackageV2 | null }>;
+
+type CachedCatalog = Readonly<{
   identity: string;
   catalog: FrozenWorkshopValidationCatalog;
-}>>();
+  /** The immutable facts of the catalog's releases, reused by the next revision. */
+  releaseFacts: WorkshopCatalogReleaseFactsById;
+  /** Parts by package record ID, reused by the next revision. */
+  packages: ReadonlyMap<string, CatalogPackagePart>;
+}>;
+
+// One frozen projection per database binding, at most two bindings and 8 MiB of
+// canonical content in total. No TTL: every hit verifies the transaction's identity.
+const cachedCatalogs = new Map<string, CachedCatalog>();
+// Canonical texts of frozen package values and CardManifest lists. Entries
+// leave with the values once no cached catalog holds them.
+const canonicalTexts: CanonicalJsonTexts = new WeakMap();
 
 const readIdentity = Effect.fn('validation.read-identity')(function* (transaction: WorkshopDatabaseTransaction): Effect.fn.Return<string, unknown> {
   const [identity] = yield* awaitPort(transaction.select({
@@ -33,23 +65,53 @@ const readIdentity = Effect.fn('validation.read-identity')(function* (transactio
   return `${identity.databaseId}:${identity.revision}`;
 });
 
-function cacheCatalog(
-  namespace: string,
-  identity: string,
-  catalog: FrozenWorkshopValidationCatalog,
-): void {
-  const { canonicalBytes } = catalog;
-  if (canonicalBytes > MAX_CACHED_CANONICAL_BYTES) return;
+function cacheCatalog(namespace: string, entry: CachedCatalog): void {
+  const { canonicalBytes } = entry.catalog;
   cachedCatalogs.delete(namespace);
+  if (canonicalBytes > MAX_CACHED_CANONICAL_BYTES) return;
   let cachedCanonicalBytes = [...cachedCatalogs.values()]
-    .reduce((total, entry) => total + entry.catalog.canonicalBytes, 0);
+    .reduce((total, cached) => total + cached.catalog.canonicalBytes, 0);
   while (cachedCatalogs.size >= 2
     || cachedCanonicalBytes + canonicalBytes > MAX_CACHED_CANONICAL_BYTES) {
-    const [oldest, entry] = cachedCatalogs.entries().next().value!;
-    cachedCanonicalBytes -= entry.catalog.canonicalBytes;
+    const [oldest, cached] = cachedCatalogs.entries().next().value!;
+    cachedCanonicalBytes -= cached.catalog.canonicalBytes;
     cachedCatalogs.delete(oldest);
   }
-  cachedCatalogs.set(namespace, { identity, catalog });
+  cachedCatalogs.set(namespace, entry);
+}
+
+/** Release facts are immutable per release ID; the rest of the key can change. */
+function packagePartKey(record: WorkshopTrustedCatalogRecords['packages'][number]): string {
+  const { packageRecord } = record;
+  return JSON.stringify([
+    packageRecord.packageId,
+    packageRecord.type,
+    packageRecord.firstPublishedAt?.getTime() ?? null,
+    packageRecord.deletedAt?.getTime() ?? null,
+    record.releases.map(({ releaseId, yankedAt }) => [releaseId, yankedAt?.getTime() ?? null]),
+  ]);
+}
+
+function packagePart(
+  record: WorkshopTrustedCatalogRecords['packages'][number],
+  previous: CatalogPackagePart | undefined,
+): CatalogPackagePart {
+  const key = packagePartKey(record);
+  if (previous?.key === key) return previous;
+  const projected = projectTrustedPackage(record);
+  if (projected === null) return { key, value: null };
+  const value = parseTrustedCatalogPackage(projected);
+  canonicalTexts.set(value, requireCanonicalJson(value));
+  return { key, value };
+}
+
+function frozenCardManifests(
+  cardManifests: readonly TrustedCardManifestV1[],
+): TrustedCardManifestV1[] {
+  // The loader keeps one parsed list per isolate; its text is serialized once.
+  const frozen = deepFreeze(cardManifests) as TrustedCardManifestV1[];
+  if (!canonicalTexts.has(frozen)) canonicalTexts.set(frozen, requireCanonicalJson(frozen));
+  return frozen;
 }
 
 /**
@@ -60,15 +122,17 @@ export type WorkshopValidationCatalogCacheNamespace = (
   environment: Readonly<Record<string, string | undefined>>,
 ) => string;
 
+/**
+ * The current trusted catalog of a Drizzle transaction. An unchanged identity
+ * returns the cached catalog. A changed one reads the mutable catalog state
+ * and only new releases' facts, and serializes only packages whose facts changed.
+ */
 export function createDrizzleWorkshopValidationCatalogPort(
   resolveCacheNamespace: WorkshopValidationCatalogCacheNamespace,
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ):
   WorkshopValidationCatalogPort<WorkshopDatabaseTransaction> {
   const trustedPackages = createDrizzleWorkshopTrustedPackageCatalogReadPort();
-  const publishedCatalog = createPublishedWorkshopValidationCatalogPort(
-    (packages: readonly TrustedPackageV2[]) => Promise.resolve(packages),
-  );
   return Object.freeze({
     readCurrent: promiseFunction(Effect.fn('validation.read-current-catalog')(function* (
       transaction: WorkshopDatabaseTransaction,
@@ -79,10 +143,37 @@ export function createDrizzleWorkshopValidationCatalogPort(
         const cached = cachedCatalogs.get(namespace);
         if (cached?.identity === identity) return cached.catalog;
 
-        const snapshot = yield* trustedPackages.loadSnapshot(transaction);
-        const catalog = yield* awaitPort(publishedCatalog.readCurrent(snapshot.packages));
-        cacheCatalog(namespace, snapshot.identity, catalog);
-        return catalog;
+        const build = (reuse: CachedCatalog | undefined) => Effect.gen(function* () {
+          const records = yield* trustedPackages.loadRecords(transaction, reuse?.releaseFacts);
+          const cardManifests = yield* portStep(loadPublishedTrustedCardManifests);
+          const packages = new Map<string, CatalogPackagePart>();
+          for (const record of records.packages) {
+            const { packageRecordId } = record.packageRecord;
+            packages.set(packageRecordId, packagePart(record, reuse?.packages.get(packageRecordId)));
+          }
+          return {
+            identity: records.identity,
+            catalog: freezeWorkshopValidationCatalog({
+              cardManifests: frozenCardManifests(cardManifests),
+              packages: listTrustedCatalogPackages(
+                [...packages.values()].flatMap(({ value }) => value === null ? [] : [value]),
+              ),
+            }, canonicalTexts),
+            releaseFacts: records.releaseFacts,
+            packages,
+          } satisfies CachedCatalog;
+        }).pipe(Effect.catchDefect(Effect.fail));
+        // Reused facts rest on the release projection guards. Should they ever
+        // disagree with the current rows, one complete read decides.
+        const entry = cached === undefined
+          ? yield* build(undefined)
+          : yield* build(cached).pipe(Effect.catch((error) => (
+              error instanceof WorkshopTrustedPackageCatalogIntegrityError
+                ? build(undefined)
+                : Effect.fail(error)
+            )));
+        cacheCatalog(namespace, entry);
+        return entry.catalog;
       }).pipe(
         Effect.catchDefect(Effect.fail),
         Effect.mapError((error) => error instanceof WorkshopValidationError
