@@ -24,6 +24,7 @@ import {
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
+  builtinDlcNode,
   normalizeReleaseRelations,
   DAOYUAN_CORE_ID,
 } from '@daoyuan/domain/resolution/historical-relations';
@@ -54,6 +55,7 @@ import {
   type PublicPackageListItemV1,
   type PublicPublisherDetailV1,
   type PublicPublisherSummaryV1,
+  type RegistryTarget,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseData,
 } from './contracts';
@@ -900,14 +902,31 @@ type MaterializedCoreTargetCandidate = Readonly<{
   availableVersionsTruncated: boolean;
 }>;
 
-type MaterializedPackageTargetCandidate = Readonly<{
-  kind: 'package';
-  targetId: string;
-  workshopPackage: RegistryAvailablePackageV6;
-  latestRelease: AvailableIndexRelease;
-  availableVersions: readonly string[];
-  availableVersionsTruncated: boolean;
-}>;
+type MaterializedPackageTargetCandidate = Omit<Extract<RegistryTarget, { kind: 'package' }>, 'knownCoreDependencyPath'> & {
+  dependencies: ReturnType<typeof normalizeReleaseRelations>['dependencies'];
+};
+
+function builtinTargets(index: RegistryIndex): MaterializedPackageTargetCandidate[] {
+  const targets = new Map<string, MaterializedPackageTargetCandidate>();
+  for (const card of [...index.cardManifests].sort((a, b) => semver.rcompare(a.coreVersion, b.coreVersion))) {
+    if (!('preinstalledDlcs' in card)) continue;
+    for (const { packageId, displayName } of card.preinstalledDlcs ?? []) {
+      const existing = targets.get(packageId);
+      if (existing) {
+        if (existing.availableVersions.length < MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS) existing.availableVersions.push(card.coreVersion);
+        else existing.availableVersionsTruncated = true;
+      } else {
+        targets.set(packageId, {
+          kind: 'package', type: 'dlc', targetId: packageId, publisher: null,
+          availableVersions: [card.coreVersion], availableVersionsTruncated: false,
+          latestRelease: { version: card.coreVersion, displayName },
+          dependencies: builtinDlcNode(packageId, card.coreVersion).dependencies,
+        });
+      }
+    }
+  }
+  return [...targets.values()];
+}
 
 /** A relation target of the active model: the core or a package, never a card component. */
 type MaterializedTargetCandidate =
@@ -941,8 +960,8 @@ function targetCandidateMatchesQuery(
     : [
         candidate.targetId,
         candidate.latestRelease.displayName,
-        candidate.latestRelease.summary,
-        candidate.workshopPackage.publisher?.currentDisplayName,
+        'summary' in candidate.latestRelease ? candidate.latestRelease.summary : undefined,
+        candidate.publisher?.currentDisplayName,
       ];
   return texts.some((value) => value?.toLowerCase().includes(normalizedQuery) === true);
 }
@@ -981,9 +1000,7 @@ function knownCorePaths(
 
   const dependents = new Map<string, KnownCoreDependencyStep[]>();
   for (const pkg of packages) {
-    const relations = normalizeReleaseRelations(pkg.latestRelease);
-    if (relations.ineligibleComponentIds.length > 0) continue;
-    for (const { targetId, range } of relations.dependencies) {
+    for (const { targetId, range } of pkg.dependencies) {
       const step = { declaredById: pkg.targetId, targetId, range };
       const existing = dependents.get(targetId);
       if (existing) existing.push(step);
@@ -1046,21 +1063,25 @@ function indexLookups(index: RegistryIndex) {
   }> | undefined;
   const getTargetState = () => {
     if (targetState === undefined) {
-      const packageCandidates = getDirectoryCandidates().map((candidate) => {
+      const packageCandidates = getDirectoryCandidates().map((candidate): MaterializedPackageTargetCandidate => {
         const availableVersions = candidate.package.releases
           .filter((release): release is AvailableIndexRelease => (
             release.availability === registryReleaseAvailabilitySchemaV1.enum.available
           ))
           .map(({ version }) => version);
+        const relations = normalizeReleaseRelations(candidate.latestRelease);
         return Object.freeze({
           kind: 'package' as const,
           targetId: candidate.package.packageId,
-          workshopPackage: candidate.package,
-          latestRelease: candidate.latestRelease,
+          type: candidate.package.type,
+          publisher: publicPublisher(candidate.package.publisher),
+          latestRelease: releaseSummary(candidate.latestRelease),
+          dependencies: relations.ineligibleComponentIds.length ? [] : relations.dependencies,
           availableVersions: availableVersions.slice(0, MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS),
           availableVersionsTruncated: availableVersions.length > MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
         });
       });
+      packageCandidates.push(...builtinTargets(index));
       const coreCandidates = coreTargetCandidates(index);
       const candidates: MaterializedTargetCandidate[] = [
         ...coreCandidates,
@@ -1332,22 +1353,8 @@ export function createPublicIndexQuery(
           knownCoreDependencyPath: path,
         };
       }
-      return {
-        kind: candidate.kind,
-        targetId: candidate.targetId,
-        type: candidate.workshopPackage.type,
-        latestRelease: {
-          version: candidate.latestRelease.version,
-          displayName: candidate.latestRelease.displayName,
-          summary: candidate.latestRelease.summary,
-          tags: candidate.latestRelease.tags,
-          publishedAt: candidate.latestRelease.publishedAt,
-        },
-        publisher: publicPublisher(candidate.workshopPackage.publisher),
-        availableVersions: candidate.availableVersions,
-        availableVersionsTruncated: candidate.availableVersionsTruncated,
-        knownCoreDependencyPath: path,
-      };
+      const { dependencies: _dependencies, ...target } = candidate;
+      return { ...target, knownCoreDependencyPath: path };
     });
     const last = page.at(-1)?.candidate;
     const nextCursor = selected.length > input.limit && last

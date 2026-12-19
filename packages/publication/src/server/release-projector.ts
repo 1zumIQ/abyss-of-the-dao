@@ -2,7 +2,7 @@ import 'server-only';
 
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { isWorkshopReplacementEntry, workshopEntryOrderGroup } from '@daoyuan/domain/entry-content/facts';
-import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
+import { isExternalWorkshopPackage } from '@daoyuan/domain/resolution/historical-relations';
 import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
@@ -38,13 +38,12 @@ function projectRelations(
     entries: Readonly<Record<string, string>>,
   ) => {
     for (const [targetId, versionRange] of Object.entries(entries)) {
-      const componentId = cardComponentIdSchema.safeParse(targetId);
-      if (componentId.success) {
+      if (!isExternalWorkshopPackage(targetId)) {
         // Replay must reproduce the signed historical relation exactly.
         relations.push({
           relationKind,
           targetKind: 'component',
-          targetId: componentId.data,
+          targetId,
           targetPackageRecordId: null,
           versionRange,
         });

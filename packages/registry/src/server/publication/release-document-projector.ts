@@ -22,7 +22,7 @@ import {
   type ReleaseDocument,
   type ReleaseDocumentPersistedWire,
 } from '@daoyuan/domain/registry/release-document';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { isExternalWorkshopPackage } from '@daoyuan/domain/resolution/historical-relations';
 import {
   lowerWorkshopEntryOperations,
   lowerWorkshopEntryOrdering,
@@ -199,7 +199,7 @@ function requireFrozenPublicationFacts(
   const expectedPackageRelationTargets = [...new Set([
     ...Object.keys(manifest.dependencies),
     ...Object.keys(manifest.conflicts),
-  ].filter((targetId) => workshopPackageTypeOf(targetId) !== undefined))];
+  ].filter(isExternalWorkshopPackage))];
   if (!exactSet(
     Object.keys(read.relationPackageRecords),
     expectedPackageRelationTargets,

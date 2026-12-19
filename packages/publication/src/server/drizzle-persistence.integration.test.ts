@@ -1,3 +1,4 @@
+import { builtinDlcDefinitions, BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import { z } from 'zod';
@@ -1582,6 +1583,20 @@ describe('Drizzle Publication persistence', () => {
     // Replacements sort after every addition.
     expect(release.entries.at(-1)?.entryId).toBe(entryId);
     expect(release.entries.filter(({ operation }) => operation === 'add').length).toBe(release.entries.length - 1);
+  });
+
+  it('projects a built-in dependency without a Workshop package record', async () => {
+    const { finalization, publishedAt } = await lockedFinalizationRecord();
+    const read = structuredClone(finalization);
+    const targetId = builtinDlcDefinitions[0]!.packageId;
+    const dependencies = { [targetId]: BUNDLE_CORE_VERSION };
+    read.build.data.signedManifest.manifest.payload.dependencies = dependencies;
+    (read.build.envelope as { data: typeof read.build.data }).data.signedManifest.manifest.payload.dependencies = dependencies;
+    Object.assign(read.submissionContent.data, { dependencies });
+    expect(projectPackageRelease(read, publishedAt).relations).toEqual([{
+      relationKind: 'dependency', targetKind: 'component', targetId,
+      versionRange: BUNDLE_CORE_VERSION, targetPackageRecordId: null,
+    }]);
   });
 
   it('refuses a new release that names a card component other than the core', async () => {
