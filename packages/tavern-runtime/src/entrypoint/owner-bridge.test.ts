@@ -1002,6 +1002,31 @@ describe('Workshop apply Worldbook submissions', () => {
     expect(host.server.worldbooks.get('Primary')).toEqual(before);
   });
 
+  it.each([
+    ['primary switch', 'setWorkshopWorldbookEntriesEnabled'],
+    ['in-place rewrite', 'rewriteWorkshopWorldbookEntries'],
+  ] as const)('parses a captured %s fingerprint once for target, history and an identical cache', async (_label, writer) => {
+    const before = { hostOnly: { revision: 1 }, entries: { 1: persistedWorldbookEntry({ uid: 1, content: 'x'.repeat(4_096) }) } };
+    const host = worldbookHost('Primary', before);
+    host.worldInfoCache.set('Primary', structuredClone(before));
+    const fingerprint = JSON.stringify(before);
+    const writers = writersOf(host, 'apply');
+    const parse = vi.spyOn(JSON, 'parse');
+    try {
+      await writers[writer]!('Primary', [{ uid: 1, expectedEnabled: true, enabled: false }], fingerprint);
+      expect(parse.mock.calls.filter(([raw]) => raw === fingerprint)).toHaveLength(1);
+    } finally {
+      parse.mockRestore();
+    }
+    expect(host.server.worldbooks.get('Primary')).toEqual({
+      ...before, entries: { 1: { ...before.entries[1], disable: true } },
+    });
+    // The history still lets a late read of the replaced revision pass.
+    host.worldInfoCache.set('Primary', structuredClone(before));
+    await expect(writers.checkWorldbookCache!('Primary', JSON.stringify(host.server.worldbooks.get('Primary'))))
+      .resolves.toBeUndefined();
+  });
+
   it('allows an unchanged late large entry across bridges but rejects an edit to its last character', async () => {
     const prefix = '初雪😀\r\n'.repeat(2_000);
     const before = { entries: { 1: { uid: 1, disable: false, content: prefix + 'a' } } };

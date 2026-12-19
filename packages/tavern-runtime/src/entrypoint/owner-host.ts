@@ -418,7 +418,11 @@ function entryFieldChange(cached: HostRecord, expected: HostRecord, field: strin
   return change;
 }
 
-/** Apply a native mirror to the private JSON comparison copy only if the cached mirror holds that exact value. */
+/**
+ * Apply a native mirror to a private comparison copy of one imported entry,
+ * only if the cached mirror holds that exact value. A nested record is
+ * copied before it changes, so the durable book it came from stays intact.
+ */
 function applyEditorMirror(cached: HostRecord, expected: HostRecord, path: readonly string[], value: unknown): boolean {
   const key = path[0]!;
   if (path.length === 1) {
@@ -429,25 +433,34 @@ function applyEditorMirror(cached: HostRecord, expected: HostRecord, path: reado
   }
   const child = cached[key];
   const stored = Object.hasOwn(expected, key) ? expected[key] : {};
-  if (!isRecord(child) || !isRecord(stored) || !applyEditorMirror(child, stored, path.slice(1), value)) return false;
-  expected[key] = stored;
+  if (!isRecord(child) || !isRecord(stored)) return false;
+  const copy = { ...stored };
+  if (!applyEditorMirror(child, copy, path.slice(1), value)) return false;
+  expected[key] = copy;
   return true;
 }
 
-/** The native setter updates only the first imported entry with the same UID. */
+/**
+ * The native setter updates only the first imported entry with the same UID.
+ * Mirrors apply to copies of the differing imported entries alone; neither
+ * document changes.
+ */
 function matchesOriginalData(
   cached: unknown, expected: unknown, copyEntries: HostRecord, bookEntries: HostRecord,
 ): boolean {
   if (!isRecord(cached) || !isRecord(expected) || !Array.isArray(cached.entries)
     || !Array.isArray(expected.entries) || cached.entries.length !== expected.entries.length) return false;
+  const expectedEntries: unknown[] = (expected.entries as readonly unknown[]).slice();
   const seen = new Set<unknown>();
-  for (const [index, original] of expected.entries.entries()) {
-    if (!isRecord(original) || seen.has(original.uid)) continue;
-    const uid = original.uid;
+  for (const [index, imported] of expected.entries.entries()) {
+    if (!isRecord(imported) || seen.has(imported.uid)) continue;
+    const uid = imported.uid;
     seen.add(uid);
     const mirror: unknown = cached.entries[index];
     if ((typeof uid !== 'number' && typeof uid !== 'string') || !isRecord(mirror)
-      || mirror.uid !== uid || sameHostValue(mirror, original)) continue;
+      || mirror.uid !== uid || sameHostValue(mirror, imported)) continue;
+    const original: HostRecord = { ...imported };
+    expectedEntries[index] = original;
     const entry = copyEntries[uid];
     const stored = bookEntries[uid];
     if (!isRecord(entry) || !isRecord(stored) || entry.uid !== uid || stored.uid !== uid) continue;
@@ -505,7 +518,7 @@ function matchesOriginalData(
       applyEditorMirror(mirror, original, ['extensions', 'vectorized'], entry.vectorized);
     }
   }
-  return sameHostValue(cached, expected);
+  return sameHostValue(cached, { ...expected, entries: expectedEntries });
 }
 
 function entryUid(key: string, entry: unknown): number | null {
@@ -643,27 +656,62 @@ export function worldbookHistoryJson(value: unknown, identify: (text: string) =>
 
 export type AcknowledgedWorldbookWrite = Readonly<{ replaced: string; written: string }>;
 
-/** Compare one snapshot of the live cache with the durable book and, only on conflict, its predecessor. */
+/**
+ * A durable revision as the exact JSON a write compares the live cache with,
+ * and that JSON parsed, once proven a record whose entries are a record.
+ * Nothing modifies the parsed book. It is the shape evidence that lets a
+ * byte-identical cache pass without parsing anything, and the book a
+ * conflicting cache is compared with.
+ */
+export type ParsedWorldbookBaseline = Readonly<{ json: string; book: Readonly<HostRecord> }>;
+
+// Only baselines made here count: a historical caller's raw book can hold any keys.
+const parsedBaselines = new WeakSet<ParsedWorldbookBaseline>();
+
+/**
+ * The baseline of `json` and `book`, its own `JSON.parse` result, or null
+ * when that parse is not a Worldbook's shape. The caller keeps `book` from
+ * every change, the native save's included.
+ */
+export function parsedWorldbookBaseline(json: string, book: unknown): ParsedWorldbookBaseline | null {
+  if (!isRecord(book) || !isRecord(book.entries)) return null;
+  const baseline = Object.freeze({ json, book });
+  parsedBaselines.add(baseline);
+  return baseline;
+}
+
+export function isParsedWorldbookBaseline(value: unknown): value is ParsedWorldbookBaseline {
+  return typeof value === 'object' && value !== null && parsedBaselines.has(value as ParsedWorldbookBaseline);
+}
+
+/**
+ * Compare one snapshot of the live cache with the durable book and, only on
+ * conflict, its predecessor. `persisted` is the book, its JSON, or a parsed
+ * baseline whose shape a caller already proved.
+ */
 export function compareWorldbookWorkingCopy(
   working: unknown,
   persisted: unknown,
   readSuperseded?: () => AcknowledgedWorldbookWrite | undefined,
 ): WorkshopTavernRecordedCacheConflictEvidenceV1 | null {
+  const baseline = isParsedWorldbookBaseline(persisted) ? persisted : undefined;
   let copy: unknown;
   let book: unknown;
-  let rawBook: string | undefined;
   try {
     const rawCopy = JSON.stringify(working);
-    rawBook = typeof persisted === 'string' ? persisted : JSON.stringify(persisted);
+    const rawBook = baseline?.json ?? (typeof persisted === 'string' ? persisted : JSON.stringify(persisted));
     if (rawCopy === undefined || rawBook === undefined) {
       return singleCacheConflict({ scope: 'book', change: 'shape-mismatch' }).evidence;
     }
+    // Identical bytes parse to the baseline's proven shape.
+    if (baseline !== undefined && rawCopy === rawBook) return null;
     copy = JSON.parse(rawCopy);
     if (rawCopy === rawBook && isRecord(copy) && isRecord(copy.entries)) return null;
-    book = JSON.parse(rawBook);
+    book = baseline?.book ?? JSON.parse(rawBook);
   } catch {
     return singleCacheConflict({ scope: 'book', change: 'uncomparable' }).evidence;
   }
+  // compareRevision reads both documents without modifying either.
   const current = compareRevision(copy, book);
   if (!current) return null;
   const previous = isRecord(book) ? readSuperseded?.() : undefined;
@@ -679,8 +727,7 @@ export function compareWorldbookWorkingCopy(
     }
     return digest;
   };
-  // compareRevision may have applied noSave mirrors to its private book.
-  const durable = worldbookHistoryJson(JSON.parse(rawBook), identify);
+  const durable = worldbookHistoryJson(book, identify);
   if (durable !== previous.written && !sameHostValue(JSON.parse(durable), JSON.parse(previous.written))) {
     return current.evidence;
   }
