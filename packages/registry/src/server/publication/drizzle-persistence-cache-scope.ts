@@ -65,7 +65,7 @@ function decodeFact<Schema extends z.ZodType>(schema: Schema, value: unknown): z
  * every stored source version; the rest of the source is never selected.
  * The directory counts as unchanged only when the request's snapshot and the
  * snapshot it succeeded both pin the same directory object, which is one row
- * per content identity. A delayed refresh so reads what that publication did,
+ * per content identity, or both pin none. A delayed refresh so reads what that publication did,
  * never the latest state.
  */
 export const readConsumerCacheRequests = Effect.fn('registry.publication.persistence.read-consumer-cache-requests')(function* (
@@ -87,8 +87,11 @@ export const readConsumerCacheRequests = Effect.fn('registry.publication.persist
     version: workshopPackageReleases.version,
     publisherId: sql<string | null>`case when ${request.kind} = 'publisher_profile_changed'
       then ${request.sourceEnvelope} #>> '{data,publisherId}' end`,
-    openingDirectoryChanged: sql<boolean>`coalesce(
-      ${snapshot.openingDirectoryObjectId} <> ${previousSnapshot.openingDirectoryObjectId}, true)`,
+    // Two absent pins (historical Indexes without a directory) are the same
+    // directory; a request without a snapshot or predecessor is unknown.
+    openingDirectoryChanged: sql<boolean>`case
+      when ${snapshot.snapshotId} is null or ${previousSnapshot.snapshotId} is null then true
+      else ${snapshot.openingDirectoryObjectId} is distinct from ${previousSnapshot.openingDirectoryObjectId} end`,
   }).from(request)
     .leftJoin(snapshot, eq(snapshot.requestId, request.requestId))
     .leftJoin(previousSnapshot, eq(previousSnapshot.snapshotId, snapshot.previousSnapshotId))
