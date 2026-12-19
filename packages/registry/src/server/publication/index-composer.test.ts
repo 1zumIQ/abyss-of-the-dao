@@ -28,6 +28,7 @@ import {
   composeRegistryBootstrapBaseV1,
   composeRegistryIndexPublicationV1,
   type RegistryIndexCompositionBaseV1,
+  type RegistryIndexCompositionPreviousV1,
 } from './index-composer';
 
 const sha = (character: string) => character.repeat(64);
@@ -607,6 +608,30 @@ describe('Registry Index publication composer v1', () => {
       { packageId, publisher: { currentDisplayName: 'Changed publisher' } },
       { packageId: sibling.packageId, publisher: { currentDisplayName: 'Changed publisher' } },
     ]);
+    expect(renamed.kind === 'snapshot_renewal' ? null : renamed.change).toEqual({
+      packageIds: [packageId, sibling.packageId],
+      openingSources: false,
+      visibility: true,
+      publisherIds: [publisherId],
+      cardManifests: false,
+    });
+  });
+
+  it('reports only the released package for an update under an unchanged publisher', async () => {
+    const sibling = modPackage({ id: `mod:${publisherId}.sibling_fixture`, recordId: secondRecordId });
+    const base = await previousBase([modPackage({}), sibling]);
+    const updated = await composeRelease(base, '2.0.0');
+
+    expect(updated.kind === 'snapshot_renewal' ? null : updated.change).toEqual({
+      packageIds: [packageId], openingSources: false, visibility: false, publisherIds: [], cardManifests: false,
+    });
+    // Overlay keeps each untouched package object, so the comparison stays by identity.
+    expect(updated.verifiedIndex.current.packages[1]).toEqual(base.verifiedIndex.current.packages[1]);
+    const bootstrapped = await composeRelease(
+      await composeRegistryBootstrapBaseV1({ cardManifests: [await loadPublishedCardManifest('5.1.0')], packages: [] }),
+      '1.0.0',
+    );
+    expect(bootstrapped.kind === 'snapshot_renewal' ? undefined : bootstrapped.change).toBeNull();
   });
 
   it('converges a failed package restore and stale profile before adding a release', async () => {
@@ -666,7 +691,7 @@ describe('Registry Index publication composer v1', () => {
     ]);
     const base = await setup(v51);
     const emptyDirectory = await identifyOpeningDirectory(buildOpeningDirectory([]));
-    const resolveOpeningDirectory = vi.fn(async (_index: RegistryIndex, _previous: RegistryIndex | null) => emptyDirectory);
+    const resolveOpeningDirectory = vi.fn(async (_index: RegistryIndex, _previous: RegistryIndexCompositionPreviousV1 | null) => ({ directory: emptyDirectory, stored: false }));
 
     const result = await composeRegistryIndexPublicationV1({
       base,
@@ -681,7 +706,11 @@ describe('Registry Index publication composer v1', () => {
       cardManifests: result.verifiedIndex.current.cardManifests,
       packages: result.verifiedIndex.current.packages,
     });
-    expect(previous).toBe(overlaid(base));
+    expect(previous?.index ?? null).toBe(overlaid(base));
+    expect(previous?.change ?? null).toEqual(previous === null ? null : {
+      packageIds: [], openingSources: false, visibility: false, publisherIds: [], cardManifests: true,
+    });
+    expect(result).toMatchObject({ change: previous?.change ?? null });
   });
 
   it('replaces the full CardManifest set deterministically and rejects global name conflicts', async () => {

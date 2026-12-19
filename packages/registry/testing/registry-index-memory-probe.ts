@@ -88,7 +88,7 @@ const emptyDirectory = await identifyOpeningDirectory({ schemaVersion: 1, data: 
 const composition = await composeRegistryIndexPublicationV1({
   base: { kind: 'previous', verifiedIndex: current },
   sourceEnvelope: registrySnapshotPublicationSourceCodec.encode(mutation),
-  resolveOpeningDirectory: async () => emptyDirectory,
+  resolveOpeningDirectory: async () => ({ directory: emptyDirectory, stored: false }),
   expectedReleaseExecutionIdentity: {
     releasePublicationId: mutation.releasePublicationId, plannedReleaseId: mutation.plannedReleaseId,
     packageRecordId: mutation.package.packageRecordId, version: mutation.release.version,

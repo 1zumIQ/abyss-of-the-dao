@@ -7,6 +7,7 @@ import {
 } from '@daoyuan/domain/opening/directory-projection';
 import { identifyOpeningDirectory, selectOpeningDirectoryReleases, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
 import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import type { RegistryIndexProjectionChange } from '@daoyuan/registry/domain/index-projection-change';
 import { releaseDocumentLinkageUnchangedV1, verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import * as Effect from 'effect/Effect';
@@ -23,6 +24,8 @@ type OpeningDirectoryCompositionInput = Readonly<{
   previous?: Readonly<{
     /** The verified Index this composition overlays. */
     index: RegistryIndex;
+    /** What the overlay changed in `index`'s projections. */
+    change: RegistryIndexProjectionChange;
     /** The writer-version directory at `locator`; null when it is absent or not authentic. Storage transport failures throw. */
     readOpeningDirectory(locator: OpeningDirectoryLocator): Promise<VerifiedOpeningDirectoryV1 | null>;
   }>;
@@ -74,12 +77,53 @@ const reusableSources = Effect.fn('registry.publication.reusable-sources')(funct
   return reused;
 });
 
+/** True when every selected source has exactly its slice in `directory`, and nothing else does. */
+function directoryMatchesSources(directory: VerifiedOpeningDirectoryV1, selected: readonly SelectedOpeningRelease[]): boolean {
+  const slices = openingDirectoryReleasesOf(directory.wire);
+  return slices.size === selected.length && selected.every(({ pkg, release }) => {
+    const slice = slices.get(pkg.packageId);
+    return slice?.version === release.version
+      && slice.displayName === release.displayName
+      && slice.openingPresetOrder.length === release.counts.openingPresets;
+  });
+}
+
+/**
+ * The directory the previous Index pins, when the overlay changed no source,
+ * no source's linkage and so no input of the writer. Its bytes are then the
+ * directory of the new Index too, so it is neither rebuilt nor rewritten.
+ */
+const unchangedDirectory = Effect.fn('registry.publication.unchanged-opening-directory')(function* (
+  input: OpeningDirectoryCompositionInput,
+  selected: readonly SelectedOpeningRelease[],
+): Effect.fn.Return<VerifiedOpeningDirectoryV1 | null, unknown> {
+  const previous = input.previous;
+  if (previous === undefined || previous.change.openingSources) return null;
+  // A historical v1 Index pins no directory.
+  const locator = previous.index.openingDirectory;
+  if (locator === null) return null;
+  // Incoming bytes are always verified against the target Index.
+  if (selected.some(({ pkg, release }) => input.incoming?.packageId === pkg.packageId && input.incoming.version === release.version)) return null;
+  // Null for a missing, damaged or other-version directory: the writer
+  // format may have changed, so it is rebuilt below.
+  const directory = yield* awaitPort(previous.readOpeningDirectory(locator));
+  return directory !== null && directoryMatchesSources(directory, selected) ? directory : null;
+});
+
 /** Resolves only each package's currently visible release, under its pinned Index identity. */
 export const composeRegistryOpeningDirectory = Effect.fn('registry.publication.compose-registry-opening-directory')(function* (
   input: OpeningDirectoryCompositionInput,
 ): Effect.fn.Return<VerifiedOpeningDirectoryV1, unknown> {
   const selected = selectOpeningDirectoryReleases(input.index);
-  const reused = yield* reusableSources(input, selected);
+  let previousDirectory: Promise<VerifiedOpeningDirectoryV1 | null> | undefined;
+  const withOnePreviousRead: OpeningDirectoryCompositionInput = input.previous === undefined ? input : {
+    ...input,
+    // Both reuse paths read the one directory the previous Index pins.
+    previous: { ...input.previous, readOpeningDirectory: (locator) => previousDirectory ??= input.previous!.readOpeningDirectory(locator) },
+  };
+  const unchanged = yield* unchangedDirectory(withOnePreviousRead, selected);
+  if (unchanged !== null) return unchanged;
+  const reused = yield* reusableSources(withOnePreviousRead, selected);
   const releases: OpeningDirectoryRelease[] = [...reused.values()];
   const pending = selected.filter(({ pkg }) => !reused.has(pkg.packageId));
   // Bound both document count and bytes per batch.
