@@ -4,7 +4,9 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 
-import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
+import { describe, expect, it, vi } from 'vitest';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   projectWorkshopDymodRegexToTavernV2,
   projectWorkshopDymodWorldbookToTavernV2,
@@ -45,6 +47,12 @@ import {
 } from './package-release-content';
 import type { HydratedReleaseDocumentV1 } from './release-document-closure';
 import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
+
+// Counts how often detail projection formats a value.
+vi.mock('@daoyuan/schema/canonical-json', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@daoyuan/schema/canonical-json')>();
+  return { ...original, canonicalizeJson: vi.fn(original.canonicalizeJson) };
+});
 
 const restoreEntryOriginal = (
   state: LocalPreviewPackageContentStateV1,
@@ -104,7 +112,7 @@ function regexSource(overrides: Readonly<Record<string, unknown>> = {}) {
 function releaseDocument(titles: Readonly<{
   worldbook?: string;
   regex?: string;
-}> = {}): ReleaseDocument {
+}> = {}, regex: Readonly<Record<string, unknown>> = {}): ReleaseDocument {
   return decodeReleaseDocumentWire({
     schemaVersion: 1,
     package: {
@@ -149,7 +157,7 @@ function releaseDocument(titles: Readonly<{
       [REGEX_ENTRY_ID]: {
         type: 'regex',
         defaultEnabled: true,
-        content: regexSource({ scriptName: titles.regex ?? 'Release title' }),
+        content: regexSource({ scriptName: titles.regex ?? 'Release title', ...regex }),
       },
     },
     ordering: {
@@ -244,6 +252,21 @@ function createState(omittedEntryId?: string) {
     snapshot: snapshot(),
     recognition: recognition(omittedEntryId),
     release: hydratedRelease(),
+  });
+}
+
+/** The Regex entry's local record, and optionally its signed one, with other fields as in `snapshot`. */
+function createRegexState(
+  local: Readonly<Record<string, unknown>>,
+  signed: Readonly<Record<string, unknown>> = {},
+) {
+  return createLocalPreviewPackageContentStateV1({
+    snapshot: localCardSnapshot('Fixture card', [localWorldbook('[DLC][a]'), localWorldbook('[DLC][b]')], [{
+      ...regexSource({ id: '00000000-0000-4000-8000-000000000099', scriptName: '[DLC][private regex marker]' }),
+      ...local,
+    }]),
+    recognition: recognition(),
+    release: hydratedRelease(releaseDocument({}, signed)),
   });
 }
 
@@ -798,6 +821,98 @@ describe('local PackageRelease controlled content', () => {
     expect(serialized).not.toContain(REGEX_SOURCE_ID);
     expect(serialized).not.toContain('sourceIndex');
     expect(serialized).not.toContain('tail-secret');
+  });
+
+  it('previews a large field from one bounded encoding without splitting a scalar', () => {
+    // 1 MiB of one-, three- and four-byte scalars.
+    const body = '中a😃'.repeat(131_072);
+    const state = enableEntry(createRegexState({ replaceString: body, disabled: true }), REGEX_ENTRY_ID);
+    expect(state.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)!.proposed.raw)
+      .toMatchObject({ disabled: false, replaceString: body });
+    const encode = vi.spyOn(TextEncoder.prototype, 'encode');
+    vi.mocked(canonicalizeJson).mockClear();
+
+    const detail = projectLocalPreviewPackageContentEntryDetailV1(state, REGEX_ENTRY_ID);
+
+    expect(encode).not.toHaveBeenCalled();
+    encode.mockRestore();
+    // A switch-only proposal keeps the value, which is formatted once.
+    expect(vi.mocked(canonicalizeJson).mock.calls.filter(([value]) => value === body)).toHaveLength(1);
+    // The opening quote and 47 repetitions take 377 bytes; the next emoji would end at byte 385.
+    const preview = { status: 'value', preview: `"${'中a😃'.repeat(47)}中a`, utf8Bytes: 381, truncated: true };
+    expect(detail.fields.find(({ fieldId }) => fieldId === 'regex.replaceString')).toEqual(expect.objectContaining({
+      actual: preview,
+      proposed: preview,
+      actualChangedFromOriginal: true,
+      proposedChangedFromOriginal: true,
+      proposedChangedFromActual: false,
+      truncated: true,
+    }));
+    expect(detail.usage.previewUtf8Bytes).toBe(detail.fields.reduce((total, field) => total
+      + [field.actual, field.original, field.proposed]
+        .reduce((sum, value) => sum + (value.status === 'value' ? value.utf8Bytes : 0), 0), 0));
+  });
+
+  it('previews the longest canonical prefix that fits, whatever the scalars and escapes', () => {
+    const limit = LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.fieldPreviewUtf8Bytes;
+    const encoder = new TextEncoder();
+    fc.assert(fc.property(fc.string({ unit: 'binary', maxLength: 300 }), (replaceString) => {
+      const text = JSON.stringify(replaceString);
+      let expected = '';
+      for (const scalar of text) {
+        if (encoder.encode(expected + scalar).byteLength > limit) break;
+        expected += scalar;
+      }
+      const { actual } = projectLocalPreviewPackageContentEntryDetailV1(createRegexState({ replaceString }), REGEX_ENTRY_ID)
+        .fields.find(({ fieldId }) => fieldId === 'regex.replaceString')!;
+      expect(actual).toEqual({
+        status: 'value',
+        preview: expected,
+        utf8Bytes: encoder.encode(expected).byteLength,
+        truncated: expected !== text,
+      });
+    }), { numRuns: 200 });
+  });
+
+  it('compares whole values behind an identical visible prefix, before and after a restore', () => {
+    const prefix = 'p'.repeat(LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.fieldPreviewUtf8Bytes);
+    // The JSON card drops an undefined member, leaving the field missing.
+    const state = createRegexState(
+      { replaceString: `${prefix}local`, promptOnly: undefined },
+      { replaceString: `${prefix}signed` },
+    );
+    const field = (current: LocalPreviewPackageContentStateV1, fieldId: string) => (
+      projectLocalPreviewPackageContentEntryDetailV1(current, REGEX_ENTRY_ID).fields
+        .find((candidate) => candidate.fieldId === fieldId)!
+    );
+
+    const before = field(state, 'regex.replaceString');
+    expect(before.actual).toEqual(before.original);
+    expect(before).toMatchObject({
+      actualChangedFromOriginal: true,
+      proposedChangedFromActual: false,
+      truncated: true,
+    });
+    expect(field(state, 'regex.promptOnly')).toMatchObject({
+      actual: { status: 'missing' },
+      proposed: { status: 'missing' },
+      actualChangedFromOriginal: true,
+      proposedChangedFromActual: false,
+    });
+
+    const restored = restoreEntryOriginal(state, REGEX_ENTRY_ID);
+    const after = field(restored, 'regex.replaceString');
+    expect(after.proposed).toEqual(before.actual);
+    expect(after).toMatchObject({
+      actualChangedFromOriginal: true,
+      proposedChangedFromOriginal: false,
+      proposedChangedFromActual: true,
+    });
+    expect(field(restored, 'regex.promptOnly')).toMatchObject({
+      actual: { status: 'missing' },
+      proposed: { status: 'value', preview: 'false' },
+      proposedChangedFromActual: true,
+    });
   });
 
   it('keeps unavailable entry details opaque and rejects raw identity mismatches', () => {
