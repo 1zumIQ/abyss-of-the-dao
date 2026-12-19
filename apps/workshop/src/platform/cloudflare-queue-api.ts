@@ -176,7 +176,9 @@ function readCloudflareApiJson(
       headers.set('Authorization', `Bearer ${apiToken}`);
       return fetchImplementation(url, {
         ...init,
-        redirect: 'error',
+        // workerd refuses `redirect: 'error'` without the fetch_redirect_error
+        // compatibility flag; a 3xx answered here is not ok and fails below.
+        redirect: 'manual',
         headers,
         signal,
       });

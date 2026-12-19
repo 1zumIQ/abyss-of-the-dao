@@ -101,3 +101,22 @@ describe('the Cloudflare Queue API deadline', () => {
     }
   });
 });
+
+describe('a Cloudflare Queue API redirect', () => {
+  it('fails the inventory read without following it', async () => {
+    const sent: RequestInit[] = [];
+    const fetchImplementation = (async (_input: string | URL | Request, init?: RequestInit) => {
+      sent.push(init!);
+      return new Response(null, { status: 302, headers: { location: 'https://example.com/elsewhere' } });
+    }) as typeof fetch;
+
+    const error = await resolveWorkshopCloudflareQueueId(configuration, 'daoyuan-workshop-preview-cleanup', fetchImplementation)
+      .catch((thrown: unknown) => thrown);
+
+    // workerd rejects `redirect: 'error'` at this compatibility date, so a 3xx is answered and refused.
+    expect(sent).toMatchObject([{ redirect: 'manual' }]);
+    expect(projectWorkshopCloudflareQueueApiFailure(error)).toEqual({
+      kind: 'WorkshopCloudflareQueueApiError', phase: 'inventory', code: 'QUEUE_INVENTORY_REQUEST_FAILED', providerStatus: 302,
+    });
+  });
+});
