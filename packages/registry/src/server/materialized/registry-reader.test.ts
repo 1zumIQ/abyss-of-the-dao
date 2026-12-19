@@ -739,6 +739,23 @@ describe('materialized Registry SSR reader', () => {
       await reuse(reader, snapshot, '9.0.0', oversized.effect, 101);
       expect(oversized.verify).toHaveBeenCalledTimes(2);
 
+      // Overlapping reads of a document that can never be kept do not wait on each other.
+      const started: string[] = [];
+      let unblock!: () => void;
+      const unblocked = new Promise<void>((resolve) => { unblock = resolve; });
+      const blockingVerify = (label: string) => Effect.promise(async () => {
+        started.push(label);
+        await unblocked;
+        return releaseDocument('9.0.0');
+      });
+      const overlapping = Promise.all([
+        reuse(reader, snapshot, '9.0.0', blockingVerify('first'), 101),
+        reuse(reader, snapshot, '9.0.0', blockingVerify('second'), 101),
+      ]);
+      await vi.waitFor(() => { expect(started).toEqual(['first', 'second']); });
+      unblock();
+      await overlapping;
+
       const older = countedVerify('1.0.0');
       const newer = countedVerify('2.0.0');
       await reuse(reader, snapshot, '1.0.0', older.effect, 60);
