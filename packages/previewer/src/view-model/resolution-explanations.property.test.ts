@@ -57,7 +57,7 @@ const reason: fc.Arbitrary<LocalPreviewResolutionReasonV1> = fc.oneof(
     version,
     componentIds: fc.array(fc.constantFrom(...COMPONENT_IDS), { minLength: 1, maxLength: 5 }),
   }),
-).map((value) => ({ schemaVersion: 1 as const, ...value }));
+);
 
 /** Display names around the name bound, with astral characters at the cut. */
 const displayName = fc.oneof(

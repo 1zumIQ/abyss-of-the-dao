@@ -844,7 +844,6 @@ describe('local preview proposal state', () => {
         packages: [],
         diagnosticCodes: ['HARD_EXCLUSION_REQUIRED' as const],
         reasons: [{
-          schemaVersion: 1 as const,
           kind: 'no-versions' as const,
           nodeId: PACKAGE_ID,
           allowedVersions: [],
@@ -865,7 +864,6 @@ describe('local preview proposal state', () => {
       diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
       incompleteReason: null,
       reasons: [{
-        schemaVersion: 1,
         kind: 'no-versions',
         nodeId: PACKAGE_ID,
         allowedVersions: [],
@@ -891,7 +889,6 @@ describe('local preview proposal state', () => {
           packages: [],
           diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
           reasons: [{
-            schemaVersion: 1,
             kind: 'no-versions',
             nodeId: PACKAGE_ID,
             allowedVersions: [],
@@ -950,7 +947,6 @@ describe('local preview proposal state', () => {
           packages: [],
           diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
           reasons: [{
-            schemaVersion: 1,
             kind: 'no-versions',
             nodeId: PACKAGE_ID,
             allowedVersions: [],
@@ -1253,7 +1249,6 @@ describe('local preview proposal state', () => {
 
     const request = resolve.mock.calls[0]?.[0];
     expect(request).toEqual({
-      schemaVersion: 2,
       actionId: 'repair-1',
       sessionRevision: 1,
       operation: 'repair',
@@ -1337,7 +1332,6 @@ describe('localPreviewProposalVisibleStateEqualV1', () => {
       diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
       incompleteReason: null,
       reasons: [{
-        schemaVersion: 1 as const,
         kind: 'no-versions' as const,
         nodeId: PACKAGE_ID,
         allowedVersions: [...allowedVersions],

@@ -235,12 +235,7 @@ export type LocalPreviewResolutionResultV1 = z.infer<
   typeof localPreviewResolutionResultSchemaV1
 >;
 
-// Version 2 resolves the card as one core: the request names its exact
-// version and nothing else of the card. Same-build boundary, no Envelope.
-const LocalPreviewResolutionRequestSchemaVersion = 2 as const;
-
 export const localPreviewResolutionRequestSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(LocalPreviewResolutionRequestSchemaVersion),
   actionId: actionIdSchema,
   sessionRevision: z.number().int().nonnegative().safe(),
   operation: z.enum(['reconcile', 'repair']),
@@ -1117,7 +1112,6 @@ function resolutionRequest(
     [pkg.id, pkg.selectedRelease?.version ?? null] as const
   )));
   return deepFreezeLocalPreviewValue({
-    schemaVersion: LocalPreviewResolutionRequestSchemaVersion,
     actionId,
     sessionRevision: state.sessionRevision + 1,
     operation: action.kind === 'repair' ? 'repair' : 'reconcile',

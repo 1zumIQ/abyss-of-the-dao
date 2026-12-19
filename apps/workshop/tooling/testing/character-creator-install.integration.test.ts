@@ -167,7 +167,7 @@ describe('compiled character creator Workshop installation', () => {
     const verifiedIndex = await verifyRegistryIndexCanonicalBytes(new TextEncoder().encode(requireCanonicalJson(index)));
     const resolver = createLocalPreviewResolverV1({registryIndex: verifiedIndex, kernel: createJsonLocalPreviewSolverKernelV1({solveJson, memoryByteLength: () => 0})});
     const result = await resolver.resolve({
-      schemaVersion: 2, actionId: 'install-compiled-creator', sessionRevision: 1, operation: 'reconcile', coreVersion,
+      actionId: 'install-compiled-creator', sessionRevision: 1, operation: 'reconcile', coreVersion,
       packages: [{packageId: content.package.id, proposedVersion: '1.0.0', installedPreference: null, hardPin: null, provenance: 'user'}], hardExclusions: [],
     });
     if (result.status !== 'resolved') throw new Error(`Expected installable compiled creator: ${JSON.stringify(result)}`);

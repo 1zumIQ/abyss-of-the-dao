@@ -145,7 +145,6 @@ function request(options: Readonly<{
   coreVersion?: string;
 }>): LocalPreviewResolutionRequestV1 {
   return {
-    schemaVersion: 2,
     actionId: 'resolve-test',
     sessionRevision: 1,
     operation: 'reconcile',
@@ -345,7 +344,6 @@ describe('local PubGrub resolver adapter', () => {
       diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_PIN_UNAVAILABLE', 'RELEASE_INELIGIBLE'],
     });
     expect(result.reasons).toContainEqual({
-      schemaVersion: 1,
       kind: 'release-ineligible',
       nodeId: A_ID,
       version: '2.0.0',
@@ -532,7 +530,6 @@ describe('local PubGrub resolver adapter', () => {
       diagnosticCodes: ['DEPENDENCY_CONFLICT', 'DEPENDENCY_UNSATISFIABLE'],
     });
     expect(forced.reasons).toContainEqual({
-      schemaVersion: 1,
       kind: 'conflict',
       sourceNodeId: A_ID,
       sourceVersion: '2.0.0',
@@ -601,7 +598,6 @@ describe('local PubGrub resolver adapter', () => {
       diagnosticCodes: ['DEPENDENCY_CYCLE', 'DEPENDENCY_UNSATISFIABLE'],
     });
     expect(result.reasons).toContainEqual({
-      schemaVersion: 1,
       kind: 'dependency-cycle',
       nodeIds: [A_ID, B_ID],
     });

@@ -453,7 +453,6 @@ describe('local preview projection historical diagnostics', () => {
         ],
         incompleteReason: null,
         reasons: [{
-          schemaVersion: 1 as const,
           kind: 'dependency' as const,
           sourceNodeId: CHARACTER_MOD_ID,
           sourceVersions: ['1.0.0'],
@@ -542,7 +541,6 @@ describe('local preview projection historical diagnostics', () => {
         ],
         incompleteReason: null,
         reasons: [{
-          schemaVersion: 1 as const,
           kind: 'dependency' as const,
           sourceNodeId: CHARACTER_MOD_ID,
           sourceVersions: ['1.0.0'],
@@ -550,7 +548,6 @@ describe('local preview projection historical diagnostics', () => {
           ranges: ['^5.3.0'],
           allowedVersions: [],
         }, {
-          schemaVersion: 1 as const,
           kind: 'conflict' as const,
           sourceNodeId: CHARACTER_MOD_ID,
           sourceVersion: '1.0.0',

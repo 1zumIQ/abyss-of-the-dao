@@ -18,7 +18,6 @@ import {
   type LocalPreviewResolverPortV1,
 } from '@daoyuan/previewer/domain/proposal';
 import {
-  LocalPreviewResolutionReasonSchemaVersion,
   type LocalPreviewResolutionReasonV1,
 } from '@daoyuan/previewer/domain/resolution-reason';
 import { releaseSelection, type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
@@ -431,7 +430,6 @@ function mapSolverReason(
 ): LocalPreviewResolutionReasonV1 {
   if (reason.kind === 'presence') {
     return {
-      schemaVersion: LocalPreviewResolutionReasonSchemaVersion,
       kind: 'presence',
       nodeId: reason.nodeId,
       requirement: compiled.requestPackages.get(reason.nodeId)?.hardPin
@@ -462,7 +460,6 @@ function mapSolverReason(
       throw new ResolverAdapterInputError('Solver dependency reason has no domain relation');
     }
     return {
-      schemaVersion: LocalPreviewResolutionReasonSchemaVersion,
       kind: 'dependency',
       sourceNodeId: reason.sourceNodeId,
       sourceVersions,
@@ -500,7 +497,6 @@ function mapSolverReason(
       throw new ResolverAdapterInputError('Solver conflict reason has no domain relation');
     }
     return {
-      schemaVersion: LocalPreviewResolutionReasonSchemaVersion,
       kind: 'conflict',
       sourceNodeId: reason.sourceNodeId,
       sourceVersion,
@@ -510,7 +506,6 @@ function mapSolverReason(
     };
   }
   return {
-    schemaVersion: LocalPreviewResolutionReasonSchemaVersion,
     kind: 'no-versions',
     nodeId: reason.nodeId,
     allowedVersions: versionsForIds(
@@ -548,7 +543,6 @@ function ineligibleReasons(
   }
   return [...named].sort(compareBinaryText).flatMap((nodeId) => (
     (compiled.nodes.get(nodeId)?.ineligible ?? []).map((release): LocalPreviewResolutionReasonV1 => ({
-      schemaVersion: LocalPreviewResolutionReasonSchemaVersion,
       kind: 'release-ineligible',
       nodeId,
       version: release.version,
@@ -699,7 +693,6 @@ function resolvedPackagesAndGraph(
   }
   const analysis = analyzeSelectedDependencyGraph(graphNodes);
   const graphReasons = analysis.cycles.map((cycle): LocalPreviewResolutionReasonV1 => ({
-    schemaVersion: LocalPreviewResolutionReasonSchemaVersion,
     kind: 'dependency-cycle',
     nodeIds: cycle.nodes.map(({ id }) => id).sort(compareBinaryText),
   }));
