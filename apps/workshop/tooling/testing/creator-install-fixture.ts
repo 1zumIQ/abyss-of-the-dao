@@ -120,7 +120,7 @@ const resolutions = [];
 for (const original of originals) {
   for (const installed of [true, false]) {
     const selectedPackages = packages.filter(pkg => installed || pkg.kind === 'regular');
-    const result = await resolver.resolve({ schemaVersion: 2, actionId: `fixture_${original.version.replaceAll('.', '_')}_${installed}`, sessionRevision: 1, operation: 'reconcile', coreVersion: original.version,
+    const result = await resolver.resolve({ actionId: `fixture_${original.version.replaceAll('.', '_')}_${installed}`, sessionRevision: 1, operation: 'reconcile', coreVersion: original.version,
       packages: selectedPackages.map(pkg => ({ packageId: pkg.content.package.id, proposedVersion: '1.0.0', installedPreference: null, hardPin: null, provenance: 'user' })), hardExclusions: [],
     });
     if (result.status !== 'resolved') throw new Error(`Resolver rejected ${original.version}/${installed}: ${JSON.stringify(result)}`);

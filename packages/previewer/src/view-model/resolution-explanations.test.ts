@@ -101,13 +101,11 @@ function registryIndexWithTitles(
 
 function reasons(): readonly LocalPreviewResolutionReasonV1[] {
   return [{
-    schemaVersion: 1,
     kind: 'presence',
     nodeId: SOURCE_ID,
     requirement: 'hard-pin',
     allowedVersions: ['1.0.0'],
   }, {
-    schemaVersion: 1,
     kind: 'dependency',
     sourceNodeId: SOURCE_ID,
     sourceVersions: ['1.0.0'],
@@ -115,7 +113,6 @@ function reasons(): readonly LocalPreviewResolutionReasonV1[] {
     ranges: ['^2.0.0'],
     allowedVersions: ['2.0.0'],
   }, {
-    schemaVersion: 1,
     kind: 'conflict',
     sourceNodeId: SOURCE_ID,
     sourceVersion: '1.0.0',
@@ -123,16 +120,13 @@ function reasons(): readonly LocalPreviewResolutionReasonV1[] {
     range: '^2.0.0',
     targetVersions: ['2.0.0'],
   }, {
-    schemaVersion: 1,
     kind: 'no-versions',
     nodeId: TARGET_ID,
     allowedVersions: [],
   }, {
-    schemaVersion: 1,
     kind: 'dependency-cycle',
     nodeIds: [SOURCE_ID, TARGET_ID, 'daoyuan.core'],
   }, {
-    schemaVersion: 1,
     kind: 'release-ineligible',
     nodeId: SOURCE_ID,
     version: '2.0.0',
@@ -194,7 +188,6 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     const index = registryIndex();
     const pinned = createLocalPreviewResolutionExplanationsV1({
       reasons: [{
-        schemaVersion: 1,
         kind: 'no-versions',
         nodeId: SOURCE_ID,
         allowedVersions: [],
@@ -205,7 +198,6 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     });
     const multiple = createLocalPreviewResolutionExplanationsV1({
       reasons: [{
-        schemaVersion: 1,
         kind: 'dependency',
         sourceNodeId: SOURCE_ID,
         sourceVersions: ['1.0.0', '2.0.0'],
@@ -239,7 +231,6 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     const boundaryTitle = `${'甲'.repeat(54)}😀后续名称`;
     const explanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [{
-        schemaVersion: 1,
         kind: 'no-versions',
         nodeId: SOURCE_ID,
         allowedVersions: [],
@@ -267,7 +258,6 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     ).join(' || ');
     const index = registryIndexWithTitles('来源扩展'.repeat(30), '目标扩展'.repeat(30));
     const dependency = localPreviewResolutionReasonSchemaV1.parse({
-      schemaVersion: 1,
       kind: 'dependency',
       sourceNodeId: SOURCE_ID,
       sourceVersions: ['1.0.0', '1.0.1', '1.0.2'],
@@ -276,7 +266,6 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       allowedVersions: ['2.0.0', '2.0.1', '2.0.2'],
     });
     const conflict = localPreviewResolutionReasonSchemaV1.parse({
-      schemaVersion: 1,
       kind: 'conflict',
       sourceNodeId: SOURCE_ID,
       sourceVersion: '1.0.0',
@@ -319,7 +308,6 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
 
   it('keeps the explanation projection bounded without changing domain reasons', () => {
     const manyReasons = deepFreezeLocalPreviewValue(Array.from({ length: 7 }, (_, index) => ({
-      schemaVersion: 1 as const,
       kind: 'presence' as const,
       nodeId: `dlc:daoyuan.missing_${index}`,
       requirement: 'hard-pin' as const,
@@ -341,7 +329,6 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     const unknownId = 'mod:pub_v1_cccccccccccccccccccccccccccccccc.unknown';
     const explanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [{
-        schemaVersion: 1,
         kind: 'no-versions',
         nodeId: unknownId,
         allowedVersions: [],
