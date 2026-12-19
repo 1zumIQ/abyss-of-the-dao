@@ -21,11 +21,14 @@ without Workshop Injection must reproduce the complete upstream card.
 
 ### 5.7.0 ownership
 
-Keep one reviewed resource per bundle in Card Data. Bind stable entry IDs
-to the upstream entries and their directory fragments. UIDs below identify
-the source records for review. Derive release entries, browsing groups and
-directory membership from those resources. Keep card-specific names, UIDs
-and parsing out of Runtime. Groups confer no ownership.
+Each [5.7.0 bundle](../../../packages/content/src/workshop-identity/preinstalled-dlcs/5.7.0)
+has a JSON file containing its package ID, display name and ordered pairs
+of source UID and permanent release entry ID. Preserve entry IDs across
+edits. Register new files in the [bundle loader](../../../packages/content/src/workshop-identity/bundles.ts).
+Run `pnpm --filter @daoyuan/card-data generate:workshop-card-manifests`
+after changing membership. The generator derives directory labels from
+the card and character registry, and migration titles from the matching
+5.6.0 Manifest bindings. Do not edit the generated projection by hand.
 
 Map each stable built-in ID and its original primary-book binding to one
 bundle package and release entry ID. Verify the mapping against the exact
@@ -33,12 +36,10 @@ distribution. Use that same mapping for groups, migration, replacements,
 draws and inventory. Exclude the mapped entries from logical core. Never
 create a managed-book duplicate or allow a second writer for the same UID.
 
-| Bundle | Faction UID | Character UIDs |
-| --- | --- | --- |
-| 聚宝乾坤 | 万宝楼 (273) | 万金柝 (278), 万璇玑 (279), 小翠 (277) |
-| 聚宝乾坤 | 黑金阁 (274) | 金玉满 (276), 百铃 (288), 谭茜 (341) |
-| 桃花灼灼 | 桃花宗 (302) | 桃幽 (293), 颜小落 (294), 桃夭诺 (295) |
-| 星罗万象 | 星道宗 (238) | 星宿 (232), 凤灵儿 (236), 公孙清 (237) |
+Filter only rows that identify an entry by its own label. For example,
+if a kingdom's description mentions a guild, disabling the guild leaves
+the kingdom's description intact. An entry without a directory row still
+has a switch and retains its original pool eligibility.
 
 Each bundle has one install toggle. Its faction and Character entries have
 independent switches. Never follow references in prose, cascade a faction
@@ -186,12 +187,12 @@ other conflicts. Never insert conflict markers.
 Honor explicit dependencies and historical mappings. Otherwise compare
 the merged plan, including transitive packages and proposed switches,
 with the distribution. Compare distinct [candidates](#runtime-selection)
-per slot and the [three rendered directories](#runtime-directories).
+per slot and the [rendered directories](#runtime-directories).
 Artwork alone changes neither. Show which differences triggered the proposal.
 
 If either differs, propose the one official Workshop Injection DLC in the
 same confirmation. Repeat resolution and merging once with the compatible
-release. A directory change alone brings in all eight Regex edits too.
+release. A directory change alone brings in all pool Regex edits too.
 Check the [final templates](./workshop-single-core-and-entry-replacement.md#official-character-pool-dlc)
 in Preview and Tavern preflight. Preflight verifies the selected plan
 without repeating the optional solve. Explicit selections and requirements
@@ -207,30 +208,31 @@ removed release in that plan.
 
 ## Runtime directories
 
-Core retains the full distributed bodies of UIDs 24, 36 and 5 as originals.
-The content bundles contribute no patches to directories or controllers.
-The shared injection release applies one EC 4 `textPatch` per controller.
-Replace the EJS reads of 玄天界主要势力与组织 and 玄天界关键人物 in UID 93
-and 仙界关键人物 in UID 155. Preserve all other calls and their order. Restore the original reads
+Core retains the complete original directories. Content bundles contribute
+no patches to directories or controllers. The shared injection release
+applies one EC 4 `textPatch` per controller to the EJS reads identified
+by the [directory contract](../../../packages/domain/src/tavern/directory-contract.ts).
+Preserve all other calls and their order. Restore the original reads
 through normal replacement reconciliation when injection is removed.
 
-At build time extract ordered fragments from the verified source. Check
+At build time derive row labels from the verified source. Check
 each mapping is unique and complete and that rendering all entries enabled
-reproduces all three bodies byte for byte. Share the rendering rule between
+reproduces every directory byte for byte. Share the rendering rule between
 Preview and Runtime. For each generation use the current installed owners
 and effective switches. Include a mapped row exactly when its owner is
 installed and that entry is enabled. Pool participation flags and the
 normally disabled directory storage entries do not gate rows. Keep a
 Character heading while any of its rows remain, even with the faction off.
-Remove the shared commerce heading only when both child sections are empty.
+Derive heading visibility from all descendant rows. Keep a section when
+any uncontrolled content remains, including local additions.
 Preserve unrelated text, formatting and order. Preserve unrelated edits
 in effective directory bodies where mappings remain unambiguous. Report
 incompatible edits during planning if a mapping cannot be established.
 
-UIDs 24, 36 and 5 are constant entries. When injection is active, exclude
+Directory storage entries are constant. When injection is active, exclude
 their direct World Info output for the bound card during generation while
 keeping the entries readable by name. Never change their stored switches.
-Turning off either controller must not trigger a substitute directory. If a host cannot
+Turning off a controller must not trigger a substitute directory. If a host cannot
 isolate direct output, flag enabled storage entries in Preview and at
 runtime as a bypass of filtering. Do not claim filtered output in that state.
 
@@ -248,13 +250,13 @@ physical record remains. Use the merged `beautyRankings` and
 `automaticEncounters` flags for the respective pools. Missing flags
 default to enabled. These flags affect selection only.
 
-The twelve bundled Characters retain their original per-slot memberships.
+Bundled Characters retain their original per-slot memberships.
 Filter them once as built-ins, even though the bundles own them. Only
 genuinely new Characters enter the ordinary package addition path.
 
 ## Cutover
 
-Ship the three bundles and the unified injection release together for
+Ship all configured bundles and the unified injection release together for
 5.7.0. There is no earlier public 5.7.0 pool-only release to upgrade.
 Earlier cards retain their pool-only behavior. Keep shipped releases immutable.
 
@@ -284,7 +286,7 @@ writes changes.
   injection from the final target plan. Never copy source Regex bodies,
   controller patches, Ledger records or physical bindings.
 - A 5.6.x card has no bundle membership to transfer. On a fresh target
-  start with all three bundles installed. On an existing target respect
+  start with all configured bundles installed. On an existing target respect
   explicit removals. Never infer an uninstall from missing package IDs
   or from a group whose entries were all switched off.
 - The current manual-package handoff carries no source switches. To
@@ -313,21 +315,22 @@ writes changes.
 - Import stock 5.7.0 without writes or injection. Preserve observed switches
   even when all are off. Remove and reinstall each bundle, verifying the
   original bindings, effective defaults and absence of duplicates.
-- Exhaust the 524,288 settings of three install toggles and sixteen switches
-  in the pure renderer. Check rows, headings, order, unchanged core fragments
-  and independence, including enabled Characters under disabled factions.
-- Exercise the patched UIDs 93 and 155 through EJS, World Info activation and
+- Check every bundle installation combination against the original pools.
+  Exercise independent entry switches, all-on and all-off states and mixed
+  selections across bundles. Verify row order, heading visibility, unchanged
+  cross-references and enabled Characters under disabled factions.
+- Exercise each patched controller through EJS, World Info activation and
   Regex processing. Capture final outbound model messages before transport
   for stock, partial, all-removed and restored states. Check directory rows,
   eligible draws and activated details separately from incidental mentions.
-  Enable 24, 36 and 5 individually and by group, then disable each controller. Check for
-  duplicate or unfiltered output and verify switches survive. Distinguish
+  Enable directory entries individually and by group, then disable each
+  controller. Check for duplicate or unfiltered output and verify switches survive. Distinguish
   missing Runtime (original directory reads and pool placeholders) from
   standalone operation (original reads and static draws). Test empty output.
-- With stock switches and all bundles installed, compare each of the eight
-  candidate sets with the original card in Preview and Runtime. Disabling
+- With stock switches and all bundles installed, compare each slot’s
+  candidate set with the original card in Preview and Runtime. Disabling
   or removing members may only subtract them from their original slots.
-- Check directory-only and roster-only changes, a disjoint UID 93 edit,
+- Check directory-only and roster-only changes, a disjoint controller edit,
   a conflicting read, a Regex conflict and removal of injection. Verify
   warnings, restoration and unchanged stored directory bodies.
 - Confirm removal of all bundles survives a ledger round trip. A legacy

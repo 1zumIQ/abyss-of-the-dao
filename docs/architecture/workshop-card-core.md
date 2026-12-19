@@ -11,11 +11,11 @@
 
 The distribution supplies every physical binding. Core owns the entries
 outside the [bundle mapping](../../packages/content/src/workshop-identity/bundles.ts).
-The three 5.7.0 DLCs use ordinary signed additions with stable package
+Preinstalled content DLCs use ordinary signed additions with stable package
 entry IDs. They retain the original primary Worldbook records. Their
 managed inventories stay empty. Import preserves observed switches and
 ignores historical component selections. Before the first confirmed apply
-Preview proposes all three packages. Ledger v5 records explicit membership
+Preview proposes all configured bundles. Ledger v5 records explicit membership
 even when none remain. See the [migration rules](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#migration-from-56x-to-570).
 
 `@daoyuan/domain/card-manifest` holds the model:
@@ -106,9 +106,9 @@ defines the releases. `workshopCharacterPoolSlotPatch` generates each patch
 and `characterPoolSlotIssues` checks the merged slots in Preview and Tavern.
 [Planning](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#character-management)
 compares each slot's distinct candidates after switches and replacements.
-For 5.7.0 the same package also edits the directory reads in UIDs 93 and 155.
+For 5.7.0 the same package also patches the controllers’ directory reads.
 Runtime filters the original rows using effective membership and switches
-and suppresses direct activation of UIDs 24, 36 and 5 in the scan copy.
+and suppresses direct activation of directory entries in the scan copy.
 Preview tries the exact release once when a roster or directory changes. Declining it
 or failing the optional solve keeps the first plan with a warning. Explicit
 dependencies remain binding. Tavern verifies the selected replacements and
@@ -156,7 +156,7 @@ The Workshop build derives built-in originals from the registered
 `source.json` with `@daoyuan/card-data/source-originals`. Preview, Scripts
 and the server use the manifest's source bindings as the directory of
 immutable parts at `/workshop/cards/original-parts/v1/<manifest hash>/<part>.json`.
-The eight pool slots share one file. Other Regex and Script bodies have
+The pool slots share one file. Other Regex and Script bodies have
 individual files. Characters share a file and Worldbook entries use the
 first hex digit of the source hash. Each reader retains at most 2 MiB of
 parts by uncompressed byte length. The server uses the `ASSETS` binding
