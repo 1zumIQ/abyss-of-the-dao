@@ -103,10 +103,12 @@ describe('publication persisted canonical decoders', () => {
   it('verifies the raw nested catalog before build-plan normalization', () => {
     const encoded = configuredPlanEnvelope();
     expect(encoded.schemaVersion).toBe(5);
+    const embeddedCatalog = encoded.data.approvalCatalog;
+    if (embeddedCatalog === undefined) throw new Error('Expected an embedded approval catalog');
     const persistedCatalog = {
-      ...encoded.data.approvalCatalog,
+      ...embeddedCatalog,
       data: {
-        ...encoded.data.approvalCatalog.data,
+        ...embeddedCatalog.data,
         catalogGeneration: 2,
       },
       traceId: 'catalog-wire-field',
