@@ -1,0 +1,7 @@
+{
+  "packageId": "dlc:daoyuan.mvu_statusbar",
+  "displayName": "MVU状态栏",
+  "memberEntryIds": [
+    "daoyuan.regex.mvu_statusbar"
+  ]
+}

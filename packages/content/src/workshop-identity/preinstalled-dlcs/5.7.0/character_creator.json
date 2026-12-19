@@ -1,0 +1,7 @@
+{
+  "packageId": "dlc:daoyuan.character_creator",
+  "displayName": "开局创造人物2",
+  "memberEntryIds": [
+    "daoyuan.regex.开局创造人物2"
+  ]
+}

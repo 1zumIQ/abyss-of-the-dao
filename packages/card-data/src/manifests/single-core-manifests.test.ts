@@ -50,8 +50,10 @@ describe('CardManifest schema version per registration', () => {
     const [first, second] = card.preinstalledDlcs!;
     expect(bundles.map(({ packageId, displayName, memberEntryIds }) => ({ packageId, displayName, memberEntryIds })))
       .toEqual(card.preinstalledDlcs);
-    for (const { memberEntryIds, uids } of bundles) {
-      expect(memberEntryIds.map(id => card.entries.find(entry => entry.entryId === id)?.sourceBinding.sourceId)).toEqual(uids);
+    for (const { memberEntryIds, uids, regexIds } of bundles) {
+      const ids = memberEntryIds.map(id => card.entries.find(entry => entry.entryId === id)?.sourceBinding.sourceId);
+      expect(ids.filter(id => typeof id === 'number')).toEqual(uids);
+      expect(ids.filter(id => typeof id === 'string')).toEqual(regexIds);
     }
     expect(() => builtinDlcsForManifest(card.coreVersion, 'sha256:' + '0'.repeat(64))).toThrow();
     const overlap = { ...second, memberEntryIds: first!.memberEntryIds };

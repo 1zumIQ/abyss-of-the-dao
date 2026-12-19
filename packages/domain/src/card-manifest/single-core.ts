@@ -115,7 +115,7 @@ export const cardManifestDataSchemaV2 = z.strictObject({
     sourceOwners.set(sourceKey, entry.entryId);
   });
   if (manifest.preinstalledDlcs) {
-    const available = new Set(manifest.entries.filter(entry => entry.sourceBinding.sourceType === 'worldbook')
+    const available = new Set(manifest.entries.filter(entry => entry.sourceBinding.sourceType === 'worldbook' || entry.sourceBinding.sourceType === 'regex')
       .map(entry => entry.entryId));
     const packages = new Set<string>();
     manifest.preinstalledDlcs.forEach(({ packageId, memberEntryIds }, index) => {
@@ -127,7 +127,7 @@ export const cardManifestDataSchemaV2 = z.strictObject({
         if (!available.delete(entryId)) {
           context.addIssue({
             code: 'custom', path: ['preinstalledDlcs', index, 'memberEntryIds', member],
-            message: 'Expected a unique primary worldbook or character entry',
+            message: 'Expected a unique primary worldbook, character or Regex entry',
           });
         }
       });

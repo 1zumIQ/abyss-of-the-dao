@@ -18,5 +18,5 @@ export const PUBLISHED_CARD_MANIFEST_HASHES = Object.freeze({
   '5.5.6': 'sha256:f4d13560aae3a9f5d0c87a20e6eec5e308d47da482370a46858668f26a6633b3',
   '5.5.7': 'sha256:6ccf73b6bb3129aad5af596aff137bc6311c581efcb2c3c85f6479c5d711381f',
   '5.6.0': 'sha256:3f1528a5e80156669064ed7589e6ab0b7104c19ec71857e0a297ad8774984ab9',
-  '5.7.0': 'sha256:043ccc2b2bb5db505c7ed8fb858566d1e09b5be3113529ba3a2495687273383d',
+  '5.7.0': 'sha256:9c5481c68e05fa206cc999270b58795467f4f981972fc7b402cbf6d08d274de1',
 } as const satisfies Record<CardManifestCoreVersion, `sha256:${string}`>);
