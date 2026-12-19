@@ -322,7 +322,7 @@ describe('local preview in-place replacement analysis', () => {
       ]];
     })), { [CORE]: CORE_VERSION }, CORE_VERSION);
 
-    it.each([24, 36])('validates the reconciled directory for UID %i', async uid => {
+    it.each([24, 36, 5])('validates the reconciled directory for UID %i', async uid => {
       const version = '5.7.0';
       const snapshot = await loadPublishedCardCoreSnapshot(version);
       const { entryId, sourceBinding } = snapshot.card.entries.find(({ sourceBinding }) =>

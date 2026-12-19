@@ -1,0 +1,10 @@
+{
+  "packageId": "dlc:daoyuan.zhanxianmeng",
+  "displayName": "斩仙盟",
+  "entries": [
+    { "uid": 250, "entryId": "entry_01a28d8c-0d1d-7ba7-8396-700992145dc6" },
+    { "uid": 348, "entryId": "entry_01a28d8c-0d1d-7c3b-9d2b-63a11e70ed43" },
+    { "uid": 346, "entryId": "entry_01a28d8c-0d1d-7af5-a1d0-e5f44ffbe7cb" },
+    { "uid": 347, "entryId": "entry_01a28d8c-0d1d-7a1e-a526-4cfcbfe56696" }
+  ]
+}
