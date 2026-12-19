@@ -9,6 +9,7 @@ import {
 import {
   canonicalJsonByteLength,
   CanonicalJsonTextIndex,
+  type CanonicalJsonStringLengths,
   canonicalJsonEquals,
   writeParsedCanonicalJsonBytes,
 } from '@daoyuan/schema/canonical-json';
@@ -1401,16 +1402,19 @@ export function encodeWorkshopTavernSnapshotBytes(input: unknown): Uint8Array {
  * snapshot, without validating it again or allocating the encoded bytes.
  * Admission only: bytes that cross a boundary come from the writer above.
  */
-export function measureWorkshopTavernSnapshotBytes(snapshot: WorkshopTavernSnapshot): number {
+export function measureWorkshopTavernSnapshotBytes(
+  snapshot: WorkshopTavernSnapshot,
+  lengths?: CanonicalJsonStringLengths,
+): number {
   const limit = WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes;
-  const byteLength = canonicalJsonByteLength(snapshotEnvelope(snapshot));
+  const byteLength = canonicalJsonByteLength(snapshotEnvelope(snapshot), lengths);
   if (byteLength > limit) throw new WorkshopTavernSnapshotLimitError(limit, byteLength);
   return byteLength;
 }
 
 /** Extending an array drops the new brackets and may need one joining comma. */
-function arrayGrowth(before: number, items: readonly unknown[]): number {
-  return items.length === 0 ? 0 : canonicalJsonByteLength(items) - 2 + (before > 0 ? 1 : 0);
+function arrayGrowth(before: number, items: readonly unknown[], lengths?: CanonicalJsonStringLengths): number {
+  return items.length === 0 ? 0 : canonicalJsonByteLength(items, lengths) - 2 + (before > 0 ? 1 : 0);
 }
 
 /** A newly covered scope flips one flag from false to true, saving one byte. */
@@ -1419,10 +1423,11 @@ export function measureWorkshopTavernSnapshotWithRegexScope(
   byteLength: number,
   external: WorkshopTavernSnapshot['externalRegexes'],
   unusable: WorkshopTavernSnapshot['unusableItems'],
+  lengths?: CanonicalJsonStringLengths,
 ): number {
   return byteLength - 1
-    + arrayGrowth(snapshot.externalRegexes.length, external)
-    + arrayGrowth(snapshot.unusableItems.length, unusable);
+    + arrayGrowth(snapshot.externalRegexes.length, external, lengths)
+    + arrayGrowth(snapshot.unusableItems.length, unusable, lengths);
 }
 
 /** Reads shipped raw V1 and Envelope V2-V7 bytes into the current data shape. */

@@ -90,10 +90,11 @@ type Traversal = {
   readonly local: Prototypes;
   scratch?: Uint8Array;
   readonly unescaped?: Map<number, string>;
+  readonly lengths?: CanonicalJsonStringLengths;
 };
 
-function traversal(unescaped?: Map<number, string>): Traversal {
-  return { active: new Set(), local: localPrototypes(), unescaped };
+function traversal(unescaped?: Map<number, string>, lengths?: CanonicalJsonStringLengths): Traversal {
+  return { active: new Set(), local: localPrototypes(), unescaped, lengths };
 }
 
 /** Read only data descriptors, in input order, so no getter or serialization hook runs. */
@@ -297,7 +298,9 @@ function measure(
 ): number {
   if (input === null || typeof input !== 'object') {
     if (countBytes && typeof input === 'string') {
-      const bytes = quotedByteLength(input, false, state);
+      const bytes = input.length > chunkSize && state.lengths
+        ? state.lengths.quotedByteLength(input)
+        : quotedByteLength(input, false, state);
       // Only unescaped ASCII has one UTF-8 byte per UTF-16 unit plus the two quotes.
       if (input.length > chunkSize && bytes === input.length + 2) state.unescaped?.set(input.length, input);
       return bytes;
@@ -322,8 +325,38 @@ export function assertStrictJson(input: unknown): void {
 }
 
 /** The UTF-8 length of the RFC 8785 serialization without building it. */
-export function canonicalJsonByteLength(input: unknown): number {
-  return measure(input, traversal(), new WeakMap(), true);
+export function canonicalJsonByteLength(input: unknown, lengths?: CanonicalJsonStringLengths): number {
+  return measure(input, traversal(undefined, lengths), new WeakMap(), true);
+}
+
+/**
+ * Quoted UTF-8 lengths of strings, shared by the measurement passes of one
+ * operation. Only an exactly equal string reuses a length; an equal length
+ * or source never does. A pass keeps the strings it met and drops those only
+ * the pass before met, so it holds no more than two passes' strings: share it
+ * only while those passes' inputs are still alive. Measurement reuses only
+ * strings longer than one chunk.
+ */
+export class CanonicalJsonStringLengths {
+  #previous = new Map<string, number>();
+  #current = new Map<string, number>();
+  #state?: Traversal;
+
+  /** Start a pass, such as the next snapshot's admission. */
+  nextPass(): void {
+    this.#previous = this.#current;
+    this.#current = new Map();
+  }
+
+  /** Validates the string, as measurement does, unless this or the last pass met it. */
+  quotedByteLength(text: string): number {
+    let bytes = this.#current.get(text);
+    if (bytes === undefined) {
+      bytes = this.#previous.get(text) ?? quotedByteLength(text, false, this.#state ??= traversal());
+      this.#current.set(text, bytes);
+    }
+    return bytes;
+  }
 }
 
 // Bound both the escaped text of a single large field and the accumulation

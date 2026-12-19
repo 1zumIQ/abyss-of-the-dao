@@ -1278,6 +1278,27 @@ describe('Workshop Tavern controller', () => {
       expect(adapter.calls).toEqual([]);
     }, 30_000);
 
+    it('remeasures an equal-length edit whose escaping outgrows capacity after preparation', async () => {
+      const adapter = new FakeAdapter();
+      const rows = Array.from({ length: 6 }, (_, index) => ({
+        ...builtinRegex(0, capacityText('\u0000', escapedRowLength)), id: `local_${index}`,
+      }));
+      const editedLength = 3 * 1_024 * 1_024;
+      adapter.state = { ...adapter.state, regexes: [...rows, builtinRegex(1, capacityText('x', editedLength))] };
+      const harness = createHarness(adapter);
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, plan(snapshot.snapshotId));
+      // Same UTF-16 length; each NUL now takes six canonical bytes.
+      adapter.state = { ...adapter.state, regexes: [...rows, builtinRegex(1, capacityText('\u0000', editedLength))] };
+      await harness.send(applyPreparedMessage(prepared.previewId, 'capacity_equal_length'));
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure', code: 'verification-failed', partial: false,
+        diagnostic: { stage: 'snapshot-encoding', field: 'snapshot', reason: 'size-limit-exceeded' },
+      });
+      expect(failureReports).toEqual([]);
+      expect(adapter.calls).toEqual([]);
+    }, 30_000);
+
     it('budgets fresh preserved script runtime state before writing', async () => {
       const { adapter, host, harness } = scriptHarness();
       const initial = await capture(harness);
