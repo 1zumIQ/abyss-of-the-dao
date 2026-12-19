@@ -120,6 +120,16 @@ export function sameFixtureJson(left: unknown, right: unknown): boolean {
   }
 }
 
+type FixtureWorldbook = FakeAdapter['state']['worldbooks'][number];
+
+/** The stored book still matches the raw book the apply preflight captured. */
+function matchesCapturedFingerprint(stored: FixtureWorldbook, expected: WorkshopTavernWorldbookProjection): boolean {
+  if (expected.rawFingerprint === undefined) return false;
+  return stored.rawFingerprint === undefined
+    ? sameFixtureJson(stored.entries, JSON.parse(expected.rawFingerprint))
+    : stored.rawFingerprint === expected.rawFingerprint;
+}
+
 export class FakeAdapter implements WorkshopTavernAdapter {
   readonly readFreshness: WorkshopTavernReadFreshness[] = [];
   checkWorldbookCache?: WorkshopTavernAdapter['checkWorldbookCache'];
@@ -185,6 +195,17 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   failGlobalRegex = false;
   failEnvironment = false;
   worldbookWritesSubmitted = false;
+  /**
+   * Replace Worldbooks as a host with `applyWorldbookWrites` does through the
+   * owner bridge's preflight-aware writer (#1334). By default a replacement
+   * reads and serializes the stored book again, as a precondition read; the
+   * owner bridge does that only for older callers. This path trusts the apply
+   * preflight's read instead: it parses the captured fingerprint once and
+   * compares it with the stored book, as the native save compares its page
+   * cache, so an edit since the preflight is still refused. The write is
+   * reported as submitted, for the final capture to confirm.
+   */
+  preflightAwareWorldbookWrites = false;
   scanError: Error | null = null;
   scanCount = 0;
   beforeOwnershipScan: (() => void) | null = null;
@@ -511,10 +532,9 @@ export class FakeAdapter implements WorkshopTavernAdapter {
           expected !== null
           && (
             current.length !== 1
-            || !sameFixtureJson(
-              await runPromise(this.readWorldbook(name)),
-              expected,
-            )
+            || !(this.preflightAwareWorldbookWrites
+              ? matchesCapturedFingerprint(current[0]!, expected)
+              : sameFixtureJson(await runPromise(this.readWorldbook(name)), expected))
           )
         )
       ) throw new WorkshopTavernMutationConflictError();
@@ -525,7 +545,7 @@ export class FakeAdapter implements WorkshopTavernAdapter {
           { name, entries: cloneFixture([...entries]) },
         ],
       };
-      return this.worldbookWritesSubmitted ? 'submitted' : undefined;
+      return this.worldbookWritesSubmitted || this.preflightAwareWorldbookWrites ? 'submitted' : undefined;
     });
   }
 
