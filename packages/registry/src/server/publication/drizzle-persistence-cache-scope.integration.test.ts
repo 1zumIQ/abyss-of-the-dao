@@ -330,6 +330,30 @@ describe('Drizzle Registry consumer-cache scope reads', () => {
     });
   });
 
+  it('reports two absent directory pins as unchanged and a pin appearing or disappearing as changed', async () => {
+    await seed();
+    const directory = id(700);
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await insertObject(directory, 'opening_directory', 'a'.repeat(64));
+      // Historical Indexes pin no directory: cards and published pin none, yanked adds one and profile drops it.
+      await insertSnapshot({ snapshotId: id(710), requestId: requests.cards.requestId, generation: 1, previous: null, directoryObjectId: null });
+      await insertSnapshot({ snapshotId: id(711), requestId: requests.published.requestId, generation: 2, previous: id(710), directoryObjectId: null });
+      await insertSnapshot({ snapshotId: id(712), requestId: requests.yanked.requestId, generation: 3, previous: id(711), directoryObjectId: directory });
+      await insertSnapshot({ snapshotId: id(713), requestId: requests.profile.requestId, generation: 4, previous: id(712), directoryObjectId: null });
+    });
+
+    const read = await inTransaction(transaction => persistence.readConsumerCacheRequests(transaction, [
+      requests.cards.requestId, requests.published.requestId, requests.yanked.requestId, requests.profile.requestId,
+    ]));
+    expect(Object.fromEntries(read.map(request => [request.requestId, request.openingDirectoryChanged]))).toEqual({
+      // A snapshot with no predecessor is unknown, even without a pin.
+      [requests.cards.requestId]: true,
+      [requests.published.requestId]: false,
+      [requests.yanked.requestId]: true,
+      [requests.profile.requestId]: true,
+    });
+  });
+
   it('reports a changed publisher projection unless the snapshot recorded none', async () => {
     await seed();
     await withReplicaFixtureWrites(testDatabase.database, async () => {
