@@ -57,7 +57,7 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     expect(String(inventoryUrl)).toBe(
       `https://api.cloudflare.com/client/v4/accounts/${accountId}/queues?per_page=1000`,
     );
-    expect(inventoryInit).toMatchObject({ method: 'GET', redirect: 'error' });
+    expect(inventoryInit).toMatchObject({ method: 'GET', redirect: 'manual' });
     expect(new Headers(inventoryInit?.headers).get('Authorization'))
       .toBe('Bearer queue-token');
 
@@ -66,7 +66,7 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
       `https://api.cloudflare.com/client/v4/accounts/${accountId}`
         + '/queues/preview-expiry-id/messages',
     );
-    expect(pushInit).toMatchObject({ method: 'POST', redirect: 'error' });
+    expect(pushInit).toMatchObject({ method: 'POST', redirect: 'manual' });
     expect(JSON.parse(String(pushInit?.body))).toEqual({
       body: { schemaVersion: 1, data: { outboxId: 'example' } },
       content_type: 'json',
