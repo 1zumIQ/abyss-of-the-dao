@@ -103,7 +103,7 @@ describe('Workshop random Character selection', () => {
     await fc.assert(
       fc.asyncProperty(installedArb, seedArb, async (installed, seed) => {
         const runtime = createWorkshopContentRuntime();
-        runtime.replaceContent(installed.map(entity), workshopOrigin, []);
+        runtime.replaceContent(installed.map(entity), workshopOrigin);
         const selection = await runPromise(runtime.characters.randLegacy(seed));
         const candidates = candidatesBySlot(installed);
         if (candidates.every((slot) => slot.size === 0)) {
@@ -127,7 +127,7 @@ describe('Workshop random Character selection', () => {
     await fc.assert(
       fc.asyncProperty(installedArb, seedArb, async (installed, seed) => {
         const runtime = createWorkshopContentRuntime();
-        runtime.replaceContent(installed.map(entity), workshopOrigin, []);
+        runtime.replaceContent(installed.map(entity), workshopOrigin);
         const all = new Set(candidatesBySlot(installed).flatMap((slot) => [...slot]));
         const picked = await runPromise(runtime.characters.rand(seed));
         if (all.size === 0) expect(picked).toBeNull();
@@ -147,9 +147,9 @@ describe('Workshop random Character selection', () => {
         seedArb,
         async ([installed, shuffled], seed) => {
           const ordered = createWorkshopContentRuntime();
-          ordered.replaceContent(installed.map(entity), workshopOrigin, []);
+          ordered.replaceContent(installed.map(entity), workshopOrigin);
           const reordered = createWorkshopContentRuntime();
-          reordered.replaceContent(shuffled, workshopOrigin, []);
+          reordered.replaceContent(shuffled, workshopOrigin);
           expect(await runPromise(reordered.characters.randLegacy(seed))).toEqual(await runPromise(ordered.characters.randLegacy(seed)));
           expect(await runPromise(reordered.characters.rand(seed))).toBe(await runPromise(ordered.characters.rand(seed)));
         },
@@ -164,7 +164,7 @@ describe('Workshop random Character selection', () => {
       fc.asyncProperty(installedArb, seedArb, fc.integer({ min: 1, max: 3 }), async (installed, seed, failures) => {
         vi.unstubAllGlobals();
         const reference = createWorkshopContentRuntime();
-        reference.replaceContent(installed.map(entity), workshopOrigin, []);
+        reference.replaceContent(installed.map(entity), workshopOrigin);
         const expected = [await runPromise(reference.characters.rand(seed)), await runPromise(reference.characters.randLegacy(seed))];
 
         let remaining = failures;
@@ -177,7 +177,7 @@ describe('Workshop random Character selection', () => {
           },
         });
         const runtime = createWorkshopContentRuntime();
-        runtime.replaceContent(installed.map(entity), workshopOrigin, []);
+        runtime.replaceContent(installed.map(entity), workshopOrigin);
         for (let attempt = 0; attempt < failures; attempt += 1) await runPromise(runtime.characters.rand(seed));
         expect([await runPromise(runtime.characters.rand(seed)), await runPromise(runtime.characters.randLegacy(seed))]).toEqual(expected);
       }),
@@ -194,7 +194,7 @@ describe('Workshop random Character selection', () => {
         runtime.replaceContent(keyed.map((item, index) => ({
           ...entity({ name: item.name, kind: 'character', injection: item.injection }, index),
           primaryKeys: item.keys,
-        })), workshopOrigin, []);
+        })), workshopOrigin);
         const selected = picks.map((name, slot) => name ?? placeholders[slot]!);
         const terms = runtime.scanTerms(selected, slots, '5.3.0');
         const scannedNames = slots.map((slot) => selected[slot]!).filter((name) => !placeholders.includes(name));

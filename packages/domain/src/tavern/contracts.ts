@@ -807,13 +807,18 @@ export const workshopTavernReplacementDeclarationSchemaV1 = z.strictObject({
   entryId: boundedIdentifierSchema,
 });
 const installableEntryKindSchema = installableWorkshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
-export const workshopTavernReplacementRecordSchemaV1 = z.strictObject({
+const replacementDeclarations = z.array(workshopTavernReplacementDeclarationSchemaV1)
+  .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries);
+
+// The plan restates only the captured identity. Runtime metadata stays in the Ledger.
+const workshopTavernPlanSourceReplacementSchemaV1 = z.strictObject({
   target: workshopTavernReplacementTargetSchemaV1,
   kind: installableEntryKindSchema,
   ownerVersion: boundedIdentifierSchema,
-  declarations: z.array(workshopTavernReplacementDeclarationSchemaV1)
-    .min(1)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+  declarations: replacementDeclarations.min(1),
+});
+
+export const workshopTavernReplacementRecordSchemaV1 = workshopTavernPlanSourceReplacementSchemaV1.extend({
   images: z.array(imageSchemaV2).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).optional(),
   builtinCharacter: z.strictObject({ uid: nonNegativeSafeIntegerSchema, injection: characterInjectionSchema }).optional(),
 });
@@ -2151,29 +2156,12 @@ const workshopTavernCardRegexSwitchSchemaV1 = z.strictObject({
  * edits; `restore` also overwrites content that differs from the expected.
  * Either way the target keeps its owner, physical ID, name and live switch.
  */
-export const workshopTavernPlanReplacementSchemaV1 = z.strictObject({
-  target: workshopTavernReplacementTargetSchemaV1,
-  kind: installableEntryKindSchema,
-  declarations: z.array(workshopTavernReplacementDeclarationSchemaV1)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-  contentSha256: lowercaseSha256Schema,
-  write: z.enum(['reconcile', 'restore']),
-});
-
-/**
- * The providers the captured Ledger records for one target and the owner
- * version their expected content was computed from. When it differs from the
- * target's, the host recomputes from the new original instead of preserving
- * local edits.
- */
-const workshopTavernPlanSourceReplacementSchemaV1 = z.strictObject({
-  target: workshopTavernReplacementTargetSchemaV1,
-  kind: installableEntryKindSchema,
-  ownerVersion: boundedIdentifierSchema,
-  declarations: z.array(workshopTavernReplacementDeclarationSchemaV1)
-    .min(1)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-});
+export const workshopTavernPlanReplacementSchemaV1 = workshopTavernPlanSourceReplacementSchemaV1
+  .pick({ target: true, kind: true }).extend({
+    declarations: replacementDeclarations,
+    contentSha256: lowercaseSha256Schema,
+    write: z.enum(['reconcile', 'restore']),
+  });
 
 const switchScopeSchema = z.array(workshopTavernSourceSwitchStateSchemaV1)
   .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries);

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { BoundEntry } from './builtin-entry-registry';
 
+import { matchCharacterPoolSlots } from '@daoyuan/domain/tavern/character-pool';
 import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 
 import {
@@ -11,6 +12,7 @@ import {
 } from '@daoyuan/rules/tavern-projection';
 import { workshopDymodRegexEntrySchemaV1 } from '@daoyuan/domain/dymod/contracts';
 import {
+  mapCharacterPoolSlots,
   workshopCharacterPoolFindRegex,
   workshopCharacterPoolReplaceString,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -206,30 +208,6 @@ function parseLegacyCharacterPool(replaceString: string): readonly string[] {
   return Object.freeze(names);
 }
 
-function hasCompleteUniqueCharacterMatching(
-  pools: readonly (readonly string[])[],
-): boolean {
-  const matchedSlotByName = new Map<string, number>();
-  const assign = (slotIndex: number, seenNames: Set<string>): boolean => {
-    const pool = pools[slotIndex];
-    if (!pool) return false;
-    for (const name of pool) {
-      if (seenNames.has(name)) continue;
-      seenNames.add(name);
-      const occupiedSlot = matchedSlotByName.get(name);
-      if (
-        occupiedSlot === undefined
-        || assign(occupiedSlot, seenNames)
-      ) {
-        matchedSlotByName.set(name, slotIndex);
-        return true;
-      }
-    }
-    return false;
-  };
-  return pools.every((_, slotIndex) => assign(slotIndex, new Set()));
-}
-
 export function buildWorkshopCharacterPoolArtifacts(
   source: z.infer<typeof cardSourceJsonSchema>,
   coreVersion: string,
@@ -250,8 +228,8 @@ export function buildWorkshopCharacterPoolArtifacts(
     source.data.extensions.regex_scripts.map((entry) => [entry.id, entry] as const),
   );
   const seenPlaceholders = new Set<string>();
-  const legacyPools: Array<readonly string[]> = [];
-  const generatedEntries = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
+  const generatedEntries: z.output<typeof generatedMappingSchema>[] = [];
+  const legacyPools = mapCharacterPoolSlots(
     ({ generatedEntryId, slot: placeholder, sourceEntryId }, slotIndex) => {
       const locator = regexLocators.get(sourceEntryId);
       if (!locator) {
@@ -287,10 +265,7 @@ export function buildWorkshopCharacterPoolArtifacts(
         normalizedSource.id,
         !normalizedSource.disabled,
       );
-      legacyPools[slotIndex] = parseLegacyCharacterPool(
-        normalizedSource.replaceString,
-      );
-      return generatedMappingSchema.parse({
+      generatedEntries.push(generatedMappingSchema.parse({
         entryId: generatedEntryId,
         kind: 'regex',
         provenance: 'build-generated',
@@ -300,25 +275,18 @@ export function buildWorkshopCharacterPoolArtifacts(
           findRegex: generatedFindRegex,
           replaceString: workshopCharacterPoolReplaceString(coreVersion, slotIndex),
         },
-      });
+      }));
+      return parseLegacyCharacterPool(normalizedSource.replaceString);
     },
   );
-  if (
-    seenPlaceholders.size !== WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.length
-    || legacyPools.length !== WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.length
-  ) {
-    throw new CardManifestSourceMappingError(
-      'Character-pool Regex set is not an exact eight-slot implementation',
-    );
-  }
-  if (!hasCompleteUniqueCharacterMatching(legacyPools)) {
+  if (matchCharacterPoolSlots(legacyPools).includes(undefined)) {
     throw new CardManifestSourceMappingError(
       'Character-pool Regex set cannot produce eight unique legacy names',
     );
   }
   return {
     generatedEntries,
-    legacyPools: legacyPools as unknown as WorkshopLegacyCharacterPools,
+    legacyPools,
   };
 }
 

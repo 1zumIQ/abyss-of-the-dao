@@ -77,3 +77,13 @@ export function createEmptyLocalPreviewProjectionV1(
     overlay,
   });
 }
+
+/** Immutable local state before startup and after disposal. No Worker payload has been received. */
+export function emptyPreviewState(reason: 'initializing' | 'ended-reload-required') {
+  const readOnly = reason === 'ended-reload-required';
+  return Object.freeze({
+    analysis: Object.freeze({ status: 'no-verdict' as const, verdict: null, reason }),
+    readOnly, card: null, baseline: 0, undoDepth: 0, packageIntentDirection: null,
+    projection: createEmptyLocalPreviewProjectionV1(readOnly ? 'snapshot-expired' : 'pending-card-context'),
+  });
+}

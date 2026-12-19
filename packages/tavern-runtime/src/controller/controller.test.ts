@@ -758,7 +758,7 @@ describe('Workshop Tavern controller', () => {
     expect(snapshot.worldbookEntries).toEqual([]);
     expect(snapshot.diagnostics).toEqual([{ code: 'primary-worldbook-missing' }]);
     await expect(runPromise(readWorkshopTavernRuntimeContent(harness.adapter)))
-      .resolves.toMatchObject({ enabledBuiltinEntryUids: [], worldbookNames: [] });
+      .resolves.toMatchObject({ builtins: new Map(), worldbookNames: [] });
     await apply(harness, characterPlan(snapshot.snapshotId), 'install-with-deleted-primary');
     expect(projectWorkshopTavernRuntimeContent(harness.runtimeRefreshes.at(-1)!))
       .toEqual(await runPromise(readWorkshopTavernRuntimeContent(harness.adapter)));
@@ -3109,10 +3109,10 @@ describe('Workshop Tavern controller', () => {
     };
     const primaryOnly = await runPromise(readWorkshopTavernRuntimeContent(adapter));
     expect(primaryOnly).toMatchObject({
-      entities: [], enabledBuiltinEntryUids: [42], worldbookNames: ['Primary'],
+      entities: [], worldbookNames: ['Primary'],
     });
     // The authored keys stay available when they differ from the title.
-    expect(primaryOnly.builtinPrimaryKeys.get(42)).toEqual(['自定义关键词']);
+    expect(primaryOnly.builtins.get(42)?.primaryKeys).toEqual(['自定义关键词']);
 
     const harness = createHarness(adapter);
     const initial = await capture(harness);
@@ -3121,8 +3121,7 @@ describe('Workshop Tavern controller', () => {
     expect(installed.entities).toMatchObject([{ entryId, kind: 'character' }]);
     const projected = projectWorkshopTavernRuntimeContent(harness.runtimeRefreshes.at(-1)!);
     expect(projected).toEqual(installed);
-    expect(projected.enabledBuiltinEntryUids).toEqual([42]);
-    expect(projected.builtinPrimaryKeys.get(42)).toEqual(['自定义关键词']);
+    expect([...projected.builtins.keys()]).toEqual([42]);
     for (const enabled of [false, true]) {
       adapter.state = { ...adapter.state, worldbooks: adapter.state.worldbooks.map((book) => ({
         ...book,
@@ -3132,7 +3131,7 @@ describe('Workshop Tavern controller', () => {
         )),
       })) };
       const current = await runPromise(readWorkshopTavernRuntimeContent(adapter));
-      expect(current.enabledBuiltinEntryUids).toEqual(enabled ? [42] : []);
+      expect([...current.builtins.keys()]).toEqual(enabled ? [42] : []);
       expect(current.entities).toEqual(enabled ? installed.entities : []);
     }
   });

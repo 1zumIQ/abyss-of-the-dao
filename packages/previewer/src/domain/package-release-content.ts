@@ -267,10 +267,11 @@ export const localPreviewPackageContentEntrySelectionSchemaV1 = z.object({
   entryId: entryIdSchema,
 });
 
-export type LocalPreviewPackageContentOperationV1 =
-  | Readonly<{ kind: 'restore-entry-original'; entryId: string }>
-  | Readonly<{ kind: 'reset-entry-switch-default'; entryId: string }>
-  | Readonly<{ kind: 'restore-package-original' }>;
+export const packageContentOperationSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('restore-entry-original'), entryId: entryIdSchema }),
+  z.object({ kind: z.literal('restore-package-original') }),
+]);
+export type LocalPreviewPackageContentOperationV1 = Readonly<z.infer<typeof packageContentOperationSchema>>;
 
 type LocalPreviewPackageContentInvariantErrorCode =
   | 'RELEASE_IDENTITY_MISMATCH'
@@ -578,10 +579,7 @@ export function applyLocalPreviewPackageContentOperationV1(
   const index = state.entries.findIndex(({ entryId }) => entryId === operation.entryId);
   if (index < 0) fail('ENTRY_UNKNOWN');
   const entry = state.entries[index]!;
-  if (entry.proposed.raw === null) fail('ENTRY_UNAVAILABLE');
-  const next = operation.kind === 'restore-entry-original'
-    ? restoreEntryOriginal(entry)
-    : synchronizeEntrySwitch(entry, entry.defaultEnabled);
+  const next = restoreEntryOriginal(entry);
   if (next === entry) return state;
   const entries = state.entries.slice();
   entries[index] = next;

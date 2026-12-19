@@ -18,12 +18,7 @@ import {
 } from './package-release-marker';
 import { pinnedRegistryLookupV1, type VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
-export type InstalledPackageReleaseRecognitionStatus =
-  | 'available'
-  | 'yanked'
-  | 'withdrawn'
-  | 'not-in-snapshot'
-  | 'artifact-mismatch';
+export type InstalledPackageReleaseRecognitionStatus = InstalledPackageReleaseRecognitionV1['status'];
 
 export const installedPackageReleaseRecognitionDiagnosticCodes = [
   'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',

@@ -117,7 +117,7 @@ it('only needs historical evidence when the resolved body changes', () => {
   });
   expect(only(analyze([source('Gain five years of life.'), provider]))).toMatchObject({
     status: 'merged', ownerVersion: '1.0.0',
-    expected: { worldbook: { content: 'Awakening\nSurvive three trials.\nGain five years of life.\n' } },
+    content: { worldbook: { content: 'Awakening\nSurvive three trials.\nGain five years of life.\n' } },
   });
   expect(only(analyze([source('Unrelated update.'), provider]))).toMatchObject({
     status: 'invalid-patch', failures: [{ failure: { reason: 'text-base-mismatch', baseVersion: '0.9.0' } }],
@@ -147,7 +147,7 @@ describe('local preview in-place replacement analysis', () => {
     const change = (id: string, path: string, value: string) =>
       patch(id, [{ op: 'replace', path, value }], { to, type: 'script' });
     const result = only(analyze([change(MOD_B, '/info', 'Updated'), change(MOD_A, '/content', 'const x = 1;')], card));
-    expect(result.expected).toEqual({ ...original, info: 'Updated', content: 'const x = 1;' });
+    expect(result.content).toEqual({ ...original, info: 'Updated', content: 'const x = 1;' });
     expect(only(analyze([change(MOD_A, '/name', 'Other')], card)).status).toBe('invalid-patch');
   });
 
@@ -169,13 +169,13 @@ describe('local preview in-place replacement analysis', () => {
       expect(result).toMatchObject({
         target, kind: 'character', ownerVersion: '1.0.0', status: 'merged',
         declarations: [declaration(MOD_A), declaration(MOD_B), declaration(MOD_C)],
-        expected: {
+        content: {
           worldbook: { content: 'Revised description.' },
           images: [image('spring'), image('summer'), image('winter'), image('autumn')],
         },
       });
       expect(only(analyze([autumn, winter, description, owner()]))).toEqual(result);
-      expect(only(analyze([owner(), description, autumn])).expected).toMatchObject({
+      expect(only(analyze([owner(), description, autumn])).content).toMatchObject({
         images: [image('spring'), image('summer'), image('autumn')],
       });
     });
@@ -189,7 +189,7 @@ describe('local preview in-place replacement analysis', () => {
 
       expect(result).toMatchObject({
         status: 'conflict',
-        expected: null,
+        content: null,
         conflicts: [{
           pointer: '/worldbook/content',
           contributors: [declaration(MOD_A, PATCH_ID, '1.2.0'), declaration(MOD_B, OTHER_PATCH_ID)],
@@ -210,7 +210,7 @@ describe('local preview in-place replacement analysis', () => {
         owner(),
       ]));
       expect(result.declarations.map(({ packageId }) => packageId)).toEqual([MOD_B, MOD_A]);
-      expect(result.expected).toMatchObject({ worldbook: { keys: ['Lin', 'First', 'Second'] } });
+      expect(result.content).toMatchObject({ worldbook: { keys: ['Lin', 'First', 'Second'] } });
     });
   });
 
@@ -220,7 +220,7 @@ describe('local preview in-place replacement analysis', () => {
       { ...original, document: { ...original.document, contentVersion } },
       patch(MOD_A, [{ op: 'add', path: '/injection', value: { automaticEncounters: false } }]),
     ]);
-    expect(only(result)).toMatchObject({ status: 'merged', expected: { injection: { automaticEncounters: false } } });
+    expect(only(result)).toMatchObject({ status: 'merged', content: { injection: { automaticEncounters: false } } });
   });
 
   describe('failures that block before any host mutation', () => {
@@ -232,7 +232,7 @@ describe('local preview in-place replacement analysis', () => {
       ]));
       expect(failed).toMatchObject({
         status: 'invalid-patch',
-        expected: null,
+        content: null,
         failures: [{ declaration: declaration(MOD_A), failure: { reason: 'operation-failed', operationIndex: 0 } }],
       });
 
@@ -252,7 +252,7 @@ describe('local preview in-place replacement analysis', () => {
         target: builtinTarget,
         ownerVersion: CORE_VERSION,
         status: 'invalid-result',
-        expected: null,
+        content: null,
         invalidPointers: ['/maxDepth'],
       });
     });
@@ -261,7 +261,7 @@ describe('local preview in-place replacement analysis', () => {
       const analysis = analyze([
         patch(MOD_A, [{ op: 'replace', path: '/replaceString', value: 'x' }], { to: builtinTarget, type: 'regex' }),
       ], core({ [BUILTIN_REGEX_ID]: null }));
-      expect(only(analysis)).toMatchObject({ status: 'original-unavailable', expected: null });
+      expect(only(analysis)).toMatchObject({ status: 'original-unavailable', content: null });
     });
 
     it.each([
@@ -331,7 +331,7 @@ describe('local preview in-place replacement analysis', () => {
       for (const [index, { sourceEntryId }] of members.entries()) {
         const slot = analysis.targets.find(({ target: { entryId } }) => entryId === sourceEntryId)!;
         // Host ID, name, position and switch stay; only the two template fields change.
-        expect(slot.expected).toEqual({
+        expect(slot.content).toEqual({
           ...slotOriginal(index),
           findRegex: workshopCharacterPoolSlotPatch(CORE_VERSION, index)[0].value,
           replaceString: workshopCharacterPoolSlotPatch(CORE_VERSION, index)[1].value,

@@ -1,4 +1,5 @@
-import type { WorkshopTavernInstallationOwnership } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
+import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
   builtinEntryIdSchema,
@@ -8,6 +9,7 @@ import {
   type CardEntryGroupMemberState,
 } from '@daoyuan/domain/card-manifest';
 import { z } from 'zod';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -21,7 +23,7 @@ import {
   packageIdSchemaV1,
 } from '@daoyuan/domain/mod-content/primitives';
 import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import {
   deepFreezeLocalPreviewValue,
@@ -29,7 +31,6 @@ import {
   type LocalPreviewActualEntryV1,
   type LocalPreviewActualPackageV1,
   type LocalPreviewActualStateV1,
-  type LocalPreviewManagedEntryKindV1,
 } from './actual-state';
 import {
   resolveLocalEntryEffectiveEnabledV1,
@@ -45,7 +46,7 @@ const managedEntryIdSchema = z.union([
   entryIdSchema,
   builtinEntryIdSchema.min(1).max(160),
 ]);
-const actionIdSchema = z.string()
+export const actionIdSchema = z.string()
   .min(1)
   .max(128)
   .regex(/^[A-Za-z0-9_-]+$/u);
@@ -74,11 +75,9 @@ const localPreviewResolutionIncompleteReasons = [
 type LocalPreviewResolutionIncompleteReason =
   typeof localPreviewResolutionIncompleteReasons[number];
 
-export type LocalPreviewProposedEntryV1 = Readonly<{
-  entryId: string;
-  kind: LocalPreviewManagedEntryKindV1;
-  enabled: boolean | null;
-  effectiveEnabled: boolean | null;
+export type LocalPreviewProposedEntryV1 = Pick<LocalPreviewActualEntryV1,
+  'entryId' | 'kind' | 'enabled' | 'effectiveEnabled'
+> & Readonly<{
   /** The effective author default: the published one after every selected patch to it. */
   defaultEnabled: boolean | null;
   /** Whether this exact proposed entry can be changed without guessing a local source. */
@@ -90,37 +89,37 @@ export type LocalPreviewProposedEntryV1 = Readonly<{
  * The card's single core in a proposal. It is always present for an exact
  * card, never added or removed, and only its native entry switches change.
  */
-export type LocalPreviewProposedCoreV1 = Readonly<{
-  kind: 'core';
-  id: typeof DAOYUAN_CORE_ID;
-  version: string;
+export type LocalPreviewProposedCoreV1 = Pick<LocalPreviewActualCoreV1, 'kind' | 'id' | 'version'> & Readonly<{
   entries: readonly LocalPreviewProposedEntryV1[];
 }>;
 
-export type LocalPreviewPackageProvenanceV1 = 'actual' | 'user' | 'solver';
+export const packageProvenanceSchema = z.enum(['actual', 'user', 'solver']);
+export type LocalPreviewPackageProvenanceV1 = z.infer<typeof packageProvenanceSchema>;
 
-export type LocalPreviewProposedPackageV1 = Readonly<{
-  kind: 'package';
-  id: string;
-  packageType: WorkshopPackageType;
+export const packageAvailabilitySchema = z.enum([
+  'available', 'yanked', 'withdrawn', 'not-in-snapshot', 'artifact-mismatch', 'unresolved',
+]);
+
+export type LocalPreviewProposedPackageV1 = Pick<LocalPreviewActualPackageV1,
+  'kind' | 'id' | 'packageType' | 'installationOwnership'
+> & Readonly<{
   version: string | null;
   artifactSha256: string | null;
-  availability:
-    | 'available'
-    | 'yanked'
-    | 'withdrawn'
-    | 'not-in-snapshot'
-    | 'artifact-mismatch'
-    | 'unresolved';
-  installationOwnership: WorkshopTavernInstallationOwnership;
+  availability: z.infer<typeof packageAvailabilitySchema>;
   entries: readonly LocalPreviewProposedEntryV1[];
   provenance: LocalPreviewPackageProvenanceV1;
 }>;
 
-type LocalPreviewPackageHardPinV1 = Readonly<{
-  packageId: string;
-  version: string;
-}>;
+type LocalPreviewPackageHardPinV1 = Readonly<Pick<LocalPreviewResolvedPackageSelectionV1, 'packageId' | 'version'>>;
+
+/** An automatic pool can serve the card directly even when no other package requires it. */
+export function isAutomaticDependency(pkg: LocalPreviewProposedPackageV1) {
+  return pkg.installationOwnership === 'automatic' && pkg.id !== WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId;
+}
+
+function manualSelection(installed: boolean) {
+  return { installationOwnership: 'manual', provenance: installed ? 'actual' : 'user' } as const;
+}
 
 export type LocalPreviewProposalResolutionStateV1 =
   | Readonly<{
@@ -251,7 +250,7 @@ export const localPreviewResolutionRequestSchemaV1 = z.strictObject({
     installedPreference: packageVersionSchema.nullable(),
     proposedVersion: packageVersionSchema.nullable(),
     hardPin: packageVersionSchema.nullable(),
-    provenance: z.enum(['actual', 'user', 'solver']),
+    provenance: packageProvenanceSchema,
   })).max(10_000),
   hardExclusions: z.array(packageIdSchemaV1).max(10_000),
 }).superRefine((request, context) => {
@@ -289,7 +288,11 @@ const localPreviewReleaseDefaultsResultSchemaV1 = z.discriminatedUnion(
         entryId: managedEntryIdSchema,
         defaultEnabled: z.boolean(),
       })).default([]),
-    }),
+    }).transform(({ status, releases, coreDefaults }) => ({
+      status, releases,
+      defaults: new Map(coreDefaults.map(({ entryId, defaultEnabled }) =>
+        [workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId }), defaultEnabled])),
+    })),
     z.object({
       status: z.literal('incomplete'),
       releases: z.array(z.never()).max(0),
@@ -310,7 +313,7 @@ export type LocalPreviewReleaseDefaultsResultV1 = z.infer<
 /** Authenticated ReleaseDocument hydration stays outside the WASM solver port. */
 type LocalPreviewReleaseDefaultsPortV1 = Readonly<{
   hydrate(selections: readonly LocalPreviewResolvedPackageSelectionV1[]):
-    Promise<LocalPreviewReleaseDefaultsResultV1>;
+    Promise<z.input<typeof localPreviewReleaseDefaultsResultSchemaV1>>;
 }>;
 
 const addPackageActionSchemaV1 = z.strictObject({
@@ -346,14 +349,11 @@ export type LocalPreviewPackageBatchMemberV1 = z.infer<
 >;
 
 const localPreviewProposalActionSchemaV1 = z.discriminatedUnion('kind', [
-  addPackageActionSchemaV1,
+  ...localPreviewPackageBatchMemberSchemaV1.options,
   z.strictObject({
     kind: z.literal('select-exact-release'),
     release: localPreviewExactReleaseSchemaV1,
   }),
-  pinPackageActionSchemaV1,
-  removePackageActionSchemaV1,
-  unlockPackageActionSchemaV1,
   z.strictObject({
     kind: z.literal('package-batch'),
     actions: z.array(localPreviewPackageBatchMemberSchemaV1)
@@ -495,15 +495,8 @@ function uncheckedResolution(): LocalPreviewProposalResolutionStateV1 {
 }
 
 function snapshot(state: LocalPreviewProposalStateV1): LocalPreviewProposalSnapshotV1 {
-  return Object.freeze({
-    actual: state.actual,
-    poolPlan: state.poolPlan,
-    core: state.core,
-    packages: state.packages,
-    hardPins: state.hardPins,
-    hardExclusions: state.hardExclusions,
-    resolution: state.resolution,
-  });
+  const { sessionRevision: _revision, usedActionIds: _actions, undoStack: _undo, ...selection } = state;
+  return Object.freeze(selection);
 }
 
 function proposedEntryFromActual(
@@ -591,16 +584,17 @@ function createState(input: LocalPreviewProposalStateV1): LocalPreviewProposalSt
   return deepFreezeLocalPreviewValue(input);
 }
 
-function commitAction(
+export function commitLocalPreviewProposal(
   before: LocalPreviewProposalStateV1,
   actionId: string,
   next: LocalPreviewProposalSnapshotV1,
+  recordUndo = true,
 ): LocalPreviewProposalStateV1 {
   return createState({
     ...next,
     sessionRevision: before.sessionRevision + 1,
     usedActionIds: [...before.usedActionIds, actionId],
-    undoStack: [...before.undoStack, { actionId, before: snapshot(before) }],
+    undoStack: recordUndo ? [...before.undoStack, { actionId, before: snapshot(before) }] : before.undoStack,
   });
 }
 
@@ -635,14 +629,13 @@ function releaseFromProposedPackage(
           defaultEnabled: entry.defaultEnabled,
         }]
   ));
-  const parsed = localPreviewExactReleaseSchemaV1.safeParse({
+  return {
     packageId: pkg.id,
     packageType: pkg.packageType,
     version: pkg.version,
     artifactSha256: pkg.artifactSha256,
     entries,
-  });
-  return parsed.success ? parsed.data : null;
+  };
 }
 
 /**
@@ -699,9 +692,9 @@ export function rebaseLocalPreviewExactReleaseV1(
     version: target.version,
     artifactSha256: target.artifactSha256,
     availability: 'available',
-    installationOwnership: current?.installationOwnership ?? 'manual',
+    installationOwnership: current?.installationOwnership ?? 'automatic',
     entries,
-    provenance: current?.provenance ?? 'user',
+    provenance: current?.provenance ?? 'solver',
   });
 }
 
@@ -736,14 +729,7 @@ export function selectLocalPreviewActualStateV1(
     }
     const target = releaseFromProposedPackage(prior);
     if (!target) return actualPackage;
-    return Object.freeze({
-      ...rebaseLocalPreviewExactReleaseV1(
-        actualPackage,
-        target,
-        actual,
-      ),
-      provenance: 'actual' as const,
-    });
+    return rebaseLocalPreviewExactReleaseV1(actualPackage, target, actual);
   });
 
   return createState({
@@ -809,7 +795,7 @@ function requireEditableEntries(
   }
 }
 
-type EntryOwnerRef = Readonly<{ kind: 'core' | 'package'; id: string }>;
+type EntryOwnerRef = Readonly<z.infer<typeof entryOwnerSchema>>;
 type EntryCollections = Pick<LocalPreviewProposalSnapshotV1, 'core' | 'packages'>;
 
 function ownerEntries(state: EntryCollections, owner: EntryOwnerRef): readonly LocalPreviewProposedEntryV1[] {
@@ -857,11 +843,7 @@ export function localPreviewEntryGroupMembersV1(
   }));
 }
 
-type PackageSelectionDraft = Readonly<{
-  packages: readonly LocalPreviewProposedPackageV1[];
-  hardPins: readonly LocalPreviewPackageHardPinV1[];
-  hardExclusions: readonly string[];
-}>;
+type PackageSelectionDraft = Pick<LocalPreviewProposalSnapshotV1, 'packages' | 'hardPins' | 'hardExclusions'>;
 
 function packageBatchMemberId(action: LocalPreviewPackageBatchMemberV1): string {
   return action.kind === 'pin-package' ? action.selection.packageId : action.packageId;
@@ -869,7 +851,7 @@ function packageBatchMemberId(action: LocalPreviewPackageBatchMemberV1): string 
 
 /** Apply a batch in order, materializing its lists only once for the solver. */
 export function applyLocalPreviewPackageActionsV1(
-  state: LocalPreviewProposalStateV1,
+  state: LocalPreviewProposalSnapshotV1,
   actions: readonly LocalPreviewPackageBatchMemberV1[],
 ): PackageSelectionDraft {
   const actual = new Map(state.actual?.packages.map((pkg) => [pkg.id, pkg]));
@@ -888,7 +870,7 @@ export function applyLocalPreviewPackageActionsV1(
         const installed = actual.get(id);
         if (installed && installed.packageType !== action.packageType) fail('RESOLUTION_RESULT_INVALID');
         packages.set(id, installed && state.actual
-          ? { ...proposedPackageFromActual(installed, state.actual), installationOwnership: 'manual' }
+          ? proposedPackageFromActual(installed, state.actual)
           : {
               kind: 'package',
               id,
@@ -896,9 +878,8 @@ export function applyLocalPreviewPackageActionsV1(
               version: null,
               artifactSha256: null,
               availability: 'unresolved',
-              installationOwnership: 'manual',
+              ...manualSelection(false),
               entries: [],
-              provenance: 'user',
             });
         exclusions.delete(id);
         break;
@@ -912,9 +893,8 @@ export function applyLocalPreviewPackageActionsV1(
           version,
           artifactSha256,
           availability: 'available',
-          installationOwnership: 'manual',
+          ...manualSelection(actual.has(id)),
           entries: current?.entries ?? [],
-          provenance: actual.has(id) ? 'actual' : current?.provenance ?? 'user',
         });
         if (action === lastPin) {
           packages = new Map([...packages].sort(([left], [right]) => compareUtf16CodeUnits(left, right)));
@@ -931,6 +911,8 @@ export function applyLocalPreviewPackageActionsV1(
         break;
       case 'unlock-package':
         if (!current) fail('NODE_UNKNOWN');
+        // An unlocked user choice stays a root even when it first arrived through a dependency.
+        if (current.provenance === 'solver') packages.set(id, { ...current, ...manualSelection(false) });
         pins.delete(id);
         break;
     }
@@ -972,10 +954,7 @@ function applyDirectAction(
       );
       packages = replacePackage(packages, Object.freeze({
         ...migrated,
-        installationOwnership: 'manual',
-        provenance: state.actual?.packages.some(({ id }) => id === migrated.id)
-          ? 'actual'
-          : 'user',
+        ...manualSelection(state.actual?.packages.some(({ id }) => id === migrated.id) === true),
       }));
       hardPins = Object.freeze([
         ...hardPins.filter(({ packageId }) => packageId !== action.release.packageId),
@@ -1104,10 +1083,19 @@ export function applyLocalPreviewDirectSwitchActionV1(
     action: LocalPreviewDirectSwitchActionV1;
   }>,
 ): LocalPreviewProposalStateV1 {
+  return commitLocalPreviewProposal(state, input.actionId, previewDirectSwitch(state, input));
+}
+
+/** Switches preserve the existing selection until the roster check decides whether to adjust it. */
+export function previewDirectSwitch(
+  state: LocalPreviewProposalStateV1,
+  input: Parameters<typeof applyLocalPreviewDirectSwitchActionV1>[1],
+): LocalPreviewProposalSnapshotV1 {
   const { actionId, action } = input;
   if (state.usedActionIds.includes(actionId)) fail('ACTION_ID_REUSED');
-  return commitAction(state, actionId, {
+  return {
     ...applyDirectAction(state, action),
+    poolPlan: state.poolPlan,
     resolution: state.actual?.cardContext === 'unsupported-card'
       ? Object.freeze({
           status: 'incomplete' as const,
@@ -1115,7 +1103,7 @@ export function applyLocalPreviewDirectSwitchActionV1(
           incompleteReason: 'resolution-incomplete' as const,
         })
       : state.resolution,
-  });
+  };
 }
 
 function resolutionRequest(
@@ -1199,25 +1187,10 @@ function applyResolvedSelection(
   releases: readonly LocalPreviewExactReleaseV1[],
 ): readonly LocalPreviewProposedPackageV1[] {
   const currentById = new Map(direct.packages.map((pkg) => [pkg.id, pkg] as const));
-  const actualIds = new Set((direct.actual?.packages ?? []).map(({ id }) => id));
-  return Object.freeze(releases
-    .map((release): LocalPreviewProposedPackageV1 => {
-      const current = currentById.get(release.packageId) ?? null;
-      const migrated = rebaseLocalPreviewExactReleaseV1(
-        current,
-        release,
-        executionGates(direct.actual),
-      );
-      return Object.freeze({
-        ...migrated,
-        installationOwnership: current?.installationOwnership ?? 'automatic',
-        provenance: actualIds.has(release.packageId)
-          ? 'actual'
-          : current?.provenance === 'user'
-            ? 'user'
-            : 'solver',
-      });
-    }));
+  const execution = executionGates(direct.actual);
+  return Object.freeze(releases.map(release =>
+    rebaseLocalPreviewExactReleaseV1(currentById.get(release.packageId) ?? null, release, execution),
+  ));
 }
 
 /**
@@ -1227,21 +1200,26 @@ function applyResolvedSelection(
  */
 function coreWithEffectiveDefaults(
   direct: LocalPreviewProposalSnapshotV1,
-  coreDefaults: readonly Readonly<{ entryId: string; defaultEnabled: boolean }>[],
+  defaults: ReadonlyMap<string, boolean>,
 ): LocalPreviewProposedCoreV1 | null {
   if (direct.core === null) return null;
   const published = new Map((direct.actual?.core?.entries ?? []).map((entry) => (
     [entry.entryId, entry.publishedDefaultEnabled ?? entry.defaultEnabled] as const
   )));
-  const effective = new Map(coreDefaults.map(({ entryId, defaultEnabled }) => [entryId, defaultEnabled] as const));
   return Object.freeze({
     ...direct.core,
     entries: Object.freeze(direct.core.entries.map((entry) => {
-      const defaultEnabled = effective.get(entry.entryId) ?? published.get(entry.entryId) ?? entry.defaultEnabled;
+      const defaultEnabled = defaults.get(workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId: entry.entryId }))
+        ?? published.get(entry.entryId) ?? entry.defaultEnabled;
       return defaultEnabled === entry.defaultEnabled ? entry : Object.freeze({ ...entry, defaultEnabled });
     })),
   });
 }
+
+export type TemporaryPackageConstraint = Readonly<{
+  direct: LocalPreviewProposalSnapshotV1;
+  action: Extract<LocalPreviewPackageBatchMemberV1, { kind: 'pin-package' | 'remove-package' }>;
+}>;
 
 export type PreparedLocalPreviewProposalActionV1 = Readonly<{
   actionId: string;
@@ -1256,64 +1234,30 @@ export type PreparedLocalPreviewProposalActionV1 = Readonly<{
  * have been authenticated.
  */
 export async function prepareLocalPreviewProposalActionV1(
-  state: LocalPreviewProposalStateV1,
+  before: LocalPreviewProposalStateV1,
   input: Readonly<{
     actionId: string;
-    action: LocalPreviewProposalActionV1;
     resolver: LocalPreviewResolverPortV1;
-  }>,
+  } & ({ action: LocalPreviewProposalActionV1; direct?: never } | TemporaryPackageConstraint)>,
 ): Promise<PreparedLocalPreviewProposalActionV1> {
-  const actionId = actionIdSchema.safeParse(input.actionId);
-  const action = localPreviewProposalActionSchemaV1.safeParse(input.action);
-  if (!actionId.success || !action.success) fail('ACTION_INVALID');
-  if (state.usedActionIds.includes(actionId.data)) {
-    fail('ACTION_ID_REUSED');
-  }
-
-  if (state.actual?.cardContext === 'unsupported-card') fail('CARD_CONTEXT_UNSUPPORTED');
-  const direct = applyDirectAction(state, action.data);
-  return resolveProposal(state, direct, actionId.data, action.data, input.resolver);
+  const { actionId, action, resolver } = input;
+  if (before.usedActionIds.includes(actionId)) fail('ACTION_ID_REUSED');
+  if (before.actual?.cardContext === 'unsupported-card') fail('CARD_CONTEXT_UNSUPPORTED');
+  const direct = input.direct ?? applyDirectAction(before, action);
+  // A temporary pin or removal affects this solve alone. The committed snapshot keeps the user's choices.
+  const selection = input.direct
+    ? { ...direct, ...applyLocalPreviewPackageActionsV1(direct, [input.action]) }
+    : direct;
+  const result = await resolver.resolve(resolutionRequest(before, selection, actionId, action));
+  if (result.status === 'resolved') assertResolvedPackageSelections(selection, result.packages);
+  return { actionId, before, direct, result };
 }
 
-/** A planning-only pin must never become a manual choice or a second undo frame. */
-export async function resolvePoolSelection(
-  before: LocalPreviewProposalStateV1,
-  first: LocalPreviewProposalStateV1,
-  actionId: string,
-  action: Extract<LocalPreviewPackageBatchMemberV1, { kind: 'pin-package' | 'remove-package' }>,
-  resolver: LocalPreviewResolverPortV1,
-) {
-  const prepared = await resolveProposal(before, applyDirectAction(first, action), actionId, action, resolver);
-  return {
-    ...prepared,
-    direct: { ...snapshot(first), poolPlan: action.kind === 'pin-package' ? 'suggested' as const : undefined },
-  };
-}
-
-async function resolveProposal(
-  state: LocalPreviewProposalStateV1,
-  direct: LocalPreviewProposalSnapshotV1,
-  actionId: string,
-  action: LocalPreviewProposalActionV1,
-  resolver: LocalPreviewResolverPortV1,
-) {
-  // The adapter owns decoding. Here we check the decoded selection against this proposal.
-  const result = await resolver.resolve(resolutionRequest(state, direct, actionId, action));
-  if (result.status === 'resolved') assertResolvedPackageSelections(direct, result.packages);
-  return deepFreezeLocalPreviewValue({
-    actionId,
-    before: state,
-    direct,
-    result,
-  }) as PreparedLocalPreviewProposalActionV1;
-}
-
-/** Commits a prepared action only after its selected release defaults are known. */
-export function commitPreparedLocalPreviewProposalActionV1(
-  prepared: PreparedLocalPreviewProposalActionV1,
+/** Evaluate a selection without adding a second revision or undo frame for an optional solve. */
+export function evaluateLocalPreviewSelection(
+  { direct, result }: PreparedLocalPreviewProposalActionV1,
   hydrated: LocalPreviewReleaseDefaultsResultV1 | null,
-): LocalPreviewProposalStateV1 {
-  const { actionId, before, direct, result } = prepared;
+): LocalPreviewProposalSnapshotV1 {
   if (result.status === 'resolved' && hydrated === null) {
     fail('RESOLUTION_RESULT_INVALID');
   }
@@ -1343,9 +1287,9 @@ export function commitPreparedLocalPreviewProposalActionV1(
     ? applyResolvedSelection(direct, hydrated.releases)
     : direct.packages;
   const core = result.status === 'resolved' && hydrated?.status === 'complete'
-    ? coreWithEffectiveDefaults(direct, hydrated.coreDefaults)
+    ? coreWithEffectiveDefaults(direct, hydrated.defaults)
     : direct.core;
-  return commitAction(before, actionId, { ...direct, core, packages, resolution });
+  return { ...direct, core, packages, resolution };
 }
 
 /** Executes one user action and commits one all-or-nothing resolver result. */
@@ -1358,15 +1302,17 @@ export async function executeLocalPreviewProposalActionV1(
     releaseDefaults: LocalPreviewReleaseDefaultsPortV1;
   }>,
 ): Promise<LocalPreviewProposalStateV1> {
-  const prepared = await prepareLocalPreviewProposalActionV1(state, input);
-  if (prepared.result.status !== 'resolved') return commitPreparedLocalPreviewProposalActionV1(prepared, null);
-  // A port can return arbitrary defaults. The Worker builds them directly from
-  // the selected releases in its verified closure and skips this second decode.
-  const hydrated = localPreviewReleaseDefaultsResultSchemaV1.parse(
-    await input.releaseDefaults.hydrate(prepared.result.packages),
-  );
-  if (hydrated.status === 'complete') assertHydratedReleaseDefaults(prepared.result.packages, hydrated.releases);
-  return commitPreparedLocalPreviewProposalActionV1(prepared, hydrated);
+  const actionId = actionIdSchema.safeParse(input.actionId);
+  const action = localPreviewProposalActionSchemaV1.safeParse(input.action);
+  if (!actionId.success || !action.success) fail('ACTION_INVALID');
+  const prepared = await prepareLocalPreviewProposalActionV1(state, {
+    actionId: actionId.data, action: action.data, resolver: input.resolver,
+  });
+  const hydrated = prepared.result.status === 'resolved'
+    ? localPreviewReleaseDefaultsResultSchemaV1.parse(await input.releaseDefaults.hydrate(prepared.result.packages))
+    : null;
+  if (hydrated?.status === 'complete') assertHydratedReleaseDefaults(prepared.result.packages, hydrated.releases);
+  return commitLocalPreviewProposal(state, prepared.actionId, evaluateLocalPreviewSelection(prepared, hydrated));
 }
 
 /** Restores the whole prior action while advancing revision to stale old work. */
@@ -1379,22 +1325,6 @@ export function undoLocalPreviewProposalActionV1(
     ...frame.before,
     sessionRevision: state.sessionRevision + 1,
     usedActionIds: state.usedActionIds,
-    undoStack: state.undoStack.slice(0, -1),
-  });
-}
-
-/**
- * Drops the newest undo frame while keeping the committed state. The Worker
- * commits a no-op repair with the same domain function and then discards its
- * frame here so the domain stack stays in lockstep with the Worker's own undo
- * stack, which skips recording the same commit.
- */
-export function discardLastLocalPreviewProposalUndoFrameV1(
-  state: LocalPreviewProposalStateV1,
-): LocalPreviewProposalStateV1 {
-  if (state.undoStack.length === 0) return state;
-  return createState({
-    ...state,
     undoStack: state.undoStack.slice(0, -1),
   });
 }
@@ -1456,9 +1386,7 @@ function resolutionStateEqual(
     return false;
   }
   if (left.status === 'unsatisfiable' && right.status === 'unsatisfiable') {
-    // Solver reasons are frozen deterministic structures; serialized
-    // comparison is equivalent to field-wise equality here.
-    return JSON.stringify(left.reasons) === JSON.stringify(right.reasons);
+    return left.reasons === right.reasons || canonicalJsonEquals(left.reasons, right.reasons);
   }
   return true;
 }

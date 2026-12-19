@@ -11,7 +11,6 @@ import {
   LocalPreviewProposalInvariantError,
   applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
-  discardLastLocalPreviewProposalUndoFrameV1,
   executeLocalPreviewProposalActionV1,
   localPreviewEntryGroupMembersV1,
   localPreviewProposalVisibleStateEqualV1,
@@ -877,9 +876,10 @@ describe('local preview proposal state', () => {
     expect(restored.hardExclusions).toEqual([]);
   });
 
-  it('restores the exact actual package without replacing local switches with release defaults', async () => {
+  it.each(['automatic', 'manual'] as const)('restores the captured %s ownership and switches when an uninstall is cleared', async (installationOwnership) => {
     const before = createLocalPreviewProposalStateV1(actual({
       packageVersion: '1.0.0',
+      installationOwnership,
       entryEnabled: false,
     }));
     const removed = await executeLocalPreviewProposalActionV1(before, {
@@ -1272,25 +1272,6 @@ describe('local preview proposal state', () => {
     expect(serialized).not.toContain('comment');
     expect(serialized).not.toContain('content');
     expect(serialized).not.toContain('sourceIndex');
-  });
-});
-
-describe('discardLastLocalPreviewProposalUndoFrameV1', () => {
-  it('drops only the newest frame so undo no longer restores a no-op commit', async () => {
-    const before = createLocalPreviewProposalStateV1(actual());
-    const committed = await executeLocalPreviewProposalActionV1(before, {
-      actionId: 'repair-1',
-      action: { kind: 'repair' },
-      ...resolvedPorts([release({ version: '1.0.0', artifactSha256: HASH_A })]),
-    });
-    expect(committed.undoStack).toHaveLength(1);
-
-    const withoutNoopFrame = discardLastLocalPreviewProposalUndoFrameV1(committed);
-    expect(withoutNoopFrame.undoStack).toHaveLength(0);
-    expect(withoutNoopFrame.packages).toEqual(committed.packages);
-    // Undo after frame disposal keeps the state unchanged with an empty stack, without restoring mixed state.
-    expect(undoLocalPreviewProposalActionV1(withoutNoopFrame).packages)
-      .toEqual(committed.packages);
   });
 });
 

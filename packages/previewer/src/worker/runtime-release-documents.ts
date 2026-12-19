@@ -21,40 +21,31 @@ import type { bindInstalledReplacements, WorkshopPreviewReplacementSession } fro
 import type { ReleaseDocumentFetchPlan, WorkshopPreviewWorkerRequest } from './protocol';
 import { workshopPreviewEvidenceSelections } from './runtime-actual-state';
 import { CardAnalysisError, PackageSelectionError } from './runtime-errors';
+import type { PendingProposalCommit } from './runtime-proposal';
 import type { WorkshopPreviewRegistryState } from './runtime-registry';
 
 type FetchResource = Readonly<ReleaseDocumentFetchPlan['resources'][number]>;
 type PendingReleaseDocumentResource = ReleaseSelection & FetchResource;
 
-type PendingReleaseDocumentHydrationBase = Readonly<{
+export type PendingReleaseDocumentHydration = Readonly<{
+  proposal: PendingProposalCommit | null;
   requestId: string;
   sessionEpoch: number;
   registry: WorkshopPreviewRegistryState;
   selections: readonly ReleaseSelection[];
   resources: readonly PendingReleaseDocumentResource[];
   // Releases already verified under this Index; only the rest are hydrated.
-  reused: HydratedReleaseDocumentClosureV1 | null;
+  reused: readonly HydratedReleaseDocumentClosureV1[];
+  missing: readonly ReleaseSelection[];
   // A second batch can prove historical originals, never more providers.
   history?: {
     selected: HydratedReleaseDocumentClosureV1;
+    bound: ReturnType<typeof bindInstalledReplacements>;
     core: WorkshopPreviewReplacementSession['core'];
   };
 }>;
 
-/**
- * A fetch plan awaiting its release documents. The proposal lane carries the
- * commit that resumes once they hydrate; this module never inspects it.
- */
-export type PendingReleaseDocumentHydration<Proposal> =
-  | (PendingReleaseDocumentHydrationBase & Readonly<{ lane: 'actual' }>)
-  | (PendingReleaseDocumentHydrationBase & Readonly<{
-      lane: 'proposal';
-      proposal: Proposal | null;
-    }>);
-
-export type WorkshopPreviewReleaseDocumentFetchPlan = Readonly<
-  Pick<ReleaseDocumentFetchPlan, 'kind' | 'requestId'> & { resources: readonly FetchResource[] }
->;
+export type WorkshopPreviewReleaseDocumentFetchPlan = Omit<ReleaseDocumentFetchPlan, 'actionId' | 'sessionRevision'>;
 
 /** The releases the actual lane fetches, in a stable order. */
 export function workshopPreviewActualReleaseDocumentSelections(
@@ -72,25 +63,6 @@ export function workshopPreviewActualReleaseDocumentSelections(
     compareUtf16CodeUnits(left.packageId, right.packageId)
       || compareUtf16CodeUnits(left.version, right.version)
   ));
-}
-
-/**
- * The releases of a verified closure that are still valid evidence: the
- * pinned Index fixes each release document's hash, so a release verified
- * under the same Index identity needs no second read.
- */
-function verifiedReleaseKeys(
-  closure: HydratedReleaseDocumentClosureV1 | null,
-  registry: WorkshopPreviewRegistryState,
-) {
-  if (
-    closure === null
-    || closure.registryIndexIdentity.sha256 !== registry.index.identity.sha256
-    || closure.registryIndexIdentity.byteLength !== registry.index.identity.byteLength
-  ) {
-    return hydratedReleaseLookup(null);
-  }
-  return hydratedReleaseLookup(closure);
 }
 
 /**
@@ -144,7 +116,7 @@ export function workshopPreviewTextBaseRequests(
  * Retain only the latest committed closure, bounded by the closure profile;
  * importing another snapshot may reuse its documents, never its selections.
  */
-export class WorkshopPreviewReleaseDocuments<Proposal> {
+export class WorkshopPreviewReleaseDocuments {
   #verified: HydratedReleaseDocumentClosureV1 | null = null;
 
   retain(closure: HydratedReleaseDocumentClosureV1 | null): void {
@@ -179,27 +151,28 @@ export class WorkshopPreviewReleaseDocuments<Proposal> {
   }
 
   prepare(
-    input: Readonly<{
-      requestId: string;
-      sessionEpoch: number;
-      registry: WorkshopPreviewRegistryState;
-      selections: readonly ReleaseSelection[];
-      lane: PendingReleaseDocumentHydration<Proposal>['lane'];
-      proposal: Proposal | null;
-      history?: PendingReleaseDocumentHydrationBase['history'];
-    }>,
+    input: Pick<PendingReleaseDocumentHydration, 'requestId' | 'sessionEpoch' | 'registry' | 'selections' | 'proposal' | 'history'>,
   ): Readonly<{
-    hydration: PendingReleaseDocumentHydration<Proposal>;
+    hydration: PendingReleaseDocumentHydration;
     fetchPlan: WorkshopPreviewReleaseDocumentFetchPlan;
   }> {
     const { registry, history } = input;
     const selections: ReleaseSelection[] = [];
     let bytes = 0;
-    const verified = verifiedReleaseKeys(this.#verified, registry);
+    // The optional solve can reuse both the committed plan and the first pass.
+    // Neither changes the retained closure until the final choice commits.
+    const sources = [this.#verified, input.proposal?.fallback?.closure].filter(
+      (source): source is HydratedReleaseDocumentClosureV1 => source != null
+        && source.registryIndexIdentity.sha256 === registry.index.identity.sha256
+        && source.registryIndexIdentity.byteLength === registry.index.identity.byteLength,
+    );
+    const verified = sources.map(hydratedReleaseLookup);
+    const missing: ReleaseSelection[] = [];
     const resources: PendingReleaseDocumentResource[] = [];
     const lookup = pinnedRegistryLookupV1(registry.index.current);
     for (const selection of input.selections) {
-      const known = verified.get(workshopTavernReleaseCoordinateKeyV1(selection.packageId, selection.version));
+      const key = workshopTavernReleaseCoordinateKeyV1(selection.packageId, selection.version);
+      const known = verified[0]?.get(key) ?? verified[1]?.get(key);
       if (known) {
         selections.push(selection);
         bytes += known.canonicalByteLength;
@@ -211,6 +184,7 @@ export class WorkshopPreviewReleaseDocuments<Proposal> {
       if (history && (!release || !('releaseDocument' in release))) continue;
       if (!release) throw new PackageSelectionError();
       selections.push(selection);
+      missing.push(selection);
       if (!('releaseDocument' in release)) continue;
       bytes += release.releaseDocument.byteLength;
       resources.push(Object.freeze({
@@ -229,96 +203,51 @@ export class WorkshopPreviewReleaseDocuments<Proposal> {
         ...usage, releases: usage.releases + selections.length, releaseDocumentBytes: usage.releaseDocumentBytes + bytes,
       });
     }
-    const hydration = {
-      ...(history && { history }),
-      requestId: input.requestId,
-      sessionEpoch: input.sessionEpoch,
-      registry,
-      selections: Object.freeze(selections.map((selection) => (
-        Object.freeze({ ...selection })
-      ))),
-      resources: Object.freeze(resources),
-      reused: verified.size > 0 ? this.#verified : null,
-    } as const;
     return {
-      hydration: input.lane === 'proposal'
-        ? Object.freeze({ ...hydration, lane: input.lane, proposal: input.proposal })
-        : Object.freeze({ ...hydration, lane: input.lane }),
+      hydration: { ...input, selections, resources, missing, reused: missing.length === selections.length ? [] : sources },
       fetchPlan: Object.freeze({
         kind: 'release-document-fetch-plan',
         requestId: input.requestId,
-        resources: Object.freeze(resources.map(({ url, byteLength }) => (
-          Object.freeze({ url, byteLength })
-        ))),
+        ...(input.proposal?.fallback && { optionalPool: true as const }),
+        resources: resources.map(({ url, byteLength }) => ({ url, byteLength })),
       }),
     };
   }
 }
 
-/**
- * Checks fetched release documents against the pending hydration they
- * answer, then hydrates them. The runtime commits the closure behind its
- * fence, on the lane the hydration names.
- */
-export async function hydrateWorkshopPreviewReleaseDocuments<Proposal>(
-  request: Extract<WorkshopPreviewWorkerRequest, {
-    kind: 'complete-release-documents' | 'complete-actual-release-documents';
-  }>,
-  pending: PendingReleaseDocumentHydration<Proposal> | null,
-  session: Readonly<{
-    actionEpoch: number;
-    registry: WorkshopPreviewRegistryState | null;
-  }>,
-): Promise<Readonly<{
-  pending: PendingReleaseDocumentHydration<Proposal>;
-  closure: HydratedReleaseDocumentClosureV1;
-}>> {
-  if (
-    !pending
-    || pending.requestId !== request.requestId
-    || pending.sessionEpoch !== session.actionEpoch
-    || pending.registry !== session.registry
-    || pending.resources.length !== request.documents.length
-    || (request.kind === 'complete-actual-release-documents')
-      !== (pending.lane === 'actual')
-  ) {
+/** A failed optional read still has to match the exact outstanding proposal batch. */
+export function matchReleaseDocumentReply(
+  request: Extract<WorkshopPreviewWorkerRequest, { requestId: string }>,
+  pending: PendingReleaseDocumentHydration | null,
+  sessionEpoch: number,
+  registry: WorkshopPreviewRegistryState | null,
+) {
+  if (!pending || pending.requestId !== request.requestId || pending.sessionEpoch !== sessionEpoch
+    || pending.registry !== registry || (request.kind === 'complete-actual-release-documents') !== (pending.proposal === null)) {
     throw new PackageSelectionError();
   }
-  const documents = request.documents.map((document, index) => {
-    const resource = pending.resources[index];
-    if (!resource || document.bytes.byteLength !== resource.byteLength) {
-      throw new PackageSelectionError();
-    }
-    return Object.freeze({
-      packageId: resource.packageId,
-      version: resource.version,
-      bytes: document.bytes,
-    });
+  if (request.kind === 'release-document-load-failed') {
+    if (!pending.proposal?.fallback) throw new PackageSelectionError();
+    return { action: pending.proposal, fallback: pending.proposal.fallback } as const;
+  }
+  if (pending.resources.length !== request.documents.length) throw new PackageSelectionError();
+  const documents = request.documents.map(({ bytes }, index) => {
+    const { packageId, version, byteLength } = pending.resources[index]!;
+    if (bytes.byteLength !== byteLength) throw new PackageSelectionError();
+    return { packageId, version, bytes };
   });
-  return { pending, closure: await hydratePendingReleaseDocuments(pending, documents) };
+  return { pending, documents } as const;
 }
 
-/**
- * Hydrates the releases a pending fetch did not reuse, then composes them
- * with the reused ones over the whole selection.
- */
-export async function hydratePendingReleaseDocuments<Proposal>(
-  pending: PendingReleaseDocumentHydration<Proposal>,
+/** Verify only missing documents. A previous selection is evidence, never a new root. */
+export async function hydratePendingReleaseDocuments(
+  pending: PendingReleaseDocumentHydration,
   documents: Parameters<typeof hydrateExactReleaseDocumentClosureV1>[0]['documents'],
-): Promise<HydratedReleaseDocumentClosureV1> {
-  const reused = hydratedReleaseLookup(pending.reused);
-  const selections = pending.reused === null ? pending.selections
-    : pending.selections.filter(({ packageId, version }) => !reused.has(workshopTavernReleaseCoordinateKeyV1(packageId, version)));
-  if (!selections.length && pending.reused && !documents.length) {
-    return composeHydratedReleaseDocumentEvidenceV1({ sources: [pending.reused], selections: pending.selections });
-  }
+) {
+  const { reused, selections, missing, registry } = pending;
+  if (reused.length && !missing.length) return composeHydratedReleaseDocumentEvidenceV1({ sources: reused, selections });
   const closure = await hydrateExactReleaseDocumentClosureV1({
-    index: pending.registry.index, selections, documents, lane: pending.history ? 'actual' : pending.lane,
+    index: registry.index, selections: missing, documents, lane: pending.proposal && !pending.history ? 'proposal' : 'actual',
   });
-  return pending.reused === null
-    ? closure
-    : composeHydratedReleaseDocumentEvidenceV1({
-        sources: [pending.reused, closure],
-        selections: pending.selections,
-      });
+  return reused.length ? composeHydratedReleaseDocumentEvidenceV1({ sources: [...reused, closure], selections }) : closure;
 }

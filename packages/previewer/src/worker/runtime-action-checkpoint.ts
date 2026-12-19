@@ -28,7 +28,7 @@ import {
   type WorkshopPreviewPackageIntentUndo,
 } from './runtime-package-intents';
 
-export type WorkshopPreviewProposalUndo = Readonly<{
+type WorkshopPreviewProposalUndo = Readonly<{
   kind: 'proposal';
   previousCore: WorkshopPreviewReplacementSession['core'];
   previousEvidenceClosure: HydratedReleaseDocumentClosureV1 | null;

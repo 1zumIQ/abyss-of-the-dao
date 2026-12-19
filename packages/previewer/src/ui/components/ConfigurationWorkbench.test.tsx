@@ -378,12 +378,14 @@ describe('ConfigurationWorkbench search', () => {
   });
 
   it('searches entry titles once an item’s details load', async () => {
-    const loadNodeDetail = vi.fn(async () => ({
-      nodeId: ids.zongmen,
-      entries: [{ entryId: 'daoyuan.sects.worldbook.势力', kind: 'worldbook', title: '宗门势力表' }],
-    }) as never);
+    const graph = heavyConfigurationGraph();
+    const detail = configurationNodeDetailFixture(graph, { nodeKind: 'package', ownerId: ids.zongmen.slice('package:'.length) });
+    const loadNodeDetail = async () => ({
+      ...detail,
+      entries: [{ ...detail.entries[0]!, title: '宗门势力表' }],
+    });
     await act(async () => {
-      renderWorkbench({ loadNodeDetail, initialSelectedNodeId: ids.zongmen });
+      renderWorkbench({ graph, loadNodeDetail, initialSelectedNodeId: ids.zongmen });
     });
     search('势力');
     const results = await screen.findByRole('listbox', { name: t('search.results') });
@@ -508,7 +510,7 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         configurationNodeDetailFixture(graph, request)
       ));
       await act(async () => {
-        renderWorkbench({ graph, applySwitchAction, loadNodeDetail: loadNodeDetail as never, initialSelectedNodeId: ids.qingyun });
+        renderWorkbench({ graph, applySwitchAction, loadNodeDetail, initialSelectedNodeId: ids.qingyun });
       });
       const panel = screen.getByRole('tabpanel');
       return { applySwitchAction, panel, entries: within(panel).getByRole('list', { name: t('inspector.entries', { count: 9 }) }) };
@@ -611,7 +613,7 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
           renderWorkbench({
             applySwitchAction,
             restoreReplacementTargets,
-            loadNodeDetail: vi.fn(async () => detail) as never,
+            loadNodeDetail: async () => detail,
             initialSelectedNodeId: ids.core,
           });
         });
@@ -795,7 +797,7 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         }],
       };
       await act(async () => {
-        renderWorkbench({ graph, loadNodeDetail: vi.fn(async () => detail) as never, initialSelectedNodeId: ids.qingyun });
+        renderWorkbench({ graph, loadNodeDetail: async () => detail, initialSelectedNodeId: ids.qingyun });
       });
       const panel = screen.getByRole('tabpanel');
       const patches = within(panel).getByRole('list', { name: t('replacement.heading', { count: 1 }) });

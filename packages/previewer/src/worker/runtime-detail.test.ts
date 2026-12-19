@@ -1,3 +1,4 @@
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { describe, expect, it, vi } from 'vitest';
 
 import { localPreviewReplacementTargetKey, type LocalPreviewReplacementTarget } from '@daoyuan/previewer/domain/replacements';
@@ -11,7 +12,7 @@ const merged: LocalPreviewReplacementTarget = {
   ownerVersion: '5.5.0',
   declarations: [{ packageId: 'example.qingyun', version: '0.9.4', entryId: 'patch_realm' }],
   status: 'merged',
-  expected: { worldbook: { content: '金丹、元婴四境。' } },
+  content: { displayName: 'Realm', images: [], worldbook: { ...createDymodTestWorldbook(), content: '金丹、元婴四境。' } },
   changes: [],
 };
 

@@ -18,6 +18,7 @@ import {
 import { summarizeCardEntryGroup, planCardEntryGroupSwitches } from '@daoyuan/domain/card-manifest';
 import { type LocalPreviewActualEntryV1 } from '@daoyuan/previewer/domain/actual-state';
 import {
+  isAutomaticDependency,
   localPreviewEntryGroupMembersV1,
   type LocalPreviewDirectSwitchActionV1,
   type LocalPreviewProposalStateV1,
@@ -29,7 +30,7 @@ import {
 } from '@daoyuan/previewer/domain/release-document-closure';
 import { pinnedRegistryLookupV1, type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
-import { graphReplacementTargetSchema, replacementPatchFailureSchema, type LocalPreviewGraphViewModelV1 } from './contracts';
+import { graphReplacementTargetSchema, nodeKindSchema, replacementPatchFailureSchema, runtimeStatusSchema, type LocalPreviewGraphViewModelV1 } from './contracts';
 import { graphStateIndex, } from './graph';
 import type { LocalPreviewReplacementTargetViewModel } from './replacements';
 import { localPreviewViewModelProfileV1 } from './profile';
@@ -144,7 +145,7 @@ const interactionPatchSchema = z.object({
 
 export const localPreviewInteractionNodeSchemaV1 = z.object({
   nodeId: interactionNodeIdSchema,
-  kind: z.enum(['core', 'package']),
+  kind: nodeKindSchema,
   ownerId: interactionOwnerIdSchema,
   label: localPreviewViewModelNodeLabelSchemaV1,
   packageType: packageTypeSchemaV1.nullable(),
@@ -162,8 +163,8 @@ export const localPreviewInteractionNodeSchemaV1 = z.object({
   canChangeMembership: z.boolean(),
   required: z.boolean(),
   runtimeStatus: z.object({
-    installed: z.enum(['enabled', 'mixed', 'disabled', 'unknown']).nullable(),
-    next: z.enum(['enabled', 'mixed', 'disabled', 'unknown']).nullable(),
+    installed: runtimeStatusSchema.nullable(),
+    next: runtimeStatusSchema.nullable(),
   }),
   editable: z.boolean(),
   canResetSwitchDefaults: z.boolean(),
@@ -241,10 +242,7 @@ export type LocalPreviewInteractionEntryV1 = Readonly<
 >;
 export type LocalPreviewInteractionSwitchActionV1 =
   LocalPreviewDirectSwitchActionV1;
-export type LocalPreviewInteractionPackageContentActionV1 = Extract<
-  LocalPreviewPackageContentOperationV1,
-  { kind: 'restore-entry-original' | 'restore-package-original' }
->;
+export type LocalPreviewInteractionPackageContentActionV1 = LocalPreviewPackageContentOperationV1;
 // Only a selected replacement transfers the combined body, and the published original it changes, out of the Worker.
 export const localPreviewReplacementBodySchema = z.object({
   target: graphReplacementTargetSchema.shape.target,
@@ -579,7 +577,7 @@ function nodeNotice(
   const proposed = input.proposed(graphNode.ownerId);
   const unusedAutomaticPackage = graphNode.membership.proposed
     && proposed?.kind === 'package'
-    && proposed.installationOwnership === 'automatic'
+    && isAutomaticDependency(proposed)
     && !input.dependencyTargets.has(graphNode.nodeId);
   const pkg = input.registry?.registryPackage(graphNode.ownerId);
   const version = graphNode.versions.proposed ?? graphNode.versions.actual;

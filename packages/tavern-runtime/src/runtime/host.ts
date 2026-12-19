@@ -1247,9 +1247,7 @@ function publishContentRuntime(
     const snapshot = state.contentRuntime.replaceContent(
       content.entities,
       state.registration.workshopOrigin,
-      content.enabledBuiltinEntryUids,
-      content.builtinPrimaryKeys,
-      content.builtinInjection,
+      content.builtins,
     );
     const worldbookNames = new Set(content.worldbookNames);
     if (content.binding.primary) worldbookNames.add(content.binding.primary);

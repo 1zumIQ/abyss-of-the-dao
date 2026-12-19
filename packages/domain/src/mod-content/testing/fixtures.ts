@@ -1,5 +1,5 @@
 import type { WorkshopDymodWorldbookEntryV1 } from '@daoyuan/domain/dymod/contracts';
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, type WorkshopEntryContent } from '@daoyuan/domain/entry-content';
 import type { DymodManifestV1, PackageIdentityV1 } from '../manifest';
 
 /**
@@ -118,7 +118,7 @@ export function createDymodTestWorldbook(): WorkshopDymodWorldbookEntryV1 {
 /** A native Regex and the built-in target shared by authoring API, UI tool and mutation tests. */
 export function createTestReplacementRegex() {
   const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_slot_1' } as const;
-  const regexContent = {
+  const regexContent: WorkshopEntryContent<'regex'> = {
     id: '550e8400-e29b-41d4-a716-446655440000',
     scriptName: 'Workshop slot 1',
     disabled: true,

@@ -42,7 +42,7 @@ import {
 import { type LocalPreviewResolutionReasonV1 } from '@daoyuan/previewer/domain/resolution-reason';
 import type { LocalPreviewReplacementPreview } from '@daoyuan/previewer/domain/replacements';
 
-import { pinnedRegistryLookupV1, type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
+import { pinnedRegistryLookupV1, releaseSelection, type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
 import {
   localPreviewProjectionSchemaV1,
@@ -91,11 +91,6 @@ export {
   createEmptyLocalPreviewProjectionV1,
 } from './empty-projection';
 
-type LocalPreviewDirectPackageIntentV1 =
-  | Readonly<{ operation: 'add-unlocked'; version: null }>
-  | Readonly<{ operation: 'pin'; version: string }>
-  | Readonly<{ operation: 'remove'; version: null }>;
-
 type LocalPreviewProjectionInputV1 = Readonly<{
   registryIndex: VerifiedPinnedRegistryIndexV1 | null;
   actual: LocalPreviewActualStateV1 | null;
@@ -103,7 +98,7 @@ type LocalPreviewProjectionInputV1 = Readonly<{
   proposalState?: LocalPreviewProposalStateV1 | null;
   closure: HydratedReleaseDocumentClosureV1 | null;
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
-  packageIntents: ReadonlyMap<string, LocalPreviewDirectPackageIntentV1>;
+  packageIntents: ReadonlyMap<string, NonNullable<LocalPreviewPackageSelectionViewModelV1['intent']>>;
   sessionRevision: number;
   checking: boolean;
   readOnly: boolean;
@@ -201,7 +196,7 @@ function createPackageSelections(
       actual: actual !== undefined,
       proposed: proposed !== undefined,
       hardPinned: hardPins.has(packageId),
-      intent: intent ? { ...intent } : null,
+      intent: intent ?? null,
     };
   });
 }
@@ -234,7 +229,7 @@ function createDirectProposalState(input: LocalPreviewProjectionInputV1): LocalP
       if (!release) throw new TypeError('Direct package intent does not exist in the pinned Registry Index');
       pending.push({
         kind: 'pin-package',
-        selection: { packageId, packageType: pkg.type, version: intent.version, artifactSha256: release.artifact.sha256 },
+        selection: releaseSelection(pkg, release),
       });
     } else if (!input.proposalState && !selected.has(packageId)) {
       pending.push({ kind: 'add-package', packageId, packageType: decodedPackageType(packageId) });

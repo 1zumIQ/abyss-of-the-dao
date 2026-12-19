@@ -1,3 +1,4 @@
+import { createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { describe, expect, it } from 'vitest';
 
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
@@ -1127,7 +1128,7 @@ describe('local preview projection of historical releases and in-place replaceme
     return {
       targets: [{
         target: poolTarget, kind: 'regex', ownerVersion: '5.3.0', declarations: [patchA, patchB],
-        status: 'merged', expected,
+        status: 'merged', content: { ...createTestReplacementRegex().regexContent, ...expected },
         changes: [{ pointer: '/replaceString', contributors: [patchA, patchB] }],
       }],
       issues: [],
@@ -1152,7 +1153,7 @@ describe('local preview projection of historical releases and in-place replaceme
         proposed: {
           targets: [{
             target: poolTarget, kind: 'regex', ownerVersion: '5.3.0', declarations: [patchA, patchB],
-            status: 'conflict', expected: null, conflicts: [{ pointer: '/replaceString', contributors: [patchA, patchB] }],
+            status: 'conflict', content: null, conflicts: [{ pointer: '/replaceString', contributors: [patchA, patchB] }],
           }],
           issues: [],
         },
@@ -1224,7 +1225,10 @@ describe('local preview projection of historical releases and in-place replaceme
     const installed: LocalPreviewReplacementAnalysis = {
       targets: [{
         target: { packageId: CORE_ID, entryId }, kind: 'script', ownerVersion: '5.3.0',
-        declarations: [patchA], status: 'merged', expected: { data: { count: 1 } },
+        declarations: [patchA], status: 'merged', content: {
+          name: 'Counter', enabled: true, content: 'count()', info: '', data: { count: 1 },
+          button: { enabled: false, buttons: [] }, export_with: { data: true, button: false },
+        },
         changes: [{ pointer: '/data/count', contributors: [patchA] }],
       }],
       issues: [],

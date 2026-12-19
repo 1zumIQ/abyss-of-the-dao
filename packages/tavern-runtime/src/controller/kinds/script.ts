@@ -64,7 +64,7 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
     claimedScriptIds.add(script.id);
     scripts.push({ identity: { ...identity, kind: 'script' }, script });
   },
-  target(context, { pkg, entry, identity, sourceKey, sourceInventoryEntry, signed }) {
+  target(context, { pkg, entry, identity, sourceKey, sourceInventoryEntry, replacement, signed }) {
     const {
       capture,
       sourceScripts,
@@ -96,7 +96,6 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
     if (signed !== undefined && signed.kind !== 'script') {
       throw new TypeError('Verified target script has the wrong kind');
     }
-    const replacement = context.replacements.get(sourceKey);
     const recorded = capture.inventory?.entries.get(sourceKey);
     const scriptId = current?.id ?? allocateManagedId(
       'script',
@@ -109,14 +108,14 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
     let target: WorkshopTavernObservedScriptV1;
     let writeReplacement = false;
     if (replacement !== undefined) {
-      const expected = project(replacement.content as ScriptContent);
+      const expected = project(replacement.content);
       writeReplacement = replacementWrites({
         restoresSigned: entry.body.mode === 'restore-signed',
         write: replacement.write,
         expected: workshopScriptContent(expected),
         source: replacement.sourceContent === undefined
           ? undefined
-          : workshopScriptContent(project(replacement.sourceContent as ScriptContent)),
+          : workshopScriptContent(project(replacement.sourceContent)),
         current: current === null ? null : workshopScriptContent(current),
       });
       target = writeReplacement ? expected : { ...current!, enabled: entry.enabled };

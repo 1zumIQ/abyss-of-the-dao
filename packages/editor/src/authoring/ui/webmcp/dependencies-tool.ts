@@ -17,12 +17,10 @@ import {
 const previewSchema = z.strictObject({ action: z.literal('preview') });
 const targetIdSchema = publicReleaseRelationItemSchemaV1.shape.targetId.describe("ID of the dependency to remove: daoyuan.core, a published MOD/DLC, or a card component an older draft still names.");
 /**
- * New relations name only `daoyuan.core` and packages. A card component an
- * older Draft still names can only be removed; depend on `daoyuan.core`, or on
- * the official character-pool DLC for the Workshop character injection, instead.
+ * Old component relations may be removed. Dynamic draws are optional unless explicitly required.
  */
 const activeTargetIdSchema = publicReleaseRelationItemSchemaV1.shape.targetId
-  .refine(isActiveRelationTargetId, "Card components are no longer relation targets. Depend on daoyuan.core, or on dlc:daoyuan.workshop_character_pool for the Workshop character pool.")
+  .refine(isActiveRelationTargetId, "Card components are no longer relation targets. Depend on daoyuan.core or a published package. Preview plans character pools automatically.")
   .describe("ID of daoyuan.core or a published MOD/DLC to depend on. Find it with search_registry_targets.");
 const managementSchema = z.discriminatedUnion('action', [
   previewSchema,

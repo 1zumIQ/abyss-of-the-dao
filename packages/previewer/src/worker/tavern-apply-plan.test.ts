@@ -1872,11 +1872,9 @@ describe('Workshop Tavern in-place replacement plan', () => {
     expect(left.evidence.map(({ packageId }) => packageId).sort()).toEqual(
       [OWNER_PACKAGE_ID, PROVIDER_B_PACKAGE_ID, PROVIDER_C_PACKAGE_ID].sort(),
     );
-    const merged = forward.view.proposed?.targets[0]?.expected as unknown as Readonly<{
-      worldbook: Readonly<{ content: string; keys: readonly string[] }>;
-    }>;
-    expect(merged.worldbook.content).toBe('Patched by B');
-    expect(merged.worldbook.keys).toEqual(['DaoYuan', 'C']);
+    expect(forward.view.proposed?.targets[0]?.content).toMatchObject({
+      worldbook: { content: 'Patched by B', keys: ['DaoYuan', 'C'] },
+    });
   });
 
   it('blocks the plan before any write when two providers set one field differently', async () => {

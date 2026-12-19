@@ -23,6 +23,7 @@ import { hydratedReleaseLookup, previewReleaseEntries, type ExactPackageReleaseS
 import { canRestoreObservedContent, type InstalledContentObservation } from '@daoyuan/previewer/domain/installed-content';
 import {
   analyzeLocalPreviewReplacements,
+  blockingReplacementTarget,
   compareLocalPreviewReplacements,
   EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
   localPreviewReplacementOriginal,
@@ -67,7 +68,7 @@ export type WorkshopPreviewLedgerReplacement = CapturedInstallation['replacement
  * signed ReleaseDocuments has not been hydrated: an analysis never guesses a
  * release it cannot read.
  */
-function workshopPreviewReplacementReleases(
+export function workshopPreviewReplacementReleases(
   closure: HydratedReleaseDocumentClosureV1 | null,
   selections: readonly (ExactPackageReleaseSelectionV1 | Pick<LocalPreviewProposalStateV1['packages'][number], 'id' | 'version'>)[],
 ): readonly LocalPreviewReplacementRelease[] | null {
@@ -125,8 +126,7 @@ export function workshopPreviewInstalledReplacements(input: Readonly<{
   snapshot: LocalSnapshotV1 | null;
   core: LocalPreviewCoreReplacementSource | null;
   closure: HydratedReleaseDocumentClosureV1 | null;
-}>): LocalPreviewReplacementAnalysis | null {
-  const bound = bindInstalledReplacements(input.snapshot, input.closure);
+}>, bound = bindInstalledReplacements(input.snapshot, input.closure)): LocalPreviewReplacementAnalysis | null {
   if (bound === undefined) return EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1;
   if (!bound) return null;
   const { owners, groups } = bound;
@@ -170,7 +170,7 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
     if (recordedOwnerVersion !== undefined && recordedOwnerVersion !== target.ownerVersion) {
       observation = 'owner-changed';
     } else if (target.target.packageId === DAOYUAN_CORE_ID && input.core && input.installed) {
-      const expected = before ? before.expected : input.core.original(target.target.entryId);
+      const expected = before ? before.content : input.core.original(target.target.entryId);
       if (expected !== null) observation = input.core.compare(target.target.entryId, expected) ?? 'unverified';
     } else if (installation?.packages.get(target.target.packageId)?.installed.version === target.ownerVersion) {
       const content = input.packageContent.get(localPreviewPackageContentKeyV1(
@@ -205,17 +205,10 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
   if (!analysis || !releases) {
     return source.length ? { status: 'blocked', target: source[0]!.target } : emptyPlan;
   }
-  const issue = analysis.issues[0];
-  if (issue) return {
-    status: 'blocked',
-    target: issue.kind === 'target' ? issue.target : { packageId: DAOYUAN_CORE_ID, entryId: issue.entryId },
-  };
+  const blocker = blockingReplacementTarget(analysis);
+  if (blocker) return { status: 'blocked', target: blocker };
   if (!analysis.targets.length && !source.length) return emptyPlan;
-  const pending: (Omit<HashedReplacement, 'contentSha256'> & { content: unknown })[] = [];
-  for (const { target, kind, declarations, expected } of analysis.targets) {
-    if (expected === null) return { status: 'blocked', target };
-    pending.push({ target, kind, declarations, content: expected });
-  }
+  const pending: (Omit<HashedReplacement, 'contentSha256'> & { content: unknown })[] = [...analysis.targets];
   if (source.length) {
     const owners = new Map(releases.map(release => [release.packageId, release]));
     const restores = replacementTargetsToRestore(source, pending, target => {

@@ -1321,6 +1321,29 @@ describe('Workshop preview client session', () => {
     expect(fetchReleaseDocuments).toHaveBeenCalledTimes(1);
   });
 
+  it('reports an unavailable optional document explicitly and keeps the first proposal', async () => {
+    const fake = createFakeWorker();
+    const session = new WorkshopPreviewSession({
+      ...createSessionOptions(fake).options, lifecycleTarget: null,
+      registryResources: { fetchReleaseDocuments: async () => { throw new WorkshopPreviewReleaseDocumentReadError(); } },
+    });
+    const start = session.start();
+    await vi.waitFor(() => expect(fake.requests[0]?.kind).toBe('bootstrap-registry'));
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+    const action = session.repair();
+    await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('repair'));
+    const { sessionRevision, actionId } = fake.requests[1]!;
+    fake.emit({
+      kind: 'release-document-fetch-plan', sessionRevision, actionId, requestId: actionId, optionalPool: true,
+      resources: [{ url: 'https://workshop-content.example/pool/release-document.json', byteLength: 12 }],
+    });
+    await vi.waitFor(() => expect(fake.requests[2]).toMatchObject({ kind: 'release-document-load-failed', requestId: actionId }));
+    fake.emit(responseFor(fake.requests[2]!, { ...viewState(), poolPlan: 'static' }));
+    await expect(action).resolves.toMatchObject({ poolPlan: 'static' });
+    session.dispose();
+  });
+
   it('does not let an aborted ReleaseDocument fetch supersede a newer action', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);

@@ -1,11 +1,12 @@
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import {
   createWorkshopEntryPatchMerger,
+  type WorkshopEntryMergeResult,
   type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
 import { z } from 'zod';
 
-import { workshopPatchedEntryContentSchema, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
+import { workshopPatchedEntryContentSchema, type PublishedReplacement, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import { effectiveContentFindings } from './kinds/effective';
 
 const effectiveSchemas = new Map<string, z.ZodType>();
@@ -25,16 +26,25 @@ export function effectiveReplacementSchema(kind: WorkshopEntryKind, form: 'autho
   return effective;
 }
 
+type PublishedMerge<K extends WorkshopEntryKind> =
+  | Exclude<WorkshopEntryMergeResult, { status: 'merged' }>
+  | (Omit<Extract<WorkshopEntryMergeResult, { status: 'merged' }>, 'content'> & PublishedReplacement<K>);
+
 /** Both runtime consumers derive the same effective body from independently verified evidence. */
-export function createPublishedReplacementMerger(
-  kind: WorkshopEntryKind,
+export function createPublishedReplacementMerger<K extends WorkshopEntryKind>(
+  kind: K,
   original: WorkshopEntryPatchJson,
   history?: Pick<Parameters<typeof createWorkshopEntryPatchMerger>[0], 'historicalOriginal' | 'bodyHashes'>,
 ) {
-  return createWorkshopEntryPatchMerger({
+  const merge = createWorkshopEntryPatchMerger({
     original,
     ...history,
     identityPointers: workshopEntryIdentityPointers(kind),
     contentSchema: effectiveReplacementSchema(kind, 'published'),
   });
+  return (declarations: Parameters<typeof merge>[0]): PublishedMerge<K> => {
+    const result = merge(declarations);
+    // The original is verified and the merger checks edits and combinations with this kind's schema.
+    return result.status === 'merged' ? { ...result, kind } as PublishedMerge<K> : result;
+  };
 }

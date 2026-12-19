@@ -1,4 +1,5 @@
 'use client';
+import { characterInjectionSchema, participatesInPool } from '@daoyuan/domain/entry-content/kind-content';
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
@@ -12,10 +13,7 @@ import { FieldLabel, Tip, TipText } from './field-ui';
 import { messages } from '../messages';
 import type { EditorEntryFormProps, EditorFormEntry } from './behavior';
 
-const INJECTION_SWITCHES = [
-  ['beautyRankings', 'fields.beautyRankings', 'fields.beautyRankingsTip'],
-  ['automaticEncounters', 'fields.automaticEncounters', 'fields.automaticEncountersTip'],
-] as const;
+const INJECTION_SWITCHES = characterInjectionSchema.keyof().options;
 
 /** Worldbook and character entries share the entity form: images, then the Worldbook sections with the name. */
 export function EntityFields<Entry extends EditorFormEntry>({
@@ -73,13 +71,13 @@ export function EntityFields<Entry extends EditorFormEntry>({
             />
           </div>
         )}
-        injectionSwitches={entry.type === 'character' && INJECTION_SWITCHES.map(([key, label, tip]) => (
-          <Tip key={key} content={<TipText title={translateCopy(label)}><span>{translateCopy(tip)}</span></TipText>}>
+        injectionSwitches={entry.type === 'character' && INJECTION_SWITCHES.map(key => (
+          <Tip key={key} content={<TipText title={translateCopy(`fields.${key}`)}><span>{translateCopy(`fields.${key}Tip`)}</span></TipText>}>
             <div className="c-switch-cell">
               <SettingsToggleRow
                 id={`${idPrefix}-${key}`}
-                label={translateCopy(label)}
-                checked={entry.content.injection?.[key] !== false}
+                label={translateCopy(`fields.${key}`)}
+                checked={participatesInPool(entry.content.injection, key)}
                 disabled={!editable || !entry.content.worldbook.enabled}
                 onCheckedChange={(enabled) => {
                   const { injection, ...content } = entry.content;

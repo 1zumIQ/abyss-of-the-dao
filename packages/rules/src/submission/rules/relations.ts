@@ -113,7 +113,7 @@ export const relationsGraphRule = defineRule<WorkshopValidationRuleInput, Valida
         findings.push(isHistoricalCardComponentId(targetId)
           ? ruleFinding(
               'relation_target_card_component',
-              `Card components no longer take part in relationships. Depend on ${DAOYUAN_CORE_ID} instead, or on ${WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId} for character-pool participation`,
+              `Card components no longer take part in relationships. Depend on ${DAOYUAN_CORE_ID} instead, or on ${WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId} if dynamic draws are required`,
               relationLocator(relation, targetId),
             )
           : ruleFinding(

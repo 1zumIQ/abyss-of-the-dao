@@ -85,7 +85,26 @@ Graph, diff and detail views include unrecorded physical entries from the existi
 package-content inventories, so cleanup is visible without adopting those packages
 as installation targets. This adds no Tavern reads, writes or verification stages.
 
-Several package intents can travel as one batch: the Worker leaves out intents it rejects, folds the rest into one proposal action, solves once and records one undo step. Budget accounting reads verified byte-length metadata; only a consumer that needs wire bytes requests their defensive copy. Package content borrows the already decoded, frozen ReleaseDocument. The main Preview message channel, its selected-detail and apply-planning messages, and the nested resolver channel are same-build boundaries under the lifecycle below: they carry no Envelope and decode with plain Zod schemas.
+A batch folds accepted package intents into one proposal. The proposal owns
+package provenance and the distinction between a manual root and a dependency.
+Pinning a proposed dependency makes it a manual choice. Unlocking keeps the
+choice and drops the version constraint. Clearing a new choice releases its
+root so another package can still depend on it. Cancelling an uninstall restores
+the captured ownership and switches. An explicit exclusion prevents that
+package from being selected.
+
+[Character pool planning](../../packages/previewer/src/domain/character-pool.ts)
+compares the merged proposal with the distributed rosters, including after
+an entry group edit. An automatic suggestion uses an exact constraint only
+for the additional solve. Both passes can reuse the committed evidence and
+the additional pass can reuse documents verified by the first. Only the
+chosen result commits its switches, package intents, evidence and undo step.
+A missing release, conflict, failed optional read or invalid slot template
+leaves the first proposal available with a warning. A stale or mismatched
+reply cannot select either result. Explicit dependencies and installed
+packages keep their usual constraints.
+
+Budget accounting reads verified byte-length metadata; only a consumer that needs wire bytes requests their defensive copy. Package content borrows the already decoded, frozen ReleaseDocument. The main Preview message channel, its selected-detail and apply-planning messages, and the nested resolver channel are same-build boundaries under the lifecycle below: they carry no Envelope and decode with plain Zod schemas.
 
 Worker runtime is dispatch/commit/lifecycle facade with private intent coordinator and checkpoint owner; UI has no second mutation state machine. Query/action generations cancel stale results before publish; failures roll back to action checkpoint. Local detail expansion returns bounded visible evidence/omitted counts and never telemetry/upload. Expired Registry turns proposal readonly, aborts in-flight work; pagehide/unmount/reload terminates Worker and releases snapshot/proposal, BFCache cannot revive old state.
 

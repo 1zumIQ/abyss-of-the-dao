@@ -15,10 +15,11 @@ import { useId, useState, type ReactNode } from 'react';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import {
-  localPreviewInteractionNodeSchemaV1,
   type LocalPreviewGraphNodeViewModelV1,
+  type PackageIntent,
   type LocalPreviewInteractionEntryV1,
   type LocalPreviewInteractionNodeV1,
+  type LocalPreviewReplacementBody,
   type LocalPreviewInteractionPackageContentActionV1,
   type LocalPreviewInteractionSwitchActionV1,
 } from '@daoyuan/previewer/view-model';
@@ -38,14 +39,8 @@ type DetailState =
   | Readonly<{ requestKey: string; status: 'ready'; node: LocalPreviewInteractionNodeV1 }>
   | Readonly<{ requestKey: string; status: 'failed' }>;
 
-/** A package adjustment an item's actions set: add it, pin a version, remove it, or clear the adjustment. */
-type ConfigurationPackageIntent =
-  | Readonly<{ operation: 'add-unlocked' }>
-  | Readonly<{ operation: 'pin'; version: string }>
-  | Readonly<{ operation: 'remove' | 'clear' }>;
-
 /** A built-in or package entry that in-place replacements patch, by its owner and stable entry ID. */
-type ConfigurationReplacementTarget = Readonly<{ packageId: string; entryId: string }>;
+type ConfigurationReplacementTarget = Readonly<LocalPreviewReplacementBody['target']>;
 
 /** What an item's details load and change through the preview session. */
 export interface ConfigurationDetailActions {
@@ -67,7 +62,7 @@ export interface ConfigurationDetailActions {
     options: Readonly<{ signal: AbortSignal }>,
   ): Promise<LocalPreviewInteractionNodeV1>;
   loadEntryContentDetail: LocalPreviewEntryContentDiffProps['loadDetail'];
-  setPackageIntent(packageId: string, intent: ConfigurationPackageIntent): Promise<boolean>;
+  setPackageIntent(packageId: string, intent: PackageIntent): Promise<boolean>;
 }
 
 type ConfigurationItemDetailProps = ConfigurationDetailActions & Readonly<{
@@ -187,10 +182,7 @@ export function ConfigurationItemDetail({
     try: (signal) => loadNodeDetail({ nodeKind: graphNode.kind, ownerId: graphNode.ownerId }, { signal }),
     catch: (cause) => cause,
   }).pipe(Effect.match({
-    onSuccess: (loaded) => {
-      const parsed = localPreviewInteractionNodeSchemaV1.safeParse(loaded);
-      setState(parsed.success ? { requestKey, status: 'ready', node: parsed.data } : { requestKey, status: 'failed' });
-    },
+    onSuccess: (node) => { setState({ requestKey, status: 'ready', node }); },
     // The item shows its unavailable state, as before.
     onFailure: () => { setState({ requestKey, status: 'failed' }); },
   }))), [checking, graphNode.kind, graphNode.ownerId, loadNodeDetail, requestKey]);

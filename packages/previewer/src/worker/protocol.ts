@@ -1,3 +1,4 @@
+import { packageIntentCommandSchema } from '@daoyuan/previewer/domain/package-intent';
 import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
@@ -17,11 +18,13 @@ import {
   localSnapshotResourceViolationSchema,
 } from '@daoyuan/previewer/domain/limits';
 import {
+  actionIdSchema,
   localPreviewDirectSwitchActionSchemaV1,
   poolPlanSchema,
 } from '@daoyuan/previewer/domain/proposal';
 import {
   localPreviewPackageContentEntrySelectionSchemaV1,
+  packageContentOperationSchema,
 } from '@daoyuan/previewer/domain/package-release-content';
 import {
   localPreviewSolverFailureStages,
@@ -36,28 +39,17 @@ import {
 } from '@daoyuan/domain/registry/authority';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
-  createEmptyLocalPreviewProjectionV1,
   localPreviewProfileViolationSchemaV1,
   localPreviewProjectionSchemaV1,
   type LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
 import {
   localPreviewNoVerdictReasons,
-  type LocalPreviewNoVerdictReason,
 } from '@daoyuan/previewer/domain/verdict';
 
 import { workshopWorkerExceptionSchema } from './worker-exception';
 
-export function createEmptyWorkshopPreviewWorkerProjection(
-  reason: LocalPreviewNoVerdictReason = 'pending-card-context',
-) {
-  return createEmptyLocalPreviewProjectionV1(reason);
-}
-
-const actionIdSchema = z.string()
-  .min(1)
-  .max(128)
-  .regex(/^[A-Za-z0-9_-]+$/u);
+export { createEmptyLocalPreviewProjectionV1 as createEmptyWorkshopPreviewWorkerProjection } from '@daoyuan/previewer/view-model/empty-projection';
 
 const sessionRevisionSchema = z.number().int().nonnegative().safe();
 const releaseDocumentRequestIdSchema = actionIdSchema;
@@ -93,9 +85,6 @@ const actionMetadataShape = {
   actionId: actionIdSchema,
 } as const;
 
-const publicPackageIdSchema = z.string().min(1).max(512);
-const publicPackageVersionSchema = z.string().min(1).max(64);
-
 const releaseDocumentBytesSchema = z.object({
   bytes: releaseDocumentBytesValueSchema,
 });
@@ -106,16 +95,6 @@ const releaseDocumentClosureBytesSchema = z.array(releaseDocumentBytesSchema).su
     context.addIssue({ code: 'custom', message: 'ReleaseDocument closure exceeds the client profile' });
   }
 });
-
-const packageIntentSchema = z.discriminatedUnion('operation', [
-  z.object({ operation: z.literal('add-unlocked') }),
-  z.object({
-    operation: z.literal('pin'),
-    version: publicPackageVersionSchema,
-  }),
-  z.object({ operation: z.literal('remove') }),
-  z.object({ operation: z.literal('clear') }),
-]);
 
 const workshopPreviewWorkerBaseRequestSchema = z.discriminatedUnion(
   'kind',
@@ -134,16 +113,12 @@ const workshopPreviewWorkerBaseRequestSchema = z.discriminatedUnion(
     z.object({
       ...actionMetadataShape,
       kind: z.literal('set-package-intent'),
-      packageId: publicPackageIdSchema,
-      intent: packageIntentSchema,
+      ...packageIntentCommandSchema.shape,
     }),
     z.object({
       ...actionMetadataShape,
       kind: z.literal('set-package-intents'),
-      intents: z.array(z.object({
-        packageId: publicPackageIdSchema,
-        intent: packageIntentSchema,
-      }))
+      intents: z.array(packageIntentCommandSchema)
         .min(1)
         .max(REGISTRY_PREVIEW_MAX_RELEASES)
         .refine((intents) => (
@@ -157,6 +132,11 @@ const workshopPreviewWorkerBaseRequestSchema = z.discriminatedUnion(
     z.object({
       ...actionMetadataShape,
       kind: z.literal('reset-changes'),
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('release-document-load-failed'),
+      requestId: releaseDocumentRequestIdSchema,
     }),
     z.object({
       ...actionMetadataShape,
@@ -176,18 +156,7 @@ const replacementTargetSchema = z.strictObject({
   entryId: z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
 });
 
-const packageContentActionSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('restore-entry-original'),
-    entryId: localPreviewPackageContentEntrySelectionSchemaV1.shape.entryId,
-  }),
-  z.object({ kind: z.literal('restore-package-original') }),
-]);
-
-/**
- * Actual-only verification and direct local-edit actions never invoke a
- * resolver and therefore cannot produce a verdict.
- */
+// A direct switch can trigger one optional pool solve on a supported card.
 const workshopPreviewWorkerLocalActionRequestSchema = z.union([
   workshopPreviewWorkerBaseRequestSchema,
   z.discriminatedUnion('kind', [
@@ -211,7 +180,7 @@ const workshopPreviewWorkerLocalActionRequestSchema = z.union([
       kind: z.literal('apply-package-content'),
       packageId: localPreviewPackageContentEntrySelectionSchemaV1.shape.packageId,
       version: localPreviewPackageContentEntrySelectionSchemaV1.shape.version,
-      operation: packageContentActionSchema,
+      operation: packageContentOperationSchema,
     }),
     // Restores entries patched in place to the content their providers
     // expect, overwriting local edits on the next apply. Kept as an undoable

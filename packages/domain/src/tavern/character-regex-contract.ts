@@ -72,6 +72,18 @@ export const WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT = Object.freeze({
   ] as const),
 } as const);
 
+type Members = typeof WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members;
+type SlotValues<Slots extends readonly unknown[], Value> = { readonly [I in keyof Slots]: Value };
+export type CharacterPoolSlots<Value> = SlotValues<Members, Value>;
+export type WorkshopLegacyCharacterPools = CharacterPoolSlots<readonly string[]>;
+
+/** Array.map preserves the contract's slot order and length, which TypeScript otherwise widens. */
+export function mapCharacterPoolSlots<Value>(
+  project: (member: Members[number], slot: number) => Value,
+): CharacterPoolSlots<Value> {
+  return Object.freeze(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(project)) as CharacterPoolSlots<Value>;
+}
+
 function slotPlaceholder(slotIndex: number): string {
   const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slotIndex];
   if (member === undefined) {

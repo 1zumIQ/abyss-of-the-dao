@@ -220,7 +220,7 @@ export function createLocalPreviewDiffV1(
         && beforeNode.installationOwnership !== afterNode.installationOwnership,
       hardPinned,
       hardExcluded: kind === 'package' && exclusions.has(id),
-      provenance: hardPinned && change === 'added' ? 'user' : afterNode?.provenance ?? null,
+      provenance: afterNode?.provenance ?? null,
       entries: entryDiff(id, beforeNode?.entries ?? [], afterNode?.entries ?? [], replacements),
     });
   }));

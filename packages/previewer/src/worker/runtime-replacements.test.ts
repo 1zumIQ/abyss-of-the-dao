@@ -119,7 +119,7 @@ describe('built-in originals from the card originals document', () => {
     const upgraded = fix('2.0.0', [{ op: 'replace', path: '/worldbook/content', value: 'Patched lore v2' }]);
     const analysis = analyzeLocalPreviewReplacements({ core, releases: [upgraded] });
     expect(analysis.issues).toEqual([]);
-    expect(analysis.targets).toEqual([expect.objectContaining({ status: 'merged', expected: withContent('Patched lore v2') })]);
+    expect(analysis.targets).toEqual([expect.objectContaining({ status: 'merged', content: withContent('Patched lore v2') })]);
     const reconciled = await planWorkshopPreviewReplacements({
       core, source: ledger('1.0.0'), releases: [upgraded], analysis,
     });
@@ -248,9 +248,9 @@ describe('a card replaced while patches remain', () => {
     } } as LocalPreviewReplacementRelease;
     const closure = { releases: [release] } as unknown as HydratedReleaseDocumentClosureV1;
     const actual = workshopPreviewInstalledReplacements({ snapshot: captured, core, closure });
-    expect(actual?.targets[0]?.expected).toEqual(withContent('Patched lore'));
+    expect(actual?.targets[0]?.content).toEqual(withContent('Patched lore'));
     const proposed = analyzeLocalPreviewReplacements({ core, releases: [release], installed: actual });
-    expect(proposed.targets[0]?.expected).toMatchObject({ worldbook: { constant: true } });
+    expect(proposed.targets[0]?.content).toMatchObject({ worldbook: { constant: true } });
   });
 
   it('keeps the recorded owner version on the installed target and rewrites it from the new original', async () => {
@@ -259,7 +259,7 @@ describe('a card replaced while patches remain', () => {
     expect(actual?.targets).toEqual([expect.objectContaining({ target: loreTarget, ownerVersion: '5.1.0' })]);
 
     const proposed = analyzeLocalPreviewReplacements({ core, releases: [installed] });
-    expect(proposed.targets).toEqual([expect.objectContaining({ ownerVersion: '5.2.0', expected: withContent('Patched lore') })]);
+    expect(proposed.targets).toEqual([expect.objectContaining({ ownerVersion: '5.2.0', content: withContent('Patched lore') })]);
     // The unpatched record differs from the expected content, yet it is no local edit to keep or restore.
     const observed = workshopPreviewReplacementObservations({
       snapshot: captured,
