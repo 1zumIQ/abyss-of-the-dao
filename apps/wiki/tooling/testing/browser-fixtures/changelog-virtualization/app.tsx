@@ -28,7 +28,24 @@ const characters = Array.from({ length: 140 }, (_, index) => ({
   settings: [],
   textUpdatedFields: ['description'],
 }));
-const items: ChangelogItem[] = [{
+const items: ChangelogItem[] = kind === 'mixed' ? [
+  {
+    version: 'v53', label: '5.3', added: [], removed: [],
+    updated: characters.slice(0, 40).map((character, index) => ({
+      ...character,
+      settings: Array.from({ length: index % 5 }, (_, field) => ({
+        field: String(field), oldValue: 'Before', newValue: 'After',
+      })),
+    })),
+  },
+  {
+    version: 'v52', label: '5.2', added: characters.slice(40, 60),
+    removed: [{ name: 'Retired' }], updated: characters.slice(60, 80),
+  },
+  {
+    version: 'v51', label: '5.1', added: characters.slice(80), removed: [], updated: [],
+  },
+] : [{
   version: 'v53',
   label: '5.3',
   added: kind === 'added' ? characters : [],
@@ -40,6 +57,9 @@ createRoot(document.getElementById('root')!).render(
   <AppRouterContext.Provider value={createFixtureAppRouter('changelog-virtualization')}>
     <ModalInteractionProvider>
       <RouteModalCoordinatorStateProvider>
+        {kind === 'mixed' && <nav>{items.map(({ version, label }) => (
+          <a key={version} href={'#version-' + version}>{label}</a>
+        ))}</nav>}
         <ChangelogTimeline items={items} />
       </RouteModalCoordinatorStateProvider>
     </ModalInteractionProvider>

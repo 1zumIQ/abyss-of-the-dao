@@ -33,3 +33,49 @@ for (const kind of ['added', 'updated']) {
     expect(await names.count()).toBeLessThan(140);
   });
 }
+
+for (const width of [850, 390]) {
+  test(`mixed changelog keeps cards visible across versions at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 650 });
+    await page.goto(`${fixture.origin}?kind=mixed`);
+    const last = page.getByText('Character 140', { exact: true });
+    await expect(page.getByText('Character 1', { exact: true })).toBeInViewport();
+    await expect(last).toHaveCount(0);
+
+    const names = page.getByRole('link', { name: /^Character \d+$/ });
+    for (let step = 0; step < 80; step++) {
+      const moved = await page.evaluate(() => {
+        const before = window.scrollY;
+        window.scrollBy({ top: 540, behavior: 'instant' });
+        return window.scrollY > before;
+      });
+      await expect.poll(() => names.evaluateAll((links) => links.some((link) => {
+        const rect = link.getBoundingClientRect();
+        return rect.bottom > 0 && rect.top < innerHeight;
+      }))).toBe(true);
+      if (!moved) break;
+    }
+    await expect(last).toBeInViewport();
+    await expect(page.getByText('Character 1', { exact: true })).toHaveCount(0);
+  });
+}
+
+test('version links and direct fragments bring distant rows into view', async ({ page }) => {
+  await page.goto(`${fixture.origin}?kind=mixed#version-v51`);
+  await expect(page.getByText('Character 81', { exact: true })).toBeInViewport();
+  await page.getByRole('link', { name: '5.2' }).click();
+  await expect(page.getByText('Character 41', { exact: true })).toBeInViewport();
+  await page.goBack();
+  await expect(page.getByText('Character 81', { exact: true })).toBeInViewport();
+});
+
+test('reflow keeps the current character visible after a column change', async ({ page }) => {
+  await page.goto(`${fixture.origin}?kind=mixed#version-v51`);
+  await expect(page.getByText('Character 81', { exact: true })).toBeInViewport();
+  await page.evaluate(() => window.scrollBy({ top: 800, behavior: 'instant' }));
+  const current = await page.getByRole('link', { name: /^Character \d+$/ }).evaluateAll((links) =>
+    links.find((link) => link.textContent && link.getBoundingClientRect().top >= 0)?.textContent);
+  expect(current).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 700 });
+  await expect(page.getByText(current!, { exact: true })).toBeInViewport();
+});
