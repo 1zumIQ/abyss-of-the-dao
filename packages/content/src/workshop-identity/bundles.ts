@@ -1,12 +1,14 @@
 import jubaoqiankun from './preinstalled-dlcs/5.7.0/jubaoqiankun.json' with { type: 'json' };
 import taohuazhuozhuo from './preinstalled-dlcs/5.7.0/taohuazhuozhuo.json' with { type: 'json' };
 import xingluowanxiang from './preinstalled-dlcs/5.7.0/xingluowanxiang.json' with { type: 'json' };
+import zhutianguren from './preinstalled-dlcs/5.7.0/zhutianguren.json' with { type: 'json' };
+import jiewaixinke from './preinstalled-dlcs/5.7.0/jiewaixinke.json' with { type: 'json' };
 
 export const BUNDLE_CORE_VERSION = '5.7.0';
 export const BUNDLE_MIGRATION_SOURCE_VERSION = '5.6.0';
 
 const bundles = [
-  jubaoqiankun, taohuazhuozhuo, xingluowanxiang,
+  jubaoqiankun, taohuazhuozhuo, xingluowanxiang, zhutianguren, jiewaixinke,
 ];
 
 const entryIds = new Map<number, string>();
