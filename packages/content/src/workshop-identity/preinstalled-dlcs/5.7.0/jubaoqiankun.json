@@ -1,14 +1,14 @@
 {
   "packageId": "dlc:daoyuan.jubaoqiankun",
   "displayName": "聚宝乾坤",
-  "entries": [
-    { "uid": 273, "entryId": "entry_01a28d4a-6b3f-7117-889c-7f4846692a50" },
-    { "uid": 278, "entryId": "entry_01a28d4a-6b3f-77cd-8b4d-93b5be25abe4" },
-    { "uid": 279, "entryId": "entry_01a28d4a-6b3f-767d-8850-13f21d19e788" },
-    { "uid": 277, "entryId": "entry_01a28d4a-6b3f-7240-8589-3f0e32b85ce9" },
-    { "uid": 274, "entryId": "entry_01a28d4a-6b3f-7dff-87cf-871a47dc89d2" },
-    { "uid": 276, "entryId": "entry_01a28d4a-6b3f-7417-813b-600d7462ebd2" },
-    { "uid": 288, "entryId": "entry_01a28d4a-6b3f-76a2-8b49-69967f56b689" },
-    { "uid": 341, "entryId": "entry_01a28d4a-6b3f-7fb2-8652-91eb866a6e1c" }
+  "memberEntryIds": [
+    "daoyuan.worldbook.势力详情_万宝楼",
+    "daoyuan.character.万金柝",
+    "daoyuan.character.万璇玑",
+    "daoyuan.character.小翠",
+    "daoyuan.worldbook.势力详情_黑金阁",
+    "daoyuan.character.金玉满",
+    "daoyuan.character.百铃",
+    "daoyuan.character.谭茜"
   ]
 }

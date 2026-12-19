@@ -1,10 +1,10 @@
 {
   "packageId": "dlc:daoyuan.xingluowanxiang",
   "displayName": "星罗万象",
-  "entries": [
-    { "uid": 238, "entryId": "entry_01a28d4a-6b3f-7568-82c0-49200c2a13d5" },
-    { "uid": 232, "entryId": "entry_01a28d4a-6b3f-71ee-894a-e74be1837c3e" },
-    { "uid": 236, "entryId": "entry_01a28d4a-6b3f-7eba-8765-585499873886" },
-    { "uid": 237, "entryId": "entry_01a28d4a-6b3f-76fd-80fd-19b67f7cb518" }
+  "memberEntryIds": [
+    "daoyuan.worldbook.势力详细_星道宗",
+    "daoyuan.worldbook.详细人物_星宿",
+    "daoyuan.worldbook.详细人物_凤灵儿",
+    "daoyuan.worldbook.详细人物_公孙清"
   ]
 }

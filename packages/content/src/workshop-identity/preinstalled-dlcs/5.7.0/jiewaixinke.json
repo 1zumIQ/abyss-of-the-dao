@@ -1,19 +1,19 @@
 {
   "packageId": "dlc:daoyuan.jiewaixinke",
   "displayName": "界外新客",
-  "entries": [
-    { "uid": 233, "entryId": "entry_01a28d81-9263-745d-a36e-09e8b9c8eced" },
-    { "uid": 261, "entryId": "entry_01a28d81-9263-783b-9174-0af5f25e3f7c" },
-    { "uid": 263, "entryId": "entry_01a28d81-9263-7c19-b26b-93a8d76bfe44" },
-    { "uid": 266, "entryId": "entry_01a28d81-9263-74dd-962b-63a84aa6faf7" },
-    { "uid": 281, "entryId": "entry_01a28d81-9263-7705-bee0-2e8b161730fb" },
-    { "uid": 290, "entryId": "entry_01a28d81-9263-799c-9443-ce0326c798d6" },
-    { "uid": 291, "entryId": "entry_01a28d81-9263-7072-a383-35ffefcc15e0" },
-    { "uid": 297, "entryId": "entry_01a28d81-9263-79e4-9d78-1e577dc340de" },
-    { "uid": 300, "entryId": "entry_01a28d81-9263-7fc7-9015-c5bb92667b45" },
-    { "uid": 304, "entryId": "entry_01a28d81-9263-7216-a191-63c7f2e08589" },
-    { "uid": 352, "entryId": "entry_01a28d81-9263-76c7-837c-0e8146de2d1c" },
-    { "uid": 353, "entryId": "entry_01a28d81-9263-77c1-a6c6-d98ae7a5f1de" },
-    { "uid": 354, "entryId": "entry_01a28d81-9263-786c-b0e4-f45a74aeef23" }
+  "memberEntryIds": [
+    "daoyuan.worldbook.详细人物_红莲",
+    "daoyuan.worldbook.人物详情_辟易川",
+    "daoyuan.worldbook.人物详情_黑姬结灯",
+    "daoyuan.worldbook.人物详情_九歌",
+    "daoyuan.worldbook.人物详情_显宝",
+    "daoyuan.worldbook.人物详情_卡斯蒂利亚_哈布斯堡",
+    "daoyuan.worldbook.人物详情_君姝",
+    "daoyuan.worldbook.人物详情_姬觅弥",
+    "daoyuan.worldbook.人物详情_李铭",
+    "daoyuan.worldbook.人物详情_云初未来",
+    "daoyuan.worldbook.人物详情_白玖",
+    "daoyuan.worldbook.妖族人物_白噗噜",
+    "daoyuan.worldbook.人物详情_天铭虚"
   ]
 }

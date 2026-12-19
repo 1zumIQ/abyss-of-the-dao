@@ -131,6 +131,7 @@
     "packages/content/src/versioning/registry.ts",
     "packages/content/src/wiki-dataset/identity.ts",
     "packages/content/src/workshop-identity/bundles.ts",
+    "packages/content/src/workshop-identity/generated.ts",
     "packages/content/src/workshop-identity/index.ts",
     "packages/content/src/workshop-identity/preinstalled-dlcs/5.7.0/jiewaixinke.json",
     "packages/content/src/workshop-identity/preinstalled-dlcs/5.7.0/jubaoqiankun.json",
