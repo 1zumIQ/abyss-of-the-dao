@@ -59,6 +59,9 @@ const PROJECT_ROOT = '/workspace/apps/workshop';
 const WORKER_RELEASE = 'd51e044f-7f1b-496b-b8a6-1de6ec5fe930';
 const BROWSER_RELEASE = 'd370be14-67a4-43a4-bc0c-f5e253e4c4ac';
 const WORKER_URL = '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js';
+const RESOLVER_WORKER_URL = '/workshop-static/_next/static/workers/4e5f6a7b-resolver.js';
+// The nested resolver construction as Vite emits it inside the Preview Worker.
+const RESOLVER_WORKER_REFERENCE = `new Worker(new URL(\n/* @vite-ignore */\n\`${RESOLVER_WORKER_URL}\`,\`\`+self.location.href),{type:\`module\`})`;
 const previewWorkerName = 'daoyuan-workshop-preview';
 
 /** A temporary project root removed when the test finishes. */
@@ -155,6 +158,9 @@ type BrowserBuildOptions = Readonly<{
   registryTrustLocation?: 'entry' | 'reachable-import' | 'unreachable-chunk';
   workerBaseExpression?: string;
   writeWorkerAsset?: boolean;
+  /** The Preview Worker's own constructor call for the nested resolver. */
+  resolverWorkerReference?: string;
+  writeResolverWorkerAsset?: boolean;
 }>;
 
 async function writeBrowserBuildFixture(
@@ -215,7 +221,13 @@ async function writeBrowserBuildFixture(
     },{type:"module"});`,
   );
   if (options.writeWorkerAsset !== false) {
-    await writeFile(join(staticRoot, 'workers/0a1b2c3d-fixture.js'), 'self.addEventListener("message",()=>{});');
+    await writeFile(
+      join(staticRoot, 'workers/0a1b2c3d-fixture.js'),
+      `const resolver=()=>${options.resolverWorkerReference ?? RESOLVER_WORKER_REFERENCE};self.addEventListener("message",()=>{});`,
+    );
+  }
+  if (options.writeResolverWorkerAsset !== false) {
+    await writeFile(join(staticRoot, 'workers/4e5f6a7b-resolver.js'), 'self.addEventListener("message",()=>{});');
   }
 }
 
@@ -726,6 +738,18 @@ describe('Cloudflare browser build artifact', () => {
     ['cross-origin URL', 'https://assets.example/_next/static/workers/0a1b2c3d-fixture.js', {}],
     ['unhashed same-build path', '/workshop-static/_next/static/workers/preview.js', {}],
     ['missing Worker asset', WORKER_URL, { writeWorkerAsset: false }],
+    // #1288: Chrome for Android rejected this bare path inside the Preview Worker.
+    ['root-relative nested resolver path', WORKER_URL, {
+      resolverWorkerReference: `new Worker(\`${RESOLVER_WORKER_URL}\`,{name:\`resolver\`})`,
+    }],
+    ['nested resolver resolved against another base', WORKER_URL, {
+      resolverWorkerReference: `new Worker(new URL(\`${RESOLVER_WORKER_URL}\`,otherOrigin),{type:\`module\`})`,
+    }],
+    ['Preview Worker without a nested resolver', WORKER_URL, { resolverWorkerReference: 'undefined' }],
+    ['nested resolver that constructs itself', WORKER_URL, {
+      resolverWorkerReference: `new Worker(new URL(\`${WORKER_URL}\`,self.location.href))`,
+    }],
+    ['missing nested resolver asset', WORKER_URL, { writeResolverWorkerAsset: false }],
   ] as const)('rejects a %s in the Preview Worker artifact', async (_label, workerUrl, options: BrowserBuildOptions) => {
     const projectRoot = await temporaryProject();
     const environment = browserBuildEnvironment();
