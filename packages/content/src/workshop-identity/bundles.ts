@@ -1,4 +1,4 @@
-import { builtinManifestHash, builtinUids } from './generated';
+import { builtinManifestHash, builtinRegexIds, builtinUids } from './generated';
 import jubaoqiankun from './preinstalled-dlcs/5.7.0/jubaoqiankun.json' with { type: 'json' };
 import taohuazhuozhuo from './preinstalled-dlcs/5.7.0/taohuazhuozhuo.json' with { type: 'json' };
 import xingluowanxiang from './preinstalled-dlcs/5.7.0/xingluowanxiang.json' with { type: 'json' };
@@ -6,18 +6,24 @@ import zhutianguren from './preinstalled-dlcs/5.7.0/zhutianguren.json' with { ty
 import jiewaixinke from './preinstalled-dlcs/5.7.0/jiewaixinke.json' with { type: 'json' };
 import zhongshengbaixiang from './preinstalled-dlcs/5.7.0/zhongshengbaixiang.json' with { type: 'json' };
 import zhanxianmeng from './preinstalled-dlcs/5.7.0/zhanxianmeng.json' with { type: 'json' };
+import characterCreator from './preinstalled-dlcs/5.7.0/character_creator.json' with { type: 'json' };
+import mvuStatusbar from './preinstalled-dlcs/5.7.0/mvu_statusbar.json' with { type: 'json' };
+import chiyuStatusbar from './preinstalled-dlcs/5.7.0/chiyu_statusbar.json' with { type: 'json' };
+import qiyueStatusbar from './preinstalled-dlcs/5.7.0/qiyue_statusbar.json' with { type: 'json' };
 
 export const BUNDLE_CORE_VERSION = '5.7.0';
 export const BUNDLE_MIGRATION_SOURCE_VERSION = '5.6.0';
 
 export const builtinDlcDefinitions = [
   jubaoqiankun, taohuazhuozhuo, xingluowanxiang, zhutianguren, jiewaixinke, zhongshengbaixiang, zhanxianmeng,
+  characterCreator, mvuStatusbar, chiyuStatusbar, qiyueStatusbar,
 ];
 
 export const builtinDlcs = builtinDlcDefinitions.map(bundle => ({
   ...bundle,
   version: BUNDLE_CORE_VERSION,
-  uids: bundle.memberEntryIds.map(entryId => builtinUids.get(entryId)!),
+  uids: bundle.memberEntryIds.flatMap(entryId => builtinUids.get(entryId) ?? []),
+  regexIds: bundle.memberEntryIds.flatMap(entryId => builtinRegexIds.get(entryId) ?? []),
 }));
 
 export function isBuiltinDlc(packageId: string): boolean {
