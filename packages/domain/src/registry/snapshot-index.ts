@@ -1227,9 +1227,12 @@ export function registryReleaseByVersion<Package extends RegistryPackageV6>(
  */
 export function registryVisibleRelease(
   pkg: RegistryPackageV6,
-): RegistryAvailablePackageReleaseV6 | null {
+): Extract<RegistryAvailablePackageReleaseV6, Readonly<{ availability: 'available' }>> | null {
   if (pkg.availability !== 'available') return null;
-  return pkg.releases.find(release => release.availability === 'available') ?? null;
+  return pkg.releases.find((release): release is Extract<
+    RegistryAvailablePackageReleaseV6,
+    Readonly<{ availability: 'available' }>
+  > => release.availability === 'available') ?? null;
 }
 
 type DecodedRegistryIndex = Readonly<{
