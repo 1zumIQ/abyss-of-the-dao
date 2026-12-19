@@ -221,7 +221,6 @@ export default {
       'schema.canonical-json',
       'schema.canonical-json-identity',
       'validation.domain',
-      'validation.resolution.server',
       'validation.server',
       'workshop-client.server.browser-json',
       'workshop-governance.identity.domain',
