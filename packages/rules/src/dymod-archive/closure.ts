@@ -38,7 +38,7 @@ import {
   isHistoricalCardComponentId,
   resolvePrePublicationCandidate,
 } from '@daoyuan/domain/resolution';
-import { trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution/contracts';
+import { trustedCardOwnerIds, trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution/contracts';
 
 import {
   compareDymodUtf8Paths,
@@ -283,9 +283,7 @@ function assertDependencyClosure(
   context: DymodArchiveVerificationContextV1,
 ): void {
   const knownTargets = new Set<string>([
-    ...context.trustedCatalog.cardManifests.flatMap(({ components }) => (
-      components.map(({ id }) => id)
-    )),
+    ...context.trustedCatalog.cardManifests.flatMap(trustedCardOwnerIds),
     ...context.trustedCatalog.packages.map(({ id }) => id),
   ]);
   for (const [relation, targets] of [

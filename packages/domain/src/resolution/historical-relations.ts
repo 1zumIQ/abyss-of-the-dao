@@ -1,7 +1,15 @@
-import { DAOYUAN_CORE_ID, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, isCardOwner, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
-/** The one card node a relation may name: the fixed, required root. */
+/** Only externally published relation targets have package records to lock. */
+export function isExternalWorkshopPackage(id: string) {
+  return workshopPackageTypeOf(id) !== undefined && !isCardOwner(id);
+}
+
+export function builtinDlcNode(packageId: string, version: string) {
+  return { packageId, version, dependencies: [{ targetId: DAOYUAN_CORE_ID, range: version }] };
+}
+
 export { DAOYUAN_CORE_ID };
 
 /**

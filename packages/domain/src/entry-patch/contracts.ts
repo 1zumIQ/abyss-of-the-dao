@@ -1,14 +1,11 @@
 import { parseJsonPointer } from '@daoyuan/schema/json-pointer';
-import { DAOYUAN_CORE_ID, workshopEntryKey as workshopEntryPatchTargetKey, WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, isCardOwner, workshopEntryKey as workshopEntryPatchTargetKey, WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import { blobIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content/primitives';
 import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
-/**
- * The owner of every built-in entry: the fixed root that the exact registered
- * card supplies. Package entries are owned by their Mod or DLC.
- */
+/** The fixed root owns the card entries outside its built-in DLCs. */
 export { DAOYUAN_CORE_ID };
 
 /**
@@ -96,14 +93,14 @@ export type WorkshopTextPatch = z.infer<typeof workshopTextPatchSchema>;
 
 /**
  * Every package release a signed text patch names as its authoring version,
- * whether or not the selected original still matches. Core history is a card
+ * whether or not the selected original still matches. Built-in history is a card
  * version, never a package release.
  */
 export function* workshopTextBaseReleases(
   replacements: Iterable<Readonly<{ target: WorkshopEntryPatchTarget; textPatch?: WorkshopTextPatch | undefined }>>,
 ) {
   for (const { target, textPatch } of replacements) {
-    if (textPatch && target.packageId !== DAOYUAN_CORE_ID) yield { packageId: target.packageId, version: textPatch.baseVersion };
+    if (textPatch && !isCardOwner(target.packageId)) yield { packageId: target.packageId, version: textPatch.baseVersion };
   }
 }
 
@@ -147,7 +144,7 @@ export function workshopBuiltinEntryIdKind(entryId: string): string | null {
 
 /**
  * The existing entry a `replace` entry patches, by its stable identity: the
- * owner (`daoyuan.core` for a built-in entry, otherwise the Mod or DLC) and the
+ * owner (core, a built-in DLC or an external package) and the
  * owner's entry ID. A target names an entry the owner adds, never another
  * package's patch; resolution checks that against the exact selected owner.
  */
@@ -155,7 +152,7 @@ export const workshopEntryPatchTargetSchema = z.strictObject({
   packageId: z.string().max(255),
   entryId: z.string().max(160),
 }).superRefine((target, context) => {
-  if (target.packageId === DAOYUAN_CORE_ID) {
+  if (isCardOwner(target.packageId)) {
     if (
       workshopBuiltinEntryIdKind(target.entryId) === null
       || target.entryId.normalize('NFC') !== target.entryId
@@ -163,7 +160,7 @@ export const workshopEntryPatchTargetSchema = z.strictObject({
       context.addIssue({
         code: 'custom',
         path: ['entryId'],
-        message: 'A daoyuan.core target must name a stable built-in entry ID',
+        message: 'A card target must name a stable built-in entry ID',
       });
     }
     return;
@@ -241,5 +238,5 @@ export function replacementTargetsToRestore<T extends { target: WorkshopEntryPat
   if (!source.length) return [];
   const covered = new Set(planned.map(({ target }) => workshopEntryPatchTargetKey(target)));
   return source.filter(({ target }) => !covered.has(workshopEntryPatchTargetKey(target))
-    && (target.packageId === DAOYUAN_CORE_ID || hasAddition(target)));
+    && (isCardOwner(target.packageId) || hasAddition(target)));
 }

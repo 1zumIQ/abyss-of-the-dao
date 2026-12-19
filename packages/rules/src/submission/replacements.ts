@@ -1,4 +1,5 @@
 import 'server-only';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
 
 import { effectiveReplacementSchema } from '@daoyuan/rules/entry/effective';
 
@@ -10,7 +11,6 @@ import {
 
 import {
   mergeEvaluatedEntryPatches,
-  DAOYUAN_CORE_ID,
   workshopEntryPatchTargetKey,
   type TextEdit,
   type WorkshopEntryPatchFailure,
@@ -19,7 +19,8 @@ import {
 } from '@daoyuan/domain/entry-patch';
 import { replacementOwnerNeedsPin, replacementOwnerVersion, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
-  trustedCardCoreEntries,
+  trustedCardOwnerEntries,
+  trustedCardOwnerIds,
   trustedCatalogSnapshotCodec,
   type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution/contracts';
@@ -115,11 +116,13 @@ export function snapshotTrustedCatalog(snapshot: OriginalSnapshot): TrustedCatal
 
 /** Review and validation use the highest available match in the same frozen catalog. */
 function ownerBaseline(catalog: TrustedCatalogSnapshotDataV2, ownerId: string, range: string) {
-  if (ownerId === DAOYUAN_CORE_ID) {
-    const version = replacementOwnerVersion(catalog.cardManifests.map(card => card.coreVersion), range);
+  if (isCardOwner(ownerId)) {
+    const version = replacementOwnerVersion(catalog.cardManifests
+      .filter(card => trustedCardOwnerIds(card).includes(ownerId))
+      .map(card => card.coreVersion), range);
     const card = catalog.cardManifests.find(candidate => candidate.coreVersion === version);
     if (!card) return undefined;
-    return { version: card.coreVersion, entries: workshopEntriesById(trustedCardCoreEntries(card)) };
+    return { version: card.coreVersion, entries: workshopEntriesById(trustedCardOwnerEntries(card, ownerId)) };
   }
   const owner = catalog.packages.find(candidate => candidate.id === ownerId);
   if (owner?.availability !== 'available') return undefined;

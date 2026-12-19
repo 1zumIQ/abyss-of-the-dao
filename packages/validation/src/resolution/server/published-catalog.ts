@@ -21,10 +21,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type { WorkshopTrustedPackageCatalogReadPort } from './trusted-package-catalog';
 
-/**
- * One exact card as the resolver reads it: a single core that owns only
- * unbundled entries. The hash stays the one of the manifest as published.
- */
+/** Keep the full inventory. The pinned Manifest determines each entry's logical owner. */
 function projectPublishedCardManifest(
   snapshot: PublishedCardCoreSnapshot,
 ): TrustedCardManifestV1 {

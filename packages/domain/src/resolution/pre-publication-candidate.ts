@@ -18,7 +18,7 @@ import {
   type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV2,
 } from './contracts';
-import { normalizeReleaseRelations } from './historical-relations';
+import { builtinDlcNode, normalizeReleaseRelations } from './historical-relations';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
@@ -238,6 +238,10 @@ function selectedGraphNodes(
     conflicts: [],
   };
   const packageNodes = response.packages.map((selected): SelectedResolutionNode => {
+    if ('builtin' in selected) {
+      const node = builtinDlcNode(selected.id, manifest.coreVersion);
+      return { id: selected.id, kind: selected.type, version: node.version, dependencies: node.dependencies, conflicts: [] };
+    }
     const workshopPackage = packagesById.get(selected.id);
     const release = workshopPackage?.releases.find((candidateRelease) => (
       candidateRelease.version === selected.version

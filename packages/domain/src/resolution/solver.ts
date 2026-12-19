@@ -1,4 +1,5 @@
 import semver from 'semver';
+import { builtinDlcsForManifest, isCardOwner } from '@daoyuan/content/workshop-identity';
 
 import type {
   FailedResponse,
@@ -20,10 +21,24 @@ import {
   type SelectedResolutionNode,
 } from './graph';
 import {
+  builtinDlcNode,
   normalizeReleaseRelations,
   type NormalizedReleaseRelations,
   type ResolutionRelation,
 } from './historical-relations';
+
+// The graph needs relations and availability. Artifact selections apply only to releases.
+type Candidate = TrustedPackageReleaseV2 | (ReturnType<typeof builtinDlcNode> & {
+  availability: 'available';
+  artifactSha256?: never;
+});
+
+type SolverPackage = TrustedPackageV2 | {
+  id: string;
+  type: 'dlc';
+  availability: 'available';
+  releases: Candidate[];
+};
 
 type RequestedPackage = ResolverRequest['packages'][number];
 type PackageSelection = RequestedPackage['selection'];
@@ -32,8 +47,8 @@ type ResolvedPackage = ResolvedResponse['packages'][number];
 type ResolvedPackageSelection = ResolvedPackage['selection'];
 
 type SelectedPackage = Readonly<{
-  package: TrustedPackageV2;
-  release: TrustedPackageReleaseV2;
+  package: SolverPackage;
+  release: Candidate;
   selection: ResolvedPackageSelection;
 }>;
 
@@ -41,9 +56,9 @@ type SolverContext = Readonly<{
   request: ResolverRequest;
   manifest: TrustedCardManifestV1;
   ranges: Map<string, { parsed: semver.Range; versions: Map<string, boolean> }>;
-  availableReleases: Map<string, TrustedPackageReleaseV2[]>;
-  relations: WeakMap<TrustedPackageReleaseV2, NormalizedReleaseRelations>;
-  packagesById: ReadonlyMap<string, TrustedPackageV2>;
+  availableReleases: WeakMap<SolverPackage, Candidate[]>;
+  relations: WeakMap<Candidate, NormalizedReleaseRelations>;
+  packagesById: ReadonlyMap<string, SolverPackage>;
   selectionsByPackageId: ReadonlyMap<string, PackageSelection>;
   excludedPackageIds: ReadonlySet<string>;
 }>;
@@ -187,26 +202,28 @@ function stableIssues(issues: readonly ResolverIssue[]): ResolverIssue[] {
  * component relations interpreted, every constraint kept. The catalog's
  * relation maps are never rewritten.
  */
-function relationsOf(context: SolverContext, release: TrustedPackageReleaseV2): NormalizedReleaseRelations {
+function relationsOf(context: SolverContext, release: Candidate): NormalizedReleaseRelations {
   let relations = context.relations.get(release);
   if (!relations) {
-    relations = normalizeReleaseRelations(release);
+    relations = 'packageId' in release
+      ? { dependencies: release.dependencies, conflicts: [], ineligibleComponentIds: [] }
+      : normalizeReleaseRelations(release);
     context.relations.set(release, relations);
   }
   return relations;
 }
 
 /** Whether a release conflicts with a card component and so cannot be installed. */
-function isIneligible(context: SolverContext, release: TrustedPackageReleaseV2): boolean {
+function isIneligible(context: SolverContext, release: Candidate): boolean {
   return relationsOf(context, release).ineligibleComponentIds.length > 0;
 }
 
-function availableReleases(context: SolverContext, pkg: TrustedPackageV2) {
-  let releases = context.availableReleases.get(pkg.id);
+function availableReleases(context: SolverContext, pkg: SolverPackage) {
+  let releases = context.availableReleases.get(pkg);
   if (!releases) {
     releases = pkg.releases.filter(({ availability }) => availability === 'available')
       .sort((left, right) => semver.rcompare(left.version, right.version));
-    context.availableReleases.set(pkg.id, releases);
+    context.availableReleases.set(pkg, releases);
   }
   return releases;
 }
@@ -215,18 +232,18 @@ function ineligibleIssue(
   context: SolverContext,
   base: ReturnType<typeof issueBase>,
   packageId: string,
-  release: TrustedPackageReleaseV2,
+  release: Candidate,
 ): ResolverIssue {
   return {
     ...base,
     code: 'RELEASE_INELIGIBLE',
-    packageId: packageId as TrustedPackageV2['id'],
+    packageId: packageId as SolverPackage['id'],
     version: release.version,
     componentIds: [...relationsOf(context, release).ineligibleComponentIds],
   };
 }
 
-function ineligibleMessage(packageId: string, release: TrustedPackageReleaseV2): string {
+function ineligibleMessage(packageId: string, release: Candidate): string {
   return `Release ${packageId}@${release.version} conflicts with a card component and cannot be installed`;
 }
 
@@ -621,8 +638,8 @@ function validateCompleteGraph(
 function candidateConstraintIssues(
   context: SolverContext,
   state: SearchState,
-  packageRecord: TrustedPackageV2,
-  release: TrustedPackageReleaseV2,
+  packageRecord: SolverPackage,
+  release: Candidate,
 ): ResolverIssue[] {
   return constraintsFor(state, packageRecord.id)
     .filter((declaration) => !satisfies(context, release.version, declaration.range))
@@ -672,9 +689,9 @@ function selectionForCandidate(
 
 function candidateReleases(
   context: SolverContext,
-  packageRecord: TrustedPackageV2,
+  packageRecord: SolverPackage,
   requestedSelection: PackageSelection | undefined,
-): TrustedPackageReleaseV2[] {
+): Candidate[] {
   if (requestedSelection?.kind === 'retain-exact') {
     return packageRecord.releases.filter(({ version, artifactSha256 }) => (
       version === requestedSelection.version
@@ -834,7 +851,7 @@ function search(context: SolverContext, state: SearchState): SearchResult {
 
 function requestedPackageIssue(
   requestPackage: RequestedPackage,
-  packageRecord: TrustedPackageV2 | undefined,
+  packageRecord: SolverPackage | undefined,
 ): ResolverIssue | null {
   const selection = requestPackage.selection;
   if (selection.kind === 'retain-exact') {
@@ -949,7 +966,7 @@ function initialState(
 function selectedNodeRef(id: string): SelectedNodeRef {
   return id === CORE_ID
     ? { kind: 'core', id: CORE_ID }
-    : { kind: 'package', id: id as TrustedPackageV2['id'] };
+    : { kind: 'package', id: id as SolverPackage['id'] };
 }
 
 function resolvedResponse(
@@ -968,11 +985,15 @@ function resolvedResponse(
     packages: [...state.selectedPackages.entries()]
       .sort(([left], [right]) => compareBinary(left, right))
       .map(([id, selected]) => ({
-        id: id as TrustedPackageV2['id'],
-        type: selected.package.type,
+        id: id as SolverPackage['id'],
         version: selected.release.version,
-        artifactSha256: selected.release.artifactSha256,
-        blobIds: [...selected.release.blobIds].sort(compareBinary),
+        ...('packageId' in selected.release
+          ? { type: 'dlc' as const, builtin: true as const }
+          : {
+              type: selected.package.type,
+              artifactSha256: selected.release.artifactSha256,
+              blobIds: [...selected.release.blobIds].sort(compareBinary),
+            }),
         selection: selected.selection,
       })),
     loadOrder: result.loadOrder.map(selectedNodeRef),
@@ -1019,8 +1040,11 @@ export function resolveWorkshopConfiguration(
 export function prepareWorkshopCatalog(catalog: TrustedCatalogSnapshotDataV2) {
   const manifestsByVersion = new Map(catalog.cardManifests.map(manifest => [manifest.coreVersion, manifest]));
   const packagesById = new Map(catalog.packages.map(pkg => [pkg.id, pkg]));
+  for (const id of packagesById.keys()) {
+    if (isCardOwner(id)) throw new TypeError('An external package cannot claim a built-in ID');
+  }
   const ranges: SolverContext['ranges'] = new Map();
-  const releases = new Map<string, TrustedPackageReleaseV2[]>();
+  const releases = new WeakMap<SolverPackage, Candidate[]>();
   const relations: SolverContext['relations'] = new WeakMap();
   return {
     packagesById,
@@ -1048,6 +1072,19 @@ function resolveRequest(
     }]);
   }
 
+  const bundles = builtinDlcsForManifest(manifest.coreVersion, manifest.cardManifestHash);
+  if (bundles.length) {
+    const candidates = new Map(packagesById);
+    for (const { packageId } of bundles) {
+      candidates.set(packageId, {
+        id: packageId,
+        type: 'dlc',
+        availability: 'available',
+        releases: [{ ...builtinDlcNode(packageId, manifest.coreVersion), availability: 'available' }],
+      });
+    }
+    packagesById = candidates;
+  }
   const context: SolverContext = {
     ranges,
     availableReleases: sortedReleases,

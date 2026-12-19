@@ -1,6 +1,6 @@
 import {
-  cardCoreEntries,
   type CardManifestData,
+  cardEntryOwner,
   cardComponentIdSchema,
   builtinEntryIdSchema,
 } from '@daoyuan/domain/card-manifest';
@@ -27,7 +27,7 @@ import {
   packageVersionSchema,
   semverRangeSchema,
 } from '@daoyuan/domain/mod-content/manifest';
-import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { builtinDlcsForManifest, DAOYUAN_CORE_ID, isBuiltinDlc, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -621,7 +621,7 @@ const selectedPackageReasonSchemaV1 = z.discriminatedUnion('kind', [
   }),
 ]);
 
-const resolvedPackageSchemaV1 = z.object({
+const resolvedExternalPackageSchema = z.object({
   id: packageIdSchemaV1,
   type: packageTypeSchemaV1,
   version: packageVersionSchema,
@@ -630,7 +630,16 @@ const resolvedPackageSchemaV1 = z.object({
     unique(ids, (id) => id, context, 'Resolved package Blob IDs must be unique');
   }),
   selection: selectedPackageReasonSchemaV1,
-}).superRefine(validatePackageType);
+});
+
+const resolvedPackageSchemaV1 = z.union([
+  resolvedExternalPackageSchema.superRefine(validatePackageType),
+  resolvedExternalPackageSchema.pick({ version: true, selection: true }).extend({
+    id: packageIdSchemaV1.refine(isBuiltinDlc),
+    type: z.literal('dlc'),
+    builtin: z.literal(true),
+  }),
+]);
 
 const resolvedCoreSchemaV1 = z.object({
   id: z.literal('daoyuan.core'),
@@ -712,21 +721,19 @@ export type FailedResponse = z.infer<typeof failedResponseDataSchema>;
 
 type TrustedCardEntry = TrustedCardManifestV1['components'][number]['entries'][number];
 
-/**
- * Every core-owned entry of one exact card. The
- * components a catalog frozen before the single core still lists are only
- * how its bytes group them, and never nodes.
- */
-export function trustedCardCoreEntries(manifest: TrustedCardManifestV1): readonly TrustedCardEntry[] {
-  return manifest.components.flatMap(({ entries }) => entries);
+/** An owner may be referenced only on cards which actually offer it. */
+export function trustedCardOwnerIds(card: Pick<TrustedCardManifestV1, 'coreVersion' | 'cardManifestHash'>) {
+  return [DAOYUAN_CORE_ID, ...builtinDlcsForManifest(card.coreVersion, card.cardManifestHash).map(dlc => dlc.packageId)];
 }
 
-/**
- * The catalog projection of one exact card as a single core: one required
- * `daoyuan.core` that owns the unbundled entries and relates to nothing. The
- * catalog keeps its frozen shape, so snapshots taken before and after the
- * single core read alike.
- */
+/** Frozen catalogs retain all physical entries. Only the pinned card defines ownership. */
+export function trustedCardOwnerEntries(manifest: TrustedCardManifestV1, ownerId: string): readonly TrustedCardEntry[] {
+  const card = { preinstalledDlcs: builtinDlcsForManifest(manifest.coreVersion, manifest.cardManifestHash) };
+  return manifest.components.flatMap(({ entries }) =>
+    entries.filter(({ entryId }) => cardEntryOwner(card, entryId) === ownerId));
+}
+
+/** A single card inventory keeps the existing frozen catalog shape. */
 export function trustedCardManifestOfCore(card: Readonly<{
   coreVersion: TrustedCardManifestV1['coreVersion'];
   cardManifestHash: string;
@@ -747,12 +754,12 @@ export function trustedCardManifestOfCore(card: Readonly<{
   });
 }
 
-/** Project the verified distribution into the logical core for both validation and publication. */
+/** Project the verified distribution for both validation and publication. */
 export function trustedCardManifestFromDistribution(card: CardManifestData, cardManifestHash: string) {
   return trustedCardManifestOfCore({
     coreVersion: card.coreVersion,
     cardManifestHash,
     ...(card.contentVersion === undefined ? {} : { contentVersion: card.contentVersion }),
-    entries: cardCoreEntries(card).map(({ entryId, kind, defaultEnabled }) => ({ entryId, kind, defaultEnabled })),
+    entries: card.entries.map(({ entryId, kind, defaultEnabled }) => ({ entryId, kind, defaultEnabled })),
   });
 }
