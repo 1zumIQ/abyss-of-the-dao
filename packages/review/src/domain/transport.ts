@@ -585,7 +585,7 @@ function reviewEntrySectionTransportShape<Kind extends string>(
     kind: z.literal('entry'),
     entryId: entryIdSchema,
     type: kindSchema,
-    /** A replacement previews its target and edits. */
+    /** A replacement previews its target and inline edits or patch identity. */
     operation: operationSchema,
     preview: boundedReviewSourcePreviewSchemaV1,
     sourceByteLength: z.number().int().positive().safe(),

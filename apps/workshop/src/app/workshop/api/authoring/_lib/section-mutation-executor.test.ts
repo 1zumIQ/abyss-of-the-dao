@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { WorkshopImageError } from '@daoyuan/domain/assets';
 import { WORKSHOP_LOCAL_JSON_MAX_ENTRIES } from '@daoyuan/domain/mod-content';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
@@ -91,7 +92,17 @@ vi.mock('@daoyuan/editor/authoring/server/drizzle-draft-admission', () => ({
   },
 }));
 
+const patchResource = {
+  uploadIntentId: '01890d57-02d8-7cc1-98a1-123456789ac1',
+  environment: 'preview' as const,
+  resourceKind: 'regex' as const,
+  sha256: 'b'.repeat(64),
+  blobId: `sha256:${'b'.repeat(64)}`,
+  contentVersion: 4,
+};
+const uploadPatch = vi.fn(async () => patchResource);
 const commands = createWorkshopDraftSectionCommands({
+  uploadPatch,
   replacementOriginals: {
     listTargets: async () => ({ status: 'available', entries: [] }),
     read: async () => ({
@@ -480,6 +491,21 @@ describe('Workshop replacement command HTTP execution', () => {
     entry: { operation: 'replace', type: 'regex', target, patch: [{ op: 'replace', path: '/findRegex', value: '/creator/' }] },
   };
 
+  it.each([
+    ['PRIVATE_BLOB_QUOTA_EXCEEDED', 413],
+    ['PRIVATE_RESOURCE_BUSY', 409],
+    ['DRAFT_NOT_EDITABLE', 409],
+  ] as const)('preserves %s when patch preparation fails', async (code, status) => {
+    uploadPatch.mockRejectedValueOnce(new WorkshopImageError(code, 'private detail'));
+    const response = await executor().run(
+      requestWith('POST', '/entries', replacement, {}, 3), parameters(), 'POST', commands.createEntry, 201,
+    );
+    expect(response.status).toBe(status);
+    await expect(response.json()).resolves.toMatchObject({
+      data: { code, message: expect.not.stringContaining('private detail') },
+    });
+  });
+
   it('creates a replacement from the path and body and answers 201 with the created entry', async () => {
     const response = await executor().run(
       requestWith('POST', '/entries', replacement, {}, 3), parameters(),
@@ -491,7 +517,7 @@ describe('Workshop replacement command HTTP execution', () => {
     expect(operations.createEntry).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
       schemaVersion: 3,
       data: { ...replacement, draftId },
-    }, expect.objectContaining({ original: expect.objectContaining({ target }) }));
+    }, expect.objectContaining({ patchResource: expect.objectContaining(patchResource) }));
   });
 
   it('updates a replacement named by the path and returns the committed Draft', async () => {
@@ -505,7 +531,7 @@ describe('Workshop replacement command HTTP execution', () => {
     expect(operations.updateEntry).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
       schemaVersion: 3,
       data: { ...replacement, draftId, entryId },
-    }, expect.objectContaining({ original: expect.objectContaining({ target }) }));
+    }, expect.objectContaining({ patchResource: expect.objectContaining(patchResource) }));
   });
 
   it('projects an unavailable original as its own 422 without driver details', async () => {

@@ -269,16 +269,11 @@ type ReservedUploadIntent = Readonly<{
   expiryOutboxId: string | null;
 }>;
 
-/**
- * Admits one upload intent of any resource kind: locks the editable Draft and
- * its owner's usage, replays an exact pending request, enforces the private
- * quota for the kind's reservation and schedules the intent's expiry.
- */
-export const reserveUploadIntent = Effect.fn('assets.reserve-upload-intent')(function* (
+export const lockUploadScope = Effect.fn('assets.lock-upload-scope')(function* (
   transaction: WorkshopDatabaseTransaction,
   drafts: WorkshopAssetDraftPort,
-  record: UploadIntentReservationRecord,
-): Effect.fn.Return<WorkshopImagePersistenceResult<ReservedUploadIntent>, unknown> {
+  record: Pick<UploadIntentReservationRecord, 'actor' | 'draftId'>,
+) {
   let usage: Effect.Success<ReturnType<typeof lockUsage>> | undefined;
   const scope = yield* lockEditableDraftScope(
     transaction,
@@ -290,7 +285,31 @@ export const reserveUploadIntent = Effect.fn('assets.reserve-upload-intent')(fun
       return usage !== undefined;
     }),
   );
-  if (!scope || !usage) return failure('DRAFT_NOT_EDITABLE');
+  return scope && usage ? { scope, usage } : null;
+});
+
+/**
+ * Admits one upload intent of any resource kind: locks the editable Draft and
+ * its owner's usage, replays an exact pending request, enforces the private
+ * quota for the kind's reservation and schedules the intent's expiry.
+ */
+export const reserveUploadIntent = Effect.fn('assets.reserve-upload-intent')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  drafts: WorkshopAssetDraftPort,
+  record: UploadIntentReservationRecord,
+): Effect.fn.Return<WorkshopImagePersistenceResult<ReservedUploadIntent>, unknown> {
+  const locked = yield* lockUploadScope(transaction, drafts, record);
+  if (!locked) return failure('DRAFT_NOT_EDITABLE');
+  return yield* reserveLockedUploadIntent(transaction, record, locked);
+});
+
+/** Server-prepared content can check for reuse under the same locks before reserving bytes. */
+export const reserveLockedUploadIntent = Effect.fn('assets.reserve-locked-upload-intent')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  record: UploadIntentReservationRecord,
+  locked: NonNullable<Effect.Success<ReturnType<typeof lockUploadScope>>>,
+): Effect.fn.Return<WorkshopImagePersistenceResult<ReservedUploadIntent>, unknown> {
+  const { scope, usage } = locked;
   const resourceOwnerProfileId = effectivePrivateResourceOwner(record.actor, scope);
 
   const [existing] = yield* awaitPort(transaction

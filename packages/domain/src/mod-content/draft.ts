@@ -29,7 +29,7 @@ import {
   isWorkshopEntryResourceKind,
   isWorkshopEntryResourceReference,
   workshopAuthoringEntryUnion,
-  type WorkshopEntryResourceReference,
+  type StoredResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
 import {
   assetIdSchema,
@@ -113,7 +113,7 @@ const authoringDraftAssetsSchemaV1 = z.record(assetIdSchema, draftAssetSchemaV1)
  */
 type AuthoringDraftRefinementEntry =
   | z.output<WorkshopEntryUnion<WorkshopEntryContentVersion, 'draft'>>
-  | WorkshopEntryResourceReference;
+  | StoredResourceReference;
 
 type AuthoringDraftContentRefinementInput = Readonly<{
   assets: Readonly<Record<string, DraftAssetV1>>;
@@ -144,6 +144,7 @@ function refineAuthoringDraftContent(version: WorkshopEntryContentVersion) {
       // A replacement owns no local ID: its target keeps its own. The images
       // its patch adds are the declaring Draft's assets, like any entry's.
       if (isWorkshopReplacementEntry(entry)) {
+        if (isWorkshopEntryResourceReference(entry)) continue;
         const patch = replacementImagePatch(entry.type, entry);
         if (!patch) continue;
         workshopEntryPatchAssetIds(patch).forEach((assetId) => {
@@ -386,7 +387,7 @@ export type AuthoringDraftData = z.infer<typeof authoringDraftDataSchema>;
 export type MaterializedAuthoringDraftData = z.infer<typeof materializedAuthoringDraftDataSchema>;
 export type AuthoringDraftEntry = AuthoringDraftData['entries'][string];
 
-type DraftResourceBinding = Readonly<Pick<WorkshopEntryResourceReference, 'type' | 'source'>>;
+type DraftResourceBinding = Readonly<Pick<StoredResourceReference, 'type' | 'source'>>;
 
 /** Every resource binding of a Draft or submission, by entry. */
 export function collectDraftEntryContentSources(

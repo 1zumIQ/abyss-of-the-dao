@@ -2363,7 +2363,7 @@ describe('Publication finalization reads', () => {
     const fence = await sealFinalizablePublication();
     const unmarked = await readFinalizationValue(fence);
     const stored = unmarked.submissionContent.data.entries[regexEntryId];
-    if (stored === undefined || !('source' in stored) || stored.source.kind !== 'draft_private') {
+    if (stored === undefined || stored.operation !== 'add' || !('source' in stored) || stored.source.kind !== 'draft_private') {
       throw new Error('Expected a draft-private Regex reference fixture');
     }
     // The backfilled v3 form: only the moved body is a marker naming its

@@ -1,12 +1,14 @@
 import 'server-only';
 
+import type { PreparedPatch } from './persistence';
 import { createHash } from 'node:crypto';
 
 import { WorkshopImageError } from '@daoyuan/domain/assets';
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
-import type {
-  EntryContentSourceV1,
-  WorkshopEntryResourceKind,
+import {
+  isNativeEntryResourceVersion,
+  type EntryContentSourceV1,
+  type WorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
@@ -19,6 +21,8 @@ import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
+  ENTRY_RESOURCE_KIND,
+  lockLiveEntryContentObject,
   entryKindOfStored,
   entryUuid,
 } from './drizzle-entry-content-primitives';
@@ -57,7 +61,56 @@ type AttachableEntryContentRecord = IntentOwner & Readonly<{
   attachedAt: Date;
   /** The script flag also governs attaching an already uploaded script. */
   scriptAuthoringEnabled: boolean;
+  patchResource?: PreparedPatch;
 }>;
+
+const referenceableContent = Effect.fn('assets.referenceable-content')(function* (
+  record: AttachableEntryContentRecord,
+  kind: typeof workshopImageUploadIntents.$inferSelect.resourceKind,
+  object: typeof workshopPrivateImageObjects.$inferSelect | undefined,
+) {
+  const type = entryKindOfStored(kind);
+  if (type === 'script' && !record.scriptAuthoringEnabled) return yield* Effect.fail(new WorkshopImageError(
+    'SCRIPT_AUTHORING_UNAVAILABLE',
+    'Script authoring is not available',
+  ));
+  // Unlike an image, an equal resource may already back other entries.
+  if (
+    !object
+    || object.resourceKind !== kind
+    || object.entryContentVersion === null
+    || (record.patchResource
+      ? type !== record.patchResource.resourceKind || object.entryContentVersion !== record.patchResource.contentVersion
+        || object.blobId !== record.patchResource.blobId
+      : !isNativeEntryResourceVersion(object.entryContentVersion))
+    || object.state !== 'active'
+    || object.quotaReleasedAt !== null
+  ) {
+    return yield* Effect.fail(new WorkshopImageError(
+      'PRIVATE_IMAGE_NOT_AVAILABLE',
+      'The entry-content resource is not referenceable',
+    ));
+  }
+  return {
+    type,
+    source: {
+      kind: 'draft_private' as const,
+      privateObjectId: object.privateObjectId,
+      blobId: object.blobId,
+      byteLength: object.byteLength,
+    },
+  };
+});
+
+/** A deduplication hit has no intent. Recheck the live object under the Draft lock. */
+export const lockReusablePatch = Effect.fn('assets.lock-reusable-patch')(function* (
+  transaction: ReadTransaction,
+  record: AttachableEntryContentRecord,
+  patch: NonNullable<AttachableEntryContentRecord['patchResource']>,
+) {
+  const object = yield* lockLiveEntryContentObject(transaction, { ...patch, packageRecordId: record.packageRecordId });
+  return yield* referenceableContent(record, ENTRY_RESOURCE_KIND[patch.resourceKind], object);
+});
 
 function canonicalizeUuid(value: string): string {
   return value.toLowerCase();
@@ -146,33 +199,10 @@ export const lockAttachableEntryContents = Effect.fn('assets.lock-attachable-ent
       'UPLOAD_INTENT_EXPIRED',
       'The entry-content upload has expired before attachment',
     )));
-    const type = entryKindOfStored(intent.resourceKind);
-    if (type === 'script' && !record.scriptAuthoringEnabled) return yield* Effect.fail(new WorkshopImageError(
-      'SCRIPT_AUTHORING_UNAVAILABLE',
-      'Script authoring is not available',
-    ));
     const object = objectsById.get(canonicalizeUuid(intent.resolvedPrivateObjectId));
-    // Unlike an image, an equal resource may already back other entries.
-    if (
-      !object
-      || object.resourceKind !== intent.resourceKind
-      || object.state !== 'active'
-      || object.quotaReleasedAt !== null
-    ) {
-      return yield* Effect.fail(new WorkshopImageError(
-        'PRIVATE_IMAGE_NOT_AVAILABLE',
-        'The entry-content resource is not referenceable',
-      ));
-    }
     locked.set(uploadIntentId, Object.freeze({
       uploadIntentId: intent.uploadIntentId,
-      type,
-      source: {
-        kind: 'draft_private' as const,
-        privateObjectId: object.privateObjectId,
-        blobId: object.blobId,
-        byteLength: object.byteLength,
-      },
+      ...yield* referenceableContent(record, intent.resourceKind, object),
     }));
   }
   return canonicalIds.map((uploadIntentId) => locked.get(uploadIntentId)!);

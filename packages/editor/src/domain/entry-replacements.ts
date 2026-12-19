@@ -9,6 +9,7 @@ import {
 } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntryKind,
+  type WorkshopEntityEntryKind,
   isWorkshopReplacementEntry,
   replacementDefaultEnabled,
   workshopEntryDefaultPointer,
@@ -23,6 +24,7 @@ import {
   type WorkshopEntryPatchFailure,
   type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
+import type { PatchReference } from '@daoyuan/domain/entry-content/resource';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
@@ -169,12 +171,20 @@ export function withReplacementDefaultEnabled(
   return withSlot(content, tokens, readJsonPath(content, tokens) !== true);
 }
 
+function entityReplacement(
+  type: WorkshopEntityEntryKind,
+  target: WorkshopDraftReplacementEntry['target'],
+  edits: WorkshopEntryEdits<WorkshopEntryPatch>,
+) {
+  return { type, operation: 'replace' as const, target, ...workshopDraftEntryEdits(edits) };
+}
+
 export function draftReplacementEntry(
   type: WorkshopEntryKind,
   target: WorkshopDraftReplacementEntry['target'],
   edits: WorkshopEntryEdits<WorkshopEntryPatch>,
 ): WorkshopDraftReplacementEntry {
-  if (isWorkshopEntityEntryKind(type)) return { type, operation: 'replace', target, ...workshopDraftEntryEdits(edits) };
+  if (isWorkshopEntityEntryKind(type)) return entityReplacement(type, target, edits);
   if (!edits.patch || edits.textPatch) {
     throw new WorkshopAuthoringError('REPLACEMENT_PATCH_INVALID', 'Script and Regex replacements require JSON Patch only');
   }
@@ -185,7 +195,7 @@ type ReplacementChange = Pick<WorkshopDraftReplacementEntry, 'type' | 'target'> 
   original: DraftReplacementOriginal;
 }>;
 
-function requireEvaluation(input: ReplacementChange, draft: ReadonlyAuthoringDraftData): void {
+export function requireReplacementEvaluation(input: ReplacementChange, assetIds: ReadonlySet<string>) {
   const { original, type } = input;
   if (original.kind !== type) {
     throw new WorkshopAuthoringError(
@@ -194,7 +204,7 @@ function requireEvaluation(input: ReplacementChange, draft: ReadonlyAuthoringDra
       { check: { reason: 'replacement_target_kind', expected: { kind: type }, observed: { kind: original.kind } } },
     );
   }
-  const evaluated = evaluateDraftReplacement({ ...input, assetIds: new Set(Object.keys(draft.assets)) });
+  const evaluated = evaluateDraftReplacement({ ...input, assetIds });
   if (!evaluated.ok) {
     const { failure } = evaluated;
     throw new WorkshopAuthoringError(
@@ -213,6 +223,16 @@ function requireEvaluation(input: ReplacementChange, draft: ReadonlyAuthoringDra
       },
     );
   }
+  return evaluated.content;
+}
+
+function storedReplacement(input: ReplacementChange | PatchReference, draft: ReadonlyAuthoringDraftData) {
+  if ('source' in input) return input;
+  if (!isWorkshopEntityEntryKind(input.type)) {
+    throw new WorkshopAuthoringError('ENTRY_CONTENT_RESOURCE_REQUIRED', 'A resource replacement requires a prepared patch');
+  }
+  requireReplacementEvaluation(input, new Set(Object.keys(draft.assets)));
+  return entityReplacement(input.type, input.target, input);
 }
 
 /**
@@ -221,15 +241,14 @@ function requireEvaluation(input: ReplacementChange, draft: ReadonlyAuthoringDra
  */
 export function createDraftReplacement(
   current: ReadonlyAuthoringDraftData,
-  input: ReplacementChange,
+  input: ReplacementChange | PatchReference,
   identities: Readonly<{ entryId: () => string }>,
 ): Readonly<{ draft: ReadonlyAuthoringDraftData; entryId: string }> {
-  requireEvaluation(input, current);
   const entryId = entryIdSchema.parse(identities.entryId());
   if (entryId in current.entries) {
     throw new WorkshopAuthoringError('ENTRY_IDENTITY_CHANGED', 'Entry identity already exists');
   }
-  const entry = draftReplacementEntry(input.type, input.target, input);
+  const entry = storedReplacement(input, current);
   return Object.freeze({
     entryId,
     draft: { ...current, entries: { ...current.entries, [entryId]: entry } },
@@ -240,7 +259,7 @@ export function createDraftReplacement(
 export function updateDraftReplacement(
   current: ReadonlyAuthoringDraftData,
   entryId: string,
-  input: ReplacementChange,
+  input: ReplacementChange | PatchReference,
 ): ReadonlyAuthoringDraftData {
   const entry = current.entries[entryId];
   if (!entry) throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
@@ -254,8 +273,8 @@ export function updateDraftReplacement(
       { check: { reason: 'replacement_target_changed', expected: {}, observed: {} } },
     );
   }
-  const next = draftReplacementEntry(entry.type, entry.target, input);
+  if ('source' in entry && 'source' in input && entry.source.blobId === input.source.blobId) return current;
+  const next = storedReplacement(input, current);
   if (canonicalJsonEquals(entry, next)) return current;
-  requireEvaluation(input, current);
   return { ...current, entries: { ...current.entries, [entryId]: next } };
 }

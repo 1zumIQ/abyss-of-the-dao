@@ -620,7 +620,7 @@ export function updateDraftEntryMetadata(
   if (!entry) {
     throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
   }
-  if (!isWorkshopEntryResourceReference(entry)) {
+  if (isWorkshopReplacementEntry(entry) || !isWorkshopEntryResourceReference(entry)) {
     throw new WorkshopAuthoringError(
       'ENTRY_CONVERSION_INVALID',
       'Only Regex and script entries change through the metadata command',

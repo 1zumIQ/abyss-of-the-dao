@@ -14,7 +14,7 @@ import {
   frozenRecordIdentityMatches,
   verifyLegacyEntryContentRecord,
 } from '@daoyuan/domain/submission/legacy-entry-content-storage';
-import { materializeWorkshopEntries } from '@daoyuan/domain/submission/materialize';
+import { materializeSubmittedEntries } from '@daoyuan/domain/submission/materialize';
 import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
 import {
   workshopScriptReviewAttempts,
@@ -235,7 +235,7 @@ type ScriptSourceReaders = Readonly<{
 }>;
 
 /**
- * Added script entries are resource references; the deferred read fetches and
+ * Script entries are resource references; the deferred read fetches and
  * verifies their code from the submission's own resources after the
  * transaction. A script replacement is read as its target's published original
  * with the patch applied. Other entries are not read.
@@ -261,29 +261,24 @@ const readSubmittedScriptEntries = Effect.fn('script-review.read-submitted-scrip
   stored: VerifiedSubmissionContent['stored'],
   readers: ScriptSourceReaders,
 ): Result<SubmittedScriptEntries> {
-  const addedEntries = Object.fromEntries(Object.entries(content.entries).filter(([, entry]) =>
-    isWorkshopScriptEntry(entry) && !isWorkshopReplacementEntry(entry)));
+  const scriptEntries = Object.fromEntries(Object.entries(content.entries).filter(([, entry]) => isWorkshopScriptEntry(entry)));
   const scripts: Record<string, ScriptSubjectEntry> = {};
-  if (Object.keys(addedEntries).length > 0) {
-    const { entryContent } = readers;
-    if (!entryContent) return failure('data_integrity', new Error('Script Review cannot read entry content resources'));
-    const materialized = yield* Effect.gen(function* () {
-      const resolver = entryContent(packageRecordId);
-      if (!(yield* portStep(() => verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity)))) {
-        throw new Error('Frozen submission content does not match its recorded identity');
-      }
-      const added = yield* materializeWorkshopEntries(addedEntries, content.contentVersion, resolver, (_, entry) => entry);
-      for (const [entryId, entry] of Object.entries(added)) {
-        if (!isWorkshopScriptEntry(entry) || isWorkshopReplacementEntry(entry)) {
-          throw new Error('Expected a materialized script');
-        }
-        scripts[entryId] = entry;
-      }
-    }).pipe(Effect.catchDefect(Effect.fail), Effect.result);
-    if (materialized._tag === 'Failure') return failure('data_integrity', materialized.failure);
+  if (!Object.keys(scriptEntries).length) return { ok: true, value: { content, scripts } };
+  const { entryContent } = readers;
+  if (!entryContent) return failure('data_integrity', new Error('Script Review cannot read entry content resources'));
+  const materialized = yield* Effect.gen(function* () {
+    const resolver = entryContent(packageRecordId);
+    if (!(yield* portStep(() => verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity)))) {
+      throw new Error('Frozen submission content does not match its recorded identity');
+    }
+    return yield* materializeSubmittedEntries(scriptEntries, content.contentVersion, resolver);
+  }).pipe(Effect.catchDefect(Effect.fail), Effect.result);
+  if (materialized._tag === 'Failure') return failure('data_integrity', materialized.failure);
+  const entries = materialized.success;
+  for (const [id, entry] of Object.entries(entries)) {
+    if (isWorkshopScriptEntry(entry) && !isWorkshopReplacementEntry(entry)) scripts[id] = entry;
   }
-
-  const patched = yield* readScriptReviewReplacementBodies(submissionId, content, readers.replacementOriginals?.()).pipe(
+  const patched = yield* readScriptReviewReplacementBodies(submissionId, { entries }, readers.replacementOriginals?.()).pipe(
     Effect.catchDefect(Effect.fail),
     Effect.catch((cause) => Effect.succeed(failure<Readonly<Record<string, ScriptReviewScriptBody>>>('data_integrity', cause))),
   );

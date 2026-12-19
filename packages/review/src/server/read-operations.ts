@@ -357,24 +357,19 @@ export function createWorkshopReviewReadOperations<Transaction>(
         if (!entry) {
           throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review entry not found');
         }
-        // A replacement shows what its patch makes of its target's original.
-        if (isWorkshopReplacementEntry(entry)) {
-          return () => runPromise(Effect.gen(function* () {
+        return () => runPromise(Effect.gen(function* () {
+          const native = (yield* readNativeSubmissionEntries(submission, [entryId], options.entryContent))[entryId]!;
+          if (isWorkshopReplacementEntry(native)) {
             return {
               contentVersion: content.contentVersion,
               entryId,
-              ...entry,
+              ...native,
               effect: yield* readReviewReplacementEffect({
                 submissionId: submission.queueItem.submissionId,
-                entry,
+                entry: native,
               }, options.replacementOriginals),
             } as const;
-          }));
-        }
-        // The explicit raw read returns the native body; summaries and section
-        // previews stay reference-only and never read resources.
-        return () => runPromise(Effect.gen(function* () {
-          const native = (yield* readNativeSubmissionEntries(submission, [entryId], options.entryContent))[entryId]!;
+          }
           return reviewSubmissionEntryRawTransportSchemaV3.parse({
             contentVersion: content.contentVersion,
             entryId,

@@ -1596,7 +1596,7 @@ describe('Workshop review of in-place replacements', () => {
   async function readRaw(submission: ReviewSubmissionRead, replacementOriginals?: ReviewReplacementOriginalReader) {
     const review = service(persistenceMock(contentReads(submission)), {
       entryContent: () => {
-        throw new Error('A replacement reads no entry resource');
+        throw new Error('A Worldbook replacement reads no entry resource');
       },
       ...(replacementOriginals ? { replacementOriginals } : {}),
     });

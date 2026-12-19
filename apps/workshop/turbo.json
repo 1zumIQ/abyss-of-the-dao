@@ -1158,6 +1158,7 @@
     "test:unit:pages": {
       "dependsOn": [
         "@daoyuan/agent-runtime#transit",
+        "@daoyuan/assets#transit",
         "@daoyuan/auth#transit",
         "@daoyuan/blob#transit",
         "@daoyuan/cache#transit",

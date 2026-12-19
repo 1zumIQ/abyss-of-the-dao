@@ -33,6 +33,8 @@ import {
   isWorkshopEntryResourceReference,
   workshopEntryResourceDiffContent,
   type WorkshopEntryResourceReference,
+  type PatchReference,
+  type StoredResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
 import {
   submissionContentDataSchema,
@@ -108,6 +110,12 @@ function projectRelations(
     }));
 }
 
+export function reviewReplacementContent(entry: WorkshopReleasedReplacementEntry | PatchReference) {
+  return isWorkshopEntryResourceReference(entry)
+    ? { target: entry.target, blobId: entry.source.blobId }
+    : workshopReplacementDocument(entry);
+}
+
 /** Structural content shared by immutable submissions and authoring Drafts. */
 export type ReviewDiffContentSource = Readonly<{
   dependencies: Readonly<Record<string, string>>;
@@ -116,7 +124,7 @@ export type ReviewDiffContentSource = Readonly<{
     type: ReviewDiffEntryProjectionV1['type'];
     operation?: 'add';
     content: ReviewDiffEntryProjectionV1['content'];
-  }> | WorkshopReleasedReplacementEntry | (WorkshopEntryResourceReference & Readonly<{ operation?: 'add' }>)>>;
+  }> | WorkshopReleasedReplacementEntry | StoredResourceReference>>;
   assets: Readonly<Record<string, Readonly<{ label: string; path: string; blobId: string }>>>;
   readme: string | null;
   styles: Readonly<Record<string, string>>;
@@ -152,7 +160,7 @@ export function projectContentForReviewDiff(
           entryId,
           type: entry.type,
           operation: 'replace' as const,
-          content: workshopReplacementDocument(entry),
+          content: reviewReplacementContent(entry),
           orderGroup: workshopEntryOrderGroup(entry.type),
           order,
         };

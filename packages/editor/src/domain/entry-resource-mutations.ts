@@ -116,7 +116,7 @@ export function replaceResourceEntrySource(
   if (!entry) {
     throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
   }
-  if (!isWorkshopEntryResourceReference(entry) || entry.type !== input.type) {
+  if (!isAddedEntry(entry) || !isWorkshopEntryResourceReference(entry) || entry.type !== input.type) {
     throw new WorkshopAuthoringError(
       'ENTRY_IDENTITY_CHANGED',
       'A replacement resource must have the entry kind',

@@ -20,6 +20,7 @@ import {
   readAuthoringEditorBasic,
   readAuthoringEditorRelations,
   readAuthoringEntry,
+  type DraftEntryResolver,
   readAuthoringEntryList,
   readAuthoringOpeningPresets,
   readAuthoringReadme,
@@ -43,7 +44,8 @@ export type WorkshopDraftSectionRead<Locator = unknown, Result = unknown> = Read
     transaction: WorkshopDatabaseTransaction,
     actor: WorkshopActor,
     locator: Locator,
-  ): Promise<Result | null>;
+    resolve?: DraftEntryResolver,
+  ): Promise<Result | (() => Promise<Result>) | null>;
 }>;
 
 /** The Draft section reads, keyed by section. */

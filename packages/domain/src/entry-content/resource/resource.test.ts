@@ -9,6 +9,7 @@ import {
   EntryContentResourceMismatchError,
   entryContentResourceSchemaV1,
   materializeWorkshopEntryResource,
+  materializeReplacement,
   parseEntryContentResource,
   seedWorkshopEntryResourceMetadata,
   type DraftRegexEntryReference,
@@ -116,11 +117,13 @@ describe('entry content resources with entry operations', () => {
     expect(schema.safeParse({ type: 'regex', operation: 'add', content: regexContent }).success).toBe(false);
   });
 
-  it.each(['draft', 'released'] as const)('holds a %s replacement of every kind inline', (form) => {
+  it.each(['draft', 'released'] as const)('stores only %s entity replacements inline', (form) => {
     const schema = workshopAuthoringEntryUnion(4, form);
     for (const type of ['worldbook', 'character', 'regex', 'script'] as const) {
-      expect(schema.safeParse({ ...replacement, type, target: { packageId: 'daoyuan.core', entryId: `daoyuan.${type}.snow` } }).success)
-        .toBe(true);
+      const fields = { type, operation: 'replace', target: { packageId: 'daoyuan.core', entryId: `daoyuan.${type}.snow` } };
+      const stored = type === 'regex' || type === 'script';
+      expect(schema.safeParse({ ...fields, patch: replacement.patch }).success).toBe(!stored);
+      expect(schema.safeParse({ ...fields, source }).success).toBe(stored);
     }
     expect(schema.safeParse({ ...replacement, source }).success).toBe(false);
   });
@@ -140,15 +143,18 @@ describe('entry content resources with entry operations', () => {
     });
   });
 
-  it('materializes a body vocabulary resource into a carrier with operations', async () => {
+  it('materializes only the matching operation and resource kind', async () => {
+    const { patch, ...fields } = replacement;
+    const stored = { ...fields, source };
+    const edits = entryContentResourceSchemaV1.parse({ contentVersion: 4, type: 'regex', patch });
     const entries = await runPromise(materializeWorkshopEntries(
-      { added: { ...reference, operation: 'add' }, replaced: replacement },
-      4,
-      { read: async () => ({ ...resource, contentVersion: 3 }) as never },
-      (_, entry) => entry,
+      { replaced: stored }, 4, { read: async () => edits }, (_, entry) => entry,
     ));
-
-    expect(entries.added).toMatchObject({ operation: 'add', content: { scriptName: 'Effective' } });
-    expect(entries.replaced).toBe(replacement);
+    expect(entries.replaced).toEqual(replacement);
+    expect(() => materializeReplacement(stored, entryContentResourceSchemaV1.parse(resource)))
+      .toThrow(EntryContentResourceMismatchError);
+    expect(() => materializeReplacement(stored, entryContentResourceSchemaV1.parse({ ...edits, type: 'script' })))
+      .toThrow(EntryContentResourceMismatchError);
+    expect(() => materializeWorkshopEntryResource(reference, edits, 4)).toThrow(EntryContentResourceMismatchError);
   });
 });

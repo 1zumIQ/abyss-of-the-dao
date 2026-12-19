@@ -16,7 +16,7 @@ import type {
 export type ScriptReviewScriptBody = WorkshopEntryContent<'script'>;
 
 export type ScriptReviewReplacementContent = Readonly<{
-  entries: Readonly<Record<string, WorkshopReleasedReplacementEntry | { type: WorkshopEntryKind; operation: 'add' }>>;
+  entries: Readonly<Record<string, WorkshopReleasedReplacementEntry | { type: WorkshopEntryKind; operation?: 'add' | undefined }>>;
 }>;
 
 function failure<Value>(

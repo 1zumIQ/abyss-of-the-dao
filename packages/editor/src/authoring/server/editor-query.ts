@@ -77,6 +77,7 @@ import {
   projectAuthoringEditorBasic as readEditorBasic,
   projectAuthoringEditorRelations as readEditorRelations,
   projectAuthoringEntry as readEntry,
+  type DraftEntryResolver,
   projectAuthoringEntryList as readEntryList,
   projectAuthoringReadme as readReadme,
   projectAuthoringOpeningPresets as readOpeningPresets,
@@ -641,6 +642,7 @@ const readEditorShell = Effect.fn('editor.read-editor-shell')(function* (
  * and otherwise verify the complete report on every read.
  */
 export type AuthoringEditorQueryOptions = Readonly<{
+  entryContent?: DraftEntryResolver;
   validationCatalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
   verifiedReports?: VerifiedValidationReportCache;
   /**
@@ -748,7 +750,7 @@ export function readAuthoringEditorPageBundle(
           ...common,
           section: 'basic',
           basic: readEditorBasic(context, requireProjection(content.basic)),
-          entry: singleCharacter ? readEntry(context, requireProjection(content.entry)) : null,
+          entry: singleCharacter ? readEntry(context, requireProjection(content.entry), options.entryContent) : null,
           // Read-only full-mode Basic information shows only the cover.
           assets: (yield* readAssets(
             transaction,
@@ -769,7 +771,7 @@ export function readAuthoringEditorPageBundle(
           ...common,
           section: 'entries',
           entryList: readEntryList(context, requireProjection(content.entryList)),
-          selectedEntry: readEntry(context, requireProjection(content.entry)),
+          selectedEntry: readEntry(context, requireProjection(content.entry), options.entryContent),
           assets: (yield* readAssets(transaction, context, requireProjection(content.assets))),
         };
       case 'readme':
