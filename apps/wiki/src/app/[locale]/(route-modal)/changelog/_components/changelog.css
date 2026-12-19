@@ -141,7 +141,7 @@
 
 .c-changelog__item {
   position: relative;
-  margin-bottom: 4rem;
+  display: flow-root;
 }
 
 .c-changelog__item::before {
@@ -170,7 +170,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 1rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: 0;
 }
 
 .c-changelog__version {
@@ -211,55 +211,26 @@
   border: 0.0625rem solid var(--changelog-badge-updated-border);
 }
 
-.c-changelog__section {
-  margin-bottom: 2rem;
-}
-
 .c-changelog__section-title {
   font-family: var(--font-serif);
   font-size: 1.125rem;
   font-weight: 600;
   color: var(--changelog-section-title-text);
-  margin-bottom: 1rem;
+  margin-bottom: 0;
   border-left: 0.1875rem solid var(--gold-bright);
   padding-left: 0.5rem;
 }
 
-.c-changelog__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13.75rem, 1fr));
-  gap: 1rem;
-}
-
-.c-changelog__virtual-grid,
-.c-changelog__update-list--virtual {
-  --changelog-virtual-gap: 1rem;
-  --changelog-added-card-min: 13.75rem;
-  --changelog-added-row-height: 6rem;
-  --changelog-update-card-min: 20rem;
-  --changelog-update-row-height: 10.5rem;
-  width: 100%;
-}
-
-.c-changelog__virtual-spacer {
-  position: relative;
-  width: 100%;
-  min-height: 0;
-}
-
+.c-changelog__static-row,
 .c-changelog__virtual-row {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  transform: translateY(var(--changelog-virtual-row-start));
-  will-change: transform;
+  display: flow-root;
+  overflow-anchor: none;
 }
 
 .c-changelog__virtual-row-grid {
   display: grid;
   grid-template-columns: repeat(var(--changelog-virtual-columns, 1), minmax(0, 1fr));
-  gap: var(--changelog-virtual-gap);
+  gap: 1rem;
 }
 
 .c-changelog__card {
@@ -381,16 +352,6 @@
   }
 }
 
-.c-changelog__update-list {
-  display: grid;
-  grid-template-columns: repeat(var(--changelog-virtual-columns, 1), minmax(0, 1fr));
-  gap: 1rem;
-}
-
-.c-changelog__update-list--virtual {
-  display: block;
-}
-
 .c-changelog__update-item {
   display: flex;
   gap: 1rem;
@@ -401,13 +362,6 @@
   position: relative;
   overflow: hidden;
   transition: all 0.25s ease;
-  flex: 1 1 calc(50% - 0.5rem);
-  max-width: calc(50% - 0.5rem);
-  min-width: 24rem;
-}
-
-.c-changelog__update-item--virtual {
-  flex: initial;
   width: 100%;
   max-width: none;
   min-width: 0;
@@ -641,10 +595,6 @@
   .c-changelog__stats {
     margin-left: 0;
     margin-top: 0.5rem;
-  }
-
-  .c-changelog__grid {
-    grid-template-columns: 1fr;
   }
 
   .c-changelog__update-item {
