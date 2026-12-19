@@ -47,13 +47,19 @@ A target whose Wrangler environment binds no namespace ID blocks `publish`,
 Every committed change requests its own publish run: an editor's save,
 restore, unpublish or republish; each group a generation lane selects; a
 release publication, yank, withdrawal or restoration the Registry applied;
-and `wiki publish --apply`. A run carries no selection. It reads the current
-selections, and finishes without writing when the public catalog already
-carries their fingerprint. Such a run only confirms the pointer to the Wiki.
-A run that has something to publish projects from PostgreSQL only the Workshop
-Datasets whose selections changed since the catalog in service. Every other
-Dataset reuses the projection that catalog stores for it, so a burst of
-requests costs one projection of each Dataset it changed.
+and `wiki publish --apply`. A run carries no selection, only the packages
+its request changed, when it knows them. It reads the current selections of
+those packages, carrying every other Workshop Dataset from the catalog in
+service, or of every package for a run that names none (scheduled, operator,
+takedown) or when the catalog in service predates this rule. It finishes
+without writing when the public catalog already carries their fingerprint.
+Such a run only confirms the pointer to the Wiki. A run that has something to
+publish projects from PostgreSQL only the Workshop Datasets whose selections
+changed since the catalog in service. Every other Dataset reuses the
+projection that catalog stores for it. When no Dataset changes what the
+indexes read, such as a body-only edit, the catalog keeps its indexes and
+search and reads no other Dataset's projection. A change no run named, such as
+a lost request, is published by the next run that reads every package.
 
 A request that fails to start loses nothing. The selection is committed, the
 failure is reported (`start_wiki_publication`), and the two-hour scheduled run
@@ -120,7 +126,7 @@ records, Sentry for error-level failures. Warnings stay in Workers Logs.
 
 | Signal | Record | Read it as |
 | --- | --- | --- |
-| Publication lag | Workshop `wiki.publication_run` (info), one per finished run: `task`, `origin`, `status`, `lagMs`, and the run's counts; a published run's `projectedDatasets` counts the Workshop Datasets it projected from PostgreSQL, the others having reused their stored projection | `lagMs` runs from the request (instance creation) to the end of the run: queueing behind the single slot, retries and the work. Seconds is normal |
+| Publication lag | Workshop `wiki.publication_run` (info), one per finished run: `task`, `origin`, `status`, `lagMs`, `selections` (`packages` when it read only the packages its request named, `all` otherwise), and the run's counts; a published run's `projectedDatasets` counts the Workshop Datasets it projected from PostgreSQL, the others having reused their stored projection, and `keptIndexes` says it kept the served Workshop indexes and search | `lagMs` runs from the request (instance creation) to the end of the run: queueing behind the single slot, retries and the work. Seconds is normal |
 | | Workshop `workshop.failure` warning, `operation = "observe_wiki_publication_lag"` | `error.kind = "WikiPublicationReconciled"`: the scheduled run had to publish, so a request was lost or a deployment changed the projection format. The delay was up to two hours. `WikiPublicationLagged`: a requested run took longer than 360 seconds; `error.durationMs` is its lag |
 | | Workshop `workshop.failure` warning, `operation = "observe_wiki_publication_without_search"` | A Workshop search scope could not fit its partition budget. Inspect the scope, entry key and limit in the warning. Other published scopes remain searchable. |
 | Workflow failure | Workshop `workshop.failure` error with `executionId`, `operation = "publish_wiki_catalog"`, `"retain_wiki_datasets"`, `"take_down_wiki_entry"` or `"run_wiki_publication_workflow"` (an input this version cannot read) | The run ended after its retries, or at once for a selected document that cannot be projected or a takedown of a still published entry. The instance is `Errored` in the Workflows dashboard |

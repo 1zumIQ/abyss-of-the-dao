@@ -167,7 +167,7 @@ Use separate Preview and Production namespaces. The logical keys are:
 | Key | Value |
 | --- | --- |
 | `wiki:current` | Copy of the catalog pointer for operator tooling; the Wiki's pointer Durable Object is the authority |
-| `wiki:catalog:<revision>` | Dataset directory, exact Dataset manifest references, each Workshop Dataset's stored projection reference, the Workshop entry index reference and the selection fingerprint |
+| `wiki:catalog:<revision>` | Dataset directory, exact Dataset manifest references, each Workshop Dataset's stored projection reference and selection hash, the Workshop entry index reference and the selection fingerprint |
 | `wiki:dataset:<revision>` | Entry summaries/references with each Workshop entry's editions, named resource references and search references |
 | `wiki:entry:<revision>` | One immutable builtin, generated or human-edited document |
 | `wiki:resource:<revision>` | A named Dataset resource in its own format, one of a catalog's Workshop indexes or its search manifest, or a Workshop Dataset's stored projection |
@@ -201,7 +201,8 @@ rebuilt from PostgreSQL and Git.
 A catalog's Workshop Dataset also names its stored projection, a
 `wiki:resource:<revision>` Envelope (schema version 1, owned by
 `@daoyuan/wiki-authoring`). It holds the Dataset's selection hash, its manifest
-revision, and what the catalog's Workshop indexes and search read of each entry:
+revision, its presentation (package ID and title), and what the catalog's
+Workshop indexes and search read of each entry:
 ID, kind, title, aliases, keywords, summary and sources; a character's facets,
 extras and first image; a Lore entry's category. It also holds the ID, kind and
 sources of each kept edition. Only the publication step decodes it. The
@@ -407,26 +408,40 @@ run did not read, and this sole writer performs one `step.do()` callback that:
 1. Reads the builtin Dataset references, eligible Workshop heads and earlier
    edition revision IDs in a consistent PostgreSQL snapshot. Those IDs pin the
    immutable documents used in this publication. The read transaction ends
-   before KV I/O.
-2. Computes the selection fingerprint: the canonical hash of the builtin
-   references and the eligible `{ datasetId, id, revision }` membership. If the
-   current catalog carries the same fingerprint, the run advances the pointer to
-   that same catalog, which moves nothing, and finishes. A burst of
-   selections is therefore published by the first run that sees them, and the
-   runs queued behind it exit here. The fingerprint also covers each Workshop
-   Dataset's title, which comes from release metadata, not from a revision.
+   before KV I/O. A publish run whose input names packages reads only their
+   heads, and only the releases, membership and history those heads reach,
+   when the current catalog was written by this build: it lists each Workshop
+   Dataset's selection hash and projection, and its fingerprint is what this
+   build's formats give for them. Every other Workshop Dataset is carried from
+   that catalog as it is. Requests name the package they changed: a Registry
+   request's package, an editor's entries' packages, a generation lane's
+   package. Runs without packages, such as scheduled, operator, takedown and
+   older queued runs, read every package.
+2. Computes each Workshop Dataset's selection hash, over the projection format,
+   the Dataset's ID and title and each entry's revision and edition revisions,
+   and the selection fingerprint: the canonical hash of the builtin references
+   and every Workshop Dataset's `{ datasetId, selection }`, read or carried, so
+   a run that reads every package and one that reads some agree. If the current
+   catalog carries the same fingerprint, the run advances the pointer to that
+   same catalog, which moves nothing, and finishes. Runs that repeat a change
+   already published exit here; a burst across packages publishes once per
+   package.
 3. Reads the stored projection the current catalog names for each Workshop
-   Dataset, and checks it against its key. A Dataset whose projection carries
-   the same selection hash and manifest, and whose listed manifest is still
-   stored, reads no document. The selection hash covers the projection format,
-   the Dataset's title and each entry's revision and edition revisions. For
-   every other Dataset, the step reads the pinned revisions in batches and
-   writes the immutable entry documents, the Dataset manifest and the Dataset
-   projection. Then it builds the catalog's Workshop indexes and search from
-   every Dataset's projection. If a pinned revision disappears during
-   publication, the attempt fails and a retry reads a fresh snapshot. After
-   all referenced resources are written, the publisher writes the catalog,
-   advances the pointer and updates the `wiki:current` copy.
+   Dataset it read, and checks it against its key. A Dataset whose projection
+   carries the same selection hash and manifest, and whose listed manifest is
+   still stored, reads no document. For every other Dataset it read, the step
+   reads the pinned revisions in batches and writes the immutable entry
+   documents, the Dataset manifest and the Dataset projection. When every
+   Dataset it read contributes to the indexes what its previous projection
+   did, the catalog lists the same Datasets and the served search manifest
+   verifies, the step keeps the served Workshop indexes and search and reads
+   nothing of a carried Dataset. Otherwise it builds them from every Dataset's
+   projection, verifying each carried one against its key, selection hash and
+   manifest; one that fails makes the run read every package instead. If a
+   pinned revision disappears during publication, the attempt fails and a
+   retry reads a fresh snapshot. After all referenced resources are written,
+   the publisher writes the catalog, advances the pointer and updates the
+   `wiki:current` copy.
 
 The previous catalog is a hint for skipping work, never the writer's base. A
 Workshop Dataset whose verified stored projection matches its current selection

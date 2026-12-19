@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { managedImageSchema } from '@daoyuan/content/images';
 import {
   wikiDatasetKeys,
+  wikiDatasetPresentationSchema,
   wikiEntryDocumentDataSchema,
   wikiResourceRevisionSchema,
   type WikiResourceRevision,
@@ -34,9 +35,17 @@ const projectedEditionSchema = z.discriminatedUnion('kind', [
   loreDocument.pick({ id: true, kind: true, sources: true }),
 ]);
 
+const [, workshopPresentation] = wikiDatasetPresentationSchema.options;
+
 const datasetProjectionSchema = z.object({
   selection: wikiResourceRevisionSchema,
   manifest: wikiResourceRevisionSchema,
+  /**
+   * The package and title the catalog's Workshop indexes list the Dataset
+   * under. Projection format 9 writes it; a projection without it cannot be
+   * carried into a catalog by a run that reads only other packages.
+   */
+  presentation: workshopPresentation.optional(),
   entries: z.array(projectedEntrySchema),
   editions: z.array(projectedEditionSchema),
 });
@@ -45,8 +54,8 @@ export type WikiWorkshopDatasetProjection = z.infer<typeof datasetProjectionSche
 /**
  * `wiki:resource:<revision>` that a catalog's Workshop Dataset names as
  * `projection`: the Dataset's selection hash and manifest revision, and what
- * the catalog's Workshop indexes and search read of its entries and kept
- * editions, in manifest order. Only the publication Workflow decodes it; the
+ * the catalog's Workshop indexes and search read of it: its presentation and
+ * its entries and kept editions, in manifest order. Only the publication Workflow decodes it; the
  * Wiki's Workshop search route may read the key when a URL names its token,
  * and answers 404 because the bytes are not a search manifest.
  */
