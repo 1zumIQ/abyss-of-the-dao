@@ -399,6 +399,7 @@ const characterLinksSchema = z.strictObject({
   migrationCards: z.array(z.strictObject({
     characterId: workshopTavernCharacterIdSchema,
     primary: workshopTavernWorldbookNameSchema,
+    coreVersion: z.string().regex(/^\d+\.\d+\.\d+$/u).optional(),
   })).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records).optional(),
   cards: z.array(z.strictObject({
     characterKey: z.string().max(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId),

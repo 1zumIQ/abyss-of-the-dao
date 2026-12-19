@@ -364,14 +364,14 @@ it('offers reviewed primary switches without a manual installation and keeps unr
   expect(adapter.calls).toEqual([]);
 });
 
-it('carries all configured bundles through the migration bridge using real 5.6.0 titles', async () => {
+it.each(['5.4.2', '5.5.0', '5.6.0'] as const)('carries all configured bundles through the migration bridge using real %s titles', async (coreVersion) => {
   const adapter = new MaintenanceAdapter();
   const scan = await runPromise(adapter.scanInstallations());
   adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7' });
   adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [
-    { characterId: 'bob.png', primary: 'Bob' },
+    { characterId: 'bob.png', primary: 'Bob', coreVersion },
   ] });
-  const source = await loadVerifiedCardCoreSnapshot('5.6.0');
+  const source = await loadVerifiedCardCoreSnapshot(coreVersion);
   const entries = source.card.entries.flatMap(({ sourceBinding }) => sourceBinding.sourceType === 'worldbook' ? [{
     ...binding(ids.a, 'bob.png'), uid: sourceBinding.sourceId, name: sourceBinding.sourceName,
     enabled: sourceBinding.sourceId % 2 === 0,
@@ -383,6 +383,7 @@ it('carries all configured bundles through the migration bridge using real 5.6.0
   const expected = source.card.entries.flatMap(({ entryId, sourceBinding }) =>
     members.has(entryId) && sourceBinding.sourceType === 'worldbook'
       ? [{ entryId, enabled: sourceBinding.sourceId % 2 === 0 }] : []);
+  expect(inspection.switchSources?.[0]?.label).toBe(`${coreVersion} (1)`);
   expect(inspection.switchSources?.[0]?.switches).toHaveLength(expected.length);
   expect(inspection.switchSources?.[0]?.switches).toEqual(expect.arrayContaining(expected));
 });
