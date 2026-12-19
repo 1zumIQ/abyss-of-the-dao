@@ -329,6 +329,15 @@ export function canonicalJsonByteLength(input: unknown, lengths?: CanonicalJsonS
   return measure(input, traversal(undefined, lengths), new WeakMap(), true);
 }
 
+/** Same-length strings one pass compares before measuring a new one. */
+const lengthCandidates = 8;
+
+type LengthCandidate = Readonly<{ text: string; bytes: number }>;
+
+function knownQuotedByteLength(candidates: readonly LengthCandidate[] | undefined, text: string): number | undefined {
+  return candidates?.find(candidate => candidate.text === text)?.bytes;
+}
+
 /**
  * Quoted UTF-8 lengths of strings, shared by the measurement passes of one
  * operation. Only an exactly equal string reuses a length; an equal length
@@ -336,10 +345,15 @@ export function canonicalJsonByteLength(input: unknown, lengths?: CanonicalJsonS
  * the pass before met, so it holds no more than two passes' strings: share it
  * only while those passes' inputs are still alive. Measurement reuses only
  * strings longer than one chunk.
+ *
+ * Strings are indexed by length and found by `===`, never used as Map keys:
+ * in Chromium, keying by the text raised the Apply peak of a large install
+ * (#1331). Each pass keeps at most `lengthCandidates` per length; any other
+ * string of that length is measured again.
  */
 export class CanonicalJsonStringLengths {
-  #previous = new Map<string, number>();
-  #current = new Map<string, number>();
+  #previous = new Map<number, LengthCandidate[]>();
+  #current = new Map<number, LengthCandidate[]>();
   #state?: Traversal;
 
   /** Start a pass, such as the next snapshot's admission. */
@@ -350,11 +364,13 @@ export class CanonicalJsonStringLengths {
 
   /** Validates the string, as measurement does, unless this or the last pass met it. */
   quotedByteLength(text: string): number {
-    let bytes = this.#current.get(text);
-    if (bytes === undefined) {
-      bytes = this.#previous.get(text) ?? quotedByteLength(text, false, this.#state ??= traversal());
-      this.#current.set(text, bytes);
-    }
+    const current = this.#current.get(text.length);
+    const known = knownQuotedByteLength(current, text);
+    if (known !== undefined) return known;
+    const bytes = knownQuotedByteLength(this.#previous.get(text.length), text)
+      ?? quotedByteLength(text, false, this.#state ??= traversal());
+    if (current === undefined) this.#current.set(text.length, [{ text, bytes }]);
+    else if (current.length < lengthCandidates) current.push({ text, bytes });
     return bytes;
   }
 }
