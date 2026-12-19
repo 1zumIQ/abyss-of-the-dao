@@ -1,6 +1,6 @@
 import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
-import { retries } from '@daoyuan/config/testing/playwright';
+import { retries, trace } from '@daoyuan/config/testing/playwright';
 
 const HTTP_HOST_ACCEPTANCE = 'auth/http-host-consumer.acceptance.ts';
 
@@ -18,7 +18,7 @@ export default defineConfig({
   use: {
     baseURL: 'https://dpop-fixture.test',
     ignoreHTTPSErrors: true,
-    trace: 'retain-on-failure',
+    trace,
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: HTTP_HOST_ACCEPTANCE },

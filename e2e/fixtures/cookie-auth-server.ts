@@ -341,14 +341,11 @@ export async function startCookieAuthFixture(
             <a href="${callback.href.replaceAll('&', '&amp;')}">Authorize Discord</a>`);
           return;
         }
-        if (url.pathname === '/browser.css') {
-          outgoing.setHeader('Content-Type', 'text/css');
-          outgoing.end(browser.css);
-          return;
-        }
-        if (url.pathname === '/browser.js') {
-          outgoing.setHeader('Content-Type', 'text/javascript');
-          outgoing.end(browser.js);
+        if (url.pathname === '/browser.js' || url.pathname === '/browser.css') {
+          const isScript = url.pathname === '/browser.js';
+          outgoing.setHeader('Content-Type', isScript ? 'text/javascript' : 'text/css');
+          outgoing.setHeader('Cache-Control', 'private, max-age=3600, immutable');
+          outgoing.end(isScript ? browser.js : browser.css);
           return;
         }
         const chunks: Buffer[] = [];
