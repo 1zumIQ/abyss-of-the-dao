@@ -89,6 +89,20 @@ describe('exact body text patches', () => {
       .toMatchObject({ ok: false, failure: { reason: 'content-invalid' } });
   });
 
+  it.each([
+    ['LF', 'a\nb\n', true],
+    ['CRLF', 'a\r\nb\r\n', true],
+    ['mixed LF and CRLF', 'a\nb\r\nc', true],
+    ['a leading lone CR', '\ra\n', false],
+    ['a trailing lone CR', 'a\n\r', false],
+    ['a lone CR after a CRLF', 'a\r\n\rb', false],
+    ['a lone CR before a CRLF', 'a\r\r\nb', false],
+  ])('keeps patched body line endings byte for byte: %s', (_case, content, valid) => {
+    const parsed = target.contentSchema.safeParse(entity(content));
+    expect(parsed.success).toBe(valid);
+    if (parsed.success) expect(parsed.data).toMatchObject({ worldbook: { content } });
+  });
+
   it('deduplicates a shared line even when one provider also edits its neighbour', () => {
     const both = edited.replace('five', 'ten');
     expect(merge({ textPatch }, lines(both))).toMatchObject({ status: 'merged', content: entity(both) });
