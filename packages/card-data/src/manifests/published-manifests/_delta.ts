@@ -46,6 +46,7 @@ export interface CardManifestDelta {
   readonly coreVersion?: string;
   readonly contentVersion?: number;
   readonly source?: unknown;
+  readonly preinstalledDlcs?: unknown;
   readonly componentOrder?: readonly string[];
   readonly components?: PlainObject;
   readonly entryGroupOrder?: readonly string[];
@@ -61,6 +62,7 @@ export function applyManifestDelta(base: unknown, delta: CardManifestDelta): unk
   for (const key of delta.$del ?? []) delete nextData[key];
   if (delta.coreVersion !== undefined) nextData.coreVersion = delta.coreVersion;
   if (delta.contentVersion !== undefined) nextData.contentVersion = delta.contentVersion;
+  if (delta.preinstalledDlcs !== undefined) nextData.preinstalledDlcs = delta.preinstalledDlcs;
   if (delta.source !== undefined) nextData.source = applyObjectPatch(baseData.source, delta.source);
   if (delta.componentOrder !== undefined || delta.components !== undefined) {
     nextData.components = applyKeyedList(

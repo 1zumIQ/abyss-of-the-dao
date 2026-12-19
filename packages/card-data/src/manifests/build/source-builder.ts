@@ -32,6 +32,7 @@ import {
   cardComponentSchemaV1,
   cardEntryGroupSchemaV1,
   cardManifestCodec,
+  cardManifestDataSchemaV2,
   cardManifestEnvelopeSchemaV2,
   compareCardSourceNamesBinary,
   managedEntryDefinitionSchemaV1,
@@ -159,11 +160,12 @@ export type CardManifestSourcePlan = z.infer<typeof cardManifestSourcePlanSchema
 
 /**
  * The reviewed plan of a single-core v2 manifest: source-backed entries,
- * all owned by the core, and the Entry Groups players browse them by.
+ * their optional DLC ownership and the Entry Groups players browse them by.
  */
 export const cardManifestSourcePlanSchemaV2 = z.strictObject({
   ...cardManifestSourcePlanIdentitySchema,
   entryGroups: z.array(cardEntryGroupSchemaV1),
+  preinstalledDlcs: cardManifestDataSchemaV2.shape.preinstalledDlcs,
   entries: z.array(sourceBackedMappingSchema),
 });
 
@@ -719,6 +721,7 @@ export function buildCardManifestV2FromParsedSource(
       ...(resolved.contentVersion === 1 ? {} : { contentVersion: resolved.contentVersion }),
       entries: [...resolved.entries],
       entryGroups: [...plan.entryGroups],
+      ...(plan.preinstalledDlcs && { preinstalledDlcs: plan.preinstalledDlcs }),
     },
   });
   validateDecodedCardManifestCoreIntegrity(manifest.data);

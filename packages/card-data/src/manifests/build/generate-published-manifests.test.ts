@@ -13,6 +13,7 @@ import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import {
   isPublishedCardCoreVersion,
   loadPublishedCardManifestSnapshot,
+  loadPublishedCardCoreSnapshot,
 } from '@daoyuan/card-data/manifests';
 import {
   CARD_MANIFEST_CORE_VERSIONS,
@@ -23,6 +24,7 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
+import { cardManifestSchemaVersionOf } from './reviewed-source-plan';
 import { buildReviewedCardManifestEnvelope } from './generate-published-manifests';
 
 // Each reviewed envelope is built once in this module: the exact-name index
@@ -212,8 +214,8 @@ describe('published built-in CardManifests', () => {
   });
 
   it.each(CARD_MANIFEST_CORE_VERSIONS)('loads generated core %s from its registered source', async (coreVersion) => {
-    const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
-    expect(snapshot.manifest).toEqual(reviewedEnvelope(coreVersion).data);
+    const snapshot = await loadPublishedCardCoreSnapshot(coreVersion);
+    expect(snapshot.published).toEqual(reviewedEnvelope(coreVersion));
   });
 
   it.each(Object.entries(EXPECTED_PUBLICATIONS))(
@@ -313,7 +315,7 @@ describe('published built-in CardManifests', () => {
     },
   );
 
-  describe.each(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions)(
+  describe.each(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions.filter(version => cardManifestSchemaVersionOf(version) === 1))(
     'generated Prompt Template replacements for core %s',
     (coreVersion) => {
       const seed = {

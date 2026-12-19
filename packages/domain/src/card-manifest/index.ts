@@ -41,8 +41,7 @@ export {
 export {
   CARD_MANIFEST_CURRENT_SCHEMA_VERSION,
   DAOYUAN_CORE_ID,
-  cardCoreEntries,
-  isCardCoreEntry,
+  cardEntryOwner,
   cardEntryGroupSchemaV1,
   cardEntryGroupsOf,
   cardManifestDataSchemaV2,

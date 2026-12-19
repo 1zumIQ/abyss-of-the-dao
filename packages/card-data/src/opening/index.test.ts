@@ -3,13 +3,13 @@ import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { OPENING_POOL_NAMES } from '@daoyuan/card-data/opening/contracts';
 import { createCardManifestExactNameIndex } from '@daoyuan/rules/card-manifest-integrity';
-import { loadPublishedCardManifestReviewedSnapshot } from '@daoyuan/card-data/manifests';
+import { loadVerifiedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { getOpeningBuiltinData, getOpeningCardIdentity, validateOpeningRandomState } from './index';
 
 describe('original card data fidelity', () => {
   it('projects exact supported names, aliases and versions from reviewed published CardManifest snapshots', async () => {
-    const snapshots = await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardManifestReviewedSnapshot));
-    const names = createCardManifestExactNameIndex(snapshots.map((snapshot) => snapshot.manifest));
+    const snapshots = await Promise.all(OPENING_CORE_VERSIONS.map(loadVerifiedCardCoreSnapshot));
+    const names = createCardManifestExactNameIndex(snapshots.map((snapshot) => snapshot.card));
     for (const name of names.entries) {
       expect(getOpeningCardIdentity(name.name)).toEqual({ coreVersion: name.coreVersion });
     }

@@ -1,16 +1,16 @@
 {
   "packageId": "dlc:daoyuan.zhutianguren",
   "displayName": "诸天故人",
-  "entries": [
-    { "uid": 139, "entryId": "entry_01a28d81-9262-7fc3-b8a9-cc715a99bf6b" },
-    { "uid": 140, "entryId": "entry_01a28d81-9263-7ff9-aa2b-b63cf4c4ae82" },
-    { "uid": 170, "entryId": "entry_01a28d81-9263-74e3-8513-6f7f6746b2e2" },
-    { "uid": 169, "entryId": "entry_01a28d81-9263-7925-bd55-8d6960012cb3" },
-    { "uid": 150, "entryId": "entry_01a28d81-9263-7453-a77b-da3de3d5d0e6" },
-    { "uid": 151, "entryId": "entry_01a28d81-9263-7495-902a-761c0f8e1b77" },
-    { "uid": 152, "entryId": "entry_01a28d81-9263-7e56-ac20-697622ed2a3c" },
-    { "uid": 153, "entryId": "entry_01a28d81-9263-79df-a47c-1753a5636e3a" },
-    { "uid": 117, "entryId": "entry_01a28d83-f225-752d-be2f-c2c838de16ae" },
-    { "uid": 3, "entryId": "entry_01a28d83-f225-7483-bbc1-34165e005122" }
+  "memberEntryIds": [
+    "daoyuan.worldbook.详细人物_韩立",
+    "daoyuan.worldbook.详细人物_南宫婉",
+    "daoyuan.worldbook.详细人物_王林",
+    "daoyuan.worldbook.详细人物_红蝶",
+    "daoyuan.worldbook.详细人物_白小纯",
+    "daoyuan.worldbook.详细人物_候小妹",
+    "daoyuan.worldbook.详细人物_古月方源",
+    "daoyuan.worldbook.详细人物_宋文",
+    "daoyuan.worldbook.人物详情_苏辰",
+    "daoyuan.worldbook.详细人物_宫银叶"
   ]
 }

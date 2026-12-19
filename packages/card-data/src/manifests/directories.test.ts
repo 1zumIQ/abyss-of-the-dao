@@ -12,7 +12,7 @@ import { buildWorkshopCharacterPoolDlcRelease } from '@daoyuan/card-data/charact
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { deriveRegisteredCardSourceOriginals } from '@daoyuan/card-data/source-originals';
 import { renderPromptTemplate } from './build/testing/prompt-template-host';
-import { bundledReleases, compileDirectory, directoryChanged } from '@daoyuan/card-data/bundles';
+import { builtinDlcs, compileDirectory, directoryChanged } from '@daoyuan/card-data/bundles';
 
 const version = '5.7.0';
 const source: unknown = JSON.parse(readFileSync(catalogDataCardSourcePath(version), 'utf8'));
@@ -36,12 +36,12 @@ describe('5.7.0 Workshop Injection', () => {
     ]);
     const lines = [body(24).split('\n'), body(36).split('\n')] as const;
     const uids = [...factionRows.values(), ...characterRows.values()];
-    const owners = bundledReleases.filter(bundle => bundle.uids.some(uid => uids.includes(uid)));
-    const all = bundledReleases.flatMap(bundle => bundle.uids);
+    const owners = builtinDlcs.filter(bundle => bundle.uids.some(uid => uids.includes(uid)));
+    const all = builtinDlcs.flatMap(bundle => bundle.uids);
     const otherUids = all.filter(uid => !uids.includes(uid));
     for (let mask = 0; mask < 2 ** owners.length; mask++) {
       const removed = owners.filter((_, i) => !(mask & (1 << i)));
-      const installed = new Set(bundledReleases.filter(bundle => !removed.includes(bundle)).map(b => b.packageId));
+      const installed = new Set(builtinDlcs.filter(bundle => !removed.includes(bundle)).map(b => b.packageId));
       const absent = new Set(removed.flatMap(bundle => bundle.uids));
       for (let bits = 0; bits < 2 ** uids.length; bits++) {
         const active = new Set([...otherUids, ...uids.filter((_, i) => bits & (1 << i))]);
@@ -69,8 +69,8 @@ describe('5.7.0 Workshop Injection', () => {
   });
 
   it('filters individual character rows across realms without rewriting other entries', () => {
-    const all = bundledReleases.flatMap(bundle => bundle.uids);
-    const installed = new Set(bundledReleases.map(bundle => bundle.packageId));
+    const all = builtinDlcs.flatMap(bundle => bundle.uids);
+    const installed = new Set(builtinDlcs.map(bundle => bundle.packageId));
     const rows = (text: string) => text.split('\n').filter(line => line.trimStart().startsWith('-'));
     for (const uid of all) {
       const name = getApplauseCharacterById(uid)?.name;
@@ -89,8 +89,8 @@ describe('5.7.0 Workshop Injection', () => {
   });
 
   it('preserves cross-references and unowned content when a section loses its last member', () => {
-    const all = bundledReleases.flatMap(bundle => bundle.uids);
-    const installed = new Set(bundledReleases.map(bundle => bundle.packageId));
+    const all = builtinDlcs.flatMap(bundle => bundle.uids);
+    const installed = new Set(builtinDlcs.map(bundle => bundle.packageId));
     const active = new Set(all.filter(uid => uid !== 250));
     expect(directoryChanged(version, installed, active)).toBe(false);
     expect(factions(active)).toBe(body(24));
@@ -102,8 +102,8 @@ describe('5.7.0 Workshop Injection', () => {
 
   it('retains the original slot memberships across all bundle selections', () => {
     const pools = getWorkshopLegacyCharacterPools(version)!;
-    for (let mask = 0; mask < 2 ** bundledReleases.length; mask++) {
-      const disabled = bundledReleases.filter((_, i) => !(mask & (1 << i)));
+    for (let mask = 0; mask < 2 ** builtinDlcs.length; mask++) {
+      const disabled = builtinDlcs.filter((_, i) => !(mask & (1 << i)));
       const missingIds = new Set(disabled.flatMap(bundle => bundle.uids));
       const missingNames = new Set([...missingIds].map(uid => getApplauseCharacterById(uid)?.name));
       const builtins = new Map(entries.flatMap(({ id }) => id !== undefined && !missingIds.has(id) ? [[id, {}] as const] : []));

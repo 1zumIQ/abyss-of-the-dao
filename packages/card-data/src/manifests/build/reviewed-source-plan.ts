@@ -1,3 +1,4 @@
+import { BUNDLE_CORE_VERSION, builtinDlcDefinitions } from '@daoyuan/content/workshop-identity';
 import {
   CARD_MANIFEST_CURRENT_SCHEMA_VERSION,
   CARD_MANIFEST_SCHEMA_VERSION,
@@ -60,7 +61,6 @@ export const CARD_MANIFEST_V1_CORE_VERSIONS = Object.freeze([
   '5.5.6',
   '5.5.7',
   '5.6.0',
-  '5.7.0',
 ] as const satisfies readonly CardManifestCoreVersion[]);
 
 const V1_CORE_VERSION_SET: ReadonlySet<string> = new Set(CARD_MANIFEST_V1_CORE_VERSIONS);
@@ -451,6 +451,7 @@ export function planReviewedCardSourceV2(
   const plan = cardManifestSourcePlanSchemaV2.parse({
     coreVersion,
     source: reviewedCardSource(coreVersion),
+    ...(coreVersion === BUNDLE_CORE_VERSION && { preinstalledDlcs: builtinDlcDefinitions }),
     entryGroups: reviewedCardEntryGroups(groupingIds, orderedEntries),
     entries: sourceBackedEntries,
   });

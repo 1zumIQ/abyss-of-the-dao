@@ -3,7 +3,7 @@ import { cardBundles } from '@daoyuan/content/workshop-identity';
 import { directoryLabel, matchesDirectoryName } from '../card-source/directory';
 import { directoryRows } from './generated';
 
-export { bundleEntryId, bundleUid, bundleOwner, cardBundles, bundledReleases } from '@daoyuan/content/workshop-identity';
+export { bundleUid, cardBundles, builtinDlcs } from '@daoyuan/content/workshop-identity';
 export { directoryUids, migrationTitles } from './generated';
 
 /** Require each original label exactly once in the effective, possibly edited body. */

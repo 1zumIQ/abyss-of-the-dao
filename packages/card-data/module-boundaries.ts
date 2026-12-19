@@ -27,16 +27,7 @@ export default {
     'card-data.card-source': ['domain.card-manifest', 'domain.tavern', 'rules.tavern-projection', 'schema.canonical-json'],
     // Built-in entry originals from registered card source, verified against the published manifests,
     // and the card originals documents built from them.
-    'card-data.bundle-releases': [
-      'card-data.manifests',
-      'content.workshop-identity',
-      'domain.card-manifest',
-      'domain.dymod',
-      'domain.entry-content',
-      'domain.mod-content',
-    ],
     'card-data.source-originals': [
-      'card-data.bundle-releases',
       'card-data.bundles',
       'card-data.card-source',
       'card-data.manifests',
