@@ -20,7 +20,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { workshopTrustedCatalogIdentity } from '@daoyuan/database/workshop/schema';
 import type { TrustedCardManifestV1, TrustedPackageV2 } from '@daoyuan/domain/resolution/contracts';
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
-import { requireCanonicalJson, type CanonicalJsonTexts } from '@daoyuan/schema/canonical-json';
+import { CanonicalJsonTexts } from '@daoyuan/schema/canonical-json';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import * as Effect from 'effect/Effect';
 import { awaitPort, portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
@@ -53,7 +53,7 @@ type CachedCatalog = Readonly<{
 const cachedCatalogs = new Map<string, CachedCatalog>();
 // Canonical texts of frozen package values and CardManifest lists. Entries
 // leave with the values once no cached catalog holds them.
-const canonicalTexts: CanonicalJsonTexts = new WeakMap();
+const canonicalTexts = new CanonicalJsonTexts();
 
 const readIdentity = Effect.fn('validation.read-identity')(function* (transaction: WorkshopDatabaseTransaction): Effect.fn.Return<string, unknown> {
   const [identity] = yield* awaitPort(transaction.select({
@@ -101,7 +101,7 @@ function packagePart(
   const projected = projectTrustedPackage(record);
   if (projected === null) return { key, value: null };
   const value = parseTrustedCatalogPackage(projected);
-  canonicalTexts.set(value, requireCanonicalJson(value));
+  canonicalTexts.record(value);
   return { key, value };
 }
 
@@ -110,7 +110,7 @@ function frozenCardManifests(
 ): TrustedCardManifestV1[] {
   // The loader keeps one parsed list per isolate; its text is serialized once.
   const frozen = deepFreeze(cardManifests) as TrustedCardManifestV1[];
-  if (!canonicalTexts.has(frozen)) canonicalTexts.set(frozen, requireCanonicalJson(frozen));
+  canonicalTexts.record(frozen);
   return frozen;
 }
 
