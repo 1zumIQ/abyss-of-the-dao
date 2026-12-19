@@ -20,6 +20,11 @@ import {
   type PublicationPlanSelection,
 } from '@daoyuan/publication/domain/build-plan';
 import {
+  approvalCatalogReference,
+  storeApprovalCardManifests,
+} from '@daoyuan/publication/server/approval-catalog';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import {
   type CommittedPublicationWorkflowStarter,
 } from '@daoyuan/publication/domain/attempt';
 import {
@@ -415,13 +420,18 @@ async function lockFixtureSubmission(
   return locked.value;
 }
 
-async function persistApproval() {
+async function persistApproval(
+  approvalCardManifests: (
+    stored: ReturnType<typeof approvalCatalogReference>['cardManifests'],
+  ) => ReturnType<typeof approvalCatalogReference>['cardManifests'] = (stored) => stored,
+) {
   const persistence = createTestReviewPersistence();
   return inTransaction(async (transaction) => {
     const target = await lockFixtureSubmission(persistence, transaction);
     const details = { outcome: 'approved' as const, note: 'Reviewed.' };
     const encoded = encodeReviewDecisionDetails(details);
     const lineage = target.queueItem;
+    const approval = approvalCatalogReference(trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data);
     const buildPlan = approvalPublicationPlan.createPlan({
       plannedReleaseId: ids.plannedRelease,
       sourceLineage: {
@@ -440,8 +450,8 @@ async function persistApproval() {
         version: lineage.version,
         baseReleaseId: target.baseReleaseId,
       },
-      approvalCatalog: trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog),
-      approvalCatalogHash: report.catalogHash,
+      approvalCatalogReference: approval.reference,
+      approvalCatalogHash: approval.approvalCatalogHash,
       frozenAt: '2026-07-19T00:00:30.000Z',
     });
     const encodedBuildPlan = encodePublicationBuildPlan(buildPlan);
@@ -455,6 +465,7 @@ async function persistApproval() {
         buildPlan,
         buildPlanEnvelope: encodedBuildPlan.envelope,
         buildPlanHash: encodedBuildPlan.sha256,
+        approvalCardManifests: approvalCardManifests(approval.cardManifests),
       },
       details,
       detailsEnvelope: encoded.envelope,
@@ -626,6 +637,9 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan(
     assetSources: { [assetId]: inheritedSource },
   });
 
+  const inheritedApproval = approvalCatalogReference(
+    trustedCatalogSnapshotCodec.decode(inherited.snapshot.trustedCatalog).data,
+  );
   const approvedReleaseBuildPlan = approvalPublicationPlan.createPlan({
     plannedReleaseId: ids.plannedRelease,
     sourceLineage: {
@@ -644,12 +658,16 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan(
       version: baseVersion,
       baseReleaseId: null,
     },
-    approvalCatalog: trustedCatalogSnapshotCodec.decode(inherited.snapshot.trustedCatalog),
-    approvalCatalogHash: inherited.snapshot.catalogHash,
+    approvalCatalogReference: inheritedApproval.reference,
+    approvalCatalogHash: inheritedApproval.approvalCatalogHash,
     frozenAt: '2026-07-18T00:00:00.000Z',
   });
+  // The release's plan embeds its catalog, as plans before v5 froze it.
+  const { approvalCatalogReference: _reference, ...approvedReleasePlanData } = approvedReleaseBuildPlan;
   const releaseBuildPlan = {
-    ...approvedReleaseBuildPlan,
+    ...approvedReleasePlanData,
+    approvalCatalog: trustedCatalogSnapshotCodec.decode(inherited.snapshot.trustedCatalog),
+    approvalCatalogHash: inherited.snapshot.catalogHash,
     buildProfile: releaseProfile === 'current' ? PUBLICATION_BUILD_PROFILE_V4 : PUBLICATION_BUILD_PROFILE_V3,
   };
   const encodedReleaseBuildPlan = encodePublicationBuildPlan(releaseBuildPlan);
@@ -1392,6 +1410,34 @@ describe('Drizzle Workshop review persistence', () => {
     await expect(listQueue({ packageType: 'dlc' })).resolves.toEqual({ ok: false, code: 'REVIEW_FORBIDDEN' });
   });
 
+  it('stores the CardManifests an approval names once, beside those an earlier approval stored', async () => {
+    const stored = approvalCatalogReference(trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data);
+    await inTransaction((transaction) => runPromise(storeApprovalCardManifests(transaction, stored.cardManifests)));
+
+    await expect(persistApproval()).resolves.toMatchObject({ ok: true });
+    const { rows } = await database.query<{ manifest_hash: string }>(
+      'select manifest_hash from workshop_approval_card_manifests order by manifest_hash',
+    );
+    expect(rows.map(({ manifest_hash }) => manifest_hash))
+      .toEqual(stored.cardManifests.map(({ manifestHash }) => manifestHash).sort());
+  });
+
+  it.each([
+    ['without a CardManifest its plan names', () => []],
+    ['with a CardManifest changed under its hash', (stored: ReturnType<typeof approvalCatalogReference>['cardManifests']) => (
+      stored.map((row) => ({ ...row, manifestEnvelope: { schemaVersion: 1, data: {} } }))
+    )],
+  ])('refuses an approval %s and stores nothing', async (_case, cardManifests) => {
+    await expect(persistApproval(cardManifests)).resolves.toMatchObject({
+      ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED',
+    });
+    const { rows } = await database.query<{ publications: number; manifests: number }>(`
+      select (select count(*)::int from workshop_release_publications) publications,
+        (select count(*)::int from workshop_approval_card_manifests) manifests
+    `);
+    expect(rows).toEqual([{ publications: 0, manifests: 0 }]);
+  });
+
   it('atomically persists approval, pending publication, audit, and workflow state', async () => {
     const decision = await persistApproval();
     expect(decision).toMatchObject({
@@ -1445,10 +1491,12 @@ describe('Drizzle Workshop review persistence', () => {
         (publication.input_envelope ->> 'schemaVersion')::int schema_version,
         publication.input_envelope #>> '{data,buildProfile,contentCompiler,profile}' compiler_profile,
         publication.input_envelope #>> '{data,configuration}' configuration,
-        (publication.input_envelope #>> '{data,approvalCatalog,schemaVersion}')::int
+        (publication.input_envelope #>> '{data,approvalCatalogReference,catalogSchemaVersion}')::int
           approval_catalog_schema_version,
-        publication.input_envelope
-          #>> '{data,approvalCatalog,data,cardManifests,0,cardManifestHash}'
+        (select manifest.manifest_envelope #>> '{data,cardManifestHash}'
+          from workshop_approval_card_manifests manifest
+          where manifest.manifest_hash
+            = publication.input_envelope #>> '{data,approvalCatalogReference,cardManifestHashes,0}')
           approval_card_manifest_hash,
         publication.input_envelope #>> '{data,sourceLineage,baseReleaseId}' base_release_id,
         attempt.attempt_id,
@@ -1460,7 +1508,7 @@ describe('Drizzle Workshop review persistence', () => {
     `, [ids.publication]);
     expect(publication.rows).toEqual([{
       planned_release_id: ids.plannedRelease,
-      schema_version: 4,
+      schema_version: 5,
       compiler_profile: 'workshop-dymod-content-v4',
       configuration: 'configured',
       approval_catalog_schema_version: 2,
@@ -1675,7 +1723,7 @@ describe('Drizzle Workshop review persistence', () => {
       },
     })],
     ['has an unknown envelope version', 'current', (plan: StoredBuildPlanEnvelope) => ({
-      ...plan, schemaVersion: 5,
+      ...plan, schemaVersion: 6,
     })],
   ] as const)('rejects an inherited image whose frozen plan %s', async (_case, releaseProfile, rewrite) => {
     const fixture = await seedInheritedReleaseAssetWithAdditiveBuildPlan(releaseProfile);

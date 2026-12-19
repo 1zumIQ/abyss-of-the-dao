@@ -1,17 +1,17 @@
 import 'server-only';
 
 import {
-  frozenPublicationPlanDataSchemaV4,
+  frozenPublicationPlanDataSchemaV5,
+  type ApprovalCatalogReferenceV1,
   type FrozenPublicationPlan,
   type PublicationPlanSelection,
   type PublicationSourceLineageV1,
 } from '@daoyuan/publication/domain/build-plan';
-import type { FrozenWorkshopValidationCatalog } from '@daoyuan/validation/server/catalog';
 
 type CreateWorkshopApprovalPublicationPlanInput = Readonly<{
   plannedReleaseId: string;
   sourceLineage: PublicationSourceLineageV1;
-  approvalCatalog: FrozenWorkshopValidationCatalog['envelope'];
+  approvalCatalogReference: ApprovalCatalogReferenceV1;
   approvalCatalogHash: string;
   frozenAt: string;
 }>;
@@ -32,7 +32,7 @@ export function createWorkshopApprovalPublicationPlanFactory(
 ): WorkshopApprovalPublicationPlanFactory {
   return Object.freeze({
     createPlan(input) {
-      return frozenPublicationPlanDataSchemaV4.parse({
+      return frozenPublicationPlanDataSchemaV5.parse({
         configuration: 'configured',
         plannedReleaseId: input.plannedReleaseId,
         sourceLineage: input.sourceLineage,
@@ -42,7 +42,7 @@ export function createWorkshopApprovalPublicationPlanFactory(
         buildProfile: selection.buildProfile,
         publicStoreIdentity: selection.publicStoreIdentity,
         publicOrigin: selection.publicOrigin,
-        approvalCatalog: input.approvalCatalog,
+        approvalCatalogReference: input.approvalCatalogReference,
         approvalCatalogHash: input.approvalCatalogHash,
         frozenAt: input.frozenAt,
       });
