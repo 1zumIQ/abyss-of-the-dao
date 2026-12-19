@@ -1,4 +1,5 @@
-import { DAOYUAN_CORE_ID, workshopTextBaseReleases, workshopTextBaseVersion, type WorkshopEntryPatchTarget, type WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
+import { workshopTextBaseReleases, workshopTextBaseVersion, type WorkshopEntryPatchTarget, type WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
 import { assertRegistryPreviewClosureBudgetUsageV1 } from '@daoyuan/domain/registry/snapshot';
 import { workshopTavernReleaseCoordinateKeyV1 } from '@daoyuan/domain/tavern';
 import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
@@ -83,7 +84,7 @@ export function workshopPreviewTextBaseRequests(
   function collect(target: WorkshopEntryPatchTarget, textPatch?: WorkshopTextPatch) {
     if (!textPatch || !owners) return;
     const { packageId, entryId } = target;
-    const builtin = packageId === DAOYUAN_CORE_ID;
+    const builtin = isCardOwner(packageId);
     const version = workshopTextBaseVersion(
       localPreviewReplacementOriginal({ core, owners, target }),
       builtin ? core?.version : owners.get(packageId)?.version, textPatch, bodyHashes,

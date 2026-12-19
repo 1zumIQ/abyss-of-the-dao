@@ -28,7 +28,7 @@ import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import {
   deepFreezeLocalPreviewValue,
-  implicitCardBundles,
+  installedCardBundles,
   type LocalPreviewActualCoreV1,
   type LocalPreviewActualEntryV1,
   type LocalPreviewActualPackageV1,
@@ -89,9 +89,9 @@ export type LocalPreviewProposedEntryV1 = Pick<LocalPreviewActualEntryV1,
 
 /**
  * The card's single core in a proposal. It is always present for an exact
- * card, never added or removed, and only its native entry switches change.
+ * card. Its native switches and selected built-in DLCs can change.
  */
-export type LocalPreviewProposedCoreV1 = Pick<LocalPreviewActualCoreV1, 'kind' | 'id' | 'version'> & Readonly<{
+export type LocalPreviewProposedCoreV1 = Pick<LocalPreviewActualCoreV1, 'kind' | 'id' | 'version' | 'installedBuiltinDlcs'> & Readonly<{
   entries: readonly LocalPreviewProposedEntryV1[];
 }>;
 
@@ -215,6 +215,7 @@ export const localPreviewResolutionResultSchemaV1 = z.discriminatedUnion('status
   z.strictObject({
     status: z.literal('resolved'),
     packages: z.array(localPreviewResolvedPackageSelectionSchemaV1),
+    loadOrder: z.array(z.string()).optional(),
     diagnosticCodes: stableDiagnosticCodesSchema,
   }),
   z.strictObject({
@@ -353,7 +354,6 @@ const localPreviewProposalActionSchemaV1 = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('package-batch'),
-    migration: z.literal(true).optional(),
     actions: z.array(localPreviewPackageBatchMemberSchemaV1)
       .min(1)
       .max(REGISTRY_PREVIEW_MAX_RELEASES)
@@ -533,6 +533,7 @@ function proposedCoreFromActual(
     kind: 'core',
     id: DAOYUAN_CORE_ID,
     version: core.version,
+    ...(core.bundleOwners && { installedBuiltinDlcs: [...installedCardBundles(core)].sort(compareUtf16CodeUnits) }),
     entries: Object.freeze(core.entries.map((entry) => (
       proposedEntryFromActual(entry, execution, 'core')
     ))),
@@ -604,11 +605,10 @@ export function commitLocalPreviewProposal(
 function projectBundleSwitches(
   actual: LocalPreviewActualStateV1 | null,
   core: LocalPreviewProposedCoreV1 | null,
-  packages: readonly LocalPreviewProposedPackageV1[],
 ): LocalPreviewProposedCoreV1 | null {
   const owners = actual?.core?.bundleOwners;
   if (!owners || !actual?.core || !core) return core;
-  const selected = new Set(packages.map(pkg => pkg.id));
+  const selected = new Set(core.installedBuiltinDlcs);
   const originals = workshopEntriesById(actual.core.entries);
   return {
     ...core,
@@ -631,17 +631,9 @@ export function createLocalPreviewProposalStateV1(
 ): LocalPreviewProposalStateV1 {
   const core = actual?.core ? proposedCoreFromActual(actual.core, actual) : null;
   const packages = actual?.packages.map(pkg => proposedPackageFromActual(pkg, actual)) ?? [];
-  // A pre-bundle snapshot cannot express removal. Seed ordinary manual roots
-  // and let the normal import solve authenticate them without fabricating a Ledger.
-  for (const { id, version } of implicitCardBundles(actual)) {
-    packages.push({
-      id, kind: 'package', packageType: 'dlc', version, artifactSha256: null,
-      availability: 'unresolved', ...manualSelection(false), entries: [],
-    });
-  }
   return createState({
     actual,
-    core: projectBundleSwitches(actual, core, packages),
+    core: projectBundleSwitches(actual, core),
     packages,
     hardPins: [],
     hardExclusions: [],
@@ -774,7 +766,7 @@ export function selectLocalPreviewActualStateV1(
   ];
   return createState({
     actual,
-    core: projectBundleSwitches(actual, base.core, packages),
+    core: projectBundleSwitches(actual, base.core),
     packages,
     hardPins: state.hardPins,
     hardExclusions: state.hardExclusions,
@@ -878,7 +870,7 @@ export function localPreviewEntryGroupMembersV1(
   }));
 }
 
-type PackageSelectionDraft = Pick<LocalPreviewProposalSnapshotV1, 'packages' | 'hardPins' | 'hardExclusions'>;
+type PackageSelectionDraft = Pick<LocalPreviewProposalSnapshotV1, 'core' | 'packages' | 'hardPins' | 'hardExclusions'>;
 
 function packageBatchMemberId(action: LocalPreviewPackageBatchMemberV1): string {
   return action.kind === 'pin-package' ? action.selection.packageId : action.packageId;
@@ -893,11 +885,23 @@ export function applyLocalPreviewPackageActionsV1(
   let packages = new Map(state.packages.map((pkg) => [pkg.id, pkg]));
   const pins = new Map(state.hardPins.map((pin) => [pin.packageId, pin]));
   const exclusions = new Set(state.hardExclusions);
+  const builtins = new Set(Object.values(state.actual?.core?.bundleOwners ?? {}).map(owner => owner.packageId));
+  const selectedBuiltins = new Set(state.core?.installedBuiltinDlcs);
   // Pinning sorts the selection. Later additions retain their insertion order.
   let lastPin: LocalPreviewPackageBatchMemberV1 | undefined;
   for (const action of actions) if (action.kind === 'pin-package') lastPin = action;
   for (const action of actions) {
     const id = packageBatchMemberId(action);
+    if (builtins.has(id)) {
+      if (action.kind === 'add-package') {
+        selectedBuiltins.add(id);
+        exclusions.delete(id);
+      } else if (action.kind === 'remove-package') {
+        selectedBuiltins.delete(id);
+        exclusions.add(id);
+      } else fail('ACTION_INVALID');
+      continue;
+    }
     const current = packages.get(id);
     switch (action.kind) {
       case 'add-package': {
@@ -953,20 +957,13 @@ export function applyLocalPreviewPackageActionsV1(
     }
   }
   return {
+    core: state.core && builtins.size
+      ? { ...state.core, installedBuiltinDlcs: [...selectedBuiltins].sort(compareUtf16CodeUnits) }
+      : state.core,
     packages: [...packages.values()],
     hardPins: [...pins.values()].sort((a, b) => compareUtf16CodeUnits(a.packageId, b.packageId)),
     hardExclusions: [...exclusions].sort(compareUtf16CodeUnits),
   };
-}
-
-/** Migration copies choices onto a fresh target. A solver-added dependency is never a source of membership. */
-function removedTargetBundles(actual: LocalPreviewActualStateV1 | null) {
-  const ids = new Set<string>();
-  if (actual?.core?.bundlesKnown) {
-    for (const { packageId } of Object.values(actual.core.bundleOwners ?? {})) ids.add(packageId);
-    for (const pkg of actual.packages) ids.delete(pkg.id);
-  }
-  return ids;
 }
 
 function applyDirectAction(
@@ -985,14 +982,10 @@ function applyDirectAction(
     case 'remove-package':
     case 'unlock-package':
     case 'package-batch':
-      ({ packages, hardPins, hardExclusions } = applyLocalPreviewPackageActionsV1(
+      ({ core, packages, hardPins, hardExclusions } = applyLocalPreviewPackageActionsV1(
         state,
         action.kind === 'package-batch' ? action.actions : [action],
       ));
-      if (action.kind === 'package-batch' && action.migration) {
-        const removed = removedTargetBundles(state.actual);
-        packages = packages.filter(pkg => !removed.has(pkg.id));
-      }
       break;
     case 'select-exact-release': {
       const current = packages.find(({ id }) => id === action.release.packageId) ?? null;
@@ -1094,14 +1087,9 @@ function applyDirectAction(
     case 'migrate-switches': {
       const actual = state.actual?.core;
       const edits = new Map<string, boolean>();
-      const removed = removedTargetBundles(state.actual);
-      for (const { packageId, entryId, enabled } of action.switches) {
-        if (removed.has(packageId)) continue;
-        const builtin = Object.entries(actual?.bundleOwners ?? {}).find(([, owner]) =>
-          owner.packageId === packageId && owner.entryId === entryId)?.[0];
-        if (builtin && packages.some(pkg => pkg.id === packageId)) {
-          edits.set(builtin, enabled);
-        }
+      for (const { entryId, enabled } of action.switches) {
+        const owner = actual?.bundleOwners?.[entryId];
+        if (owner && core?.installedBuiltinDlcs?.includes(owner.packageId)) edits.set(entryId, enabled);
       }
       if (edits.size === 0) break;
       ({ core, packages } = replaceOwnerEntries(
@@ -1188,19 +1176,25 @@ function resolutionRequest(
   const installed = new Map((direct.actual?.packages ?? []).map((pkg) => (
     [pkg.id, pkg.selectedRelease?.version ?? null] as const
   )));
+  const builtins = new Set(Object.values(direct.actual?.core?.bundleOwners ?? {}).map(owner => owner.packageId));
+  const roots = direct.core?.installedBuiltinDlcs ?? [];
+  for (const id of roots) builtins.delete(id);
   return deepFreezeLocalPreviewValue({
     actionId,
     sessionRevision: state.sessionRevision + 1,
     operation: action.kind === 'repair' ? 'repair' : 'reconcile',
     coreVersion: direct.actual?.coreVersion ?? null,
-    packages: direct.packages.map((pkg) => ({
+    packages: [...roots.map(packageId => ({
+      packageId, installedPreference: null, proposedVersion: direct.core!.version,
+      hardPin: null, provenance: 'user' as const,
+    })), ...direct.packages.map((pkg) => ({
       packageId: pkg.id,
       installedPreference: installed.get(pkg.id) ?? null,
       proposedVersion: pkg.version,
       hardPin: pins.get(pkg.id) ?? null,
       provenance: pkg.provenance,
-    })),
-    hardExclusions: direct.hardExclusions,
+    }))],
+    hardExclusions: [...new Set([...direct.hardExclusions, ...builtins])],
   }) as LocalPreviewResolutionRequestV1;
 }
 
@@ -1290,7 +1284,6 @@ function coreWithEffectiveDefaults(
 }
 
 export type TemporaryPackageConstraint = Readonly<{
-  migration?: boolean;
   direct: LocalPreviewProposalSnapshotV1;
   action: Extract<LocalPreviewPackageBatchMemberV1, { kind: 'pin-package' | 'remove-package' }>;
 }>;
@@ -1319,17 +1312,9 @@ export async function prepareLocalPreviewProposalActionV1(
   if (before.actual?.cardContext === 'unsupported-card') fail('CARD_CONTEXT_UNSUPPORTED');
   const direct = input.direct ?? applyDirectAction(before, action);
   // A temporary pin or removal affects this solve alone. The committed snapshot keeps the user's choices.
-  let selection = input.direct
+  const selection = input.direct
     ? { ...direct, ...applyLocalPreviewPackageActionsV1(direct, [input.action]) }
     : direct;
-  // Keep migration constraints out of the next ordinary install and out of Undo.
-  if (input.direct ? input.migration : action.kind === 'package-batch' && action.migration) {
-    const removed = removedTargetBundles(before.actual);
-    selection = {
-      ...selection,
-      hardExclusions: [...new Set([...selection.hardExclusions, ...removed])].sort(compareUtf16CodeUnits),
-    };
-  }
   const result = await resolver.resolve(resolutionRequest(before, selection, actionId, action));
   if (result.status === 'resolved') assertResolvedPackageSelections(selection, result.packages);
   return { actionId, before, direct, result };
@@ -1371,7 +1356,7 @@ export function evaluateLocalPreviewSelection(
   const core = result.status === 'resolved' && hydrated?.status === 'complete'
     ? coreWithEffectiveDefaults(direct, hydrated.defaults)
     : direct.core;
-  return { ...direct, core: projectBundleSwitches(direct.actual, core, packages), packages, resolution };
+  return { ...direct, core: projectBundleSwitches(direct.actual, core), packages, resolution };
 }
 
 /** Executes one user action and commits one all-or-nothing resolver result. */
@@ -1439,6 +1424,7 @@ function proposedCoreEqual(
 ): boolean {
   if (left === null || right === null) return left === right;
   return left.version === right.version
+    && canonicalJsonEquals(left.installedBuiltinDlcs ?? [], right.installedBuiltinDlcs ?? [])
     && proposedEntriesEqual(left.entries, right.entries);
 }
 

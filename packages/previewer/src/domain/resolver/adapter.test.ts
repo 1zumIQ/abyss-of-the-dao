@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -226,6 +227,7 @@ describe('local PubGrub resolver adapter', () => {
       packages: [{ packageId: A_ID }],
     }))).resolves.toEqual({
       status: 'resolved',
+      loadOrder: [CORE_ID, A_ID],
       packages: [expect.objectContaining({ packageId: A_ID, version: '1.0.0' })],
       diagnosticCodes: [],
     });
@@ -260,6 +262,7 @@ describe('local PubGrub resolver adapter', () => {
 
     expect(result).toEqual({
       status: 'resolved',
+      loadOrder: [CORE_ID, POOL_ID, A_ID],
       packages: [
         expect.objectContaining({ packageId: POOL_ID, version: '5.2.0' }),
         expect.objectContaining({ packageId: A_ID, version: '1.0.0' }),
@@ -280,36 +283,51 @@ describe('local PubGrub resolver adapter', () => {
     }));
   });
 
-  it('excludes a deliberately removed bundle from migration without changing ordinary installs', async () => {
-    const version = '5.7.0';
-    const subject = resolver([
-      { packageId: A_ID, releases: [release('2.0.0', { [B_ID]: version })] },
-      { packageId: B_ID, releases: [release(version, { [CORE_ID]: version })] },
-    ], { coreVersions: [version] });
-    const target = createLocalPreviewProposalStateV1({
+  it('solves every native selection without artifacts and respects persisted exclusions', async () => {
+    const { card, cardManifestHash } = await loadPublishedCardCoreSnapshot('5.7.0');
+    const version = card.coreVersion;
+    const bundles = card.preinstalledDlcs!;
+    const owner = bundles[0]!.packageId;
+    const index = pinnedIndex([
+      { packageId: A_ID, releases: [release('2.0.0', { [owner]: version })] },
+    ]);
+    const subject = createLocalPreviewResolverV1({
+      registryIndex: { ...index, current: { ...index.current, cardManifests: [card] } },
+      kernel: kernel(),
+    });
+    const bundleOwners = Object.fromEntries(bundles.flatMap(({ packageId, memberEntryIds }) =>
+      memberEntryIds.map(entryId => [entryId, { packageId, entryId }])));
+    const capture = (installedBuiltinDlcs: string[]) => createLocalPreviewProposalStateV1({
       coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1, regexExecution: null, scriptExecution: null,
-      cardContext: 'exact', coreVersion: version, cardManifestHash: null, closureStatus: 'complete',
+      cardContext: 'exact', coreVersion: version, cardManifestHash, closureStatus: 'complete',
       packages: [], diagnostics: [],
       core: {
         id: CORE_ID, kind: 'core', version, entries: [], diagnostics: [], entryGroups: [],
-        bundlesKnown: true,
-        bundleOwners: { 'daoyuan.character.桃幽': { packageId: B_ID, entryId: 'peach' } },
+        installedBuiltinDlcs, bundleOwners,
       },
     });
+    for (let mask = 0; mask < 2 ** bundles.length; mask++) {
+      const ids = bundles.filter((_, i) => mask & (1 << i)).map(item => item.packageId).sort();
+      const solve = await prepareLocalPreviewProposalActionV1(capture(ids), {
+        actionId: 'repair', resolver: subject, action: { kind: 'repair' },
+      });
+      expect(solve.result).toMatchObject({ status: 'resolved', packages: [], loadOrder: [CORE_ID, ...ids] });
+    }
+    const target = capture([]);
     const add = { kind: 'add-package', packageId: A_ID, packageType: 'dlc' } as const;
-    const migrated = await prepareLocalPreviewProposalActionV1(target, {
-      actionId: 'copy', resolver: subject, action: { kind: 'package-batch', actions: [add], migration: true },
-    });
-    expect(migrated.result).toMatchObject({
-      status: 'unsatisfiable',
-      diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_EXCLUSION_REQUIRED'],
-    });
-    expect(migrated.direct.hardExclusions).toEqual([]);
     const ordinary = await prepareLocalPreviewProposalActionV1(target, {
       actionId: 'install', resolver: subject, action: add,
     });
     expect(ordinary.result).toMatchObject({
-      status: 'resolved', packages: [{ packageId: B_ID }, { packageId: A_ID }],
+      status: 'unsatisfiable',
+      diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_EXCLUSION_REQUIRED'],
+    });
+    const confirmed = await prepareLocalPreviewProposalActionV1(target, {
+      actionId: 'reinstall', resolver: subject,
+      action: { kind: 'package-batch', actions: [{ ...add, packageId: owner }, add] },
+    });
+    expect(confirmed.result).toMatchObject({
+      status: 'resolved', packages: [{ packageId: A_ID }], loadOrder: [CORE_ID, owner, A_ID],
     });
   });
 
@@ -347,6 +365,7 @@ describe('local PubGrub resolver adapter', () => {
       packages: [{ packageId: A_ID }],
     }))).resolves.toEqual({
       status: 'resolved',
+      loadOrder: [CORE_ID, A_ID],
       packages: [expect.objectContaining({ packageId: A_ID, version: '1.0.0' })],
       diagnosticCodes: [],
     });
@@ -419,6 +438,7 @@ describe('local PubGrub resolver adapter', () => {
       packages: [{ packageId: A_ID, provenance: 'solver' }],
     }))).resolves.toEqual({
       status: 'resolved',
+      loadOrder: [CORE_ID],
       packages: [],
       diagnosticCodes: [],
     });
@@ -464,6 +484,7 @@ describe('local PubGrub resolver adapter', () => {
 
     expect(result.result).toEqual({
       status: 'resolved',
+      loadOrder: [CORE_ID, C_ID, A_ID, B_ID],
       packages: [{
         packageId: C_ID,
         packageType: 'dlc',

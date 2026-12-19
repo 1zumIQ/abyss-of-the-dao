@@ -1,5 +1,5 @@
 import { directoryUids } from '@daoyuan/card-data/bundles';
-import { bundleUid } from '@daoyuan/content/workshop-identity';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
 import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import { isWorkshopReplacementEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
@@ -58,7 +58,7 @@ type CapturedInstallation = NonNullable<NonNullable<LocalSnapshotV1['tavern']>['
 
 export function historicalPackageReleases(item: LocalPreviewReplacementTarget) {
   const { packageId } = item.target;
-  return item.status === 'merged' && packageId !== DAOYUAN_CORE_ID && item.rebasedFrom
+  return item.status === 'merged' && !isCardOwner(packageId) && item.rebasedFrom
     ? item.rebasedFrom.map(version => ({ packageId, version })) : [];
 }
 
@@ -135,7 +135,7 @@ export function workshopPreviewInstalledReplacements(input: Readonly<{
   const targets = [];
   for (const group of groups) {
     const { target, kind } = group;
-    const ownerKind = target.packageId === DAOYUAN_CORE_ID
+    const ownerKind = isCardOwner(target.packageId)
       ? input.core?.definitions.get(target.entryId)?.kind
       : owners.get(target.packageId)?.document.entries[target.entryId]?.type;
     if (ownerKind !== kind) return null;
@@ -167,10 +167,7 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
   const installation = input.snapshot && capturedInstallationIndex(input.snapshot);
   for (const [key, { before, after: target }] of input.comparisons) {
     if (!target) continue;
-    const uid = bundleUid(target.target.packageId, target.target.entryId);
-    const physicalId = uid === undefined ? target.target.packageId === DAOYUAN_CORE_ID ? target.target.entryId : undefined
-      : [...input.core?.definitions.values() ?? []].find(entry =>
-          entry.sourceBinding.sourceType === 'worldbook' && entry.sourceBinding.sourceId === uid)?.entryId;
+    const physicalId = isCardOwner(target.target.packageId) ? target.target.entryId : undefined;
     const recordedOwnerVersion = installation?.replacementOwnerVersions.get(key);
     let observation: InstalledContentObservation = 'unverified';
     if (recordedOwnerVersion !== undefined && recordedOwnerVersion !== target.ownerVersion) {
@@ -204,7 +201,6 @@ const emptyPlan: ReplacementPlan = Object.freeze({ status: 'planned', replacemen
 export async function planWorkshopPreviewReplacements(input: Readonly<{
   core: LocalPreviewCoreReplacementSource | null;
   source: readonly WorkshopPreviewLedgerReplacement[];
-  closure?: HydratedReleaseDocumentClosureV1 | null;
   releases: readonly LocalPreviewReplacementRelease[] | null;
   analysis: LocalPreviewReplacementAnalysis | null;
 }>): Promise<ReplacementPlan> {
@@ -218,12 +214,6 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
   const pending: (Omit<HashedReplacement, 'contentSha256'> & { content: unknown })[] = [...analysis.targets];
   if (source.length) {
     const owners = new Map(releases.map(release => [release.packageId, release]));
-    for (const { target, ownerVersion } of source) {
-      if (owners.has(target.packageId) || bundleUid(target.packageId, target.entryId) === undefined) continue;
-      const outgoing = hydratedReleaseLookup(input.closure ?? null).get(localPreviewPackageContentKeyV1(target.packageId, ownerVersion));
-      if (!outgoing || !outgoing.document.entries[target.entryId]) return { status: 'blocked', target };
-      owners.set(target.packageId, outgoing);
-    }
     const restores = replacementTargetsToRestore(source, pending, target => {
       const entry = owners.get(target.packageId)?.document.entries[target.entryId];
       return entry !== undefined && !isWorkshopReplacementEntry(entry);
@@ -287,6 +277,7 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
   if (binding?.status === 'exact' && previous?.binding === binding
     && previous.snapshot === snapshot && previous.evidenceClosure === evidenceClosure
     && previous.replacements.core === core && previous.replacements.installed === installed
+    && previous.proposalState?.core?.installedBuiltinDlcs === proposal?.core?.installedBuiltinDlcs
     && !input.proposed && proposal && before?.length === proposal.packages.length
     && before.every(({ id, version }, i) => id === proposal.packages[i]!.id && version === proposal.packages[i]!.version)
     && previous.replacementView) {
@@ -309,14 +300,17 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
   const removing = retained && retained.length !== installedPackages?.length;
   const selections = removing ? retained : proposal?.packages;
   const releases = selections ? workshopPreviewReplacementReleases(evidenceClosure, selections) : null;
-  const proposed = releases && (input.proposed ?? analyzeLocalPreviewReplacements({ core, releases, installed, restores, closure: evidenceClosure }));
+  const proposed = releases && (input.proposed ?? analyzeLocalPreviewReplacements({
+    core, releases, installed, restores, closure: evidenceClosure,
+    installedBuiltinDlcs: proposal?.core?.installedBuiltinDlcs,
+  }));
   const comparisons = compareLocalPreviewReplacements(installed, proposed);
   const observed = workshopPreviewReplacementObservations({
     snapshot, core, installed, comparisons, packageContent: input.packageContent,
   });
   const source = workshopPreviewLedgerReplacements(snapshot);
   const plan = binding?.status === 'exact' || removing
-    ? await planWorkshopPreviewReplacements({ core, source, releases, analysis: proposed, closure: evidenceClosure })
+    ? await planWorkshopPreviewReplacements({ core, source, releases, analysis: proposed })
     : emptyPlan;
   return { proposed, comparisons, observed, restores: effectiveRestores(observed), plan };
 }

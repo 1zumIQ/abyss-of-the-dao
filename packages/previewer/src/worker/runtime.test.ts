@@ -1,6 +1,6 @@
 import type { WorkshopEntryPatchTarget, WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
 import { buildWorkshopCharacterPoolDlcRelease } from '@daoyuan/card-data/character-pool-dlc';
-import { buildWorkshopBundleReleases } from '@daoyuan/card-data/bundle-releases';
+import { cardBundles } from '@daoyuan/content/workshop-identity';
 import { buildRegisteredCardOriginalsDocument } from '@daoyuan/card-data/source-originals';
 import { decodeCardOriginalsDocument } from '@daoyuan/domain/card-manifest/originals';
 import { loadVerifiedCardCoreSnapshot, loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
@@ -36,6 +36,7 @@ import {
 } from '@daoyuan/schema/canonical-json';
 import {
   type CardManifestDataV1,
+  type PublishedCardManifest,
 } from '@daoyuan/domain/card-manifest';
 
 import {
@@ -552,11 +553,10 @@ async function createSignedFixture(
   packageCount = 1,
   releaseReadme = '',
   includeCardManifest = false,
-  cardManifest: CardManifestDataV1 | null = null,
+  cardManifest: PublishedCardManifest | null = null,
   options: Readonly<{
     withdrawnPackageIndexes?: readonly number[];
     pool?: ReturnType<typeof buildWorkshopCharacterPoolDlcRelease>;
-    bundles?: ReturnType<typeof buildWorkshopBundleReleases>;
     priorCore?: boolean;
     presetOnly?: boolean;
     missingEntryKind?: 'worldbook' | 'regex';
@@ -587,7 +587,7 @@ async function createSignedFixture(
     (_, packageIndex) => ({ packageIndex, version }),
   );
   const poolAt = (index: number) => index === packageCount - 1 ? options.pool : undefined;
-  const packageIdAt = (index: number) => poolAt(index)?.packageId ?? options.bundles?.[index]?.packageId ?? fixturePackageId(index);
+  const packageIdAt = (index: number) => poolAt(index)?.packageId ?? fixturePackageId(index);
   const releaseDocuments = await Promise.all(releases.map(
     async (release) => {
       const { packageIndex, version: releaseVersion } = release;
@@ -679,13 +679,8 @@ async function createSignedFixture(
       const content = options.presetOnly ? {...releaseDocumentInput, schemaVersion: 2, dependencies: {}, entries: {}, openingPresets: {[indexedEntryId]: {displayName: '开局姓名', scope: 'partial', values: {protagonist: {name: '林青'}}}}, ordering: {worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [indexedEntryId]}, styles: {}} : releaseDocumentInput;
       const body = release.worldbook;
       const pool = poolAt(packageIndex);
-      const bundle = options.bundles?.[packageIndex];
-      const official = bundle ? Object.values(bundle.entries) : pool?.entries;
-      const encoded = bundle ? encodeRegistryCanonicalJson(releaseDocumentWireSchemaV4, {
-        ...content, schemaVersion: 4, contentVersion: 4, openingPresets: {},
-        entries: Object.fromEntries(Object.entries(bundle.entries).map(([id, entry]) => [id, { ...entry, operation: 'add' }])),
-        ordering: { ...content.ordering, ...bundle.ordering, scriptOrder: [] },
-      }) : pool ? encodeRegistryCanonicalJson(releaseDocumentWireSchemaV4, {
+      const official = pool?.entries;
+      const encoded = pool ? encodeRegistryCanonicalJson(releaseDocumentWireSchemaV4, {
         ...content, schemaVersion: 4, contentVersion: 4, openingPresets: {},
         entries: Object.fromEntries(pool.entries.map((entry, index) => [fixtureEntryId(index), entry])),
         ordering: { ...content.ordering, scriptOrder: [], openingPresetOrder: [], regexOrder: [] },
@@ -710,7 +705,7 @@ async function createSignedFixture(
         counts: {
           worldbookEntries: official?.filter(entry => entry.type === 'worldbook').length
             ?? ((body !== undefined && !release.character) || missingEntryKind === 'worldbook' ? 1 : 0),
-          characterEntries: official?.filter(entry => entry.type === 'character').length ?? (release.character ? 1 : 0),
+          characterEntries: release.character ? 1 : 0,
           regexEntries: official?.filter(entry => entry.type === 'regex').length
             ?? (options.presetOnly || body !== undefined ? 0 : missingEntryKind === 'regex' ? 2 : 1),
         },
@@ -814,8 +809,9 @@ async function createSignedFixture(
     packages: packages.sort((a, b) => a.packageId < b.packageId ? -1 : 1),
   };
   if (options.priorCore) {
-    const cards: CardManifestDataV1[] = index.cardManifests;
+    const cards = index.cardManifests;
     const current = cards[0]!;
+    if (!('components' in current)) throw new TypeError('Expected historical card');
     cards.unshift({
       ...current, coreVersion: '5.1.0',
       source: { ...current.source, catalogVersion: 'v51', formalName: 'Previous core' },
@@ -827,7 +823,7 @@ async function createSignedFixture(
     ...current, cardManifests: index.cardManifests, packages: current.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : ({
       ...pkg, releases: pkg.releases.map(release => ({ ...release, contentVersion: 4 })),
     })),
-  }) : cardManifest?.contentVersion === 2
+  }) : cardManifest?.contentVersion === 2 && 'components' in cardManifest
     ? {
         schemaVersion: 5,
         packages: [],
@@ -1348,10 +1344,10 @@ describe('Workshop preview Worker runtime', () => {
     const core = await loadVerifiedCardCoreSnapshot(version);
     const source = await readRegisteredCardSourceFile(version);
     const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(version, source)).json);
-    const bundles = buildWorkshopBundleReleases(core, originals);
+    const bundles = cardBundles(version);
     const pool = buildWorkshopCharacterPoolDlcRelease(version);
-    const fixture = await createSignedFixture(bundles.length + 1, '', false, await loadPublishedCardManifest(version), {
-      bundles, pool, releases: [...bundles, pool].map(({ dependencies }, packageIndex) => ({ packageIndex, version, dependencies })),
+    const fixture = await createSignedFixture(1, '', false, core.card, {
+      pool, releases: [{ packageIndex: 0, version, dependencies: pool.dependencies }],
     });
     const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) =>
       new Map(entries.flatMap(({ entryId }) => {
@@ -1360,7 +1356,7 @@ describe('Workshop preview Worker runtime', () => {
       })) });
     await harness.bootstrap();
     const snapshotId = 'snapshot_bundled_core';
-    const snapshotBytes = encodeWorkshopTavernSnapshotBytes({
+    const snapshot = {
       ...currentTavernSnapshot(), snapshotId, cardName: core.card.source.formalName,
       worldbookEntries: core.card.entries.flatMap(({ sourceBinding, entryId, defaultEnabled }) => {
         const original = originals.originals[entryId];
@@ -1381,17 +1377,21 @@ describe('Workshop preview Worker runtime', () => {
         );
         return [{ sourceId: 'regex_' + sourceBinding.sourceId, managed: null, regex }];
       }),
-    });
-    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes });
+    };
+    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes(snapshot) });
     const accept = (responses: readonly WorkshopPreviewWorkerResponse[]) =>
       commitProposalReleaseDocuments(harness, responses, plan => fixtureDocumentsForPlan(fixture, plan));
     const imported = await accept(await harness.send({ kind: 'repair' }));
     expect(imported.state.card?.bundleControls?.bundles.map(bundle => bundle.installed)).toEqual(bundles.map(() => true));
     expect(imported.state.poolPlan).toBeUndefined();
+    expect(imported.plan).toBeNull();
     expect(imported.state.projection.packages.filter(item => item.actual).map(item => item.packageId))
       .toEqual(bundles.map(bundle => bundle.packageId).sort());
     expect(imported.state.projection.diff.summary.hasChanges).toBe(false);
-    const selected = bundles.reduce((a, b) => a.ordering.worldbookOrder.length >= b.ordering.worldbookOrder.length ? a : b);
+    const selected = bundles.reduce((a, b) => a.uids.length >= b.uids.length ? a : b);
+    expect(await harness.detailNode(selected.packageId, 'package')).toMatchObject([
+      { status: 'success', result: { node: { canPinVersion: false, canChangeMembership: true } } },
+    ]);
     const removed = await accept(await harness.send({
       kind: 'set-package-intent', packageId: selected.packageId, intent: { operation: 'remove' },
     }));
@@ -1404,17 +1404,65 @@ describe('Workshop preview Worker runtime', () => {
     expect(result).toMatchObject({ type: 'apply-plan' });
     if (result?.type !== 'apply-plan') throw new Error('Expected a prepared installation');
     expect(result.plan.source.packages).toEqual([]);
-    expect(result.plan.target.packages.map(pkg => pkg.release.packageId).sort()).toEqual(
-      [...bundles.filter(bundle => bundle !== selected).map(bundle => bundle.packageId), pool.packageId].sort(),
+    expect(result.plan.source.installedBuiltinDlcs).toBeUndefined();
+    expect(result.plan.target.packages.map(pkg => pkg.release.packageId)).toEqual([pool.packageId]);
+    expect(result.plan.target.installedBuiltinDlcs).toEqual(
+      bundles.filter(bundle => bundle !== selected).map(bundle => bundle.packageId).sort(),
     );
     expect(result.plan.target.packages.every(pkg => !pkg.entries.length)).toBe(true);
     expect([...result.plan.target.primaryWorldbooks].sort((a, b) => a.sourceId.localeCompare(b.sourceId))).toEqual(
-      Object.values(selected.bindings).map(({ uid }) => ({ sourceId: 'primary_book_' + uid, enabled: false }))
+      selected.uids.map(uid => ({ sourceId: 'primary_book_' + uid, enabled: false }))
         .sort((a, b) => a.sourceId.localeCompare(b.sourceId)),
     );
     expect(result.plan.target.replacements.map(item => item.target.entryId).sort()).toEqual(
       pool.entries.map(entry => entry.target.entryId).sort(),
     );
+
+    // A membership-only change must survive even when every native member is already off.
+    const disabled = new Set(bundles.flatMap(bundle => bundle.uids));
+    const reloaded = finalState(await harness.send({
+      kind: 'import-tavern-snapshot', snapshotId,
+      snapshotBytes: encodeWorkshopTavernSnapshotBytes({
+        ...snapshot,
+        installation: {
+          installationId: '01890d57-02d8-4cc1-98a1-123456789777', revision: 2,
+          registry: { trustDomain: 'preview', generation: '1', indexSha256: fixture.descriptor.indexSha256 },
+          planHash: '6'.repeat(64), packages: [], replacements: [], installedBuiltinDlcs: [selected.packageId],
+        },
+        worldbookEntries: snapshot.worldbookEntries.map(row => disabled.has(row.entry.uid)
+          ? { ...row, entry: { ...row.entry, enabled: false } } : row),
+      }),
+    }));
+    expect(reloaded.card?.bundleControls?.bundles.filter(bundle => bundle.installed)
+      .map(bundle => bundle.packageId)).toEqual([selected.packageId]);
+    await accept(await harness.send({
+      kind: 'set-package-intent', packageId: selected.packageId, intent: { operation: 'remove' },
+    }));
+    await harness.send({ kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'remove' } });
+    expect(await harness.createTavernApplyPlan(snapshotId)).toMatchObject([{
+      type: 'apply-plan', plan: {
+        source: { installedBuiltinDlcs: [selected.packageId] },
+        target: { installedBuiltinDlcs: [], coreVersion: version, primaryWorldbooks: [], packages: [] },
+        evidence: [],
+      },
+    }]);
+    // Migration reads stable IDs from the old card and uses the target's bindings.
+    const previous = await loadVerifiedCardCoreSnapshot('5.6.0');
+    const switches = previous.card.entries.flatMap(({ entryId }) =>
+      bundles.some(bundle => bundle.memberEntryIds.includes(entryId)) ? [{ entryId, enabled: true }] : []);
+    await harness.send({ kind: 'undo' });
+    await harness.send({ kind: 'undo' });
+    const migrated = await accept(await harness.send({
+      kind: 'apply-direct-switch', action: { kind: 'migrate-switches', switches },
+    }));
+    expect(migrated.state.card?.bundleControls?.bundles.flatMap(bundle =>
+      bundle.entries.filter(entry => entry.enabled).map(entry => entry.entryId)).sort())
+      .toEqual([...selected.memberEntryIds].sort());
+    const [migration] = await harness.createTavernApplyPlan(snapshotId);
+    if (migration?.type !== 'apply-plan') throw new Error('Expected a migration plan');
+    expect(migration.plan.target.installedBuiltinDlcs).toEqual([selected.packageId]);
+    expect(migration.plan.target.primaryWorldbooks.map(row => row.sourceId).sort())
+      .toEqual(selected.uids.map(uid => 'primary_book_' + uid).sort());
     harness.runtime.dispose();
   });
 

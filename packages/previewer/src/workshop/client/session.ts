@@ -304,8 +304,8 @@ function shouldReconcileAfterImport(
   state: WorkshopPreviewWorkerViewState,
 ): boolean {
   if (state.card?.status === 'unsupported-card') return false;
-  // The imported package list can include bundled roots without a user intent.
-  if (state.card?.bundleControls?.bundles.some(bundle => bundle.installed)) return true;
+  // An empty selection still changes the native directories and character pools.
+  if (state.card?.bundleControls) return true;
   return (
     state.projection.capabilities.repair
     && state.projection.graph.verdict.status === 'verdict'
@@ -712,9 +712,8 @@ export class WorkshopPreviewSession {
     intents: Extract<WorkshopPreviewWorkerRequestPayload, {
       kind: 'set-package-intents';
     }>['intents'],
-    options?: { migration: true },
   ): Promise<WorkshopPreviewWorkerViewState> {
-    return this.#afterStart(() => this.#resolveProposal({ kind: 'set-package-intents', intents, ...options }));
+    return this.#afterStart(() => this.#resolveProposal({ kind: 'set-package-intents', intents }));
   }
 
   undo(): Promise<WorkshopPreviewWorkerViewState> {

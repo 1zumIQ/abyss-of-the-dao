@@ -1,7 +1,7 @@
 import { sameWorldbookRecord } from './kinds';
 import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
 import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
-import { bundleOwner } from '@daoyuan/content/workshop-identity';
+import { isCardOwner, ownsCardEntry } from '@daoyuan/content/workshop-identity';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { characterPoolSlotIssues } from '@daoyuan/domain/tavern/replacement-content';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
@@ -24,6 +24,7 @@ import {
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
   analyzeReplacementTargets,
+  builtinDlcNode,
   replacementLoadOrder,
   DAOYUAN_CORE_ID,
   type ReplacementTargetGroup,
@@ -122,6 +123,7 @@ function addedContent(entry: ReleaseEntry | undefined, kind?: ReleaseEntry['type
 export function analyzeLocalPreviewReplacements(input: Readonly<{
   /** Fresh proposals already have the resolver's order. Ledger reads reconstruct it. */
   resolvedOrder?: readonly string[];
+  installedBuiltinDlcs?: readonly string[] | undefined;
   core: LocalPreviewCoreReplacementSource | null;
   releases: readonly LocalPreviewReplacementRelease[];
   installed?: LocalPreviewReplacementAnalysis | null;
@@ -136,26 +138,24 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
     const { replacements, relations } = previewReleaseEntries(document);
     return { packageId, version, document, replacements, dependencies: relations.dependencies };
   });
-  const loadOrder = input.resolvedOrder ?? replacementLoadOrder(input.core?.version ?? null, releases);
+  const { core } = input;
+  const dlcs = core ? (input.installedBuiltinDlcs ?? []).map(id => builtinDlcNode(id, core.version)) : [];
+  const loadOrder = input.resolvedOrder ?? replacementLoadOrder(core?.version ?? null, [...dlcs, ...releases]);
   if (!loadOrder) throw new TypeError('Replacement dependencies have a cycle');
   const position = new Map(loadOrder.map((id, index) => [id, index] as const));
   const owners = new Map(input.releases.map(release => [release.packageId, release]));
-  const builtins = input.core?.definitions;
   const nodes: ReplacementTargetNode[] = [
-    ...(input.core === null ? [] : [{
-      id: DAOYUAN_CORE_ID,
-      version: input.core.version,
-      loadOrder: position.get(DAOYUAN_CORE_ID) ?? 0,
-      dependencyIds: [],
-      entry: (id: string) => {
-        const definition = builtins?.get(id);
-        const source = definition?.sourceBinding;
-        if (source?.sourceType === 'worldbook' && bundleOwner(input.core!.version, source.sourceId)) return undefined;
-        const kind = definition?.kind;
-        return kind && { kind, operation: 'add' as const };
+    ...(core ? [DAOYUAN_CORE_ID, ...dlcs.map(dlc => dlc.packageId)].map((id): ReplacementTargetNode => ({
+      id,
+      version: core.version,
+      loadOrder: position.get(id) ?? 0,
+      dependencyIds: id === DAOYUAN_CORE_ID ? [] : [DAOYUAN_CORE_ID],
+      entry(entryId) {
+        if (!ownsCardEntry(core.version, { packageId: id, entryId })) return undefined;
+        return core.definitions.get(entryId);
       },
       replacements: [],
-    }]),
+    })) : []),
     ...releases.map((release): ReplacementTargetNode => ({
       id: release.packageId,
       version: release.version,
@@ -232,7 +232,9 @@ export function mergeLocalPreviewTarget(
   const result = createPublishedReplacementMerger(kind, original, {
     historicalOriginal(version) {
       rebasedFrom.add(version);
-      if (packageId === DAOYUAN_CORE_ID) return core?.history.get(version)?.get(entryId);
+      if (isCardOwner(packageId)) {
+        return ownsCardEntry(version, group.target) ? core?.history.get(version)?.get(entryId) : undefined;
+      }
       const release = hydratedReleaseLookup(closure ?? null).get(releaseKey(packageId, version));
       return addedContent(release?.document.entries[entryId], kind) ?? undefined;
     },
@@ -286,8 +288,8 @@ export function localPreviewReplacementOriginal(input: Readonly<{
   owners: ReadonlyMap<string, LocalPreviewReplacementRelease>;
   target: WorkshopEntryPatchTarget;
 }>): WorkshopEntryPatchJson | null {
-  if (input.target.packageId === DAOYUAN_CORE_ID) {
-    return input.core?.original(input.target.entryId) ?? null;
+  if (isCardOwner(input.target.packageId)) {
+    return input.core && ownsCardEntry(input.core.version, input.target) ? input.core.original(input.target.entryId) : null;
   }
   return addedContent(input.owners.get(input.target.packageId)?.document.entries[input.target.entryId]);
 }

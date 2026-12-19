@@ -1,3 +1,4 @@
+import { isBuiltinDlc } from '@daoyuan/content/workshop-identity';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { z } from 'zod';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
@@ -617,6 +618,7 @@ function interactionNode(
     hardExcluded: graphNode.hardExcluded,
     canPinVersion: !input.readOnly
       && graphNode.kind === 'package'
+      && !isBuiltinDlc(graphNode.ownerId)
       && graphNode.membership.proposed
       && graphNode.versions.proposed !== null
       && graphNode.availability.proposed === 'available',
