@@ -228,8 +228,143 @@ export function readHelperCharacterKey(
   return namesakes.length === 1 ? Object.freeze({ byAvatar: false, key: name }) : null;
 }
 
-/** Compare what Tavern saves, including native toJSON hooks and NaN depths saved as null. */
+/** Containers nested deeper than this leave the plain-data paths below to serialization. */
+const PLAIN_JSON_DEPTH_LIMIT = 256;
+/** An object member `JSON.stringify` drops. */
+const OMITTED = Symbol('omitted');
+/** A value only serializing can describe: a toJSON hook, another prototype or a BigInt. */
+const UNSERIALIZED = Symbol('unserialized');
+type PlainJsonForm = string | number | boolean | null | object | typeof OMITTED | typeof UNSERIALIZED;
+
+/**
+ * What `JSON.stringify` writes for a value, as far as it can be told without
+ * serializing: a leaf, a plain array or object it walks, OMITTED for a
+ * dropped object member, or UNSERIALIZED.
+ */
+function plainJsonForm(value: unknown, inArray: boolean): PlainJsonForm {
+  switch (typeof value) {
+    case 'string':
+    case 'boolean':
+      return value;
+    case 'number':
+      return Number.isFinite(value) ? value : null;
+    case 'bigint':
+      return UNSERIALIZED;
+    case 'object': {
+      if (value === null) return null;
+      if (typeof (value as { toJSON?: unknown }).toJSON === 'function') return UNSERIALIZED;
+      if (Array.isArray(value)) return value as readonly unknown[];
+      // Any realm's Object.prototype, or none.
+      const prototype: unknown = Object.getPrototypeOf(value);
+      return prototype === null || Object.getPrototypeOf(prototype) === null ? value : UNSERIALIZED;
+    }
+    case 'function':
+      // A serializer on a callable still runs.
+      if (typeof (value as { toJSON?: unknown }).toJSON === 'function') return UNSERIALIZED;
+      return inArray ? null : OMITTED;
+    default:
+      // undefined and symbols.
+      return inArray ? null : OMITTED;
+  }
+}
+
+const isEnumerableOwn = (value: object, key: string) => Object.prototype.propertyIsEnumerable.call(value, key);
+
+/**
+ * Whether two forms serialize to equal JSON as samePersistedHostValue
+ * compares it, or undefined when only serializing can tell. A difference
+ * between plain values is final: no toJSON hook below plain containers can
+ * hide it, and a value that cannot be serialized compares unequal anyway.
+ */
+function samePlainJsonForm(left: PlainJsonForm, right: PlainJsonForm, depth: number): boolean | undefined {
+  if (left === UNSERIALIZED || right === UNSERIALIZED) return undefined;
+  if (typeof left !== 'object' || left === null || typeof right !== 'object' || right === null) {
+    return left === right;
+  }
+  if (depth >= PLAIN_JSON_DEPTH_LIMIT) return undefined;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right)) return false;
+    if (left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index += 1) {
+      const same = samePlainJsonForm(plainJsonForm(left[index], true), plainJsonForm(right[index], true), depth + 1);
+      if (same !== true) return same;
+    }
+    return true;
+  }
+  const leftRecord = left as Readonly<Record<string, unknown>>;
+  const rightRecord = right as Readonly<Record<string, unknown>>;
+  for (const key of Object.keys(leftRecord)) {
+    const value = plainJsonForm(leftRecord[key], false);
+    if (value === OMITTED) continue;
+    const other = isEnumerableOwn(rightRecord, key) ? plainJsonForm(rightRecord[key], false) : OMITTED;
+    const same = samePlainJsonForm(value, other, depth + 1);
+    if (same !== true) return same;
+  }
+  for (const key of Object.keys(rightRecord)) {
+    const value = plainJsonForm(rightRecord[key], false);
+    if (value === OMITTED) continue;
+    if (!isEnumerableOwn(leftRecord, key) || plainJsonForm(leftRecord[key], false) === OMITTED) {
+      return value === UNSERIALIZED ? undefined : false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Whether a JSON round trip returns `value` unchanged as sameHostValue
+ * compares it, decided without serializing. False also means unproven: the
+ * caller then serializes.
+ */
+export function isExactPersistedJson(value: unknown): boolean {
+  const exact = (item: unknown, depth: number): boolean => {
+    switch (typeof item) {
+      case 'string':
+      case 'boolean':
+        return true;
+      case 'number':
+        return Number.isFinite(item) && !Object.is(item, -0);
+      case 'object': {
+        if (item === null) return true;
+        if (depth >= PLAIN_JSON_DEPTH_LIMIT || plainJsonForm(item, false) === UNSERIALIZED) return false;
+        if (!Array.isArray(item)) return Object.values(item).every(member => exact(member, depth + 1));
+        for (let index = 0; index < item.length; index += 1) {
+          if (!(index in item) || !exact(item[index], depth + 1)) return false;
+        }
+        return true;
+      }
+      default:
+        return false;
+    }
+  };
+  try {
+    return exact(value, 0);
+  } catch {
+    return false;
+  }
+}
+
+/** samePersistedHostValue for plain data, or undefined when only serializing can tell. */
+function samePlainJson(left: unknown, right: unknown): boolean | undefined {
+  try {
+    const a = plainJsonForm(left, false);
+    const b = plainJsonForm(right, false);
+    // JSON.stringify returns undefined for a top-level value it omits.
+    if (a === OMITTED || b === OMITTED) return false;
+    return samePlainJsonForm(a, b, 0);
+  } catch {
+    // A throwing getter or proxy trap: serializing decides.
+    return undefined;
+  }
+}
+
+/**
+ * Compare what Tavern saves, including native toJSON hooks and NaN depths
+ * saved as null. Plain data is compared in place, so equal multi-megabyte
+ * collections are not serialized; anything else is serialized and parsed.
+ */
 export function samePersistedHostValue(left: unknown, right: unknown): boolean {
+  const same = samePlainJson(left, right);
+  if (same !== undefined) return same;
   try {
     const a = JSON.stringify(left);
     const b = JSON.stringify(right);

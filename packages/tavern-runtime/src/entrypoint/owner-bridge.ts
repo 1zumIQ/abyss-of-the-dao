@@ -8,6 +8,7 @@ import { runnerTimers } from '@daoyuan/effect-kit/timers';
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { canonicalJsonEquals, encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { z } from 'zod';
 import { sameHostValue, type WorkshopTavernRecordedCacheConflictEvidenceV1 } from '@daoyuan/domain/tavern';
 import { inspectTavernHelperScriptTreesV1, visitTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
@@ -72,6 +73,7 @@ import {
   type WorkshopWorldbookState,
   cloneHostValue,
   getCurrentCharacterRegexState,
+  isExactPersistedJson,
   samePersistedHostValue,
   compareWorldbookWorkingCopy,
   worldbookHistoryJson,
@@ -218,6 +220,20 @@ function applyCharacterScriptMutation(
 }
 
 /**
+ * A target script item as JSON persists it: the item itself when a round
+ * trip provably returns it unchanged, else its persisted copy, which must
+ * equal it. `copy` always copies, detaching values the caller supplied.
+ */
+function exactPersistedScriptItem(item: unknown, copy: boolean): unknown {
+  if (!copy && isExactPersistedJson(item)) return item;
+  const persisted = toPersistedJsonValue(item, 'Tavern Helper character scripts are incompatible');
+  if (!sameHostValue(item, persisted)) {
+    throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper character scripts are incompatible');
+  }
+  return persisted;
+}
+
+/**
  * The only writer of the current character's Tavern Helper scripts. Helper's
  * `replaceScriptTrees` sets its in-memory store synchronously and saves it
  * later through `writeExtensionField`, whose failure it only logs
@@ -280,14 +296,15 @@ function mutateWorkshopCharacterScripts(
       throwMutationConflict('Tavern Helper character scripts have unsaved changes', 'cache-diverged');
     }
     const assertNoHelperSaveSince = admitCharacterWriteAgainstHelperSaves(frame, writeState, persistedBefore);
-    const rawTarget = applyCharacterScriptMutation(stored, mutation);
-    const target = toPersistedJsonValue(
-      rawTarget,
-      'Tavern Helper character scripts are incompatible',
-    );
-    if (!Array.isArray(target) || !sameHostValue(rawTarget, target)) {
-      throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper character scripts are incompatible');
-    }
+    // Stored items come from this write's own readback; the target reuses
+    // each one JSON already writes exactly and copies the supplied scripts.
+    // Frozen, it is the readback's reference whatever the payload's reader does.
+    const supplied = new Set<unknown>(mutation.updates.flatMap(update => (
+      update.mode === 'replace' ? [update.fields] : []
+    )));
+    const target = deepFreeze(applyCharacterScriptMutation(stored, mutation).map(item => (
+      exactPersistedScriptItem(item, supplied.has(item))
+    )));
     const targetReport = inspectTavernHelperScriptTreesV1(target)!;
     // Helper's setter parses every supplied item before replacing its store.
     // Only activation is refused when it cannot preserve a stored item; read
@@ -342,7 +359,7 @@ function mutateWorkshopCharacterScripts(
 /** Hands the confirmed collection to Helper and confirms that Helper loaded it. */
 function activateCharacterScripts(
   frame: TavernFrame,
-  target: unknown[],
+  target: readonly unknown[],
   targetReport: NonNullable<ReturnType<typeof inspectTavernHelperScriptTreesV1>>,
 ): void {
   frame.replaceCharacterScriptTrees(cloneHostValue(frame.window, target));
@@ -1044,6 +1061,9 @@ function readPersistedCharacterForWrite(
  * The stored Regex collection with a mutation applied, or a conflict when an
  * addressed item is missing, duplicated or no longer the expected value. One
  * pass indexes the collection; order and items without an ID stay as stored.
+ * Unchanged items are the stored values themselves; each written item is
+ * normalized through JSON on its own, so one changed rule does not carry the
+ * rest of the collection through another round trip.
  */
 function applyCharacterRegexMutation(
   stored: readonly unknown[],
@@ -1073,6 +1093,7 @@ function applyCharacterRegexMutation(
     removed.add(index!);
   }
   const appended: unknown[] = [];
+  const written = new Set<unknown>();
   for (const update of mutation.updates) {
     const index = positionOf(update.id);
     const existing = index === undefined ? undefined : stored[index] as Record<string, unknown>;
@@ -1094,6 +1115,7 @@ function applyCharacterRegexMutation(
       id: update.id,
       scriptName: update.scriptName,
     };
+    written.add(replacement);
     if (index === undefined) appended.push(replacement);
     else next[index] = replacement;
   }
@@ -1110,7 +1132,7 @@ function applyCharacterRegexMutation(
     if (!isRecord(raw) || !ordered.has(raw.id)) return raw;
     const id = mutation.managedOrderIds[orderIndex++];
     return id === undefined ? incompatible() : byId.get(id);
-  });
+  }).map(raw => (written.has(raw) ? toPersistedJsonValue(raw, 'SillyTavern character Regex data is incompatible') : raw));
 }
 
 /**
@@ -1184,14 +1206,14 @@ function mutateWorkshopCharacterRegexes(
     if (!sessionMatches(getCurrentCharacterRegexState(frame))) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
-    const expected = toPersistedJsonValue(
+    // The one detached persisted copy of the reviewed collection. It and the
+    // target sharing its unchanged items are frozen, so a host that mutates
+    // the submitted payload cannot change what the readback is compared with.
+    const expected = deepFreeze(toPersistedJsonValue(
       mutation.expectedRawRegexes,
       'SillyTavern character Regex data is incompatible',
-    ) as readonly unknown[];
-    const target = toPersistedJsonValue(
-      applyCharacterRegexMutation(expected, mutation),
-      'SillyTavern character Regex data is incompatible',
-    ) as readonly unknown[];
+    ) as readonly unknown[]);
+    const target = deepFreeze(applyCharacterRegexMutation(expected, mutation));
 
     const persistedBefore = yield* readPersistedCharacterForWrite(writes, write, frame, mutation.target.avatar);
     if (!sameHostValue(readCharacterRegexesFromPayload(persistedBefore), expected)) {
