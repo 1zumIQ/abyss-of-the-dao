@@ -280,6 +280,12 @@ function renderBundleBindings(cards: readonly ReturnType<typeof buildReviewedCar
   const regexIds: [string, string][] = [];
   const previous = new Map(worldbooks(BUNDLE_MIGRATION_SOURCE_VERSION).map(entry => [entry.entryId, entry.sourceBinding]));
   const titles: [number, { entryId: string; title: string }][] = [];
+  const migrationMatrix = cards.map(card => [card.coreVersion, worldbooks(card.coreVersion)
+    .flatMap(entry => {
+      if (!builtinDlcDefinitions.flatMap(bundle => bundle.memberEntryIds).includes(entry.entryId)) return [];
+      if (entry.sourceBinding.sourceType !== 'worldbook') return [];
+      return [[entry.sourceBinding.sourceId, { entryId: entry.entryId, title: entry.sourceBinding.sourceName }] as const];
+    })] as const);
   const uids: [string, number][] = [];
   const names = new Map<string, number>();
   for (const entryId of builtinDlcDefinitions.flatMap(bundle => bundle.memberEntryIds)) {
@@ -338,6 +344,10 @@ function renderBundleBindings(cards: readonly ReturnType<typeof buildReviewedCar
   ].join('\n');
   const directoriesModule = [
     header,
+    'export const migrationTitlesByCoreVersion = new Map<string, Map<number, { entryId: string; title: string }>>([',
+    ...migrationMatrix.map(([version, rows]) => `  [${JSON.stringify(version)}, new Map(${JSON.stringify(rows)})],`),
+    ']);',
+    '',
     'export const migrationTitles = new Map<number, { entryId: string; title: string }>([',
     ...lines(titles, '  '),
     ']);',

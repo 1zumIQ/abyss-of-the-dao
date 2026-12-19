@@ -1,5 +1,4 @@
-import { BUNDLE_MIGRATION_SOURCE_VERSION } from '@daoyuan/content/workshop-identity';
-import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
+import { CARD_MANIFEST_REGISTRY } from '@daoyuan/content/versioning/cards';
 /** Other cards' saved Workshop links for installation maintenance. */
 import { isHostRecord as isRecord } from '../host-operations/values';
 import * as Effect from 'effect/Effect';
@@ -168,12 +167,13 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   if (linked.length > WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards) {
     diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
   }
-  const source = getCardManifestRegistration(BUNDLE_MIGRATION_SOURCE_VERSION);
-  const migrationCards = migration && source ? [...candidates].flatMap(([characterId, { displayName, primary }]) =>
-    (displayName === source.formalName || (source.aliases as readonly string[]).includes(displayName ?? ''))
+  const migrationCards = migration ? [...candidates].flatMap(([characterId, { displayName, primary }]) => {
+    const source = CARD_MANIFEST_REGISTRY.find(candidate =>
+      displayName === candidate.formalName || (candidate.aliases as readonly string[]).includes(displayName ?? ''));
+    return source && (displayName === source.formalName || (source.aliases as readonly string[]).includes(displayName ?? ''))
       && primary && !primary.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
-      ? [{ characterId, primary }] : [],
-  ).slice(0, WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records) : [];
+      ? [{ characterId, primary, ...(source.coreVersion === '5.6.0' ? {} : { coreVersion: source.coreVersion }) }] : [];
+  }).slice(0, WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records) : [];
   return {
     ...(migrationCards.length > 0 && { migrationCards }),
     cards: [...listedLinks, ...requested],

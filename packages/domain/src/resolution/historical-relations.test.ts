@@ -21,6 +21,9 @@ describe('historical relation interpretation', () => {
     expect(isInjectionHistory(pkg, 'preview')).toBe(true);
     expect(isInjectionHistory(pkg, 'production')).toBe(true);
     expect(() => isInjectionHistory({ ...pkg, releases: [release, { ...release, version: '5.5.4' }] }, 'preview')).toThrow();
+    expect(isInjectionHistory({ ...pkg, releases: [{ ...release, version: '5.5.5', artifact: { sha256: 'a'.repeat(64) } }] }, 'preview')).toBe(true);
+    expect(() => isInjectionHistory({ ...pkg, releases: [{ ...release, version: '5.4.0' }] }, 'preview')).toThrow();
+    expect(() => isInjectionHistory({ ...pkg, packageRecordId: 'wrong-record' }, 'preview')).toThrow();
   });
 
   it('maps a creator to its optional owner and keeps ambiguous status bar conflicts blocking', () => {
