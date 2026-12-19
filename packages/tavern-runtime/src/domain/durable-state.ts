@@ -385,6 +385,6 @@ export function toWorkshopTavernInstallationSummary(
         : entry),
     })),
     replacements: ledger.replacements,
-    ...(ledger.bundlesKnown && { bundlesKnown: true }),
+    ...(ledger.installedBuiltinDlcs && { installedBuiltinDlcs: ledger.installedBuiltinDlcs }),
   });
 }

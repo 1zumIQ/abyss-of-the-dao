@@ -57,7 +57,7 @@ import {
   verifiedTransportFor,
 } from './__fixtures__/controller';
 import { readWorkshopTavernRuntimeContent } from './inventory';
-import type { WorkshopTavernPinnedCard } from './replacements';
+import type { WorkshopTavernPinnedCard } from './bundle-bindings';
 
 beforeEach(resetControllerFixtures);
 

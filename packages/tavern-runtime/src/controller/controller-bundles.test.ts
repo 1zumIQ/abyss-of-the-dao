@@ -1,9 +1,8 @@
-import { buildWorkshopBundleReleases } from '@daoyuan/card-data/bundle-releases';
 import { buildWorkshopCharacterPoolDlcRelease } from '@daoyuan/card-data/character-pool-dlc';
 import { loadVerifiedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { buildRegisteredCardOriginalsDocument } from '@daoyuan/card-data/source-originals';
 import { readRegisteredCardSourceFile } from '@daoyuan/card-data/source-originals/files';
-import { bundleEntryId, bundleOwner, BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
+import { bundleOwnerByEntryId, builtinDlcs, BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
 import { decodeCardOriginalsDocument } from '@daoyuan/domain/card-manifest/originals';
 import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content';
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
@@ -11,14 +10,12 @@ import { evaluateWorkshopEntryPatch } from '@daoyuan/domain/entry-patch';
 import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { projectWorkshopDymodRegexToTavernV2, projectWorkshopDymodWorldbookToTavernV2 } from '@daoyuan/rules/tavern-projection';
-import type { WorkshopDymodVerifiedReleaseEntry } from '@daoyuan/rules/transport/verifier';
 import * as Effect from 'effect/Effect';
 import { expect, it } from 'vitest';
 
 import {
   apply, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan,
   fixtureRelease, indexSha256, managedLedger, planRelease, prepare, registerSignedPatch, resetControllerFixtures,
-  verifiedTransportFor,
 } from './__fixtures__/controller';
 import { createWorkshopContentRuntime } from '../runtime/content';
 import { FakeAdapter } from './__fixtures__/fake-adapter';
@@ -30,14 +27,14 @@ async function bundleHarness() {
   const source = await readRegisteredCardSourceFile(BUNDLE_CORE_VERSION);
   const published = await buildRegisteredCardOriginalsDocument(BUNDLE_CORE_VERSION, source);
   const document = decodeCardOriginalsDocument(published.json);
-  const bundles = buildWorkshopBundleReleases(core, document);
+  const installedIds = builtinDlcs.map(({ packageId }) => packageId).sort();
   const injection = buildWorkshopCharacterPoolDlcRelease(BUNDLE_CORE_VERSION);
-  const releases = [injection, ...bundles].map(({ packageId, version }, index) => ({
-    ...fixtureRelease(version, String(index + 1).repeat(64), (index + 5).toString(16).padStart(64, '0')), packageId,
-  }));
+  const releases = [{
+    ...fixtureRelease(injection.version, '1'.repeat(64), '5'.repeat(64)), packageId: injection.packageId,
+  }];
   const originals = new Map(Object.entries(document.originals).flatMap(([id, entry]) =>
     entry.status === 'available' ? [[id, entry.content] as const] : []));
-  const bundleIds = new Set(bundles.flatMap(pkg => Object.values(pkg.bindings).map(binding => binding.uid)));
+  const bundleIds = new Set(builtinDlcs.flatMap(pkg => pkg.uids));
   const primary = core.card.entries.flatMap(({ entryId, kind, sourceBinding, defaultEnabled }) => {
     if (sourceBinding.sourceType !== 'worldbook' || (kind !== 'worldbook' && kind !== 'character')) return [];
     const uid = sourceBinding.sourceId;
@@ -61,22 +58,7 @@ async function bundleHarness() {
   const harness = createHarness(adapter, {
     coreCardSource: { resolve: () => Effect.succeed({ ...core.card, originals }) },
   });
-  harness.verify.mockImplementation(async ({ plan, artifacts }) => {
-    const transport = verifiedTransportFor(plan, artifacts);
-    return {
-      ...transport,
-      materials: transport.materials.map(material => {
-        const bundle = bundles.find(pkg => pkg.packageId === material.release.packageId);
-        if (!bundle) return material;
-        const entries = Object.entries(bundle.entries).map(([entryId, entry]): WorkshopDymodVerifiedReleaseEntry => {
-          if (!('content' in entry) || (entry.type !== 'character' && entry.type !== 'worldbook')) throw new Error('Unexpected addition');
-          return { entryId, kind: entry.type, content: entry.content, defaultEnabled: entry.defaultEnabled };
-        });
-        return { ...material, entries };
-      }),
-    };
-  });
-  return { harness, adapter, name, primary, modified, bundles, injection, releases, originals, bundleIds };
+  return { harness, adapter, name, primary, modified, installedIds, injection, releases, originals, bundleIds };
 }
 
 async function injectionPatches({ injection, releases, originals }: Awaited<ReturnType<typeof bundleHarness>>) {
@@ -106,7 +88,7 @@ async function injectionPatches({ injection, releases, originals }: Awaited<Retu
 
 it('applies the unified injection to the original 5.7.0 bindings across removal and reinstall of every bundle', async () => {
   const fixture = await bundleHarness();
-  const { harness, adapter, name, primary, modified, bundles, injection, releases, bundleIds } = fixture;
+  const { harness, adapter, name, primary, modified, installedIds, injection, releases, bundleIds } = fixture;
   const { replacements, expectedControllers } = await injectionPatches(fixture);
   const initial = await capture(harness);
   expect(initial.installation).toBeNull();
@@ -114,21 +96,22 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
   for (const installed of [false, true]) {
     const snapshot = installed ? await capture(harness) : initial;
     const switches = snapshot.worldbookEntries.filter(({ entry }) => bundleIds.has(entry.uid));
-    const evidence = installed ? releases : releases.slice(0, 1);
+    const evidence = releases;
     const plan = currentPlan({
       kind: 'source-target', snapshotId: snapshot.snapshotId,
       registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence,
       source: {
+        ...(snapshot.installation?.installedBuiltinDlcs && { installedBuiltinDlcs: snapshot.installation.installedBuiltinDlcs }),
         packages: capturedSourcePackages(snapshot).map(pkg => ({ ...pkg, contentVersion: injection.contentVersion })),
         replacements: capturedSourceReplacements(snapshot), cardRegexes: [],
         primaryWorldbooks: switches.map(({ sourceId, entry }) => ({ sourceId, enabled: entry.enabled })),
       },
       target: {
-        coreVersion: BUNDLE_CORE_VERSION, replacements, cardRegexes: [],
+        coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: installed ? installedIds : [], replacements, cardRegexes: [],
         primaryWorldbooks: switches.map(({ sourceId }) => ({ sourceId, enabled: installed })),
         packages: evidence.map(identity => ({
           release: planRelease(identity), installationOwnership: 'manual', entries: [],
-          contentVersion: bundles.find(pkg => pkg.packageId === identity.packageId)?.contentVersion ?? injection.contentVersion,
+          contentVersion: injection.contentVersion,
         })),
       },
     });
@@ -142,7 +125,7 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
     }
     await apply(harness, plan, installed ? 'install_all_bundles' : 'remove_all_bundles');
     const ledger = managedLedger(adapter);
-    expect(ledger.bundlesKnown).toBe(true);
+    expect(ledger.installedBuiltinDlcs).toEqual(installed ? installedIds : []);
     expect(ledger.packages.map(pkg => pkg.packageId)).toEqual(evidence.map(pkg => pkg.packageId));
     expect(ledger.replacements).toHaveLength(10);
     const book = adapter.state.worldbooks.find(item => item.name === name)!;
@@ -169,13 +152,33 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
   }
 });
 
+it('records a membership-only removal and rejects a stale claim even when all native switches are off', async () => {
+  const { adapter, harness, installedIds, bundleIds } = await bundleHarness();
+  adapter.state = {
+    ...adapter.state,
+    worldbooks: adapter.state.worldbooks.map(book => ({
+      ...book, entries: book.entries.map(entry => bundleIds.has(entry.uid) ? { ...entry, enabled: false } : entry),
+    })),
+  };
+  const side = { packages: [], primaryWorldbooks: [], cardRegexes: [] };
+  const proposal = async (source: string[] | undefined, installedBuiltinDlcs: string[]) => currentPlan({
+    kind: 'source-target', snapshotId: (await capture(harness)).snapshotId,
+    registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
+    source: { ...side, ...(source && { installedBuiltinDlcs: source }) },
+    target: { ...side, coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs },
+  });
+  await apply(harness, await proposal(undefined, installedIds), 'record_disabled_bundles');
+  await expect(prepare(harness, await proposal([], []))).rejects.toThrow();
+  await apply(harness, await proposal(installedIds, []), 'remove_disabled_bundles');
+  expect((await capture(harness)).installation?.installedBuiltinDlcs).toEqual([]);
+});
+
 it('restores a signed Character body and clears its portrait when its provider and bundled owner leave together', async () => {
-  const { harness, adapter, name, primary, bundles, releases } = await bundleHarness();
-  const owner = bundleOwner(BUNDLE_CORE_VERSION, 293)!;
-  const target = { packageId: owner.packageId, entryId: bundleEntryId(293) };
-  const entry = bundles.find(bundle => bundle.packageId === target.packageId)!.entries[target.entryId]!;
-  if (!('content' in entry) || entry.type !== 'character') throw new Error('Expected a bundled Character');
-  const original = entry.content;
+  const { harness, adapter, name, primary, installedIds, originals } = await bundleHarness();
+  const characterId = 'daoyuan.character.桃幽';
+  const owner = bundleOwnerByEntryId(BUNDLE_CORE_VERSION, characterId)!;
+  const target = { packageId: owner.packageId, entryId: characterId };
+  const original = workshopPatchedEntryContentSchema('character', 'published').parse(originals.get(target.entryId));
   const image = { url: 'https://images.example/taoyou.webp', theme: 'default', tags: [] };
   const provider = fixtureRelease('1.0.0', 'a'.repeat(64), 'b'.repeat(64));
   const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
@@ -187,10 +190,9 @@ it('restores a signed Character body and clears its portrait when its provider a
     ],
   });
   const runtime = createWorkshopContentRuntime();
-  const evidence = releases.slice(1);
   for (const installing of [true, false]) {
     const snapshot = await capture(harness);
-    const selected = installing ? [...evidence, provider] : evidence.filter(item => item.packageId !== owner.packageId);
+    const selected = installing ? [provider] : [];
     const changes = installing ? [] : snapshot.worldbookEntries.filter(({ entry }) => owner.uids.includes(entry.uid));
     const content = installing
       ? { ...original, worldbook: { ...original.worldbook, content: 'Provider body' }, images: [...original.images, image] }
@@ -198,16 +200,19 @@ it('restores a signed Character body and clears its portrait when its provider a
     const plan = currentPlan({
       kind: 'source-target', snapshotId: snapshot.snapshotId,
       registry: { trustDomain: 'preview', generation: '1', indexSha256 },
-      evidence: installing ? selected : evidence,
+      evidence: selected,
       source: {
+        ...(snapshot.installation?.installedBuiltinDlcs && { installedBuiltinDlcs: snapshot.installation.installedBuiltinDlcs }),
         packages: capturedSourcePackages(snapshot), replacements: capturedSourceReplacements(snapshot),
         cardRegexes: [], primaryWorldbooks: changes.map(({ sourceId, entry }) => ({ sourceId, enabled: entry.enabled })),
       },
       target: {
+        coreVersion: BUNDLE_CORE_VERSION,
+        installedBuiltinDlcs: installing ? installedIds : installedIds.filter(id => id !== owner.packageId),
         cardRegexes: [], primaryWorldbooks: changes.map(({ sourceId }) => ({ sourceId, enabled: false })),
         packages: selected.map(identity => ({
           release: planRelease(identity), installationOwnership: 'manual', entries: [],
-          contentVersion: bundles.find(pkg => pkg.packageId === identity.packageId)?.contentVersion ?? 4,
+          contentVersion: 4,
         })),
         replacements: [{
           target, kind: 'character', write: 'reconcile',
@@ -238,7 +243,7 @@ it('restores a signed Character body and clears its portrait when its provider a
 
 it('checks retained local directories but accepts a provider removal that restores the readable original', async () => {
   const fixture = await bundleHarness();
-  const { adapter, harness, name, bundles, releases, injection, originals } = fixture;
+  const { adapter, harness, name, installedIds, releases, injection, originals } = fixture;
   const { replacements } = await injectionPatches(fixture);
   const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.玄天界主要势力与组织' };
   const original = workshopPatchedEntryContentSchema('worldbook', 'published').parse(originals.get(target.entryId));
@@ -251,17 +256,17 @@ it('checks retained local directories but accepts a provider removal that restor
   async function proposal(keep: boolean) {
     const snapshot = await capture(harness);
     const evidence = [...releases, provider];
-    const version = (id: string) => bundles.find(pkg => pkg.packageId === id)?.contentVersion
-      ?? (id === injection.packageId ? injection.contentVersion : 4);
+    const version = (id: string) => id === injection.packageId ? injection.contentVersion : 4;
     return currentPlan({
       kind: 'source-target', snapshotId: snapshot.snapshotId,
       registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence,
       source: {
+        ...(snapshot.installation?.installedBuiltinDlcs && { installedBuiltinDlcs: snapshot.installation.installedBuiltinDlcs }),
         packages: capturedSourcePackages(snapshot).map(pkg => ({ ...pkg, contentVersion: version(pkg.release.packageId) })),
         replacements: capturedSourceReplacements(snapshot), cardRegexes: [], primaryWorldbooks: [],
       },
       target: {
-        coreVersion: BUNDLE_CORE_VERSION, cardRegexes: [], primaryWorldbooks: [],
+        coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: installedIds, cardRegexes: [], primaryWorldbooks: [],
         packages: (keep ? evidence : releases).map(identity => ({
           release: planRelease(identity), installationOwnership: 'manual', entries: [], contentVersion: version(identity.packageId),
         })),

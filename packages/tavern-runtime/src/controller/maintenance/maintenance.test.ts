@@ -1,5 +1,5 @@
 import { loadVerifiedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
-import { bundleEntryId, bundledReleases } from '@daoyuan/content/workshop-identity';
+import { builtinDlcs } from '@daoyuan/content/workshop-identity';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   workshopTavernHostMessageCodec,
@@ -358,8 +358,8 @@ it('offers reviewed primary switches without a manual installation and keeps unr
   });
   const inspection = await (await connect(adapter)).inspect();
   expect(inspection.switchSources).toMatchObject([{ recordHandle: null, switches: [
-    { packageId: 'dlc:daoyuan.taohuazhuozhuo', enabled: false },
-    { packageId: 'dlc:daoyuan.taohuazhuozhuo', enabled: true },
+    { entryId: 'daoyuan.worldbook.势力详情_桃花宗', enabled: false },
+    { entryId: 'daoyuan.character.桃幽', enabled: true },
   ] }]);
   expect(adapter.calls).toEqual([]);
 });
@@ -379,8 +379,12 @@ it('carries all configured bundles through the migration bridge using real 5.6.0
   const originalRead = adapter.readWorldbook.bind(adapter);
   adapter.readWorldbook = name => name === 'Bob' ? Effect.succeed({ name, entries, unusableItems: [] }) : originalRead(name);
   const inspection = await (await connect(adapter)).inspect();
-  expect(inspection.switchSources?.[0]?.switches).toEqual(bundledReleases.flatMap(({ packageId, uids }) =>
-    uids.map(uid => ({ packageId, entryId: bundleEntryId(uid), enabled: uid % 2 === 0 }))));
+  const members = new Set(builtinDlcs.flatMap(bundle => bundle.memberEntryIds));
+  const expected = source.card.entries.flatMap(({ entryId, sourceBinding }) =>
+    members.has(entryId) && sourceBinding.sourceType === 'worldbook'
+      ? [{ entryId, enabled: sourceBinding.sourceId % 2 === 0 }] : []);
+  expect(inspection.switchSources?.[0]?.switches).toHaveLength(expected.length);
+  expect(inspection.switchSources?.[0]?.switches).toEqual(expect.arrayContaining(expected));
 });
 
 async function prepareRepairs(...args: Parameters<typeof requestRepairs>) {
