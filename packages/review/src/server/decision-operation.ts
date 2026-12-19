@@ -1,4 +1,5 @@
 import type { PublicationPlanSelection } from '@daoyuan/publication/domain/build-plan';
+import { approvalCatalogReference } from '@daoyuan/publication/server/approval-catalog';
 import 'server-only';
 
 import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
@@ -39,7 +40,7 @@ import {
   encodeReviewFeedback,
   encodePublicationBuildPlan,
 } from './canonical';
-import { isSubmissionCurrentlyPublishable } from './current-publication-policy';
+import { submissionApprovalCatalog } from './current-publication-policy';
 import {
   ReviewDecisionAnalysisRejectedError,
   type ReviewDecisionAnalysisParticipant,
@@ -219,10 +220,11 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
       let approvalCatalog = null;
       if (command.action === 'approve') {
         const catalog = yield* awaitPort(options.catalog.readCurrent(transaction));
-        if (!isSubmissionCurrentlyPublishable(target.content, catalog)) {
+        const frozen = submissionApprovalCatalog(target.content, catalog);
+        if (frozen === null) {
           throw reviewFailure('REVIEW_DEPENDENCY_INVALID');
         }
-        approvalCatalog = catalog;
+        approvalCatalog = approvalCatalogReference(frozen);
       }
 
       if (command.action === 'reject') {
@@ -289,8 +291,8 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
                 version: lineage.version,
                 baseReleaseId: target.baseReleaseId,
               },
-              approvalCatalog: approvalCatalog.envelope,
-              approvalCatalogHash: approvalCatalog.catalogHash,
+              approvalCatalogReference: approvalCatalog.reference,
+              approvalCatalogHash: approvalCatalog.approvalCatalogHash,
               frozenAt: now(),
             });
             const encodedBuildPlan = encodePublicationBuildPlan(buildPlan);
@@ -300,6 +302,7 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
               buildPlan,
               buildPlanEnvelope: encodedBuildPlan.envelope,
               buildPlanHash: encodedBuildPlan.sha256,
+              approvalCardManifests: approvalCatalog.cardManifests,
             });
           })();
       const decision = unwrapReviewPersistence(

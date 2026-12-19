@@ -74,6 +74,7 @@ import {
   publicationBuildWireSchema,
   publicationBuildWireSchemaV1V3,
   publicationBuildWireSchemaV1V4,
+  publicationBuildWireSchemaV1V5,
 } from './build';
 import { releasePublicationIdSchema } from './release-publication';
 import {
@@ -340,15 +341,17 @@ function packageReleasePrivateDataSchemaV5BaseAt<V extends WorkshopEntryContentV
  */
 function packageReleasePrivateDataSchemaV6BaseAt<V extends WorkshopEntryContentVersion>(version: V) {
   return packageReleasePrivateDataSchemaV5BaseAt(version).extend({
-    build: publicationBuildWireSchema,
+    build: publicationBuildWireSchemaV1V5,
   });
 }
 /**
  * PackageRelease v7 records entries that state their operation, so a release
- * may hold replacements. Card relations can also name built-in DLCs.
+ * may hold replacements. Card relations can also name built-in DLCs. It also
+ * records Build v6, whose plan may name its CardManifests by stored hash.
  */
 function packageReleasePrivateDataSchemaV7BaseAt<V extends WorkshopEntryContentVersion>(version: V) {
   return packageReleasePrivateDataSchemaV6BaseAt(version).extend({
+    build: publicationBuildWireSchema,
     relations: z.array(packageReleaseRelationSchema),
     entries: z.array(packageReleaseEntrySchemaV7At(version)).max(DYMOD_MAX_ARCHIVE_ENTRIES - 1),
   });

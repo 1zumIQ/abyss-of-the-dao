@@ -7,6 +7,7 @@ import { eq, sql } from 'drizzle-orm';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
   PUBLICATION_BUILD_PROFILE_V3,
+  publicationBuildPlanCodec,
   publicationBuildPlanEnvelopeSchemaV1,
 } from '@daoyuan/publication/domain/build-plan';
 import {
@@ -45,6 +46,7 @@ import {
   createDrizzleWorkshopPublicationPersistence,
 } from '@daoyuan/publication/server/drizzle-persistence';
 import {
+  decodePersistedPublicationBuildPlan,
   publicationCanonicalIdentity,
 } from '@daoyuan/publication/server/canonical';
 import {
@@ -62,6 +64,13 @@ import {
 import { createPublicationAdministrationReads } from '@daoyuan/publication/server/administration-read';
 import { registerWorkshopPublicationManualRetry } from '@daoyuan/publication/server/manual-retry';
 import { PublicationObjectStorageError } from '@daoyuan/publication/server/object-storage';
+import {
+  approvalCatalogOf,
+  approvalCatalogReference,
+  storeApprovalCardManifests,
+  type ApprovalCardManifestRecord,
+} from '@daoyuan/publication/server/approval-catalog';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { createWorkshopPublicationReconciliationService } from './workflow-reconciliation';
 import type {
   WorkshopDatabase,
@@ -2129,6 +2138,103 @@ describe('Drizzle Publication persistence', () => {
     await expect(inTransaction((transaction) => (
       persistence.readSealedBuild(transaction, fence)
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+  });
+});
+
+describe('approval catalogs that name their CardManifests', () => {
+  /**
+   * Rewrites the stored plan as Plan v5 with `reference` (by default, the
+   * stored catalog's own) and stores `cardManifests` (by default, its rows).
+   */
+  async function referenceStoredPlan(options: Readonly<{
+    reference?: (split: ReturnType<typeof approvalCatalogReference>) => ReturnType<typeof approvalCatalogReference>;
+    cardManifests?: readonly ApprovalCardManifestRecord[];
+  }> = {}) {
+    const { rows: [stored] } = await testDatabase.database.query<{ input_envelope: unknown; input_hash: string }>(`
+      select input_envelope, input_hash from workshop_release_publications
+      where release_publication_id = $1
+    `, [ids.publication]);
+    if (!stored) throw new Error('The publication fixture has no stored plan');
+    const plan = decodePersistedPublicationBuildPlan(stored.input_envelope, stored.input_hash).data;
+    const catalog = approvalCatalogOf(plan, []);
+    const split = (options.reference ?? ((value) => value))(approvalCatalogReference(catalog));
+    const { approvalCatalog: _embedded, ...planData } = plan as typeof plan & { approvalCatalog?: unknown };
+    const envelope = publicationBuildPlanCodec.encode({
+      ...planData,
+      approvalCatalogReference: split.reference,
+      approvalCatalogHash: split.approvalCatalogHash,
+    });
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_release_publications set input_envelope = $2::jsonb, input_hash = $3
+        where release_publication_id = $1
+      `, [ids.publication, JSON.stringify(envelope), canonicalHash(envelope)]);
+    });
+    await inTransaction((transaction) => runPromise(
+      storeApprovalCardManifests(transaction, options.cardManifests ?? split.cardManifests),
+    ));
+    return { catalog, envelope };
+  }
+
+  const readPlanning = async () => {
+    const fence = initialPublicationAddress();
+    await createStepService(registryWithoutHandoff).registerAndClaimAttempt(fence);
+    return inTransaction((transaction) => (
+      createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readPlanning(transaction, fence)
+    ));
+  };
+
+  it('builds from the materialized catalog and seals Build v6 without the CardManifests', async () => {
+    const { catalog, envelope } = await referenceStoredPlan();
+    expect(envelope.schemaVersion).toBe(5);
+
+    const fence = await sealFinalizablePublication();
+    const planning = await inTransaction((transaction) => (
+      createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readPlanning(transaction, fence)
+    ));
+    const { rows: [sealed] } = await testDatabase.database.query<{ build_envelope: { schemaVersion: number } }>(
+      'select build_envelope from workshop_publication_builds',
+    );
+
+    expect(planning).toMatchObject({ ok: true, value: { trustedCatalog: catalog } });
+    expect(sealed?.build_envelope.schemaVersion).toBe(6);
+    expect(JSON.stringify(sealed?.build_envelope)).not.toContain('"cardManifests"');
+  });
+
+  it.each([
+    ['names a CardManifest that is not stored', () => ({
+      reference: (split: ReturnType<typeof approvalCatalogReference>) => ({
+        ...split,
+        reference: { ...split.reference, cardManifestHashes: ['e'.repeat(64)] },
+      }),
+      cardManifests: [],
+    })],
+    ['names a stored CardManifest that does not match its hash', () => {
+      const manifestHash = 'f'.repeat(64);
+      return {
+        reference: (split: ReturnType<typeof approvalCatalogReference>) => ({
+          ...split,
+          reference: { ...split.reference, cardManifestHashes: [manifestHash] },
+        }),
+        cardManifests: [{ manifestHash, manifestEnvelope: { schemaVersion: 1, data: {} } }],
+      };
+    }],
+  ])('fails planning closed when the plan %s', async (_case, options) => {
+    await referenceStoredPlan(options());
+
+    await expect(readPlanning()).resolves.toMatchObject({
+      ok: false, code: 'data_integrity', cause: { name: 'ApprovalCatalogIntegrityError' },
+    });
+  });
+
+  it.each([
+    ['update', "update workshop_approval_card_manifests set manifest_envelope = '{}'::jsonb"],
+    ['delete', 'delete from workshop_approval_card_manifests'],
+  ])('refuses to %s a stored CardManifest', async (_case, statement) => {
+    await referenceStoredPlan();
+
+    await expect(testDatabase.database.query(statement))
+      .rejects.toThrow('Workshop approval CardManifests are immutable');
   });
 });
 

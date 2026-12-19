@@ -16,7 +16,7 @@ import {
 } from '@daoyuan/domain/normalized-image';
 import {
   publicationBuildCodec,
-  publicationBuildDataSchemaV5,
+  publicationBuildDataSchemaV6,
   publicationWorkflowFailureRecordSchema,
   type PublicationBuildData,
   type PublicationWorkflowOperationPhase,
@@ -346,7 +346,7 @@ export function createWorkshopPublicationStepService<Transaction>(
               return { ok: false, code: 'data_integrity' } as const;
             }
             const build = existing?.build ?? encodePublicationBuildWithVerifiedPlan(
-              publicationBuildDataSchemaV5.parse({
+              publicationBuildDataSchemaV6.parse({
                 buildId: generateId(),
                 releasePublicationId: plan.sourceLineage.releasePublicationId,
                 buildPlan: read.buildPlan.envelope,
