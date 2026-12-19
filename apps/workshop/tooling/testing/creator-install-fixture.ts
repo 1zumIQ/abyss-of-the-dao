@@ -98,7 +98,7 @@ for (const kind of ['regular', 'creator'] as const) {
   }
 }
 const creator = packages.find(pkg => pkg.kind === 'creator')!;
-if (creator.contentVersion !== 5) throw new Error('A text patch requires entry-content 5');
+if (creator.contentVersion !== 4) throw new Error('A text patch requires entry-content 4');
 const directory = await identifyOpeningDirectory({ schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } });
 const now = Date.now();
 const manifests = (await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardCoreSnapshot))).map(({ published }) => published.data);

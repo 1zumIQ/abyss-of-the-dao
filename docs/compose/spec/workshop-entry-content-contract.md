@@ -1,7 +1,7 @@
 # Workshop entry-content contract and kind ownership
 
 > [Entry operations](../../architecture/workshop-card-core.md#package-entries)
-> extend this design in EC v4 and [text patches](./workshop-preinstalled-dlcs-and-text-patches.md#text-patches) in EC v5. See [schema evolution](../../architecture/schema-evolution.md)
+> and [text patches](./workshop-preinstalled-dlcs-and-text-patches.md#text-patches) extend this design in EC v4. See [schema evolution](../../architecture/schema-evolution.md)
 > for current readers and writers.
 >
 > Status: Implemented with Option A (chosen by the user).

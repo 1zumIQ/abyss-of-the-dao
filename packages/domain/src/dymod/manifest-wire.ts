@@ -111,7 +111,7 @@ const entryDocumentSchemas = new Map(WORKSHOP_ENTRY_CONTENT_VERSIONS.map((versio
     kind, {
       add: withDymodCryptographicJsonPrecondition<DymodEntryDocumentV1>(workshopDymodEntrySchema(kind, version)),
       replace: workshopEntryContentVersionHasOperations(version)
-        ? withDymodCryptographicJsonPrecondition<DymodReplacementDocument>(workshopReplacementDocumentSchema(version, kind, 'published'))
+        ? withDymodCryptographicJsonPrecondition<DymodReplacementDocument>(workshopReplacementDocumentSchema(kind, 'published'))
         : z.never(),
     },
   ])),

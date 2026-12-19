@@ -447,7 +447,7 @@ describe('Workshop review server transport', () => {
 
     expect(projectReviewSubmissionSectionTransport(detail, { kind: 'entries', offset: 0 })).toEqual({
       kind: 'entries',
-      contentVersion: 5,
+      contentVersion: 4,
       total: 2,
       nextOffset: null,
       items: [

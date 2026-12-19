@@ -676,11 +676,11 @@ async function createSignedFixture(
       const body = release.worldbook;
       const pool = poolAt(packageIndex);
       const encoded = pool ? encodeRegistryCanonicalJson(releaseDocumentWireSchemaV4, {
-        ...content, schemaVersion: 4, contentVersion: 5, openingPresets: {},
+        ...content, schemaVersion: 4, contentVersion: 4, openingPresets: {},
         entries: Object.fromEntries(pool.entries.map((entry, index) => [fixtureEntryId(index), entry])),
         ordering: { ...content.ordering, scriptOrder: [], openingPresetOrder: [], regexOrder: [] },
       }) : body !== undefined ? encodeRegistryCanonicalJson(releaseDocumentWireSchemaV4, {
-        ...content, schemaVersion: 4, contentVersion: 5, openingPresets: {},
+        ...content, schemaVersion: 4, contentVersion: 4, openingPresets: {},
         entries: { [indexedEntryId]: typeof body === 'string'
           ? { type: release.character ? 'character' : 'worldbook', operation: 'add', defaultEnabled: true, content: {
               displayName: 'Snow', worldbook: { ...createDymodTestWorldbook(), content: body }, images: [],
@@ -812,7 +812,7 @@ async function createSignedFixture(
   const current = options.pool || primaryReleaseDocument.worldbook ? decodeRegistryIndexWire({ ...index, cardManifests: [] }) : null;
   const indexIdentity = await identifyRegistryIndex(current ? encodeRegistryIndexWire({
     ...current, cardManifests: index.cardManifests, packages: current.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : ({
-      ...pkg, releases: pkg.releases.map(release => ({ ...release, contentVersion: 5 })),
+      ...pkg, releases: pkg.releases.map(release => ({ ...release, contentVersion: 4 })),
     })),
   }) : cardManifest?.contentVersion === 2
     ? {

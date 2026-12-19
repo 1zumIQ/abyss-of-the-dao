@@ -112,7 +112,7 @@ it('plans every slot without writing, then writes the relations and eight replac
     expectedRevision: 3, dependencies: { 'daoyuan.core': coreVersion }, conflicts: {},
   } });
   expect(remote.writes[1]!.body).toEqual({ schemaVersion: 3, data: {
-    expectedRevision: 4, contentVersion: 5, ownerVersion: coreVersion, entry: release.entries[0],
+    expectedRevision: 4, contentVersion: 4, ownerVersion: coreVersion, entry: release.entries[0],
   } });
   expect(result).toMatchObject({ status: 'passed', data: { applied: true, revision: 12, changed: true } });
   expect((result.data as { slots: { entryId: string }[] }).slots.map(({ entryId }) => entryId))
@@ -135,7 +135,7 @@ it('updates only changed slots, leaves identical ones and creates missing ones',
   expect(remote.writes[0]).toEqual({
     method: 'PUT', path: `/workshop/api/drafts/${draftId}/entries/${stored(1).entryId}`,
     body: { schemaVersion: 3, data: {
-      expectedRevision: 3, contentVersion: 5, ownerVersion: coreVersion, entry: release.entries[1],
+      expectedRevision: 3, contentVersion: 4, ownerVersion: coreVersion, entry: release.entries[1],
     } },
   });
   expect(remote.writes.filter(({ method }) => method === 'POST')).toHaveLength(6);

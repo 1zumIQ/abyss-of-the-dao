@@ -62,7 +62,7 @@ function document(
   entries: Readonly<Record<string, unknown>>,
   dependencies: Readonly<Record<string, string>> = { [CORE]: `^${CORE_VERSION}`, [OWNER]: '^1.0.0' },
 ): ReleaseDocument {
-  return { contentVersion: 5, dependencies, conflicts: {}, entries } as unknown as ReleaseDocument;
+  return { contentVersion: 4, dependencies, conflicts: {}, entries } as unknown as ReleaseDocument;
 }
 
 function release(

@@ -682,8 +682,8 @@ const replacementPatches = [
  * the plan V3 that installs it.
  */
 async function createReplacementFixture(withAddition: boolean, owner?: VerifierFixture): Promise<VerifierFixture> {
-  const contentVersion = withAddition || owner ? 5 : 4;
-  const edits = (index: number) => contentVersion === 5 && index === 0
+  const contentVersion = 4;
+  const edits = (index: number) => (withAddition || owner) && index === 0
     ? { textPatch: signedTextPatch }
     : { patch: replacementPatches[index] };
   const source = createDymodTestBuild();
@@ -1855,7 +1855,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       const original = owner.releases[0]!;
       const version = signedTextPatch.baseVersion;
       const originalBody = (content: string) => canonicalBytes({
-        ...fixture.releaseDocument, contentVersion: 5, package: { ...fixture.releaseDocument.package, version },
+        ...fixture.releaseDocument, contentVersion: 4, package: { ...fixture.releaseDocument.package, version },
         entries: { [dymodTestEntryId]: {
           type: 'worldbook', operation: 'add', defaultEnabled: true,
           content: { displayName: 'Snow', worldbook: { ...createDymodTestWorldbook(), content }, images: [] },
