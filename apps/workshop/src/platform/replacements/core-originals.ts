@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { buildWorkshopBundleReleases } from '@daoyuan/card-data/bundle-releases';
+import { bundledReleases } from '@daoyuan/content/workshop-identity';
+import type { CardOriginalsDocumentDataV1 } from '@daoyuan/domain/card-manifest/originals';
 import { env } from 'cloudflare:workers';
 import * as Effect from 'effect/Effect';
 
@@ -9,7 +12,7 @@ import {
   UnsupportedCardCoreVersionError,
   loadPublishedCardCoreSnapshot,
 } from '@daoyuan/card-data/manifests';
-import type { SourceContentHash } from '@daoyuan/domain/card-manifest';
+import { isCardCoreEntry, type SourceContentHash } from '@daoyuan/domain/card-manifest';
 import {
   CARD_ORIGINALS_DOCUMENT_MAX_BYTES,
   cardOriginalsPart,
@@ -132,7 +135,7 @@ const readOriginal = Effect.fn('workshop.core-originals.read-original')(function
     return { status: 'unavailable', reason: WORKSHOP_CORE_ORIGINAL_READER_REASONS.unpublishedCore } as const;
   }
   const entry = workshopEntriesById(core.card.entries).get(request.entryId);
-  if (entry === undefined) {
+  if (entry === undefined || !isCardCoreEntry(core.card.coreVersion, entry)) {
     return { status: 'unavailable', reason: WORKSHOP_CORE_ORIGINAL_READER_REASONS.unknownEntry } as const;
   }
   const { cardManifestHash: hash } = core;
@@ -175,3 +178,27 @@ export function readWorkshopCoreOriginal(
 ): Promise<WorkshopCoreOriginal> {
   return runPromise(readOriginal(request, reads));
 }
+
+/** Resolve the fixed entry identities only after verifying this deployment's distribution. */
+export const readBundleRelease = Effect.fn('workshop.bundle.read-release')(function* (packageId: string) {
+  const bundle = bundledReleases.find(item => item.packageId === packageId);
+  if (!bundle) throw new WorkshopCoreOriginalsDocumentError('Unknown preinstalled package');
+  const core = yield* portStep(() => loadPublishedCardCoreSnapshot(bundle.version));
+  const { cardManifestHash } = core;
+  const originals: CardOriginalsDocumentDataV1['originals'] = {};
+  for (const entry of core.card.entries) {
+    const source = entry.sourceBinding;
+    if (source.sourceType !== 'worldbook' || !bundle.uids.includes(source.sourceId)) continue;
+    const part = cardOriginalsPart(entry);
+    const path = workshopCardOriginalsPartPublicPathname(cardManifestHash, part);
+    const document = yield* readDocument(bundle.version, cardManifestHash, part, path);
+    const original = document.originals[entry.entryId];
+    if (!original || !(yield* portStep(() => verifyCardOriginal(entry, original, digestSha256Hex)))) {
+      return yield* Effect.fail(new WorkshopCoreOriginalsDocumentError(`Invalid bundled original for ${entry.entryId}`));
+    }
+    originals[entry.entryId] = original;
+  }
+  const [release] = buildWorkshopBundleReleases(core, { coreVersion: bundle.version, cardManifestHash, originals }, packageId);
+  if (!release) throw new WorkshopCoreOriginalsDocumentError('Missing preinstalled package');
+  return release;
+});

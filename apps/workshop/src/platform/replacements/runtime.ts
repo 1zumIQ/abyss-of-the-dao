@@ -1,4 +1,7 @@
 import 'server-only';
+import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
+import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
+import { cardCoreEntries } from '@daoyuan/domain/card-manifest';
 
 import * as Effect from 'effect/Effect';
 
@@ -25,7 +28,7 @@ const listCoreEntries = Effect.fn('workshop.replacement-originals.list-core-entr
   const { isPublishedCardCoreVersion, loadPublishedCardCoreSnapshot } = yield* portStep(() => import('@daoyuan/card-data/manifests'));
   if (!isPublishedCardCoreVersion(coreVersion)) return null;
   const { card } = yield* portStep(() => loadPublishedCardCoreSnapshot(coreVersion));
-  return card.entries.map(({ entryId, kind, sourceBinding }) => ({ entryId, kind, label: sourceBinding.sourceName }));
+  return cardCoreEntries(card).map(({ entryId, kind, sourceBinding }) => ({ entryId, kind, label: sourceBinding.sourceName }));
 });
 
 const loadRelease = Effect.fn('workshop.replacement-originals.load-release')(function* (
@@ -95,4 +98,21 @@ export const workshopSubmissionReplacementOriginals = createWorkshopSubmissionRe
 /** Script review reads multiple targets together. Never share its releases across Workflow steps. */
 export function workshopScriptReviewOriginals() {
   return createWorkshopSubmissionReplacementOriginalReader(operationOriginals(), submissionRequests);
+}
+
+export function readWorkshopBundleDraft(packageId: string) {
+  return runPromise(Effect.gen(function* () {
+    const { readBundleRelease } = yield* portStep(() => import('./core-originals'));
+    const release = yield* readBundleRelease(packageId);
+    const entries = Object.fromEntries(Object.entries(release.entries).map(([id, entry]) => {
+      if (!('content' in entry)) throw new Error('Preinstalled packages only add entries');
+      return [id, { operation: 'add', type: entry.type, content: entry.content }];
+    }));
+    return {
+      version: release.version,
+      dependencies: release.dependencies,
+      entries: authoringDraftDataSchema.shape.entries.parse(entries),
+      ordering: normalizeWorkshopEntryOrdering({ ...release.ordering, styleOrder: [] }),
+    };
+  }));
 }

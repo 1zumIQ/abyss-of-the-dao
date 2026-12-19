@@ -20,13 +20,24 @@ export default {
     { id: 'card-data.card-source', sourceRoot: 'packages/card-data/src/card-source', runtimeKind: 'browser-safe' },
   ],
   allowedEdges: {
+    'card-data.bundles': ['content.workshop-identity', 'domain.tavern'],
     'card-data.character-pools': ['domain.card-manifest'],
     'card-data.manifest-hashes': ['content.versioning'],
     'card-data.manifests': ['rules.card-manifest-integrity', 'domain.card-manifest', 'content.versioning', 'effect-kit.ports', 'effect-kit.run'],
     'card-data.card-source': ['domain.card-manifest', 'domain.tavern', 'rules.tavern-projection', 'schema.canonical-json'],
     // Built-in entry originals from registered card source, verified against the published manifests,
     // and the card originals documents built from them.
+    'card-data.bundle-releases': [
+      'card-data.manifests',
+      'content.workshop-identity',
+      'domain.card-manifest',
+      'domain.dymod',
+      'domain.entry-content',
+      'domain.mod-content',
+    ],
     'card-data.source-originals': [
+      'card-data.bundle-releases',
+      'card-data.bundles',
       'card-data.card-source',
       'card-data.manifests',
       'domain.card-manifest',

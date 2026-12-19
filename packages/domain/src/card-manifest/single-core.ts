@@ -2,7 +2,7 @@ import {
   installableWorkshopEntryKindSchemaAt,
   workshopEntryContentVersionSchema,
 } from '@daoyuan/domain/entry-content';
-import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
+import { bundleOwner, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
 import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 import { z } from 'zod';
@@ -23,7 +23,7 @@ import {
 
 /**
  * The one fixed, required root the exact registered card supplies. It owns
- * every built-in entry and is the only card node a relation may name.
+ * the unbundled entries and is the only card node a relation may name.
  */
 export { DAOYUAN_CORE_ID };
 
@@ -59,8 +59,8 @@ const cardBuiltinEntrySchemaV2 = sourceBackedManagedEntryDefinitionSchemaV1
   .superRefine(addManagedRegexEntryIssues);
 
 /**
- * CardManifest v2: the exact card as one core. Every entry is source-backed
- * and belongs to `daoyuan.core`; Entry Groups replace the components of v1.
+ * CardManifest v2 records the physical entries of the distribution.
+ * Logical core ownership excludes the entries of preinstalled packages.
  */
 export const cardManifestDataSchemaV2 = z.strictObject({
   coreVersion: cardCoreVersionSchema,
@@ -204,6 +204,15 @@ export function normalizeCardManifest(envelope: PersistedCardManifestEnvelope): 
 /** Decodes a published manifest of any version, keeping it exactly as published. */
 export function decodePersistedCardManifest(input: unknown): PersistedCardManifestEnvelope {
   return persistedCardManifestEnvelopeSchema.parse(input);
+}
+
+/** Keep the physical manifest intact. Only logical core entries are core replacement targets. */
+export function isCardCoreEntry(version: string, { sourceBinding }: CardBuiltinEntry): boolean {
+  return sourceBinding.sourceType !== 'worldbook' || !bundleOwner(version, sourceBinding.sourceId);
+}
+
+export function cardCoreEntries(card: CardManifestData): readonly CardBuiltinEntry[] {
+  return card.entries.filter(entry => isCardCoreEntry(card.coreVersion, entry));
 }
 
 /** The Entry Groups an entry belongs to, in manifest order. */
