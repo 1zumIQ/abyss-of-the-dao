@@ -330,6 +330,13 @@
       "when": 1797338770844,
       "tag": "20261215124610_contract_release_entry_replacements",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797718804363,
+      "tag": "20261219222004_expand_registry_publisher_projection_change",
+      "breakpoints": true
     }
   ]
 }
