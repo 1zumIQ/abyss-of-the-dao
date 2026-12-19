@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  isWorkshopTavernLocalStateRefusal,
   type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernFailureEvidenceV3,
   type WorkshopTavernFrameMessage,
@@ -1082,7 +1083,7 @@ export class WorkshopTavernController {
     const diagnostic = safeFailureDiagnostic(error, { stage: 'content-projection' });
     // The failed capture produced no Ledger, which is not an empty installation.
     const ledger = capturedLedgerEvidence(null);
-    action.fail(error, { diagnostic, partial: false, ledger });
+    if (!isWorkshopTavernLocalStateRefusal(diagnostic)) action.fail(error, { diagnostic, partial: false, ledger });
     this.#emitFailure(
       emit,
       message.actionId,
@@ -1209,8 +1210,9 @@ export class WorkshopTavernController {
         : failureDiagnostic);
     const focusRegexIds = failureEvidenceRegexIds(error);
     const ledger = capturedLedgerEvidence(this.#capture);
-    // A capacity refusal is the target's size, not a fault to report.
-    if (!isWorkshopTavernSnapshotCapacityError(error)) {
+    // A capacity refusal is the target's size, and a local-state refusal the
+    // user's Tavern state, not a fault to report.
+    if (!isWorkshopTavernSnapshotCapacityError(error) && !isWorkshopTavernLocalStateRefusal(diagnostic)) {
       action.fail(error, {
         diagnostic,
         partial: false,
@@ -1614,7 +1616,7 @@ export class WorkshopTavernController {
     if (code === 'session-invalid' || code === 'cancelled') {
       // Nothing was written: the mutation stopped because its session ended.
       action.end(code);
-    } else if (!conflict && refusal?.expected !== true) {
+    } else if (!conflict && refusal?.expected !== true && (mutated || !isWorkshopTavernLocalStateRefusal(diagnostic))) {
       const firstReadback = error instanceof WorkshopTavernFinalCaptureError ? error.firstReadback : undefined;
       action.fail(error, {
         diagnostic,
