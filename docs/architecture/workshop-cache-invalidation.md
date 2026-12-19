@@ -124,6 +124,11 @@ count map and ordered ranking IDs. All three download statistics routes bypass
 the Response Store before lookup. They verify the current descriptor on every
 request and rebuild a missing projection from the verified Index and Redis.
 The isolate may reuse a settled snapshot under the same freshness rules.
+The projection stays keyed by the Index, even across a release that leaves
+count membership and rank eligibility unchanged: a snapshot lives at most 300
+seconds from its `asOf`, so such reuse would save at most one Redis count read
+per release and cache location, while the miss projects in under a
+millisecond for the production Index.
 The public v1 responses retain browser revalidation. GET and HEAD use a
 validator computed over the selected JSON, so each query validates its own
 representation without a per-query R2 object.
@@ -198,8 +203,8 @@ rebuilds the plan from the same durable identity. Mutation identity, not a
 
 | Trigger | Affected pages | Affected API dependencies | Retained caches |
 | --- | --- | --- | --- |
-| Release published | Directory; changed package and all its exact-release pages; owning publisher and its package/release family for converged publisher facts. | Directory, targets, opening directory, latest summary/history of the package and owning publisher projections. Existing exact-release HTTP bodies are independent of a newer version. | Unrelated publisher/package pages and APIs; independent shells; immutable objects; TTL-managed reads. |
-| Publisher profile changed | Directory, publisher page and all package/exact-release pages embedding that publisher. | Directory/targets search and summaries containing publisher facts; publisher detail/package lists and latest-package bodies. | Historical exact-release HTTP overview and content partitions; opening directory; entry preview; other publishers. |
+| Release published | Directory; changed package and all its exact-release pages; owning publisher page, and its package/release family when the release converged a publisher name or avatar. | Directory, targets, opening directory, latest summary/history of the package and owning publisher projections. Existing exact-release HTTP bodies are independent of a newer version. | Unrelated publisher/package pages and APIs; independent shells; immutable objects; TTL-managed reads. |
+| Publisher profile changed | Directory, publisher page and, when the profile changed the projected name or avatar, all package/exact-release pages embedding that publisher. | Directory/targets search and summaries containing publisher facts; publisher detail/package lists and latest-package bodies. | Historical exact-release HTTP overview and content partitions; opening directory; entry preview; other publishers. |
 | Package withdrawn/restored | Directory, affected package/exact-release pages and owning publisher aggregate. | Package visibility, directory, targets, opening directory and publisher visibility/package list. | Other package content and unrelated publisher pages; independent shells. |
 | Release yanked/restored | Directory, affected package and its exact-release pages, owning publisher aggregate. | Latest summary/history, target candidates, opening directory, exact availability/relations/entry preview and owner package list. | Other exact-release HTTP content partitions when their bytes and visibility are unchanged; unrelated packages. |
 | CardManifest content changed in an ordinary Registry request | None: page projections do not embed CardManifest or resolved target graphs. | Targets only. | Directory, package/publisher pages and other APIs, including opening directory. |
@@ -208,6 +213,8 @@ rebuilds the plan from the same durable identity. Mutation identity, not a
 | Unknown scope: a maintenance GET without scope header, an undecodable header (400), a missing, unsucceeded or foreign request, invalid stored scope facts, or a scoped refresh still refused from the sixth delivery | Same explicit mutable Registry full refresh. | All `R`-tagged published projections. | The same independent surfaces above. |
 
 The package and release triggers above refresh the opening directory only when their snapshot pins a different opening-directory object from the snapshot it succeeded. There is one object row per content identity, so equal rows mean equal bytes, and a delayed refresh reads that historical pair, never the latest state. Two snapshots that both pin no directory count as unchanged. A request without both snapshots refreshes it.
+
+Sibling package and exact-release pages show only their own package and its publisher projection. The snapshot writer records on its snapshot row whether the composition changed any MOD publisher's name or avatar on a package available in both Indexes, compared with the Index it overlaid, which is its predecessor snapshot's. A release or profile change whose snapshot recorded no such change refreshes the publisher page and reads but leaves the siblings warm. A release that converges a changed profile, including onto previously inconsistent siblings, records the change. The fact is fixed when the snapshot is planned, so a delayed refresh reads what that publication did. A snapshot planned before the column existed, a bootstrap composition and a request without a snapshot refresh the whole family.
 
 The explicit reconciliation message intentionally combines drift reconciliation
 with an operator full refresh. It is used after active deployment and by the

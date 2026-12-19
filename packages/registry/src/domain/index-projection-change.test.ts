@@ -68,14 +68,12 @@ describe('Registry Index projection changes', () => {
     expect(diffRegistryIndexProjections(indexOf(packages), indexOf(base()))).toEqual(unchangedRegistryIndexProjections);
   });
 
-  it('keeps every projection but the package itself for a content update without openings', () => {
+  it('keeps every projection for a content update without openings', () => {
     const packages = base();
     const updated = { ...packages[0]!, releases: [release(1, '1.2.0'), ...(packages[0] as RegistryAvailablePackageV6).releases] } as RegistryPackageV6;
 
-    expect(diffRegistryIndexProjections(indexOf(packages), indexOf(replacing(packages, 0, updated)))).toEqual({
-      ...unchangedRegistryIndexProjections,
-      packageIds: [modId(1)],
-    });
+    expect(diffRegistryIndexProjections(indexOf(packages), indexOf(replacing(packages, 0, updated))))
+      .toEqual(unchangedRegistryIndexProjections);
   });
 
   it('changes the opening sources when a source release changes or leaves', () => {
@@ -85,33 +83,28 @@ describe('Registry Index projection changes', () => {
     const withoutOpenings = { ...source, releases: [release(2, '1.2.0', 0), ...source.releases] } as RegistryPackageV6;
 
     expect(diffRegistryIndexProjections(indexOf(packages), indexOf(replacing(packages, 1, newer))))
-      .toMatchObject({ packageIds: [modId(2)], openingSources: true, visibility: false });
+      .toEqual({ ...unchangedRegistryIndexProjections, openingSources: true });
     expect(diffRegistryIndexProjections(indexOf(packages), indexOf(replacing(packages, 1, withoutOpenings))))
-      .toMatchObject({ packageIds: [modId(2)], openingSources: true, visibility: false });
+      .toEqual({ ...unchangedRegistryIndexProjections, openingSources: true });
+    // Yanking a source's only visible releases also removes its presets.
+    expect(diffRegistryIndexProjections(indexOf(packages), indexOf(replacing(packages, 1, yank(yank(source, 0), 1)))))
+      .toEqual({ ...unchangedRegistryIndexProjections, openingSources: true });
   });
 
   it('keeps the opening sources when only an older release of a source is yanked', () => {
     const packages = base();
     expect(diffRegistryIndexProjections(indexOf(packages), indexOf(replacing(packages, 1, yank(packages[1] as RegistryAvailablePackageV6, 1)))))
-      .toEqual({ ...unchangedRegistryIndexProjections, packageIds: [modId(2)] });
+      .toEqual(unchangedRegistryIndexProjections);
   });
 
-  it('changes visibility when a package gains, loses or stops showing a release', () => {
+  it('names no publisher when a package appears, leaves or stops showing a release', () => {
     const packages = base();
     const allYanked = yank(yank(packages[0] as RegistryAvailablePackageV6, 0), 1);
     const withdrawn = { packageId: modId(1), availability: 'withdrawn', releases: [] } as unknown as RegistryPackageV6;
 
-    expect(diffRegistryIndexProjections(indexOf(packages), indexOf([...packages, modPackage(4)])))
-      .toMatchObject({ packageIds: [modId(4)], visibility: true, openingSources: false, publisherIds: [] });
-    expect(diffRegistryIndexProjections(indexOf(packages), indexOf(packages.slice(1))))
-      .toMatchObject({ packageIds: [modId(1)], visibility: true });
-    expect(diffRegistryIndexProjections(indexOf(packages), indexOf(replacing(packages, 0, allYanked))))
-      .toMatchObject({ packageIds: [modId(1)], visibility: true, openingSources: false });
-    expect(diffRegistryIndexProjections(indexOf(packages), indexOf(replacing(packages, 0, withdrawn))))
-      .toMatchObject({ packageIds: [modId(1)], visibility: true, publisherIds: [] });
-    // Yanking a source's only visible releases also removes its presets.
-    expect(diffRegistryIndexProjections(indexOf(packages), indexOf(replacing(packages, 1, yank(yank(packages[1] as RegistryAvailablePackageV6, 0), 1)))))
-      .toMatchObject({ openingSources: true, visibility: true });
+    for (const next of [[...packages, modPackage(4)], packages.slice(1), replacing(packages, 0, allYanked), replacing(packages, 0, withdrawn)]) {
+      expect(diffRegistryIndexProjections(indexOf(packages), indexOf(next))).toEqual(unchangedRegistryIndexProjections);
+    }
   });
 
   it('names the publisher whose presentation converged across its packages', () => {
@@ -120,14 +113,12 @@ describe('Registry Index projection changes', () => {
 
     expect(diffRegistryIndexProjections(indexOf(packages), indexOf(renamed))).toEqual({
       ...unchangedRegistryIndexProjections,
-      packageIds: [modId(1), modId(2), modId(3)],
       publisherIds: [publisherId],
     });
-  });
-
-  it('reports a card manifest change apart from packages', () => {
-    const packages = base();
-    const next = { ...indexOf(packages), cardManifests: [{ coreVersion: '5.2.0' }] } as unknown as RegistryIndex;
-    expect(diffRegistryIndexProjections(indexOf(packages), next)).toEqual({ ...unchangedRegistryIndexProjections, cardManifests: true });
+    // Only one inconsistent sibling still converges the family.
+    expect(diffRegistryIndexProjections(indexOf(packages), indexOf(replacing(packages, 2, renamed[2]!)))).toEqual({
+      ...unchangedRegistryIndexProjections,
+      publisherIds: [publisherId],
+    });
   });
 });
