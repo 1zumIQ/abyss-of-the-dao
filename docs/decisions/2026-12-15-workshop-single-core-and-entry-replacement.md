@@ -10,6 +10,10 @@
 > The 5.7.0 amendment derives optional DLC nodes from the Manifest and
 > extends the independently published pool package with directory injection.
 
+> Amended by [built-in Workshop Injection](./2026-12-19-workshop-builtin-injection.md).
+> The later decision governs injection delivery, historical component
+> relations and migration of published injection releases.
+
 ## Context
 
 In card 5.6.0 the base worldbook component owns 328 entries. An author

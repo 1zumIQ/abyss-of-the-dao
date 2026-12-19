@@ -1,6 +1,8 @@
 # Workshop single core and entry replacement
 
-> Status: Implemented. See the [card core](../../architecture/workshop-card-core.md).
+> Status: Single core and replacement implemented. The [built-in injection amendment](../../decisions/2026-12-19-workshop-builtin-injection.md)
+> includes per-card historical relations and a deployment gate. Implementation is pending.
+> See the [card core](../../architecture/workshop-card-core.md) for current behavior.
 >
 > Decision: [One Workshop core and in-place entry replacement](../../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md).
 >
@@ -12,9 +14,9 @@
 Each card version is an immutable upstream release that runs without
 Workshop. Workshop represents it as one required, non-removable `daoyuan.core`
 that owns built-in entries except those assigned to preinstalled DLCs. Each entry has one owner.
-Resolution includes core, optional [Manifest-backed DLCs](./workshop-preinstalled-dlcs-and-text-patches.md#preinstalled-dlcs)
-and [external packages](../../architecture/workshop-dymod-format.md).
-The first two use Manifest entry IDs. External releases use Workshop IDs.
+Resolution includes core, optional [Manifest-backed DLCs](./workshop-preinstalled-dlcs-and-text-patches.md#preinstalled-dlcs),
+[on-demand injection](#official-character-pool-dlc) and [external packages](../../architecture/workshop-dymod-format.md).
+Core and preinstalled DLCs use Manifest entry IDs. External releases use Workshop IDs.
 
 Remove CardComponent from the active model, including authoring, Registry,
 resolution, preview, apply and saved selections. Ignore historical
@@ -34,22 +36,73 @@ can restore an enabled controller and disabled resources in one action.
 
 ## Historical releases
 
-Normalize the verified Registry Index before solving, including transitive
-candidates. Keep the signed bytes intact. Classify historical targets by
-their original identity even if absent from the current card.
+Keep the signed Index, ReleaseDocument and artifact intact. For each
+candidate core, interpret direct and transitive relations against the exact
+verified card version and Manifest hash. Use the same projection for
+authoring, frozen validation, publication, Registry maintenance, Preview,
+migration and Tavern preflight. Never cache a card-specific verdict by
+release alone.
 
-| Historical declaration | Interpretation |
-| --- | --- |
-| Any conflict with an original card component | Reject that release regardless of range or target presence. This takes precedence over dependency mapping. |
-| Dependency on `daoyuan.regex.workshop_character_injection` | Map directly to `dlc:daoyuan.workshop_character_pool` with the same range. The DLC supplies the core dependency. |
-| Other card component dependency | Map to `daoyuan.core` with the same range. |
-| Package relation | Keep the ID and range. When mappings converge, require every dependency range to hold. |
-| Package entry | Interpret as `operation: "add"`. Never infer replacements or dependencies from its content. |
+| Historical target | Dependency | Conflict |
+| --- | --- | --- |
+| `daoyuan.regex.workshop_character_injection` | Require [Workshop Injection](#official-character-pool-dlc). | Exclude matching injection versions. |
+| Component with a proven optional owner on this card | Require that DLC. | Exclude matching versions of that DLC. |
+| Component retained in required core | Require `daoyuan.core`. | Reject this core if its version matches. |
+| Explicit core, DLC or Mod ID | Keep the declared dependency. | Keep the declared conflict. |
 
-Report the blocked release and component ID. An incompatible pin fails.
-An unpinned solve may choose another eligible version. On import, show
-incompatible installed releases and allow removal or upgrade without
-silently changing the installation.
+Apply the injection rule first. For other historical components, look up
+the component's member entry IDs in the candidate card's component or
+corresponding Entry Group data. Resolve each member through the existing
+[entry ownership lookup](../../../packages/content/src/workshop-identity/bundles.ts).
+Use the common owner only when all members exist and agree. Groups confer
+no ownership. Keep no separate mapping table. For unknown components,
+missing members or mixed owners, retain the legacy fallback. Dependencies
+constrain core and conflicts block that candidate with a diagnostic.
+
+Preserve each original range, including when several declarations converge
+on one ID. Require all dependencies and honor every matching conflict.
+A required and excluded DLC makes that combination unsatisfiable. A disabled
+entry switch does not remove its owner. Offer removal of a selected optional
+owner in the same Preview and require confirmation. Respect exclusions and
+pins. Report the declaring release, dependency path, original component,
+interpreted target, range and candidate core when blocked.
+
+For example, the historical component `daoyuan.character_creator` contains
+the entry `daoyuan.regex.开局创造人物2`. On 5.7.0 its owner is
+`dlc:daoyuan.character_creator`. A matching conflict allows the replacement
+creator and its dependents when that DLC is absent. On a card where core
+owns the entry, the conflict blocks that card.
+
+Use the [resolver's per-card attempts](../../../packages/domain/src/resolution/pre-publication-candidate.ts)
+for eligibility and diagnostics. Recognize built-in targets without an
+external release. Use the same interpreted relations for target checks,
+solving and the selected graph. Keep withdrawn history in drift checks.
+Only exempt a release when unavoidable component conflicts make it
+ineligible on every supported card. It cannot satisfy dependents.
+Missing dependencies and indirect failures grant no exemption.
+On import, allow removal or upgrade of an incompatible installation.
+
+## Workshop deployment gate
+
+Before activating a new Workshop build through Workers Builds or manual
+deployment, run [Registry maintenance's integrity and drift checks](../../../packages/registry/src/server/publication/maintenance.ts)
+read-only with the candidate's Card Data and resolver. Use the target's
+current signed Index and [classify historical injection releases](./workshop-preinstalled-dlcs-and-text-patches.md#migrating-published-workshop-injection)
+when building the catalog. Check each environment independently, even
+when Manifest hashes are unchanged. Only a confirmed empty Registry may
+bootstrap without packages.
+
+Each [eligible release](#historical-releases) needs a solution on at least
+one supported card. An older card suffices. On failure or incomplete
+verification, leave traffic unchanged and report the failed input or the
+release, dependency path and unsatisfied constraint to the operator.
+
+Check the head immediately before issuing the activation command. Repeat
+the proof if the build or head changed. Publication can still race with
+the traffic switch. Retain the existing queued Manifest revalidation,
+Registry pointer checks and [post-deploy reconciliation](./workshop-registry-metadata-queue.md).
+This gate covers new builds. Rollback to a retained Worker version keeps
+its existing compatibility review.
 
 ## Package entries
 
@@ -149,9 +202,8 @@ one provider's operations on another provider's result.
 
 Validate each declaration's result and the final merged content for
 identity, schema, cross-field constraints, resource closure and limits.
-Preview and Tavern preflight independently verify the same signed inputs,
-contributors and deterministic result. Installation does not repeat
-submission review.
+Preview and Tavern preflight verify external signatures and agree on the
+merged result before writing. Installation does not repeat submission review.
 
 Report invalid patches and provider conflicts with the target, field,
 package versions and entry IDs. Block the plan before writing. Never drop a
@@ -159,29 +211,23 @@ contributor.
 
 ## Official character-pool DLC
 
-Publish `dlc:daoyuan.workshop_character_pool` for each supported core
-version. Align release numbers with core for [historical ranges](#historical-releases).
-For example, DLC 5.6.0 directly requires `"daoyuan.core": "5.6.0"`.
-A Mod requiring `"dlc:daoyuan.workshop_character_pool": "^5.5.0"` can use
-that release on core 5.6.0.
+Workshop Injection (创意工坊注入) keeps the ID
+`dlc:daoyuan.workshop_character_pool`. Offer one optional candidate at the
+selected core version with an exact dependency on that core whenever the
+[Card Data generator](../../../packages/card-data/src/character-pool-dlc/index.ts)
+supports it. Unsupported cards offer none. Surface generation errors
+without falling back to another version or an external release.
 
-Generate one `regex` replacement per slot and zero additions from the
-[character Regex contract](../../../packages/domain/src/tavern/character-regex-contract.ts).
-Each changes only `findRegex` and `replaceString` on one original slot.
-Merge other providers normally. Before writing, Preview and Tavern preflight
-verify all final templates against the reviewed bodies for the card's
-core version. A mismatch blocks the plan. Card data supplies the original pools and
-the runtime performs the draw.
-
-The accepted [5.7.0 extension](./workshop-preinstalled-dlcs-and-text-patches.md#runtime-directories)
-keeps this package ID and displays Workshop Injection (创意工坊注入).
-Its EC 4 release requires core 5.7.0 and uses a Worldbook `textPatch` per
-controller alongside the Regex JSON patches. The release contains only
-replacements. Verify every reviewed directory read
-after merging while permitting independent edits elsewhere. Publish 5.7.0 as the
-first injection release for core 5.7.0. Preserve earlier pool-only releases.
-Follow the [migration rules](./workshop-preinstalled-dlcs-and-text-patches.md#migration-from-56x-to-570)
-when copying a previous card's installation.
+Use the generated replacements in the ordinary merge and validation
+pipeline. Injection owns no entries and has no override priority. It
+requires no submission, review, publication or download. The generator
+patches only `findRegex` and `replaceString` on each original pool Regex.
+On 5.7.0 it also supplies one EC 4 Worldbook `textPatch` per
+[directory controller](./workshop-preinstalled-dlcs-and-text-patches.md#runtime-directories).
+Preview and Tavern check the merged slot templates and directory reads
+before writing. Permit independent edits elsewhere. See
+[selection](./workshop-preinstalled-dlcs-and-text-patches.md#character-management)
+and [migration](./workshop-preinstalled-dlcs-and-text-patches.md#migrating-published-workshop-injection).
 
 ## In-place writes and restoration
 
@@ -212,7 +258,7 @@ backup of the overwritten body, edit history or merge state.
 | Providers change | Recompute from the final owner's original and remaining patches. Removing the last restores that original. |
 | Owner version or card changes | Verify the new binding and recompute against the new original. |
 | External owner removed | Delete its additions and exclude them from the installed inventory. |
-| Built-in DLC removed | [Disable its native entries in place](./workshop-preinstalled-dlcs-and-text-patches.md#bindings). |
+| Preinstalled DLC removed | [Disable its native entries in place](./workshop-preinstalled-dlcs-and-text-patches.md#bindings). |
 
 Verify unique physical bindings and required sources before any mutation,
 including removal-only plans. If withdrawal prevents rebuilding a retained
@@ -227,13 +273,26 @@ Keep historical readers and signed bytes intact. Follow
 contracts and record each lineage with its owner. Clients must reject
 unsupported edits. Never drop them during down-level encoding or replay.
 
-Follow the [pool planning rule](../../architecture/workshop-card-core.md#official-character-pool-dlc).
+Follow [character management](./workshop-preinstalled-dlcs-and-text-patches.md#character-management).
 Preserve observed Regexes on import.
 Preview migration against verified bodies even when the old card already
 contains Workshop templates.
 
 ## Acceptance
 
+- With unchanged Manifest hashes, break a transitive dependency in the
+  candidate resolver. Both deployment paths must refuse activation and
+  identify the affected release. Restore compatibility on an older core
+  and verify the gate passes. A failed Index read must block activation.
+- Change the Registry head after a passing check. Verify the new release
+  participates in the repeated proof before the activation command.
+- With no external injection releases, resolve the historical exact 5.5.5
+  dependency and the 5.5.4 core pin with injection range `^5.4.2`. Reject
+  a mismatched exact range. Verify maintenance and installation agree.
+- Resolve a dependent through the replacement creator with the optional
+  creator excluded. Check a matching core-owned conflict, a nonmatching
+  range, ambiguous ownership and a second dependency requiring the
+  excluded creator. Preserve signed relations and explicit user choices.
 - Resolve a replacement-only DLC and allow removal of
   a blocked historical release. Verify all slot switches survive.
 - Combine a description edit and two outfit appends in different selection
