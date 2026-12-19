@@ -776,7 +776,11 @@ export const replacementScriptContentSchema = scriptEntrySchemaV1.extend({
 });
 
 const authoredPatchImages = z.array(authoredPatchImageSchema);
-const patchBodyText = nfcTextSchema.refine(text => !/\r(?!\n)/u.test(text), {
+/** LF or CRLF only. Most bodies have no CR, which a substring search rules out far faster than the regex. */
+function hasOnlyLfOrCrlfLineEndings(text: string): boolean {
+  return !text.includes('\r') || !/\r(?!\n)/u.test(text);
+}
+const patchBodyText = nfcTextSchema.refine(hasOnlyLfOrCrlfLineEndings, {
   message: 'Text must use LF or CRLF line endings',
 });
 const patchedWorldbook = publishedWorldbookEntitySchemaV1.shape.worldbook.safeExtend({ content: patchBodyText });

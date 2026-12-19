@@ -117,6 +117,7 @@ export default {
       'schema.base64',
       'schema.canonical-json',
       'schema.deep-freeze',
+      'schema.owned-bytes',
     ],
     'rules.dymod-archive': [
       'rules.dymod-archive.zip',

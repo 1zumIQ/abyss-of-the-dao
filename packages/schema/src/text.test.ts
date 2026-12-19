@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   compareUtf16CodeUnits,
   isWellFormedUnicode,
+  nfcTextSchema,
   normalizedTextSchema,
   wellFormedUnicodeTextSchema,
+  withNfcEvidence,
 } from '@daoyuan/schema/text';
 
 describe('well-formed Unicode text boundary', () => {
@@ -50,6 +52,50 @@ describe('well-formed Unicode text boundary', () => {
 describe('normalized text', () => {
   it.each(['ascii\r\n', '\ud800', 'e\u0301'])('rejects noncanonical text %j', (text) => {
     expect(normalizedTextSchema.safeParse(text).success).toBe(false);
+  });
+});
+
+describe('NFC evidence within one operation', () => {
+  const long = '界'.repeat(16 * 1024);
+  const sameLength = '雪' + long.slice(1);
+  const decomposed = 'e\u0301' + long.slice(2);
+
+  function countNormalizations(operation: () => void): number {
+    const normalize = vi.spyOn(String.prototype, 'normalize');
+    try {
+      operation();
+      return normalize.mock.calls.length;
+    } finally {
+      normalize.mockRestore();
+    }
+  }
+
+  it('normalizes each distinct long text once, including an equal copy', () => {
+    const copy = [...long].join('');
+    expect(countNormalizations(() => withNfcEvidence(() => {
+      for (const text of [long, long, copy, sameLength, long, sameLength]) {
+        expect(nfcTextSchema.safeParse(text).success).toBe(true);
+      }
+    }))).toBe(2);
+  });
+
+  it('keeps only positive results, and only until the outermost operation returns', () => {
+    expect(countNormalizations(() => withNfcEvidence(() => {
+      expect(nfcTextSchema.safeParse(decomposed).success).toBe(false);
+      expect(withNfcEvidence(() => nfcTextSchema.safeParse(decomposed).success)).toBe(false);
+      expect(nfcTextSchema.safeParse(long).success).toBe(true);
+    }))).toBe(3);
+    expect(countNormalizations(() => {
+      expect(nfcTextSchema.safeParse(long).success).toBe(true);
+      expect(nfcTextSchema.safeParse(long).success).toBe(true);
+    })).toBe(2);
+  });
+
+  it('still rejects ill-formed Unicode after the same-length text passed', () => {
+    withNfcEvidence(() => {
+      expect(nfcTextSchema.safeParse(long).success).toBe(true);
+      expect(nfcTextSchema.safeParse('\ud800' + long.slice(1)).success).toBe(false);
+    });
   });
 });
 

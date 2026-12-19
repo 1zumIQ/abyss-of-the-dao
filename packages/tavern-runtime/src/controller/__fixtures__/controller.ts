@@ -299,6 +299,20 @@ export function applyPreparedMessage(previewId: string, actionId: string) {
   return { ...frameBase(), type: 'apply-prepared', actionId, previewId } as const;
 }
 
+/**
+ * Drops what only tests keep between actions: emitted messages, runtime
+ * refresh records and captured snapshots. With `actionId`, it first
+ * acknowledges that result as the page does after the transfer, so the
+ * controller releases the replay tree and keeps the action identity. The
+ * caller keeps whatever its next plan is built from.
+ */
+export function releaseTestHistory(harness: ReturnType<typeof createHarness>, actionId?: string): void {
+  if (actionId !== undefined) harness.controller.acknowledgeResult(actionId);
+  harness.emitted.length = 0;
+  harness.runtimeRefreshes.length = 0;
+  capturedSnapshots.clear();
+}
+
 export function capturedSnapshot(snapshotId: string) {
   const snapshot = capturedSnapshots.get(snapshotId);
   if (snapshot === undefined) {

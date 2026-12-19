@@ -206,6 +206,7 @@ export default {
       'monitoring.failure-report',
       'previewer.domain',
       'previewer.worker',
+      'schema.owned-bytes',
       'workshop-client.data',
       'workshop-observability.failure',
       'embed.host',

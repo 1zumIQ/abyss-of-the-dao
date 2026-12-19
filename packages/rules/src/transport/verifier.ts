@@ -5,6 +5,7 @@ import {
 } from '@daoyuan/rule-engine/engine';
 import { selectedRegistryCardManifest } from '@daoyuan/domain/registry/card-manifest';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
+import { releaseOwnedBytes, viewsWholeBuffer } from '@daoyuan/schema/owned-bytes';
 import { assertStrictJson, sameParsedJson } from '@daoyuan/schema/canonical-json';
 
 import { workshopTextBaseReleases } from '@daoyuan/domain/entry-patch';
@@ -111,9 +112,8 @@ function requireRules<Input>(
 // Move them out of the long-lived frame while each release is verified.
 // Borrowed views and shared memory must always get a private snapshot.
 function takeBytes(bytes: Uint8Array): Uint8Array {
-  const { buffer } = bytes;
-  return buffer instanceof ArrayBuffer && bytes.byteLength === buffer.byteLength
-    ? structuredClone(bytes, { transfer: [buffer] })
+  return viewsWholeBuffer(bytes)
+    ? structuredClone(bytes, { transfer: [bytes.buffer] })
     : Uint8Array.from(bytes);
 }
 
@@ -140,6 +140,8 @@ const verifiedDocument = Effect.fn('rules.verify-release-document')(function* (
 
 // Only the receiving controller reuses the last immutable inventory. Check both
 // incoming hashes, current key authority and current plan even on a hit.
+// Private byte snapshots are released at their last read, not at the next
+// collection, so consecutive installs do not stack them.
 const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
   release: WorkshopDymodVerifiedRegistryRelease,
   transfer: WorkshopTavernArtifactTransferV1,
@@ -155,6 +157,8 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
   yield* requireRules(releaseBytesRuleset, { release, transfer: input });
   const prior = receiver?.last;
   if (prior && sameParsedJson(prior.release, release)) {
+    releaseOwnedBytes(input.releaseDocumentBytes);
+    releaseOwnedBytes(input.artifactBytes);
     yield* requireRules(manifestSignatureRuleset, { manifest: prior.manifest, registry });
     if (selection) {
       const { entries, replacements } = prior.material;
@@ -162,12 +166,15 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
     }
     return Object.freeze({ release, ...prior.material });
   }
+  const documentByteLength = input.releaseDocumentBytes.byteLength;
   const document = yield* verifiedDocument(release, input.releaseDocumentBytes);
+  if (receiver) releaseOwnedBytes(input.releaseDocumentBytes);
 
   // Bounded ZIP decoding supplies untrusted bytes. No content interpretation
   // or signed material escapes this stage until its manifest signature passes.
+  const artifactBytes = receiver ? input.artifactBytes : Uint8Array.from(input.artifactBytes);
   const archive = yield* readDymodZip(
-    receiver ? input.artifactBytes : Uint8Array.from(input.artifactBytes),
+    artifactBytes,
     (bytes) => decodeCanonicalJson(bytes, workshopDymodManifestWireSchema),
   );
   yield* requireRules(manifestSignatureRuleset, {
@@ -176,6 +183,8 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
   });
   yield* requireRules(archiveFilesRuleset, { document, ...archive });
   const contents = decodeArchiveContents(archive.manifest, archive.files, document);
+  // The archive's file views end here; only decoded contents are read below.
+  releaseOwnedBytes(artifactBytes);
   yield* requireRules(signedContentsRuleset, {
     document,
     manifest: archive.manifest,
@@ -185,7 +194,7 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
   if (selection) {
     yield* requireRules(planInventoryRuleset, { selection, contentVersion: document.contentVersion, entries, replacements });
   }
-  if (receiver && input.releaseDocumentBytes.byteLength <= MAX_REUSABLE_DOCUMENT_BYTES) {
+  if (receiver && documentByteLength <= MAX_REUSABLE_DOCUMENT_BYTES) {
     deepFreeze(document);
     receiver.last = {
       release: structuredClone(release),
@@ -312,6 +321,7 @@ export function createWorkshopDymodTransportVerifier(
         const bytes = ownership === 'transfer' ? takeBytes(item.bytes) : Uint8Array.from(item.bytes);
         if (!(yield* matchesReleaseDocumentBytes(bytes, release))) throw workshopDymodVerificationFailure();
         const document = yield* verifiedDocument(release, bytes);
+        releaseOwnedBytes(bytes);
         historicalEntries.set(key, verifiedReleaseEntries(document));
       }
       return Object.freeze({

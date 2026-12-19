@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content';
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import { testTextBody as body, testTextBaseHash, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
@@ -87,6 +87,55 @@ describe('exact body text patches', () => {
   it.each(['a\rb', 'e\u0301'])('rejects invalid patched body text %j', content => {
     expect(evaluateWorkshopEntryPatch({ ...target, ...lines(content) }))
       .toMatchObject({ ok: false, failure: { reason: 'content-invalid' } });
+  });
+
+  it.each([
+    ['LF', 'a\nb\n', true],
+    ['CRLF', 'a\r\nb\r\n', true],
+    ['mixed LF and CRLF', 'a\nb\r\nc', true],
+    ['a leading lone CR', '\ra\n', false],
+    ['a trailing lone CR', 'a\n\r', false],
+    ['a lone CR after a CRLF', 'a\r\n\rb', false],
+    ['a lone CR before a CRLF', 'a\r\r\nb', false],
+  ])('keeps patched body line endings byte for byte: %s', (_case, content, valid) => {
+    const parsed = target.contentSchema.safeParse(entity(content));
+    expect(parsed.success).toBe(valid);
+    if (parsed.success) expect(parsed.data).toMatchObject({ worldbook: { content } });
+  });
+
+  describe('an unchanged long body', () => {
+    const long = '界'.repeat(16 * 1024) + '\n';
+    const keyword = (index: number) => ({ patch: [{ op: 'add', path: '/worldbook/keys/-', value: 'k' + index }] }) as const;
+    function normalizations(original: string, providers: readonly WorkshopEntryEdits[]) {
+      const normalize = vi.spyOn(String.prototype, 'normalize');
+      try {
+        const result = createWorkshopEntryPatchMerger({ ...target, original: entity(original) })(providers.map((edits, index) => ({
+          ...edits, packageId: 'mod' + index, version: '1.0.0', entryId: 'edit', loadOrder: index,
+        })));
+        return { result, count: normalize.mock.calls.filter(([form]) => form === 'NFC').length };
+      } finally {
+        normalize.mockRestore();
+      }
+    }
+
+    it('is normalized once however many providers change only other fields', () => {
+      for (const providers of [1, 8, 32]) {
+        const { result, count } = normalizations(long, Array.from({ length: providers }, (_, index) => keyword(index)));
+        expect(result).toMatchObject({ status: 'merged', content: { worldbook: { content: long } } });
+        expect(count).toBe(1);
+      }
+    });
+
+    it('checks each changed body on its own', () => {
+      const edited = generateWorkshopEntryEdits(entity(long), entity(long + 'A\n'), '5.6.0');
+      const { result, count } = normalizations(long, [keyword(0), edited, keyword(1)]);
+      expect(result).toMatchObject({ status: 'merged', content: { worldbook: { content: long + 'A\n', keys: ['k0', 'k1'] } } });
+      expect(count).toBe(2);
+      const invalid = generateWorkshopEntryEdits(entity(long), entity(long + 'e\u0301\n'), '5.6.0');
+      expect(normalizations(long, [keyword(0), invalid, keyword(1)]).result).toMatchObject({
+        status: 'invalid-patch', failures: [{ failure: { reason: 'content-invalid' } }],
+      });
+    });
   });
 
   it('deduplicates a shared line even when one provider also edits its neighbour', () => {
