@@ -119,6 +119,14 @@ function isDeepEqualValue(left: unknown, right: unknown, format: WireFormat): bo
 }
 
 /**
+ * The read-back equality every down-level exactness check uses, for a caller
+ * that reads its candidate wire back through another authenticated path.
+ */
+export function downlevelReadBackEquals(readBack: unknown, reference: unknown): boolean {
+  return isDeepEqualValue(readBack, reference, 'value');
+}
+
+/**
  * Projects a current value into one registered version. The result is that
  * version's validated wire only when its frozen schema admits the projection
  * and the lineage reader reads it back deep-equal to `reference` (by default
