@@ -281,7 +281,7 @@ describe('publication artifact builder', () => {
     const buildPlan = verifiedBuildPlan({ ...input.buildPlan.data, buildProfile });
     const built = await runPromise(buildPublicationArtifact({ ...input, buildPlan }));
     expect(built.manifest.schemaVersion).toBe(manifestVersion);
-    expect(buildPlan.envelope.schemaVersion).toBe(4);
+    expect(buildPlan.envelope.schemaVersion).toBe(5);
   });
 
   it('publishes profile v4 images at their package-shared key and signs Manifest v4', async () => {

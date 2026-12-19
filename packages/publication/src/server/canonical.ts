@@ -20,16 +20,20 @@ export function publicationCanonicalIdentity(value: unknown) {
 }
 
 const publicationBuildPlanIdentityWireSchema = z.object({
-  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
   data: z.object({
-    approvalCatalog: z.unknown(),
+    // Absent from a plan that names its CardManifests by stored hash; that
+    // catalog's hash is verified when the plan's reader materializes it.
+    approvalCatalog: z.unknown().optional(),
     approvalCatalogHash: z.string(),
     buildProfile: z.unknown(),
   }),
 });
 
 const publicationBuildIdentityWireSchema = z.object({
-  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+  schemaVersion: z.union([
+    z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6),
+  ]),
   data: z.object({
     buildPlan: z.unknown(),
     buildPlanHash: z.string(),
@@ -75,11 +79,13 @@ function requireCurrentBuildPlanWire(persisted: unknown, expectedHash: string) {
     'PUBLICATION_BUILD_PLAN_HASH_MISMATCH',
   );
   const wire = publicationBuildPlanIdentityWireSchema.parse(persisted);
-  requireHash(
-    wire.data.approvalCatalog,
-    wire.data.approvalCatalogHash,
-    'PUBLICATION_APPROVAL_CATALOG_HASH_MISMATCH',
-  );
+  if (wire.data.approvalCatalog !== undefined) {
+    requireHash(
+      wire.data.approvalCatalog,
+      wire.data.approvalCatalogHash,
+      'PUBLICATION_APPROVAL_CATALOG_HASH_MISMATCH',
+    );
+  }
   return wire;
 }
 
@@ -92,7 +98,7 @@ export function decodePersistedPublicationFailure(
   return publicationFailureCodec.decode(persisted);
 }
 
-/** Verifies the current plan and its nested catalog before decoding. */
+/** Verifies the current plan and any embedded catalog before decoding. */
 export function decodePersistedPublicationBuildPlan(
   persisted: unknown,
   expectedHash: string,
