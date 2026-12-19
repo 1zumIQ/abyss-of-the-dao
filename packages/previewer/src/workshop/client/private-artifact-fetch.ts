@@ -92,6 +92,9 @@ function fetchPort(
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
+// Each download aborts its own signal only with an error it created: its
+// deadline or its caller's cancellation. Failure handling below annotates that
+// error, so it must never be an object that another download or caller owns.
 function abortReason(signal: AbortSignal): Error {
   return signal.reason instanceof WorkshopPrivateArtifactReadError
     ? signal.reason
@@ -122,10 +125,11 @@ function settleFetch(
     Effect.mapError((error) => (
       error instanceof WorkshopPrivateArtifactReadError
         ? error
+        // The request settled without a response: nothing answered it.
         : new WorkshopPrivateArtifactReadError(
           'temporarily-unavailable',
           stage,
-          { cause: error },
+          { cause: error, detail: 'network' },
         )
     )),
   );
@@ -345,7 +349,13 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
     download(rawInput) {
       let release: WorkshopTavernReleaseIdentityV1 | undefined;
       const controller = new AbortController();
-      const abortForCaller = () => controller.abort(rawInput.signal?.reason);
+      // A caller may abort with any object, even another download's failure,
+      // so this download cancels with its own error and leaves that reason intact.
+      const abortForCaller = () => controller.abort(new WorkshopPrivateArtifactReadError(
+        'temporarily-unavailable',
+        'transport',
+        { cause: rawInput.signal?.reason, detail: 'cancelled' },
+      ));
       if (rawInput.signal?.aborted) abortForCaller();
       else {
         rawInput.signal?.addEventListener('abort', abortForCaller, {

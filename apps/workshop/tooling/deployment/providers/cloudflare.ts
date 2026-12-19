@@ -177,11 +177,13 @@ const WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN =
   /(?:^|\/)_next\/static\/workers\/[a-f0-9]{8}-[A-Za-z0-9_-]+\.js$/u;
 const DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN =
   /new\s+Worker\s*\(\s*(["'`])([^"'`]+)\1/gu;
+// Vite marks a nested Worker's URL with a `@vite-ignore` comment.
 const BASED_WORKER_CONSTRUCTOR_URL_PATTERN =
-  /new\s+Worker\s*\(\s*new\s+URL\s*\(\s*(["'`])([^"'`]+)\1\s*,\s*([^)]+)\)/gu;
-// Vite can stringify import.meta.url with an empty string before resolving the hashed path.
+  /new\s+Worker\s*\(\s*new\s+URL\s*\(\s*(?:\/\*[^*]*\*\/\s*)?(["'`])([^"'`]+)\1\s*,\s*([^)]+)\)/gu;
+// Vite can stringify import.meta.url with an empty string before resolving the hashed path;
+// inside a Worker it resolves against the Worker's own location instead.
 // A literal origin or file URL would instead bind the Worker to the build machine or another site.
-const MODULE_URL_BASE_PATTERN = /^(?:(["'`])\1\s*\+\s*)?import\.meta\.url$/u;
+const MODULE_URL_BASE_PATTERN = /^(?:(["'`])\1\s*\+\s*)?(?:import\.meta\.url|self\.location\.href)$/u;
 
 type CloudflareBrowserBuildConfiguration = Readonly<{
   buildConfigurationSha256: string;
@@ -464,29 +466,7 @@ async function assertCloudflarePreviewWorkerArtifact(
     'Cloudflare Workshop Preview Worker artifact is invalid',
     'Cloudflare Workshop Preview Worker artifact is unavailable',
   );
-  const site = 'https://workshop-artifact.invalid';
-  const workerUrls = closure.chunks.flatMap((chunk) => [
-    ...[...chunk.matchAll(DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
-      (match) => ({ base: null, url: match[2]! }),
-    ),
-    ...[...chunk.matchAll(BASED_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
-      (match) => ({ base: match[3]!.trim(), url: match[2]! }),
-    ),
-  ]).flatMap(({ base, url }) => {
-    const resolved = URL.parse(url, site);
-    return resolved && WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(resolved.pathname)
-      ? [{ base, url, resolved }]
-      : [];
-  });
-  const worker = workerUrls[0];
-  if (
-    !worker || workerUrls.length !== 1
-    || (worker.base !== null && !MODULE_URL_BASE_PATTERN.test(worker.base))
-    || worker.resolved.origin !== site
-    || worker.resolved.pathname !== worker.url
-  ) {
-    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
-  }
+  const worker = soleWorkerReference(closure.chunks, 'page');
   const resolvedWorkerUrl = worker.resolved;
   const workerAsset = resolvedWorkerUrl.pathname.slice(1);
   const declaredWorkerAssets = [...new Set(closure.entries.flatMap(
@@ -517,7 +497,70 @@ async function assertCloudflarePreviewWorkerArtifact(
       { cause: error },
     );
   }
+  await assertNestedResolverWorker(clientRoot, workerAssetPath, workerAsset);
   return resolvedWorkerUrl.pathname;
+}
+
+type WorkerReference = Readonly<{ base: string | null; url: string; resolved: URL }>;
+
+/**
+ * The one hashed same-origin Worker a script constructs. A Worker realm must
+ * resolve the path against its own location first: Chrome for Android has
+ * rejected a bare root-relative path in a nested `new Worker` (#1288).
+ */
+function soleWorkerReference(
+  scripts: readonly string[],
+  realm: 'page' | 'worker',
+): WorkerReference {
+  const site = 'https://workshop-artifact.invalid';
+  const references = scripts.flatMap((script) => [
+    ...[...script.matchAll(DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
+      (match) => ({ base: null, url: match[2]! }),
+    ),
+    ...[...script.matchAll(BASED_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
+      (match) => ({ base: match[3]!.trim(), url: match[2]! }),
+    ),
+  ]).flatMap(({ base, url }) => {
+    const resolved = URL.parse(url, site);
+    return resolved && WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(resolved.pathname)
+      ? [{ base, url, resolved }]
+      : [];
+  });
+  const reference = references[0];
+  if (
+    !reference || references.length !== 1
+    || (reference.base === null ? realm === 'worker' : !MODULE_URL_BASE_PATTERN.test(reference.base))
+    || reference.resolved.origin !== site
+    || reference.resolved.pathname !== reference.url
+  ) {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
+  }
+  return reference;
+}
+
+async function assertNestedResolverWorker(
+  clientRoot: string,
+  previewWorkerPath: string,
+  previewWorkerAsset: string,
+): Promise<void> {
+  let previewWorker: string;
+  try {
+    previewWorker = await readFile(previewWorkerPath, 'utf8');
+  } catch (error) {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is unavailable', { cause: error });
+  }
+  const resolverAsset = soleWorkerReference([previewWorker], 'worker').resolved.pathname.slice(1);
+  if (resolverAsset === previewWorkerAsset) {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
+  }
+  try {
+    await access(
+      assertArtifactPath(clientRoot, clientRoot, resolverAsset, 'Preview resolver Worker asset'),
+      constants.R_OK,
+    );
+  } catch (error) {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is unavailable', { cause: error });
+  }
 }
 
 async function readCloudflareClientManifest(clientRoot: string): Promise<ViteClientManifest> {
