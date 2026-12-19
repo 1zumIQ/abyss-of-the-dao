@@ -2,7 +2,7 @@ import type { CardBuiltinEntry, CardManifestData } from '@daoyuan/domain/card-ma
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { CARD_MANIFEST_REGISTRY } from '@daoyuan/content/versioning/cards';
 import { builtinDlcs, cardBundles } from '@daoyuan/content/workshop-identity';
-import { workshopWorldbookTitle, type WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
+import { isWorkshopTavernPlanReleaseExactV1, workshopWorldbookTitle, type WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 
 import type { CaptureRecord } from './inventory';
@@ -33,7 +33,16 @@ export function verifyBundleBindings(
     formalName === capture.state.cardName || aliases.some(alias => alias === capture.state.cardName));
   const installed = plan.target.installedBuiltinDlcs;
   if (!registration || !cardBundles(registration.coreVersion).length) {
-    if (plan.source.installedBuiltinDlcs || installed) throw new TypeError('Unknown built-in DLC owner card');
+    if (installed) throw new TypeError('Unknown built-in DLC owner card');
+    if (plan.source.installedBuiltinDlcs) {
+      const { packages, primaryWorldbooks, cardRegexes, cardScripts } = plan.target;
+      const releases = capture.inventory?.releases;
+      if (registration || primaryWorldbooks.length || cardRegexes.length || cardScripts.length
+        || !releases || packages.length >= releases.size
+        || packages.some(({ release }) => !isWorkshopTavernPlanReleaseExactV1(releases.get(release.packageId), release))) {
+        throw new TypeError('Unrecognized cards only support package removal');
+      }
+    }
     return;
   }
   const primary = capture.state.bindings.primary;

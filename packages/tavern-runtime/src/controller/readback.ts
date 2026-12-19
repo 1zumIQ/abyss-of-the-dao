@@ -777,7 +777,7 @@ export function preflightMatches(
   preflight: CaptureRecord,
 ): boolean {
   if (
-    (prepared.target.installedBuiltinDlcs && !bundleBindingsUnchanged(prepared.capture, preflight))
+    (prepared.plan.target.installedBuiltinDlcs && !bundleBindingsUnchanged(prepared.capture, preflight))
     || preflight.installationId !== prepared.capture.installationId
     || preflight.expectedRevision !== prepared.capture.expectedRevision
   ) return false;
