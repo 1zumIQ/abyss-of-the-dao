@@ -155,7 +155,8 @@ describe('the Wiki bulk actions', () => {
     expect(revisions.setWikiEntryVisibility).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       entryId: A, base: HEAD, actorProfileId: ACTOR, visibility: 'hidden', reason: 'Spoils the ending',
     }));
-    expect(subject.dependencies.requestPublication).toHaveBeenCalledOnce();
+    // Only the hidden entry's package is published again.
+    expect(subject.dependencies.requestPublication).toHaveBeenCalledExactlyOnceWith([A]);
   });
 
   it('plans a regeneration per work that rewrites the named entries', async () => {

@@ -75,7 +75,7 @@ import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
 import { deriveReleaseImageOg } from '#workshop/provider/release-image-og';
 import {
   readPublishedWikiEntryRevision,
-  requestWikiPublication,
+  requestWikiEditorPublication,
   type WikiPublicationStart,
 } from '#workshop/provider/wiki-publication';
 
@@ -122,7 +122,8 @@ export type WikiEntryEditorHandlerDependencies = Readonly<{
   /** Completes a release's entity images and derives the OG objects one batch reaches. */
   prepareImages: (release: Release, signal: AbortSignal) => Promise<WikiReleaseImagePreparation>;
   /** Requests one publication run. It never rejects: a start that fails is reported by its owner. */
-  requestPublication: () => Promise<WikiPublicationStart>;
+  /** Asks for a publish run of the packages these entries belong to. */
+  requestPublication: (entryIds: readonly string[]) => Promise<WikiPublicationStart>;
   /** The document revision the public catalog shows for the entry; undefined when it cannot be known. */
   readPublishedRevision: (
     entry: Readonly<{ packageId: string; entryId: string }>,
@@ -442,7 +443,7 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
           if (outcome.status === 'conflict') return conflictResponse();
           if (outcome.status === 'rejected') return workshopPublisherAdminHttpError('INVALID_REQUEST');
 
-          const publication = (yield* portStep(() => dependencies.requestPublication())) === 'started' ? 'started' : 'not_started';
+          const publication = (yield* portStep(() => dependencies.requestPublication([parameters.entryId]))) === 'started' ? 'started' : 'not_started';
           return workshopBrowserJsonResponse(wikiEntryRevisionMutationResponseSchema, {
             schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
             data: { revisionId: outcome.revision.revisionId, publication },
@@ -484,6 +485,6 @@ export const wikiEntryEditorHttpHandlers = createWikiEntryEditorHttpHandlers({
     derive: deriveReleaseImageOg,
     signal,
   }),
-  requestPublication: () => requestWikiPublication('editor'),
+  requestPublication: requestWikiEditorPublication,
   readPublishedRevision: readPublishedWikiEntryRevision,
 });
