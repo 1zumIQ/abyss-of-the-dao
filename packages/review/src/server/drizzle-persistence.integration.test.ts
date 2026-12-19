@@ -671,11 +671,13 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan(
     buildProfile: releaseProfile === 'current' ? PUBLICATION_BUILD_PROFILE_V4 : PUBLICATION_BUILD_PROFILE_V3,
   };
   const encodedReleaseBuildPlan = encodePublicationBuildPlan(releaseBuildPlan);
+  const embeddedCatalog = encodedReleaseBuildPlan.envelope.data.approvalCatalog;
+  if (embeddedCatalog === undefined) throw new Error('Expected an embedded approval catalog');
   const additiveApprovalCatalog = {
-    ...encodedReleaseBuildPlan.envelope.data.approvalCatalog,
+    ...embeddedCatalog,
     additiveRoot: 'preserved-on-wire',
     data: {
-      ...encodedReleaseBuildPlan.envelope.data.approvalCatalog.data,
+      ...embeddedCatalog.data,
       additiveData: { capability: 'future-catalog-reader' },
     },
   };
