@@ -106,9 +106,14 @@ export function startWikiWorkAfterSourceEvent(event: WikiSourceEvent): Promise<v
     operation: 'start_wiki_generation_after_source_event',
     workItemId: event.requestId,
   });
-  const generation = Effect.gen(function* () {
-    const packageId = yield* portStep(() => withWorkshopDb((database) => readWikiPackageOfRegistryRequest(database, event.requestId)));
-    if (packageId === null) return;
+  const recover = <A>(work: Effect.Effect<A, unknown>) => work.pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.catch((error) => Effect.sync(() => {
+      report(error);
+      return null;
+    })),
+  );
+  const generation = (packageId: string) => Effect.gen(function* () {
     const start = yield* portStep(() => startWorkshopWikiGeneration({
       packageId,
       origin: { trigger: 'source_event', registryRequestId: event.requestId },
@@ -120,10 +125,17 @@ export function startWikiWorkAfterSourceEvent(event: WikiSourceEvent): Promise<v
     }
   });
   return runPromise(Effect.gen(function* () {
-    yield* portStep(() => requestWikiPublication('source_event', { workItemId: event.requestId }));
-    yield* generation.pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((error) => Effect.sync(() => { report(error); })),
-    );
+    // The package the request changed scopes the publication run to it. A
+    // request that names none, or whose package cannot be read, asks for a run
+    // that reads every package.
+    const packageId = yield* recover(portStep(() => withWorkshopDb((database) => (
+      readWikiPackageOfRegistryRequest(database, event.requestId)
+    ))));
+    yield* portStep(() => requestWikiPublication(
+      'source_event',
+      { workItemId: event.requestId },
+      packageId === null ? undefined : [packageId],
+    ));
+    if (packageId !== null) yield* recover(generation(packageId));
   }));
 }

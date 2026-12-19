@@ -21,19 +21,21 @@ export type WikiPublicationRun =
  * and writes inside that one step, so a retry starts from current state and
  * the sole-writer limit covers all of it.
  *
- * A takedown projects current selections first, so the removal that precedes
- * it (an unpublish, a withdrawal, a yank) is in the catalog before it checks
- * that the catalog no longer lists the entry.
+ * A publish run reads the selections of the packages its input names, or of
+ * every package. A takedown projects every package's current selections
+ * first, so the removal that precedes it (an unpublish, a withdrawal, a yank)
+ * is in the catalog before it checks that the catalog no longer lists the
+ * entry.
  */
 export function runWikiPublicationTask(
   input: WikiPublicationWorkflowInput,
   datasets: WikiPublishedDatasets,
-  publish: (datasets: WikiPublishedDatasets) => Promise<WikiPublicationResult>,
+  publish: (datasets: WikiPublishedDatasets, packageIds?: readonly string[]) => Promise<WikiPublicationResult>,
 ): Promise<WikiPublicationRun> {
   return runPromise(Effect.gen(function* () {
     switch (input.task) {
       case 'publish':
-        return { task: 'publish', ...(yield* portStep(() => publish(datasets))) };
+        return { task: 'publish', ...(yield* portStep(() => publish(datasets, input.packageIds))) };
       case 'retain':
         return { task: 'retain', ...(yield* retainWikiDatasets(datasets)) };
       case 'takedown':

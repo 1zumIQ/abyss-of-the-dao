@@ -45,14 +45,17 @@ import { wikiWorkshopDatasetProjectionCodec, type WikiProjectedEntry } from './d
  * entry's editions of earlier releases. 6: the catalog names the citation index.
  * 7: character and Lore search partition independently on stable document keys.
  * 8: smaller multi-document leaves bound index construction in the publishing Worker.
+ * 9: stored projections carry the Dataset's presentation, and the fingerprint
+ * hashes each Dataset's selection hash, so a run can carry a Dataset whose
+ * package did not change from the served catalog.
  *
  * Each Workshop Dataset's selection hash also covers it, so a bump stops every
- * stored Dataset projection (`dataset-projection.ts`) from being reused. Bump
- * it also when `indexEntry` or the stored projection's fields change:
- * otherwise Datasets whose selections do not change keep serving the old
- * shape.
+ * stored Dataset projection (`dataset-projection.ts`) from being reused and
+ * every catalog index from being kept as it is. Bump it also when `indexEntry`,
+ * the stored projection's fields or an index's shape change: otherwise
+ * Datasets whose selections do not change keep serving the old shape.
  */
-const WIKI_WORKSHOP_PROJECTION_FORMAT = 8;
+const WIKI_WORKSHOP_PROJECTION_FORMAT = 9;
 
 /** One editorial revision as a publication projects it. */
 export type WikiSelectedRevision = Readonly<{
@@ -104,10 +107,24 @@ type WikiPlannedWorkshopDataset<Entry extends WikiFingerprintEntry = WikiSelecte
   selection: WikiResourceRevision;
 }>;
 
+/**
+ * A Workshop Dataset the served catalog lists for a package a run did not
+ * read: its selections, and so its references, stay as that catalog has them.
+ */
+export type WikiCarriedWorkshopDataset = Readonly<{
+  datasetId: WikiDatasetId;
+  selection: WikiResourceRevision;
+  manifest: WikiResourceRevision;
+  projection: WikiResourceRevision;
+}>;
+
 type WikiPublicationPlan<Entry extends WikiFingerprintEntry> = Readonly<{
   fingerprint: WikiResourceRevision;
   builtin: readonly WikiCatalogDataset[];
+  /** Datasets of the packages the run read, in ID order. */
   workshop: readonly WikiPlannedWorkshopDataset<Entry>[];
+  /** Datasets taken from the served catalog as they are, in ID order. */
+  carried: readonly WikiCarriedWorkshopDataset[];
 }>;
 
 /** An immutable resource: its content-derived key and canonical bytes. */
@@ -141,12 +158,54 @@ function datasetSelection(
 }
 
 /**
+ * The fingerprint of a catalog listing these Datasets: the builtin manifests,
+ * each Workshop Dataset's selection hash and, with any Workshop Dataset, the
+ * formats its manifests and indexes are built in. A run hashes the selections
+ * of the packages it read, and takes the other hashes from the served catalog.
+ */
+function wikiPublicationFingerprint(
+  builtin: readonly Pick<WikiCatalogDataset, 'datasetId' | 'manifest'>[],
+  workshop: readonly Pick<WikiCarriedWorkshopDataset, 'datasetId' | 'selection'>[],
+): WikiResourceRevision {
+  return canonicalJsonSha256({
+    builtin: builtin.map(({ datasetId, manifest }) => ({ datasetId, manifest })),
+    // Workshop manifests and indexes are built here, so a new format of either is a new publication.
+    ...(workshop.length === 0 ? {} : {
+      workshopProjectionFormat: WIKI_WORKSHOP_PROJECTION_FORMAT,
+      workshopSearchFormat: CATALOG_SEARCH_FORMAT,
+    }),
+    workshop: [...workshop]
+      .sort((left, right) => compareText(left.datasetId, right.datasetId))
+      .map(({ datasetId, selection }) => ({ datasetId, selection })),
+  });
+}
+
+/**
+ * The served catalog's Workshop Datasets as a run can carry them, or null
+ * when this build did not write it: a Workshop Dataset without its selection
+ * hash or projection, or a fingerprint this build's formats do not give for
+ * the listed hashes. Its indexes and search are then this build's too.
+ */
+export function wikiCarriableWorkshopDatasets(catalog: WikiCatalog): readonly WikiCarriedWorkshopDataset[] | null {
+  const carriable: WikiCarriedWorkshopDataset[] = [];
+  for (const { datasetId, source, manifest, projection, selection } of catalog.datasets) {
+    if (source !== 'workshop') continue;
+    if (projection === undefined || selection === undefined) return null;
+    carriable.push({ datasetId, selection, manifest, projection });
+  }
+  const builtin = catalog.datasets.filter(({ source }) => source === 'builtin');
+  return wikiPublicationFingerprint(builtin, carriable) === catalog.fingerprint ? carriable : null;
+}
+
+/**
  * Groups current selections into Datasets and computes the selection
  * fingerprint. It decodes no document, so a run whose fingerprint is already
- * published ends here.
+ * published ends here. A run that read only some packages passes the served
+ * catalog's Datasets of every other package as `carried`.
  */
 export function planWikiPublication<Entry extends WikiFingerprintEntry>(
   selections: WikiPublicationSelections<Entry>,
+  carried: readonly WikiCarriedWorkshopDataset[] = [],
 ): WikiPublicationPlan<Entry> {
   const builtin = selections.builtin
     .map(({ datasetId, manifestRevision }): WikiCatalogDataset => ({
@@ -180,16 +239,13 @@ export function planWikiPublication<Entry extends WikiFingerprintEntry>(
     };
   }).sort((left, right) => compareText(left.datasetId, right.datasetId));
 
-  const fingerprint = canonicalJsonSha256({
-    builtin: builtin.map(({ datasetId, manifest }) => ({ datasetId, manifest })),
-    // Workshop manifests and indexes are built here, so a new format of either is a new publication.
-    ...(workshop.length === 0 ? {} : {
-      workshopProjectionFormat: WIKI_WORKSHOP_PROJECTION_FORMAT,
-      workshopSearchFormat: CATALOG_SEARCH_FORMAT,
-    }),
-    workshop: workshop.map(datasetSelection),
-  });
-  return { fingerprint, builtin, workshop };
+  const read = new Set(workshop.map(({ datasetId }) => datasetId));
+  if (carried.some(({ datasetId }) => read.has(datasetId))) {
+    throw new TypeError('A carried Workshop Dataset is also read');
+  }
+  const sortedCarried = [...carried].sort((left, right) => compareText(left.datasetId, right.datasetId));
+  const fingerprint = wikiPublicationFingerprint(builtin, [...workshop, ...sortedCarried]);
+  return { fingerprint, builtin, workshop, carried: sortedCarried };
 }
 
 /**
@@ -362,19 +418,19 @@ export const projectWorkshopDataset = Effect.fn('wiki-authoring.project-workshop
   // Entries in manifest order and editions in produced order, so a reused
   // projection equals a fresh one byte for byte.
   const projection = resource(wikiDatasetKeys.resource, wikiWorkshopDatasetProjectionCodec.encode({
-    selection: dataset.selection, manifest: manifest.revision, entries, editions,
+    selection: dataset.selection, manifest: manifest.revision, presentation, entries, editions,
   }));
   return { manifest, projection, index: { datasetId, presentation, entries, editions } };
 });
 
 /** The Dataset of every planned Workshop entry, or null when no Workshop Dataset is planned. */
 export function projectWorkshopEntryIndex(
-  datasets: readonly WikiPlannedWorkshopDataset<WikiSelectedEntryMetadata>[],
+  projected: readonly WikiProjectedWorkshopDataset[],
 ): WikiResource | null {
-  if (datasets.length === 0) return null;
+  if (projected.length === 0) return null;
   return resource(wikiDatasetKeys.resource, wikiWorkshopEntryIndexCodec.encode({
-    datasets: Object.fromEntries(datasets.flatMap(({ datasetId, entries }) => (
-      entries.map(({ entryId }) => [workshopWikiEntryId(entryId), datasetId])
+    datasets: Object.fromEntries(projected.flatMap(({ datasetId, entries }) => (
+      entries.map(({ id }) => [id, datasetId])
     ))),
   }));
 }

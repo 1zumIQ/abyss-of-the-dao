@@ -36,6 +36,18 @@ describe('wikiWorkshopDatasetProjectionCodec', () => {
     expect(JSON.parse(wikiWorkshopDatasetProjectionCodec.encodeJson(decoded.data))).toEqual(JSON.parse(projectionV1));
   });
 
+  it('decodes the presentation format 9 adds and re-encodes it unchanged', () => {
+    const presentation = { kind: 'workshop', packageId: 'dlc:daoyuan.pack', title: 'Pack' };
+    const json = withData((data) => {
+      data.presentation = presentation;
+    });
+
+    const decoded = wikiWorkshopDatasetProjectionCodec.decodeJson(json);
+
+    expect(decoded.data.presentation).toEqual(presentation);
+    expect(JSON.parse(wikiWorkshopDatasetProjectionCodec.encodeJson(decoded.data))).toEqual(JSON.parse(json));
+  });
+
   it('strips a data field it does not know', () => {
     const decoded = wikiWorkshopDatasetProjectionCodec.decodeJson(withData((data) => {
       data.future = true;
@@ -50,6 +62,9 @@ describe('wikiWorkshopDatasetProjectionCodec', () => {
       delete data.selection;
     })],
     ['a Lore entry without its category', projectionV1.replace('"category":"places",', '')],
+    ['a builtin presentation', withData((data) => {
+      data.presentation = { kind: 'builtin', version: 'v55' };
+    })],
     ['corrupt JSON', projectionV1.slice(0, -1)],
   ])('rejects %s', (_case, json) => {
     expect(wikiWorkshopDatasetProjectionCodec.safeDecodeJson(json).success).toBe(false);
