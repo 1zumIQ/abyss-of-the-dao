@@ -1,3 +1,4 @@
+import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { workshopEntryKey } from '@daoyuan/content/workshop-identity';
 import { digestSha256 } from '@daoyuan/crypto/sha256';
 import type {
@@ -35,9 +36,9 @@ export type LocatedLedgerEntry = WorkshopTavernInstallationLedger['packages'][nu
  * undefined when verified evidence cannot derive it. `write` is the plan's:
  * see `replacementWrites`.
  */
-export type PackageTargetReplacement = Readonly<{
-  content: unknown;
-  sourceContent: unknown;
+export type PackageTargetReplacement<K extends PlanEntryIdentity['kind'] = PlanEntryIdentity['kind']> = Readonly<{
+  content: PublishedReplacement<K>['content'];
+  sourceContent: PublishedReplacement<K>['content'] | undefined;
   write: WorkshopTavernApplyPlan['target']['replacements'][number]['write'];
 }>;
 

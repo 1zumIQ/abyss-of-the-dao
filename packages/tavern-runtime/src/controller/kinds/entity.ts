@@ -188,10 +188,9 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
         ...(signed.kind === 'character' && signed.content.injection !== undefined && { injection: signed.content.injection }),
       };
     },
-    target(context, { pkg, packageDisplayName, entry, identity, sourceKey, sourceInventoryEntry, signed }) {
+    target(context, { pkg, packageDisplayName, entry, identity, sourceKey, sourceInventoryEntry, replacement, signed }) {
       const { sourceWorldbooks, allocateUid, worldbookEntries } = context;
-      const replacement = context.replacements.get(sourceKey);
-      const replaced = replacement?.content as EntityContent | undefined;
+      const replaced = replacement?.content;
       const current = sourceWorldbooks.get(sourceKey)?.entry ?? null;
       if (
         entry.body.mode === 'preserve-current'
@@ -214,23 +213,11 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
       if (signed === undefined && reusableMetadata === null) {
         throw new TypeError('Reusable target entity metadata is unavailable');
       }
-      const displayName = signed !== undefined
-        ? signed.content.displayName
-        : reusableMetadata!.displayName;
-      // Patched images belong to the installed entry, whether or not its body is written.
-      const images = (replaced !== undefined
-        ? replaced.images
-        : signed !== undefined
-          ? signed.content.images
-          : reusableMetadata!.images).map((image) => ({
-          ...image,
-          tags: [...image.tags],
-        }));
-      const injection = replaced !== undefined && entry.kind === 'character'
-        ? (replaced as Extract<VerifiedAddedEntry, Readonly<{ kind: 'character' }>>['content']).injection
-        : signed === undefined
-          ? (reusableMetadata?.kind === 'character' ? reusableMetadata.injection : undefined)
-          : (signed.kind === 'character' ? signed.content.injection : undefined);
+      // A replacement supplies all metadata, including a deliberate removal of injection flags.
+      const metadata = replaced ?? signed?.content ?? reusableMetadata!;
+      const { displayName } = metadata;
+      const images = metadata.images.map(image => ({ ...image, tags: [...image.tags] }));
+      const injection = 'injection' in metadata ? metadata.injection : undefined;
       const uid = current?.uid ?? allocateUid();
       const entryIdentity = workshopTavernEntryIdentityCodec.encode({
         ...identity,
@@ -255,7 +242,7 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
         expected: controlledEntityEntry(expectedTarget),
         source: replacement!.sourceContent === undefined
           ? undefined
-          : controlledEntityEntry(replacedRecord(replacement!.sourceContent as EntityContent)),
+          : controlledEntityEntry(replacedRecord(replacement!.sourceContent)),
         current: current === null ? null : controlledEntityEntry(current),
       });
       const target = writeReplacement

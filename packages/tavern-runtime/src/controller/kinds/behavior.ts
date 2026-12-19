@@ -97,8 +97,6 @@ export type TargetMaterialization = Readonly<{
   occupiedScriptIds: Set<string>;
   createRegexId: () => string;
   createScriptId: () => string;
-  /** The in-place replacements of package-owned target entries, by entry key. */
-  replacements: ReadonlyMap<string, PackageTargetReplacement>;
   worldbookEntries: ResolvedWorldbookEntry[];
   regexes: ResolvedRegexEntry[];
   scripts: ResolvedScriptEntry[];
@@ -111,6 +109,7 @@ type TargetEntry<Kind extends TavernRuntimeKind> = Readonly<{
   entry: PlanTargetPackage['entries'][number] & Readonly<{ kind: Kind }>;
   identity: PlanEntryIdentity;
   sourceKey: string;
+  replacement: PackageTargetReplacement<Kind> | undefined;
   sourceInventoryEntry: LedgerInventoryEntry | undefined;
   signed: VerifiedMaterialEntry | undefined;
 }>;

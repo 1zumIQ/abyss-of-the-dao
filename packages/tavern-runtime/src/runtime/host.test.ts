@@ -47,6 +47,7 @@ import {
 } from '../domain';
 import {
   createWorkshopContentRuntime,
+  type BuiltinCharacter,
   type WorkshopRuntimeEntity,
 } from './content';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
@@ -103,8 +104,7 @@ function runtimeContent(entities: readonly WorkshopRuntimeEntity[]) {
   return {
     binding: { characterId: 'character.png', primary: 'Primary', additional: ['Managed'] },
     entities,
-    enabledBuiltinEntryUids,
-    builtinPrimaryKeys: new Map<number, readonly string[]>(),
+    builtins: new Map<number, BuiltinCharacter>(enabledBuiltinEntryUids.map(uid => [uid, { primaryKeys: [] }])),
     worldbookNames: ['Primary', 'Managed'],
   };
 }
@@ -2341,7 +2341,7 @@ describe('Workshop Tavern parent host', () => {
     const builtinNames = before!.filter((name) => name !== character.displayName);
     expect(reader).toHaveBeenCalledOnce();
 
-    content = { ...runtimeContent([]), enabledBuiltinEntryUids: [] };
+    content = { ...runtimeContent([]), builtins: new Map() };
     saved('Unrelated');
     await expect(runtime.characters.randLegacy(installedSeed)).resolves.toEqual(before);
     expect(reader).toHaveBeenCalledOnce();
@@ -2431,9 +2431,9 @@ describe('Workshop Tavern parent host', () => {
     };
     let content = {
       ...runtimeContent([character]),
-      builtinPrimaryKeys: new Map<number, readonly string[]>(enabledBuiltinEntryUids.flatMap((uid) => {
+      builtins: new Map<number, BuiltinCharacter>(enabledBuiltinEntryUids.flatMap((uid) => {
         const builtin = getApplauseCharacterById(uid);
-        return builtin ? [[uid, [keyOf(builtin.name)]] as const] : [];
+        return builtin ? [[uid, { primaryKeys: [keyOf(builtin.name)] }] as const] : [];
       })),
     };
     vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
@@ -3472,7 +3472,7 @@ describe('Workshop Tavern parent host', () => {
     const referenceRuntime = createWorkshopContentRuntime();
     referenceRuntime.replaceContent([
       staleCharacter,
-    ], window.location.origin, enabledBuiltinEntryUids);
+    ], window.location.origin, runtimeContent([]).builtins);
     const staleSeed = await findInstalledLegacySeed(
       {
         rand: (seed) => runPromise(referenceRuntime.characters.rand(seed)),

@@ -347,11 +347,8 @@ function effectiveEntryEnabled(
   return resolveLocalEntryEffectiveEnabledV1(kind, enabled, snapshot.environment);
 }
 
-export type LocalPreviewRuntimeStatusV1 =
-  | 'enabled'
-  | 'mixed'
-  | 'disabled'
-  | 'unknown';
+export const localPreviewRuntimeStatuses = ['enabled', 'mixed', 'disabled', 'unknown'] as const;
+export type LocalPreviewRuntimeStatusV1 = typeof localPreviewRuntimeStatuses[number];
 
 /** Runtime activation prefers host-gated switches over raw entry switches. */
 export function localPreviewRuntimeStatusV1(
@@ -394,7 +391,7 @@ function coreState(
       const replacement = expected.get(definition.entryId);
       // The full source hash remains the admission check. It also covers
       // runtime fields that are outside a script's installed behavior.
-      const expectedBody = replacement !== undefined ? replacement.expected
+      const expectedBody = replacement !== undefined ? replacement.content
         : definition.kind === 'script' && localBinding?.status === 'modified'
           ? verifiedOriginals?.get(definition.entryId) ?? null
           : undefined;

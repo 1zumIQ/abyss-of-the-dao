@@ -6,6 +6,8 @@ import type {
   WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
 
+import { emptyPreviewState } from '@daoyuan/previewer/view-model/empty-projection';
+import type { PackageIntent } from '@daoyuan/previewer/domain/package-intent';
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import { assertLocalJsonInputBytes, readLocalJsonFileBytes } from '@daoyuan/previewer/domain/bounded-json';
 import { isLocalSnapshotDecodeError } from '@daoyuan/previewer/domain/errors';
@@ -27,12 +29,10 @@ import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 
 import {
-  createEmptyWorkshopPreviewWorkerProjection,
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
   mapWorkshopPreviewWorkerErrorCodeToFailure,
   mapLocalSnapshotDecodeErrorToWorkerFailure,
-  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewWorkerErrorCode,
   type WorkshopPreviewWorkerFailure,
   type WorkshopPreviewWorkerRequest,
@@ -241,12 +241,6 @@ type WorkshopLocalPreviewEntryContentDetailV1 = Extract<
   { kind: 'package-entry-content' | 'replacement-body' }
 >['detail'];
 
-/** The graph node kinds whose detail the Worker builds: the card's core and packages. */
-type WorkshopLocalPreviewDetailNodeKind = Extract<
-  WorkshopLocalPreviewDetailRequest,
-  { kind: 'node' }
->['nodeKind'];
-
 // Distribute over the request union to keep the payload of each kind.
 type WithoutContext<Request, Key extends keyof Request> = Request extends unknown ? Omit<Request, Key> : never;
 type LocalPreviewDetailExpectation = WithoutContext<
@@ -286,38 +280,6 @@ type WorkshopPreviewWorkerRequestPayload = WithoutContext<WorkshopPreviewWorkerR
 
 function freezeTree<Value>(value: Value): Value {
   return deepFreezeLocalPreviewValue(value) as Value;
-}
-
-function createEmptyState(): WorkshopPreviewWorkerViewState {
-  return freezeTree(workshopPreviewWorkerViewStateSchema.parse({
-    analysis: {
-      status: 'no-verdict',
-      verdict: null,
-      reason: 'initializing',
-    },
-    readOnly: false,
-    card: null,
-    baseline: 0,
-    undoDepth: 0,
-    packageIntentDirection: null,
-    projection: createEmptyWorkshopPreviewWorkerProjection(),
-  }));
-}
-
-function createEndedState(): WorkshopPreviewWorkerViewState {
-  return freezeTree(workshopPreviewWorkerViewStateSchema.parse({
-    analysis: {
-      status: 'no-verdict',
-      verdict: null,
-      reason: 'ended-reload-required',
-    },
-    readOnly: true,
-    card: null,
-    baseline: 0,
-    undoDepth: 0,
-    packageIntentDirection: null,
-    projection: createEmptyWorkshopPreviewWorkerProjection('snapshot-expired'),
-  }));
 }
 
 // checkingState and incompleteState reuse `current` without reparsing because it is session
@@ -510,7 +472,7 @@ export class WorkshopPreviewSession {
   >();
 
   #worker: WorkshopPreviewWorkerLike | null = null;
-  #state = createEmptyState();
+  #state: WorkshopPreviewWorkerViewState = emptyPreviewState('initializing');
   #registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null = null;
   #registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1 | null = null;
   #pending: PendingAction | null = null;
@@ -735,10 +697,7 @@ export class WorkshopPreviewSession {
 
   setPackageIntent(
     packageId: string,
-    intent:
-      | Readonly<{ operation: 'add-unlocked' }>
-      | Readonly<{ operation: 'pin'; version: string }>
-      | Readonly<{ operation: 'remove' | 'clear' }>,
+    intent: PackageIntent,
   ): Promise<WorkshopPreviewWorkerViewState> {
     return this.#afterStart(() => this.#resolveProposal({
       kind: 'set-package-intent',
@@ -795,7 +754,7 @@ export class WorkshopPreviewSession {
    * their expected content. A local edit only: it never runs the resolver.
    */
   restoreReplacementTargets(
-    targets: readonly Readonly<{ packageId: string; entryId: string }>[],
+    targets: Readonly<Extract<WorkshopPreviewWorkerRequest, { kind: 'restore-replacement-targets' }>['targets']>,
   ): Promise<WorkshopPreviewWorkerViewState> {
     return this.#afterStart(() => this.#dispatch({
       kind: 'restore-replacement-targets',
@@ -860,10 +819,7 @@ export class WorkshopPreviewSession {
   }
 
   loadLocalPreviewNodeDetail(
-    input: Readonly<{
-      nodeKind: WorkshopLocalPreviewDetailNodeKind;
-      ownerId: string;
-    }>,
+    input: Readonly<Omit<Extract<LocalPreviewDetailExpectation, { kind: 'node' }>, 'kind'>>,
     options: WorkshopLocalPreviewDetailRequestOptions = {},
   ): Promise<WorkshopLocalPreviewNodeDetailV1> {
     return runPromise(Effect.gen({ self: this }, function* () {
@@ -880,8 +836,7 @@ export class WorkshopPreviewSession {
   }
 
   loadLocalPreviewEntryContentDetail(
-    input: Readonly<{ packageId: string; version: string; entryId: string }>
-      | Readonly<{ target: { packageId: string; entryId: string } }>,
+    input: Readonly<WithoutContext<Exclude<LocalPreviewDetailExpectation, { kind: 'node' }>, 'kind'>>,
     options: WorkshopLocalPreviewDetailRequestOptions = {},
   ): Promise<WorkshopLocalPreviewEntryContentDetailV1> {
     return runPromise(Effect.gen({ self: this }, function* () {
@@ -953,7 +908,9 @@ export class WorkshopPreviewSession {
         plan.resources,
         { signal: controller.signal },
       )).pipe(
-        Effect.catch((cause) => plan.optionalPool ? Effect.succeed(null) : this.#releaseDocumentLoadFailure(controller, plan, cause)),
+        Effect.catch((cause) => plan.optionalPool
+          ? Effect.succeed(null)
+          : this.#releaseDocumentLoadFailure(controller, plan, cause)),
         Effect.ensuring(Effect.sync(() => {
           if (this.#resourceDeadlineOwner === controller) {
             this.#resourceDeadline.clear();
@@ -969,7 +926,7 @@ export class WorkshopPreviewSession {
       if (timedOut || !isUint8ArrayList(fetched) || fetched.length !== plan.resources.length
         || fetched.some((bytes, index) => bytes.byteLength !== plan.resources[index]?.byteLength)) {
         if (plan.optionalPool) return yield* this.#dispatchInternal({
-          kind: 'complete-release-documents', requestId: plan.requestId, documents: [],
+          kind: 'release-document-load-failed', requestId: plan.requestId,
         }, 'state');
         this.#setState(incompleteState(
           this.#state,
@@ -1124,7 +1081,7 @@ export class WorkshopPreviewSession {
     this.#registrySnapshotSource = null;
     this.#registrySnapshot = null;
     this.#latestActionId = null;
-    this.#state = createEndedState();
+    this.#state = emptyPreviewState('ended-reload-required');
     this.#notify();
   }
 

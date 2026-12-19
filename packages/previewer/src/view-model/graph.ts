@@ -1,5 +1,5 @@
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import type { LocalPreviewGraphViewModelV1 } from './contracts';
+import { canChangeNodeMembership, type LocalPreviewGraphNodeViewModelV1, type LocalPreviewGraphViewModelV1 } from './contracts';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import type {
   LocalPreviewDiffV1,
@@ -49,7 +49,6 @@ import {
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import { availablePackageUpdateVersion } from './package-update';
 
-export type LocalPreviewGraphNodeViewModelV1 = LocalPreviewGraphViewModelV1['nodes'][number];
 export type LocalPreviewGraphEdgeViewModelV1 = LocalPreviewGraphViewModelV1['edges'][number];
 export type LocalPreviewGraphUnresolvedRelationV1 = LocalPreviewGraphViewModelV1['unresolvedRelations'][number];
 
@@ -636,10 +635,6 @@ function proposedRelationDiagnosticCodesByNodeId(
   )));
 }
 
-function canChangeNodeMembership(diff: LocalPreviewNodeDiffV1): boolean {
-  return diff.kind === 'package' && !diff.hardExcluded && (diff.change !== 'added' || diff.provenance === 'user');
-}
-
 /**
  * Projects one deterministic, layout-engine-independent graph from the
  * proposed installation set. Runtime entry switches are presentation facts;
@@ -727,6 +722,7 @@ export function createLocalPreviewGraphViewModelV1(
     const nodeId = localPreviewViewModelNodeId(diff.kind, diff.id);
     const actual = actualIds.has(diff.id);
     const proposed = proposedIds.has(diff.id);
+    const membership = { actual, proposed };
     const actualPackage = index.actualPackages.get(diff.id);
     const proposedPackage = index.proposedPackages.get(diff.id);
     const diagnostics = diff.kind === 'core'
@@ -794,8 +790,8 @@ export function createLocalPreviewGraphViewModelV1(
       label: localPreviewViewModelNodeLabel(diff.kind, diff.id, proposed ? diff.afterVersion : diff.beforeVersion, input.registryIndex),
       publisherName: registryPackage?.availability === 'available' ? registryPackage.publisher?.currentDisplayName ?? null : null,
       required: diff.kind === 'core',
-      canChangeMembership: !input.readOnly && proposed && canChangeNodeMembership(diff),
-      membership: { actual, proposed },
+      canChangeMembership: !input.readOnly && canChangeNodeMembership(diff, membership),
+      membership,
       versions: { actual: diff.beforeVersion, proposed: diff.afterVersion },
       availableUpdateVersion,
       runtimeStatus: {

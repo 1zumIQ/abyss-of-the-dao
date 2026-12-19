@@ -25,8 +25,9 @@ import type {
   LocalPreviewReplacementAnalysis,
 } from '@daoyuan/previewer/domain/replacements';
 
-import type { WorkshopPreviewWorkerUndo } from './runtime-action-checkpoint';
+import type { WorkshopPreviewWorkerActionCheckpoint, WorkshopPreviewWorkerUndo } from './runtime-action-checkpoint';
 import {
+  type bindInstalledReplacements,
   historicalPackageReleases,
   type WorkshopPreviewReplacementSession,
   workshopPreviewInstalledReplacements,
@@ -79,6 +80,7 @@ export function rebuildWorkshopPreviewActualState(
     evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
     proposalState: LocalPreviewProposalStateV1 | null;
     core: WorkshopPreviewReplacementSession['core'];
+    bound?: ReturnType<typeof bindInstalledReplacements>;
   }>,
   target: Readonly<{
     packageContent: Map<string, LocalPreviewPackageContentStateV1>;
@@ -98,7 +100,7 @@ export function rebuildWorkshopPreviewActualState(
     snapshot,
     core: session.core,
     closure: session.evidenceClosure,
-  });
+  }, session.bound);
   const actual = createLocalPreviewActualStateV1({
     snapshot,
     binding,
@@ -132,7 +134,7 @@ function installedExpectedContent(installed: LocalPreviewReplacementAnalysis | n
     if (item.status !== 'merged' || item.target.packageId === DAOYUAN_CORE_ID) continue;
     const key = localPreviewPackageContentKeyV1(item.target.packageId, item.ownerVersion);
     const entries = byRelease.get(key) ?? new Map<string, unknown>();
-    entries.set(item.target.entryId, item.expected);
+    entries.set(item.target.entryId, item.content);
     byRelease.set(key, entries);
   }
   return byRelease;
@@ -211,12 +213,7 @@ export function workshopPreviewEvidenceSelections(
  */
 export function composeWorkshopPreviewEvidenceClosure(
   addition: HydratedReleaseDocumentClosureV1 | null,
-  targetSelections: readonly ReleaseSelection[],
-  session: WorkshopPreviewCardEvidence & Readonly<{
-    evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
-    actualReleases: ReadonlyMap<string, string>;
-    installedReplacements?: LocalPreviewReplacementAnalysis | null;
-  }>,
+  session: Pick<WorkshopPreviewWorkerActionCheckpoint, 'snapshot' | 'recognition' | 'evidenceClosure' | 'actualReleases' | 'replacements'>,
 ): HydratedReleaseDocumentClosureV1 | null {
   const sources = [session.evidenceClosure, addition].filter(
     (candidate): candidate is HydratedReleaseDocumentClosureV1 => (
@@ -224,8 +221,8 @@ export function composeWorkshopPreviewEvidenceClosure(
     ),
   );
   if (sources.length === 0) return null;
-  const history = session.installedReplacements?.targets.flatMap(historicalPackageReleases) ?? [];
-  const selected = addition ? [...addition.releases, ...addition.withdrawn] : targetSelections;
+  const history = session.replacements.installed?.targets.flatMap(historicalPackageReleases) ?? [];
+  const selected = addition ? [...addition.releases, ...addition.withdrawn] : [];
   return composeHydratedReleaseDocumentEvidenceV1({
     sources,
     selections: workshopPreviewEvidenceSelections(session, [...selected, ...history]),

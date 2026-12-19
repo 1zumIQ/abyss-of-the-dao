@@ -106,6 +106,17 @@ dependencies remain binding. Tavern verifies the selected replacements and
 uses the same candidate function at draw time. Built-in participation flags
 come from the Ledger and switches come from the current primary book.
 
+The [character Regex contract](../../packages/domain/src/tavern/character-regex-contract.ts)
+defines slot order and pool membership. The card builder and runtime use
+[one matching algorithm](../../packages/domain/src/tavern/character-pool.ts).
+The builder requires a complete assignment. Tavern orders each slot by the
+seed and keeps a placeholder for any slot it cannot fill. Candidate selection
+and World Info scanning use the same eligibility rule. A selected name can
+have several sources, but only eligible sources supply extra scan keys.
+The public entry and image indexes exclude participation flags and host
+locators. Changing flags alone updates draws without advancing the entry
+index revision.
+
 ## Validation
 
 Validation and Review select the highest version satisfying the direct

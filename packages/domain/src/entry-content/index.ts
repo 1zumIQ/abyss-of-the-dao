@@ -22,7 +22,7 @@ import {
 } from '@daoyuan/domain/entry-content/draft-content';
 import {
   characterEntrySchemaV1,
-  characterInjectionSchema,
+  characterFieldsV3,
   characterEntrySchemaV3,
   publishedWorldbookEntitySchemaV1,
   regexEntrySchemaV1,
@@ -95,7 +95,6 @@ const releasedContentV2 = Object.freeze({ ...releasedContentV1, script: scriptEn
 const draftContentV2 = Object.freeze({ ...draftContentV1, script: draftScriptEntrySchemaV1 });
 const publishedContentV2 = Object.freeze({ ...publishedContentV1, script: scriptEntrySchemaV1 });
 
-const characterFieldsV3 = { injection: characterInjectionSchema.optional() };
 const releasedContentV3 = Object.freeze({ ...releasedContentV2, character: characterEntrySchemaV3 });
 const draftContentV3 = Object.freeze({ ...draftContentV2, character: draftCharacterEntrySchemaV1.extend(characterFieldsV3) });
 const publishedContentV3 = Object.freeze({
@@ -816,6 +815,11 @@ const patchedBodies = {
 // Patch evaluation validates the input and returns the exact value, before any schema normalization.
 export type WorkshopPatchedEntryContent<Kind extends WorkshopEntryKind, Form extends keyof typeof patchedBodies> =
   z.input<typeof patchedBodies[Form][Kind]>;
+
+// The merger preserves the validated input bytes, including original line endings.
+export type PublishedReplacement<Kind extends WorkshopEntryKind = WorkshopEntryKind> = {
+  [K in Kind]: Readonly<{ kind: K; content: WorkshopPatchedEntryContent<K, 'published'> }>;
+}[Kind];
 
 /**
  * The original's version governs its decoding. Effective content uses the

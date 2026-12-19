@@ -182,7 +182,7 @@ export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
       regexId: current.id,
     };
   },
-  target(context, { pkg, material, entry, identity, sourceKey, sourceInventoryEntry, signed }) {
+  target(context, { pkg, material, entry, identity, sourceKey, sourceInventoryEntry, replacement, signed }) {
     const {
       capture,
       sourceRegexes,
@@ -263,9 +263,8 @@ export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
           { packageId: pkg.release.packageId, entryId: entry.entryId },
         ));
     // A replaced entry takes its expected content in place: its ID, marker and planned switch.
-    const replacement = context.replacements.get(sourceKey);
-    const replacedRegex = (content: unknown) => projectWorkshopDymodRegexToTavernV2(
-      content as RegexContent,
+    const replacedRegex = (content: RegexContent) => projectWorkshopDymodRegexToTavernV2(
+      content,
       marker ?? current?.scriptName ?? targetMaterializationFailure(
         'regexes',
         'signed-regex-body-unavailable',

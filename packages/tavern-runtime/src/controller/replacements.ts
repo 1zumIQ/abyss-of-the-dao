@@ -1,8 +1,8 @@
-import type { ImageV2 } from '@daoyuan/content/images';
+import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import type { CardBuiltinEntry, PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import type { WorkshopDymodVerifiedTransport } from '@daoyuan/rules/transport/verifier';
 import { createPublishedReplacementMerger } from '@daoyuan/rules/entry/effective';
-import { isWorkshopEntityEntryKind, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopCharacterEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
   DAOYUAN_CORE_ID,
   bindWorkshopEntryPatches,
@@ -23,7 +23,6 @@ import {
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
-import type { PoolCharacter } from '@daoyuan/domain/tavern/character-pool';
 import { characterPoolSlotIssues, workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import * as Effect from 'effect/Effect';
 
@@ -76,7 +75,7 @@ type PlanReplacement = WorkshopTavernApplyPlan['target']['replacements'][number]
 type ResolvedReplacement = PlanReplacement & Readonly<{
   builtinCharacter?: WorkshopTavernReplacementRecordV1['builtinCharacter'];
   ownerVersion: string;
-  content: WorkshopEntryPatchJson;
+  content: PublishedReplacement['content'];
 }>;
 
 /** A built-in target: where it lives and the record the apply leaves, if it writes one. */
@@ -230,7 +229,7 @@ function assertCharacterPoolSlots(
   replacements: readonly ResolvedReplacement[],
 ): void {
   if (dlc === undefined) return;
-  const [invalid] = characterPoolSlotIssues(card?.coreVersion, dlc.release.version, replacements, item => item.content);
+  const [invalid] = characterPoolSlotIssues(card?.coreVersion, dlc.release.version, replacements);
   if (!invalid) return;
   if (invalid.reason !== 'template') {
     return replacementFailure('replacement-target-unavailable', 'The character-pool release does not patch this card version’s slot',
@@ -330,7 +329,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   const bodyHashes = new Map<string, string>();
   for (const replacement of plan.target.replacements) {
     const { target } = replacement;
-    const kind = replacement.kind as TavernRuntimeKind;
+    const kind = replacement.kind;
     const core = isCoreTarget(target) ? yield* coreOriginal(card, coreCapture, target, kind) : null;
     const ownerVersion = core ? plan.target.coreVersion! : targetSide.byId.get(target.packageId)!.release.version;
     const owner = core ?? packageOriginal(targetSide, target, kind)!;
@@ -401,7 +400,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       );
     }
 
-    let sourceContent: WorkshopEntryPatchJson | undefined;
+    let sourceContent: PublishedReplacement['content'] | undefined;
     if (sourceOwner && sourcePatches) {
       const sameOwner = sourceOwner.original === owner.original;
       const unchanged = sameOwner && sourcePatches.length === patches.length
@@ -412,7 +411,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     }
 
     const uid = core?.record.kind === 'worldbook' ? core.record.entry.uid : undefined;
-    const injection = kind === 'character' && uid !== undefined ? (merged.content as PoolCharacter).injection : undefined;
+    const injection = isWorkshopCharacterEntry(merged) ? merged.content.injection : undefined;
     const resolved = {
       ...replacement, ownerVersion, content: merged.content,
       ...(injection && uid !== undefined && { builtinCharacter: { uid, injection } }),
@@ -443,9 +442,7 @@ function ledgerReplacementRecords(
   return replacements
     .filter(({ declarations }) => declarations.length > 0)
     .map(({ target, kind, ownerVersion, declarations, content, builtinCharacter }) => {
-      const images = isWorkshopEntityEntryKind(kind)
-        ? (content as Readonly<{ images?: readonly ImageV2[] }>).images
-        : undefined;
+      const images = 'images' in content ? content.images : undefined;
       return Object.freeze({
         target,
         kind,
@@ -453,6 +450,6 @@ function ledgerReplacementRecords(
         declarations: [...declarations],
         ...(builtinCharacter && { builtinCharacter }),
         ...(images === undefined ? {} : { images: images.map((image) => ({ ...image, tags: [...image.tags] })) }),
-      }) as WorkshopTavernReplacementRecordV1;
+      });
     });
 }

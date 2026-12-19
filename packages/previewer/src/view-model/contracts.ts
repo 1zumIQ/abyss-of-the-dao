@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { CARD_SOURCE_TYPES } from '@daoyuan/domain/card-manifest';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 
-import { workshopTavernInstallationOwnershipSchemaV1, localPreviewActualDiagnosticCodes, localPreviewOwnershipReasonsV1 } from '@daoyuan/previewer/domain/actual-state';
+import { workshopTavernInstallationOwnershipSchemaV1, localPreviewRuntimeStatuses, localPreviewActualDiagnosticCodes, localPreviewOwnershipReasonsV1 } from '@daoyuan/previewer/domain/actual-state';
 import {
   localPreviewCheckDiagnosticCodes,
   localPreviewNoVerdictReasons,
@@ -14,7 +14,8 @@ import {
 import {
   localPreviewClosureBudgetNamesV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
-import { localPreviewResolutionDiagnosticCodes } from '@daoyuan/previewer/domain/proposal';
+import { activePackageIntentSchema, previewVersionSchema as versionSchema } from '@daoyuan/previewer/domain/package-intent';
+import { localPreviewResolutionDiagnosticCodes, packageAvailabilitySchema, packageProvenanceSchema } from '@daoyuan/previewer/domain/proposal';
 import {
   workshopTavernApplyPlanFailureReasonsV1,
   workshopTavernApplyEvidenceEntryKindsV1,
@@ -42,10 +43,6 @@ const viewModelIdSchema = z.string().min(1).max(VIEW_MODEL_ID_MAX_LENGTH);
 const ownerIdSchema = z.string().min(1).max(VIEW_MODEL_OWNER_ID_MAX_LENGTH);
 const safeCountSchema = z.number().int().nonnegative().safe();
 const optionalBooleanSchema = z.boolean().nullable();
-const versionSchema = z.string()
-  .min(1)
-  .max(64)
-  .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u);
 const relationRangeSchema = z.string().min(1).max(512);
 
 function boundedArray<ItemSchema extends z.ZodType>(
@@ -188,7 +185,7 @@ const graphNodeChangeSchema = z.enum([
 ]);
 const graphAttentionSchema = z.enum(['none', 'warning', 'blocked', 'conflict']);
 const graphSidePresenceSchema = z.enum(['absent', 'installed', 'unverified']);
-const runtimeStatusSchema = z.enum(['enabled', 'mixed', 'disabled', 'unknown']);
+export const runtimeStatusSchema = z.enum(localPreviewRuntimeStatuses);
 const relationSatisfactionSchema = z.enum([
   'absent',
   'satisfied',
@@ -197,16 +194,18 @@ const relationSatisfactionSchema = z.enum([
   'unverified',
 ]);
 const graphEdgeChangeSchema = z.enum(['preserved', 'added', 'removed', 'changed']);
-const nodeKindSchema = z.enum(['core', 'package']);
+export const nodeKindSchema = z.enum(['core', 'package']);
 const relationTargetKindSchema = z.enum(['core', 'package', 'component']);
-const packageAvailabilitySchema = z.enum([
-  'available',
-  'yanked',
-  'withdrawn',
-  'not-in-snapshot',
-  'artifact-mismatch',
-  'unresolved',
-]);
+
+export type LocalPreviewGraphNodeViewModelV1 = LocalPreviewGraphViewModelV1['nodes'][number];
+
+export function canChangeNodeMembership(
+  node: Pick<LocalPreviewGraphNodeViewModelV1, 'kind' | 'provenance' | 'hardExcluded'>,
+  membership: LocalPreviewGraphNodeViewModelV1['membership'],
+): boolean {
+  return node.kind === 'package' && membership.proposed && !node.hardExcluded
+    && (membership.actual || node.provenance === 'user');
+}
 
 const graphNodeSchema = z.object({
   nodeId: viewModelIdSchema,
@@ -236,7 +235,7 @@ const graphNodeSchema = z.object({
   changedEntryCount: safeCountSchema,
   hardPinned: z.boolean(),
   hardExcluded: z.boolean(),
-  provenance: z.enum(['actual', 'user', 'solver']).nullable(),
+  provenance: packageProvenanceSchema.nullable(),
   attention: graphAttentionSchema,
   blocked: z.boolean(),
   diagnosticCodes: diagnosticCodesSchema,
@@ -294,28 +293,7 @@ const graphNodeSchema = z.object({
       message: 'Only the core is required',
     });
   }
-  if (node.canChangeMembership && !node.membership.proposed) {
-    context.addIssue({
-      code: 'custom',
-      path: ['canChangeMembership'],
-      message: 'Only proposed graph nodes can change membership',
-    });
-  }
-  if (node.canChangeMembership && node.kind === 'core') {
-    context.addIssue({
-      code: 'custom',
-      path: ['canChangeMembership'],
-      message: 'The core never leaves its configuration',
-    });
-  }
-  if (
-    node.canChangeMembership
-    && node.kind === 'package'
-    && (
-      node.hardExcluded
-      || (!node.membership.actual && node.provenance !== 'user')
-    )
-  ) {
+  if (node.canChangeMembership && !canChangeNodeMembership(node, node.membership)) {
     context.addIssue({
       code: 'custom',
       path: ['canChangeMembership'],
@@ -709,7 +687,7 @@ const diffNodeItemSchema = z.object({
   afterInstallationOwnership: workshopTavernInstallationOwnershipSchemaV1.nullable(),
   hardPinned: z.boolean(),
   hardExcluded: z.boolean(),
-  provenance: z.enum(['actual', 'user', 'solver']).nullable(),
+  provenance: packageProvenanceSchema.nullable(),
   entryGroups: boundedArray(diffEntryGroupSchema, 4, 'Entry diff groups'),
   status: z.object({
     kind: z.enum([
@@ -1129,21 +1107,6 @@ export const localPreviewDiagnosticOverlayViewModelSchemaV1 = z.object({
 
 export type LocalPreviewDiagnosticOverlayViewModelV1 = ReadonlyData<z.output<typeof localPreviewDiagnosticOverlayViewModelSchemaV1>>;
 
-const localPreviewPackageIntentSchemaV1 = z.discriminatedUnion('operation', [
-  z.object({
-    operation: z.literal('add-unlocked'),
-    version: z.null(),
-  }),
-  z.object({
-    operation: z.literal('pin'),
-    version: versionSchema,
-  }),
-  z.object({
-    operation: z.literal('remove'),
-    version: z.null(),
-  }),
-]);
-
 const localPreviewPackageSelectionViewModelSchemaV1 = z.object({
   packageId: ownerIdSchema,
   actualVersion: versionSchema.nullable(),
@@ -1151,7 +1114,7 @@ const localPreviewPackageSelectionViewModelSchemaV1 = z.object({
   actual: z.boolean(),
   proposed: z.boolean(),
   hardPinned: z.boolean(),
-  intent: localPreviewPackageIntentSchemaV1.nullable(),
+  intent: activePackageIntentSchema.nullable(),
 }).superRefine((selection, context) => {
   if (!selection.actual && selection.actualVersion !== null) {
     context.addIssue({

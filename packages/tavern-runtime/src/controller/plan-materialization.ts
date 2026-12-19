@@ -338,7 +338,6 @@ export function materializeApplyTarget(
     occupiedScriptIds,
     createRegexId,
     createScriptId,
-    replacements: replacements.packageTargets,
     worldbookEntries,
     regexes,
     scripts,
@@ -380,13 +379,15 @@ export function materializeApplyTarget(
       if (!material && entry.body.mode === 'restore-signed') throw new TypeError('Signed target body is unavailable');
       if (!sourcePackage && entry.body.mode === 'preserve-current') throw new TypeError('Preserved target release is absent from source');
       const signed = material?.entries[index];
+      const sourceKey = entryKey(pkg.release.packageId, entry.entryId);
       inventory.push(tavernRuntimeEntryKind(entry.kind).target(context, {
         pkg,
         material,
         packageDisplayName,
         entry,
         identity: planIdentity(pkg.release, entry),
-        sourceKey: entryKey(pkg.release.packageId, entry.entryId),
+        sourceKey,
+        replacement: replacements.packageTargets.get(sourceKey),
         sourceInventoryEntry: sourceInventory.get(entry.entryId),
         signed,
       }));

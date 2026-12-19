@@ -862,7 +862,7 @@ describe('local preview actual state', () => {
     const patchedRegex = {
       id: '01890d57-02d8-4cc1-98a1-123456789abc', scriptName: 'Optional', disabled: false,
       runOnEdit: false, findRegex: 'patched', trimStrings: [], replaceString: 'patched body',
-      placement: [2], substituteRegex: 0, minDepth: null, maxDepth: null,
+      placement: [2 as const], substituteRegex: 0, minDepth: null, maxDepth: null,
       markdownOnly: false, promptOnly: false,
     };
     const installed = {
@@ -872,7 +872,7 @@ describe('local preview actual state', () => {
         ownerVersion: '5.2.0',
         declarations: [{ packageId: PACKAGE_ID, version: '1.0.0', entryId: ENTRY_ID }],
         status: 'merged',
-        expected: patchedRegex,
+        content: patchedRegex,
         changes: [],
       }],
       issues: [],
@@ -976,7 +976,7 @@ describe('local preview actual state', () => {
         closure: closure(),
         replacements: {
           ...installed,
-          targets: [{ ...installed.targets[0], status: 'conflict', conflicts: [], expected: null }],
+          targets: [{ ...installed.targets[0], status: 'conflict', conflicts: [], content: null }],
         },
       });
       expect(patchedEntry(actual)).toMatchObject({ bindingStatus: 'unverified', diagnostics: [] });

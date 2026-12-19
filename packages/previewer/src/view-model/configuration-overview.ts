@@ -4,13 +4,13 @@ import { workshopPublisherIdOf } from '@daoyuan/content/workshop-identity';
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
   LocalPreviewGraphViewModelV1,
+  LocalPreviewGraphNodeViewModelV1,
   LocalPreviewUnifiedDiffViewModelV1,
 } from './contracts';
 import type {
   LocalPreviewGraphEdgeViewModelV1,
-  LocalPreviewGraphNodeViewModelV1,
   LocalPreviewGraphUnresolvedRelationV1,
-  } from './graph';
+} from './graph';
 
 /**
  * The configuration overview: a client-side fold of the projection's graph for heavy configurations.

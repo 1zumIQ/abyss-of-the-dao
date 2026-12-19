@@ -20,7 +20,7 @@ import type { RegistrySnapshotDescriptorWireV1 } from '@daoyuan/domain/registry/
 import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 
 import { RegistryAcceptanceError, RegistryNotReadyError } from './runtime-errors';
-import type { WorkshopPreviewPackageIntent } from './runtime-package-intents';
+import type { ActivePackageIntent } from '@daoyuan/previewer/domain/package-intent';
 
 export type WorkshopPreviewRegistryState = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
@@ -34,7 +34,7 @@ type WorkshopPreviewFirstCardMergeContextV1 = Readonly<{
   snapshot: LocalSnapshotV1;
   binding: LocalCardManifestBindingV1;
   recognition: InstalledPackageRecognitionV1;
-  stagedPackageIntents: ReadonlyMap<string, WorkshopPreviewPackageIntent>;
+  stagedPackageIntents: ReadonlyMap<string, ActivePackageIntent>;
 }>;
 
 /** Test-only observation seam for import commit-fence coverage. */
@@ -129,7 +129,7 @@ type WorkshopPreviewSnapshotAnalysisContext = Readonly<{
   isFirstCard: boolean;
   hooks: WorkshopPreviewWorkerAnalysisHooksV1;
   /** The live committed intents, copied for the hook after binding. */
-  packageIntents: ReadonlyMap<string, WorkshopPreviewPackageIntent>;
+  packageIntents: ReadonlyMap<string, ActivePackageIntent>;
 }>;
 
 /**

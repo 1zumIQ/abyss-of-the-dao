@@ -20,6 +20,7 @@ export default {
     { id: 'card-data.card-source', sourceRoot: 'packages/card-data/src/card-source', runtimeKind: 'browser-safe' },
   ],
   allowedEdges: {
+    'card-data.character-pools': ['domain.card-manifest'],
     'card-data.manifest-hashes': ['content.versioning'],
     'card-data.manifests': ['rules.card-manifest-integrity', 'domain.card-manifest', 'content.versioning', 'effect-kit.ports', 'effect-kit.run'],
     'card-data.card-source': ['domain.card-manifest', 'domain.tavern', 'rules.tavern-projection', 'schema.canonical-json'],

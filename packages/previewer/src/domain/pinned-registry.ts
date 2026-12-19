@@ -10,6 +10,16 @@ export type VerifiedPinnedRegistryIndexV1 = VerifiedRegistryIndex;
 
 type RegistryIndexCurrent = VerifiedRegistryIndex['current'];
 type RegistryPackage = RegistryIndexCurrent['packages'][number];
+type AvailablePackage = Extract<RegistryPackage, { availability: 'available' }>;
+
+/** Every selected version binds to the exact artifact in this session's Index. */
+export function releaseSelection(
+  pkg: AvailablePackage,
+  release: AvailablePackage['releases'][number],
+) {
+  return { packageId: pkg.packageId, packageType: pkg.type, version: release.version, artifactSha256: release.artifact.sha256 };
+}
+
 type RegistryCardManifest = RegistryIndexCurrent['cardManifests'][number];
 
 /**

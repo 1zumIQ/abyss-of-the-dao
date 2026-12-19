@@ -44,11 +44,11 @@ export function startWorkshopReplacementDigest(expected: ExpectedContent) {
 export function characterPoolSlotIssues<T extends {
   target: { packageId: string; entryId: string };
   declarations: readonly { packageId: string }[];
+  content: unknown;
 }>(
   coreVersion: string | undefined,
   dlcVersion: string,
   targets: readonly T[],
-  contentOf: (item: T) => unknown,
 ) {
   const issues: { entryId: string; reason: 'version' | 'missing' | 'template' }[] = [];
   const { members, dlcPackageId } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
@@ -64,8 +64,7 @@ export function characterPoolSlotIssues<T extends {
     }
   }
   for (const [index, { sourceEntryId: entryId }] of members.entries()) {
-    const item = slots.get(entryId);
-    const body = item && contentOf(item);
+    const body = slots.get(entryId)?.content;
     if (body === undefined || body === null) {
       issues.push({ entryId, reason: 'missing' });
     } else if (!isWorkshopCharacterPoolSlotBody(coreVersion, index, body)) {

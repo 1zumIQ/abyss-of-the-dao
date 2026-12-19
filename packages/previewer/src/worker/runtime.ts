@@ -1,4 +1,5 @@
-import { mergedSuccessfully, poolId, poolRelease, rosterChanged } from './runtime-character-pool';
+import { planCharacterPool } from '@daoyuan/previewer/domain/character-pool';
+import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registry/snapshot';
 import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
 import type { CardBuiltinEntry, SourceContentHash } from '@daoyuan/domain/card-manifest';
@@ -21,18 +22,18 @@ import {
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import {
-  applyLocalPreviewDirectSwitchActionV1,
+  previewDirectSwitch,
   createLocalPreviewProposalStateV1,
   prepareLocalPreviewProposalActionV1,
-  resolvePoolSelection,
   undoLocalPreviewProposalActionV1,
   type LocalPreviewDirectSwitchActionV1,
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
-import { composeHydratedReleaseDocumentEvidenceV1, hydratedReleaseLookup, previewReleaseEntries, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
+import { composeHydratedReleaseDocumentEvidenceV1, hydratedReleaseLookup, previewReleaseEntries, ReleaseDocumentClosureHydrationError, type ExactPackageReleaseSelectionV1, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import { canRestoreObservedContent } from '@daoyuan/previewer/domain/installed-content';
 import {
+  blockingReplacementTarget,
   localPreviewReplacementOriginal,
   localPreviewReplacementTargetKey,
   type LocalPreviewReplacementAnalysis,
@@ -42,7 +43,7 @@ import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resol
 import {
   createLocalSnapshotFromVerifiedWorkshopTavern,
 } from '@daoyuan/previewer/domain/tavern-local-snapshot';
-import type { LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
+import { createEmptyLocalPreviewProjectionV1, type LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 
 import {
   decodeWorkshopLocalPreviewDetailRequest,
@@ -67,7 +68,6 @@ import {
   type WorkshopPreviewWorkerUndo,
 } from './runtime-action-checkpoint';
 import {
-  composeWorkshopPreviewEvidenceClosure,
   workshopPreviewActualReleases,
   workshopPreviewEvidenceSelections,
   rebuildWorkshopPreviewActualState,
@@ -89,17 +89,16 @@ import {
 } from './runtime-expiry';
 import { WorkshopPreviewPackageIntentCoordinator } from './runtime-package-intents';
 import {
-  createEmptyWorkshopPreviewStableProjection,
   createWorkshopPreviewViewState,
   WorkshopPreviewProjectionMemo,
   type WorkshopPreviewProjectionState,
 } from './runtime-projection';
 import {
-  applyWorkshopPreviewDirectSwitch,
   applyWorkshopPreviewPackageContent,
   commitWorkshopPreviewProposalAction,
   evaluateProposal,
-  createWorkshopPreviewPendingProposalCommit,
+  type ProposalAction,
+  type ProposalCandidate,
   executeWorkshopPreviewPackageIntent,
   executeWorkshopPreviewPackageIntents,
   type PendingProposalCommit,
@@ -115,11 +114,11 @@ import {
 } from './runtime-registry';
 import {
   hydratePendingReleaseDocuments,
-  hydrateWorkshopPreviewReleaseDocuments,
+  matchReleaseDocumentReply,
   WorkshopPreviewReleaseDocuments,
   workshopPreviewActualReleaseDocumentSelections,
   workshopPreviewTextBaseRequests,
-  type PendingReleaseDocumentHydration,
+  type PendingReleaseDocumentHydration as PendingHydration,
   type WorkshopPreviewReleaseDocumentFetchPlan,
 } from './runtime-release-documents';
 import {
@@ -144,8 +143,6 @@ import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 export type { WorkshopPreviewWorkerTimer } from './runtime-expiry';
 export type { WorkshopPreviewWorkerRegistryAcceptancePort } from './runtime-registry';
 export type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
-
-type PendingHydration = PendingReleaseDocumentHydration<PendingProposalCommit>;
 
 type WorkerExecutionOutcome = ProposalOutcome | WorkshopPreviewReleaseDocumentFetchPlan;
 
@@ -207,12 +204,12 @@ export class WorkshopPreviewWorkerRuntime {
   #replacementView: WorkshopPreviewReplacementView | null = null;
   #readOnly = false;
   #lastStableProjection: LocalPreviewProjectionV1 =
-    createEmptyWorkshopPreviewStableProjection();
+    createEmptyLocalPreviewProjectionV1();
   readonly #projections = new WorkshopPreviewProjectionMemo();
 
   readonly #packageIntentCoordinator =
     new WorkshopPreviewPackageIntentCoordinator();
-  readonly #releaseDocuments = new WorkshopPreviewReleaseDocuments<PendingProposalCommit>();
+  readonly #releaseDocuments = new WorkshopPreviewReleaseDocuments();
   readonly #undo = new Array<WorkshopPreviewWorkerUndo>();
   readonly #packageContent = new Map<
     string,
@@ -270,7 +267,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#projections.clear();
     this.#actualReleases = new Map();
     this.#seenActionIds.clear();
-    this.#lastStableProjection = createEmptyWorkshopPreviewStableProjection(
+    this.#lastStableProjection = createEmptyLocalPreviewProjectionV1(
       'snapshot-expired',
     );
   }
@@ -353,12 +350,9 @@ export class WorkshopPreviewWorkerRuntime {
           return true;
         }
         this.#emit({
-          kind: 'release-document-fetch-plan',
+          ...outcome,
           sessionRevision: request.sessionRevision,
           actionId: request.actionId,
-          requestId: outcome.requestId,
-          ...(this.#pendingHydration?.lane === 'proposal' && this.#pendingHydration.proposal?.fallback && { optionalPool: true as const }),
-          resources: [...outcome.resources],
         });
         return true;
       }
@@ -380,7 +374,9 @@ export class WorkshopPreviewWorkerRuntime {
         state,
       });
       if (request.kind === 'import-card' || request.kind === 'import-tavern-snapshot') {
-        this.#releaseDocuments.retainInstalled(workshopPreviewEvidenceSelections(this.#actualEvidence()));
+        this.#releaseDocuments.retainInstalled(workshopPreviewEvidenceSelections({
+          snapshot: this.#snapshot, recognition: this.#recognition, actualReleases: this.#actualReleases,
+        }));
       } else if (!this.#readOnly) {
         this.#releaseDocuments.retain(this.#evidenceClosure);
       }
@@ -512,13 +508,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#resolverKernel.cancelCurrent?.();
     this.#expiry.expireIfNecessary(true);
     if (this.#readOnly) return;
-    const completesHydration = request.kind === 'complete-release-documents'
-      || request.kind === 'complete-actual-release-documents';
-    const continuesHydration = completesHydration
-      && this.#pendingHydration?.requestId === request.requestId;
-    if (!continuesHydration) {
-      this.#pendingHydration = null;
-    }
+    if (!('requestId' in request)) this.#pendingHydration = null;
   }
 
   #isCurrent(request: WorkshopPreviewWorkerRequest): boolean {
@@ -622,16 +612,9 @@ export class WorkshopPreviewWorkerRuntime {
     diagnosticContext.stage = 'release-document-load';
     const hydration = this.#pendingHydration;
     this.#pendingHydration = null;
-    try {
-      const { pending, closure } = await hydrateWorkshopPreviewReleaseDocuments(
-        request, hydration, { actionEpoch, registry: this.#registry },
-      );
-      return await this.#finishHydration(request, pending, closure, diagnosticContext);
-    } catch (error) {
-      if (hydration?.lane !== 'proposal' || !hydration.proposal?.fallback || hydration.requestId !== request.requestId) throw error;
-      this.#assertCommitFence(request, actionEpoch, hydration.registry);
-      return hydration.proposal.fallback();
-    }
+    const reply = matchReleaseDocumentReply(request, hydration, actionEpoch, this.#registry);
+    if (reply.fallback) return this.#commitProposalAction(reply.action, reply.fallback);
+    return this.#finishHydration(request, reply.pending, reply.documents, diagnosticContext);
   }
 
   async #bootstrapRegistry(
@@ -742,60 +725,33 @@ export class WorkshopPreviewWorkerRuntime {
       resolver: this.#requireResolver(),
     });
     this.#assertCommitFence(request, actionEpoch, registry);
-    const pending = createWorkshopPreviewPendingProposalCommit(
-      prepared,
-      mutation,
-      {
-        evidenceClosure: this.#evidenceClosure,
-        core: this.#replacements.core,
-        packageContent: this.#packageContent,
-        packageIntents: this.#packageIntentCoordinator,
-      },
-    );
-
-    return this.#hydrateProposal(request, pending, actionEpoch);
+    return this.#hydrateProposal(request, { ...prepared, mutation }, actionEpoch);
   }
 
-  async #hydrateProposal(request: WorkshopPreviewWorkerRequest, pending: PendingProposalCommit, actionEpoch: number): Promise<WorkerExecutionOutcome> {
-    const { prepared } = pending;
-    if (prepared.result.status !== 'resolved') return pending.fallback?.() ?? this.#commitProposalAction(pending, null);
-    const { hydration, fetchPlan } = this.#prepareReleaseDocumentSelections(
-      request,
-      prepared.result.packages,
-      actionEpoch,
-      'proposal',
-      pending,
-    );
-    if (fetchPlan.resources.length > 0) return fetchPlan;
-    // Every release is already verified (or withdrawn): commit without a
-    // fetch round trip.
+  async #hydrateProposal(request: WorkshopPreviewWorkerRequest, pending: PendingProposalCommit, epoch: number): Promise<WorkerExecutionOutcome> {
+    if (pending.result.status !== 'resolved') {
+      return this.#commitProposalAction(pending, pending.fallback
+        ?? evaluateProposal(pending, null, this.#replacements.core, this.#replacements.installed));
+    }
+    const { hydration, fetchPlan } = this.#prepareReleaseDocumentSelections(request, pending.result.packages, epoch, pending);
+    if (fetchPlan.resources.length) return fetchPlan;
     this.#pendingHydration = null;
-    const closure = await hydratePendingReleaseDocuments(hydration, []);
-    return this.#finishHydration(request, hydration, closure);
+    return this.#finishHydration(request, hydration, []);
   }
 
-  #commitProposalAction(
-    pending: PendingProposalCommit,
-    hydratedTargetEvidence: HydratedReleaseDocumentClosureV1 | null,
-    candidate = evaluateProposal(pending.prepared, hydratedTargetEvidence, this.#replacements.core, this.#replacements.installed),
-  ) {
-    const committed = commitWorkshopPreviewProposalAction(
-      candidate,
-      pending,
-      hydratedTargetEvidence,
-      this.#actualEvidence(),
-      {
-        packageContent: this.#packageContent,
-        packageIntents: this.#packageIntentCoordinator,
-        undo: this.#undo,
-      },
-    );
+  #commitProposalAction(action: ProposalAction, candidate: ProposalCandidate): ProposalOutcome {
+    const committed = commitWorkshopPreviewProposalAction(action, candidate, this.#checkpoint!, {
+      packageContent: this.#packageContent,
+      packageIntents: this.#packageIntentCoordinator,
+      undo: this.#undo,
+    });
     this.#proposalState = committed.proposalState;
     this.#evidenceClosure = committed.evidenceClosure;
+    this.#replacements = { ...this.#replacements, core: candidate.core };
     return {
-      kind: 'state' as const,
-      packageIntentDirection: pending.mutation.kind === 'intents' ? pending.mutation.direction : null,
-      analysis: committed.analysis,
+      kind: 'state',
+      packageIntentDirection: action.mutation.kind === 'intents' ? action.mutation.direction : null,
+      analysis: candidate.switchAction ? undefined : candidate.analysis,
     };
   }
 
@@ -803,61 +759,31 @@ export class WorkshopPreviewWorkerRuntime {
     request: WorkshopPreviewWorkerRequest,
     action: LocalPreviewDirectSwitchActionV1,
     epoch: number,
-  ): Promise<WorkerExecutionOutcome> {
+  ) {
     const before = this.#proposalState ?? createLocalPreviewProposalStateV1();
-    const next = applyLocalPreviewDirectSwitchActionV1(before, { actionId: request.actionId, action });
-    return this.#planPool(request, epoch, next, this.#evidenceClosure, this.#replacementView?.proposed ?? null,
-      (state) => {
-        this.#proposalState = applyWorkshopPreviewDirectSwitch(state, action, {
-          packageContent: this.#packageContent, undo: this.#undo,
-        });
-        return { kind: 'state' };
-      });
+    const snapshot = previewDirectSwitch(before, { actionId: request.actionId, action });
+    return this.#planPool(request, epoch, { before, actionId: request.actionId, mutation: { kind: 'proposal' } }, {
+      snapshot, switchAction: action, closure: this.#evidenceClosure, core: this.#replacements.core,
+      analysis: this.#replacementView?.proposed ?? undefined,
+    });
   }
 
-  /** Keep the first solve private until the optional exact release has also merged. */
+  /** Hold the first candidate across the optional solve and any one-use document requests. */
   async #planPool(
     request: WorkshopPreviewWorkerRequest,
     epoch: number,
-    state: LocalPreviewProposalStateV1,
-    closure: HydratedReleaseDocumentClosureV1 | null,
-    analysis: LocalPreviewReplacementAnalysis | null,
-    commit: (state: LocalPreviewProposalStateV1) => ProposalOutcome,
-    initial?: PendingProposalCommit,
+    action: ProposalAction,
+    candidate: ProposalCandidate,
   ): Promise<WorkerExecutionOutcome> {
-    const before = initial?.prepared.before ?? this.#proposalState;
-    const selected = state.packages.some(pkg => pkg.id === poolId);
-    const suggested = selected && !initial && before?.poolPlan === 'suggested';
-    if (!before || !state.core || (selected && !suggested) || !analysis
-      || state.resolution.status === 'unsatisfiable' || state.resolution.status === 'incomplete') return commit(state);
-    const changed = rosterChanged(state, this.#replacements.core, closure, analysis);
-    if (changed === selected) return commit(suggested ? { ...state, poolPlan: 'suggested' } : state);
-    const registry = this.#requireRegistry();
-    const first = this.#replacements;
-    const fallback = () => {
-      this.#replacements = first;
-      return commit({ ...state, poolPlan: suggested ? 'suggested' : 'static' });
-    };
-    const release = poolRelease(registry, state.core.version);
-    if (!release || state.hardExclusions.includes(poolId)) return fallback();
-    const actionId = initial?.prepared.actionId ?? request.actionId;
-    try {
-      const retry = await resolvePoolSelection(before, state, actionId, suggested
-        ? { kind: 'remove-package', packageId: poolId, allowAsDependency: true }
-        : { kind: 'pin-package', selection: {
-            packageId: poolId, packageType: 'dlc', version: release.version, artifactSha256: release.artifact.sha256,
-          } }, this.#requireResolver());
-      this.#assertCommitFence(request, epoch, registry);
-      const pending = initial ?? createWorkshopPreviewPendingProposalCommit(retry, { kind: 'proposal' }, {
-        core: first.core, evidenceClosure: this.#evidenceClosure, packageContent: this.#packageContent,
-        packageIntents: this.#packageIntentCoordinator,
-      });
-      this.#releaseDocuments.retain(closure);
-      return await this.#hydrateProposal(request, { ...pending, prepared: retry, fallback }, epoch);
-    } catch {
-      this.#assertCommitFence(request, epoch, registry);
-      return fallback();
-    }
+    const registry = this.#registry;
+    const { first, retry } = planCharacterPool(candidate, registry?.index);
+    const fallback = first === candidate.snapshot ? candidate : { ...candidate, snapshot: first };
+    if (!retry) return this.#commitProposalAction(action, fallback);
+    const prepared = await prepareLocalPreviewProposalActionV1(action.before, {
+      ...retry, actionId: action.actionId, resolver: this.#requireResolver(),
+    });
+    this.#assertCommitFence(request, epoch, registry);
+    return this.#hydrateProposal(request, { ...prepared, mutation: action.mutation, fallback }, epoch);
   }
 
   /**
@@ -948,25 +874,22 @@ export class WorkshopPreviewWorkerRuntime {
       request,
       selections,
       actionEpoch,
-      'actual',
     ).fetchPlan;
   }
 
   #prepareReleaseDocumentSelections(
     request: WorkshopPreviewWorkerRequest,
-    selections: readonly Readonly<{ packageId: string; version: string }>[],
+    selections: readonly ExactPackageReleaseSelectionV1[],
     actionEpoch: number,
-    lane: PendingHydration['lane'],
     proposal: PendingProposalCommit | null = null,
     history?: PendingHydration['history'],
-  ): ReturnType<WorkshopPreviewReleaseDocuments<PendingProposalCommit>['prepare']> {
+  ) {
     const registry = this.#requireRegistry();
     const prepared = this.#releaseDocuments.prepare({
       requestId: request.actionId,
       sessionEpoch: actionEpoch,
       registry,
       selections,
-      lane,
       proposal,
       history,
     });
@@ -978,17 +901,51 @@ export class WorkshopPreviewWorkerRuntime {
   async #finishHydration(
     request: WorkshopPreviewWorkerRequest,
     pending: PendingHydration,
-    closure: HydratedReleaseDocumentClosureV1,
+    documents: Parameters<typeof hydratePendingReleaseDocuments>[1],
     diagnosticContext?: { stage?: WorkshopPreviewImportStage },
   ): Promise<WorkerExecutionOutcome> {
-    const { registry, sessionEpoch, lane } = pending;
+    const { registry, sessionEpoch, proposal } = pending;
+    let result;
+    try {
+      result = await this.#readProposalEvidence(request, pending, documents);
+    } catch (error) {
+      const unavailable = error instanceof RegistryClientProfileLimitExceededError
+        || (error instanceof ReleaseDocumentClosureHydrationError && error.reason === 'document-verification-failed');
+      if (!proposal?.fallback || !unavailable) throw error;
+      this.#assertCommitFence(request, sessionEpoch, registry);
+      return this.#commitProposalAction(proposal, proposal.fallback);
+    }
+    this.#assertCommitFence(request, sessionEpoch, registry);
+    if ('kind' in result) return result;
+    const { closure, core } = result;
+    if (!proposal) {
+      this.#replacements = { ...this.#replacements, core };
+      this.#evidenceClosure = closure;
+      this.#rebuildActualStateAndContent(result.bound);
+      return { kind: 'state' };
+    }
+    if (diagnosticContext) diagnosticContext.stage = 'automatic-check';
+    const candidate = evaluateProposal(proposal, closure, core, this.#replacements.installed);
+    if (!proposal.fallback) return this.#planPool(request, sessionEpoch, proposal, candidate);
+    return this.#commitProposalAction(proposal, candidate.analysis && !blockingReplacementTarget(candidate.analysis)
+      ? candidate : proposal.fallback);
+  }
+
+  async #readProposalEvidence(
+    request: WorkshopPreviewWorkerRequest,
+    pending: PendingHydration,
+    documents: Parameters<typeof hydratePendingReleaseDocuments>[1],
+  ) {
+    const { registry, sessionEpoch, proposal } = pending;
+    let closure = await hydratePendingReleaseDocuments(pending, documents);
+    this.#assertCommitFence(request, sessionEpoch, registry);
     let history = pending.history;
     if (!history) {
-      const bound = lane === 'actual' ? bindInstalledReplacements(this.#snapshot, closure) : undefined;
-      let core = await this.#resolveCore(this.#binding, this.#snapshot, lane === 'actual' ? null : closure);
+      const bound = proposal ? undefined : bindInstalledReplacements(this.#snapshot, closure);
+      let core = await this.#resolveCore(this.#binding, this.#snapshot, proposal ? closure : null, proposal?.fallback?.core);
       this.#assertCommitFence(request, sessionEpoch, registry);
       const { cards, releases } = workshopPreviewTextBaseRequests(
-        closure, core, lane === 'actual' ? bound : 'proposal',
+        closure, core, proposal ? 'proposal' : bound,
       );
       if (core && this.#readCoreOriginals && (cards.size || core.history.size)) {
         const originals = new Map<string, ReadonlyMap<string, WorkshopEntryPatchJson>>();
@@ -1013,10 +970,10 @@ export class WorkshopPreviewWorkerRuntime {
         }
         core = { ...core, history: originals };
       }
-      history = { core, selected: closure };
+      history = { core, selected: closure, bound };
       if (releases.length) {
         const { hydration, fetchPlan } = this.#prepareReleaseDocumentSelections(
-          request, releases, sessionEpoch, lane, pending.lane === 'proposal' ? pending.proposal : null, history,
+          request, releases, sessionEpoch, proposal, history,
         );
         if (fetchPlan.resources.length) return fetchPlan;
         pending = hydration;
@@ -1030,26 +987,7 @@ export class WorkshopPreviewWorkerRuntime {
         sources: [selected, closure], selections: [...selected.releases, ...selected.withdrawn, ...pending.selections],
       });
     }
-    this.#assertCommitFence(request, sessionEpoch, registry);
-    this.#replacements = { ...this.#replacements, core: history.core };
-    if (pending.lane === 'actual') {
-      this.#evidenceClosure = closure;
-      this.#rebuildActualStateAndContent();
-    } else if (pending.proposal) {
-      if (diagnosticContext) diagnosticContext.stage = 'automatic-check';
-      const proposal = pending.proposal;
-      const candidate = evaluateProposal(proposal.prepared, closure, history.core, this.#replacements.installed);
-      const { proposalState, analysis } = candidate;
-      if (proposal.fallback) {
-        if (!analysis || !mergedSuccessfully(analysis)) return proposal.fallback();
-        return this.#commitProposalAction(proposal, closure, candidate);
-      }
-      return this.#planPool(request, sessionEpoch, proposalState, closure, analysis ?? null,
-        state => this.#commitProposalAction(proposal, closure, { ...candidate, proposalState: state }), proposal);
-    } else {
-      this.#evidenceClosure = composeWorkshopPreviewEvidenceClosure(closure, pending.selections, this.#actualEvidence());
-    }
-    return { kind: 'state' };
+    return { closure, core: history.core, bound: history.bound };
   }
 
   #clearTransientPlan(): void {
@@ -1066,10 +1004,10 @@ export class WorkshopPreviewWorkerRuntime {
   async #resolveCore(
     binding: LocalCardManifestBindingV1 | null,
     snapshot: LocalSnapshotV1 | null,
-    closure: HydratedReleaseDocumentClosureV1 | null,
+    closure: ProposalCandidate['closure'],
+    current = binding === this.#binding && snapshot === this.#snapshot ? this.#replacements.core : null,
   ): Promise<WorkshopPreviewReplacementSession['core']> {
     if (binding?.status !== 'exact' || !snapshot) return null;
-    const current = binding === this.#binding && snapshot === this.#snapshot ? this.#replacements.core : null;
     if (!this.#readCoreOriginals) return current ?? createLocalPreviewCoreReplacementSource(binding, snapshot);
     // The signed script hash includes initial runtime state. Only a verified
     // original can tell a running script's data change from a code change.
@@ -1096,7 +1034,7 @@ export class WorkshopPreviewWorkerRuntime {
       current ? new Map([...current.verified, ...originals]) : originals, current?.history);
   }
 
-  #rebuildActualStateAndContent(): void {
+  #rebuildActualStateAndContent(bound?: ReturnType<typeof bindInstalledReplacements>): void {
     const binding = this.#binding;
     const rebuilt = rebuildWorkshopPreviewActualState({
       snapshot: this.#snapshot,
@@ -1105,6 +1043,7 @@ export class WorkshopPreviewWorkerRuntime {
       evidenceClosure: this.#evidenceClosure,
       proposalState: this.#proposalState,
       core: this.#replacements.core,
+      bound,
     }, {
       packageContent: this.#packageContent,
       undo: this.#undo,
@@ -1114,18 +1053,6 @@ export class WorkshopPreviewWorkerRuntime {
       ...this.#replacements,
       installed: rebuilt.installedReplacements,
     });
-  }
-
-  /** The captured evidence the session's closure composes on top of. */
-  #actualEvidence() {
-    return {
-      snapshot: this.#snapshot,
-      recognition: this.#recognition,
-      evidenceClosure: this.#evidenceClosure,
-      actualReleases: this.#actualReleases,
-      core: this.#replacements.core,
-      installedReplacements: this.#replacements.installed,
-    };
   }
 
   #assertCommitFence(

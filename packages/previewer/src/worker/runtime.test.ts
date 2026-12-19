@@ -1330,36 +1330,114 @@ async function prepareWithdrawnPackageRemoval(
 }
 
 describe('Workshop preview Worker runtime', () => {
-  it('offers all eight patches in the switch action and keeps the edit when the pool is declined or unavailable', async () => {
+  async function poolGroupFixture(missingSlot = false) {
     const coreVersion = '5.6.0';
     const manifest = await loadPublishedCardManifest(coreVersion);
     const pool = buildWorkshopCharacterPoolDlcRelease(coreVersion);
-    const fixture = await createSignedFixture(1, '', false, manifest, {
-      pool, releases: [{ packageIndex: 0, version: pool.version, dependencies: pool.dependencies }],
+    const fixture = await createSignedFixture(2, '', false, manifest, {
+      pool: missingSlot ? { ...pool, entries: pool.entries.slice(1) } : pool,
+      releases: [
+        { packageIndex: 0, version, worldbook: 'Independent lore' },
+        { packageIndex: 1, version: pool.version, dependencies: pool.dependencies },
+      ],
     });
     const harness = createHarness({ fixture, resolverKernel });
     await harness.bootstrap();
     const cardBytes = encoder.encode(JSON.stringify(await readRegisteredCardSourceFile(coreVersion)));
     const imported = finalState(await harness.send({ kind: 'import-card', cardBytes }));
-    expect(imported.poolPlan).toBeUndefined();
     const change = (action: 'disable-all' | 'restore-defaults' = 'disable-all') => harness.send({
       kind: 'apply-direct-switch', action: { kind: 'apply-entry-group', groupId: 'daoyuan.桃花灼灼', action },
     });
-    const failed = await commitProposalReleaseDocuments(harness, await change());
-    expect(failed.state).toMatchObject({ poolPlan: 'static', undoDepth: 1 });
-    await harness.send({ kind: 'undo' });
-    const accepted = await commitProposalReleaseDocuments(harness, await change(), plan => fixtureDocumentsForPlan(fixture, plan));
-    expect(accepted.state).toMatchObject({ poolPlan: 'suggested', undoDepth: 1 });
+    const accept = async () => (await commitProposalReleaseDocuments(
+      harness, await change(), plan => fixtureDocumentsForPlan(fixture, plan),
+    )).state;
+    return { imported, harness, pool, fixture, change, accept };
+  }
+
+  it('groups the suggested pool with its switch edit and drops it on restoring defaults', async () => {
+    const { imported, harness, pool, change, accept } = await poolGroupFixture();
+    expect(imported.poolPlan).toBeUndefined();
+    expect(await accept()).toMatchObject({ poolPlan: 'suggested', undoDepth: 1 });
+    expect(await harness.detailNode(pool.packageId, 'package')).toMatchObject([
+      { status: 'success', result: { node: { notice: null } } },
+    ]);
     const restored = finalState(await change('restore-defaults'));
     expect(restored.poolPlan).toBeUndefined();
     expect(restored.projection.diff.summary.hasChanges).toBe(false);
+    harness.runtime.dispose();
+  });
+
+  it('keeps a user-selected pool after unlocking it and restoring the original roster', async () => {
+    const { harness, pool, change, accept } = await poolGroupFixture();
+    await accept();
+    await harness.send({ kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'pin', version: pool.version } });
+    const unlocked = finalState(await harness.send({
+      kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'add-unlocked' },
+    }));
+    expect(unlocked.poolPlan).toBeUndefined();
+    const restored = finalState(await change('restore-defaults'));
+    expect(restored.projection.packages).toMatchObject([
+      { packageId: pool.packageId, proposed: true, hardPinned: false, intent: { operation: 'add-unlocked' } },
+    ]);
+    harness.runtime.dispose();
+  });
+
+  it('repairs without fetching a verified pool again or recording an idle undo step', async () => {
+    const { harness, accept } = await poolGroupFixture();
+    const accepted = await accept();
+    const repaired = finalState(await harness.send({ kind: 'repair' }));
+    expect(repaired.poolPlan).toBe('suggested');
+    expect(repaired.undoDepth).toBe(accepted.undoDepth);
+    harness.runtime.dispose();
+  });
+
+  it('reuses both the committed pool and the first pass when adding an unrelated package', async () => {
+    const { harness, fixture, pool, accept } = await poolGroupFixture();
+    await accept();
+    const installing = await harness.send({ kind: 'set-package-intent', packageId, intent: { operation: 'add-unlocked' } });
+    const { state, plan } = await commitProposalReleaseDocuments(harness, installing, batch => fixtureDocumentsForPlan(fixture, batch));
+    expect(plan?.resources).toHaveLength(1);
+    expect(state.projection.packages.map(item => item.packageId)).toEqual([packageId, pool.packageId]);
+    expect(state.poolPlan).toBe('suggested');
+    harness.runtime.dispose();
+  });
+
+  it('rejects an actual-lane reply to an optional pool request without committing the switch', async () => {
+    const { harness, change, fixture } = await poolGroupFixture();
+    const plan = releaseDocumentFetchPlan(await change());
+    const reply = await harness.send({
+      kind: 'complete-actual-release-documents', requestId: plan.requestId, documents: fixtureDocumentsForPlan(fixture, plan),
+    });
+    expect(reply.at(-1)).toMatchObject({ kind: 'error', failure: { code: 'PACKAGE_SELECTION_INVALID' } });
+    expect((await harness.send({ kind: 'undo' })).at(-1)).toMatchObject({ kind: 'error', failure: { code: 'UNDO_UNAVAILABLE' } });
+    harness.runtime.dispose();
+  });
+
+  it('keeps the group edit when the pool is declined or unavailable', async () => {
+    const { harness, pool, change, accept } = await poolGroupFixture();
+    const plan = releaseDocumentFetchPlan(await change());
+    expect(plan.optionalPool).toBe(true);
+    const failed = await harness.send({ kind: 'release-document-load-failed', requestId: plan.requestId });
+    expect(finalState(failed)).toMatchObject({ poolPlan: 'static', undoDepth: 1 });
     await harness.send({ kind: 'undo' });
+    await accept();
     const declined = finalState(await harness.send({
       kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'remove' },
     }));
     expect(declined).toMatchObject({ poolPlan: 'static', undoDepth: 2 });
     expect(finalState(await harness.send({ kind: 'undo' })).poolPlan).toBe('suggested');
     expect(finalState(await harness.send({ kind: 'undo' })).undoDepth).toBe(0);
+    harness.runtime.dispose();
+  });
+
+  it('falls back for an incomplete suggested template but blocks that same explicit install', async () => {
+    const { harness, fixture, pool, accept } = await poolGroupFixture(true);
+    const first = await accept();
+    expect(first.poolPlan).toBe('static');
+    expect(first.projection.packages).toEqual([]);
+    const install = await harness.send({ kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'add-unlocked' } });
+    const { state } = await commitProposalReleaseDocuments(harness, install, plan => fixtureDocumentsForPlan(fixture, plan));
+    expect(state.projection.graph.verdict.diagnosticCodes).toContain('CHARACTER_POOL_SLOT_INVALID');
     harness.runtime.dispose();
   });
 
@@ -1929,6 +2007,20 @@ describe('Workshop preview Worker runtime', () => {
 
     const cancelled = await select(dependency, { operation: 'clear' });
     expect(cancelled.projection.packages.some(({ packageId }) => packageId === dependency)).toBe(false);
+  });
+
+  it('keeps a dependency selected when its parent is cancelled and its version is unlocked', async () => {
+    const { select, harness } = await prepareInstalledPackageUpdate('snapshot_unlock_dependency');
+    const parent = fixturePackageId(1);
+    const dependency = fixturePackageId(2);
+    await select(parent, { operation: 'add-unlocked' });
+    await select(dependency, { operation: 'pin', version: '1.0.0' });
+    await select(parent, { operation: 'clear' });
+    const unlocked = await select(dependency, { operation: 'add-unlocked' });
+    expect(unlocked.projection.graph.nodes.find(node => node.ownerId === dependency)).toMatchObject({
+      provenance: 'user', canChangeMembership: true, hardPinned: false,
+    });
+    harness.runtime.dispose();
   });
 
   it('distinguishes excluding a dependency from cancelling its manual installation', async () => {

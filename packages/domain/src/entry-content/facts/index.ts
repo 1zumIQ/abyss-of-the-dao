@@ -241,10 +241,10 @@ export function isWorkshopEntityEntry<Entry extends Readonly<{ type: WorkshopEnt
   return isWorkshopEntityEntryKind(entry.type);
 }
 
-export function isWorkshopCharacterEntry<Entry extends { type: WorkshopEntryKind }>(
+export function isWorkshopCharacterEntry<Entry extends { type: WorkshopEntryKind } | { kind: WorkshopEntryKind }>(
   entry: Entry,
-): entry is Extract<Entry, { type: 'character' }> {
-  return entry.type === 'character';
+): entry is Extract<Entry, { type: 'character' } | { kind: 'character' }> {
+  return ('type' in entry ? entry.type : entry.kind) === 'character';
 }
 
 export function isWorkshopScriptEntry<Entry extends { type: WorkshopEntryKind }>(

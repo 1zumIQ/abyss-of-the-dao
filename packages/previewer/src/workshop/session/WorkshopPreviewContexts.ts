@@ -29,38 +29,18 @@ export type WorkshopPreviewPackageIntentCommandState = Readonly<{
   successToken: number;
 }>;
 
-export type WorkshopPreviewDirectSwitchAction = Parameters<
-  WorkshopPreviewSession['applyDirectSwitch']
->[0];
-
-/** In-place replacement targets, by owner package ID and entry ID, to restore to their expected content. */
-export type WorkshopPreviewReplacementTargets = Parameters<
-  WorkshopPreviewSession['restoreReplacementTargets']
->[0];
-
-export type WorkshopPreviewPackageContentAction = Parameters<
-  WorkshopPreviewSession['applyPackageContent']
->[2];
-
 export type WorkshopPreviewActions = Readonly<{
   activateTavernBridge(): Promise<void>;
   start(): Promise<boolean>;
   importCardFile(file: WorkshopPreviewCardFile): Promise<boolean>;
   captureTavernSnapshot(): Promise<boolean>;
-  setPackageIntent(
-    packageId: string,
-    intent: WorkshopPreviewPackageIntent,
-  ): Promise<boolean>;
+  setPackageIntent(...args: Parameters<WorkshopPreviewSession['setPackageIntent']>): Promise<boolean>;
   repair(): Promise<WorkshopPreviewRepairOutcome>;
   undo(): Promise<boolean>;
   resetChanges(): Promise<boolean>;
-  applyDirectSwitch(action: WorkshopPreviewDirectSwitchAction): Promise<boolean>;
-  applyPackageContent(
-    packageId: string,
-    version: string,
-    operation: WorkshopPreviewPackageContentAction,
-  ): Promise<boolean>;
-  restoreReplacementTargets(targets: WorkshopPreviewReplacementTargets): Promise<boolean>;
+  applyDirectSwitch(...args: Parameters<WorkshopPreviewSession['applyDirectSwitch']>): Promise<boolean>;
+  applyPackageContent(...args: Parameters<WorkshopPreviewSession['applyPackageContent']>): Promise<boolean>;
+  restoreReplacementTargets(...args: Parameters<WorkshopPreviewSession['restoreReplacementTargets']>): Promise<boolean>;
   prepareTavernApply(): Promise<WorkshopTavernPreparedApplyV1 | null>;
   applyTavernPrepared(previewId: string): Promise<boolean>;
   cancelTavernPrepared(): Promise<void>;

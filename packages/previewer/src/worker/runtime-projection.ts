@@ -5,11 +5,9 @@ import {
 } from '@daoyuan/previewer/domain/package-release-content';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import {
-  createEmptyLocalPreviewProjectionV1,
   createLocalPreviewEffectiveProposalStateV1,
   createLocalPreviewInteractionReader,
   createLocalPreviewProjectionV1,
-  localPreviewProjectionSchemaV1,
   type LocalPreviewInteractionNodeV1,
   type LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
@@ -20,11 +18,11 @@ import {
   type WorkshopPreviewWorkerViewState,
 } from './protocol';
 import { preflightTavernApplyPlan, type WorkshopTavernApplyState } from './runtime-tavern-apply';
-import type { WorkshopPreviewPackageIntent } from './runtime-package-intents';
+import type { ActivePackageIntent } from '@daoyuan/previewer/domain/package-intent';
 
 /** The Worker state a projection reads, at projection time. */
 export type WorkshopPreviewProjectionState = WorkshopTavernApplyState & Readonly<{
-  packageIntents: ReadonlyMap<string, WorkshopPreviewPackageIntent>;
+  packageIntents: ReadonlyMap<string, ActivePackageIntent>;
 }>;
 
 // Unchanged immutable workspaces share their bounded inventory across projections and undo.
@@ -61,15 +59,6 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
       ? 'network-incomplete'
       : 'pending-card-context',
   } as const;
-}
-
-/** The runtime's first stable projection, built by the projection schema. */
-export function createEmptyWorkshopPreviewStableProjection(
-  reason?: Parameters<typeof createEmptyLocalPreviewProjectionV1>[0],
-): LocalPreviewProjectionV1 {
-  return localPreviewProjectionSchemaV1.parse(
-    createEmptyLocalPreviewProjectionV1(reason),
-  );
 }
 
 type WorkshopPreviewProjectionInput = ReturnType<typeof createProjectionInput>;

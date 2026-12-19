@@ -56,13 +56,10 @@ const restoreEntryOriginal = (
 const restoreAllOriginal = (state: LocalPreviewPackageContentStateV1) => (
   applyLocalPreviewPackageContentOperationV1(state, { kind: 'restore-package-original' })
 );
-const resetSwitchDefault = (
-  state: LocalPreviewPackageContentStateV1,
-  entryId: string,
-) => applyLocalPreviewPackageContentOperationV1(state, {
-  kind: 'reset-entry-switch-default',
-  entryId,
-});
+const enableEntry = (state: LocalPreviewPackageContentStateV1, entryId: string) =>
+  synchronizeLocalPreviewPackageContentSwitchesV1(state, state.entries.map(entry => ({
+    entryId: entry.entryId, enabled: entryId === entry.entryId ? true : entry.proposed.enabled,
+  })));
 
 const PACKAGE_ID = 'dlc:daoyuan.content_fixture';
 const VERSION = '1.2.3';
@@ -617,9 +614,9 @@ describe('local PackageRelease controlled content', () => {
       });
   });
 
-  it('resets the switch independently without restoring a modified body', () => {
+  it('synchronizes a proposed switch independently of restoring a modified body', () => {
     const before = createState();
-    const reset = resetSwitchDefault(
+    const reset = enableEntry(
       before,
       CHARACTER_ENTRY_ID,
     );
@@ -641,7 +638,7 @@ describe('local PackageRelease controlled content', () => {
       switchChangedFromActual: true,
     });
 
-    const restoredThenReset = resetSwitchDefault(
+    const restoredThenReset = enableEntry(
       restoreEntryOriginal(before, CHARACTER_ENTRY_ID),
       CHARACTER_ENTRY_ID,
     );
@@ -654,7 +651,7 @@ describe('local PackageRelease controlled content', () => {
   });
 
   it('does not infer a body change from switch-only edits to invalid local content', () => {
-    const reset = resetSwitchDefault(
+    const reset = enableEntry(
       createInvalidWorldbookState(),
       WORLDBOOK_ENTRY_ID,
     );
@@ -1014,8 +1011,8 @@ describe('local PackageRelease script content', () => {
     });
   });
 
-  it('keeps a reset switch in the script record', () => {
-    const state = resetSwitchDefault(scriptState({ enabled: false }), SCRIPT_ENTRY_ID);
+  it('keeps the proposed switch in the script record', () => {
+    const state = enableEntry(scriptState({ enabled: false }), SCRIPT_ENTRY_ID);
     expect(projectLocalPreviewPackageContentInventoryV1(state).entries[0]).toMatchObject({
       actualEnabled: false,
       proposedEnabled: true,

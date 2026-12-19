@@ -57,9 +57,9 @@ const selectedCardChecks = Effect.fn('data-operations.selected-card-checks')(fun
     onFailure: (error): VersionCheck => ({ name: 'manifest', status: 'failed', detail: (error as Error).message }),
   })));
   if (card.characterPools) {
-    const { getWorkshopLegacyCharacterPools } = yield* portStep(() => import('@daoyuan/card-data/character-pools'));
-    checks.push(getWorkshopLegacyCharacterPools(coreVersion)?.length === 8
-      ? { name: 'character-pools', status: 'passed', detail: `${coreVersion} exposes eight character pools` }
+    const { getWorkshopLegacyCharacterPools, WORKSHOP_CHARACTER_POOL_SLOTS } = yield* portStep(() => import('@daoyuan/card-data/character-pools'));
+    checks.push(getWorkshopLegacyCharacterPools(coreVersion)?.length === WORKSHOP_CHARACTER_POOL_SLOTS.length
+      ? { name: 'character-pools', status: 'passed', detail: `${coreVersion} exposes ${WORKSHOP_CHARACTER_POOL_SLOTS.length} character pools` }
       : { name: 'character-pools', status: 'failed', detail: `${coreVersion} has no generated character pools` });
   }
   if (card.opening) {

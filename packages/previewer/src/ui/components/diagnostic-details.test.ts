@@ -316,7 +316,7 @@ describe('local preview diagnostic evidence', () => {
         ownerVersion: '5.6.0',
         declarations: contributors,
         status: 'conflict',
-        expected: null,
+        content: null,
         conflicts: [{ pointer: '/worldbook/content', contributors }],
       }],
       issues: [{
@@ -346,7 +346,7 @@ describe('local preview diagnostic evidence', () => {
     const text = (reason: 'text-base-mismatch' | 'text-alignment-limit' | 'text-patch-invalid') => detailText(
       presentLocalPreviewReplacementDetails({ issues: [], targets: [{
         target: target('daoyuan.worldbook.heroine'), kind: 'worldbook', ownerVersion: '5.6.0', declarations: [contributor],
-        status: 'invalid-patch', expected: null,
+        status: 'invalid-patch', content: null,
         failures: [{ declaration: contributor, failure: { reason, pointer: '/worldbook/content', baseVersion: '5.1.0' } }],
       }] }).REPLACEMENT_PATCH_INVALID,
     );
@@ -356,7 +356,7 @@ describe('local preview diagnostic evidence', () => {
     expect(text('text-patch-invalid')).not.toContain('5.1.0');
     const conflict = detailText(presentLocalPreviewReplacementDetails({ issues: [], targets: [{
       target: target('daoyuan.worldbook.heroine'), kind: 'worldbook', ownerVersion: '5.6.0', declarations: [contributor],
-      status: 'conflict', expected: null,
+      status: 'conflict', content: null,
       conflicts: [{ pointer: '/worldbook/content', baseVersion: '5.1.0', line: 2, contributors: [contributor] }],
     }] }).REPLACEMENT_CONFLICT);
     expect(conflict).toContain('Could not merge edits from 5.1.0 with changes by the owner');

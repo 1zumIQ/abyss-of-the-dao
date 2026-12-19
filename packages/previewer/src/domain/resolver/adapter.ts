@@ -19,10 +19,9 @@ import {
 } from '@daoyuan/previewer/domain/proposal';
 import {
   LocalPreviewResolutionReasonSchemaVersion,
-  localPreviewResolutionReasonSchemaV1,
   type LocalPreviewResolutionReasonV1,
 } from '@daoyuan/previewer/domain/resolution-reason';
-import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
+import { releaseSelection, type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import {
   analyzeSelectedDependencyGraph,
   compareBinaryText,
@@ -126,14 +125,8 @@ export type LocalPreviewResolverV1 = LocalPreviewResolverPortV1 & Readonly<{
 
 class ResolverAdapterInputError extends Error {}
 
-function stableStrings(values: Iterable<string>): string[] {
+function stableStrings<T extends string>(values: Iterable<T>): T[] {
   return [...new Set(values)].sort(compareBinaryText);
-}
-
-function stableDiagnosticCodes(
-  values: Iterable<LocalPreviewResolutionDiagnosticCode>,
-): LocalPreviewResolutionDiagnosticCode[] {
-  return stableStrings(values) as LocalPreviewResolutionDiagnosticCode[];
 }
 
 function relationKey(
@@ -248,8 +241,7 @@ function rootPackageIds(
 function collectReachableCatalogNodes(
   catalog: CompiledCatalog,
   coreVersion: string | null,
-  request: LocalPreviewResolutionRequestV1,
-  excludedNodeIds: ReadonlySet<string>,
+  roots: readonly string[],
 ): ReadonlyMap<string, CatalogNode> {
   const availableNode = (nodeId: string): CatalogNode => (
     nodeId === DAOYUAN_CORE_ID
@@ -259,7 +251,7 @@ function collectReachableCatalogNodes(
   const nodes = new Map<string, CatalogNode>();
   const pending = new Set([
     ...(coreVersion === null ? [] : [DAOYUAN_CORE_ID]),
-    ...rootPackageIds(request, excludedNodeIds),
+    ...roots,
   ]);
   for (const nodeId of pending) {
     const node = availableNode(nodeId);
@@ -315,12 +307,8 @@ function compileSolverInput(
   }
   const requestPackages = new Map(request.packages.map((pkg) => [pkg.packageId, pkg] as const));
   const excludedNodeIds = new Set(request.hardExclusions);
-  const nodes = collectReachableCatalogNodes(
-    catalog,
-    request.coreVersion,
-    request,
-    excludedNodeIds,
-  );
+  const roots = rootPackageIds(request, excludedNodeIds);
+  const nodes = collectReachableCatalogNodes(catalog, request.coreVersion, roots);
 
   const relationRanges = new Map<string, readonly string[]>();
   const candidateIdsByRange = new Map<string, readonly number[]>();
@@ -381,7 +369,7 @@ function compileSolverInput(
       nodeId: DAOYUAN_CORE_ID,
       allowedVersionIds: nodes.get(DAOYUAN_CORE_ID)?.versions.map(({ versionId }) => versionId) ?? [],
     }]),
-    ...rootPackageIds(request, excludedNodeIds).map((packageId) => {
+    ...roots.map((packageId) => {
       const pkg = requestPackages.get(packageId)!;
       const node = nodes.get(packageId);
       const pinnedVersionId = pkg.hardPin === null
@@ -559,15 +547,13 @@ function ineligibleReasons(
     if (hardPin !== null) named.add(packageId);
   }
   return [...named].sort(compareBinaryText).flatMap((nodeId) => (
-    (compiled.nodes.get(nodeId)?.ineligible ?? []).map((release) => (
-      localPreviewResolutionReasonSchemaV1.parse({
-        schemaVersion: LocalPreviewResolutionReasonSchemaVersion,
-        kind: 'release-ineligible',
-        nodeId,
-        version: release.version,
-        componentIds: release.componentIds,
-      })
-    ))
+    (compiled.nodes.get(nodeId)?.ineligible ?? []).map((release): LocalPreviewResolutionReasonV1 => ({
+      schemaVersion: LocalPreviewResolutionReasonSchemaVersion,
+      kind: 'release-ineligible',
+      nodeId,
+      version: release.version,
+      componentIds: [...release.componentIds],
+    }))
   ));
 }
 
@@ -611,7 +597,7 @@ function diagnosticsForUnsatisfiable(
       diagnostics.add('HARD_EXCLUSION_REQUIRED');
     }
   }
-  return stableDiagnosticCodes(diagnostics);
+  return stableStrings(diagnostics);
 }
 
 function validateSelectedAssignment(
@@ -705,14 +691,7 @@ function resolvedPackagesAndGraph(
   for (const [id, version] of selected) {
     const node = compiled.nodes.get(id)!;
     if (node.kind === 'unknown-package') throw new ResolverAdapterInputError('Selected graph contains an unknown node');
-    if (node.kind !== 'core') {
-      packages.set(id, {
-        packageId: id,
-        packageType: node.kind,
-        version: version.version,
-        artifactSha256: version.release!.artifact.sha256,
-      });
-    }
+    if (node.packageRecord) packages.set(id, releaseSelection(node.packageRecord, version.release!));
     graphNodes.push({
       id, kind: node.kind, version: version.version,
       dependencies: version.dependencies, conflicts: version.conflicts,

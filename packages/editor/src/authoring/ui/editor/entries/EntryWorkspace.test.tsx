@@ -654,8 +654,8 @@ describe('EntryWorkspace character switches', () => {
   it('keeps pool choices independent when the parent entry is toggled', async () => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: characterB('雪') });
-    const rankings = screen.getByRole('switch', { name: t('worldbookfields.beautyRankings') });
-    const encounters = screen.getByRole('switch', { name: t('worldbookfields.automaticEncounters') });
+    const rankings = screen.getByRole('switch', { name: t('fields.beautyRankings') });
+    const encounters = screen.getByRole('switch', { name: t('fields.automaticEncounters') });
     const enabled = screen.getByRole('switch', { name: t('worldbookfields.enableEntry') });
     expect(rankings).toBeChecked();
     expect(encounters).toBeChecked();

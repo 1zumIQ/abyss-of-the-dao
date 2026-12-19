@@ -8,6 +8,7 @@ export {
 } from './diagnostic-subjects';
 export * from './graph';
 export * from './interaction';
+export type { PackageIntent } from '@daoyuan/previewer/domain/package-intent';
 export * from './profile';
 export * from './projection';
 export type {

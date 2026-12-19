@@ -125,7 +125,7 @@ export function respondToLocalPreviewDetailRequest(
       const { target } = request;
       const proposed = state.replacements?.comparisons.get(localPreviewReplacementTargetKey(target))?.after;
       const merged = proposed?.status === 'merged' && isWorkshopEntityEntryKind(proposed.kind) ? proposed : undefined;
-      const body = merged && workshopTextBody(merged.expected);
+      const body = merged && workshopTextBody(merged.content);
       const original = merged && workshopTextBody(state.replacementOriginal(merged));
       if (body === undefined || original === undefined) return fail('ENTRY_NOT_FOUND');
       return {

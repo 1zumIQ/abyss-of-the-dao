@@ -6,7 +6,6 @@ import {
   type WorkshopTavernOwnershipEvidence,
 } from '@daoyuan/domain/tavern';
 
-import type { BuiltinPoolOverrides } from '@daoyuan/domain/tavern/character-pool';
 import { indexWorkshopTavernMarkers } from '@daoyuan/rules/tavern-apply';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
@@ -27,7 +26,8 @@ import {
   type WorkshopTavernHostWorldbookEntry,
   type WorkshopTavernInstallationLedger,
 } from '../domain';
-import type { WorkshopRuntimeEntity } from '../runtime/content';
+import { compareWorkshopEntryIdentity } from '@daoyuan/domain/entry-index';
+import type { BuiltinCharacter, WorkshopRuntimeEntity } from '../runtime/content';
 import { thrownAsFailure } from '../shared/host-effect';
 
 import {
@@ -509,10 +509,8 @@ export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
 export type WorkshopTavernRuntimeContent = Readonly<{
   binding: Readonly<{ characterId: string; primary: string | null; additional: readonly string[] }>;
   entities: readonly WorkshopRuntimeEntity[];
-  enabledBuiltinEntryUids: readonly number[];
-  builtinInjection?: BuiltinPoolOverrides;
-  /** Authored primary keys of the enabled built-in entries, by entry UID. */
-  builtinPrimaryKeys: ReadonlyMap<number, readonly string[]>;
+  /** Only enabled entries supply candidates or World Info scan keys. */
+  builtins: ReadonlyMap<number, BuiltinCharacter>;
   worldbookNames: readonly string[];
 }>;
 
@@ -574,18 +572,22 @@ function projectRuntimeContent(
   inventoryIndex: ReturnType<typeof inventoryMaps> | null,
 ): WorkshopTavernRuntimeContent {
   const binding = { characterId, ...bindings };
-  const enabledBuiltinEntries = primary?.entries.filter((entry) => entry.enabled) ?? [];
-  const enabledBuiltinEntryUids = enabledBuiltinEntries.map((entry) => entry.uid);
-  const builtinPrimaryKeys = new Map(enabledBuiltinEntries.map((entry) => [
-    entry.uid,
-    entry.strategy.keys,
-  ]));
+  const builtins = new Map<number, BuiltinCharacter>();
+  for (const entry of primary?.entries ?? []) {
+    if (entry.enabled) builtins.set(entry.uid, { primaryKeys: entry.strategy.keys });
+  }
+  for (const { builtinCharacter } of managed?.ledger.replacements ?? []) {
+    if (!builtinCharacter) continue;
+    const { uid, injection } = builtinCharacter;
+    const enabled = builtins.get(uid);
+    if (enabled) builtins.set(uid, { ...enabled, injection });
+  }
   const worldbookNames = [
     ...(primary === null ? [] : [primary.name]),
     ...(managed === null ? [] : [managed.name]),
   ];
   if (!managed) {
-    return { binding, entities: [], enabledBuiltinEntryUids, builtinPrimaryKeys, worldbookNames };
+    return { binding, entities: [], builtins, worldbookNames };
   }
   // The runtime reader validates these; successful apply already verified its capture.
   const { entries, releases } = inventoryIndex!;
@@ -619,23 +621,11 @@ function projectRuntimeContent(
       ...(inventory.kind === 'character' && inventory.injection !== undefined && { injection: inventory.injection }),
     }));
   }
-  entities.sort((left, right) => (
-    left.packageId < right.packageId ? -1
-      : left.packageId > right.packageId ? 1
-        : left.version < right.version ? -1
-          : left.version > right.version ? 1
-            : left.entryId < right.entryId ? -1
-              : left.entryId > right.entryId ? 1
-                : 0
-  ));
+  entities.sort(compareWorkshopEntryIdentity);
   return {
     binding,
     entities: Object.freeze(entities),
-    builtinInjection: new Map(managed.ledger.replacements.flatMap(({ builtinCharacter }) =>
-      builtinCharacter ? [[builtinCharacter.uid, builtinCharacter.injection] as const] : [],
-    )),
-    enabledBuiltinEntryUids,
-    builtinPrimaryKeys,
+    builtins,
     worldbookNames,
   };
 }

@@ -261,7 +261,14 @@ export const characterInjectionSchema = z.strictObject({
   beautyRankings: z.boolean().optional(),
   automaticEncounters: z.boolean().optional(),
 });
-export const characterEntrySchemaV3 = characterEntrySchemaV1.extend({ injection: characterInjectionSchema.optional() });
+export const characterFieldsV3 = { injection: characterInjectionSchema.optional() };
+export const characterEntrySchemaV3 = characterEntrySchemaV1.extend(characterFieldsV3);
+
+type Injection = z.infer<typeof characterInjectionSchema>;
+
+export function participatesInPool(injection: Injection | undefined, pool: keyof Injection): boolean {
+  return injection?.[pool] !== false;
+}
 
 export type WorldbookEntityV1 = z.infer<typeof worldbookEntitySchemaV1>;
 export type TimedEffectV1 = z.infer<typeof timedEffectSchemaV1>;

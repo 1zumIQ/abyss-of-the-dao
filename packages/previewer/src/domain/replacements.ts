@@ -1,3 +1,4 @@
+import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { characterPoolSlotIssues } from '@daoyuan/domain/tavern/replacement-content';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import { createPublishedReplacementMerger } from '@daoyuan/rules/entry/effective';
@@ -57,15 +58,14 @@ type FailedMerge = Extract<WorkshopEntryMergeResult, { status: 'invalid-patch' |
 
 /** Only a successful merge has an effective body or a changed default. */
 export type LocalPreviewReplacementTarget = ReplacementIdentity<ReplacementTargetGroup['kind']> & (
-  | Readonly<{
+  | PublishedReplacement & Readonly<{
       status: 'merged';
-      expected: WorkshopEntryPatchJson;
       /** Only versions whose signed changes required a three-way merge. */
       rebasedFrom?: readonly string[];
       changes: readonly WorkshopEntryMergedChange[];
       defaultEnabled?: boolean;
     }>
-  | (Readonly<{ expected: null }> & (
+  | (Readonly<{ content: null }> & (
       | FailedMerge
       | Readonly<{ status: 'original-unavailable' }>
       | Readonly<{ status: 'invalid-result'; invalidPointers: readonly string[] }>
@@ -83,6 +83,12 @@ export type LocalPreviewReplacementAnalysis = Readonly<{
   targets: readonly LocalPreviewReplacementTarget[];
   issues: readonly LocalPreviewReplacementIssue[];
 }>;
+
+export function blockingReplacementTarget(analysis: LocalPreviewReplacementAnalysis) {
+  const issue = analysis.issues[0];
+  if (issue) return issue.kind === 'target' ? issue.target : { packageId: DAOYUAN_CORE_ID, entryId: issue.entryId };
+  return analysis.targets.find(item => item.status !== 'merged')?.target;
+}
 
 export const EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1: LocalPreviewReplacementAnalysis = deepFreezeLocalPreviewValue({
   targets: [],
@@ -163,7 +169,7 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
 
   const issues: LocalPreviewReplacementIssue[] = analysis.issues.map((issue) => ({ kind: 'target', ...issue }));
   if (pool) {
-    for (const { entryId } of characterPoolSlotIssues(input.core?.version, pool.version, targets, item => item.expected)) {
+    for (const { entryId } of characterPoolSlotIssues(input.core?.version, pool.version, targets)) {
       issues.push({ kind: 'character-pool-slot', entryId, coreVersion: input.core?.version ?? pool.version });
     }
   }
@@ -181,7 +187,7 @@ export function mergeLocalPreviewTarget(
   const original = localPreviewReplacementOriginal({ core, owners, target: group.target });
   const base = { target: group.target, kind, ownerVersion: group.ownerVersion };
   const declarations = () => group.declarations.map(workshopEntryPatchDeclarationRef);
-  if (original === null) return { ...base, declarations: declarations(), status: 'original-unavailable', expected: null };
+  if (original === null) return { ...base, declarations: declarations(), status: 'original-unavailable', content: null };
   const { packageId, entryId } = group.target;
   const rebasedFrom = new Set<string>();
   const result = createPublishedReplacementMerger(kind, original, {
@@ -194,20 +200,21 @@ export function mergeLocalPreviewTarget(
   })(group.declarations);
   switch (result.status) {
     case 'merged': {
+      const { contributors, ...merged } = result;
       const before = replacementDefaultEnabled(kind, original);
       const after = replacementDefaultEnabled(kind, result.content);
       return {
-        ...base, status: 'merged', declarations: result.contributors, expected: result.content, changes: result.changes,
+        ...base, ...merged, declarations: contributors,
         ...(rebasedFrom.size && { rebasedFrom: [...rebasedFrom] }),
         ...(before === after ? {} : { defaultEnabled: after }),
       };
     }
     case 'invalid-patch':
     case 'conflict':
-      return { ...base, ...result, declarations: declarations(), expected: null };
+      return { ...base, ...result, declarations: declarations(), content: null };
     case 'invalid-result':
       return {
-        ...base, status: 'invalid-result', declarations: result.contributors, expected: null,
+        ...base, status: 'invalid-result', declarations: result.contributors, content: null,
         invalidPointers: [...new Set(result.issues.map(({ pointer }) => pointer))].sort(compareBinaryText),
       };
   }
@@ -220,7 +227,7 @@ export function mergeLocalPreviewTarget(
  */
 export function localPreviewReplacementEffectiveDefaults(
   analysis: LocalPreviewReplacementAnalysis,
-): ReadonlyMap<string, boolean> {
+) {
   const defaults = new Map<string, boolean>();
   for (const target of analysis.targets) {
     if (target.status === 'merged' && target.defaultEnabled !== undefined) {
@@ -267,7 +274,7 @@ export function compareLocalPreviewReplacements(
     pairs.set(key, before ? {
       before, after,
       contentChanged: before.status !== after.status
-        || (before.expected !== after.expected && !canonicalJsonEquals(before.expected, after.expected)),
+        || (before.content !== after.content && !canonicalJsonEquals(before.content, after.content)),
     } : { after, contentChanged: true });
   }
   return pairs;
