@@ -210,15 +210,13 @@ describe('site request quota', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps the dropped attempt when the retry gets a Redis error reply', async () => {
+  it('keeps a Redis error reply after a dropped attempt, with the dropped attempt beside it', async () => {
     const fetch = upstash('network failure', { body: { error: 'WRONGPASS invalid password' } });
     const failure: unknown = await (await siteRateLimiter())(subject).catch((thrown: unknown) => thrown);
 
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(failure).toMatchObject({
-      attempts: [{ stage: 'headers', failure: 'transport' }],
-      cause: expect.any(errors.UpstashError),
-    });
+    expect(failure).toBeInstanceOf(errors.UpstashError);
+    expect(failure).toMatchObject({ siteRateLimitAttempts: [{ stage: 'headers', failure: 'transport' }] });
   });
 
   it.each([
