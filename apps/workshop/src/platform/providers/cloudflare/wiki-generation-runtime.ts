@@ -101,7 +101,9 @@ export function createWorkshopWikiGenerationLaneRuntime(
     select: (input) => withWorkshopDb((database) => selectGeneratedWikiEntryRevision(database, input)),
     readProposed: (runId, entryIds) => withWorkshopDb((database) => readProposedWikiGenerationEntries(database, runId, entryIds)),
     propose: (input) => withWorkshopDb((database) => recordGeneratedWikiProposal(database, input)),
-    startPublication: () => runPromise(Effect.asVoid(portStep(() => requestWikiPublication('generation', { executionId })))),
+    startPublication: (packageId) => runPromise(Effect.asVoid(portStep(() => (
+      requestWikiPublication('generation', { executionId }, [packageId])
+    )))),
     claimUsage: () => agent.claimUsageReport('lane'),
     settle: (runId, outcomes) => withWorkshopDb((database) => settleWikiGenerationEntries(database, runId, outcomes)),
     failPending: (input) => withWorkshopDb((database) => failPendingWikiGenerationLane(database, input)),

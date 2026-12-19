@@ -9,7 +9,7 @@ import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser
 import { withWorkshopDb } from '@/platform/database';
 import { loadWorkshopAvailableReleaseDocument } from '@/platform/registry/materialized-runtime';
 import { runWorkshopWikiGenerationOperation, startWorkshopWikiGeneration } from '#workshop/provider/wiki-generation';
-import { requestWikiPublication } from '#workshop/provider/wiki-publication';
+import { requestWikiEditorPublication } from '#workshop/provider/wiki-publication';
 
 import { createWikiAdministrationHttpHandlers } from './administration-handlers';
 
@@ -25,5 +25,5 @@ export const wikiAdministrationHttpHandlers = createWikiAdministrationHttpHandle
   loadRelease: loadWorkshopAvailableReleaseDocument,
   startGeneration: startWorkshopWikiGeneration,
   runGenerationOperation: runWorkshopWikiGenerationOperation,
-  requestPublication: () => requestWikiPublication('editor'),
+  requestPublication: requestWikiEditorPublication,
 });
