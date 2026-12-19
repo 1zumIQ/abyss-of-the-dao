@@ -186,7 +186,7 @@ other conflicts. Never insert conflict markers.
 Honor explicit dependencies and historical mappings. Otherwise compare
 the merged plan, including transitive packages and proposed switches,
 with the distribution. Compare distinct [candidates](#runtime-selection)
-per slot and the [two rendered directories](#runtime-directories).
+per slot and the [three rendered directories](#runtime-directories).
 Artwork alone changes neither. Show which differences triggered the proposal.
 
 If either differs, propose the one official Workshop Injection DLC in the
@@ -207,16 +207,16 @@ removed release in that plan.
 
 ## Runtime directories
 
-Core retains the full distributed bodies of UIDs 24 and 36 as originals.
-The three bundles contribute no patches to either directory or UID 93.
-The shared injection release applies one EC 4 `textPatch` to UID 93,
-replacing only the two EJS reads of 玄天界主要势力与组织 and 玄天界关键人物.
-Preserve the other seven calls and their order. Restore the original reads
+Core retains the full distributed bodies of UIDs 24, 36 and 5 as originals.
+The content bundles contribute no patches to directories or controllers.
+The shared injection release applies one EC 4 `textPatch` per controller.
+Replace the EJS reads of 玄天界主要势力与组织 and 玄天界关键人物 in UID 93
+and 仙界关键人物 in UID 155. Preserve all other calls and their order. Restore the original reads
 through normal replacement reconciliation when injection is removed.
 
 At build time extract ordered fragments from the verified source. Check
 each mapping is unique and complete and that rendering all entries enabled
-reproduces both bodies byte for byte. Share the rendering rule between
+reproduces all three bodies byte for byte. Share the rendering rule between
 Preview and Runtime. For each generation use the current installed owners
 and effective switches. Include a mapped row exactly when its owner is
 installed and that entry is enabled. Pool participation flags and the
@@ -227,14 +227,14 @@ Preserve unrelated text, formatting and order. Preserve unrelated edits
 in effective directory bodies where mappings remain unambiguous. Report
 incompatible edits during planning if a mapping cannot be established.
 
-UIDs 24 and 36 are constant entries. When injection is active, exclude
+UIDs 24, 36 and 5 are constant entries. When injection is active, exclude
 their direct World Info output for the bound card during generation while
 keeping the entries readable by name. Never change their stored switches.
-Turning off UID 93 must not trigger a substitute directory. If a host cannot
+Turning off either controller must not trigger a substitute directory. If a host cannot
 isolate direct output, flag enabled storage entries in Preview and at
 runtime as a bypass of filtering. Do not claim filtered output in that state.
 
-Return the rendered text directly to UID 93. Never persist generated
+Return the rendered text directly to the calling controller. Never persist generated
 directories to the Worldbook or Ledger. Without injection the original
 card runs independently. If the Runtime API is unavailable or returns a
 nullish result, use the corresponding original `getwi` read and surface
@@ -316,11 +316,11 @@ writes changes.
 - Exhaust the 524,288 settings of three install toggles and sixteen switches
   in the pure renderer. Check rows, headings, order, unchanged core fragments
   and independence, including enabled Characters under disabled factions.
-- Exercise the actual patched UID 93 through EJS, World Info activation and
+- Exercise the patched UIDs 93 and 155 through EJS, World Info activation and
   Regex processing. Capture final outbound model messages before transport
   for stock, partial, all-removed and restored states. Check directory rows,
   eligible draws and activated details separately from incidental mentions.
-  Enable 24 and 36 individually and by group, then disable 93. Check for
+  Enable 24, 36 and 5 individually and by group, then disable each controller. Check for
   duplicate or unfiltered output and verify switches survive. Distinguish
   missing Runtime (original directory reads and pool placeholders) from
   standalone operation (original reads and static draws). Test empty output.

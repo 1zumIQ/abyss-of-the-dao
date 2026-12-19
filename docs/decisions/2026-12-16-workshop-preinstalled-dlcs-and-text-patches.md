@@ -32,8 +32,9 @@ from logical core and reinsert them with per-bundle text patches. Such
 patches track installation but cannot by themselves reflect independent
 entry switches. Multiple providers would also edit the same directories.
 
-Keep both complete directories in core. Use one EC 4 `textPatch` on the
-controller's two reads so unrelated controller edits can merge. Render
+Keep the three complete directories in core. Characters can be listed
+in either realm. Use one EC 4 `textPatch` per controller (93
+and 155) to change only directory reads so unrelated edits can merge. Render
 the rows from versioned card resources and effective entry state at prompt
 time. The original reads remain available for standalone operation and as
 fallback. The [specification](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#runtime-directories)
@@ -48,7 +49,7 @@ and their capabilities intact.
 5.7.0 is the first public card with this layout. Keep the existing
 version alignment and scope cross-card conversion to the
 [migration panel](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#migration-from-56x-to-570).
-Older installations record manual package choices but lack the three
+Older installations record manual package choices but lack the preinstalled
 bundle identities. Copying their package list as a complete installation
 would lose target defaults or overwrite intentional removals. Resolve
 packages on the target and treat source switch choices separately.

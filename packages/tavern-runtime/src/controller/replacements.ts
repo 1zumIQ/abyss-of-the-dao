@@ -269,7 +269,11 @@ function checkEffectiveInjection(
     const uid = directoryUids[kind];
     const definition = card.entries.find(entry =>
       entry.sourceBinding.sourceType === 'worldbook' && entry.sourceBinding.sourceId === uid);
-    const target = { packageId: DAOYUAN_CORE_ID, entryId: definition?.entryId ?? workshopDirectoryController.entryId };
+    const target = {
+      packageId: DAOYUAN_CORE_ID,
+      entryId: definition?.entryId ?? workshopDirectoryController.controllers.find(controller =>
+        controller.keys.includes(kind))!.entryId,
+    };
     const key = targetKey(target);
     const record = records.get(key);
     const primary = capture.primary;

@@ -1,3 +1,5 @@
+import { loadVerifiedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
+import { bundleEntryId, bundledReleases } from '@daoyuan/content/workshop-identity';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   workshopTavernHostMessageCodec,
@@ -360,6 +362,25 @@ it('offers reviewed primary switches without a manual installation and keeps unr
     { packageId: 'dlc:daoyuan.taohuazhuozhuo', enabled: true },
   ] }]);
   expect(adapter.calls).toEqual([]);
+});
+
+it('carries all configured bundles through the migration bridge using real 5.6.0 titles', async () => {
+  const adapter = new MaintenanceAdapter();
+  const scan = await runPromise(adapter.scanInstallations());
+  adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7' });
+  adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [
+    { characterId: 'bob.png', primary: 'Bob' },
+  ] });
+  const source = await loadVerifiedCardCoreSnapshot('5.6.0');
+  const entries = source.card.entries.flatMap(({ sourceBinding }) => sourceBinding.sourceType === 'worldbook' ? [{
+    ...binding(ids.a, 'bob.png'), uid: sourceBinding.sourceId, name: sourceBinding.sourceName,
+    enabled: sourceBinding.sourceId % 2 === 0,
+  }] : []);
+  const originalRead = adapter.readWorldbook.bind(adapter);
+  adapter.readWorldbook = name => name === 'Bob' ? Effect.succeed({ name, entries, unusableItems: [] }) : originalRead(name);
+  const inspection = await (await connect(adapter)).inspect();
+  expect(inspection.switchSources?.[0]?.switches).toEqual(bundledReleases.flatMap(({ packageId, uids }) =>
+    uids.map(uid => ({ packageId, entryId: bundleEntryId(uid), enabled: uid % 2 === 0 }))));
 });
 
 async function prepareRepairs(...args: Parameters<typeof requestRepairs>) {

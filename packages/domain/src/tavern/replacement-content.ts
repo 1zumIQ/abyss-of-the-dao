@@ -65,10 +65,11 @@ export function characterPoolSlotIssues<T extends {
     }
   }
   if (coreVersion === workshopDirectoryController.version) {
-    const { entryId } = workshopDirectoryController;
-    const controller = slots.get(entryId);
-    if (!controller || !hasWorkshopDirectoryReads(controller.content)) {
-      issues.push({ entryId, reason: controller ? 'template' : 'missing' });
+    for (const { entryId, reads } of workshopDirectoryController.controllers) {
+      const controller = slots.get(entryId);
+      if (!controller || !hasWorkshopDirectoryReads(controller.content, reads)) {
+        issues.push({ entryId, reason: controller ? 'template' : 'missing' });
+      }
     }
   }
   for (const [index, { sourceEntryId: entryId }] of members.entries()) {

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
+import { deriveRegisteredCardSourceOriginals } from '@daoyuan/card-data/source-originals';
+import { readRegisteredCardSourceFile } from '@daoyuan/card-data/source-originals/files';
+import { workshopTextBody, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { createTestTextPatch, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
@@ -319,22 +322,26 @@ describe('local preview in-place replacement analysis', () => {
       ]];
     })), { [CORE]: CORE_VERSION }, CORE_VERSION);
 
-    it('validates the directory that reconciliation will leave in the primary book', () => {
-      const entryId = 'daoyuan.worldbook.玄天界主要势力与组织';
+    it.each([24, 36])('validates the reconciled directory for UID %i', async uid => {
+      const version = '5.7.0';
+      const snapshot = await loadPublishedCardCoreSnapshot(version);
+      const { entryId, sourceBinding } = snapshot.card.entries.find(({ sourceBinding }) =>
+        sourceBinding.sourceType === 'worldbook' && sourceBinding.sourceId === uid)!;
+      const source = await readRegisteredCardSourceFile(version);
+      const record = deriveRegisteredCardSourceOriginals(snapshot, source).original(entryId);
+      if (record?.status !== 'available') throw new Error('Missing directory original');
+      const original = workshopTextBody(record.content)!;
       const to = { packageId: CORE, entryId };
-      const original = ['万宝楼', '黑金阁', '星道宗', '桃花宗'].map(name => '- ' + name + ': ...').join('\n');
       const card: LocalPreviewCoreReplacementSource = {
-        ...core({ [entryId]: { ...character, worldbook: { ...character.worldbook, content: original } } }),
-        version: '5.7.0',
-        definitions: new Map([[entryId, { kind: 'worldbook', sourceBinding: {
-          sourceType: 'worldbook', sourceId: 24, sourceName: '玄天界主要势力与组织', contentHash: 'sha256:' + 'a'.repeat(64),
-        } }]]),
+        ...core({ [entryId]: record.content }),
+        version,
+        definitions: new Map([[entryId, { kind: 'worldbook', sourceBinding }]]),
         observedWorldbookBody: () => 'Missing directory anchors',
       };
       const directoryPatch = (value: string) => patch(MOD_A, [
         { op: 'replace', path: '/worldbook/content', value },
       ], { to, type: 'worldbook' });
-      const valid = directoryPatch(original + '\nExtra faction');
+      const valid = directoryPatch(original + '\nExtra row');
       const broken = directoryPatch('Missing directory anchors');
       const issue = { kind: 'character-pool-slot', entryId, coreVersion: card.version };
       const check = (previous: LocalPreviewReplacementRelease, keep: boolean, restore = false) => {

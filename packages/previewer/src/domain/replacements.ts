@@ -181,10 +181,11 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   const issues: LocalPreviewReplacementIssue[] = analysis.issues.map((issue) => ({ kind: 'target', ...issue }));
   let directoryEdit = false;
   if (input.core?.version === workshopDirectoryController.version) {
+    const directories = Object.keys(directoryUids) as (keyof typeof directoryUids)[];
     for (const [entryId, { sourceBinding }] of input.core.definitions) {
       if (sourceBinding?.sourceType !== 'worldbook') continue;
       const uid = sourceBinding.sourceId;
-      const kind = uid === directoryUids.factions ? 'factions' : uid === directoryUids.characters ? 'characters' : null;
+      const kind = directories.find(name => directoryUids[name] === uid);
       if (!kind) continue;
       const key = workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId });
       const before = installed.get(key);

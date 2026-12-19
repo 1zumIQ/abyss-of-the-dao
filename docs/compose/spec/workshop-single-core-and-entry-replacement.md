@@ -167,9 +167,9 @@ the runtime performs the draw.
 
 The accepted [5.7.0 extension](./workshop-preinstalled-dlcs-and-text-patches.md#runtime-directories)
 keeps this package ID and displays Workshop Injection (创意工坊注入).
-Its EC 4 release requires core 5.7.0 and adds one Worldbook replacement
-using `textPatch` alongside the eight Regex JSON patches. It has nine
-replacements and zero additions. Verify both reviewed controller reads
+Its EC 4 release requires core 5.7.0 and adds two Worldbook replacements
+using `textPatch` alongside the eight Regex JSON patches. It has ten
+replacements and zero additions. Verify all three reviewed directory reads
 after merging while permitting independent edits elsewhere. Publish 5.7.0 as the
 first injection release for core 5.7.0. Preserve earlier pool-only releases.
 Follow the [migration rules](./workshop-preinstalled-dlcs-and-text-patches.md#migration-from-56x-to-570)

@@ -120,12 +120,12 @@ it('plans every slot without writing, then writes the relations and eight replac
     .toEqual(release.entries.map((_, index) => entryIdOf(index)));
 });
 
-it('round-trips the controller text patch with the eight 5.7.0 Regex replacements', async () => {
+it('round-trips both controller text patches with the eight 5.7.0 Regex replacements', async () => {
   const remote = server('5.7.0');
   const { context } = await createTestCapabilityContext({}, { environment });
   const result = await runPromise(characterPool.run({ ...input, coreVersion: '5.7.0', apply: true }, context));
-  expect(remote.writes.at(-1)?.body.data.entry).toEqual(buildWorkshopCharacterPoolDlcRelease('5.7.0').entries.at(-1));
-  expect(result).toMatchObject({ status: 'passed', data: { applied: true, revision: 13 } });
+  expect(remote.writes.slice(-2).map(write => write.body.data.entry)).toEqual(buildWorkshopCharacterPoolDlcRelease('5.7.0').entries.slice(-2));
+  expect(result).toMatchObject({ status: 'passed', data: { applied: true, revision: 14 } });
 });
 
 it('updates only changed slots, leaves identical ones and creates missing ones', async () => {

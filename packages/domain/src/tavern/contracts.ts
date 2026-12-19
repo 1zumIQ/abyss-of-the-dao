@@ -1,4 +1,4 @@
-import { cardBundleRelease, bundleUid } from '@daoyuan/content/workshop-identity';
+import { bundledReleases, cardBundleRelease, bundleUid } from '@daoyuan/content/workshop-identity';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 import {
@@ -3254,7 +3254,7 @@ export const workshopTavernMigrationSwitchesSchema = z.array(z.strictObject({
   packageId: boundedIdentifierSchema,
   entryId: boundedIdentifierSchema,
   enabled: z.boolean(),
-})).min(1).max(16);
+})).min(1).max(bundledReleases.reduce((sum, bundle) => sum + bundle.uids.length, 0));
 
 const workshopTavernInstallationInspectionSchemaV2 = workshopTavernInstallationInspectionSchemaV1.safeExtend({
   switchSources: z.array(z.strictObject({

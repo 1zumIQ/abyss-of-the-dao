@@ -1343,14 +1343,14 @@ async function prepareWithdrawnPackageRemoval(
 }
 
 describe('Workshop preview Worker runtime', () => {
-  it('plans the three preinstalled bundles on the original book and adds unified injection on removal', async () => {
+  it('plans preinstalled bundles on the original book and adds unified injection on removal', async () => {
     const version = '5.7.0';
     const core = await loadVerifiedCardCoreSnapshot(version);
     const source = await readRegisteredCardSourceFile(version);
     const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(version, source)).json);
     const bundles = buildWorkshopBundleReleases(core, originals);
     const pool = buildWorkshopCharacterPoolDlcRelease(version);
-    const fixture = await createSignedFixture(4, '', false, await loadPublishedCardManifest(version), {
+    const fixture = await createSignedFixture(bundles.length + 1, '', false, await loadPublishedCardManifest(version), {
       bundles, pool, releases: [...bundles, pool].map(({ dependencies }, packageIndex) => ({ packageIndex, version, dependencies })),
     });
     const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) =>
@@ -1386,32 +1386,35 @@ describe('Workshop preview Worker runtime', () => {
     const accept = (responses: readonly WorkshopPreviewWorkerResponse[]) =>
       commitProposalReleaseDocuments(harness, responses, plan => fixtureDocumentsForPlan(fixture, plan));
     const imported = await accept(await harness.send({ kind: 'repair' }));
-    expect(imported.state.card?.bundleControls?.bundles.map(bundle => bundle.installed)).toEqual([true, true, true]);
+    expect(imported.state.card?.bundleControls?.bundles.map(bundle => bundle.installed)).toEqual(bundles.map(() => true));
     expect(imported.state.poolPlan).toBeUndefined();
     expect(imported.state.projection.packages.filter(item => item.actual).map(item => item.packageId))
       .toEqual(bundles.map(bundle => bundle.packageId).sort());
     expect(imported.state.projection.diff.summary.hasChanges).toBe(false);
+    const selected = bundles.reduce((a, b) => a.ordering.worldbookOrder.length >= b.ordering.worldbookOrder.length ? a : b);
     const removed = await accept(await harness.send({
-      kind: 'set-package-intent', packageId: bundles[1]!.packageId, intent: { operation: 'remove' },
+      kind: 'set-package-intent', packageId: selected.packageId, intent: { operation: 'remove' },
     }));
     expect(removed.state.poolPlan).toBe('suggested');
     expect(removed.state.projection.graph.summary).toMatchObject({ packagesToInstall: 1, packagesToUninstall: 1 });
     expect(removed.state.projection.packages).toContainEqual(expect.objectContaining({
-      packageId: bundles[1]!.packageId, actual: true, proposed: false,
+      packageId: selected.packageId, actual: true, proposed: false,
     }));
     const [result] = await harness.createTavernApplyPlan(snapshotId);
     expect(result).toMatchObject({ type: 'apply-plan' });
     if (result?.type !== 'apply-plan') throw new Error('Expected a prepared installation');
     expect(result.plan.source.packages).toEqual([]);
     expect(result.plan.target.packages.map(pkg => pkg.release.packageId).sort()).toEqual(
-      [bundles[0]!.packageId, bundles[2]!.packageId, pool.packageId].sort(),
+      [...bundles.filter(bundle => bundle !== selected).map(bundle => bundle.packageId), pool.packageId].sort(),
     );
     expect(result.plan.target.packages.every(pkg => !pkg.entries.length)).toBe(true);
     expect([...result.plan.target.primaryWorldbooks].sort((a, b) => a.sourceId.localeCompare(b.sourceId))).toEqual(
-      Object.values(bundles[1]!.bindings).map(({ uid }) => ({ sourceId: 'primary_book_' + uid, enabled: false }))
+      Object.values(selected.bindings).map(({ uid }) => ({ sourceId: 'primary_book_' + uid, enabled: false }))
         .sort((a, b) => a.sourceId.localeCompare(b.sourceId)),
     );
-    expect(result.plan.target.replacements).toHaveLength(9);
+    expect(result.plan.target.replacements.map(item => item.target.entryId).sort()).toEqual(
+      pool.entries.map(entry => entry.target.entryId).sort(),
+    );
     harness.runtime.dispose();
   });
 

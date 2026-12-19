@@ -1,4 +1,4 @@
-import { workshopDirectoryController, workshopDirectoryPatch } from '@daoyuan/domain/tavern/directory-contract';
+import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
 import {
   lowestWorkshopEntryContentVersion,
   type WorkshopEntryContentVersion,
@@ -26,7 +26,7 @@ type InjectionTarget = Readonly<{
 
 export type WorkshopCharacterPoolDlcReplacement = InjectionTarget & (
   | Readonly<{ type: 'regex'; patch: readonly WorkshopEntryPatchOperation[] }>
-  | Readonly<{ type: 'worldbook'; textPatch: typeof workshopDirectoryPatch }>
+  | Readonly<{ type: 'worldbook'; textPatch: typeof workshopDirectoryController.controllers[number]['textPatch'] }>
 );
 
 /** The content of one release of `dlc:daoyuan.workshop_character_pool`. */
@@ -38,7 +38,7 @@ export type WorkshopCharacterPoolDlcRelease = Readonly<{
   contentVersion: WorkshopEntryContentVersion;
   dependencies: Readonly<Record<typeof DAOYUAN_CORE_ID, WorkshopCharacterPoolDlcCoreVersion>>;
   conflicts: Readonly<Record<string, string>>;
-  /** Regex slots in contract order, followed by the controller on supported cards. */
+  /** Regex slots in contract order, followed by the controllers on supported cards. */
   entries: readonly WorkshopCharacterPoolDlcReplacement[];
 }>;
 
@@ -49,7 +49,7 @@ function isCharacterPoolDlcCoreVersion(coreVersion: string): coreVersion is Work
 /**
  * The official character-pool DLC release for one exact supported core
  * version: it requires exactly that core, conflicts with nothing and patches
- * the eight original Regex and, from 5.7.0, the directory controller. Each Regex patch
+ * the eight original Regex and, from 5.7.0, the directory controllers. Each Regex patch
  * changes only the slot's find expression and replacement to the reviewed
  * Workshop template; the card's host ID, script name, placement and switch
  * stay. It adds no entry of its own.
@@ -75,12 +75,14 @@ export function buildWorkshopCharacterPoolDlcRelease(coreVersion: string): Works
     });
   });
   if (coreVersion === workshopDirectoryController.version) {
-    entries.push({
-      type: 'worldbook',
-      operation: 'replace',
-      target: { packageId: DAOYUAN_CORE_ID, entryId: workshopDirectoryController.entryId },
-      textPatch: workshopDirectoryPatch,
-    });
+    for (const { entryId, textPatch } of workshopDirectoryController.controllers) {
+      entries.push({
+        type: 'worldbook',
+        operation: 'replace',
+        target: { packageId: DAOYUAN_CORE_ID, entryId },
+        textPatch,
+      });
+    }
   }
   const release = {
     packageId: dlcPackageId,

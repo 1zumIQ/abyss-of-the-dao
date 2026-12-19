@@ -33,7 +33,7 @@ async function bundleHarness() {
   const bundles = buildWorkshopBundleReleases(core, document);
   const injection = buildWorkshopCharacterPoolDlcRelease(BUNDLE_CORE_VERSION);
   const releases = [injection, ...bundles].map(({ packageId, version }, index) => ({
-    ...fixtureRelease(version, String(index + 1).repeat(64), String(index + 5).repeat(64)), packageId,
+    ...fixtureRelease(version, String(index + 1).repeat(64), (index + 5).toString(16).padStart(64, '0')), packageId,
   }));
   const originals = new Map(Object.entries(document.originals).flatMap(([id, entry]) =>
     entry.status === 'available' ? [[id, entry.content] as const] : []));
@@ -41,7 +41,7 @@ async function bundleHarness() {
   const primary = core.card.entries.flatMap(({ entryId, kind, sourceBinding, defaultEnabled }) => {
     if (sourceBinding.sourceType !== 'worldbook' || (kind !== 'worldbook' && kind !== 'character')) return [];
     const uid = sourceBinding.sourceId;
-    if (!bundleIds.has(uid) && ![24, 36, 93].includes(uid)) return [];
+    if (!bundleIds.has(uid) && ![5, 24, 36, 93, 155].includes(uid)) return [];
     const { worldbook } = workshopPatchedEntryContentSchema(kind, 'published').parse(originals.get(entryId));
     const name = sourceBinding.sourceName + ([293, 36, 93].includes(uid) ? '\nLocal note' : '');
     return [{ ...projectWorkshopDymodWorldbookToTavernV2(worldbook, name, defaultEnabled), uid }];
@@ -80,7 +80,7 @@ async function bundleHarness() {
 }
 
 async function injectionPatches({ injection, releases, originals }: Awaited<ReturnType<typeof bundleHarness>>) {
-  let expectedController: string | undefined;
+  const expectedControllers = new Map<number, string>();
   const replacements = await Promise.all(injection.entries.map(async (patch, index) => {
     const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab' + index;
     const { target, type: kind } = patch;
@@ -92,7 +92,8 @@ async function injectionPatches({ injection, releases, originals }: Awaited<Retu
     });
     if (!result.ok) throw new Error(JSON.stringify(result.failure));
     if (kind === 'worldbook') {
-      expectedController = workshopPatchedEntryContentSchema(kind, 'published').parse(result.content).worldbook.content;
+      const { worldbook } = workshopPatchedEntryContentSchema(kind, 'published').parse(result.content);
+      expectedControllers.set(worldbook.id, worldbook.content);
     }
     return {
       target, kind, declarations: [{ packageId: injection.packageId, version: injection.version, entryId }],
@@ -100,13 +101,13 @@ async function injectionPatches({ injection, releases, originals }: Awaited<Retu
     };
   }));
 
-  return { replacements, expectedController };
+  return { replacements, expectedControllers };
 }
 
 it('applies the unified injection to the original 5.7.0 bindings across removal and reinstall of every bundle', async () => {
   const fixture = await bundleHarness();
   const { harness, adapter, name, primary, modified, bundles, injection, releases, bundleIds } = fixture;
-  const { replacements, expectedController } = await injectionPatches(fixture);
+  const { replacements, expectedControllers } = await injectionPatches(fixture);
   const initial = await capture(harness);
   expect(initial.installation).toBeNull();
   expect(adapter.calls).toEqual([]);
@@ -143,20 +144,25 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
     const ledger = managedLedger(adapter);
     expect(ledger.bundlesKnown).toBe(true);
     expect(ledger.packages.map(pkg => pkg.packageId)).toEqual(evidence.map(pkg => pkg.packageId));
-    expect(ledger.replacements).toHaveLength(9);
+    expect(ledger.replacements).toHaveLength(10);
     const book = adapter.state.worldbooks.find(item => item.name === name)!;
-    expect(book.entries.find(entry => entry.uid === 93)!.content).toEqual(expectedController);
-    expect(book.entries.filter(entry => entry.uid !== 93)).toEqual(modified.filter(entry => entry.uid !== 93)
-      .map(entry => bundleIds.has(entry.uid) ? { ...entry, enabled: installed } : entry));
+    expect(book.entries).toEqual(modified.map(entry => {
+      const content = expectedControllers.get(entry.uid);
+      if (content !== undefined) return { ...entry, content };
+      return bundleIds.has(entry.uid) ? { ...entry, enabled: installed } : entry;
+    }));
     const runtime = await runPromise(readWorkshopTavernRuntimeContent(adapter));
     expect(runtime.entities).toEqual([]);
-    expect([...bundleIds].filter(uid => runtime.builtins.has(uid))).toHaveLength(installed ? 16 : 0);
+    expect([...bundleIds].filter(uid => runtime.builtins.has(uid))).toHaveLength(installed ? bundleIds.size : 0);
     if (installed) {
+      expect(runtime.directories?.immortalCharacters).toEqual(primary.find(entry => entry.uid === 5)!.content);
       expect(runtime.directories?.characters).toEqual(primary.find(entry => entry.uid === 36)!.content);
       expect(runtime.directories?.factions).toEqual(primary.find(entry => entry.uid === 24)!.content);
     } else {
+      expect(runtime.directories?.immortalCharacters).toContain('玖柒');
       expect(runtime.directories?.characters).toContain('广寒宫');
       expect(runtime.directories?.characters).not.toMatch(/桃幽|万金柝|金玉满|公孙清|顶尖商会势力关键人物/u);
+      expect(runtime.directories?.factions).toContain('南梁古国:');
       expect(runtime.directories?.factions).not.toMatch(/- (桃花宗|星道宗|万宝楼|黑金阁):/u);
     }
   }
@@ -268,7 +274,7 @@ it('checks retained local directories but accepts a provider removal that restor
   }
   await apply(harness, await proposal(true), 'install_directory_provider');
   const installed = adapter.state;
-  for (const uid of [36, 93, null]) {
+  for (const uid of [36, 93, 155, null]) {
     adapter.state = {
       ...installed,
       regexes: installed.regexes.map((regex, i) => uid === null && i === 0 ? { ...regex, replaceString: 'Local' } : regex),

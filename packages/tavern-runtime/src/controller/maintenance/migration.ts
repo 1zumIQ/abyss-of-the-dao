@@ -8,20 +8,16 @@ import type { InstallationMaintenanceView } from './classify';
 
 type SwitchSource = NonNullable<WorkshopTavernInstallationInspectionV1['switchSources']>[number];
 
-/** Only the reviewed 5.6.0 bindings survived unchanged into the three 5.7.0 bundles. */
+/** Match reviewed 5.6.0 bindings by both UID and original title. */
 function sourceSwitches(book: WorkshopTavernWorldbookProjection) {
   const entries = indexPrimaryEntries(book);
   const switches: SwitchSource['switches'] = [];
-  for (const { packageId, factions } of bundledReleases) {
-    function capture(uid: number, name: string) {
+  for (const { packageId, titles } of bundledReleases) {
+    for (const [uid, name] of titles) {
       const entry = entries.get(uid);
       if (entry && workshopWorldbookTitle(entry.name) === name) {
         switches.push({ packageId, entryId: bundleEntryId(uid), enabled: entry.enabled });
       }
-    }
-    for (const faction of factions) {
-      capture(faction.uid, '势力详情：' + faction.name);
-      for (const [name, uid] of Object.entries(faction.characters)) capture(uid, '人物详情：' + name);
     }
   }
   return switches;

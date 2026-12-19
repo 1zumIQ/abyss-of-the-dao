@@ -80,7 +80,7 @@ describe.each(WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS)('the character-pool DLC
       conflicts: {},
     });
     expect(Object.keys(release.dependencies)).toEqual(['daoyuan.core']);
-    expect(release.entries).toHaveLength(coreVersion === '5.7.0' ? 9 : 8);
+    expect(release.entries).toHaveLength(coreVersion === '5.7.0' ? 10 : 8);
     expect(slots.map(({ target }) => target)).toEqual(
       members.map(({ sourceEntryId }) => ({ packageId: 'daoyuan.core', entryId: sourceEntryId })),
     );
