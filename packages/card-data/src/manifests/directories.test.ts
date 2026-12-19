@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
+import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import { characterPoolCandidates } from '@daoyuan/domain/tavern/character-pool';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { decodeSourceBookEntries } from '@daoyuan/data/source-json';
@@ -35,16 +36,18 @@ describe('5.7.0 Workshop Injection', () => {
     ]);
     const lines = [body(24).split('\n'), body(36).split('\n')] as const;
     const uids = [...factionRows.values(), ...characterRows.values()];
-    const otherUids = bundledReleases.filter(bundle => !bundle.factions.length).flatMap(bundle => bundle.uids);
-    const owners = uids.map(uid => bundledReleases.findIndex(bundle => bundle.uids.includes(uid)));
-    for (let mask = 0; mask < 8; mask++) {
-      const installed = new Set<string>(bundledReleases.filter((bundle, i) => bundle.characters || mask & (1 << i)).map(b => b.packageId));
-      for (let bits = 0; bits < 65536; bits++) {
-        const switches = new Set(uids.filter((_, i) => bits & (1 << i)));
-        const active = new Set(uids.filter((uid, i) => switches.has(uid) && (mask & (1 << owners[i]!))));
-        const expected = uids.reduce((value, uid, i) => active.has(uid) ? value | (1 << i) : value, 0);
-        if (directoryChanged(version, installed, new Set([...switches, ...otherUids])) !== (expected !== 65535)) throw new Error('Incorrect injection plan');
-        for (const uid of otherUids) active.add(uid);
+    const owners = bundledReleases.filter(bundle => bundle.uids.some(uid => uids.includes(uid)));
+    const all = bundledReleases.flatMap(bundle => bundle.uids);
+    const otherUids = all.filter(uid => !uids.includes(uid));
+    for (let mask = 0; mask < 2 ** owners.length; mask++) {
+      const removed = owners.filter((_, i) => !(mask & (1 << i)));
+      const installed = new Set(bundledReleases.filter(bundle => !removed.includes(bundle)).map(b => b.packageId));
+      const absent = new Set(removed.flatMap(bundle => bundle.uids));
+      for (let bits = 0; bits < 2 ** uids.length; bits++) {
+        const active = new Set([...otherUids, ...uids.filter((_, i) => bits & (1 << i))]);
+        const changed = directoryChanged(version, installed, active);
+        for (const uid of absent) active.delete(uid);
+        if (changed !== (active.size !== all.length)) throw new Error('Incorrect injection plan');
         const actualFactions = factions(active);
         const actualCharacters = characters(active);
         const expectedFactions = lines[0].filter((_, i) => !factionRows.has(i) || active.has(factionRows.get(i)!)).join('\n');
@@ -57,17 +60,40 @@ describe('5.7.0 Workshop Injection', () => {
     }
   }, 60000);
 
+  it('accepts spacing edits after a role without matching a different name with the same suffix', () => {
+    const edited = body(36).replace('长老· 颜小落', '长老·  \t颜小落') + '\n- 林颜小落：Local addition';
+    const render = compileDirectory('characters', edited)!;
+    expect(render(new Set([294]))).toContain('长老·  \t颜小落');
+    expect(render(new Set())).not.toContain('长老·  \t颜小落');
+    expect(render(new Set())).toContain('- 林颜小落：Local addition');
+  });
+
+  it('filters individual character rows across realms without rewriting other entries', () => {
+    const all = bundledReleases.flatMap(bundle => bundle.uids);
+    const installed = new Set(bundledReleases.map(bundle => bundle.packageId));
+    const rows = (text: string) => text.split('\n').filter(line => line.trimStart().startsWith('-'));
+    for (const uid of all) {
+      const name = getApplauseCharacterById(uid)?.name;
+      if (!name) continue;
+      const active = new Set(all);
+      active.delete(uid);
+      let listed = false;
+      for (const [original, rendered] of [[body(36), characters(active)], [body(5), immortalCharacters(active)]] as const) {
+        const lines = rows(original);
+        const expected = lines.filter(line => !line.split(/[（(:：]/u)[0]!.trimEnd().endsWith(name));
+        listed ||= expected.length !== lines.length;
+        expect(rows(rendered), name).toEqual(expected);
+      }
+      expect(directoryChanged(version, installed, active), name).toBe(listed);
+    }
+  });
+
   it('retains the original slot memberships across all bundle selections', () => {
     const pools = getWorkshopLegacyCharacterPools(version)!;
     for (let mask = 0; mask < 2 ** bundledReleases.length; mask++) {
       const disabled = bundledReleases.filter((_, i) => !(mask & (1 << i)));
       const missingIds = new Set(disabled.flatMap(bundle => bundle.uids));
-      const missingNames = new Set(disabled.flatMap(bundle => bundle.characters
-        ? [
-          ...Object.keys(bundle.characters),
-          ...(bundle.immortalCharacters ? Object.keys(bundle.immortalCharacters) : []),
-          ...(bundle.unlisted ? Object.keys(bundle.unlisted) : []),
-        ] : bundle.factions.flatMap(faction => Object.keys(faction.characters))));
+      const missingNames = new Set([...missingIds].map(uid => getApplauseCharacterById(uid)?.name));
       const builtins = new Map(entries.flatMap(({ id }) => id !== undefined && !missingIds.has(id) ? [[id, {}] as const] : []));
       expect(characterPoolCandidates(pools, builtins, [])).toEqual(
         pools.map(slot => [...new Set(slot.filter(name => !missingNames.has(name)))].sort()),

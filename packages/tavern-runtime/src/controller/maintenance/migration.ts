@@ -1,4 +1,5 @@
-import { bundleEntryId, bundledReleases } from '@daoyuan/content/workshop-identity';
+import { BUNDLE_MIGRATION_SOURCE_VERSION } from '@daoyuan/content/workshop-identity';
+import { bundleEntryId, bundledReleases, migrationTitles } from '@daoyuan/card-data/bundles';
 import { workshopWorldbookTitle, type WorkshopTavernInstallationInspectionV1 } from '@daoyuan/domain/tavern';
 import * as Effect from 'effect/Effect';
 
@@ -8,14 +9,15 @@ import type { InstallationMaintenanceView } from './classify';
 
 type SwitchSource = NonNullable<WorkshopTavernInstallationInspectionV1['switchSources']>[number];
 
-/** Match reviewed 5.6.0 bindings by both UID and original title. */
+/** Match reviewed source bindings by both UID and original title. */
 function sourceSwitches(book: WorkshopTavernWorldbookProjection) {
   const entries = indexPrimaryEntries(book);
   const switches: SwitchSource['switches'] = [];
-  for (const { packageId, titles } of bundledReleases) {
-    for (const [uid, name] of titles) {
+  for (const { packageId, uids } of bundledReleases) {
+    for (const uid of uids) {
+      const name = migrationTitles.get(uid);
       const entry = entries.get(uid);
-      if (entry && workshopWorldbookTitle(entry.name) === name) {
+      if (name && entry && workshopWorldbookTitle(entry.name) === name) {
         switches.push({ packageId, entryId: bundleEntryId(uid), enabled: entry.enabled });
       }
     }
@@ -42,7 +44,7 @@ export const readMigrationSources = Effect.fn('tavern.maintenance.migration-sour
     if (switches.length === 0) continue;
     const index = view.records.findIndex(record => record.claimantId === characterId && record.ledger !== null);
     const recordHandle = inspection.records[index]?.handle ?? null;
-    sources.push({ label: '5.6.0 (' + (sources.length + 1) + ')', recordHandle, switches });
+    sources.push({ label: `${BUNDLE_MIGRATION_SOURCE_VERSION} (${sources.length + 1})`, recordHandle, switches });
   }
   return sources;
 });

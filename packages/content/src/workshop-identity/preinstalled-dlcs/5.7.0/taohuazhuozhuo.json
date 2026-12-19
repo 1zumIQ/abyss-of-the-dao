@@ -1,0 +1,10 @@
+{
+  "packageId": "dlc:daoyuan.taohuazhuozhuo",
+  "displayName": "桃花灼灼",
+  "entries": [
+    { "uid": 302, "entryId": "entry_01a28d4a-6b3f-73e4-86fa-60ed49095778" },
+    { "uid": 293, "entryId": "entry_01a28d4a-6b3f-74e5-8d20-65787983fca1" },
+    { "uid": 294, "entryId": "entry_01a28d4a-6b3f-799c-861d-de10195ff2b2" },
+    { "uid": 295, "entryId": "entry_01a28d4a-6b3f-7025-8a47-eec764cecf16" }
+  ]
+}
