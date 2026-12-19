@@ -1,3 +1,4 @@
+import type { WorkshopTavernInstallationOwnership } from '@daoyuan/domain/tavern';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
   builtinEntryIdSchema,
@@ -111,7 +112,7 @@ export type LocalPreviewProposedPackageV1 = Readonly<{
     | 'not-in-snapshot'
     | 'artifact-mismatch'
     | 'unresolved';
-  installationOwnership: 'manual' | 'automatic';
+  installationOwnership: WorkshopTavernInstallationOwnership;
   entries: readonly LocalPreviewProposedEntryV1[];
   provenance: LocalPreviewPackageProvenanceV1;
 }>;

@@ -1,5 +1,5 @@
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
-import { generateWorkshopEntryEdits, type WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
+import { generateWorkshopEntryEdits, type WorkshopEntryPatchOperation, type WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import {
@@ -66,7 +66,6 @@ type Harness = ReturnType<typeof createHarness>;
 type PlanTargetPackage = WorkshopTavernApplyPlan['target']['packages'][number];
 type PlanReplacement = WorkshopTavernApplyPlan['target']['replacements'][number];
 type Declaration = PlanReplacement['declarations'][number];
-type PatchOperation = Readonly<Record<string, unknown>>;
 
 const characterTarget = { packageId, entryId } as const;
 const winterImage = { url: 'https://images.example/winter.webp', theme: 'Winter', tags: ['outdoor'] };
@@ -99,26 +98,18 @@ function patchEntryId(index: number): string {
 function signPatch(
   identity: WorkshopTavernReleaseIdentityV1,
   index: number,
-  kind: 'character' | 'worldbook' | 'regex' | 'script',
-  target: Readonly<{ packageId: string; entryId: string }>,
-  patch: readonly PatchOperation[] | WorkshopTextPatch,
-): Declaration & Readonly<{ kind: typeof kind; target: typeof target }> {
+  kind: PlanReplacement['kind'],
+  target: PlanReplacement['target'],
+  patch: readonly WorkshopEntryPatchOperation[] | WorkshopTextPatch,
+): Declaration {
   const id = patchEntryId(index);
   registerSignedPatch(planRelease(identity), {
     entryId: id,
     kind,
     target: { ...target },
-    ...('diff' in patch ? { textPatch: patch } : { patch: patch as never }),
+    ...('diff' in patch ? { textPatch: patch } : { patch: [...patch] }),
   });
-  return { packageId: identity.packageId, version: identity.version, entryId: id, kind, target };
-}
-
-async function contentSha256(
-  target: Readonly<{ packageId: string; entryId: string }>,
-  kind: string,
-  content: unknown,
-): Promise<string> {
-  return workshopReplacementContentSha256({ target, kind, content });
+  return { packageId: identity.packageId, version: identity.version, entryId: id };
 }
 
 /**
@@ -126,8 +117,8 @@ async function contentSha256(
  * derive.
  */
 async function planReplacement(
-  target: Readonly<{ packageId: string; entryId: string }>,
-  kind: 'character' | 'worldbook' | 'regex' | 'script',
+  target: PlanReplacement['target'],
+  kind: PlanReplacement['kind'],
   declarations: readonly Declaration[],
   expected: unknown,
   write: PlanReplacement['write'] = 'reconcile',
@@ -135,10 +126,8 @@ async function planReplacement(
   return {
     target: { ...target },
     kind,
-    declarations: declarations.map(({ packageId: id, version, entryId: declared }) => ({
-      packageId: id, version, entryId: declared,
-    })),
-    contentSha256: await contentSha256(target, kind, expected),
+    declarations: [...declarations],
+    contentSha256: await workshopReplacementContentSha256({ target, kind, content: expected }),
     write,
   };
 }
@@ -307,25 +296,70 @@ describe('In-place replacement of package entries', () => {
     expect(failureReports).toEqual([]);
   });
 
-  it('derives the combined text from both providers on the existing Worldbook entry', async () => {
+  function historicalLoreFix(harness: Harness) {
+    const original = { displayName: '示例世界书', images: [], worldbook: signedWorldbook() };
+    const prior = { ...original, worldbook: signedWorldbook('Old preface\nmanaged content') };
+    const { textPatch } = generateWorkshopEntryEdits(prior, {
+      ...original, worldbook: signedWorldbook('Old preface\npatched content'),
+    }, '0.9.0');
+    const fix = signPatch(loreFix, 3, 'worldbook', characterTarget, textPatch!);
+    harness.verify.mockImplementation(async ({ plan, artifacts }) => ({
+      ...verifiedTransportFor(plan, artifacts),
+      historicalEntries: new Map([[workshopTavernReleaseCoordinateKeyV1(packageId, '0.9.0'), [
+        { entryId, kind: 'worldbook', defaultEnabled: true, content: prior },
+      ]]]),
+    }));
+    return { original, fix };
+  }
+
+  async function installCombinedText() {
     const harness = createHarness();
     await apply(harness, plan((await capture(harness)).snapshotId), 'action_install_owner');
     const installed = managedEntry(harness.adapter);
-    const base = { baseVersion: '0.9.0', baseHash: 'sha256:0a10dad816a1435e3bd058fc127f7ad79cf8f73a589e9e9f534e7d17c2df4018' };
-    const intro = signPatch(loreFix, 3, 'worldbook', characterTarget, { ...base, diff: '@@ -0,0 +1 @@\n+Intro\n' });
-    const change = signPatch(loreOther, 4, 'worldbook', characterTarget, {
-      ...base, diff: '@@ -1 +1 @@\n-managed content\n\\ No newline at end of file\n+Story\n',
+    const { original, fix } = historicalLoreFix(harness);
+    const intro = signPatch(loreOther, 4, 'worldbook', characterTarget, {
+      baseVersion: ownerV1.version, baseHash: 'sha256:0a10dad816a1435e3bd058fc127f7ad79cf8f73a589e9e9f534e7d17c2df4018',
+      diff: '@@ -0,0 +1 @@\n+Intro\n',
     });
-    const content = 'Intro\nStory\n';
     const snapshot = await capture(harness);
+    const content = 'Intro\npatched content';
     await apply(harness, replacementPlan(snapshot, [
       { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
       { release: loreFix, contentVersion: 5 },
       { release: loreOther, contentVersion: 5 },
-    ], [await planReplacement(characterTarget, 'worldbook', [intro, change], {
-      displayName: '示例世界书', images: [], worldbook: signedWorldbook(content),
+    ], [await planReplacement(characterTarget, 'worldbook', [fix, intro], {
+      ...original, worldbook: signedWorldbook(content),
     })]), 'action_combined_text');
+    return { harness, installed, original, fix, content };
+  }
+
+  it('identifies reordered source providers before writing a replacement', async () => {
+    const { harness, original } = await installCombinedText();
+    const snapshot = await capture(harness);
+    const removal = replacementPlan(snapshot, [
+      { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
+    ], [await planReplacement(characterTarget, 'worldbook', [], original)]);
+    removal.source.replacements[0]!.declarations.reverse();
+    const calls = harness.adapter.calls.length;
+    expect(await refusedPreparation(harness, removal)).toMatchObject({
+      type: 'failure', partial: false,
+      diagnostic: { field: 'replacements', reason: 'replacement-content-mismatch', packageId, entryId },
+    });
+    expect(harness.adapter.calls).toHaveLength(calls);
+  });
+
+  it('recomputes the remaining historical edit after removing a current-version provider', async () => {
+    const { harness, installed, original, fix, content } = await installCombinedText();
     expect(managedEntry(harness.adapter)).toEqual({ ...installed, content });
+    const removal = await capture(harness);
+    await apply(harness, replacementPlan(removal, [
+      { release: ownerV1, entries: [ownerEntry(removal, 'worldbook')] },
+      { release: loreFix, contentVersion: 5 },
+    ], [await planReplacement(characterTarget, 'worldbook', [fix], {
+      ...original, worldbook: signedWorldbook('patched content'),
+    })]), 'action_remove_intro');
+    expect(managedEntry(harness.adapter)).toEqual({ ...installed, content: 'patched content' });
+    expect(managedLedger(harness.adapter).replacements).toMatchObject([{ declarations: [fix] }]);
   });
 
   it('patches a disabled Worldbook entry in place and restores it when the patch-only package goes', async () => {
@@ -363,18 +397,7 @@ describe('In-place replacement of package entries', () => {
     const harness = createHarness();
     const { adapter } = harness;
     await apply(harness, plan((await capture(harness)).snapshotId), 'action_install_owner');
-    const original = { displayName: '示例世界书', images: [], worldbook: signedWorldbook() };
-    const prior = { ...original, worldbook: signedWorldbook('Old preface\nmanaged content') };
-    const { textPatch } = generateWorkshopEntryEdits(prior, {
-      ...original, worldbook: signedWorldbook('Old preface\npatched content'),
-    }, '0.9.0');
-    const fix = signPatch(loreFix, 3, 'worldbook', characterTarget, textPatch!);
-    harness.verify.mockImplementation(async ({ plan, artifacts }) => ({
-      ...verifiedTransportFor(plan, artifacts),
-      historicalEntries: new Map([[workshopTavernReleaseCoordinateKeyV1(packageId, '0.9.0'), [
-        { entryId, kind: 'worldbook', defaultEnabled: true, content: prior },
-      ]]]),
-    }));
+    const { original, fix } = historicalLoreFix(harness);
     const patched = { ...original, worldbook: signedWorldbook('patched content') };
     const withFix = async (write: PlanReplacement['write']) => {
       const snapshot = await capture(harness);
@@ -523,9 +546,7 @@ describe('In-place replacement of package entries', () => {
             kind: 'replacement',
             target: characterTarget,
             pointer: '/worldbook/content',
-            contributors: [first, second].map(({ packageId: id, version, entryId: declared }) => (
-              { packageId: id, version, entryId: declared }
-            )),
+            contributors: [first, second],
             omittedContributorCount: 0,
           },
         }),

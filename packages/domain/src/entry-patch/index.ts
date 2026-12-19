@@ -21,6 +21,9 @@ export {
   type WorkshopTextPatch,
   workshopEntryPatchTargetKey,
   replacementTargetsToRestore,
+  sameReplacementIdentity,
+  findReplacementMismatch,
+  type ReplacementIdentity,
   workshopEntryPatchTargetSchema,
   type WorkshopEntryPatch,
   type WorkshopEntryPatchDeclarationRef,
@@ -41,6 +44,7 @@ export {
 } from './apply';
 export {
   bindWorkshopEntryPatches,
+  workshopEntryPatchDeclarationRef,
   compareWorkshopEntryPatchDeclarations,
   createWorkshopEntryPatchMerger,
   mergeEvaluatedEntryPatches,

@@ -194,6 +194,44 @@ export type WorkshopEntryPatchDeclarationRef = Readonly<{
   entryId: string;
 }>;
 
+export type ReplacementIdentity<
+  Kind extends string = string,
+  Declaration extends WorkshopEntryPatchDeclarationRef = WorkshopEntryPatchDeclarationRef,
+> = Readonly<{
+  target: WorkshopEntryPatchTarget;
+  kind: Kind;
+  ownerVersion: string;
+  /** In the order that fixes append order: load order, then binary entry ID. */
+  declarations: readonly Declaration[];
+}>;
+
+/** Within a pinned Index the exact owner and ordered signed declarations fix the result. */
+export function sameReplacementIdentity(left: ReplacementIdentity, right: ReplacementIdentity): boolean {
+  return left === right || (
+    left.kind === right.kind
+    && left.target.packageId === right.target.packageId
+    && left.target.entryId === right.target.entryId
+    && left.ownerVersion === right.ownerVersion
+    && left.declarations.length === right.declarations.length
+    && left.declarations.every(({ packageId, version, entryId }, index) => {
+      const other = right.declarations[index]!;
+      return packageId === other.packageId && version === other.version && entryId === other.entryId;
+    })
+  );
+}
+
+/** Validated inventories have unique targets. Only the order within a target matters. */
+export function findReplacementMismatch(recorded: readonly ReplacementIdentity[], planned: readonly ReplacementIdentity[]) {
+  const remaining = new Map(planned.map(item => [workshopEntryPatchTargetKey(item.target), item]));
+  for (const record of recorded) {
+    const key = workshopEntryPatchTargetKey(record.target);
+    const selected = remaining.get(key);
+    if (!selected || !sameReplacementIdentity(selected, record)) return record;
+    remaining.delete(key);
+  }
+  return remaining.values().next().value;
+}
+
 /** A previously patched target needs restoration only while its physical entry survives. */
 export function replacementTargetsToRestore<T extends { target: WorkshopEntryPatchTarget }>(
   source: readonly T[],

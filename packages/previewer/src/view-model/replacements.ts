@@ -4,7 +4,7 @@ import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 
 import { canRestoreObservedContent, matchesInstalledContent } from '@daoyuan/previewer/domain/installed-content';
 import {
-  sameLocalPreviewReplacement,
+  sameReplacementIdentity,
   workshopEntryPatchFailureLocation,
   type LocalPreviewReplacementAnalysis,
   type LocalPreviewReplacementPreview,
@@ -104,7 +104,7 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
       status: after === undefined ? 'original' : after.status,
       change: after === undefined
         ? 'removed'
-        : before === undefined ? 'added' : contentChanged || !sameLocalPreviewReplacement(before, after) ? 'changed' : 'preserved',
+        : before === undefined ? 'added' : contentChanged || !sameReplacementIdentity(before, after) ? 'changed' : 'preserved',
       declarations: Object.freeze(shown.declarations.map(({ packageId, version, entryId }) => Object.freeze({
         packageId,
         nodeId: localPreviewViewModelNodeId('package', packageId),

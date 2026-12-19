@@ -1,12 +1,11 @@
+import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import { isWorkshopReplacementEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
   DAOYUAN_CORE_ID,
   bindWorkshopEntryPatches,
   replacementTargetsToRestore,
-  type WorkshopEntryPatchDeclarationRef,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
-import type { ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-document';
 import { startWorkshopReplacementDigest } from '@daoyuan/domain/tavern/replacement-content';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
@@ -20,7 +19,7 @@ import {
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
-import { hydratedReleaseLookup, previewReleaseEntries, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
+import { hydratedReleaseLookup, previewReleaseEntries, type ExactPackageReleaseSelectionV1, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import { canRestoreObservedContent, type InstalledContentObservation } from '@daoyuan/previewer/domain/installed-content';
 import {
   analyzeLocalPreviewReplacements,
@@ -70,7 +69,7 @@ export type WorkshopPreviewLedgerReplacement = CapturedInstallation['replacement
  */
 function workshopPreviewReplacementReleases(
   closure: HydratedReleaseDocumentClosureV1 | null,
-  selections: readonly (Readonly<{ packageId: string; version: string }> | Readonly<{ id: string; version: string | null }>)[],
+  selections: readonly (ExactPackageReleaseSelectionV1 | Pick<LocalPreviewProposalStateV1['packages'][number], 'id' | 'version'>)[],
 ): readonly LocalPreviewReplacementRelease[] | null {
   const documents = hydratedReleaseLookup(closure);
   const releases: LocalPreviewReplacementRelease[] = [];
@@ -186,12 +185,8 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
   return observed;
 }
 
-type HashedReplacement = Readonly<{
-  target: WorkshopEntryPatchTarget;
-  kind: ReleaseDocumentEntry['type'];
-  declarations: readonly WorkshopEntryPatchDeclarationRef[];
-  contentSha256: string;
-}>;
+type HashedReplacement = Pick<LocalPreviewReplacementTarget, 'target' | 'kind' | 'declarations'>
+  & Readonly<Pick<WorkshopTavernApplyPlan['target']['replacements'][number], 'contentSha256'>>;
 
 type ReplacementPlan =
   | Readonly<{ status: 'planned'; replacements: readonly HashedReplacement[] }>

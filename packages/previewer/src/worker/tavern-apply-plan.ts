@@ -27,6 +27,7 @@ import {
 import {
   hydratedReleaseLookup,
   previewReleaseEntries,
+  type ExactPackageReleaseSelectionV1 as ReleaseSelection,
   type HydratedReleaseDocumentClosureV1,
   type HydratedReleaseDocumentV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
@@ -77,7 +78,7 @@ import {
   workshopTavernUnavailableInputEvidence,
 } from './tavern-apply-evidence';
 
-import { DAOYUAN_CORE_ID, workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
+import { DAOYUAN_CORE_ID, workshopEntryPatchTargetKey, type ReplacementIdentity } from '@daoyuan/domain/entry-patch';
 import {
   historicalPackageReleases,
   workshopPreviewLedgerReplacements,
@@ -1197,11 +1198,8 @@ function removalTargetPackages(
 }
 
 function replacementEvidenceKeys(
-  replacements: readonly Readonly<{
-    target: { packageId: string };
-    declarations: readonly { packageId: string; version: string }[];
-  }>[],
-  owners: readonly { packageId: string; version: string }[],
+  replacements: readonly Pick<ReplacementIdentity, 'target' | 'declarations'>[],
+  owners: readonly ReleaseSelection[],
 ) {
   const keys = new Set<string>();
   if (!replacements.length) return keys;

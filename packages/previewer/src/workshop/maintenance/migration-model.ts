@@ -1,6 +1,8 @@
-import type {
-  WorkshopTavernInstallationInspectionV1,
-  WorkshopTavernInstallationRecordV1,
+import {
+  workshopTavernMigrationPackages,
+  type WorkshopTavernInstallationInspectionV1,
+  type WorkshopTavernInstallationRecordV1,
+  type WorkshopTavernMigrationPackages,
 } from '@daoyuan/domain/tavern';
 
 export type WorkshopMigrationSource = Readonly<{
@@ -8,7 +10,7 @@ export type WorkshopMigrationSource = Readonly<{
   /** The owner card's name when known, else the Worldbook's. */
   label: string;
   /** Only manually installed packages move; dependencies resolve again on this card. */
-  packages: readonly Readonly<{ packageId: string; displayName: string }>[];
+  packages: WorkshopTavernMigrationPackages;
 }>;
 
 /**
@@ -19,9 +21,7 @@ export function buildWorkshopMigrationSources(
   inspection: WorkshopTavernInstallationInspectionV1,
 ): readonly WorkshopMigrationSource[] {
   return inspection.records.flatMap((record): WorkshopMigrationSource[] => {
-    const packages = record.installation?.packages
-      .filter(({ installationOwnership }) => installationOwnership === 'manual')
-      .map(({ packageId, displayName }) => ({ packageId, displayName })) ?? [];
+    const packages = workshopTavernMigrationPackages(record.installation);
     if (packages.length === 0) return [];
     return [{
       record,

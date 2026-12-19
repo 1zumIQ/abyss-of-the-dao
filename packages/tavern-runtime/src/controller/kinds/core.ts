@@ -1,6 +1,6 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
-import type { WorkshopEntryPatchDeclarationRef, WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { workshopEntryPatchDeclarationRef, type WorkshopEntryPatchDeclarationRef, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import {
   workshopTavernObservableHashPayloadV1,
   type WorkshopTavernObservableEntryV1,
@@ -56,9 +56,7 @@ export function replacementFailure(
     ...(detail.line && { line: detail.line }),
     ...(detail.failure && { failure: detail.failure }),
     ...(detail.baseVersion && { baseVersion: detail.baseVersion }),
-    contributors: contributors.slice(0, CONTRIBUTOR_EVIDENCE_LIMIT).map(({ packageId, version, entryId }) => (
-      { packageId, version, entryId }
-    )),
+    contributors: contributors.slice(0, CONTRIBUTOR_EVIDENCE_LIMIT).map(workshopEntryPatchDeclarationRef),
     omittedContributorCount: Math.max(0, contributors.length - CONTRIBUTOR_EVIDENCE_LIMIT),
   };
   return targetMaterializationFailure(

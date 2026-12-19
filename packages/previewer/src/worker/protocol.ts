@@ -459,6 +459,9 @@ export type WorkshopPreviewWorkerRequest = z.infer<
 export type WorkshopPreviewWorkerResponse = z.infer<
   typeof workshopPreviewWorkerResponseSchema
 >;
+export type ReleaseDocumentFetchPlan = Extract<WorkshopPreviewWorkerResponse, {
+  kind: 'release-document-fetch-plan';
+}>;
 export type WorkshopPreviewWorkerViewState = z.infer<
   typeof workshopPreviewWorkerViewStateSchema
 >;

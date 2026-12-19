@@ -36,7 +36,7 @@ import {
   type WorkshopPreviewWorkerErrorCode,
   type WorkshopPreviewWorkerFailure,
   type WorkshopPreviewWorkerRequest,
-  type WorkshopPreviewWorkerResponse,
+  type ReleaseDocumentFetchPlan,
   type WorkshopPreviewWorkerViewState,
   readWorkshopWorkerErrorEvent,
   restoreWorkshopWorkerException,
@@ -100,10 +100,6 @@ export type WorkshopTavernApplyPlanDraftV1 = Readonly<{
 /** Public Registry transport only. Implementations must never accept local state. */
 export type WorkshopPreviewRegistryBytesPort = Readonly<{
   loadForWorker(): Promise<WorkshopPreviewRegistryBytesV1>;
-}>;
-
-type ReleaseDocumentFetchPlan = Extract<WorkshopPreviewWorkerResponse, {
-  kind: 'release-document-fetch-plan';
 }>;
 
 export type WorkshopPreviewReleaseDocumentFetchResourceV1 =

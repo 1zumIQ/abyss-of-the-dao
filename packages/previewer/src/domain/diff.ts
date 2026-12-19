@@ -1,3 +1,4 @@
+import type { WorkshopTavernInstallationOwnership } from '@daoyuan/domain/tavern';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
@@ -40,8 +41,8 @@ export type LocalPreviewNodeDiffV1 = Readonly<{
   beforeRuntimeStatus: LocalPreviewRuntimeStatusV1 | null;
   afterRuntimeStatus: LocalPreviewRuntimeStatusV1 | null;
   runtimeStatusChanged: boolean;
-  beforeInstallationOwnership: 'manual' | 'automatic' | null;
-  afterInstallationOwnership: 'manual' | 'automatic' | null;
+  beforeInstallationOwnership: WorkshopTavernInstallationOwnership | null;
+  afterInstallationOwnership: WorkshopTavernInstallationOwnership | null;
   installationOwnershipChanged: boolean;
   hardPinned: boolean;
   hardExcluded: boolean;
@@ -75,7 +76,7 @@ type ComparableNode = Readonly<{
   runtimeStatus: LocalPreviewRuntimeStatusV1;
   entries: readonly ComparableEntry[];
   provenance: LocalPreviewPackageProvenanceV1 | null;
-  installationOwnership: 'manual' | 'automatic' | null;
+  installationOwnership: WorkshopTavernInstallationOwnership | null;
 }>;
 
 function nodeKey(node: Pick<ComparableNode, 'kind' | 'id'>): string {

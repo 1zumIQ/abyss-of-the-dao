@@ -5,6 +5,7 @@ import {
   decodeWorkshopTavernSnapshotBytes,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   workshopTavernApplyPlanSchemaV3,
+  type WorkshopTavernInstallationOwnership,
   type WorkshopTavernApplyPlan,
   type WorkshopTavernPlanReleaseV1,
   type WorkshopTavernReleaseIdentityV1,
@@ -430,7 +431,7 @@ export function plan(
     documentSha256?: string;
     enabled?: boolean;
     installed?: boolean;
-    installationOwnership?: 'manual' | 'automatic';
+    installationOwnership?: WorkshopTavernInstallationOwnership;
     bodyMode?: 'preserve-current' | 'restore-signed';
     entryKind?: 'worldbook' | 'character';
     entryIds?: readonly string[];
