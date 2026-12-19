@@ -9,7 +9,8 @@ import {
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
-import type { LocalPreviewResolutionRequestV1 } from '@daoyuan/previewer/domain/proposal';
+import { createLocalPreviewProposalStateV1, prepareLocalPreviewProposalActionV1, type LocalPreviewResolutionRequestV1 } from '@daoyuan/previewer/domain/proposal';
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import { createLocalPreviewResolverV1 } from './adapter';
 import {
   createJsonLocalPreviewSolverKernelV1,
@@ -277,6 +278,39 @@ describe('local PubGrub resolver adapter', () => {
     expect(result.reasons).toContainEqual(expect.objectContaining({
       kind: 'dependency', sourceNodeId: A_ID, targetNodeId: POOL_ID,
     }));
+  });
+
+  it('excludes a deliberately removed bundle from migration without changing ordinary installs', async () => {
+    const version = '5.7.0';
+    const subject = resolver([
+      { packageId: A_ID, releases: [release('2.0.0', { [B_ID]: version })] },
+      { packageId: B_ID, releases: [release(version, { [CORE_ID]: version })] },
+    ], { coreVersions: [version] });
+    const target = createLocalPreviewProposalStateV1({
+      coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1, regexExecution: null, scriptExecution: null,
+      cardContext: 'exact', coreVersion: version, cardManifestHash: null, closureStatus: 'complete',
+      packages: [], diagnostics: [],
+      core: {
+        id: CORE_ID, kind: 'core', version, entries: [], diagnostics: [], entryGroups: [],
+        bundlesKnown: true,
+        bundleOwners: { 'daoyuan.character.桃幽': { packageId: B_ID, entryId: 'peach' } },
+      },
+    });
+    const add = { kind: 'add-package', packageId: A_ID, packageType: 'dlc' } as const;
+    const migrated = await prepareLocalPreviewProposalActionV1(target, {
+      actionId: 'copy', resolver: subject, action: { kind: 'package-batch', actions: [add], migration: true },
+    });
+    expect(migrated.result).toMatchObject({
+      status: 'unsatisfiable',
+      diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_EXCLUSION_REQUIRED'],
+    });
+    expect(migrated.direct.hardExclusions).toEqual([]);
+    const ordinary = await prepareLocalPreviewProposalActionV1(target, {
+      actionId: 'install', resolver: subject, action: add,
+    });
+    expect(ordinary.result).toMatchObject({
+      status: 'resolved', packages: [{ packageId: B_ID }, { packageId: A_ID }],
+    });
   });
 
   it('cannot remove the character-pool DLC while a historical dependent remains', async () => {

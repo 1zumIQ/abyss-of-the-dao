@@ -1,3 +1,7 @@
+import { sameWorldbookRecord } from './kinds';
+import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
+import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
+import { bundleOwner } from '@daoyuan/content/workshop-identity';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { characterPoolSlotIssues } from '@daoyuan/domain/tavern/replacement-content';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
@@ -8,6 +12,7 @@ import {
 } from '@daoyuan/domain/entry-content/facts';
 import {
   workshopEntryPatchTargetKey,
+  workshopTextBody,
   sameReplacementIdentity,
   type ReplacementIdentity,
   workshopEntryPatchDeclarationRef,
@@ -48,7 +53,8 @@ export type LocalPreviewReplacementRelease = Pick<HydratedReleaseDocumentV1, 'pa
  */
 export type LocalPreviewCoreReplacementSource = Readonly<{
   version: string;
-  definitions: ReadonlyMap<string, Pick<CardBuiltinEntry, 'kind'>>;
+  definitions: ReadonlyMap<string, Pick<CardBuiltinEntry, 'kind'> & Partial<Pick<CardBuiltinEntry, 'sourceBinding'>>>;
+  observedWorldbookBody?(entryId: string): string | undefined;
   original(entryId: string): WorkshopEntryPatchJson | null;
   /** Verified originals of earlier or later card versions, by version and entry ID. */
   history: ReadonlyMap<string, ReadonlyMap<string, WorkshopEntryPatchJson>>;
@@ -80,6 +86,7 @@ export type LocalPreviewReplacementIssue =
   | Readonly<{ kind: 'character-pool-slot'; entryId: string; coreVersion: string }>;
 
 export type LocalPreviewReplacementAnalysis = Readonly<{
+  directoryEdit?: true;
   targets: readonly LocalPreviewReplacementTarget[];
   issues: readonly LocalPreviewReplacementIssue[];
 }>;
@@ -118,6 +125,7 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   core: LocalPreviewCoreReplacementSource | null;
   releases: readonly LocalPreviewReplacementRelease[];
   installed?: LocalPreviewReplacementAnalysis | null;
+  restores?: ReadonlySet<string>;
   closure?: HydratedReleaseDocumentClosureV1 | null;
 }>): LocalPreviewReplacementAnalysis {
   const pool = input.releases.find(release => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
@@ -140,7 +148,10 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
       loadOrder: position.get(DAOYUAN_CORE_ID) ?? 0,
       dependencyIds: [],
       entry: (id: string) => {
-        const kind = builtins?.get(id)?.kind;
+        const definition = builtins?.get(id);
+        const source = definition?.sourceBinding;
+        if (source?.sourceType === 'worldbook' && bundleOwner(input.core!.version, source.sourceId)) return undefined;
+        const kind = definition?.kind;
         return kind && { kind, operation: 'add' as const };
       },
       replacements: [],
@@ -168,13 +179,40 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   });
 
   const issues: LocalPreviewReplacementIssue[] = analysis.issues.map((issue) => ({ kind: 'target', ...issue }));
+  let directoryEdit = false;
+  if (input.core?.version === workshopDirectoryController.version) {
+    for (const [entryId, { sourceBinding }] of input.core.definitions) {
+      if (sourceBinding?.sourceType !== 'worldbook') continue;
+      const uid = sourceBinding.sourceId;
+      const kind = uid === directoryUids.factions ? 'factions' : uid === directoryUids.characters ? 'characters' : null;
+      if (!kind) continue;
+      const key = workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId });
+      const before = installed.get(key);
+      const after = targets.find(item => item.target.packageId === DAOYUAN_CORE_ID && item.target.entryId === entryId);
+      const original = before || after ? input.core.original(entryId) : null;
+      const expected = after ? after.content : original;
+      if (after?.content && original && workshopTextBody(original) !== workshopTextBody(after.content)) directoryEdit = true;
+      if (!pool) continue;
+      // Reconciliation preserves local edits while the projected record is unchanged.
+      // Removing the last declaration instead compares against the published original.
+      const previous = before ? before.content : original;
+      const rewrite = expected !== null && (previous === null
+        || (before !== undefined && before.ownerVersion !== input.core.version)
+        || (after !== undefined && input.restores?.has(key))
+        || !sameWorldbookRecord(previous, expected));
+      const body = rewrite ? workshopTextBody(expected) : input.core.observedWorldbookBody?.(entryId);
+      if (body !== undefined && !compileDirectory(kind, body)) {
+        issues.push({ kind: 'character-pool-slot', entryId, coreVersion: input.core.version });
+      }
+    }
+  }
   if (pool) {
     for (const { entryId } of characterPoolSlotIssues(input.core?.version, pool.version, targets)) {
       issues.push({ kind: 'character-pool-slot', entryId, coreVersion: input.core?.version ?? pool.version });
     }
   }
 
-  return deepFreezeLocalPreviewValue({ targets, issues });
+  return deepFreezeLocalPreviewValue({ targets, issues, ...(directoryEdit && { directoryEdit: true as const }) });
 }
 
 export function mergeLocalPreviewTarget(

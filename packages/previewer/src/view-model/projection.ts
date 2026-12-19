@@ -15,6 +15,7 @@ import {
 } from '@daoyuan/previewer/domain/proposal';
 import {
   deepFreezeLocalPreviewValue,
+  implicitCardBundles,
   type LocalPreviewActualPackageV1,
   type LocalPreviewActualStateV1,
 } from '@daoyuan/previewer/domain/actual-state';
@@ -578,10 +579,34 @@ function assembleProjection(
   return freezeLocalPreviewViewModel(projection) as LocalPreviewProjectionV1;
 }
 
+/** Show distributed membership in the graph and diff only. The solver,
+ * verdict, evidence and apply plan still use the captured installation. */
+function displayBundleMembership(state: LocalPreviewProposalStateV1, registry: LocalPreviewProjectionInputV1['registryIndex']) {
+  const bundles = implicitCardBundles(state.actual);
+  if (!state.actual || !bundles.length) return state;
+  const lookup = registry && pinnedRegistryLookupV1(registry.current);
+  const defaults = bundles.map(({ id, version }): LocalPreviewActualPackageV1 => {
+    const pkg = lookup?.registryPackage(id);
+    const release = pkg && lookup?.release(pkg, version);
+    const availability = pkg?.availability === 'withdrawn' ? 'withdrawn'
+      : release && 'availability' in release ? release.availability : 'not-in-snapshot';
+    return {
+      kind: 'package', id, packageType: 'dlc', installationOwnership: 'manual',
+      selectedRelease: { version, artifactSha256: null, availability },
+      observedReleases: [], entries: [], diagnostics: [],
+    };
+  });
+  return deepFreezeLocalPreviewValue({
+    ...state,
+    actual: { ...state.actual, packages: [...state.actual.packages, ...defaults] },
+  });
+}
+
 /** The visible state also serves the Worker's selected-detail requests. */
 export function createLocalPreviewEffectiveProposalStateV1(input: LocalPreviewProjectionInputV1) {
   const proposal = createDirectProposalState(input);
-  return { proposal, ...projectPhysicalSourcePackages(proposal, input) };
+  const { state, sourceOnlyPackageIds } = projectPhysicalSourcePackages(proposal, input);
+  return { proposal, state: displayBundleMembership(state, input.registryIndex), sourceOnlyPackageIds };
 }
 
 export function createLocalPreviewProjectionV1(

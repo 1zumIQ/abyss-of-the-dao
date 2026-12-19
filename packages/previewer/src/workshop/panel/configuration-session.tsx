@@ -9,7 +9,17 @@ import { useMemo } from 'react';
 import type { ConfigurationWorkbenchProps } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
+import { PreinstalledBundles } from './PreinstalledBundles';
+import styles from './workshop-preview-panel.module.css';
 import type { WorkshopPreviewHeaderStat } from './presentation';
+
+export function injectionNotice({ card, poolPlan }: WorkshopPreviewContextValue['state']) {
+  if (!poolPlan) return undefined;
+  if (!card?.bundleControls) return `pool.${poolPlan}` as const;
+  return card.bundleControls.directoryChanged
+    ? `injection.${poolPlan}` as const
+    : `injection.rosters.${poolPlan}` as const;
+}
 
 /** What the session hands every configuration workbench, on the page and in the directory's Preview dock. */
 type ConfigurationSessionProps = Pick<
@@ -51,13 +61,17 @@ export function useConfigurationSession(
   const { projection, card, poolPlan } = state;
   const t = useTranslations(configurationWorkbenchMessages);
   const mutationDisabled = busy || state.readOnly || state.analysis.status === 'checking';
-  const poolNotice = poolPlan && (
-    <div role="status">
-      {t(`pool.${poolPlan}` as const)}
+  const controls = card?.bundleControls;
+  const notice = injectionNotice(state);
+  const poolNotice = (controls || notice) && (
+    <div className={styles.injectionBar}>
+      {controls && <PreinstalledBundles controls={controls} actions={actions} disabled={mutationDisabled} />}
+      {controls?.directDirectory && <span role="alert">{t('bundle.direct')}</span>}
+      {notice && <span role="status">{t(notice)}</span>}
       {poolPlan === 'suggested' && (
         <Button disabled={mutationDisabled} onClick={() => void actions.setPackageIntent(
           WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId, { operation: 'remove' },
-        )} size="sm" type="button" variant="outline">{t('pool.decline')}</Button>
+        )} size="sm" type="button" variant="outline">{t(controls ? 'injection.decline' : 'pool.decline')}</Button>
       )}
     </div>
   );

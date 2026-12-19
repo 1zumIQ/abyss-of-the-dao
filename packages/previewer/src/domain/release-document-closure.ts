@@ -1,3 +1,4 @@
+import { cardBundleRelease } from '@daoyuan/content/workshop-identity';
 import {
   REGISTRY_BUDGET_WARNING_RATIO,
   REGISTRY_PREVIEW_MAX_ENTRIES,
@@ -103,12 +104,15 @@ export function previewReleaseEntries(document: ReleaseDocument): ReleaseEntries
   let ordered: ReleaseEntries['signedOrder'] | undefined;
   let relations: ReleaseEntries['relations'] | undefined;
   const { count, installable, replacements } = partitionPreviewReleaseEntries(document.entries);
+  const bundle = document.package && cardBundleRelease({ packageId: document.package.id, version: document.package.version });
   const facts = {
     count,
-    installable: installable.sort(([a], [b]) => compareBinaryText(a, b)),
+    // Bundled entries are already represented by native primary-book switches.
+    installable: bundle ? [] : installable.sort(([a], [b]) => compareBinaryText(a, b)),
     replacements,
     get relations() { return relations ??= normalizeReleaseRelations(document); },
     get signedOrder() {
+      if (bundle) return [];
       // Retain a missing definition so the planner can identify the malformed release.
       return ordered ??= workshopReleaseInventoryEntryIds(document.ordering).flatMap((entryId) => {
         const entry = localPreviewInstallableAddedEntryV1(document.entries[entryId]);

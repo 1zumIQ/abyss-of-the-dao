@@ -32,6 +32,15 @@ function controlledWorldbookContent(entry: WorldbookEntryV1) {
   return pickFields(entry, worldbookFieldLabels);
 }
 
+/** Native switches, labels and image metadata do not rewrite the Worldbook body. */
+export function sameWorldbookRecord(before: WorkshopEntryPatchJson, after: WorkshopEntryPatchJson) {
+  if (before === after) return true;
+  const observable = (content: WorkshopEntryPatchJson) => projectWorkshopDymodWorldbookObservableV2(
+    (content as Readonly<{ worldbook: unknown }>).worldbook,
+  );
+  return canonicalJsonEquals(observable(before), observable(after));
+}
+
 /** Worldbook and character entries are installed as card Worldbook entries. */
 const worldbookSource: PreviewerEntrySource = {
   kind: 'worldbook',

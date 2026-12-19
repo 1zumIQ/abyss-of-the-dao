@@ -81,6 +81,7 @@ export type ProposalAction = Pick<PreparedLocalPreviewProposalActionV1, 'before'
   // A batch commits its accepted intents together.
   mutation: Readonly<{
     kind: 'intents';
+    migration?: boolean;
     intents: readonly PackageIntentCommand[];
     direction: WorkshopPreviewPackageIntentDirection | null;
   }> | Readonly<{ kind: 'proposal' }>;
@@ -176,10 +177,11 @@ export function executeWorkshopPreviewPackageIntents(
   if (actions.length === 0) return { kind: 'state' };
   return {
     kind: 'proposal',
-    action: { kind: 'package-batch', actions },
+    action: { kind: 'package-batch', actions, ...(request.migration && { migration: true as const }) },
     mutation: Object.freeze({
       kind: 'intents',
       intents: Object.freeze(intents),
+      migration: request.migration,
       direction: null,
     }),
   };
@@ -244,6 +246,7 @@ function releaseDefaultsForClosure(
   closure: HydratedReleaseDocumentClosureV1,
   core: WorkshopPreviewReplacementSession['core'],
   installed: LocalPreviewReplacementAnalysis | null,
+  restores: ReadonlySet<string> | undefined,
 ): { hydrated: LocalPreviewReleaseDefaultsResultV1; analysis?: LocalPreviewReplacementAnalysis } {
   if (closure.status !== 'complete') {
     return { hydrated: { status: 'incomplete', releases: [], reason: 'resolution-incomplete' } };
@@ -253,7 +256,7 @@ function releaseDefaultsForClosure(
   const analysis = analyzeLocalPreviewReplacements({
     core,
     resolvedOrder: [...(core ? [DAOYUAN_CORE_ID] : []), ...selections.map(({ packageId }) => packageId)],
-    releases: selected, closure, installed,
+    releases: selected, closure, installed, restores,
   });
   const effective = localPreviewReplacementEffectiveDefaults(analysis);
   const releases = selections.map((selection, index) => ({
@@ -277,9 +280,10 @@ export function evaluateProposal(
   closure: HydratedReleaseDocumentClosureV1 | null,
   core: WorkshopPreviewReplacementSession['core'],
   installed: LocalPreviewReplacementAnalysis | null,
+  restores?: ReadonlySet<string>,
 ): ProposalCandidate {
   const evaluated = closure && prepared.result.status === 'resolved'
-    ? releaseDefaultsForClosure(prepared.result.packages, closure, core, prepared.fallback?.analysis ?? installed)
+    ? releaseDefaultsForClosure(prepared.result.packages, closure, core, installed, restores)
     : null;
   return {
     snapshot: evaluateLocalPreviewSelection(prepared, evaluated?.hydrated ?? null),

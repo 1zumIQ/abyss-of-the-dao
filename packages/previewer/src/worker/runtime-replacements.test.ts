@@ -1,3 +1,4 @@
+import { bundleEntryId, bundleOwner } from '@daoyuan/content/workshop-identity';
 import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
 import { currentTavernSnapshot, emptyTavernSnapshot, loreEntry } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
@@ -168,6 +169,28 @@ it('reuses signed results on restore and undo, but invalidates them when the sel
   expect(upgraded.plan).toMatchObject({ replacements: [{
     contentSha256: await workshopReplacementContentSha256({ target: loreTarget, kind: 'worldbook', content: withContent('2.0.0') }),
   }] });
+});
+
+it('requires the signed original when a provider and its preinstalled owner leave together', async () => {
+  const { packageId, version } = bundleOwner('5.7.0', 302)!;
+  const target = { packageId, entryId: bundleEntryId(302) };
+  const content = withContent('Original bundled faction');
+  const release = { packageId, version, document: {
+    entries: { [target.entryId]: { type: 'worldbook', operation: 'add', content } },
+  } };
+  const input = {
+    core: null,
+    source: [{ ...ledger('1.0.0', version)[0]!, target }],
+    releases: [], analysis: EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
+  };
+  expect(await planWorkshopPreviewReplacements(input)).toEqual({ status: 'blocked', target });
+  const closure = { releases: [release] } as unknown as HydratedReleaseDocumentClosureV1;
+  expect(await planWorkshopPreviewReplacements({ ...input, closure })).toEqual({
+    status: 'planned', replacements: [{
+      target, kind: 'worldbook', declarations: [],
+      contentSha256: await workshopReplacementContentSha256({ target, kind: 'worldbook', content }),
+    }],
+  });
 });
 
 it('skips restoration when an owner upgrade removes the patched addition', async () => {

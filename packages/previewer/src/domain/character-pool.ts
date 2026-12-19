@@ -1,3 +1,4 @@
+import { cardBundles, directoryChanged, bundleOwner, bundleEntryId } from '@daoyuan/card-data/bundles';
 import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
 import { isWorkshopCharacterEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
@@ -32,7 +33,14 @@ export function planCharacterPool(
   const selected = snapshot.packages.some(pkg => pkg.id === poolId);
   if (selected && snapshot.poolPlan !== 'suggested') return { first: snapshot };
 
-  const changed = rosterChanged(snapshot.core.entries, snapshot.packages, core, closure, analysis);
+  const enabled = new Set<number>();
+  for (const { entryId, enabled: on } of snapshot.core.entries) {
+    const binding = core.definitions.get(entryId)?.sourceBinding;
+    if (on && binding?.sourceType === 'worldbook') enabled.add(binding.sourceId);
+  }
+  const installed = new Set(snapshot.packages.map(pkg => pkg.id));
+  const changed = analysis.directoryEdit || directoryChanged(core.version, installed, enabled)
+    || rosterChanged(snapshot.core.entries, snapshot.packages, core, closure, analysis);
   if (!changed) {
     const direct = snapshot.poolPlan ? { ...snapshot, poolPlan: undefined } : snapshot;
     return selected ? {
@@ -76,12 +84,18 @@ function rosterChanged(
     if (!on) continue;
     const definition = core.definitions.get(entryId);
     if (definition?.sourceBinding?.sourceType !== 'worldbook') continue;
-    const content = merged.get(localPreviewReplacementTargetKey({ packageId: DAOYUAN_CORE_ID, entryId }));
+    const uid = definition.sourceBinding.sourceId;
+    const owner = bundleOwner(core.version, uid);
+    if (owner && !packages.some(pkg => pkg.id === owner.packageId)) continue;
+    const content = merged.get(localPreviewReplacementTargetKey(owner
+      ? { packageId: owner.packageId, entryId: bundleEntryId(uid) }
+      : { packageId: DAOYUAN_CORE_ID, entryId }));
     builtins.set(definition.sourceBinding.sourceId, content ?? {});
   }
   const additions: PoolCharacter[] = [];
   const documents = hydratedReleaseLookup(closure);
   for (const { id: packageId, version, entries } of packages) {
+    if (cardBundles(core.version).some(bundle => bundle.packageId === packageId)) continue;
     if (!version) return false;
     const release = documents.get(localPreviewPackageContentKeyV1(packageId, version));
     for (const { entryId, kind, enabled: on } of entries) {

@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { Settings2 } from 'lucide-react';
@@ -356,3 +357,36 @@ function startsWith(text: string): RegExp {
 function startsWithOpenChecks(): RegExp {
   return startsWith(t('phone.status.open', { state: '' }));
 }
+
+
+it('keeps bundle installation independent from native switches and warns when a directory is directly enabled', async () => {
+  const preview = createPreviewContextFixture({
+    card: {
+      status: 'exact', coreVersion: '5.7.0',
+      bundleControls: {
+        directoryChanged: true, directDirectory: true,
+        bundles: [{
+          packageId: 'dlc:daoyuan.taohuazhuozhuo', displayName: '桃花灼灼', installed: true,
+          entries: [
+            { entryId: 'daoyuan.worldbook.势力详情_桃花宗', name: '桃花宗', enabled: false, editable: true },
+            { entryId: 'daoyuan.character.桃幽', name: '桃幽', enabled: true, editable: true },
+          ],
+        }],
+      },
+    },
+    poolPlan: 'suggested',
+  });
+  renderPage(preview, 'phone');
+  expect(screen.getByText(t('bundle.direct'))).toBeVisible();
+  expect(screen.getByText(t('injection.suggested'))).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: t('bundle.title') }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByRole('switch', { name: '桃花宗' })).not.toBeChecked();
+  fireEvent.click(dialog.getByRole('switch', { name: '桃幽' }));
+  expect(preview.actions.applyDirectSwitch).toHaveBeenCalledExactlyOnceWith({
+    kind: 'set-entry-enabled', owner: { kind: 'core', id: DAOYUAN_CORE_ID },
+    entryId: 'daoyuan.character.桃幽', enabled: false,
+  });
+  fireEvent.click(dialog.getByRole('switch', { name: t('bundle.install', { name: '桃花灼灼' }) }));
+  expect(preview.actions.setPackageIntent).toHaveBeenCalledExactlyOnceWith('dlc:daoyuan.taohuazhuozhuo', { operation: 'remove' });
+});
