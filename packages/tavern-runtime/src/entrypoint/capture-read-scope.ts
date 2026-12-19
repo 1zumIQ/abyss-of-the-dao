@@ -82,6 +82,8 @@ type SharedRead<T> = Readonly<{
   consume: Effect.Effect<T, unknown>;
   abort(reason: unknown): void;
   readonly abandoned: boolean;
+  /** The request succeeded: its consumers have the value, or join it at once. */
+  readonly succeeded: boolean;
 }>;
 
 function captureRawScriptTrees(frame: TavernFrame, trees: readonly unknown[]): readonly unknown[] {
@@ -153,6 +155,10 @@ function createSharedRead<T>(
   };
   return Object.freeze({
     get abandoned() { return controller.signal.aborted; },
+    get succeeded() {
+      const exit = request.pollUnsafe();
+      return exit !== undefined && Exit.isSuccess(exit);
+    },
     abort,
     consume: Effect.suspend(() => {
       leases += 1;
@@ -251,10 +257,26 @@ function readSessionWorldbookNames(frame: TavernFrame): readonly string[] | null
   return Object.freeze([...names.data]);
 }
 
+/**
+ * What a reader takes from a present book. A legacy caller states none and
+ * gets a detached raw book with every entry projected. A current adapter only
+ * serializes or validates the raw at once and keeps no reference to it, so
+ * `entries` lends it and `fingerprint` also leaves out the entry projection.
+ * The raw is the scope's own parse of the response, which no consumer
+ * modifies and SillyTavern never holds.
+ */
+type WorldbookSnapshotShape = 'legacy' | 'entries' | 'fingerprint';
+
+function readWorldbookSnapshotShape(options: unknown): WorldbookSnapshotShape {
+  if (!isRecord(options)) return 'legacy';
+  return options.shape === 'entries' || options.shape === 'fingerprint' ? options.shape : 'legacy';
+}
+
 const readWorkshopWorldbookSnapshot = Effect.fn('tavern.read-worldbook-snapshot')(function* (
   frame: TavernFrame,
   store: PersistedWorldbookStore,
   worldbookName: unknown,
+  shape: WorldbookSnapshotShape,
 ) {
   if (typeof worldbookName !== 'string') {
     throw new TypeError('Workshop Worldbook name is invalid');
@@ -263,13 +285,15 @@ const readWorkshopWorldbookSnapshot = Effect.fn('tavern.read-worldbook-snapshot'
   if (state.status === 'absent') {
     return Object.freeze({ status: 'absent' }) as WorkshopWorldbookSnapshot;
   }
-  if (!isRecord(state.raw)) {
+  if (!isRecord(state.raw) || !isRecord(state.raw.entries)) {
     throw new WorkshopTavernHostError('worldbook-response-invalid', 'SillyTavern Worldbook data is incompatible');
   }
   return Object.freeze({
     status: 'present',
-    raw: cloneHostValue(frame.window, state.raw),
-    entries: projectPersistedWorldbookEntries(frame.window, state.raw),
+    raw: shape === 'legacy' ? cloneHostValue(frame.window, state.raw) : state.raw,
+    entries: shape === 'fingerprint'
+      ? Object.freeze([])
+      : projectPersistedWorldbookEntries(frame.window, state.raw),
   }) as WorkshopWorldbookSnapshot;
 }, thrownAsFailure);
 
@@ -319,7 +343,7 @@ export function createWorkshopReadBridge(
       );
     })),
     readWorkshopWorldbookSnapshot: (name: unknown, options?: unknown) => call(options, () => (
-      readWorkshopWorldbookSnapshot(frame, store, name)
+      readWorkshopWorldbookSnapshot(frame, store, name, readWorldbookSnapshotShape(options))
     )),
     captureWorkshopCharacterRegexes: (options?: unknown) => call(options, () => {
       const session = freshness === 'session' ? captureSessionCharacterRegexes(frame) : null;
@@ -508,6 +532,20 @@ export function createWorkshopReadScope(
      * Pending requests first, so a timeout names what it was still waiting
      * for; as many as failure evidence carries, the rest counted.
      */
+    /**
+     * Ownership discovery reads every Workshop book, most of them unrelated
+     * to the current card. Once its adapter has proven one unrelated, this
+     * forgets the book's settled body so the scope stops retaining it.
+     * Consumers still waiting hold their own reference; a later reader
+     * downloads the book again. A pending or failed read stays, so a book is
+     * never downloaded twice at once and a failure stays the scope's answer.
+     */
+    releaseWorkshopWorldbook: (name: unknown) => {
+      if (typeof name !== 'string') throw new TypeError('Workshop Worldbook name is invalid');
+      for (const key of [`worldbook:${name}`, `host-worldbook:${name}`]) {
+        if (reads.get(key)?.succeeded === true) reads.delete(key);
+      }
+    },
     describeWorkshopReads: () => {
       const now = timers.now();
       const ordered = [
