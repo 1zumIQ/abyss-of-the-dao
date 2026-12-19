@@ -85,9 +85,24 @@ describe('publication persisted canonical decoders', () => {
       }));
   });
 
+  it('decodes a Plan v5 reference, whose catalog hash its reader verifies on materializing', () => {
+    const { approvalCatalog: _embedded, ...data } = configuredPlanEnvelope().data as Record<string, unknown>;
+    const persisted = {
+      schemaVersion: 5,
+      data: {
+        ...data,
+        approvalCatalogReference: { catalogSchemaVersion: 2, cardManifestHashes: [hash], packages: [] },
+      },
+    };
+    expect(decodePersistedPublicationBuildPlan(
+      persisted,
+      publicationCanonicalIdentity(persisted).sha256,
+    ).data).toEqual(persisted.data);
+  });
+
   it('verifies the raw nested catalog before build-plan normalization', () => {
     const encoded = configuredPlanEnvelope();
-    expect(encoded.schemaVersion).toBe(4);
+    expect(encoded.schemaVersion).toBe(5);
     const persistedCatalog = {
       ...encoded.data.approvalCatalog,
       data: {
