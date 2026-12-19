@@ -1,6 +1,6 @@
 import { formatJsonPointer, JSON_MISSING, type JsonSlot } from '@daoyuan/schema/json-pointer';
 import { canonicalizeParsedJson } from '@daoyuan/schema/canonical-json';
-import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import { compareUtf16CodeUnits, withNfcEvidence } from '@daoyuan/schema/text';
 import type { z } from 'zod';
 
 import {
@@ -311,7 +311,7 @@ export function createWorkshopEntryPatchMerger(input: MergeInput) {
     known.set(key, { declaration, result });
     return result;
   }
-  return (declarations: readonly WorkshopEntryPatchDeclaration[]): WorkshopEntryMergeResult => {
+  return (declarations: readonly WorkshopEntryPatchDeclaration[]): WorkshopEntryMergeResult => withNfcEvidence(() => {
     const failures: Array<Readonly<{
       declaration: WorkshopEntryPatchDeclaration;
       failure: InstalledPatchFailure;
@@ -336,7 +336,7 @@ export function createWorkshopEntryPatchMerger(input: MergeInput) {
 
     if (conflicts.length) return { status: 'conflict', conflicts };
     return mergeEvaluatedEntryPatches({ ...input, evaluations: results });
-  };
+  });
 }
 
 type EvaluatedPatch = Readonly<{

@@ -199,6 +199,26 @@ describe('RFC 8785 canonical JSON & canonical base64', () => {
     );
   });
 
+  it('matches densely escaped long strings exactly as their only canonical spelling', () => {
+    const dense = '\n中'.repeat(8_200);
+    const part = fc.constantFrom('\n', '中', '"', '\\', '\u0001', '\t', 'a', '😀', '/', 'x'.repeat(70));
+    const spelling = fc.constantFrom('\\', '\\u000a', '\\n', 'n', '"', '\n', '中', '\\"', '\\/', '');
+    fc.assert(
+      fc.property(
+        fc.array(part, { maxLength: 400 }), fc.array(part, { maxLength: 40 }), fc.nat(), fc.nat({ max: 2 }), spelling,
+        (parts, short, at, removed, inserted) => {
+          const value = [dense + parts.join(''), parts.join('') + dense, short.join('')];
+          const text = JSON.stringify(value);
+          const index = at % text.length;
+          const edited = text.slice(0, index) + inserted + text.slice(index + removed);
+          expect(matchesCanonicalJsonText(value, text)).toBe(true);
+          expect(matchesCanonicalJsonText(value, edited)).toBe(edited === text);
+        },
+      ),
+      { numRuns: 300, seed: 20261219 },
+    );
+  });
+
   it('rejects non-finite numbers, sparse arrays, getters, circular graphs, and lone surrogates without invoking getters', () => {
     let getterInvoked = false;
     const withGetter = Object.defineProperty({}, 'x', {

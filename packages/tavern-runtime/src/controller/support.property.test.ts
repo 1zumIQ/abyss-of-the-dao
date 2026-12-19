@@ -2,7 +2,7 @@
 
 import { createHash } from 'node:crypto';
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   bytesToHex,
@@ -12,6 +12,7 @@ import {
   nextFreeUid,
   observedRegexEvidence,
 } from './support';
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 describe('Tavern controller support', () => {
@@ -64,6 +65,19 @@ describe('Tavern controller support', () => {
       ),
       { numRuns: 100, seed: 20261222 },
     );
+  });
+
+  it('frees the hashed encoding once its digest settles', async () => {
+    const digest = vi.spyOn(nativeSubtleForTest(), 'digest');
+    try {
+      const value = 'x'.repeat(4096);
+      const expected = createHash('sha256').update(JSON.stringify({ domain: 'test', value })).digest('hex');
+      await expect(runPromise(domainHash('test', value))).resolves.toBe(expected);
+      const [, input] = digest.mock.lastCall!;
+      expect((input as Uint8Array).byteLength).toBe(0);
+    } finally {
+      digest.mockRestore();
+    }
   });
 
   it('keeps package and entry IDs apart in an entry key', () => {

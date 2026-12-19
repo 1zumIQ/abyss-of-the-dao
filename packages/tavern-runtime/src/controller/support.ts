@@ -9,6 +9,7 @@ import type {
 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 import { canonicalJsonEquals, encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
+import { releaseOwnedBytes } from '@daoyuan/schema/owned-bytes';
 import * as Effect from 'effect/Effect';
 
 import {
@@ -302,12 +303,18 @@ export function sha256Hex(bytes: Uint8Array): Effect.Effect<string, unknown> {
     .pipe(Effect.map((digest) => bytesToHex(new Uint8Array(digest))));
 }
 
-/** SHA-256 of `value`'s canonical JSON under a fixed domain, so hashes of different purposes never collide. */
+/**
+ * SHA-256 of `value`'s canonical JSON under a fixed domain, so hashes of
+ * different purposes never collide. The encoding is as large as the value, so
+ * it is released as soon as the digest settles.
+ */
 export function domainHash(domain: string, value: unknown): Effect.Effect<string, unknown> {
   return Effect.try({
     try: () => encodeCanonicalJsonBytes({ domain, value }),
     catch: (error) => error,
-  }).pipe(Effect.flatMap(sha256Hex));
+  }).pipe(Effect.flatMap((bytes) => sha256Hex(bytes).pipe(
+    Effect.ensuring(Effect.sync(() => { releaseOwnedBytes(bytes); })),
+  )));
 }
 
 export function entryKey(

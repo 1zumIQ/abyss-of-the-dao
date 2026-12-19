@@ -329,6 +329,15 @@ export function canonicalJsonByteLength(input: unknown, lengths?: CanonicalJsonS
   return measure(input, traversal(undefined, lengths), new WeakMap(), true);
 }
 
+/** Same-length strings one pass compares before measuring a new one. */
+const lengthCandidates = 8;
+
+type LengthCandidate = Readonly<{ text: string; bytes: number }>;
+
+function knownQuotedByteLength(candidates: readonly LengthCandidate[] | undefined, text: string): number | undefined {
+  return candidates?.find(candidate => candidate.text === text)?.bytes;
+}
+
 /**
  * Quoted UTF-8 lengths of strings, shared by the measurement passes of one
  * operation. Only an exactly equal string reuses a length; an equal length
@@ -336,10 +345,15 @@ export function canonicalJsonByteLength(input: unknown, lengths?: CanonicalJsonS
  * the pass before met, so it holds no more than two passes' strings: share it
  * only while those passes' inputs are still alive. Measurement reuses only
  * strings longer than one chunk.
+ *
+ * Strings are indexed by length and found by `===`, never used as Map keys:
+ * in Chromium, keying by the text raised the Apply peak of a large install
+ * (#1331). Each pass keeps at most `lengthCandidates` per length; any other
+ * string of that length is measured again.
  */
 export class CanonicalJsonStringLengths {
-  #previous = new Map<string, number>();
-  #current = new Map<string, number>();
+  #previous = new Map<number, LengthCandidate[]>();
+  #current = new Map<number, LengthCandidate[]>();
   #state?: Traversal;
 
   /** Start a pass, such as the next snapshot's admission. */
@@ -350,11 +364,13 @@ export class CanonicalJsonStringLengths {
 
   /** Validates the string, as measurement does, unless this or the last pass met it. */
   quotedByteLength(text: string): number {
-    let bytes = this.#current.get(text);
-    if (bytes === undefined) {
-      bytes = this.#previous.get(text) ?? quotedByteLength(text, false, this.#state ??= traversal());
-      this.#current.set(text, bytes);
-    }
+    const current = this.#current.get(text.length);
+    const known = knownQuotedByteLength(current, text);
+    if (known !== undefined) return known;
+    const bytes = knownQuotedByteLength(this.#previous.get(text.length), text)
+      ?? quotedByteLength(text, false, this.#state ??= traversal());
+    if (current === undefined) this.#current.set(text.length, [{ text, bytes }]);
+    else if (current.length < lengthCandidates) current.push({ text, bytes });
     return bytes;
   }
 }
@@ -481,6 +497,11 @@ const stringEscapes = Array.from({ length: 128 }, (_, code) => {
   return needsEscape.test(character) ? JSON.stringify(character).slice(1, -1) : undefined;
 });
 
+// Only selects a comparison: both verify every code unit and escape spelling.
+const denseRunLength = 16;
+const denseAfterShortRuns = 8;
+const sparseRunLength = 64;
+
 type PreviousBody = Readonly<{ value: string; length: number }>;
 
 /**
@@ -596,7 +617,14 @@ function matchParsedText(
       onLongString?.(value, start, offset);
       return true;
     }
+    let shortRuns = 0;
     for (let pos = 0; pos < value.length;) {
+      if (shortRuns === denseAfterShortRuns) {
+        pos = matchDenseRun(value, pos);
+        if (pos < 0) return false;
+        shortRuns = 0;
+        continue;
+      }
       if (nextEscape < offset) {
         nextEscape = text.indexOf('\\', offset);
         if (nextEscape < 0) nextEscape = text.length;
@@ -613,6 +641,7 @@ function matchParsedText(
         if (part.includes('"') || !match(part)) return false;
       }
       pos += length;
+      shortRuns = length < denseRunLength ? shortRuns + 1 : 0;
       if (pos === value.length) break;
       const escape = stringEscapes[value.charCodeAt(pos++)];
       if (!escape) return false;
@@ -624,6 +653,28 @@ function matchParsedText(
     }
     onLongString?.(value, start, offset);
     return true;
+  }
+
+  // Where escapes are frequent, such as alternating line breaks and CJK text,
+  // walk both strings unit by unit instead of searching for every backslash.
+  // Return to the search after a long literal run. Returns the next position
+  // in the value, or -1 on a mismatch.
+  function matchDenseRun(value: string, pos: number): number {
+    for (let literal = 0; pos < value.length; pos++) {
+      const code = value.charCodeAt(pos);
+      if (code >= 0x20 && code !== 34 && code !== 92) {
+        if (text.charCodeAt(offset++) !== code) return -1;
+        if (++literal === sparseRunLength) return pos + 1;
+        continue;
+      }
+      literal = 0;
+      const escape = stringEscapes[code]!;
+      if (escape.length === 2
+        ? text.charCodeAt(offset) !== 92 || text.charCodeAt(offset + 1) !== escape.charCodeAt(1)
+        : !text.startsWith(escape, offset)) return -1;
+      offset += escape.length;
+    }
+    return pos;
   }
 
   return writeParsedChunks(input, match, matchStringBody) && offset === text.length;
