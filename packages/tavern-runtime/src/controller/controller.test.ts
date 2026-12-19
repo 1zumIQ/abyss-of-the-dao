@@ -101,6 +101,7 @@ import {
   scriptHarness,
   storedScripts,
   editCharacterScripts,
+  releaseTestHistory,
 } from './__fixtures__/controller';
 import * as Effect from 'effect/Effect';
 import { fromAsync } from '../shared/__fixtures__/from-async';
@@ -1175,8 +1176,17 @@ describe('Workshop Tavern controller', () => {
       });
     }
 
-    it('captures the four-package installation and reads it again without repeating writes', async () => {
+    // Two series of one workload (#1334). The original series is the
+    // historical control: it keeps every result, emitted message and capture,
+    // and each replacement reads and serializes its book again. The calibrated
+    // series acknowledges each result as the page does, clears only test
+    // history, keeps the snapshot the next plan is built from, and replaces
+    // books through the preflight-aware writer of current hosts.
+    it.each(['original', 'calibrated'] as const)('captures the four-package installation and reads it again without repeating writes (%s series)', async (series) => {
       const { adapter, host, harness } = scriptHarness();
+      const calibrated = series === 'calibrated';
+      adapter.preflightAwareWorldbookWrites = calibrated;
+      const worldbookReads = vi.spyOn(adapter, 'readWorldbook');
       adapter.state = {
         ...adapter.state,
         bindings: { primary: 'User Primary', additional: [] },
@@ -1187,8 +1197,15 @@ describe('Workshop Tavern controller', () => {
       let snapshot = await capture(harness);
       for (let index = 0; index < shapes.length; index += 1) {
         const selectedPlan = addCapacityPackage(snapshot, index);
+        worldbookReads.mockClear();
         const result = await apply(harness, selectedPlan, `capacity_apply_${index}`);
         expect(result.partial).toBe(false);
+        // Reads that serialize a book: the preflight's when the managed book
+        // already exists and, in the original series only, the replacement's
+        // own precondition read.
+        expect(worldbookReads.mock.calls.filter(([, options]) => !options?.observationOnly))
+          .toHaveLength(index === 0 ? 0 : calibrated ? 1 : 2);
+        if (calibrated) releaseTestHistory(harness, `capacity_apply_${index}`);
         snapshot = decodeWorkshopTavernSnapshotBytes(result.snapshotBytes);
         expect(snapshot.installation).toMatchObject({ revision: index + 1 });
         expect(snapshot.installation?.packages).toHaveLength(index + 1);
@@ -1201,6 +1218,7 @@ describe('Workshop Tavern controller', () => {
         expect(fresh.scripts.map(({ script }) => ({ enabled: script.enabled, content: script.content })))
           .toEqual(snapshot.scripts.map(({ script }) => ({ enabled: script.enabled, content: script.content })));
         expect(adapter.calls).toEqual(writes);
+        if (calibrated) releaseTestHistory(harness);
         snapshot = fresh;
       }
       expect(snapshot.worldbookEntries).toHaveLength(22);
@@ -5671,6 +5689,43 @@ describe('Workshop Tavern controller', () => {
       actionId: 'action_apply_partial_confirmed_01',
       diagnostics: expect.objectContaining({ persistence: expect.objectContaining({ completion: 'partial-confirmed' }) }),
     }));
+  });
+
+  it.each([false, true])('refuses a managed Worldbook edited in place after the preflight (preflight-aware writer: %s)', async (preflightAware) => {
+    const adapter = new FakeAdapter();
+    adapter.preflightAwareWorldbookWrites = preflightAware;
+    const initial = createHarness(adapter);
+    const initialSnapshot = await capture(initial);
+    await apply(initial, managedRegexPlan(initialSnapshot.snapshotId, [0]), 'action_apply_in_place_edit_initial_01');
+    const upgradeSnapshot = await capture(initial);
+    const prepared = await prepare(initial, managedRegexPlan(upgradeSnapshot.snapshotId, [0], {
+      version: '1.1.0',
+      sha256: upgradedArtifactSha256,
+      documentSha256: upgradedReleaseDocumentSha256,
+    }));
+    const managed = adapter.state.worldbooks[0]!;
+    const edited = managed.entries.at(-1) as { content: string };
+    const worldbookReads = vi.spyOn(adapter, 'readWorldbook');
+    adapter.beforeWorldbookReplacement = () => {
+      adapter.beforeWorldbookReplacement = null;
+      worldbookReads.mockClear();
+      // The same stored array and entry objects, so only their content differs.
+      edited.content = `${edited.content} edited`;
+    };
+
+    await initial.send(applyPreparedMessage(prepared.previewId, 'action_apply_in_place_edit_01'));
+
+    expect(initial.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      evidence: { persistence: { writes: expect.arrayContaining([
+        expect.objectContaining({ target: 'managed-worldbook', outcome: 'conflict-not-applied' }),
+      ]) } },
+    });
+    expect(adapter.state.worldbooks[0]).toBe(managed);
+    expect(edited.content).toMatch(/ edited$/u);
+    // Only the default fixture's replacement reads the book again to compare it.
+    expect(worldbookReads.mock.calls.some(([, options]) => options === undefined)).toBe(!preflightAware);
   });
 
   it('reports where final readback departs from the target without compared content', async () => {

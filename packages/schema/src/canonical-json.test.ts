@@ -81,6 +81,26 @@ describe('canonical JSON', () => {
     }
   });
 
+  it('reuses at most eight distinct same-length strings per pass and measures the rest again', () => {
+    // Distinct prefixes, as in the #1331 four-package bodies, with unequal UTF-8 widths.
+    const bodies = Array.from({ length: 10 }, (_, index) => (
+      `${String(index).padStart(2, '0')}${(index % 2 ? '雪a' : '\n中').repeat(19_999)}`));
+    const expected = canonicalJsonByteLength(bodies);
+    const lengths = new CanonicalJsonStringLengths();
+    const encodeInto = vi.spyOn(TextEncoder.prototype, 'encodeInto');
+    try {
+      for (const expectedScans of [30, 6]) {
+        encodeInto.mockClear();
+        lengths.nextPass();
+        expect(canonicalJsonByteLength(bodies, lengths)).toBe(expected);
+        // Three 16 Ki-unit chunks per body measured in this pass.
+        expect(encodeInto).toHaveBeenCalledTimes(expectedScans);
+      }
+    } finally {
+      encodeInto.mockRestore();
+    }
+  });
+
   it('canonicalizes parsed data including numeric keys, escaped text and negative zero', () => {
     const input: unknown = JSON.parse('{"2":["雪",-0],"10":{},"__proto__":true}');
     expect(canonicalizeParsedJson(input)).toBe('{"10":{},"2":["雪",0],"__proto__":true}');
