@@ -1,8 +1,7 @@
 # Workshop preinstalled DLCs, text patches and pool planning
 
 > Status: Accepted. EC 4 text patches support exact application and cross-version three-way merge.
-> Manifest-backed DLCs (C2) are accepted for 5.7.0 and await implementation.
-> The current signed-bundle implementation is superseded. Workshop Injection remains a separate release.
+> The 5.7.0 card supplies built-in DLCs (C2). Workshop Injection remains a separate release.
 >
 > Decision: [Preinstalled DLCs, text patches and pool planning](../../decisions/2026-12-16-workshop-preinstalled-dlcs-and-text-patches.md).
 >

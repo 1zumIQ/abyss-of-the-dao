@@ -32,13 +32,12 @@ Every package containing any restore-signed entry requires one exact artifact tr
 
 For the [5.7.0 bundles](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#570-ownership),
 every prepare uses frame v3, including a switch-only plan after removing all packages.
-An installation with known membership travels in snapshot v7. The Ledger
-keeps the package identity with an empty managed inventory. The controller
-checks the signed additions against the primary bindings. Removing a bundle
-and its patch provider together reconciles the recorded target against the
-verified outgoing owner. Reinstalling an unpatched bundle preserves local
-body edits. The three installation choices remain independent of the
-sixteen native switches.
+Snapshot v7 carries the Ledger's explicit `installedBuiltinDlcs` selection.
+The controller verifies the selected graph against the authenticated Index
+and the pinned card, then checks the primary bindings. When a DLC and its
+last patch provider leave together, the controller restores the verified
+card original and disables it. Reinstalling an unpatched DLC preserves
+local body edits. Installation and native switches remain independent.
 
 ## Installation maintenance
 
