@@ -12,7 +12,7 @@ export function sha256Utf8(text: string): string {
 
 /**
  * Canonical bytes, hash, and length that persisted Workshop envelopes are
- * verified against. `known` reuses texts of frozen subtrees, as in `canonicalizeJson`.
+ * verified against. `known` reuses texts of recorded subtrees, as in `canonicalizeJson`.
  */
 export function canonicalJsonIdentity(value: unknown, known?: CanonicalJsonTexts): Readonly<{
   canonicalJson: string;
