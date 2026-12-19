@@ -149,15 +149,10 @@ publication can subsequently complete the same work item.
 
 ## Preinstalled content DLCs
 
-For 5.7.0, use the existing administrator command `workshop package create`
-with `--type dlc`. Read `packageId` from the corresponding
-[bundle resource](../../packages/content/src/workshop-identity/preinstalled-dlcs/5.7.0)
-and use the part after `dlc:daoyuan.` as the slug. On first creation the
-server verifies the corresponding
-card originals and seeds the draft with their permanent entry IDs, native
-switch defaults and exact core dependency. Check the initial draft with
-`workshop draft get`. Do not reimport its entries from Tavern, which would
-assign different IDs. Validation, submission and approval remain separate.
+The card ships its [built-in DLC definitions](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#570-ownership).
+Their package IDs are reserved. Reference them in dependencies and use
+Manifest entry IDs for replacement targets. Only Workshop Injection needs
+a separate release for this feature.
 
 ## Official character-pool DLC
 

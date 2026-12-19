@@ -9,14 +9,15 @@
 
 ## One core
 
-The distribution supplies every physical binding. Core owns the entries
-outside the [bundle mapping](../../packages/content/src/workshop-identity/bundles.ts).
-Preinstalled content DLCs use ordinary signed additions with stable package
-entry IDs. They retain the original primary Worldbook records. Their
-managed inventories stay empty. Import preserves observed switches and
-ignores historical component selections. Before the first confirmed apply
-Preview proposes all configured bundles. Ledger v5 records explicit membership
-even when none remain. See the [migration rules](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#migration-from-56x-to-570).
+The distribution supplies every physical binding. The
+[Manifest](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#preinstalled-dlcs)
+assigns some entries to optional DLCs. Core owns the remainder. Both
+keep their Manifest entry IDs and original primary records. A selected
+DLC participates in dependency resolution at the card version. Its
+content and integrity evidence come from the card. Import preserves
+observed switches and ignores historical component selections. Ledger
+v5 records explicit membership even when none remain. See the
+[migration rules](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#migration-from-56x-to-570).
 
 `@daoyuan/domain/card-manifest` holds the model:
 

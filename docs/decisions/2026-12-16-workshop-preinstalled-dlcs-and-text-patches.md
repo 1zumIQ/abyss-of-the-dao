@@ -1,7 +1,7 @@
 # ADR: Preinstalled DLCs, text patches and pool planning
 
 > Status: Accepted. EC 4 text patches support exact application and cross-version three-way merge.
-> The C2 amendment below supersedes signed content bundles for 5.7.0. Implementation is pending.
+> The C2 amendment below supersedes signed content bundles for 5.7.0.
 >
 > Date: 2026-12-16
 >
