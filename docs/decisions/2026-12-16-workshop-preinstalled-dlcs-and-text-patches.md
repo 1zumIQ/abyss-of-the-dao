@@ -1,7 +1,7 @@
 # ADR: Preinstalled DLCs, text patches and pool planning
 
 > Status: Accepted. EC 5 text patches support exact application and cross-version three-way merge.
-> Pool planning is implemented. Preinstalled DLCs remain pending.
+> Pool planning is implemented. The 5.7.0 bundles and unified Workshop Injection remain pending.
 >
 > Date: 2026-12-16
 >
@@ -25,15 +25,33 @@ including entries shared by several factions.
 Derive preinstalled DLCs from the upstream card as released. Reuse bundled
 bindings on reinstall to preserve named lookups.
 
-Use the distributed originals to recognize the shipped card. Its shared
-indexes already contain the bundled passages. Using those indexes as the
-patch base would leave the passages in place after uninstall and risk
-inserting them twice on install. Compose from logical core originals
-that omit those passages. At build time, verify that applying all bundled
-releases reconstructs the distributed card.
+### 5.7.0 Workshop Injection
 
-This distinction follows from the ownership boundary. An upstream card that
-gives each DLC its own entries also works, but the design cannot require it.
+This revision supersedes the original proposal to strip bundled passages
+from logical core and reinsert them with per-bundle text patches. Such
+patches track installation but cannot by themselves reflect independent
+entry switches. Multiple providers would also edit the same directories.
+
+Keep both complete directories in core. Use one EC 5 `textPatch` on the
+controller's two reads so unrelated controller edits can merge. Render
+the rows from versioned card resources and effective entry state at prompt
+time. The original reads remain available for standalone operation and as
+fallback. The [specification](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#runtime-directories)
+owns filtering, fallback and verification.
+
+Extend the existing official pool package under the display name Workshop
+Injection (创意工坊注入). Retaining its identity preserves dependencies and
+installed references. One package gives both functions the same lifecycle,
+including when the last content bundle is removed. Keep historical releases
+and their capabilities intact.
+
+5.7.0 is the first public card with this layout. Keep the existing
+version alignment and scope cross-card conversion to the
+[migration panel](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#migration-from-56x-to-570).
+Older installations record manual package choices but lack the three
+bundle identities. Copying their package list as a complete installation
+would lose target defaults or overwrite intentional removals. Resolve
+packages on the target and treat source switch choices separately.
 
 Use Unified Diff for lines in shared Worldbook and Character bodies.
 Whole-field replacement alone would make independent passages conflict.
@@ -52,14 +70,10 @@ the exact historical bytes to Scripts for independent verification against
 the pinned Index. Card originals already support independent host reads.
 A yanked release can still prove an old body without becoming installable.
 
-Decide whether to [add the pool](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#character-management)
-from the final draw candidates. A dependency declared by a bundled faction
-would disappear on removal, just when its characters must leave the static
-rosters. Requiring the pool for every Character edit would couple artwork
-to eight potentially conflicting Regex writes. Comparing effective rosters
-costs a planning pass but avoids both problems. Add the pool by default but
-only warn without it. A stale draw is a minor defect and should not block an
-unrelated installation.
+Plan injection from final directory and draw differences. A dependency
+from the bundles would disappear on removal, just when filtering matters.
+Keep the optional retry and warning policy so a conflict in one template
+does not prevent an otherwise valid content change.
 
 ## Consequences
 
@@ -69,6 +83,7 @@ unrelated installation.
 - Unavailable history, uncertain alignment and incompatible edits require
   an author refresh. Disjoint template edits can still interact at runtime.
   Preview identifies rebases and displays the combined text without executing it.
-- A changed roster may need another solve with the official pool DLC.
-  Without the pool, draws keep the distributed rosters, so absent or
-  switched-off Characters can still be drawn and added ones cannot.
+- A directory-only change also installs the eight pool replacements.
+  A conflicting Regex can therefore prevent directory injection. Declining
+  injection or falling back to static reads may expose disabled content.
+  Preview must explain the affected output. No partial package is installed.
