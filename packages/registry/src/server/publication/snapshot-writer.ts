@@ -241,6 +241,7 @@ export function createRegistrySnapshotWriter<Transaction>(
         indexSha256: composition.verifiedIndex.identity.sha256,
         indexByteLength: composition.verifiedIndex.identity.byteLength,
         openingDirectory: composition.verifiedIndex.current.openingDirectory === null ? null : { ...composition.verifiedIndex.current.openingDirectory, objectId: generateId() },
+        publisherProjectionChanged: composition.change === null ? null : composition.change.publisherIds.length > 0,
       })
     )));
     if (!planMatchesCompositionBase(plan, compositionBase.expectedPointer)) {

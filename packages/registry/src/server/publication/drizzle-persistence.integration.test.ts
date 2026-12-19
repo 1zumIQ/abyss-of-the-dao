@@ -365,6 +365,20 @@ describe('Drizzle Registry publication persistence', () => {
     await expect(ready()).resolves.toMatchObject({status: 'ready', openingDirectoryObjectId: directory.objectId});
   });
 
+  it('records the planned publisher projection fact once for the consumer-cache scope', async () => {
+    await seedReleasePublication();
+    await inTransaction(transaction => persistence.prepareRequest(transaction, releaseRequestInput(ids.request1, ids.document1, 'publisher-projection-fact')));
+    await startRequest(ids.request1);
+    const plan = (publisherProjectionChanged: boolean, snapshotId: string) => inTransaction(transaction => persistence.planIndexSnapshot(transaction, {
+      requestId: ids.request1, indexObjectId: ids.index1, snapshotId, indexSha256, indexByteLength: 512, publisherProjectionChanged,
+    }));
+    await plan(false, ids.snapshot1);
+    // An exact replay keeps the fact the first plan recorded.
+    await expect(plan(true, ids.snapshot2)).resolves.toMatchObject({ snapshot: { snapshotId: ids.snapshot1 } });
+    const [read] = await inTransaction(transaction => persistence.readConsumerCacheRequests(transaction, [ids.request1]));
+    expect(read).toMatchObject({ requestId: ids.request1, publisherProjectionChanged: false });
+  });
+
   it('prepares an exact request and ReleaseDocument ledger idempotently', async () => {
     await seedReleasePublication();
     const input = {
