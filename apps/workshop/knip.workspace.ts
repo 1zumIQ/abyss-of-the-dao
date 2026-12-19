@@ -2,6 +2,7 @@ import type { WorkspaceKnipConfig } from '../../tooling/verification/code-health
 
 export default {
   entry: [
+    'tooling/build/registry-gate.ts',
     'tooling/testing/browser-fixtures/**/*.{ts,tsx,css}',
     'tooling/testing/browser-tests/**/*.ts',
     'tooling/testing/e2e/*.{ts,tsx}',

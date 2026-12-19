@@ -1,3 +1,4 @@
+import { isInjectionHistory } from '@daoyuan/domain/resolution/historical-relations';
 import 'server-only';
 
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
@@ -108,6 +109,10 @@ export function projectTrustedPackage(input: Readonly<{
   releases: readonly WorkshopCatalogReleaseRecord[];
 }>): TrustedPackageV2 | null {
   const { packageRecord, releases } = input;
+  if (isInjectionHistory({
+    ...packageRecord,
+    releases: releases.map(({ version, artifactSha256 }) => ({ version, artifact: { sha256: artifactSha256 } })),
+  })) return null;
   const sortedReleases = [...releases].sort((left, right) => (
     left.publishedAt.getTime() - right.publishedAt.getTime()
       || compareUtf16CodeUnits(left.version, right.version)

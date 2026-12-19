@@ -1,7 +1,7 @@
+import { injectionForCard, injectionId, builtinDlcs, cardBundles } from '@daoyuan/content/workshop-identity';
 import type { CardBuiltinEntry, CardManifestData } from '@daoyuan/domain/card-manifest';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
-import { CARD_MANIFEST_REGISTRY } from '@daoyuan/content/versioning/cards';
-import { builtinDlcs, cardBundles } from '@daoyuan/content/workshop-identity';
+import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import { workshopWorldbookTitle, type WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 
@@ -29,9 +29,14 @@ export function verifyBundleBindings(
   plan: WorkshopTavernApplyPlan,
   card: WorkshopTavernPinnedCard | null,
 ) {
-  const registration = CARD_MANIFEST_REGISTRY.find(({ formalName, aliases }) =>
-    formalName === capture.state.cardName || aliases.some(alias => alias === capture.state.cardName));
+  const registration = registeredCardByName(capture.state.cardName);
   const installed = plan.target.installedBuiltinDlcs;
+  if (registration && !cardBundles(registration.coreVersion).length && injectionForCard(registration.coreVersion)) {
+    if (!installed && !plan.source.installedBuiltinDlcs) return;
+    if (!installed || installed.some(id => id !== injectionId) || card?.coreVersion !== registration.coreVersion
+      || plan.target.coreVersion !== registration.coreVersion) throw new TypeError('Invalid Workshop Injection card');
+    return;
+  }
   if (!registration || !cardBundles(registration.coreVersion).length) {
     if (installed) throw new TypeError('Unknown built-in DLC owner card');
     if (registration && plan.source.installedBuiltinDlcs) {

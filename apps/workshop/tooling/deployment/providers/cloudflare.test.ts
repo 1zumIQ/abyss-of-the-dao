@@ -350,6 +350,8 @@ describe('Cloudflare Workshop cached compilation', () => {
     const projectRoot = await temporaryProject();
     const environment = browserBuildEnvironment();
     await writePreviewDeploymentFixture(projectRoot, environment);
+    await mkdir(join(projectRoot, 'tooling/build'), { recursive: true });
+    await writeFile(join(projectRoot, 'tooling/build/registry-gate.ts'), 'console.log("candidate registry proof");');
     for (const output of ['client', 'server']) {
       await writeFile(join(projectRoot, `dist/${output}/index.js`), 'export default {};\n//# sourceMappingURL=index.js.map\n');
       await writeFile(join(projectRoot, `dist/${output}/index.js.map`), JSON.stringify({
@@ -361,7 +363,7 @@ describe('Cloudflare Workshop cached compilation', () => {
     await writeFile(join(projectRoot, '.gitignore'), 'dist/\n.sentry-sourcemaps/\ncontainers/\n');
     const git = (args: string[]) => execFileSync('git', args, { cwd: projectRoot, encoding: 'utf8' }).trim();
     git(['init', '--quiet']);
-    git(['add', '.gitignore', 'wrangler.jsonc']);
+    git(['add', '.gitignore', 'wrangler.jsonc', 'tooling/build/registry-gate.ts']);
     git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-m', 'fixture']);
     const commands: { args: readonly string[]; environment?: NodeJS.ProcessEnv }[] = [];
     const context = {
@@ -393,6 +395,7 @@ describe('Cloudflare Workshop cached compilation', () => {
     const { context, compileCommand } = await cachedCompilation();
     await cloudflareDeploymentProvider.build(context, 'preview');
 
+    expect(await readFile(join(context.projectRoot, 'dist/registry-gate.mjs'), 'utf8')).toContain('candidate registry proof');
     const compile = compileCommand();
     expect(compile.args).toEqual(expect.arrayContaining(['--filter=@daoyuan/workshop', '--cache=local:rw,remote:rw']));
     expect(compile.environment).toMatchObject({
@@ -446,7 +449,8 @@ describe('Cloudflare Workers Builds publication', () => {
     vi.mocked(recordSentryRelease).mockImplementation(async () => { expect(state.published).toBe(true); });
     const context: WorkshopDeploymentContext = {
       projectRoot, monorepoRoot: projectRoot, environment: previewBuildsEnvironment(),
-      runCommand: async (_command, _args, options) => {
+      runCommand: async (command, _args, options) => {
+        if (command === process.execPath) return;
         const output = options.environment.WRANGLER_OUTPUT_FILE_PATH;
         if (output) await writeFile(output, JSON.stringify({ type: 'deploy', version_id: WORKER_RELEASE }));
         state.published = true;
@@ -454,6 +458,15 @@ describe('Cloudflare Workers Builds publication', () => {
     };
     return { context, commit };
   }
+
+  it('leaves traffic and release tracking unchanged when Registry verification fails', async () => {
+    const { context } = await releaseAttribution();
+    const runCommand = vi.fn<WorkshopDeploymentContext['runCommand']>().mockRejectedValue(new Error('incompatible'));
+    await expect(publishCloudflareWorkersBuildArtifact({ ...context, runCommand }, 'preview', 'deploy'))
+      .rejects.toThrow('incompatible');
+    expect(runCommand).toHaveBeenCalledExactlyOnceWith(process.execPath, ['dist/registry-gate.mjs', 'preview'], expect.anything());
+    expect(recordSentryRelease).not.toHaveBeenCalled();
+  });
 
   it('does not record a release for an unserved upload', async () => {
     const { context } = await releaseAttribution();
@@ -482,7 +495,8 @@ describe('Cloudflare Workers Builds publication', () => {
     await publishCloudflareWorkersBuildArtifact({
       projectRoot, monorepoRoot: projectRoot,
       environment: previewBuildsEnvironment({ WRANGLER_OUTPUT_FILE_DIRECTORY: outputDirectory }),
-      runCommand: async (_command, _args, options) => {
+      runCommand: async (command, _args, options) => {
+        if (command === process.execPath) return;
         outputPaths.push(options.environment.WRANGLER_OUTPUT_FILE_PATH);
         // Wrangler names its own file in the inherited directory.
         await mkdir(options.environment.WRANGLER_OUTPUT_FILE_DIRECTORY!, { recursive: true });
@@ -499,7 +513,7 @@ describe('Cloudflare Workers Builds publication', () => {
 
 describe('Cloudflare Preview publication', () => {
   /** Publishes Preview while Wrangler reports an upload for `uploadedWorker`; records Wrangler argv up to --config. */
-  async function publishPreviewUpload(uploadedWorker: string) {
+  async function publishPreviewUpload(uploadedWorker: string, gateFailure?: Error) {
     const projectRoot = await temporaryProject();
     const environment = {
       ...previewGatewayVars,
@@ -515,6 +529,10 @@ describe('Cloudflare Preview publication', () => {
       projectRoot, monorepoRoot: projectRoot, environment,
       runCommand: async (_command, args, options) => {
         if (args[0] === 'whoami') return;
+        if (_command === process.execPath) {
+          if (gateFailure) throw gateFailure;
+          return;
+        }
         writes.push(args.slice(0, args.indexOf('--config')));
         if (args[0] === 'versions' && args[1] === 'upload') {
           await writeFile(options.environment.WRANGLER_OUTPUT_FILE_PATH!, [
@@ -531,6 +549,12 @@ describe('Cloudflare Preview publication', () => {
     const { deployment, writes } = await publishPreviewUpload(previewWorkerName);
     await deployment;
     expect(writes).toEqual([['versions', 'upload'], ['versions', 'deploy', `${WORKER_RELEASE}@100%`, '--yes'], ['triggers', 'deploy']]);
+  });
+
+  it('does not promote an uploaded version when the current Registry is unreadable', async () => {
+    const { deployment, writes } = await publishPreviewUpload(previewWorkerName, new Error('unreadable'));
+    await expect(deployment).rejects.toThrow('unreadable');
+    expect(writes).toEqual([['versions', 'upload']]);
   });
 
   it('does not promote an upload Wrangler reports for another Worker', async () => {

@@ -1,4 +1,5 @@
-import { builtinManifestHash, builtinRegexIds, builtinUids } from './generated';
+import { injectionId, WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
+import { historicalOwners, builtinRegexIds, builtinUids } from './generated';
 import jubaoqiankun from './preinstalled-dlcs/5.7.0/jubaoqiankun.json' with { type: 'json' };
 import taohuazhuozhuo from './preinstalled-dlcs/5.7.0/taohuazhuozhuo.json' with { type: 'json' };
 import xingluowanxiang from './preinstalled-dlcs/5.7.0/xingluowanxiang.json' with { type: 'json' };
@@ -26,15 +27,38 @@ export const builtinDlcs = builtinDlcDefinitions.map(bundle => ({
   regexIds: bundle.memberEntryIds.flatMap(entryId => builtinRegexIds.get(entryId) ?? []),
 }));
 
+export { injectionId };
+
+export function injectionForCard(version: string) {
+  return WORKSHOP_CHARACTER_POOL_CORE_VERSIONS.some(v => v === version)
+    ? { packageId: injectionId, displayName: '创意工坊注入', version }
+    : undefined;
+}
+
+export function cardDlcs(version: string) {
+  const pool = injectionForCard(version);
+  return [...cardBundles(version), ...(pool ? [pool] : [])];
+}
+
 export function isBuiltinDlc(packageId: string): boolean {
-  return builtinDlcDefinitions.some(bundle => bundle.packageId === packageId);
+  return packageId === injectionId || builtinDlcDefinitions.some(bundle => bundle.packageId === packageId);
 }
 
 export function builtinDlcsForManifest(version: string, hash: string) {
-  if (version === BUNDLE_CORE_VERSION && hash !== builtinManifestHash) {
+  if (version === BUNDLE_CORE_VERSION && hash !== registeredCardHash(version)) {
     throw new Error('Unexpected CardManifest hash for built-in DLCs');
   }
   return cardBundles(version);
+}
+
+export function registeredCardHash(version: string) {
+  return historicalOwners.get(version)?.hash;
+}
+
+export function historicalOwner(version: string, id: string, hash?: string) {
+  const card = historicalOwners.get(version);
+  if (hash && card?.hash !== hash) throw new Error('Unexpected historical CardManifest hash');
+  return card?.owners.get(id);
 }
 
 export function bundleOwnerByEntryId(version: string, entryId: string) {

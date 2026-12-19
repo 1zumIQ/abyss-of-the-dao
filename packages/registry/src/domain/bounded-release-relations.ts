@@ -13,8 +13,7 @@ import {
  * A bounded preview of one exact release's signed relations, each beside the
  * node resolution reads it as, and every card component the release
  * conflicts with. `ineligibleComponentIds` covers all signed conflicts, not
- * only the previewed ones, so a truncated preview never hides that the
- * release cannot be installed.
+ * only the previewed ones. The selected card determines compatibility.
  */
 export const boundedReleaseRelationsSchemaV1 = z.object({
   ...releaseRelationPreviewShape,
@@ -40,7 +39,7 @@ type BoundedReleaseRelationsV1 = z.infer<
 
 /**
  * The card components one release's signed conflicts name, by ascending
- * binary ID: any of them makes the release ineligible for installation.
+ * binary ID. Preview checks these against the selected card.
  */
 export function releaseIneligibleComponentIds(
   conflicts: Readonly<Record<string, string>>,

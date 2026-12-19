@@ -1,5 +1,6 @@
+import { injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { directoryUids } from '@daoyuan/card-data/bundles';
-import { isCardOwner } from '@daoyuan/content/workshop-identity';
 import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import { isWorkshopReplacementEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
@@ -113,6 +114,10 @@ export function bindInstalledReplacements(
   const groups = [];
   for (const record of installation.replacements) {
     const bound = bindWorkshopEntryPatches(record, ({ packageId, version }) => {
+      if (packageId === injectionId && installation.installedBuiltinDlcs?.includes(injectionId)) {
+        if (owners.has(packageId) || version !== record.ownerVersion) return undefined;
+        return workshopEntriesById(injectionReplacements(version));
+      }
       const provider = owners.get(packageId);
       if (provider?.version !== version) return undefined;
       return workshopEntriesById(previewReleaseEntries(provider.document).replacements);

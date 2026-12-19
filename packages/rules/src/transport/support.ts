@@ -1,7 +1,7 @@
 import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
-import { isBuiltinDlc, cardBundles } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, injectionId, isBuiltinDlc, cardDlcs } from '@daoyuan/content/workshop-identity';
 import satisfies from 'semver/functions/satisfies';
-import { builtinDlcNode, normalizeReleaseRelations, type NormalizedReleaseRelations, type ResolutionRelation } from '@daoyuan/domain/resolution/historical-relations';
+import { isInjectionHistory, builtinDlcNode, normalizeReleaseRelations, type NormalizedReleaseRelations, type ResolutionRelation } from '@daoyuan/domain/resolution/historical-relations';
 import { replacementLoadOrder } from '@daoyuan/domain/resolution/replacement-targets';
 import { compareWorkshopEntryPatchDeclarations, workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
@@ -304,6 +304,7 @@ export function selectRegistryMemberships(
   selected: Pick<ReadonlySet<string>, 'has'>,
   target: SelectionTarget = { packages: [], replacements: [] },
   historicalKeys?: ReadonlySet<string>,
+  domain?: string,
 ) {
   const history = new Map<string, RegistryReleaseMembership>();
   const memberships = new Map<string, RegistryReleaseMembership>();
@@ -313,10 +314,12 @@ export function selectRegistryMemberships(
     if (!planned.has(key)) return;
     const parsed = registryRelations.safeParse(input);
     if (!parsed.success) failRegistry(parsed.error);
-    const normalized = normalizeReleaseRelations(parsed.data);
+    const normalized = normalizeReleaseRelations(parsed.data, target.coreVersion ? { coreVersion: target.coreVersion } : undefined);
     const matches = ({ targetId, range }: ResolutionRelation) =>
-      target.installedBuiltinDlcs?.includes(targetId) && target.coreVersion && satisfies(target.coreVersion, range);
-    if (normalized.dependencies.some(dep => isBuiltinDlc(dep.targetId) && !matches(dep))
+      (targetId === DAOYUAN_CORE_ID || target.installedBuiltinDlcs?.includes(targetId)) && target.coreVersion && satisfies(target.coreVersion, range);
+    if ((target.coreVersion && normalized.ineligibleComponentIds.length)
+      || normalized.dependencies.some(dep => (isBuiltinDlc(dep.targetId)
+        || (target.coreVersion && dep.targetId === DAOYUAN_CORE_ID)) && !matches(dep))
       || normalized.conflicts.some(matches)) failRegistry();
     relations.set(key, normalized);
   }
@@ -325,7 +328,15 @@ export function selectRegistryMemberships(
   let releaseCount = 0;
   for (const pkg of index.packages) {
     releaseCount += pkg.releases.length;
-    if (isBuiltinDlc(pkg.packageId) || packageIds.has(pkg.packageId) || releaseCount > REGISTRY_INDEX_MAX_RELEASES) failRegistry();
+    if (pkg.packageId === injectionId) {
+      const historical = z.object({
+        packageId: z.string(), packageRecordId: z.string().optional(), availability: z.string().optional(),
+        releases: z.array(z.object({ version: z.string(), artifact: z.object({ sha256: z.string() }) })),
+      }).parse(pkg);
+      isInjectionHistory(historical, domain);
+      if (target.packages.some(item => item.release.packageId === injectionId)) failRegistry();
+    }
+    if ((isBuiltinDlc(pkg.packageId) && pkg.packageId !== injectionId) || packageIds.has(pkg.packageId) || releaseCount > REGISTRY_INDEX_MAX_RELEASES) failRegistry();
     packageIds.add(pkg.packageId);
     const versions = new Set<string>();
     for (const input of pkg.releases) {
@@ -357,7 +368,7 @@ export function selectRegistryMemberships(
   }
   if (target.installedBuiltinDlcs !== undefined) {
     if (!target.coreVersion || relations.size !== planned.size) failRegistry();
-    const offered = cardBundles(target.coreVersion);
+    const offered = cardDlcs(target.coreVersion);
     if (target.installedBuiltinDlcs.some(id => !offered.some(dlc => dlc.packageId === id))) failRegistry();
   }
   if (target.replacements.some(item => item.declarations.length > 1)) verifyReplacementOrder(target, relations);

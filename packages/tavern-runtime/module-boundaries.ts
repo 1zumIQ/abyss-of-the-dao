@@ -25,6 +25,7 @@ export default {
   ],
   allowedEdges: {
     'tavern-runtime': [
+      'card-data.character-pool-dlc',
       'content.workshop-identity',
       'card-data.bundles',
       'effect-kit.defect',

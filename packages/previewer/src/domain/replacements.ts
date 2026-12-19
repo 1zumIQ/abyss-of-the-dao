@@ -1,7 +1,8 @@
+import { injectionId, isCardOwner, ownsCardEntry } from '@daoyuan/content/workshop-identity';
+import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { sameWorldbookRecord } from './kinds';
 import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
 import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
-import { isCardOwner, ownsCardEntry } from '@daoyuan/content/workshop-identity';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { characterPoolSlotIssues } from '@daoyuan/domain/tavern/replacement-content';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
@@ -24,7 +25,7 @@ import {
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
   analyzeReplacementTargets,
-  builtinDlcNode,
+  builtinDlcNode, normalizeReleaseRelations,
   replacementLoadOrder,
   DAOYUAN_CORE_ID,
   type ReplacementTargetGroup,
@@ -130,12 +131,14 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   restores?: ReadonlySet<string>;
   closure?: HydratedReleaseDocumentClosureV1 | null;
 }>): LocalPreviewReplacementAnalysis {
-  const pool = input.releases.find(release => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
+  const injection = input.core && input.installedBuiltinDlcs?.includes(injectionId) ? input.core : null;
+  const pool = injection ?? input.releases.find(release => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
   if (!pool && !input.releases.some(({ document }) => previewReleaseEntries(document).replacements.length)) {
     return EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1;
   }
   const releases = input.releases.map(({ packageId, version, document }) => {
-    const { replacements, relations } = previewReleaseEntries(document);
+    const { replacements } = previewReleaseEntries(document);
+    const relations = normalizeReleaseRelations(document, input.core ? { coreVersion: input.core.version } : undefined);
     return { packageId, version, document, replacements, dependencies: relations.dependencies };
   });
   const { core } = input;
@@ -154,7 +157,7 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
         if (!ownsCardEntry(core.version, { packageId: id, entryId })) return undefined;
         return core.definitions.get(entryId);
       },
-      replacements: [],
+      replacements: id === injectionId ? injectionReplacements(core.version) : [],
     })) : []),
     ...releases.map((release): ReplacementTargetNode => ({
       id: release.packageId,

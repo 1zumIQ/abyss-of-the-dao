@@ -1,5 +1,6 @@
 'use client';
 
+import { injectionId } from '@daoyuan/content/workshop-identity';
 import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext, WorkshopPreviewMigrationContext,
   type WorkshopPreviewMigration, type WorkshopPreviewMigrationOutcome,
   type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
@@ -955,7 +956,7 @@ class WorkshopPreviewReactStore {
       };
       if (card.status === 'unsupported-card') return { status: 'blocked', reason: 'card-unsupported' };
       // Keep versions and pins for packages already selected on the target.
-      const removed = new Set(card.bundleControls?.bundles.filter(bundle => !bundle.installed).map(bundle => bundle.packageId));
+      const removed = new Set(card.bundleControls?.bundles.filter(bundle => !bundle.installed && bundle.packageId !== injectionId).map(bundle => bundle.packageId));
       const members = new Set(card.bundleControls?.bundles.flatMap(bundle =>
         bundle.installed ? bundle.entries.map(entry => entry.entryId) : []));
       const switches = handoff.switches?.filter(({ entryId }) => members.has(entryId));

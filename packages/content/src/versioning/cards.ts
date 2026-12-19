@@ -37,6 +37,8 @@ export const CARD_MANIFEST_CORE_VERSIONS = Object.freeze(
   CARD_MANIFEST_REGISTRY.map(({ coreVersion }) => coreVersion),
 );
 
+export const injectionId = 'dlc:daoyuan.workshop_character_pool';
+
 export const WORKSHOP_CHARACTER_POOL_CORE_VERSIONS = Object.freeze(
   VERSION_DEFINITIONS.cards
     .filter((card): card is Extract<RegisteredCardDefinition, { characterPools: true }> => (
@@ -69,6 +71,11 @@ const REGISTRATION_BY_CORE_VERSION = new Map<string, CardManifestRegistration>(
 );
 
 /** Exact identity lookup; no name parsing, normalization, or version fallback. */
+export function registeredCardByName(name: string) {
+  return CARD_MANIFEST_REGISTRY.find(({ formalName, aliases }) =>
+    formalName === name || aliases.some(alias => alias === name));
+}
+
 export function getCardManifestRegistration(coreVersion: string) {
   return REGISTRATION_BY_CORE_VERSION.get(coreVersion);
 }

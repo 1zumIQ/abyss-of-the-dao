@@ -1,4 +1,4 @@
-import { DAOYUAN_CORE_ID, isCardOwner, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { historicalOwner, injectionId, DAOYUAN_CORE_ID, isCardOwner, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
 /** Only externally published relation targets have package records to lock. */
@@ -23,20 +23,17 @@ export function isHistoricalCardComponentId(targetId: string): boolean {
     && workshopPackageTypeOf(targetId) === undefined;
 }
 
-export function interpretReleaseDependencyTargetId(declaredId: string): string {
+export function interpretReleaseDependencyTargetId(declaredId: string, card?: Card): string {
   if (!isHistoricalCardComponentId(declaredId)) return declaredId;
-  return declaredId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop
-    ? WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId
-    : DAOYUAN_CORE_ID;
+  return componentOwner(declaredId, card) ?? DAOYUAN_CORE_ID;
 }
 
 /** One constraint a release places on a node; several may name the same node. */
 export type ResolutionRelation = Readonly<{ targetId: string; range: string }>;
 
 /**
- * The relations of one exact release as resolution reads them. A release
- * that conflicts with a card component is ineligible for installation:
- * `ineligibleComponentIds` then lists the offending components.
+ * Only conflicts with no provable common owner are unconditionally
+ * ineligible. The solver evaluates all other ranges on the selected graph.
  */
 export type NormalizedReleaseRelations = Readonly<{
   dependencies: readonly ResolutionRelation[];
@@ -49,39 +46,31 @@ function compareRelations(left: ResolutionRelation, right: ResolutionRelation): 
     : left.range < right.range ? -1 : left.range > right.range ? 1 : 0;
 }
 
-/**
- * Interprets the verified relations of one exact release. The signed
- * relations themselves are never rewritten; call this only after their
- * evidence was verified.
- *
- * - A dependency on the Workshop character-injection component becomes a
- *   dependency on the official character-pool DLC with the original range.
- *   The DLC supplies the core dependency, so no core constraint is added.
- * - A dependency on any other card component requires `daoyuan.core` to
- *   satisfy the same range.
- * - Every constraint is kept, including several that now name one node and
- *   any explicit core or DLC dependency: the selected version must satisfy
- *   all of them. Identical constraints count once.
- * - A conflict with a card component makes the release ineligible, whatever
- *   its range, the selected switches, the other relations or whether the
- *   component still exists. It is never turned into a core conflict, dropped
- *   or left for the player to work around.
- * - Relations that name the core or a package keep their meaning.
- */
+type Card = { coreVersion: string; cardManifestHash?: string };
+
+function componentOwner(id: string, card?: Card) {
+  if (id === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop) return injectionId;
+  return card && historicalOwner(card.coreVersion, id, card.cardManifestHash);
+}
+
+/** Project the signed constraints independently for each attempted card. */
 export function normalizeReleaseRelations(relations: Readonly<{
   dependencies: Readonly<Record<string, string>>;
   conflicts: Readonly<Record<string, string>>;
-}>): NormalizedReleaseRelations {
+}>, card?: Card): NormalizedReleaseRelations {
   const dependencies = new Map<string, ResolutionRelation>();
   for (const [declaredId, range] of Object.entries(relations.dependencies)) {
-    const targetId = interpretReleaseDependencyTargetId(declaredId);
+    const targetId = interpretReleaseDependencyTargetId(declaredId, card);
     dependencies.set(`${targetId}\u0000${range}`, { targetId, range });
   }
   const conflicts: ResolutionRelation[] = [];
   const ineligibleComponentIds: string[] = [];
   for (const [targetId, range] of Object.entries(relations.conflicts)) {
-    if (isHistoricalCardComponentId(targetId)) ineligibleComponentIds.push(targetId);
-    else conflicts.push({ targetId, range });
+    if (isHistoricalCardComponentId(targetId)) {
+      const owner = componentOwner(targetId, card);
+      if (owner) conflicts.push({ targetId: owner, range });
+      else ineligibleComponentIds.push(targetId);
+    } else conflicts.push({ targetId, range });
   }
   return {
     dependencies: [...dependencies.values()].sort(compareRelations),
@@ -96,4 +85,28 @@ export function normalizeReleaseRelations(relations: Readonly<{
  */
 export function isActiveRelationTargetId(targetId: string): boolean {
   return targetId === DAOYUAN_CORE_ID || workshopPackageTypeOf(targetId) !== undefined;
+}
+
+// Preview generation 93. A withdrawn tombstone retains the artifact
+// identity even when the release document locator is no longer available.
+export function matchesPublishedInjection(version: string, artifactSha256: string) {
+  return version === '5.7.0'
+    && artifactSha256 === '0b434fb1b94a83e1e87620cd607c606a4e4311e6ebe2a1f68d96777401704acd';
+}
+
+export function isInjectionHistory(pkg: {
+  packageId: string;
+  packageRecordId?: string;
+  availability?: string;
+  releases: readonly { version: string; artifact: { sha256: string }; releaseDocument?: { pathname: string } }[];
+}, _domain?: string) {
+  if (pkg.packageId !== injectionId) return false;
+  const recordId = '01a28eb7-31c5-7101-b5e6-cda5a5801f7e';
+  const recognized = pkg.releases.length > 0 && pkg.releases.every(release =>
+    matchesPublishedInjection(release.version, release.artifact.sha256)
+    && (pkg.availability === 'withdrawn' || (pkg.packageRecordId
+      ? pkg.packageRecordId === recordId
+      : release.releaseDocument?.pathname === `packages/${recordId}/releases/${release.version}/release-document.json`)));
+  if (!recognized) throw new TypeError('Unrecognized historical Workshop Injection release');
+  return true;
 }

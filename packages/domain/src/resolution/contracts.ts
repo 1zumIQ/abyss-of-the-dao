@@ -27,7 +27,7 @@ import {
   packageVersionSchema,
   semverRangeSchema,
 } from '@daoyuan/domain/mod-content/manifest';
-import { builtinDlcsForManifest, DAOYUAN_CORE_ID, isBuiltinDlc, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, builtinDlcsForManifest, DAOYUAN_CORE_ID, isBuiltinDlc, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -723,7 +723,8 @@ type TrustedCardEntry = TrustedCardManifestV1['components'][number]['entries'][n
 
 /** An owner may be referenced only on cards which actually offer it. */
 export function trustedCardOwnerIds(card: Pick<TrustedCardManifestV1, 'coreVersion' | 'cardManifestHash'>) {
-  return [DAOYUAN_CORE_ID, ...builtinDlcsForManifest(card.coreVersion, card.cardManifestHash).map(dlc => dlc.packageId)];
+  builtinDlcsForManifest(card.coreVersion, card.cardManifestHash);
+  return [DAOYUAN_CORE_ID, ...cardDlcs(card.coreVersion).map(dlc => dlc.packageId)];
 }
 
 /** Frozen catalogs retain all physical entries. Only the pinned card defines ownership. */

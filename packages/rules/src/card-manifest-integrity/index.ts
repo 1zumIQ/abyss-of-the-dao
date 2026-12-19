@@ -1,3 +1,4 @@
+import { injectionForCard } from '@daoyuan/content/workshop-identity';
 import { z } from 'zod';
 
 import {
@@ -299,8 +300,8 @@ export function validateCardManifestCatalogTargetIntegrity(
  * installation, which is a resolution outcome rather than a catalog defect,
  * so it names no target here.
  */
-function normalizedExternalNode(node: CardManifestExternalNodeV1): CatalogNode {
-  const relations = normalizeReleaseRelations(node);
+function normalizedExternalNode(node: CardManifestExternalNodeV1, card: { coreVersion: string }): CatalogNode {
+  const relations = normalizeReleaseRelations(node, card);
   return {
     id: node.id,
     dependencies: Object.fromEntries(relations.dependencies.map(({ targetId, range }) => [targetId, range])),
@@ -352,7 +353,7 @@ function validateDecodedTargets(
   // are read as resolution reads them.
   const nodes: readonly CatalogNode[] = [
     ...manifest.components,
-    ...externalNodes.map(normalizedExternalNode),
+    ...externalNodes.map(node => normalizedExternalNode(node, manifest)),
   ];
   assertKnownTargets(nodes);
   return Object.freeze({ manifest, externalNodes, nodes });
@@ -481,12 +482,13 @@ function validateDecodedCoreTargets(
 ): CardManifestCoreTargets {
   validateCharacterPoolTargets(manifest);
   const externalNodes = parseExternalNodes(externalNodeInventoryInput);
+  const pool = injectionForCard(manifest.coreVersion);
   const nodes: readonly CatalogNode[] = [
     { id: DAOYUAN_CORE_ID, dependencies: {}, conflicts: {} },
-    ...(manifest.preinstalledDlcs ?? []).map(({ packageId }) => ({
+    ...[...manifest.preinstalledDlcs ?? [], ...pool ? [pool] : []].map(({ packageId }) => ({
       id: packageId, dependencies: { [DAOYUAN_CORE_ID]: manifest.coreVersion }, conflicts: {},
     })),
-    ...externalNodes.map(normalizedExternalNode),
+    ...externalNodes.map(node => normalizedExternalNode(node, manifest)),
   ];
   assertKnownTargets(nodes);
   return Object.freeze({ manifest, externalNodes, nodes });

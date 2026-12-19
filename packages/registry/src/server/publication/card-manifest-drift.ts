@@ -7,7 +7,7 @@ import {
   normalizeCardManifest,
 } from '@daoyuan/domain/card-manifest';
 import semver from 'semver';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import type {
   RegistryIndex,
@@ -23,7 +23,7 @@ import {
   type TrustedCardManifestV1,
   type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
-import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
+import { isInjectionHistory, isHistoricalCardComponentId, normalizeReleaseRelations, type ResolutionRelation } from '@daoyuan/domain/resolution/historical-relations';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
@@ -68,7 +68,7 @@ const projectTrustedCardManifest = Effect.fn('registry.publication.project-trust
 });
 
 function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV2[] {
-  return index.packages.map((pkg): TrustedPackageV2 => {
+  return index.packages.filter(pkg => !isInjectionHistory(pkg)).map((pkg): TrustedPackageV2 => {
     const type = pkg.availability === 'available'
       ? pkg.type
       : workshopPackageTypeOf(pkg.packageId);
@@ -109,6 +109,27 @@ function releaseCandidate(
   };
 }
 
+// Only a release's own unavoidable historical conflicts can exempt it.
+// Dependency failures never narrow its direct core support.
+function blockedOnEverySupportedCard(
+  candidate: PrePublicationPackageCandidateV1,
+  cards: readonly TrustedCardManifestV1[],
+) {
+  const conflicts = Object.fromEntries(Object.entries(candidate.conflicts)
+    .filter(([id]) => isHistoricalCardComponentId(id)));
+  if (!Object.keys(conflicts).length) return false;
+  let supported = false;
+  for (const card of cards) {
+    const projected = normalizeReleaseRelations({ dependencies: candidate.dependencies, conflicts }, card);
+    const matchesCore = ({ targetId, range }: ResolutionRelation) =>
+      targetId === DAOYUAN_CORE_ID && semver.satisfies(card.coreVersion, range);
+    if (projected.dependencies.some(dep => dep.targetId === DAOYUAN_CORE_ID && !matchesCore(dep))) continue;
+    supported = true;
+    if (!projected.ineligibleComponentIds.length && !projected.conflicts.some(matchesCore)) return false;
+  }
+  return supported;
+}
+
 /**
  * Re-proves every immutable Registry release against the proposed manifest set
  * with the same deterministic resolver used by the publication acceptance
@@ -147,20 +168,16 @@ export const recomputeRegistryCardManifestDriftV1 = Effect.fn('registry.publicat
   try {
     for (const pkg of catalog.packages) {
       for (const release of pkg.releases) {
-        // A release that conflicts with a card component is ineligible on
-        // every card, whatever the manifest set; no manifest change can make
-        // it installable or break it, so it has nothing to re-prove. Its
-        // signed relations stay in the catalog, where the resolver itself
-        // refuses to select it for any dependent.
-        if (normalizeReleaseRelations(release).ineligibleComponentIds.length > 0) continue;
-        releaseCount += 1;
-        const result = resolvePrePublicationCandidate(
-          releaseCandidate(pkg, release),
-          catalog,
-        );
+        const candidate = releaseCandidate(pkg, release);
+        if (blockedOnEverySupportedCard(candidate, catalog.cardManifests)) continue;
+        const result = resolvePrePublicationCandidate(candidate, catalog);
         if (!result.resolvable) {
-          throw new RegistryCardManifestDriftError('release_incompatible');
+          throw new RegistryCardManifestDriftError('release_incompatible', {
+            cause: new Error(JSON.stringify({ packageId: pkg.id, version: release.version,
+              dependencies: release.dependencies, conflicts: release.conflicts, attempts: result.attempts })),
+          });
         }
+        releaseCount += 1;
       }
     }
   } catch (error) {

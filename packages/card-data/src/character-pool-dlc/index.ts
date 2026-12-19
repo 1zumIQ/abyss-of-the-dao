@@ -54,8 +54,7 @@ function isCharacterPoolDlcCoreVersion(coreVersion: string): coreVersion is Work
  * Workshop template; the card's host ID, script name, placement and switch
  * stay. It adds no entry of its own.
  *
- * The generator is pure. Publishing a release is an operator action through
- * the authoring API, never a side effect of building it.
+ * Preview and Tavern derive the same declarations without a download.
  */
 export function buildWorkshopCharacterPoolDlcRelease(coreVersion: string): WorkshopCharacterPoolDlcRelease {
   if (!isCharacterPoolDlcCoreVersion(coreVersion)) {
@@ -98,4 +97,11 @@ export function buildWorkshopCharacterPoolDlcRelease(coreVersion: string): Works
 /** Every official character-pool DLC release, one per supported core version, in core order. */
 export function buildWorkshopCharacterPoolDlcReleases(): readonly WorkshopCharacterPoolDlcRelease[] {
   return Object.freeze(coreVersions.map(buildWorkshopCharacterPoolDlcRelease));
+}
+
+/** Each built-in declaration addresses exactly one stable original. */
+export function injectionReplacements(version: string) {
+  return buildWorkshopCharacterPoolDlcRelease(version).entries.map(({ type, target, ...edits }) => ({
+    entryId: target.entryId, kind: type, target, ...edits,
+  }));
 }

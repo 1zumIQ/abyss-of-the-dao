@@ -16,7 +16,7 @@ import {
 import { z } from 'zod';
 import { characterInjectionSchema } from '@daoyuan/domain/entry-content/kind-content';
 import { imageSchemaV2 } from '@daoyuan/content/images';
-import { BUNDLE_CORE_VERSION, DAOYUAN_CORE_ID, isBuiltinDlc, isCardOwner, WORKSHOP_PACKAGE_TYPES, workshopEntryKey, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { injectionId, BUNDLE_CORE_VERSION, DAOYUAN_CORE_ID, isBuiltinDlc, isCardOwner, WORKSHOP_PACKAGE_TYPES, workshopEntryKey, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { EMBED_THEMES } from '@daoyuan/embed/protocol/theme';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -2276,8 +2276,10 @@ function addPlanReplacementIssues(
     for (const declaration of replacement.declarations) {
       const key = `${declaration.packageId}\u0000${declaration.version}\u0000${declaration.entryId}`;
       const provider = packages.get(declaration.packageId);
-      if (!provider || provider.release.version !== declaration.version
-        || !workshopEntryContentVersionHasOperations(provider.contentVersion)
+      const builtIn = declaration.packageId === injectionId && plan.target.installedBuiltinDlcs?.includes(injectionId);
+      if ((builtIn ? provider || declaration.version !== plan.target.coreVersion
+        : !provider || provider.release.version !== declaration.version
+          || !workshopEntryContentVersionHasOperations(provider.contentVersion))
         || declaration.packageId === replacement.target.packageId
         || ownedEntries.has(workshopEntryKey(declaration)) || used.has(key)) {
         context.addIssue({
@@ -2289,7 +2291,7 @@ function addPlanReplacementIssues(
       used.add(key);
     }
     const evidenceOwners = [
-      ...replacement.declarations.map(({ packageId }) => packageId),
+      ...replacement.declarations.map(({ packageId }) => packageId).filter(id => !plan.target.installedBuiltinDlcs?.includes(id)),
       ...(isCardOwner(owner) ? [] : [owner]),
     ];
     if (evidenceOwners.some((packageId) => hasEvidence.get(packageId) !== true)) {
@@ -3737,17 +3739,23 @@ export type WorkshopTavernApplyPlan = WorkshopTavernApplyPlanV3;
 export function workshopTavernVerificationPlan(
   plan: WorkshopTavernApplyPlan,
   releases: ReadonlyMap<string, WorkshopTavernPlanReleaseV1> | undefined,
+  capturedCoreVersion: string | undefined,
 ): WorkshopTavernApplyPlan {
   const { source, target } = plan;
   if (!source.installedBuiltinDlcs || target.installedBuiltinDlcs) return plan;
-  if (target.coreVersion || target.primaryWorldbooks.length || target.cardRegexes.length || target.cardScripts.length
+  // Renamed cards have no name lookup. Preinstalled membership predates
+  // on-demand injection and was only recorded by the bundle card.
+  const coreVersion = capturedCoreVersion ?? (source.installedBuiltinDlcs.includes(injectionId)
+    ? source.replacements.find(item => item.declarations.some(d => d.packageId === injectionId))?.ownerVersion
+    : BUNDLE_CORE_VERSION);
+  if (!coreVersion || target.coreVersion || target.primaryWorldbooks.length || target.cardRegexes.length || target.cardScripts.length
     || !releases || target.packages.length >= releases.size
     || target.packages.some(({ release }) => !isWorkshopTavernPlanReleaseExactV1(releases.get(release.packageId), release))) {
     throw new TypeError('Package recovery must remove only recorded releases');
   }
   return {
     ...plan,
-    target: { ...target, installedBuiltinDlcs: source.installedBuiltinDlcs, coreVersion: BUNDLE_CORE_VERSION },
+    target: { ...target, installedBuiltinDlcs: source.installedBuiltinDlcs, coreVersion },
   };
 }
 

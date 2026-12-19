@@ -63,9 +63,12 @@ export function useConfigurationSession(
   const mutationDisabled = busy || state.readOnly || state.analysis.status === 'checking';
   const controls = card?.bundleControls;
   const notice = injectionNotice(state);
+  const converting = projection.graph.nodes.some(node =>
+    node.ownerId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId && node.change === 'version-changed');
   const poolNotice = (controls || notice) && (
     <div className={styles.injectionBar}>
       {controls && <PreinstalledBundles controls={controls} actions={actions} disabled={mutationDisabled} />}
+      {converting && <span role="status">{t('injection.convert')}</span>}
       {controls?.directDirectory && <span role="alert">{t('bundle.direct')}</span>}
       {notice && <span role="status">{t(notice)}</span>}
       {poolPlan === 'suggested' && (

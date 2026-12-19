@@ -248,9 +248,9 @@ export function ReleaseView({
           {t("this_version_cannot_be_installed_again_existing_installations_remain_u")}</Notice>
       ) : null}
 
-      {/* A historical release that conflicts with a card component stays listed, marked as not installable. */}
+      {/* A historical release that conflicts with a card component stays listed, with a compatibility notice. */}
       {release.relations.ineligibleComponentIds.length > 0 ? (
-        <Notice role="status" title={t("this_version_cannot_be_installed")} tone="warning">
+        <Notice role="status" title={t("historical_conflicts")} tone="warning">
           {t("conflicts_with_retired_card_components_value", {
             value1: release.relations.ineligibleComponentIds.join(', '),
           })}

@@ -1,6 +1,6 @@
 'use client';
 
-import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, injectionId } from '@daoyuan/content/workshop-identity';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
@@ -45,11 +45,12 @@ export function PreinstalledBundles({ controls, actions, disabled }: Readonly<{
                     role="switch"
                     type="checkbox"
                   />
-                  {displayName}
+                  {packageId === injectionId ? t('injection.name') : displayName}
                 </label>
               </legend>
               <div className={styles.bundleEntries}>
-                {entries.map(({ entryId, enabled, editable, name }) => (
+                {packageId === injectionId ? entries.map(({ entryId, name }) =>
+                  <span key={entryId}>{name}</span>) : entries.map(({ entryId, enabled, editable, name }) => (
                   <label key={entryId}>
                     <input
                       checked={installed && enabled === true}

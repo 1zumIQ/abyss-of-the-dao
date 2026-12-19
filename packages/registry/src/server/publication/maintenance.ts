@@ -16,8 +16,7 @@ import {
 } from '@daoyuan/rules/card-manifest-integrity';
 import semver from 'semver';
 import {
-  normalizeReleaseRelations,
-  DAOYUAN_CORE_ID,
+  isInjectionHistory,
 } from '@daoyuan/domain/resolution/historical-relations';
 
 import {
@@ -215,52 +214,14 @@ export function createRegistryCardManifestSetV1(
 function packageTargetStubs(
   index: RegistryIndex,
 ): readonly CardManifestExternalNodeV1[] {
-  return Object.freeze(index.packages.map(({ packageId }) => ({
+  return Object.freeze(index.packages.filter(pkg => !isInjectionHistory(pkg)).map(({ packageId }) => ({
     id: packageId,
     dependencies: {},
     conflicts: {},
   })));
 }
 
-/**
- * Every installable release must keep its dependencies satisfiable by name.
- * Relations are read as resolution reads them: a historical card-component
- * dependency requires the core, or the official character-pool DLC, with its
- * signed range. A core dependency needs some target core version inside its
- * range. Packages come from the Index releases or its card manifests. Card components are never targets. Conflicts constrain nothing
- * here, and a release that conflicts with a card component is ineligible on
- * every card whatever the manifest set, so it places no requirement on it.
- */
-function assertPackageDependencyTargets(
-  manifests: readonly PublishedCardManifest[],
-  index: RegistryIndex,
-): void {
-  const packageIds = new Set(index.packages.map(({ packageId }) => packageId));
-  for (const manifest of manifests) {
-    if ('preinstalledDlcs' in manifest) {
-      for (const dlc of manifest.preinstalledDlcs ?? []) packageIds.add(dlc.packageId);
-    }
-  }
-  const coreVersions = manifests.map(({ coreVersion }) => coreVersion);
-
-  for (const pkg of index.packages) {
-    for (const release of pkg.releases) {
-      const relations = normalizeReleaseRelations(release);
-      if (relations.ineligibleComponentIds.length > 0) continue;
-      for (const { targetId, range } of relations.dependencies) {
-        if (targetId === DAOYUAN_CORE_ID) {
-          if (!coreVersions.some((version) => semver.satisfies(version, range))) {
-            throw new TypeError(`No Registry core version satisfies ${range}`);
-          }
-        } else if (!packageIds.has(targetId)) {
-          throw new TypeError(`Unknown Registry package target: ${targetId}`);
-        }
-      }
-    }
-  }
-}
-
-const validateCardManifestDrift = Effect.fn('registry.publication.validate-card-manifest-drift')(function* (
+export const validateCardManifestDrift = Effect.fn('registry.publication.validate-card-manifest-drift')(function* (
   target: NormalizedCardManifestSet,
   currentIndex: RegistryIndex | null,
 ): Effect.fn.Return<void, unknown> {
@@ -278,7 +239,6 @@ const validateCardManifestDrift = Effect.fn('registry.publication.validate-card-
       if ('components' in manifest) validateCardManifestCatalogTargetIntegrity(manifest, externalTargets);
       else validateCardManifestCoreTargetIntegrity(manifest, externalTargets);
     }
-    assertPackageDependencyTargets(target.manifests, currentIndex);
   } catch (error) {
     throw catalogError(error);
   }

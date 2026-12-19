@@ -227,9 +227,9 @@ describe('Registry CardManifest drift recomputation', () => {
     });
 
     await expect(runPromise(recomputeRegistryCardManifestDriftV1([v52], dependent)))
-      .rejects.toMatchObject({ reason: 'release_incompatible' });
+      .resolves.toEqual({ coreVersionCount: 1, packageCount: 1, releaseCount: 1 });
     await expect(runPromise(recomputeRegistryCardManifestDriftV1([v52], withCharacterPool(dependent, '5.2.0'))))
-      .resolves.toEqual({ coreVersionCount: 1, packageCount: 2, releaseCount: 2 });
+      .rejects.toMatchObject({ reason: 'catalog_invalid' });
   });
 
   it('skips a release that a card-component conflict makes ineligible on every card', async () => {
@@ -247,11 +247,11 @@ describe('Registry CardManifest drift recomputation', () => {
     const viaPool = { 'dlc:daoyuan.workshop_character_pool': '^5.2.0' };
     await expect(runPromise(recomputeRegistryCardManifestDriftV1(
       [v52],
-      withCharacterPool(withRelations(registryIndex([v52]), viaPool), '5.2.0'),
-    ))).resolves.toMatchObject({ releaseCount: 2 });
+      withRelations(registryIndex([v52]), viaPool),
+    ))).resolves.toMatchObject({ releaseCount: 1 });
     await expect(runPromise(recomputeRegistryCardManifestDriftV1(
       [v52],
-      withCharacterPool(withRelations(registryIndex([v52]), viaPool, { 'daoyuan.core': '^5.2.0' }), '5.2.0'),
+      withRelations(registryIndex([v52]), viaPool, { 'daoyuan.core': '^5.2.0' }),
     ))).rejects.toMatchObject({ reason: 'release_incompatible' });
   });
 

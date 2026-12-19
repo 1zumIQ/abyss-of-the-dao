@@ -1,5 +1,5 @@
 import semver from 'semver';
-import { builtinDlcsForManifest, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, builtinDlcsForManifest, isCardOwner } from '@daoyuan/content/workshop-identity';
 
 import type {
   FailedResponse,
@@ -207,13 +207,13 @@ function relationsOf(context: SolverContext, release: Candidate): NormalizedRele
   if (!relations) {
     relations = 'packageId' in release
       ? { dependencies: release.dependencies, conflicts: [], ineligibleComponentIds: [] }
-      : normalizeReleaseRelations(release);
+      : normalizeReleaseRelations(release, context.manifest);
     context.relations.set(release, relations);
   }
   return relations;
 }
 
-/** Whether a release conflicts with a card component and so cannot be installed. */
+/** Whether a historical conflict has no unambiguous owner on this card. */
 function isIneligible(context: SolverContext, release: Candidate): boolean {
   return relationsOf(context, release).ineligibleComponentIds.length > 0;
 }
@@ -780,7 +780,7 @@ function search(context: SolverContext, state: SearchState): SearchResult {
   const allFailures: ResolverIssue[] = [];
 
   for (const release of candidates) {
-    // A release that conflicts with a card component is never selected. An
+    // A conflict whose owner cannot be determined blocks this release. An
     // unpinned solve moves on to the next release; a pinned or retained one
     // has no other candidate and fails with this issue.
     if (isIneligible(context, release)) {
@@ -1023,11 +1023,8 @@ function failedResponse(
  * Resolves an installation request against a decoded, trusted immutable
  * catalog snapshot. The exact card is one fixed root, `daoyuan.core`; only it
  * and packages are nodes, whatever components a catalog frozen earlier still
- * lists. Relations are interpreted per exact release before solving, so a
- * historical dependency on a card component constrains the core or the
- * character-pool DLC, and a release that conflicts with a card component is
- * never a candidate. I/O, persistence, and schema decoding remain outside
- * this pure deterministic domain function.
+ * lists. Project historical relations against the attempted card before
+ * solving. I/O and schema decoding stay outside this function.
  */
 export function resolveWorkshopConfiguration(
   request: ResolverRequest,
@@ -1045,12 +1042,11 @@ export function prepareWorkshopCatalog(catalog: TrustedCatalogSnapshotDataV2) {
   }
   const ranges: SolverContext['ranges'] = new Map();
   const releases = new WeakMap<SolverPackage, Candidate[]>();
-  const relations: SolverContext['relations'] = new WeakMap();
   return {
     packagesById,
     resolve(request: ResolverRequest): ResolverResponse {
       return resolveRequest(
-        request, manifestsByVersion.get(request.coreVersion), packagesById, ranges, releases, relations,
+        request, manifestsByVersion.get(request.coreVersion), packagesById, ranges, releases, new WeakMap(),
       );
     },
   };
@@ -1072,7 +1068,8 @@ function resolveRequest(
     }]);
   }
 
-  const bundles = builtinDlcsForManifest(manifest.coreVersion, manifest.cardManifestHash);
+  builtinDlcsForManifest(manifest.coreVersion, manifest.cardManifestHash);
+  const bundles = cardDlcs(manifest.coreVersion);
   if (bundles.length) {
     const candidates = new Map(packagesById);
     for (const { packageId } of bundles) {

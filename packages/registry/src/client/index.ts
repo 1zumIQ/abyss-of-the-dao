@@ -15,6 +15,7 @@ export {
   acceptWorkshopRegistrySnapshotBytes,
   acceptWorkshopRegistrySnapshotBytesValue,
   createWorkshopRegistrySnapshotClient,
+  type WorkshopRegistrySnapshotHandle,
 } from './snapshot-client';
 export {
   WORKSHOP_REGISTRY_BUILD_TRUST_ENVIRONMENT_VARIABLES,

@@ -1,3 +1,4 @@
+import { matchesPublishedInjection } from '@daoyuan/domain/resolution/historical-relations';
 import { workshopTavernMigrationSwitchesSchema } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
@@ -24,7 +25,7 @@ import {
   packageIdSchemaV1,
 } from '@daoyuan/domain/mod-content/primitives';
 import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { injectionId, injectionForCard, isBuiltinDlc, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import {
   deepFreezeLocalPreviewValue,
@@ -533,7 +534,7 @@ function proposedCoreFromActual(
     kind: 'core',
     id: DAOYUAN_CORE_ID,
     version: core.version,
-    ...(core.bundleOwners && { installedBuiltinDlcs: [...installedCardBundles(core)].sort(compareUtf16CodeUnits) }),
+    ...((core.bundleOwners || core.installedBuiltinDlcs !== undefined) && { installedBuiltinDlcs: [...installedCardBundles(core)].sort(compareUtf16CodeUnits) }),
     entries: Object.freeze(core.entries.map((entry) => (
       proposedEntryFromActual(entry, execution, 'core')
     ))),
@@ -629,8 +630,13 @@ function projectBundleSwitches(
 export function createLocalPreviewProposalStateV1(
   actual: LocalPreviewActualStateV1 | null = null,
 ): LocalPreviewProposalStateV1 {
-  const core = actual?.core ? proposedCoreFromActual(actual.core, actual) : null;
-  const packages = actual?.packages.map(pkg => proposedPackageFromActual(pkg, actual)) ?? [];
+  let core = actual?.core ? proposedCoreFromActual(actual.core, actual) : null;
+  const legacy = actual?.packages.find(pkg => pkg.id === injectionId);
+  const release = legacy?.selectedRelease;
+  const convert = core && injectionForCard(core.version) && !core.installedBuiltinDlcs?.includes(injectionId)
+    && !legacy?.entries.length && release?.artifactSha256 && matchesPublishedInjection(release.version, release.artifactSha256);
+  if (core && convert) core = { ...core, installedBuiltinDlcs: [...core.installedBuiltinDlcs ?? [], injectionId].sort(compareUtf16CodeUnits) };
+  const packages = actual?.packages.filter(pkg => !convert || pkg.id !== injectionId).map(pkg => proposedPackageFromActual(pkg, actual)) ?? [];
   return createState({
     actual,
     core: projectBundleSwitches(actual, core),
@@ -886,19 +892,20 @@ export function applyLocalPreviewPackageActionsV1(
   const pins = new Map(state.hardPins.map((pin) => [pin.packageId, pin]));
   const exclusions = new Set(state.hardExclusions);
   const builtins = new Set(Object.values(state.actual?.core?.bundleOwners ?? {}).map(owner => owner.packageId));
+  if (state.core && injectionForCard(state.core.version)) builtins.add(injectionId);
   const selectedBuiltins = new Set(state.core?.installedBuiltinDlcs);
   // Pinning sorts the selection. Later additions retain their insertion order.
   let lastPin: LocalPreviewPackageBatchMemberV1 | undefined;
   for (const action of actions) if (action.kind === 'pin-package') lastPin = action;
   for (const action of actions) {
     const id = packageBatchMemberId(action);
-    if (builtins.has(id)) {
+    if (builtins.has(id) && !packages.has(id)) {
       if (action.kind === 'add-package') {
         selectedBuiltins.add(id);
         exclusions.delete(id);
       } else if (action.kind === 'remove-package') {
         selectedBuiltins.delete(id);
-        exclusions.add(id);
+        if (!action.allowAsDependency) exclusions.add(id);
       } else fail('ACTION_INVALID');
       continue;
     }
@@ -1131,6 +1138,7 @@ function applyDirectAction(
     packages,
     hardPins,
     hardExclusions,
+    poolPlan: action.kind === 'add-package' && action.packageId === injectionId ? undefined : state.poolPlan,
     resolution: uncheckedResolution(),
   }) as LocalPreviewProposalSnapshotV1;
 }
@@ -1221,7 +1229,7 @@ function assertResolvedPackageSelections(
   }
   const excluded = new Set(direct.hardExclusions);
   for (const { id } of direct.actual?.packages ?? []) {
-    if (!excluded.has(id) && !byPackageId.has(id)) fail('RESOLUTION_RESULT_INVALID');
+    if (id !== injectionId && !excluded.has(id) && !byPackageId.has(id)) fail('RESOLUTION_RESULT_INVALID');
   }
 }
 
@@ -1285,7 +1293,7 @@ function coreWithEffectiveDefaults(
 
 export type TemporaryPackageConstraint = Readonly<{
   direct: LocalPreviewProposalSnapshotV1;
-  action: Extract<LocalPreviewPackageBatchMemberV1, { kind: 'pin-package' | 'remove-package' }>;
+  action: Extract<LocalPreviewPackageBatchMemberV1, { kind: 'add-package' | 'pin-package' | 'remove-package' }>;
 }>;
 
 export type PreparedLocalPreviewProposalActionV1 = Readonly<{
@@ -1315,8 +1323,30 @@ export async function prepareLocalPreviewProposalActionV1(
   const selection = input.direct
     ? { ...direct, ...applyLocalPreviewPackageActionsV1(direct, [input.action]) }
     : direct;
-  const result = await resolver.resolve(resolutionRequest(before, selection, actionId, action));
+  if (selection.packages.some(pkg => isBuiltinDlc(pkg.id)) || selection.hardPins.some(pin => isBuiltinDlc(pin.packageId))) {
+    fail('RESOLUTION_RESULT_INVALID');
+  }
+  const request = resolutionRequest(before, selection, actionId, action);
+  let result = await resolver.resolve(request);
+  // Only propose removing conflicting inherited bundles. Explicit additions stay roots.
+  if (result.status === 'unsatisfiable' && selection.actual?.core && !input.direct) {
+    const inherited = installedCardBundles(selection.actual.core);
+    const removable = new Set(result.reasons.flatMap(reason =>
+      reason.kind === 'conflict' && reason.targetNodeId !== injectionId && inherited.includes(reason.targetNodeId)
+        && selection.core?.installedBuiltinDlcs?.includes(reason.targetNodeId) ? [reason.targetNodeId] : []));
+    if (removable.size) {
+      const retry = await resolver.resolve({ ...request,
+        packages: request.packages.filter(pkg => !removable.has(pkg.packageId)),
+        hardExclusions: [...request.hardExclusions, ...removable],
+      });
+      if (retry.status === 'resolved') result = retry;
+    }
+  }
   if (result.status === 'resolved') assertResolvedPackageSelections(selection, result.packages);
+  if (result.status === 'resolved' && result.loadOrder && direct.core?.installedBuiltinDlcs) {
+    const installedBuiltinDlcs = result.loadOrder.filter(isBuiltinDlc).sort(compareUtf16CodeUnits);
+    return { actionId, before, direct: { ...direct, core: { ...direct.core, installedBuiltinDlcs } }, result };
+  }
   return { actionId, before, direct, result };
 }
 

@@ -1,6 +1,6 @@
+import { cardDlcs, DAOYUAN_CORE_ID, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { z } from 'zod';
-import { DAOYUAN_CORE_ID, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import {
@@ -61,7 +61,7 @@ export function localPreviewViewModelNodeLabel(
   }
   const lookup = index ? pinnedRegistryLookupV1(index.current) : null;
   const card = index?.current.cardManifests.find(item => item.coreVersion === version);
-  const builtin = card && 'preinstalledDlcs' in card && card.preinstalledDlcs?.find(item => item.packageId === ownerId);
+  const builtin = card && cardDlcs(card.coreVersion).find(item => item.packageId === ownerId);
   if (builtin) return { kind: 'named', name: builtin.displayName };
   const pkg = lookup?.registryPackage(ownerId);
   const release = pkg?.availability === 'available'

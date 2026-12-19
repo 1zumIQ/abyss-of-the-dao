@@ -105,8 +105,7 @@ function projectOverview(
       dependencies: release.counts.dependencies,
       conflicts: release.counts.conflicts,
     },
-    // A historical release that conflicts with a card component stays listed
-    // with its signed relations, marked as installable on no card.
+    // Keep original conflicts visible until Preview determines their owners.
     ineligibleComponentIds: releaseIneligibleComponentIds(document.conflicts),
     hasReadme: document.readme !== null,
     artifact: {

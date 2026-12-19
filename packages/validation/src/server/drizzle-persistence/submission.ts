@@ -1,3 +1,4 @@
+import { isBuiltinDlc } from '@daoyuan/content/workshop-identity';
 import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import 'server-only';
 
@@ -261,7 +262,7 @@ export const beginSubmission = Effect.fn('validation.begin-submission')(function
       ? success({ kind: 'replay' as const, submission: replay })
       : failure('SUBMISSION_CONFLICT');
   }
-  if (workflow.status !== 'draft' || draft.frozen) {
+  if (isBuiltinDlc(packageRow.packageId) || workflow.status !== 'draft' || draft.frozen) {
     return failure('DRAFT_NOT_EDITABLE');
   }
 
