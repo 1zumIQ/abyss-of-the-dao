@@ -51,10 +51,21 @@ export function verifyBundleBindings(
       switches.set(ref.uid, change.enabled);
     }
   }
+  const regexSwitches = new Map(plan.target.cardRegexes.map(change => [change.sourceIdentity.id, change.enabled]));
   for (const { packageId, memberEntryIds } of card.preinstalledDlcs) {
     const selected = installed.includes(packageId);
     for (const id of memberEntryIds) {
       const binding = definitions.get(id)?.sourceBinding;
+      if (binding?.sourceType === 'regex') {
+        const current = capture.characterRegexCapture.byId.get(binding.sourceId)?.regex;
+        if (!current || current.scriptName !== binding.sourceName) {
+          throw new TypeError('Missing or ambiguous Regex bundle binding');
+        }
+        if (!selected && (regexSwitches.get(binding.sourceId) ?? current.enabled)) {
+          throw new TypeError('An absent bundle cannot leave a Regex enabled');
+        }
+        continue;
+      }
       if (binding?.sourceType !== 'worldbook') throw new TypeError('Missing native DLC member');
       const current = capture.locators.primaryEntry(primary, binding.sourceId);
       if (!current || workshopWorldbookTitle(current.name) !== binding.sourceName) {
@@ -75,5 +86,9 @@ export function bundleBindingsUnchanged(before: CaptureRecord, after: CaptureRec
     const a = before.locators.primaryEntry(name, uid);
     const b = after.locators.primaryEntry(name, uid);
     return a && b && workshopWorldbookTitle(a.name) === workshopWorldbookTitle(b.name) && a.enabled === b.enabled;
+  }) && bundle.regexIds.every(id => {
+    const a = before.characterRegexCapture.byId.get(id)?.regex;
+    const b = after.characterRegexCapture.byId.get(id)?.regex;
+    return a && b && a.scriptName === b.scriptName && a.enabled === b.enabled;
   }));
 }

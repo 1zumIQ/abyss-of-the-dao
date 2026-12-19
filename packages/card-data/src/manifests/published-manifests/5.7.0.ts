@@ -6080,6 +6080,34 @@ const manifest: unknown = {
           "daoyuan.worldbook.人物详情_苏半夏",
           "daoyuan.worldbook.人物详情_洛挽心"
         ]
+      },
+      {
+        "packageId": "dlc:daoyuan.character_creator",
+        "displayName": "开局创造人物2",
+        "memberEntryIds": [
+          "daoyuan.regex.开局创造人物2"
+        ]
+      },
+      {
+        "packageId": "dlc:daoyuan.mvu_statusbar",
+        "displayName": "MVU状态栏",
+        "memberEntryIds": [
+          "daoyuan.regex.mvu_statusbar"
+        ]
+      },
+      {
+        "packageId": "dlc:daoyuan.chiyu_statusbar",
+        "displayName": "【吃鱼】道渊状态栏 V2.0.1",
+        "memberEntryIds": [
+          "daoyuan.regex.吃鱼_mvu状态栏_v1_9_5"
+        ]
+      },
+      {
+        "packageId": "dlc:daoyuan.qiyue_statusbar",
+        "displayName": "【123321】MVU状态栏 · 绮月三景 v5.6.2",
+        "memberEntryIds": [
+          "daoyuan.regex.绮月三景"
+        ]
       }
     ]
   }

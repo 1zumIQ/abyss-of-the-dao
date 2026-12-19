@@ -1388,6 +1388,17 @@ describe('Workshop preview Worker runtime', () => {
     expect(imported.state.projection.packages.filter(item => item.actual).map(item => item.packageId))
       .toEqual(bundles.map(bundle => bundle.packageId).sort());
     expect(imported.state.projection.diff.summary.hasChanges).toBe(false);
+    const statusBar = bundles.find(bundle => bundle.memberEntryIds.includes('daoyuan.regex.mvu_statusbar'))!;
+    await accept(await harness.send({
+      kind: 'set-package-intent', packageId: statusBar.packageId, intent: { operation: 'remove' },
+    }));
+    expect(await harness.createTavernApplyPlan(snapshotId)).toMatchObject([{
+      type: 'apply-plan', plan: { target: {
+        cardRegexes: [{ entryId: 'daoyuan.regex.mvu_statusbar', enabled: false }],
+        primaryWorldbooks: [], packages: [],
+      } },
+    }]);
+    await harness.send({ kind: 'undo' });
     const selected = bundles.reduce((a, b) => a.uids.length >= b.uids.length ? a : b);
     expect(await harness.detailNode(selected.packageId, 'package')).toMatchObject([
       { status: 'success', result: { node: { canPinVersion: false, canChangeMembership: true } } },
