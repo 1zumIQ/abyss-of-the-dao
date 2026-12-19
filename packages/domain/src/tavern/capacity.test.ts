@@ -257,8 +257,11 @@ describe('Tavern observation capacity', () => {
     expect(workshopTavernSnapshotSchemaV5.safeParse(input).success).toBe(false);
   });
 
-  it('rechecks every byte of a repeated capture including edited bodies sharing a prefix', () => {
-    const prefix = '同一正文😀'.repeat(4_000);
+  it.each([
+    ['sparse', '同一正文😀'],
+    ['densely escaped', '\n中'],
+  ])('rechecks every byte of a repeated capture including edited %s bodies sharing a prefix', (_case, unit) => {
+    const prefix = unit.repeat(24_000 / unit.length);
     const input = currentSnapshot();
     input.worldbookEntries = ['one', 'two', 'three'].map((suffix, uid) => ({
       sourceId: `source_0000000${uid}`, source: 'primary', managed: null,
