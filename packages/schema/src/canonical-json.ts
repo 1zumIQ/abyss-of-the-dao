@@ -85,16 +85,28 @@ function assertPrimitive(input: unknown): asserts input is JsonPrimitive {
   }
 }
 
+/**
+ * Canonical texts of frozen subtrees serialized before. A caller that keeps
+ * unchanged parts of a large value, such as a catalog's packages, records each
+ * part once and later serializations copy its text instead of walking it.
+ */
+export type CanonicalJsonTexts = WeakMap<object, string>;
+
 type Traversal = {
   readonly active: Set<object>;
+  readonly known?: CanonicalJsonTexts;
   readonly local: Prototypes;
   scratch?: Uint8Array;
   readonly unescaped?: Map<number, string>;
   readonly lengths?: CanonicalJsonStringLengths;
 };
 
-function traversal(unescaped?: Map<number, string>, lengths?: CanonicalJsonStringLengths): Traversal {
-  return { active: new Set(), local: localPrototypes(), unescaped, lengths };
+function traversal(
+  unescaped?: Map<number, string>,
+  lengths?: CanonicalJsonStringLengths,
+  known?: CanonicalJsonTexts,
+): Traversal {
+  return { active: new Set(), local: localPrototypes(), unescaped, lengths, known };
 }
 
 /** Read only data descriptors, in input order, so no getter or serialization hook runs. */
@@ -202,6 +214,9 @@ function orderFields(keys: string[], orders: Map<number, FieldOrder>, fields?: s
 
 function serializeStrict(input: unknown, state: Traversal, orders: Map<number, FieldOrder>): string {
   if (input === null || typeof input !== 'object') return primitiveJson(input);
+  // Only a frozen subtree keeps the members its recorded text was made from.
+  const known = state.known?.get(input);
+  if (known !== undefined && Object.isFrozen(input)) return known;
   if (state.active.has(input)) rejectNonJsonInput('circular references are not JSON values');
   state.active.add(input);
   const prototype: unknown = Object.getPrototypeOf(input);
@@ -239,13 +254,16 @@ function serializeStrict(input: unknown, state: Traversal, orders: Map<number, F
   return json;
 }
 
-/** RFC 8785 with strict JSON and I-JSON Unicode validation at the input boundary. */
-export function canonicalizeJson(input: unknown): string {
-  return serializeStrict(input, traversal(), new Map());
+/**
+ * RFC 8785 with strict JSON and I-JSON Unicode validation at the input boundary.
+ * `known` supplies the texts this function returned earlier for frozen subtrees.
+ */
+export function canonicalizeJson(input: unknown, known?: CanonicalJsonTexts): string {
+  return serializeStrict(input, traversal(undefined, undefined, known), new Map());
 }
 
-export function requireCanonicalJson(input: unknown): string {
-  return canonicalizeJson(input);
+export function requireCanonicalJson(input: unknown, known?: CanonicalJsonTexts): string {
+  return canonicalizeJson(input, known);
 }
 
 /** For JSON.parse results and detached schema outputs with the same dense-array/plain-data guarantees. */

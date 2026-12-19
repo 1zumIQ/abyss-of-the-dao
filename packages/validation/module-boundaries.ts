@@ -33,6 +33,7 @@ export default {
       'domain.entry-content',
       'domain.entry-patch',
       'domain.resolution',
+      'schema.deep-freeze',
       'schema.text',
     ],
     'validation.server': [

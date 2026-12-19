@@ -1,4 +1,5 @@
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import type { CanonicalJsonTexts } from '@daoyuan/schema/canonical-json';
 import 'server-only';
 
 import {
@@ -33,14 +34,21 @@ export type WorkshopValidationCatalogPort<Transaction> = Readonly<{
   readCurrent: (transaction: Transaction) => Promise<FrozenWorkshopValidationCatalog>;
 }>;
 
-function freezeEnvelope(
-  envelope: ReturnType<typeof trustedCatalogSnapshotCodec.encode>,
+/**
+ * Freezes current catalog data with its identity. `known` holds the canonical
+ * texts of frozen parts kept from an earlier catalog; every other part is
+ * serialized here.
+ */
+export function freezeWorkshopValidationCatalog(
+  data: TrustedCatalogSnapshotDataV2,
+  known?: CanonicalJsonTexts,
 ): FrozenWorkshopValidationCatalog {
-  const encoded = canonicalJsonIdentity(envelope);
+  const envelope = { schemaVersion: trustedCatalogSnapshotCodec.schemaVersion, data };
+  const encoded = canonicalJsonIdentity(envelope, known);
   return deepFreeze({
     envelope,
     catalogHash: encoded.sha256,
-    canonicalBytes: Buffer.byteLength(encoded.canonicalJson, 'utf8'),
+    canonicalBytes: encoded.payloadBytes,
   });
 }
 
@@ -62,10 +70,7 @@ export function createWorkshopValidationCatalogPortFromTrustedCatalog<Transactio
 ): WorkshopValidationCatalogPort<Transaction> {
   return Object.freeze({
     readCurrent: promiseFunction((transaction: Transaction) => portStep(() => load(transaction)).pipe(
-      Effect.map((data) => freezeEnvelope({
-        schemaVersion: trustedCatalogSnapshotCodec.schemaVersion,
-        data,
-      })),
+      Effect.map((data) => freezeWorkshopValidationCatalog(data)),
       Effect.catchDefect(Effect.fail),
       Effect.mapError((error) => error instanceof WorkshopValidationError
         ? error
