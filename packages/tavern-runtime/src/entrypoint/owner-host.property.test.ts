@@ -1,10 +1,16 @@
 // @vitest-environment node
 
+import { sameHostValue } from '@daoyuan/domain/tavern';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
-import { materializeManagedWorldbookRaw, projectPersistedWorldbookEntries } from './owner-host';
+import {
+  isExactPersistedJson,
+  materializeManagedWorldbookRaw,
+  projectPersistedWorldbookEntries,
+  samePersistedHostValue,
+} from './owner-host';
 
 const sourceWindow = globalThis as unknown as Window;
 const positiveOrNullArb = fc.option(fc.integer({ min: 1, max: 50 }), { nil: null });
@@ -107,5 +113,59 @@ describe('native managed Worldbook persistence', () => {
       entries: { 1: persistedWorldbookEntry({ delayUntilRecursion }) },
     }) as [{ recursion: { delay_until: unknown } }];
     expect(entry.recursion.delay_until).toBe(expected);
+  });
+});
+
+describe('persisted host value comparison without serializing', () => {
+  /** What Tavern saves, decided by serializing both values. */
+  const serializedEqual = (left: unknown, right: unknown): boolean => {
+    try {
+      const a = JSON.stringify(left);
+      const b = JSON.stringify(right);
+      return a !== undefined && b !== undefined && sameHostValue(JSON.parse(a), JSON.parse(b));
+    } catch {
+      return false;
+    }
+  };
+  const persistedCopy = (value: unknown): unknown => {
+    try {
+      const json = JSON.stringify(value);
+      return json === undefined ? value : JSON.parse(json);
+    } catch {
+      return value;
+    }
+  };
+  const hostValueArb = fc.oneof(
+    { weight: 5, arbitrary: fc.anything({
+      maxDepth: 3,
+      withBigInt: true,
+      withBoxedValues: true,
+      withDate: true,
+      withMap: true,
+      withNullPrototype: true,
+      withObjectString: true,
+      withSet: true,
+      withSparseArray: true,
+      withTypedArray: true,
+    }) },
+    { weight: 1, arbitrary: fc.constantFrom(() => 1, Object.assign(() => 0, { toJSON: () => 1 }), Symbol('s')) },
+  );
+
+  it('agrees with serializing on equal, persisted and unrelated values', () => {
+    fc.assert(fc.property(hostValueArb, hostValueArb, (left, other) => {
+      for (const right of [left, persistedCopy(left), other]) {
+        expect(samePersistedHostValue(left, right)).toBe(serializedEqual(left, right));
+        expect(samePersistedHostValue(right, left)).toBe(serializedEqual(right, left));
+      }
+    }), { numRuns: 500 });
+  });
+
+  it('proves a round trip exact only when it is, and decides plain JSON exactly', () => {
+    fc.assert(fc.property(hostValueArb, (value) => {
+      if (isExactPersistedJson(value)) expect(sameHostValue(value, persistedCopy(value))).toBe(true);
+    }), { numRuns: 500 });
+    fc.assert(fc.property(fc.jsonValue(), (value) => {
+      expect(isExactPersistedJson(value)).toBe(sameHostValue(value, JSON.parse(JSON.stringify(value))));
+    }), { numRuns: 500 });
   });
 });
