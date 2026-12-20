@@ -1483,6 +1483,19 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'stale', partial: false });
     expect(harness.adapter.calls).toHaveLength(callCount);
     expect(harness.runtimeRefreshes).toHaveLength(1);
+
+    harness.emitted.length = 0;
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_after_ack_01',
+      plan: selectedPlan,
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: [],
+    });
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure', code: 'verification-failed', diagnostic: { reason: 'snapshot-unavailable' },
+    });
   });
 
   async function installGroupedWorldbook() {

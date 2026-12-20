@@ -225,7 +225,20 @@ type ControllerOptions = Readonly<{
    * runner's clock, or the system's.
    */
   timers?: TimerPort;
+  /** Optional test-only timing hook. Production callers leave it unset. */
+  onBenchmarkStage?: (stage: WorkshopTavernBenchmarkStage) => void;
 }>;
+
+export type WorkshopTavernBenchmarkStage =
+  | 'controller-verify-start'
+  | 'controller-verify-end'
+  | 'native-write-start'
+  | 'native-write-end'
+  | 'readback-start'
+  | 'readback-end'
+  | 'terminal'
+  | 'chat-refresh-scheduled'
+  | 'result-acknowledged';
 
 type FullCapture = CaptureRecord & { snapshot: WorkshopTavernSnapshot; byteLength: number };
 
@@ -339,6 +352,7 @@ export class WorkshopTavernController {
   readonly #onApplySucceeded: NonNullable<ControllerOptions['onApplySucceeded']>;
   readonly #reporter: HostFailureReporter;
   readonly #timers: TimerPort | undefined;
+  readonly #onBenchmarkStage: NonNullable<ControllerOptions['onBenchmarkStage']>;
   readonly #runner: EffectRunner;
   #capture: CaptureRecord | null = null;
   #prepared: (PreparedRecord & { writeWorldbooks: ReadonlySet<string> }) | null = null;
@@ -396,6 +410,11 @@ export class WorkshopTavernController {
     this.#reporter = options.reporter ?? workshopTavernFailureReporter;
     this.#runner = options.runner ?? (options.timers === undefined ? liveRunner : runnerOnTimers(options.timers));
     this.#timers = options.timers ?? (options.runner === undefined ? undefined : runnerTimers(options.runner));
+    this.#onBenchmarkStage = options.onBenchmarkStage ?? (() => undefined);
+  }
+
+  #benchmarkStage(stage: WorkshopTavernBenchmarkStage): void {
+    this.#onBenchmarkStage(stage);
   }
 
   /** A user dismissal ends the import wait but still owes the verified chat its repaint. */
@@ -729,7 +748,13 @@ export class WorkshopTavernController {
   /** Keep the consumed action identity, but release the replay tree at the matching ACK. */
   acknowledgeResult(actionId: string): void {
     const outcome = this.#outcomeOf(actionId);
-    if (outcome?.kind === 'result') this.#recordOutcome(actionId, { ...outcome, encode: null });
+    if (outcome?.kind === 'result') {
+      this.#recordOutcome(actionId, { ...outcome, encode: null });
+      // The imported snapshot is now owned by the Worker. Keeping the full
+      // capture here only extends the lifetime of every host entry and script.
+      this.#capture = null;
+      this.#benchmarkStage('result-acknowledged');
+    }
   }
 
   #outcomeOf(actionId: string): ApplyOutcome | undefined {
@@ -1122,6 +1147,7 @@ export class WorkshopTavernController {
         stage: 'artifact-verification',
         field: 'artifacts',
       };
+      this.#benchmarkStage('controller-verify-start');
       const verification = yield* this.#artifactVerifier.verify({ ...message, plan: verificationPlan });
       failureDiagnostic = {
         stage: 'target-materialization',
@@ -1183,6 +1209,7 @@ export class WorkshopTavernController {
         writeWorldbooks.add(target.managedName);
       }
       this.#prepared = { ...preparedRecord, writeWorldbooks };
+      this.#benchmarkStage('controller-verify-end');
       this.#emit(emit, {
         type: 'prepared',
         actionId: message.actionId,
@@ -1387,6 +1414,7 @@ export class WorkshopTavernController {
 
       this.#capture = null;
       this.#activeApplyMutating = true;
+      this.#benchmarkStage('native-write-start');
       this.#emit(emit, {
         type: 'apply-state',
         actionId: message.actionId,
@@ -1457,6 +1485,8 @@ export class WorkshopTavernController {
         );
       }
 
+      this.#benchmarkStage('native-write-end');
+
       return { bindingReadback, targetState: prepared.targetState, scope: prepared.scope };
     });
 
@@ -1474,6 +1504,7 @@ export class WorkshopTavernController {
         field: 'snapshot',
       };
       finalVerificationReached = true;
+      this.#benchmarkStage('readback-start');
       const finalCapture = yield* this.#readFinal(
         action,
         { operation: 'final capture', field: 'snapshot' },
@@ -1493,6 +1524,7 @@ export class WorkshopTavernController {
         ));
       }
       assertFinalReadbackMatchesTarget(persisted, finalCapture);
+      this.#benchmarkStage('readback-end');
       return finalCapture;
     });
 
@@ -1519,6 +1551,7 @@ export class WorkshopTavernController {
         Effect.suspend(() => this.#onApplySucceeded(finalCapture)),
       );
       this.#emitOutcome(emit, message.actionId, outcome, bytes);
+      this.#benchmarkStage('terminal');
       // Shown messages were rendered with the replaced scoped Regexes, and
       // SillyTavern's Regex panel and consent check read them on a chat load.
       // As the last step, re-render the chat this apply started in, once; a
@@ -1557,6 +1590,7 @@ export class WorkshopTavernController {
   ): Effect.Effect<void> {
     const reloadChat = this.#adapter.reloadChat;
     if (!reloadChat || this.#chatChanges !== chatChanges) return Effect.void;
+    this.#benchmarkStage('chat-refresh-scheduled');
     return this.#runDetached(
       'post-apply chat reload',
       actionId,
