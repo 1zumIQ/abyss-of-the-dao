@@ -147,11 +147,23 @@ function renderSection(
 // The open view is remembered for the page's life; every test starts on a fresh page.
 afterEach(() => forgetRememberedState());
 
-function openView(view: 'view.doctor' | 'view.migrate') {
+function openView(view: 'view.doctor' | 'view.migrate' | 'view.reset') {
   fireEvent.click(screen.getByRole('button', { name: startsWith(t(view)) }));
 }
 
 describe('Settings › Migration section', () => {
+  it('previews a reset for the current card and prepares its deletions', async () => {
+    const current = record('reset_012345', { actions: ['delete'] });
+    const { fake } = renderSection(inspection([current], current.handle));
+    openView('view.reset');
+    await screen.findByText(t('reset.previewTitle'));
+    fireEvent.click(screen.getByRole('button', { name: t('reset.button') }));
+    await screen.findByRole('button', { name: t('reset.confirm') });
+    expect(fake.prepareMaintenance).toHaveBeenCalledWith('inspection_0123456789', [
+      { op: 'delete', handle: current.handle },
+    ]);
+  });
+
   it('asks for a script update when the host cannot maintain installations', () => {
     const { fake } = renderSection(inspection([]), { ...READY, installationMaintenance: undefined });
     expect(screen.getByText(t('unsupportedTitle'))).toBeInTheDocument();

@@ -3223,6 +3223,7 @@ const workshopTavernHostReadyMessageSchemaV2 = workshopTavernHostReadyMessageSch
 /** A decoded installation Ledger as maintenance presents it: package identity only. */
 const workshopTavernInspectedInstallationSchemaV1 = z.strictObject({
   revision: positiveSafeIntegerSchema,
+  replacementCount: z.number().int().nonnegative().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).default(0),
   packages: z.array(z.strictObject({
     packageId: boundedIdentifierSchema,
     displayName: workshopDymodPackageDisplayNameSchemaV1,
