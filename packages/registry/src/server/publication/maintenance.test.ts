@@ -376,6 +376,19 @@ describe('Workshop Registry maintenance', () => {
     await expect(reconcile([dependent])).resolves.toMatchObject({
       action: { kind: 'card_manifests_changed', generation: '2' },
     });
+    const withdrawnCharacterPool = {
+      packageId: characterPool.packageId,
+      availability: 'withdrawn',
+      releases: characterPool.releases.map((release) => ({
+        version: release.version,
+        artifact: { sha256: release.artifact.sha256 },
+        dependencies: release.dependencies,
+        conflicts: release.conflicts,
+      })),
+    } as const;
+    await expect(reconcile([withdrawnCharacterPool, dependent])).resolves.toMatchObject({
+      action: { kind: 'card_manifests_changed', generation: '2' },
+    });
     // No Registry may publish the built-in ID.
     await expect(reconcile([characterPool, dependent])).rejects.toMatchObject({
       code: 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED',
