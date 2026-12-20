@@ -1,7 +1,11 @@
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
+
+const executeFile = promisify(execFile);
 
 export type BrowserResourceSample = Readonly<{
   cpuMs: number;
@@ -9,6 +13,11 @@ export type BrowserResourceSample = Readonly<{
   heapUsedBytes: number;
   heapPeakBytes: number;
   heapTotalBytes: number;
+  rendererRssBytes: number;
+  rendererRssPeakBytes: number;
+  rendererRssSupported: boolean;
+  rendererRssSamples: number;
+  rendererRssSamplingIntervalMs: number;
   totalMemoryBytes: number;
   totalMemoryPeakBytes: number;
   totalMemorySupported: boolean;
@@ -52,6 +61,12 @@ export async function startBrowserResourceProbe(page: Page) {
   let heapUsedBytes = 0;
   let heapPeakBytes = 0;
   let heapTotalBytes = 0;
+  let rendererRssBytes = 0;
+  let rendererRssPeakBytes = 0;
+  let rendererRssSupported = false;
+  let rendererRssSamples = 0;
+  let rendererRssLastAt = 0;
+  const rendererRssIntervals: number[] = [];
   let totalMemoryBytes = 0;
   let totalMemoryPeakBytes = 0;
   let totalMemorySupported = false;
@@ -62,6 +77,34 @@ export async function startBrowserResourceProbe(page: Page) {
   let jsEventListeners = 0;
   let jsEventListenersPeak = 0;
   let sampling = false;
+  let rssSampling = false;
+  const sampleRendererRss = async () => {
+    if (rssSampling) return;
+    rssSampling = true;
+    try {
+      const { stdout } = await executeFile('ps', ['-A', '-o', 'rss=,command=']);
+      let totalKiB = 0;
+      for (const line of stdout.split('\n')) {
+        const match = /^\s*(\d+)\s+(.*)$/u.exec(line);
+        if (!match || !match[2]!.includes('chrome-headless-shell') || !match[2]!.includes('--type=renderer')) continue;
+        totalKiB += Number(match[1]);
+      }
+      if (totalKiB === 0) return;
+      rendererRssSupported = true;
+      const sampledAt = performance.now();
+      if (rendererRssLastAt > 0) rendererRssIntervals.push(sampledAt - rendererRssLastAt);
+      rendererRssLastAt = sampledAt;
+      rendererRssSamples += 1;
+      rendererRssBytes = totalKiB * 1024;
+      rendererRssPeakBytes = Math.max(rendererRssPeakBytes, rendererRssBytes);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- External RSS is optional and Chromium metrics remain valid when ps is unavailable.
+    } catch {
+      // Chromium metrics remain valid when ps is unavailable.
+    } finally {
+      rssSampling = false;
+    }
+  };
+  const rssTimer = setInterval(() => void sampleRendererRss(), 20);
   const timer = setInterval(() => {
     if (!sampling) void sample();
   }, 10);
@@ -139,7 +182,9 @@ export async function startBrowserResourceProbe(page: Page) {
   return Object.freeze({
     stop: async (): Promise<BrowserResourceSample> => {
       if (timer) clearInterval(timer);
+      clearInterval(rssTimer);
       await sample();
+      await sampleRendererRss();
       const final = (await cdp.send('Performance.getMetrics')).metrics as CdpMetric[];
       await cdp.detach();
       return {
@@ -148,6 +193,13 @@ export async function startBrowserResourceProbe(page: Page) {
         heapUsedBytes,
         heapPeakBytes,
         heapTotalBytes,
+        rendererRssBytes,
+        rendererRssPeakBytes,
+        rendererRssSupported,
+        rendererRssSamples,
+        rendererRssSamplingIntervalMs: rendererRssIntervals.length === 0
+          ? 0
+          : [...rendererRssIntervals].sort((left, right) => left - right)[Math.floor(rendererRssIntervals.length / 2)]!,
         totalMemoryBytes,
         totalMemoryPeakBytes,
         totalMemorySupported,
@@ -181,7 +233,7 @@ export async function writeBenchmark(
     throw new Error(`Missing or invalid browser measurement for ${suite}`);
   }
   await mkdir(directory, { recursive: true });
-  if (resources && Object.entries(resources).some(([key, value]) => key !== 'totalMemorySupported'
+  if (resources && Object.entries(resources).some(([key, value]) => !['totalMemorySupported', 'rendererRssSupported'].includes(key)
     && (typeof value !== 'number' || !Number.isFinite(value) || value < 0))) {
     throw new Error(`Missing or invalid browser resource measurement for ${suite}`);
   }

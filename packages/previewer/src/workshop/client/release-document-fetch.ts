@@ -6,6 +6,7 @@ import * as Effect from 'effect/Effect';
 
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { anyAbortSignal } from '@daoyuan/embed/host/abort-signal';
+import { isLowMemoryClient } from './memory-budget';
 
 import {
   WorkshopPreviewReleaseDocumentReadError,
@@ -23,7 +24,18 @@ export type WorkshopPreviewRegistryResourceReader = Readonly<{
 }>;
 
 export const RELEASE_DOCUMENT_FETCH_CONCURRENCY = 6;
+export const LOW_MEMORY_RELEASE_DOCUMENT_FETCH_CONCURRENCY = 2;
 const RELEASE_DOCUMENT_REQUEST_DEADLINE_MS = 30_000;
+
+export function resolveReleaseDocumentFetchConcurrency(
+  resourceCount: number,
+  deviceMemory?: number,
+): number {
+  const maximum = isLowMemoryClient(deviceMemory)
+    ? LOW_MEMORY_RELEASE_DOCUMENT_FETCH_CONCURRENCY
+    : RELEASE_DOCUMENT_FETCH_CONCURRENCY;
+  return Math.min(resourceCount, maximum);
+}
 
 function requireReleaseDocumentResource(
   input: WorkshopPreviewReleaseDocumentFetchResourceV1,
@@ -65,10 +77,10 @@ const fetchReleaseDocumentPlan = Effect.fn('previewer.read-release-documents')(f
 ) {
   let completedDocumentCount = 0;
   let completedBytes = 0;
-  const concurrency = Math.min(
-    resources.length,
-    RELEASE_DOCUMENT_FETCH_CONCURRENCY,
-  );
+  const deviceMemory = typeof navigator === 'undefined'
+    ? undefined
+    : (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  const concurrency = resolveReleaseDocumentFetchConcurrency(resources.length, deviceMemory);
   const read = (resource: WorkshopPreviewReleaseDocumentFetchResourceV1) => Effect.tryPromise({
     // The caller's signal reaches the read directly, so a caller that leaves
     // aborts it with its own reason.

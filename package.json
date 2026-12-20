@@ -66,6 +66,7 @@
     "test:e2e:workshop-cloudflare-preview": "preview_task=test:e2e:cloudflare-preview; if [ -z \"$DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH\" ]; then preview_task=${preview_task}:default; fi; turbo run \"$preview_task\" --filter=@daoyuan/workshop --output-logs=new-only",
     "test:e2e:streaming-perf": "pnpm --filter @daoyuan/scripts test:e2e:streaming-perf",
     "benchmark": "tsx tooling/verification/test-profile/benchmark.ts",
+    "benchmark:install": "tsx tooling/verification/test-profile/install-browser.ts",
     "benchmark:worker": "pnpm --filter @daoyuan/workshop profile:registry-download-cpu",
     "benchmark:postgres": "pnpm --filter @daoyuan/workshop profile:postgres-layers",
     "profile:tests": "tsx tooling/verification/test-profile/cli.ts",

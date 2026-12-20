@@ -28,7 +28,11 @@ let input: z.infer<typeof inputSchema>;
 let javascript: string;
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const object = z.record(z.string(), z.json());
-type ApplyResult = { terminal: { type: string; partial?: boolean; code?: string }; snapshot: WorkshopTavernSnapshot | null };
+type ApplyResult = {
+  terminal: { type: string; partial?: boolean; code?: string };
+  snapshot: WorkshopTavernSnapshot | null;
+  benchmarkStages?: readonly { stage: string; at: number }[];
+};
 type Harness = { capture(): Promise<WorkshopTavernSnapshot>; apply(target: ScriptInstallTarget): Promise<ApplyResult> };
 type TestWindow = Window & {
   ScriptInstallHarness: { createScriptInstallHarness(sourceWindow: () => Window, input: unknown): Harness };
@@ -308,7 +312,7 @@ test('first installation keeps its scripts and unsaved chat messages through a b
     await route.continue();
   });
   const observed = observeSteps(page);
-  let installed: ApplyResult;
+  let installed: ApplyResult | undefined;
   const heldChatSaveLanded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chats/save');
   heldChatSaveLanded.catch(() => undefined);
   try {
@@ -350,6 +354,7 @@ test('first installation keeps its scripts and unsaved chat messages through a b
   expect(savedChat.map(({ mes }) => mes)).toEqual(expect.arrayContaining([...chatMessages]));
   const notices: string[] = await page.evaluate(() => Reflect.get(window, 'workshopE2eNotices'));
   expect(notices.filter(text => /still saving|仍在保存中/u.test(text))).toEqual([]);
+  if (!installed) throw new TypeError('Native install did not produce a result');
   expectApplied(installed);
   expect(scriptWrites).toBe(1);
   expect(observed.steps).not.toContain('character-form');
@@ -509,7 +514,7 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
     ? await startBrowserResourceProbe(page)
     : undefined;
   const installStartedAt = performance.now();
-  let installed: ApplyResult;
+  let installed: ApplyResult | undefined;
   try {
     installed = await apply(page, [
       { release: 'scripts@1.0.0', entries: [{ entryId: panel, enabled: true, body: 'restore-signed' }, { entryId: tracker, enabled: false, body: 'restore-signed' }] },
@@ -525,11 +530,14 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
         dataSnapshot: process.env.DAOYUAN_BENCHMARK_DATA_SNAPSHOT ?? null,
         codeCommit: process.env.DAOYUAN_BENCHMARK_CURRENT_COMMIT ?? null,
         operationMs: performance.now() - installStartedAt,
+        stages: installed?.benchmarkStages ?? null,
         resources,
       }, null, 2));
     }
   }
+  if (!installed) throw new TypeError('Native install did not produce a result');
   expectApplied(installed);
+  if (process.env.DAOYUAN_BENCHMARK === 'true') return;
   const installWrite = await lastMergeResponseEnd(page);
   const ids = Object.fromEntries(installed.snapshot!.scripts.filter(item => item.managed).map(item => [item.managed!.entryId, item.script.id]));
   expect(Object.keys(ids).sort()).toEqual([panel, tracker, mixedScript].sort());

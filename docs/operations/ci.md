@@ -411,6 +411,37 @@ nodes, retain the node name and snapshot checksum alongside each report. Do
 not compare a live Production dataset with a different local fixture without
 calling out the data-size difference.
 
+### Tavern install benchmark
+
+The #1308 browser install benchmark is persisted as `pnpm benchmark:install`.
+It runs the first signed native installation in six fresh Chromium processes,
+records controller verification, native write, readback and renderer JS heap
+peaks, and stores one raw JSON file per run under `.daoyuan/benchmarks/`.
+The resource probe also records renderer RSS and the observed external sampling
+interval when the host exposes `ps` process listings.
+The command requires the isolated Tavern fixture and signed script fixture from
+the [native installation procedure](../../packages/tavern-runtime/e2e/README.md).
+
+```bash
+OPENING_TAVERN_FIXTURE=/absolute/path/to/fixture.json \
+SCRIPT_INSTALL_FIXTURE=/absolute/path/to/script-install-fixture.json \
+DAOYUAN_BENCHMARK_DATA_NODE=current \
+pnpm benchmark:install --node current --runs 6
+```
+
+Run the same command from the historical and slow-CF checkouts with
+`--node historical` and `--node slow-cf`, using the same isolated Tavern
+fixture, Chromium version and immutable data snapshot. The benchmark records
+the commit, node name, snapshot label, machine details and every stage sample.
+Stage peaks remain separate and are never added together.
+
+The persisted native fixture starts after the Workshop UI has produced the
+Worker plan and transferred signed bytes. Download, ReleaseDocument fetch,
+browser SHA-256, signature verification, Worker import and chat refresh are
+listed as pending in `environment.json` until a UI transport fixture is wired
+to this runner. The current report therefore measures the native controller
+path precisely and labels the omitted browser transport stages explicitly.
+
 ## Scheduled cache maintenance
 
 [Cache maintenance](../../.github/workflows/cache-maintenance.yml) runs daily

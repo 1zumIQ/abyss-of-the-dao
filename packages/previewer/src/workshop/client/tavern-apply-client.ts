@@ -12,6 +12,7 @@ import {
 import type {
   WorkshopTavernApplyPlanDraftV1,
 } from './session';
+import { isLowMemoryClient } from './memory-budget';
 
 type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
   release: WorkshopTavernReleaseIdentityV1;
@@ -86,7 +87,7 @@ export type WorkshopDownloadBudget = Readonly<{
 
 /** Use a smaller transfer window on clients that expose four GiB or less. */
 export function resolveWorkshopDownloadBudget(deviceMemory?: number): WorkshopDownloadBudget {
-  return deviceMemory !== undefined && deviceMemory <= 4
+  return isLowMemoryClient(deviceMemory)
     ? { inFlightBytes: LOW_MEMORY_IN_FLIGHT_BYTES, concurrency: LOW_MEMORY_DOWNLOAD_CONCURRENCY }
     : { inFlightBytes: IN_FLIGHT_BYTES, concurrency: DOWNLOAD_CONCURRENCY };
 }
