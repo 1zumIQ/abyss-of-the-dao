@@ -27,6 +27,18 @@ const observation = z.object({
     heapUsedBytes: z.number().nonnegative(),
     heapPeakBytes: z.number().nonnegative(),
     heapTotalBytes: z.number().nonnegative(),
+    totalMemoryBytes: z.number().nonnegative().optional(),
+    totalMemoryPeakBytes: z.number().nonnegative().optional(),
+    totalMemorySupported: z.boolean().optional(),
+    domNodes: z.number().nonnegative().optional(),
+    domNodesPeak: z.number().nonnegative().optional(),
+    documents: z.number().nonnegative().optional(),
+    documentsPeak: z.number().nonnegative().optional(),
+    jsEventListeners: z.number().nonnegative().optional(),
+    jsEventListenersPeak: z.number().nonnegative().optional(),
+    longTaskCount: z.number().nonnegative().optional(),
+    longTaskTotalMs: z.number().nonnegative().optional(),
+    longTaskMaxMs: z.number().nonnegative().optional(),
   }).optional(),
 });
 
@@ -71,6 +83,18 @@ export function benchmarkRound(files: unknown[]) {
     heapUsedBytes: Math.max(total.heapUsedBytes, item.heapUsedBytes),
     heapPeakBytes: Math.max(total.heapPeakBytes, item.heapPeakBytes),
     heapTotalBytes: Math.max(total.heapTotalBytes, item.heapTotalBytes),
+    totalMemoryBytes: Math.max(total.totalMemoryBytes ?? 0, item.totalMemoryBytes ?? 0),
+    totalMemoryPeakBytes: Math.max(total.totalMemoryPeakBytes ?? 0, item.totalMemoryPeakBytes ?? 0),
+    totalMemorySupported: total.totalMemorySupported || item.totalMemorySupported === true,
+    domNodes: item.domNodes ?? total.domNodes,
+    domNodesPeak: Math.max(total.domNodesPeak ?? 0, item.domNodesPeak ?? 0),
+    documents: item.documents ?? total.documents,
+    documentsPeak: Math.max(total.documentsPeak ?? 0, item.documentsPeak ?? 0),
+    jsEventListeners: item.jsEventListeners ?? total.jsEventListeners,
+    jsEventListenersPeak: Math.max(total.jsEventListenersPeak ?? 0, item.jsEventListenersPeak ?? 0),
+    longTaskCount: (total.longTaskCount ?? 0) + (item.longTaskCount ?? 0),
+    longTaskTotalMs: (total.longTaskTotalMs ?? 0) + (item.longTaskTotalMs ?? 0),
+    longTaskMaxMs: Math.max(total.longTaskMaxMs ?? 0, item.longTaskMaxMs ?? 0),
   }));
   return { browserVersion, metrics, resources: resource };
 }
@@ -113,7 +137,12 @@ function resourceStats(values: number[]) {
 
 /** Summarize optional browser CPU and memory samples without changing timing rows. */
 export function benchmarkResourceSummary(rounds: Round[]) {
-  const names = ['cpuMs', 'elapsedMs', 'heapUsedBytes', 'heapPeakBytes', 'heapTotalBytes'] as const;
+  const names = [
+    'cpuMs', 'elapsedMs', 'heapUsedBytes', 'heapPeakBytes', 'heapTotalBytes',
+    'totalMemoryBytes', 'totalMemoryPeakBytes', 'domNodes', 'domNodesPeak',
+    'documents', 'documentsPeak', 'jsEventListeners', 'jsEventListenersPeak',
+    'longTaskCount', 'longTaskTotalMs', 'longTaskMaxMs',
+  ] as const;
   return names.flatMap((name) => {
     const values = { base: [] as number[], candidate: [] as number[] };
     for (const round of rounds) {

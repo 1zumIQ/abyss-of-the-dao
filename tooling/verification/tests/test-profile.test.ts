@@ -106,6 +106,18 @@ describe('browser benchmark evidence', () => {
           heapUsedBytes: value * 10,
           heapPeakBytes: value * 20,
           heapTotalBytes: value * 30,
+          totalMemoryBytes: value * 40,
+          totalMemoryPeakBytes: value * 50,
+          totalMemorySupported: true,
+          domNodes: value * 2,
+          domNodesPeak: value * 3,
+          documents: value,
+          documentsPeak: value + 1,
+          jsEventListeners: value * 4,
+          jsEventListenersPeak: value * 5,
+          longTaskCount: value,
+          longTaskTotalMs: value * 6,
+          longTaskMaxMs: value * 7,
         },
       }));
       return { revision, round, ...benchmarkRound(data) };
@@ -118,6 +130,8 @@ describe('browser benchmark evidence', () => {
       base: { median: 60 }, candidate: { median: 140 }, deltaPercent: 133.33333333333334,
     });
     expect(summary.find(({ name }) => name === 'heapPeakBytes')?.candidate.median).toBe(700);
+    expect(summary.find(({ name }) => name === 'totalMemoryPeakBytes')?.candidate.median).toBe(1_750);
+    expect(summary.find(({ name }) => name === 'longTaskMaxMs')?.candidate.median).toBe(245);
   });
 });
 

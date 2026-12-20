@@ -345,7 +345,7 @@ mistaken for a Worker or database regression.
 
 | Layer | CPU | Elapsed time | Memory |
 | --- | --- | --- | --- |
-| Browser | Chromium `TaskDuration` on the renderer main thread | Existing interaction timings and probe elapsed time | JavaScript heap samples with the observed peak and heap total |
+| Browser | Chromium `TaskDuration` on the renderer main thread | Existing interaction timings and probe elapsed time | JavaScript heap peak, page total memory when supported, DOM/document/listener peaks, and Long Task totals |
 | Worker | `process.cpuUsage()` around the local Worker-compatible profile | Profile wall time | Node RSS after each measured batch, which is a local Worker-process proxy |
 | Production PostgreSQL | Client CPU time | `EXPLAIN (ANALYZE, BUFFERS)` wall and execution time | Client RSS. PostgreSQL backend peak memory and per-query CPU are reported as unavailable unless the database supplies a separate approved telemetry source |
 
@@ -376,6 +376,18 @@ least three samples per node. Its output includes the query plan and buffer
 counts. The reported CPU and RSS are the client-side measurements. `EXPLAIN`
 does not expose PostgreSQL's per-query CPU or peak backend memory, so those
 fields remain `null` instead of being presented as database measurements.
+
+Native Tavern installation profiling uses the same browser probe around the
+first mixed installation. It records the renderer CPU time, JS heap peak,
+page total memory when Chromium exposes `measureUserAgentSpecificMemory`, DOM
+and document peaks, event-listener peaks, and Long Tasks. A browser that does
+not expose the page total memory API keeps `totalMemorySupported` false and
+does not treat JS heap as the whole client process.
+
+Artifact downloads keep the desktop window at 16 MiB and four concurrent
+requests. A client that reports four GiB or less through `navigator.deviceMemory`
+uses an 8 MiB window and two concurrent requests to reduce installation memory
+pressure while retaining the normal desktop throughput.
 
 ### Three comparable data nodes
 

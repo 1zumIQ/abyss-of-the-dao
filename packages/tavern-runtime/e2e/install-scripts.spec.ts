@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { test, expect as baseExpect, type Page, type Request } from '@playwright/test';
 import { z } from 'zod';
+import { startBrowserResourceProbe } from '@daoyuan/config/testing/benchmark';
 import type { WorkshopTavernSnapshot } from '@daoyuan/domain/tavern';
 import type { ScriptInstallTarget } from '../src/entrypoint/__fixtures__/install-scripts-native';
 import { answerHelperScriptConsent, expectHelperConsentPending } from './helper-consent';
@@ -504,10 +505,30 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
   expect(initial.scripts.map(item => [item.script.id, item.managed])).toEqual([[unrelatedId, null]]);
 
   // First installation: a script-only runtime package and a mixed package together.
-  const installed = await apply(page, [
-    { release: 'scripts@1.0.0', entries: [{ entryId: panel, enabled: true, body: 'restore-signed' }, { entryId: tracker, enabled: false, body: 'restore-signed' }] },
-    { release: 'mixed@1.0.0', entries: [worldbook, regex, mixedScript].map(entryId => ({ entryId, enabled: true, body: 'restore-signed' as const })) },
-  ]);
+  const resourceProbe = process.env.DAOYUAN_BENCHMARK === 'true'
+    ? await startBrowserResourceProbe(page)
+    : undefined;
+  const installStartedAt = performance.now();
+  let installed: ApplyResult;
+  try {
+    installed = await apply(page, [
+      { release: 'scripts@1.0.0', entries: [{ entryId: panel, enabled: true, body: 'restore-signed' }, { entryId: tracker, enabled: false, body: 'restore-signed' }] },
+      { release: 'mixed@1.0.0', entries: [worldbook, regex, mixedScript].map(entryId => ({ entryId, enabled: true, body: 'restore-signed' as const })) },
+    ]);
+  } finally {
+    if (resourceProbe) {
+      const resources = await resourceProbe.stop();
+      const evidencePath = info.outputPath('native-install-resources.json');
+      await writeFile(evidencePath, JSON.stringify({
+        browserVersion: page.context().browser()?.version() ?? null,
+        dataNode: process.env.DAOYUAN_BENCHMARK_DATA_NODE ?? 'current',
+        dataSnapshot: process.env.DAOYUAN_BENCHMARK_DATA_SNAPSHOT ?? null,
+        codeCommit: process.env.DAOYUAN_BENCHMARK_CURRENT_COMMIT ?? null,
+        operationMs: performance.now() - installStartedAt,
+        resources,
+      }, null, 2));
+    }
+  }
   expectApplied(installed);
   const installWrite = await lastMergeResponseEnd(page);
   const ids = Object.fromEntries(installed.snapshot!.scripts.filter(item => item.managed).map(item => [item.managed!.entryId, item.script.id]));
