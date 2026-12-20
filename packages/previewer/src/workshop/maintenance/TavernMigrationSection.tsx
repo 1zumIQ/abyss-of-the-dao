@@ -9,6 +9,7 @@ import type {
   WorkshopTavernMaintenanceRepairV1,
   WorkshopTavernMaintenanceSummaryV1,
   WorkshopTavernResetSummaryV1,
+  WorkshopTavernGlobalResetSummaryV1,
 } from '@daoyuan/domain/tavern';
 import {
   ArrowRight,
@@ -58,10 +59,10 @@ type Translate = (
   key: keyof typeof tavernMigrationMessages.en,
   parameters?: Readonly<Record<string, string | number>>,
 ) => string;
-type View = 'installations' | 'doctor' | 'migrate' | 'reset';
+type View = 'installations' | 'doctor' | 'migrate' | 'reset' | 'global-reset';
 type Tone = 'success' | 'warning' | 'danger' | 'neutral';
 
-const VIEWS: readonly View[] = ['installations', 'doctor', 'migrate', 'reset'];
+const VIEWS: readonly View[] = ['installations', 'doctor', 'migrate', 'reset', 'global-reset'];
 /** Packages shown on a row before the rest collapse into a count. */
 const VISIBLE_PACKAGES = 4;
 
@@ -117,10 +118,21 @@ function formatSummary(summary: WorkshopTavernMaintenanceSummaryV1, t: Translate
 }
 
 function formatPreparedSummary(
-  summary: WorkshopTavernMaintenanceSummaryV1 | WorkshopTavernResetSummaryV1,
+  summary: WorkshopTavernMaintenanceSummaryV1 | WorkshopTavernResetSummaryV1 | WorkshopTavernGlobalResetSummaryV1,
   t: Translate,
 ): string {
   if ('worldbooks' in summary) {
+    if ('characters' in summary) {
+      return t('globalReset.summary', {
+        characters: summary.characters,
+        worldbooks: summary.worldbooks,
+        regexes: summary.regexes,
+        scripts: summary.scripts,
+        unrecognized: summary.unrecognized,
+        retained: summary.retained,
+        failures: summary.failures,
+      });
+    }
     const key = summary.coreRestoreAvailable ? 'reset.summary' : 'reset.summaryWithoutCore';
     return t(key, {
       worldbooks: summary.worldbooks,
@@ -652,6 +664,33 @@ function ResetView({
   );
 }
 
+function GlobalResetView({
+  busy,
+  onReset,
+  prepared,
+  t,
+}: Readonly<{
+  busy: boolean;
+  onReset(): void;
+  prepared: WorkshopTavernGlobalResetSummaryV1 | null;
+  t: Translate;
+}>) {
+  return (
+    <>
+      <p className={styles.intro}>{t('globalReset.description')}</p>
+      <Group title={t('globalReset.previewTitle')} description={t('globalReset.previewDescription')}>
+        {prepared === null ? null : <p className={styles.intro}>{formatPreparedSummary(prepared, t)}</p>}
+        <Notice tone="warning">{t('globalReset.irreversible')}</Notice>
+      </Group>
+      <ActionBar hint={t('globalReset.irreversible')}>
+        <Button disabled={busy} onClick={onReset} type="button" variant="destructive">
+          <Trash2 aria-hidden="true" data-icon="inline-start" />{t('globalReset.button')}
+        </Button>
+      </ActionBar>
+    </>
+  );
+}
+
 function phaseText(state: WorkshopMaintenanceState, t: Translate): string | null {
   const { operation } = state;
   switch (operation.status) {
@@ -729,7 +768,10 @@ export function TavernMigrationSection({
     if (repairs !== null) void store.prepare(intent, repairs);
   };
   const pending = operation.status === 'prepared' || operation.status === 'applying' ? operation : null;
-  const visibleViews = bridge.installationReset === true ? VIEWS : VIEWS.filter((item) => item !== 'reset');
+  const visibleViews = VIEWS.filter((item) => (
+    (item !== 'reset' || bridge.installationReset === true)
+    && (item !== 'global-reset' || bridge.installationGlobalReset === true)
+  ));
   const activeView = visibleViews.includes(view) ? view : 'installations';
   const progress = phaseText(state, t);
   const counts: Readonly<Record<View, number | null>> = {
@@ -737,6 +779,7 @@ export function TavernMigrationSection({
     doctor: inspection === null || doctor === null ? null : problemCount(inspection, doctor),
     migrate: null,
     reset: inspection === null ? null : inspection.records.filter(concernsCurrentCard).length,
+    'global-reset': null,
   };
 
   return (
@@ -851,6 +894,16 @@ export function TavernMigrationSection({
               t={t}
             />
           ) : null}
+          {activeView === 'global-reset' ? (
+            <GlobalResetView
+              busy={busy}
+              onReset={() => void store.prepareGlobalReset()}
+              prepared={pending?.intent.kind === 'global-reset' && 'characters' in pending.prepared.summary
+                ? pending.prepared.summary
+                : null}
+              t={t}
+            />
+          ) : null}
         </div>
       )}
       <ConfirmDialog
@@ -875,6 +928,21 @@ export function TavernMigrationSection({
           targetLabel: bridge.status === 'ready' ? bridge.releaseId : '',
           consequence: t('reset.consequence', { summary: pending === null ? '' : formatPreparedSummary(pending.prepared.summary, t) }),
           irreversibility: t('reset.irreversible'),
+        }}
+      />
+      <HighRiskConfirmDialog
+        busy={operation.status === 'applying'}
+        onConfirm={() => void store.apply()}
+        onOpenChange={(open) => { if (!open) store.discardPrepared(); }}
+        open={pending !== null && pending.intent.kind === 'global-reset'}
+        policy={{
+          title: t('globalReset.confirmTitle'),
+          confirmLabel: t('globalReset.confirm'),
+          targetLabel: bridge.status === 'ready' ? bridge.releaseId : '',
+          consequence: t('globalReset.consequence', {
+            summary: pending === null ? '' : formatPreparedSummary(pending.prepared.summary, t),
+          }),
+          irreversibility: t('globalReset.irreversible'),
         }}
       />
       <HighRiskConfirmDialog

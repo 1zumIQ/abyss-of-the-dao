@@ -146,7 +146,8 @@ import {
 type BusinessAction = Extract<WorkshopTavernFrameMessage, {
   type:
     | 'capture-snapshot' | 'prepare-apply' | 'apply-prepared'
-    | 'inspect-installations' | 'prepare-maintenance' | 'prepare-reset' | 'apply-maintenance';
+    | 'inspect-installations' | 'prepare-maintenance' | 'prepare-reset'
+    | 'prepare-global-reset' | 'apply-maintenance';
 }>;
 
 const actionOperations = {
@@ -156,6 +157,7 @@ const actionOperations = {
   'inspect-installations': 'installation inspection',
   'prepare-maintenance': 'maintenance preparation',
   'prepare-reset': 'reset preparation',
+  'prepare-global-reset': 'global reset preparation',
   'apply-maintenance': 'prepared maintenance',
 } as const satisfies Record<BusinessAction['type'], string>;
 
@@ -174,6 +176,11 @@ type PreparedReset = Readonly<{
   previewId: string;
   plan: ResetRepairPlan;
   touchedWorldbooks: readonly string[];
+}>;
+type PreparedGlobalReset = Readonly<{
+  previewId: string;
+  planHash: string;
+  summary: import('@daoyuan/domain/tavern').WorkshopTavernGlobalResetSummaryV1;
 }>;
 
 type InstallationReadOptions = Readonly<{
@@ -371,6 +378,7 @@ export class WorkshopTavernController {
   #maintenanceHandles: MaintenanceHandleTable | null = null;
   #preparedMaintenance: PreparedMaintenance | null = null;
   #preparedReset: PreparedReset | null = null;
+  #preparedGlobalReset: PreparedGlobalReset | null = null;
   #sessionCharacterId: string | null = null;
   #closed = false;
   #actionEpoch = 0;
@@ -455,10 +463,15 @@ export class WorkshopTavernController {
     return this.installationMaintenance;
   }
 
+  get installationGlobalReset(): boolean {
+    return this.#adapter.installationGlobalReset;
+  }
+
   #clearMaintenance(): void {
     this.#maintenanceHandles = null;
     this.#preparedMaintenance = null;
     this.#preparedReset = null;
+    this.#preparedGlobalReset = null;
   }
 
   /** Includes a timed-out write that may still finish after its failure was delivered. */
@@ -619,7 +632,7 @@ export class WorkshopTavernController {
     message: WorkshopTavernFrameMessage,
     emit: Emit,
     actionEpoch: number,
-  ): Effect.fn.Return<void> {
+  ): Effect.fn.Return<void, unknown> {
     if (this.#closed) {
       this.#emitFailure(emit, message.actionId, 'session-invalid', false);
       return;
@@ -646,6 +659,7 @@ export class WorkshopTavernController {
             pageOwnedChrome: true,
             installationMaintenance: this.installationMaintenance,
             ...(this.installationReset ? { installationReset: true as const } : {}),
+            ...(this.installationGlobalReset ? { installationGlobalReset: true as const } : {}),
           },
         });
         return;
@@ -655,6 +669,7 @@ export class WorkshopTavernController {
       case 'inspect-installations':
       case 'prepare-maintenance':
       case 'prepare-reset':
+      case 'prepare-global-reset':
       case 'apply-maintenance':
         yield* this.#runAction(message, emit, actionEpoch);
         return;
@@ -670,7 +685,7 @@ export class WorkshopTavernController {
    * action reports its own failure through the scope; anything it leaves
    * running when it settles is released.
    */
-  #runAction(message: BusinessAction, emit: Emit, actionEpoch: number): Effect.Effect<void> {
+  #runAction(message: BusinessAction, emit: Emit, actionEpoch: number): Effect.Effect<void, unknown> {
     return Effect.acquireUseRelease(
       Effect.sync(() => {
         const scope = this.#operation(actionOperations[message.type], message.actionId);
@@ -691,6 +706,8 @@ export class WorkshopTavernController {
             return this.#prepareMaintenance(scope, message, emit, actionEpoch);
           case 'prepare-reset':
             return this.#prepareReset(scope, message, emit, actionEpoch);
+          case 'prepare-global-reset':
+            return this.#prepareGlobalReset(scope, message, emit, actionEpoch);
           case 'apply-maintenance':
             return this.#applyMaintenance(scope, message, emit, actionEpoch);
         }
@@ -1954,6 +1971,32 @@ export class WorkshopTavernController {
     }).pipe(Effect.withSpan('tavern.controller.prepare-reset')));
   }
 
+  #prepareGlobalReset(
+    action: HostOperationScope,
+    message: Extract<WorkshopTavernFrameMessage, { type: 'prepare-global-reset' }>,
+    emit: Emit,
+    actionEpoch: number,
+  ): Effect.Effect<void> {
+    return this.#maintenanceAction(action, emit, message.actionId, actionEpoch, Effect.gen({ self: this }, function* () {
+      if (!this.installationGlobalReset) return yield* Effect.fail(maintenanceUnavailable());
+      this.#clearMaintenance();
+      const prepared = yield* this.#adapter.prepareGlobalReset();
+      if (!this.#isActionCurrent(actionEpoch)) {
+        this.#emitFailure(emit, message.actionId, this.#endStale(action), false);
+        return;
+      }
+      const previewId = this.#createOpaqueId();
+      this.#preparedGlobalReset = { previewId, ...prepared };
+      this.#emit(emit, {
+        type: 'global-reset-prepared',
+        actionId: message.actionId,
+        previewId,
+        planHash: prepared.planHash,
+        summary: prepared.summary,
+      });
+    }).pipe(Effect.withSpan('tavern.controller.prepare-global-reset')));
+  }
+
   readonly #applyReset = Effect.fn('tavern.controller.apply-reset')(function* (
     this: WorkshopTavernController,
     action: HostOperationScope,
@@ -2050,6 +2093,48 @@ export class WorkshopTavernController {
     })), Effect.ensuring(this.#releaseMutation(writer)));
   });
 
+  readonly #applyGlobalReset = Effect.fn('tavern.controller.apply-global-reset')(function* (
+    this: WorkshopTavernController,
+    action: HostOperationScope,
+    message: Extract<WorkshopTavernFrameMessage, { type: 'apply-maintenance' }>,
+    emit: Emit,
+    actionEpoch: number,
+  ): Effect.fn.Return<void, unknown> {
+    const prepared = this.#preparedGlobalReset;
+    if (prepared === null || prepared.previewId !== message.previewId || prepared.planHash !== message.planHash) {
+      this.#emitFailure(emit, message.actionId, 'stale', false);
+      return;
+    }
+    this.#clearMaintenance();
+    this.#emit(emit, { type: 'apply-state', actionId: message.actionId, state: 'preflight' });
+    const writer = createApplyWriter(() => this.#isActionCurrent(actionEpoch), action.timers, this.#runner);
+    const failureDiagnostic: WorkshopTavernFailureDiagnostic = { stage: 'apply-preflight', field: 'worldbook-bindings' };
+    const result = settle(Effect.gen({ self: this }, function* () {
+      this.#activeApplyMutating = true;
+      this.#emit(emit, { type: 'apply-state', actionId: message.actionId, state: 'mutating' });
+      yield* writer.write('global-reset', (assertCanSubmit) => this.#adapter.applyGlobalReset(prepared.planHash, assertCanSubmit));
+      this.#emit(emit, { type: 'apply-state', actionId: message.actionId, state: 'verifying' });
+      const read = yield* this.#readInstallations(action, { inspect: true });
+      if (!this.#isActionCurrent(actionEpoch)) return yield* Effect.fail(new TypeError('Controller session was invalidated'));
+      writer.confirmSubmitted();
+      const { inspection, table } = read.projected!;
+      this.#maintenanceHandles = table;
+      const outcome: ApplyOutcome = { kind: 'maintenance-result', previewId: message.previewId, inspection };
+      this.#recordOutcome(message.actionId, outcome);
+      this.#emitOutcome(emit, message.actionId, outcome);
+    }));
+    yield* result.pipe(Effect.flatMap((exit) => Effect.sync(() => {
+      if (Result.isFailure(exit)) {
+        this.#failMutation({
+          action, emit, actionId: message.actionId, actionEpoch,
+          error: exit.failure,
+          progress: { writer, failureDiagnostic, finalVerificationReached: false, finalCaptureFailed: false },
+          refusal: null,
+        });
+      }
+    })), Effect.ensuring(this.#releaseMutation(writer)));
+  });
+
   /**
    * Applies a prepared repair like a prepared apply: one writer, a fresh
    * durable preflight that must equal the prepared facts before any write, a
@@ -2062,7 +2147,10 @@ export class WorkshopTavernController {
     message: Extract<WorkshopTavernFrameMessage, { type: 'apply-maintenance' }>,
     emit: Emit,
     actionEpoch: number,
-  ): Effect.fn.Return<void> {
+  ): Effect.fn.Return<void, unknown> {
+    if (this.#preparedMaintenance === null && this.#preparedReset === null && this.#preparedGlobalReset !== null) {
+      return yield* this.#applyGlobalReset(action, message, emit, actionEpoch);
+    }
     if (this.#preparedMaintenance === null && this.#preparedReset !== null) {
       return yield* this.#applyReset(action, message, emit, actionEpoch);
     }

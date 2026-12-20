@@ -97,6 +97,9 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   /** Other cards: avatar → display name and saved Workshop links. */
   cards = new Map<string, Readonly<{ name: string; links: string[] }>>([['bob.png', { name: 'Bob', links: [] }]]);
   installationMaintenance = { characterLinks: true, detachWorldbookBinding: true, deleteWorldbook: true };
+  installationGlobalReset = false;
+  globalResetPlanHash = 'f'.repeat(64);
+  globalResetSummary = { characters: 2, worldbooks: 1, regexes: 2, scripts: 1, unrecognized: 1, retained: 1, failures: 0 } as const;
   readonly calls: string[] = [];
   checkWorldbookCache?: WorkshopTavernAdapter['checkWorldbookCache'];
   onWrite: ((call: string) => Promise<void> | void) | null = null;
@@ -112,6 +115,20 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   }
 
   close() {}
+
+  prepareGlobalReset() {
+    return fromAsync(async () => {
+      if (!this.installationGlobalReset) throw new Error('Global reset is unavailable in this fixture');
+      return { planHash: this.globalResetPlanHash, summary: this.globalResetSummary };
+    });
+  }
+
+  applyGlobalReset() {
+    return fromAsync(async () => {
+      if (!this.installationGlobalReset) throw new Error('Global reset is unavailable in this fixture');
+      this.calls.push('global-reset');
+    });
+  }
 
   getCurrentCharacterId() {
     return fromAsync(async () => {
@@ -383,6 +400,22 @@ it('resets a current-card Workshop book without a Ledger or Registry manifest', 
   expect(adapter.books.has(names.a)).toBe(false);
   expect(adapter.bindings.additional).toEqual([]);
   expect(adapter.calls).toEqual(['rebind', `delete:${names.a}`]);
+});
+
+it('prepares and applies the independent all-character factory reset', async () => {
+  const adapter = new MaintenanceAdapter();
+  adapter.installationGlobalReset = true;
+  const harness = await connect(adapter);
+  const prepared = await harness.send({
+    type: 'prepare-global-reset',
+    actionId: 'action_global_reset_prepare',
+  });
+  expect(prepared.type).toBe('global-reset-prepared');
+  if (prepared.type !== 'global-reset-prepared') return;
+  expect(prepared.summary).toMatchObject({ characters: 2, worldbooks: 1, unrecognized: 1, retained: 1 });
+  const result = await harness.apply(prepared, 'action_global_reset_apply');
+  expect(result.type).toBe('maintenance-result');
+  expect(adapter.calls).toContain('global-reset');
 });
 
 it.each(['5.4.2', '5.5.0', '5.6.0'] as const)('carries all configured bundles through the migration bridge using real %s titles', async (coreVersion) => {

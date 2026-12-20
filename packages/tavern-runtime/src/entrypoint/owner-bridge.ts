@@ -1,16 +1,24 @@
 import { isHostRecord as isRecord } from '../host-operations/values';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Result from 'effect/Result';
 
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
 import { runnerTimers } from '@daoyuan/effect-kit/timers';
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
-import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { digestSha256Hex, digestSha256HexSync } from '@daoyuan/crypto/sha256';
 import { canonicalJsonEquals, encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { z } from 'zod';
-import { sameHostValue, type WorkshopTavernRecordedCacheConflictEvidenceV1 } from '@daoyuan/domain/tavern';
+import {
+  sameHostValue,
+  WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
+  parseWorkshopManagedEntryMarkerV1,
+  type WorkshopTavernGlobalResetSummaryV1,
+  type WorkshopTavernRecordedCacheConflictEvidenceV1,
+} from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { inspectTavernHelperScriptTreesV1, visitTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
 
 import { withHostReadDeadline } from '../host-operations/deadline';
@@ -35,6 +43,9 @@ import {
 } from '../host-operations/tavern-frame';
 import {
   WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
+  WORKSHOP_TAVERN_EXTRA_KEY,
+  workshopTavernInstallationLedgerCodec,
+  workshopTavernCharacterIdSchema,
   withoutBindingEntries,
   workshopTavernCharacterLinkKey,
   workshopTavernWorldbookNameSchema,
@@ -70,6 +81,7 @@ import {
 } from './owner-host-state';
 import {
   type PersistedWorldbookStore,
+  type PersistedSettingsReader,
   type WorkshopWorldbookState,
   cloneHostValue,
   getCurrentCharacterRegexState,
@@ -548,6 +560,58 @@ type OwnerWrites = Readonly<{
   ): Effect.Effect<T, unknown>;
 }>;
 
+type GlobalResetCharacter = Readonly<{
+  avatar: string;
+  primary: string | null;
+  additional: readonly string[];
+  regexes: readonly unknown[];
+  scripts: readonly unknown[] | null;
+}>;
+
+type GlobalResetWorldbook = Readonly<{ name: string; raw: unknown }>;
+
+type GlobalResetHostPlan = Readonly<{
+  planHash: string;
+  summary: WorkshopTavernGlobalResetSummaryV1;
+  characters: readonly GlobalResetCharacter[];
+  worldbooks: readonly GlobalResetWorldbook[];
+  scriptIds: ReadonlySet<string>;
+}>;
+
+function globalResetCharacterPrimary(input: unknown): string | null {
+  if (!isRecord(input)) return null;
+  const body = isRecord(input.data) ? input.data : input;
+  const extensions = isRecord(body.extensions) ? body.extensions : undefined;
+  const primary = extensions?.world;
+  return typeof primary === 'string' && primary.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) ? primary : null;
+}
+
+function globalResetRawEntries(raw: unknown): readonly unknown[] {
+  if (!isRecord(raw) || !isRecord(raw.entries)) return [];
+  return Object.values(raw.entries);
+}
+
+function globalResetLedgerScriptIds(raw: unknown): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const entry of globalResetRawEntries(raw)) {
+    if (!isRecord(entry) || !isRecord(entry.extra)) continue;
+    const decoded = workshopTavernInstallationLedgerCodec.safeDecode(entry.extra[WORKSHOP_TAVERN_EXTRA_KEY]);
+    if (!decoded.success) continue;
+    for (const pkg of decoded.data.data.packages) {
+      for (const item of pkg.entries) if (item.kind === 'script') ids.add(item.scriptId);
+    }
+  }
+  return ids;
+}
+
+function globalResetRegexes(raw: readonly unknown[]): readonly unknown[] {
+  return raw.filter((item) => !isRecord(item) || parseWorkshopManagedEntryMarkerV1(item.scriptName) === null);
+}
+
+function globalResetScripts(raw: readonly unknown[], scriptIds: ReadonlySet<string>): readonly unknown[] {
+  return raw.filter((item) => !isRecord(item) || item.type !== 'script' || typeof item.id !== 'string' || !scriptIds.has(item.id));
+}
+
 function ownerWrites(runner: EffectRunner, timers: TimerPort, signal: AbortSignal | undefined): OwnerWrites {
   return Object.freeze({
     runner,
@@ -564,6 +628,160 @@ function ownerWrites(runner: EffectRunner, timers: TimerPort, signal: AbortSigna
     ),
   });
 }
+
+const prepareGlobalReset = Effect.fn('tavern.prepare-global-reset')(function* (
+  frame: TavernFrame,
+  store: PersistedWorldbookStore,
+  readSettings: PersistedSettingsReader,
+): Effect.fn.Return<GlobalResetHostPlan, unknown> {
+  const settings = yield* readSettings();
+  const rows = decodePersistedCharLore(settings);
+  const roster = yield* hostCall(() => frame.fetchCharacters());
+  const avatars = new Set<string>();
+  if (Array.isArray(roster)) {
+    for (const row of roster) {
+      if (isRecord(row) && typeof row.avatar === 'string' && workshopTavernCharacterIdSchema.safeParse(row.avatar).success) {
+        avatars.add(row.avatar);
+      }
+    }
+  }
+  for (const row of rows) {
+    if (isRecord(row) && typeof row.name === 'string') {
+      const avatar = `${row.name}.png`;
+      if (workshopTavernCharacterIdSchema.safeParse(avatar).success) avatars.add(avatar);
+    }
+  }
+  const characters: GlobalResetCharacter[] = [];
+  let unrecognized = 0;
+  let failures = 0;
+  for (const avatar of avatars) {
+    const character = yield* Effect.result(hostCall(() => readPersistedCharacter(frame, avatar)));
+    if (Result.isFailure(character)) {
+      failures += 1;
+      continue;
+    }
+    try {
+      const additional = additionalBindingsFromRows(rows, avatar);
+      const regexes = readCharacterRegexesFromPayload(character.success);
+      let scripts: readonly unknown[] | null = null;
+      try {
+        scripts = readCharacterScriptTrees(character.success);
+      } catch {
+        unrecognized += 1;
+      }
+      characters.push({
+        avatar,
+        primary: globalResetCharacterPrimary(character.success),
+        additional,
+        regexes,
+        scripts,
+      });
+    } catch {
+      failures += 1;
+    }
+  }
+  const names = (yield* store.listNames()).filter(name => name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX));
+  const worldbooks: GlobalResetWorldbook[] = [];
+  const scriptIds = new Set<string>();
+  for (const name of names) {
+    const raw = yield* Effect.result(store.read(name));
+    if (Result.isFailure(raw)) {
+      unrecognized += 1;
+      continue;
+    }
+    worldbooks.push({ name, raw: raw.success });
+    for (const id of globalResetLedgerScriptIds(raw.success)) scriptIds.add(id);
+  }
+  const regexes = characters.reduce((count, character) => count + character.regexes.filter((item) => (
+    isRecord(item) && parseWorkshopManagedEntryMarkerV1(item.scriptName) !== null
+  )).length, 0);
+  const scripts = characters.reduce((count, character) => count + (character.scripts?.flatMap(item => (
+    isRecord(item) && item.type === 'script' && typeof item.id === 'string' && scriptIds.has(item.id) ? [item] : []
+  )).length ?? 0), 0);
+  const retained = characters.reduce((count, character) => count + (character.scripts?.length ?? 0), 0) - scripts;
+  const summary = {
+    characters: Math.min(avatars.size, WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards),
+    worldbooks: Math.min(worldbooks.length, WORKSHOP_TAVERN_READ_LIMITS.worldbookNames),
+    regexes: Math.min(regexes, WORKSHOP_TAVERN_READ_LIMITS.entries),
+    scripts: Math.min(scripts, WORKSHOP_TAVERN_READ_LIMITS.entries),
+    unrecognized: Math.min(unrecognized, WORKSHOP_TAVERN_READ_LIMITS.entries),
+    retained: Math.min(Math.max(0, retained), WORKSHOP_TAVERN_READ_LIMITS.entries),
+    failures: Math.min(failures, WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards),
+  } satisfies WorkshopTavernGlobalResetSummaryV1;
+  const planHash = digestSha256HexSync(encodeCanonicalJsonBytes({
+    characters: characters.map(({ avatar, primary, additional, regexes: values, scripts: trees }) => ({
+      avatar, primary, additional, regexes: values, scripts: trees,
+    })),
+    worldbooks: worldbooks.map(({ name, raw }) => [name, raw]),
+  }));
+  return Object.freeze({ planHash, summary, characters, worldbooks, scriptIds });
+}, thrownAsFailure);
+
+const applyGlobalReset = Effect.fn('tavern.apply-global-reset')(function* (
+  writes: OwnerWrites,
+  frame: TavernFrame,
+  store: PersistedWorldbookStore,
+  readSettings: PersistedSettingsReader,
+  saves: ReturnType<TavernFrame['observeNativeSaves']>,
+  plan: GlobalResetHostPlan,
+  expectedPlanHash: string,
+  assertCanSubmit?: () => void,
+): Effect.fn.Return<void, unknown> {
+  if (plan.planHash !== expectedPlanHash) throwMutationConflict('Global Reset plan changed');
+  let failures = plan.summary.failures;
+  for (const character of plan.characters) {
+    const targetRegexes = globalResetRegexes(character.regexes);
+    const targetScripts = character.scripts === null ? null : globalResetScripts(character.scripts, plan.scriptIds);
+      const targetAdditional = character.additional.filter(name => !name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX));
+    const result = yield* Effect.result(writes.run('global character reset', (write) => Effect.gen(function* () {
+      yield* writes.read(write, 'global character merge', hostCall(() => frame.mergeCharacterAttributes(character.avatar, {
+        extensions: {
+          ...(character.primary === null ? {} : { world: null }),
+          regex_scripts: targetRegexes,
+          ...(targetScripts === null ? {} : { tavern_helper: { scripts: targetScripts } }),
+        },
+      }, { onSubmissionStarted: assertCanSubmit })));
+      if (character.additional.some(name => name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX))) {
+        const bindings = yield* writes.read(write, 'global character bindings', hostCall(() => frame.loadCharacterBindings()));
+        const setter = bindings.nativeSetter();
+        if (setter) {
+          yield* hostCall(() => setter.set(workshopTavernCharacterLinkKey(character.avatar), targetAdditional));
+        }
+      }
+    })));
+    if (Result.isFailure(result)) failures += 1;
+  }
+  for (const book of plan.worldbooks) {
+    const result = yield* Effect.result(deleteWorkshopWorldbook(writes, frame, saves, store, book.name, book.raw, assertCanSubmit));
+    if (Result.isFailure(result)) failures += 1;
+  }
+  const afterSettings = yield* readSettings();
+  const afterRows = decodePersistedCharLore(afterSettings);
+  for (const character of plan.characters) {
+    const after = yield* hostCall(() => readPersistedCharacter(frame, character.avatar));
+    if (globalResetCharacterPrimary(after) !== null) throw new WorkshopTavernHostError('readback-mismatch', 'Global Reset left a primary Workshop binding');
+    const afterRegexes = readCharacterRegexesFromPayload(after);
+    if (afterRegexes.some(item => isRecord(item) && parseWorkshopManagedEntryMarkerV1(item.scriptName) !== null)) {
+      throw new WorkshopTavernHostError('readback-mismatch', 'Global Reset left a Workshop Regex');
+    }
+    const afterScripts = (() => {
+      try { return readCharacterScriptTrees(after); } catch { return null; }
+    })();
+    if (afterScripts !== null && afterScripts.some(item => (
+      isRecord(item) && item.type === 'script' && typeof item.id === 'string' && plan.scriptIds.has(item.id)
+    ))) {
+      throw new WorkshopTavernHostError('readback-mismatch', 'Global Reset left a Workshop Script');
+    }
+    if (additionalBindingsFromRows(afterRows, character.avatar)
+      .some(name => name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX))) {
+      throw new WorkshopTavernHostError('readback-mismatch', 'Global Reset left a Workshop character binding');
+    }
+  }
+  const remaining = (yield* store.listNames()).filter(name => name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX));
+  if (remaining.length > 0 || failures > 0) {
+    throw new WorkshopTavernHostError('readback-mismatch', `Global Workshop Reset left unhandled objects (${remaining.length} books, ${failures} failures)`);
+  }
+}, thrownAsFailure);
 
 /** Fails with what `raise` throws: the host-operation errors keep their throwing constructors. */
 function failWith(raise: () => never): Effect.Effect<never, unknown> {
@@ -1641,6 +1859,7 @@ export function createWorkshopTavernOwnerBridge(
   };
   const nativeSaves = frame.observeNativeSaves();
   const persistedWorldbooks = createPersistedWorldbookStore(frame);
+  let globalResetPlan: GlobalResetHostPlan | null = null;
   Object.assign(bridge, createWorkshopReadBridge(frame, persistedWorldbooks, runner));
   // In-flight host Worldbook loads, shared because they cannot be aborted.
   const owner: WorldbookLoadOwner = frame.ownerWindow;
@@ -1708,6 +1927,25 @@ export function createWorkshopTavernOwnerBridge(
     input,
     () => hostCall((signal) => readPersistedTavernSettings(frame, signal)),
   ));
+  bridge.prepareWorkshopGlobalReset = () => run(prepareGlobalReset(
+    frame,
+    persistedWorldbooks,
+    () => hostCall((signal) => readPersistedTavernSettings(frame, signal)),
+  ).pipe(Effect.tap((plan) => Effect.sync(() => { globalResetPlan = plan; }))));
+  bridge.applyWorkshopGlobalReset = (planHash: unknown, assertCanSubmit?: () => void) => run(
+    globalResetPlan === null
+      ? Effect.fail(new WorkshopTavernHostError('host-capability-unavailable', 'Global Reset plan is unavailable'))
+      : applyGlobalReset(
+        writes,
+        frame,
+        persistedWorldbooks,
+        () => hostCall((signal) => readPersistedTavernSettings(frame, signal)),
+        nativeSaves,
+        globalResetPlan,
+        String(planHash),
+        assertCanSubmit,
+      ),
+  );
   if (frame.has('loadWorldInfo')) {
     bridge.detachWorkshopWorldbookBinding = (name: unknown, expectedRaw: unknown, assertCanSubmit?: () => void) => run(
       detachWorkshopWorldbookBinding(writes, frame, persistedWorldbooks, name, expectedRaw, assertCanSubmit),

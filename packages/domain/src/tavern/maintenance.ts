@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 
 /**
  * Installation maintenance vocabulary: inspecting every Workshop managed
@@ -152,6 +153,17 @@ export const workshopTavernResetSummarySchemaV1 = z.strictObject({
   coreRestoreAvailable: z.boolean(),
 });
 
+/** Bounded preview counts for the recovery-level all-character reset. */
+export const workshopTavernGlobalResetSummarySchemaV1 = z.strictObject({
+  characters: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards),
+  worldbooks: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames),
+  regexes: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.entries),
+  scripts: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.entries),
+  unrecognized: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.entries),
+  retained: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.entries),
+  failures: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards),
+});
+
 export type WorkshopTavernInstallationStatusV1 = z.infer<typeof workshopTavernInstallationStatusSchemaV1>;
 export type WorkshopTavernInstallationReasonV1 = z.infer<typeof workshopTavernInstallationReasonSchemaV1>;
 export type WorkshopTavernInstallationRecordActionV1 = z.infer<
@@ -164,3 +176,4 @@ export type WorkshopTavernMaintenanceRepairOperationV1 = z.infer<
 export type WorkshopTavernMaintenanceRepairV1 = z.infer<typeof workshopTavernMaintenanceRepairSchemaV1>;
 export type WorkshopTavernMaintenanceSummaryV1 = z.infer<typeof workshopTavernMaintenanceSummarySchemaV1>;
 export type WorkshopTavernResetSummaryV1 = z.infer<typeof workshopTavernResetSummarySchemaV1>;
+export type WorkshopTavernGlobalResetSummaryV1 = z.infer<typeof workshopTavernGlobalResetSummarySchemaV1>;

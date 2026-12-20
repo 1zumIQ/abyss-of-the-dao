@@ -18,6 +18,7 @@ import {
   type WorkshopTavernFailureDiagnostic,
   boundWorkshopTavernFailureEvidenceV3,
   workshopTavernFailureDiagnosticSchemaV6,
+  workshopTavernGlobalResetSummarySchemaV1,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernCacheConflictEvidenceV1,
   type WorkshopTavernSnapshotCoverageV2,
@@ -378,6 +379,7 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
     detachWorldbookBinding: boolean;
     deleteWorldbook: boolean;
   }> | null;
+  readonly installationGlobalReset: boolean;
   /**
    * Removes only the Binding entries from a Workshop book the owner finds
    * still `expected`. Always `submitted`: the final inspection verifies it.
@@ -393,6 +395,11 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
     expected: WorkshopTavernWorldbookProjection,
     assertCanSubmit?: () => void,
   ): WorkshopTavernAdapterEffect<void>;
+  prepareGlobalReset(): WorkshopTavernAdapterEffect<Readonly<{
+    planHash: string;
+    summary: import('@daoyuan/domain/tavern').WorkshopTavernGlobalResetSummaryV1;
+  }>>;
+  applyGlobalReset(planHash: string, assertCanSubmit?: () => void): WorkshopTavernAdapterEffect<void>;
 }>;
 
 // Cards with saved Workshop links, and requested cards, are each bounded by
@@ -510,6 +517,8 @@ type SillyTavernHost = Readonly<{
   describeWorkshopCharacterLinks?: HostFunction;
   detachWorkshopWorldbookBinding?: HostFunction;
   deleteWorldbook?: HostFunction;
+  prepareWorkshopGlobalReset?: HostFunction;
+  applyWorkshopGlobalReset?: HostFunction;
   /** Absent from bridges whose Regex writer still reloads the chat itself. */
   reloadWorkshopChat?: HostFunction;
   captureWorkshopScriptExecution?: HostFunction;
@@ -559,6 +568,8 @@ function requireHost(value: unknown): SillyTavernHost {
     'describeWorkshopCharacterLinks',
     'detachWorkshopWorldbookBinding',
     'deleteWorldbook',
+    'prepareWorkshopGlobalReset',
+    'applyWorkshopGlobalReset',
     'reloadWorkshopChat',
   ] as const;
   const applyWorldbookWrites = value.applyWorldbookWrites === undefined
@@ -2005,6 +2016,9 @@ export function createSillyTavernWorkshopAdapter(
       deleteWorldbook: host.deleteWorldbook !== undefined,
     }),
 
+    installationGlobalReset: host.prepareWorkshopGlobalReset !== undefined
+      && host.applyWorkshopGlobalReset !== undefined,
+
     detachWorldbookBinding(name, expected, assertCanSubmit?: () => void) {
       return mutateStoredWorldbook('worldbook-control-entry', host.detachWorkshopWorldbookBinding, name, expected, assertCanSubmit)
         .pipe(Effect.as('submitted' as const));
@@ -2012,6 +2026,38 @@ export function createSillyTavernWorkshopAdapter(
 
     deleteWorldbook(name, expected, assertCanSubmit?: () => void) {
       return mutateStoredWorldbook('worldbook', host.deleteWorldbook, name, expected, assertCanSubmit);
+    },
+
+    prepareGlobalReset() {
+      if (host.prepareWorkshopGlobalReset === undefined) {
+        return Effect.fail(new WorkshopTavernAdapterError({
+          stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-capability-unavailable',
+        }, undefined, 'not-submitted'));
+      }
+      return withDiagnostic(
+        { stage: 'ownership-scan', field: 'worldbook-bindings' },
+        hostCall(() => host.prepareWorkshopGlobalReset!()).pipe(
+          Effect.flatMap((value) => Effect.try({ try: () => {
+            if (!isRecord(value) || typeof value.planHash !== 'string') throw new TypeError('Global Reset plan is invalid');
+            return {
+              planHash: value.planHash,
+              summary: workshopTavernGlobalResetSummarySchemaV1.parse(value.summary),
+            } as Readonly<{ planHash: string; summary: import('@daoyuan/domain/tavern').WorkshopTavernGlobalResetSummaryV1 }>;
+          }, catch: (error) => error })),
+        ),
+      );
+    },
+
+    applyGlobalReset(planHash: string, assertCanSubmit?: () => void) {
+      if (host.applyWorkshopGlobalReset === undefined) {
+        return Effect.fail(new WorkshopTavernAdapterError({
+          stage: 'apply-write', field: 'worldbook-bindings', reason: 'host-capability-unavailable',
+        }, undefined, 'not-submitted'));
+      }
+      return withDiagnostic(
+        { stage: 'apply-write', field: 'worldbook-bindings' },
+        hostCall(() => host.applyWorkshopGlobalReset!(planHash, assertCanSubmit)).pipe(Effect.asVoid),
+      );
     },
   });
 }

@@ -2281,6 +2281,7 @@ describe('Workshop Tavern installation maintenance client', () => {
         pageOwnedChrome: true,
         installationMaintenance,
         ...(installationReset ? { installationReset: true } : {}),
+        ...(installationReset ? { installationGlobalReset: true } : {}),
       },
     });
   }

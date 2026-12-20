@@ -131,6 +131,7 @@ function matchesCapturedFingerprint(stored: FixtureWorldbook, expected: Workshop
 }
 
 export class FakeAdapter implements WorkshopTavernAdapter {
+  readonly installationGlobalReset = false;
   readonly readFreshness: WorkshopTavernReadFreshness[] = [];
   checkWorldbookCache?: WorkshopTavernAdapter['checkWorldbookCache'];
 
@@ -140,6 +141,14 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   }
 
   close() {}
+
+  prepareGlobalReset() {
+    return Effect.fail(new Error('Global reset is unavailable in this fixture'));
+  }
+
+  applyGlobalReset() {
+    return Effect.fail(new Error('Global reset is unavailable in this fixture'));
+  }
 
   sessionIndex: string | number = 1;
   state: Omit<
