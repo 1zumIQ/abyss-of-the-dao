@@ -23,7 +23,7 @@ import type { RegexContent } from '../creator/artifact';
  */
 const segment = encodeURIComponent;
 const draftPath = (draftId: string) => `/workshop/api/drafts/${segment(draftId)}`;
-const envelope = <const Versions extends readonly [number, ...number[]], Data extends z.ZodType>(
+export const envelope = <const Versions extends readonly [number, ...number[]], Data extends z.ZodType>(
   versions: Versions, data: Data,
 ) => z.looseObject({ schemaVersion: z.literal(versions), data });
 const revisionSchema = z.number().int().nonnegative().safe();
