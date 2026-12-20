@@ -388,8 +388,8 @@ describe('Workshop Tavern local snapshot projection', () => {
       ...baseline,
       coverage: { ...baseline.coverage, globalRegexes: true },
       externalRegexes: [
-        { scope: 'global', regex: { ...regex, id: 'first', findRegex: 'PRIVATE_BODY' } },
-        { scope: 'global', regex: { ...regex, id: 'third' } },
+        { scope: 'global', position: 3, id: 'third', name: regex.scriptName, enabled: true },
+        { scope: 'global', position: 1, id: 'first', name: regex.scriptName, enabled: true },
       ],
       unusableItems,
     });
@@ -400,8 +400,6 @@ describe('Workshop Tavern local snapshot projection', () => {
       { scope: 'global', position: 3, id: 'third', name: regex.scriptName, effectiveEnabled: true },
     ]);
     expect(local.tavern?.unusableItems).toEqual(unusableItems);
-    // Only what an ID conflict needs leaves the snapshot.
-    expect(JSON.stringify(local.externalRegexes)).not.toContain('PRIVATE_BODY');
   });
 
   it('keeps every Regex execution result unknown when its gate is unavailable', () => {

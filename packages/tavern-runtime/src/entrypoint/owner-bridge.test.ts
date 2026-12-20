@@ -1630,6 +1630,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
   it.each([
     ['without a world_info record', JSON.stringify({ world_info_settings: {} }), 'settings-response-invalid'],
     ['that is not JSON', '{', 'settings-json-invalid'],
+    ['that is not one JSON object', '[]', 'settings-json-invalid'],
     ['with two records for the character', JSON.stringify({
       world_info_settings: {
         world_info: {

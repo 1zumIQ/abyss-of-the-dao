@@ -64,4 +64,14 @@ describe('parseJsonObjectMember', () => {
     const text = `{"deep":${'['.repeat(depth)}${']'.repeat(depth)},"wanted":{"ok":true}}`;
     expect(parseJsonObjectMember(text, 'wanted')).toEqual({ ok: true });
   });
+
+  it('leaves no scanned text reachable through the realm RegExp state', () => {
+    // The scanned document can be the size of a user's whole Regex collection.
+    const read = `{"large":"${'x'.repeat(1_024)}","wanted":1}`;
+    expect(parseJsonObjectMember(read, 'wanted')).toBe(1);
+    expect(RegExp.input).toBe('');
+    const rejected = `{"large":"${'x'.repeat(1_024)}",}`;
+    expect(() => parseJsonObjectMember(rejected, 'wanted')).toThrow(SyntaxError);
+    expect(RegExp.input).toBe('');
+  });
 });

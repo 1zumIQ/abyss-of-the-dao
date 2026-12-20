@@ -1513,15 +1513,10 @@ export class BindingSettings {
  * The settings document reduced to the one member binding reads use. The
  * document can hold the user's whole global Regex and script collections:
  * they are checked as JSON but never built. Text that is not one JSON object
- * is parsed whole, so its outcome and error stay JSON.parse's.
+ * is not a settings document and throws.
  */
 function persistedWorldInfoSettings(settings: string): unknown {
-  let member: unknown;
-  try {
-    member = parseJsonObjectMember(settings, 'world_info_settings');
-  } catch {
-    return JSON.parse(settings) as unknown;
-  }
+  const member = parseJsonObjectMember(settings, 'world_info_settings');
   return member === undefined ? {} : { world_info_settings: member };
 }
 

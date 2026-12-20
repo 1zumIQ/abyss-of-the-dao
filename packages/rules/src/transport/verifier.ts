@@ -118,10 +118,12 @@ function takeBytes(bytes: Uint8Array): Uint8Array {
     : Uint8Array.from(bytes);
 }
 
-// Bound retention per controller by the source documents of the reusable
-// releases, not their heap footprint. A plan with several releases keeps each
-// one, so a small release no longer evicts a large one on every installation.
-// The least recently verified release leaves first. No input buffer is retained.
+// Bound retention per controller by the source documents it reuses, the
+// Registry Index and each release's ReleaseDocument, not their heap
+// footprint. The Index every apply reads stays while it fits; a plan with
+// several releases keeps each one that fits beside it, so a small release
+// does not evict a large one on every installation. The least recently
+// verified release leaves first. No input buffer is retained.
 const MAX_REUSABLE_DOCUMENT_BYTES = 8 * 1024 * 1024;
 
 type CachedRelease = Readonly<{
@@ -134,24 +136,32 @@ type CachedRelease = Readonly<{
 
 type ReleaseCache = {
   releases: Map<string, CachedRelease>;
-  documentBytes: number;
   index?: DecodedIndex;
+  /** Source bytes of the retained Index and releases. */
+  documentBytes: number;
 };
 
 type DecodedIndex = Readonly<{
   sha256: string;
+  byteLength: number;
   index: ReturnType<typeof decodeRegistryIndex>;
   // Each selected CardManifest is parsed once per decoded Index and frozen.
   cards: Map<string, PublishedCardManifest | undefined>;
 }>;
 
-function rememberRelease(cache: ReleaseCache, key: string, entry: CachedRelease): void {
-  forgetRelease(cache, key);
+/** Evicts the least recently verified releases until `byteLength` more fits. */
+function makeRoom(cache: ReleaseCache, byteLength: number): boolean {
   for (const [oldest, cached] of cache.releases) {
-    if (cache.documentBytes + entry.documentByteLength <= MAX_REUSABLE_DOCUMENT_BYTES) break;
+    if (cache.documentBytes + byteLength <= MAX_REUSABLE_DOCUMENT_BYTES) break;
     cache.releases.delete(oldest);
     cache.documentBytes -= cached.documentByteLength;
   }
+  return cache.documentBytes + byteLength <= MAX_REUSABLE_DOCUMENT_BYTES;
+}
+
+function rememberRelease(cache: ReleaseCache, key: string, entry: CachedRelease): void {
+  forgetRelease(cache, key);
+  if (!makeRoom(cache, entry.documentByteLength)) return;
   cache.releases.set(key, entry);
   cache.documentBytes += entry.documentByteLength;
 }
@@ -296,9 +306,14 @@ export function createWorkshopDymodTransportVerifier(
   // Index hash is unchanged. Membership is still selected from it per plan.
   const decodeIndex = (indexBytes: Uint8Array, sha256: string, reuse: boolean): DecodedIndex => {
     if (reuse && cache.index?.sha256 === sha256) return cache.index;
-    const decoded = { sha256, index: decodeRegistryIndex(indexBytes), cards: new Map() };
-    if (reuse) cache.index = { ...decoded, index: deepFreeze(decoded.index) };
-    return reuse ? cache.index! : decoded;
+    const decoded = { sha256, byteLength: indexBytes.byteLength, index: decodeRegistryIndex(indexBytes), cards: new Map() };
+    if (!reuse) return decoded;
+    if (cache.index) cache.documentBytes -= cache.index.byteLength;
+    cache.index = undefined;
+    if (!makeRoom(cache, decoded.byteLength)) return decoded;
+    cache.index = { ...decoded, index: deepFreeze(decoded.index) };
+    cache.documentBytes += decoded.byteLength;
+    return cache.index;
   };
   type Input = Parameters<WorkshopDymodTransportVerifier['verify']>[0];
   const verify = (
