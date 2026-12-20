@@ -211,11 +211,13 @@ export function createRegistryCardManifestSetV1(
 function packageTargetStubs(
   index: RegistryIndex,
 ): readonly CardManifestExternalNodeV1[] {
-  return Object.freeze(index.packages.map(({ packageId }) => ({
+  return Object.freeze(index.packages
+    .filter(({ availability }) => availability === 'available')
+    .map(({ packageId }) => ({
     id: packageId,
     dependencies: {},
     conflicts: {},
-  })));
+    })));
 }
 
 export const validateCardManifestDrift = Effect.fn('registry.publication.validate-card-manifest-drift')(function* (

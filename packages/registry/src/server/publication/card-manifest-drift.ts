@@ -7,6 +7,7 @@ import {
   normalizeCardManifest,
 } from '@daoyuan/domain/card-manifest';
 import semver from 'semver';
+import { injectionId } from '@daoyuan/content/versioning/cards';
 import { DAOYUAN_CORE_ID, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import type {
@@ -68,7 +69,7 @@ const projectTrustedCardManifest = Effect.fn('registry.publication.project-trust
 });
 
 function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV2[] {
-  return index.packages.map((pkg): TrustedPackageV2 => {
+  return index.packages.filter((pkg) => !(pkg.packageId === injectionId && pkg.availability === 'withdrawn')).map((pkg): TrustedPackageV2 => {
     const type = pkg.availability === 'available'
       ? pkg.type
       : workshopPackageTypeOf(pkg.packageId);
