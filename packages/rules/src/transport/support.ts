@@ -317,10 +317,11 @@ export function selectRegistryMemberships(
     const normalized = normalizeReleaseRelations(parsed.data, target.coreVersion ? { coreVersion: target.coreVersion } : undefined);
     const matches = ({ targetId, range }: ResolutionRelation) =>
       (targetId === DAOYUAN_CORE_ID || target.installedBuiltinDlcs?.includes(targetId)) && target.coreVersion && satisfies(target.coreVersion, range);
-    if ((target.coreVersion && normalized.ineligibleComponentIds.length)
-      || normalized.dependencies.some(dep => (isBuiltinDlc(dep.targetId)
-        || (target.coreVersion && dep.targetId === DAOYUAN_CORE_ID)) && !matches(dep))
-      || normalized.conflicts.some(matches)) failRegistry();
+    // Without a core version the plan names no card, so neither the core nor
+    // its built-in DLCs can be checked: a renamed card only removes packages.
+    if (target.coreVersion && (normalized.ineligibleComponentIds.length
+      || normalized.dependencies.some(dep => (isBuiltinDlc(dep.targetId) || dep.targetId === DAOYUAN_CORE_ID) && !matches(dep))
+      || normalized.conflicts.some(matches))) failRegistry();
     relations.set(key, normalized);
   }
   const packageIds = new Set<string>();
