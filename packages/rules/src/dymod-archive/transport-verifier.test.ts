@@ -1878,7 +1878,9 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       ...(byLine && index === 0 ? { textPatch: signedTextPatch } : { patch: replacementPatches[index] }),
     }));
 
-    it('authenticates a yanked text base separately from both installed artifacts and rejects substituted bytes', async () => {
+    // An owner release and a provider that patches its text, signed into one
+    // Index that also lists the owner's yanked text base.
+    async function ownerAndProvider() {
       const provider = await createReplacementFixture(false, fixture);
       const readIndex = (release: VerifierFixture) =>
         registryIndexWireSchemaV2.parse(JSON.parse(new TextDecoder().decode(release.registrySnapshot.indexBytes)));
@@ -1894,8 +1896,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
           content: { displayName: 'Snow', worldbook: { ...createDymodTestWorldbook(), content }, images: [] },
         } },
       });
-      const body = testTextBody;
-      const historical = originalBody(body);
+      const historical = originalBody(testTextBody);
       owner.releases.unshift({
         ...original, version, availability: 'yanked', releaseDocument: {
           ...original.releaseDocument, sha256: sha256(historical), byteLength: historical.length,
@@ -1904,16 +1905,51 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       });
       index.packages.push(...readIndex(provider).packages);
       const registrySnapshot = await bindRegistryIndexBytes(fixture.registrySnapshot, canonicalBytes(index));
-      const verify = (bytes: Uint8Array) => transportVerifier().verify({
-        registrySnapshot, artifacts: [fixture.transfer, provider.transfer],
+      return {
+        provider, registrySnapshot, originalBody, historical,
         plan: { ...provider.plan, registry: { ...provider.plan.registry, indexSha256: sha256(registrySnapshot.indexBytes) } },
-        historicalDocuments: [{ packageId: owner.packageId, version, bytes }],
+        historicalDocument: (bytes: Uint8Array) => ({ packageId: owner.packageId, version, bytes }),
+      };
+    }
+
+    it('authenticates a yanked text base separately from both installed artifacts and rejects substituted bytes', async () => {
+      const { provider, registrySnapshot, originalBody, historical, plan, historicalDocument } = await ownerAndProvider();
+      const verify = (bytes: Uint8Array) => transportVerifier().verify({
+        registrySnapshot, artifacts: [fixture.transfer, provider.transfer], plan,
+        historicalDocuments: [historicalDocument(bytes)],
       });
+      const body = testTextBody;
       const result = await verify(historical);
       expect(result.materials).toHaveLength(2);
       expect([...result.historicalEntries!.values()]).toMatchObject([[{ entryId: dymodTestEntryId, kind: 'worldbook' }]]);
       const forged = originalBody(body.replace('three', 'seven'));
       await expect(verify(forged)).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+    });
+
+    it('reuses every release of a repeated installation and still checks the Index bytes it reuses', async () => {
+      const { provider, registrySnapshot, historical, plan, historicalDocument } = await ownerAndProvider();
+      const verifier = transportVerifier();
+      const install = (indexBytes = registrySnapshot.indexBytes) => runPromise(verifier.verifyDecoded({
+        plan,
+        registrySnapshot: { ...registrySnapshot, indexBytes: Uint8Array.from(indexBytes) },
+        artifacts: [structuredClone(fixture.transfer), structuredClone(provider.transfer)],
+        historicalDocuments: [historicalDocument(Uint8Array.from(historical))],
+      }, 'transfer'));
+
+      const first = await install();
+      const repeated = await install();
+      expect(repeated.materials).toEqual(first.materials);
+      // A smaller release verified later no longer evicts the earlier one.
+      repeated.materials.forEach((material, index) => {
+        expect(material.entries).toBe(first.materials[index]!.entries);
+        expect(material.replacements).toBe(first.materials[index]!.replacements);
+      });
+      expect(repeated.historicalCard?.('5.7.0')).toBe(first.historicalCard?.('5.7.0'));
+
+      const tampered = Uint8Array.from(registrySnapshot.indexBytes);
+      tampered[tampered.length - 2]! ^= 1;
+      await expect(install(tampered)).rejects.toMatchObject({ stage: 'registry-snapshot' });
+      await expect(install()).resolves.toMatchObject({ materials: first.materials });
     });
 
     it('verifies a patch-only release and returns its replacements apart from additions', async () => {

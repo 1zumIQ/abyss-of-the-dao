@@ -4,6 +4,7 @@ import {
   type Ruleset,
 } from '@daoyuan/rule-engine/engine';
 import { selectedRegistryCardManifest } from '@daoyuan/domain/registry/card-manifest';
+import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { releaseOwnedBytes, viewsWholeBuffer } from '@daoyuan/schema/owned-bytes';
 import { assertStrictJson, sameParsedJson } from '@daoyuan/schema/canonical-json';
@@ -117,18 +118,50 @@ function takeBytes(bytes: Uint8Array): Uint8Array {
     : Uint8Array.from(bytes);
 }
 
-// Limit retention to one release per controller. The byte budget refers to the
-// source document, not its heap footprint. Neither input buffer is retained.
+// Bound retention per controller by the source documents of the reusable
+// releases, not their heap footprint. A plan with several releases keeps each
+// one, so a small release no longer evicts a large one on every installation.
+// The least recently verified release leaves first. No input buffer is retained.
 const MAX_REUSABLE_DOCUMENT_BYTES = 8 * 1024 * 1024;
 
+type CachedRelease = Readonly<{
+  release: WorkshopDymodVerifiedRegistryRelease;
+  documentByteLength: number;
+  manifest: WorkshopDymodManifestWire;
+  contentVersion: WorkshopReleaseDocument['contentVersion'];
+  material: Omit<WorkshopDymodVerifiedReleaseMaterial, 'release'>;
+}>;
+
 type ReleaseCache = {
-  last?: {
-    release: WorkshopDymodVerifiedRegistryRelease;
-    manifest: WorkshopDymodManifestWire;
-    contentVersion: WorkshopReleaseDocument['contentVersion'];
-    material: Omit<WorkshopDymodVerifiedReleaseMaterial, 'release'>;
-  };
+  releases: Map<string, CachedRelease>;
+  documentBytes: number;
+  index?: DecodedIndex;
 };
+
+type DecodedIndex = Readonly<{
+  sha256: string;
+  index: ReturnType<typeof decodeRegistryIndex>;
+  // Each selected CardManifest is parsed once per decoded Index and frozen.
+  cards: Map<string, PublishedCardManifest | undefined>;
+}>;
+
+function rememberRelease(cache: ReleaseCache, key: string, entry: CachedRelease): void {
+  forgetRelease(cache, key);
+  for (const [oldest, cached] of cache.releases) {
+    if (cache.documentBytes + entry.documentByteLength <= MAX_REUSABLE_DOCUMENT_BYTES) break;
+    cache.releases.delete(oldest);
+    cache.documentBytes -= cached.documentByteLength;
+  }
+  cache.releases.set(key, entry);
+  cache.documentBytes += entry.documentByteLength;
+}
+
+function forgetRelease(cache: ReleaseCache, key: string): void {
+  const cached = cache.releases.get(key);
+  if (!cached) return;
+  cache.releases.delete(key);
+  cache.documentBytes -= cached.documentByteLength;
+}
 
 const verifiedDocument = Effect.fn('rules.verify-release-document')(function* (
   release: WorkshopDymodVerifiedRegistryRelease, bytes: Uint8Array,
@@ -155,10 +188,14 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
     artifactBytes: takeBytes(transfer.artifactBytes),
   } : transfer;
   yield* requireRules(releaseBytesRuleset, { release, transfer: input });
-  const prior = receiver?.last;
+  const key = releaseKey(release);
+  const prior = receiver?.releases.get(key);
   if (prior && sameParsedJson(prior.release, release)) {
     releaseOwnedBytes(input.releaseDocumentBytes);
     releaseOwnedBytes(input.artifactBytes);
+    // Refresh recency before the checks: a refusal below concerns this plan
+    // or key authority, not the immutable material.
+    rememberRelease(receiver!, key, prior);
     yield* requireRules(manifestSignatureRuleset, { manifest: prior.manifest, registry });
     if (selection) {
       const { entries, replacements } = prior.material;
@@ -196,13 +233,14 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
   }
   if (receiver && documentByteLength <= MAX_REUSABLE_DOCUMENT_BYTES) {
     deepFreeze(document);
-    receiver.last = {
+    rememberRelease(receiver, key, {
       release: structuredClone(release),
+      documentByteLength,
       manifest: archive.manifest,
       contentVersion: document.contentVersion,
       material: { package: document.package, entries, replacements },
-    };
-  }
+    });
+  } else if (receiver) forgetRelease(receiver, key);
   return Object.freeze({ release, package: document.package, entries, replacements });
 });
 
@@ -250,8 +288,18 @@ export function createWorkshopDymodTransportVerifier(
   publicKeyRegistryInput: unknown,
   options: WorkshopDymodTransportVerifierOptions = {},
 ): WorkshopDymodTransportVerifier {
-  const cache: ReleaseCache = {};
+  const cache: ReleaseCache = { releases: new Map(), documentBytes: 0 };
   const now = options.now ?? Date.now;
+  // Call only after the descriptor rules bind these exact bytes, by length and
+  // SHA-256, to the signed descriptor. Decoding is a pure function of those
+  // bytes, so the receiving controller reuses its last frozen decode while the
+  // Index hash is unchanged. Membership is still selected from it per plan.
+  const decodeIndex = (indexBytes: Uint8Array, sha256: string, reuse: boolean): DecodedIndex => {
+    if (reuse && cache.index?.sha256 === sha256) return cache.index;
+    const decoded = { sha256, index: decodeRegistryIndex(indexBytes), cards: new Map() };
+    if (reuse) cache.index = { ...decoded, index: deepFreeze(decoded.index) };
+    return reuse ? cache.index! : decoded;
+  };
   type Input = Parameters<WorkshopDymodTransportVerifier['verify']>[0];
   const verify = (
     readProof: () => Omit<Input, 'artifacts'>,
@@ -274,7 +322,8 @@ export function createWorkshopDymodTransportVerifier(
         transfer: registrySnapshot,
         observedAtEpochMilliseconds: now(),
       }, stage);
-      const index = decodeRegistryIndex(registrySnapshot.indexBytes);
+      const decoded = decodeIndex(registrySnapshot.indexBytes, descriptor.indexSha256, ownership === 'transfer');
+      const { index } = decoded;
       const selections = createPlanSelections(plan);
       const { memberships, history } = selectRegistryMemberships(
         index, selections, plan.target, new Set(historicalDocuments.map(releaseKey)),
@@ -283,7 +332,12 @@ export function createWorkshopDymodTransportVerifier(
       yield* requireRules(registryMembershipRuleset, { memberships, evidence: plan.evidence }, stage);
 
       const cards = { schemaVersion: index.schemaVersion, cardManifests: index.cardManifests };
-      const historicalCard = (version: string) => selectedRegistryCardManifest(cards, version);
+      const historicalCard = (version: string) => {
+        if (decoded.cards.has(version)) return decoded.cards.get(version);
+        const card = selectedRegistryCardManifest(cards, version);
+        decoded.cards.set(version, card && deepFreeze(card));
+        return card;
+      };
       const cardManifest = plan.target.coreVersion === undefined ? undefined : historicalCard(plan.target.coreVersion);
 
       // This boundary also applies when preservation/removal needs no artifact.
