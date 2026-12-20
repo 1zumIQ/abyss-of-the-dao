@@ -30,6 +30,7 @@ const LazyTavernMigrationSettingsContent = dynamic(
  */
 export function useTavernMigrationSettingsSection(
   reportingAvailable: boolean,
+  readCurrentCardManifest?: (cardName: string) => Promise<unknown>,
 ): AccountSettingsSection | null {
   const t = useTranslations(tavernMigrationMessages);
   const embedMode = useEmbedMode();
@@ -39,6 +40,9 @@ export function useTavernMigrationSettingsSection(
     icon: <ArrowRightLeft aria-hidden="true" />,
     eyebrow: t('eyebrow'),
     title: t('title'),
-    content: <LazyTavernMigrationSettingsContent reportingAvailable={reportingAvailable} />,
-  }), [embedMode, reportingAvailable, t]);
+    content: <LazyTavernMigrationSettingsContent
+      readCurrentCardManifest={readCurrentCardManifest}
+      reportingAvailable={reportingAvailable}
+    />,
+  }), [embedMode, readCurrentCardManifest, reportingAvailable, t]);
 }

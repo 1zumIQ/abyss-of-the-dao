@@ -1,5 +1,6 @@
 import { BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
 import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
+import { publishedCardManifestSchema } from '@daoyuan/domain/card-manifest';
 import { readMigrationSources } from './maintenance/migration';
 import { collectTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
 import * as Effect from 'effect/Effect';
@@ -81,6 +82,16 @@ import {
   verifyMaintenanceResult,
 } from './maintenance/repair-apply';
 import {
+  planCurrentCharacterReset,
+  resetFactsMatch,
+  type ResetRepairPlan,
+} from './maintenance/reset-plan';
+import {
+  persistResetPlan,
+  verifyResetResult,
+  WorkshopTavernResetVerificationError,
+} from './maintenance/reset-apply';
+import {
   admitExternalRegexScope,
   admitWorkshopTavernSnapshotSize,
   encodeAdmittedWorkshopTavernSnapshot,
@@ -135,7 +146,7 @@ import {
 type BusinessAction = Extract<WorkshopTavernFrameMessage, {
   type:
     | 'capture-snapshot' | 'prepare-apply' | 'apply-prepared'
-    | 'inspect-installations' | 'prepare-maintenance' | 'apply-maintenance';
+    | 'inspect-installations' | 'prepare-maintenance' | 'prepare-reset' | 'apply-maintenance';
 }>;
 
 const actionOperations = {
@@ -144,6 +155,7 @@ const actionOperations = {
   'apply-prepared': 'prepared apply',
   'inspect-installations': 'installation inspection',
   'prepare-maintenance': 'maintenance preparation',
+  'prepare-reset': 'reset preparation',
   'apply-maintenance': 'prepared maintenance',
 } as const satisfies Record<BusinessAction['type'], string>;
 
@@ -155,6 +167,12 @@ function isMutationAction(type: WorkshopTavernFrameMessage['type']): type is 'ap
 type PreparedMaintenance = Readonly<{
   previewId: string;
   plan: MaintenanceRepairPlan;
+  touchedWorldbooks: readonly string[];
+}>;
+
+type PreparedReset = Readonly<{
+  previewId: string;
+  plan: ResetRepairPlan;
   touchedWorldbooks: readonly string[];
 }>;
 
@@ -344,6 +362,7 @@ export class WorkshopTavernController {
   #prepared: (PreparedRecord & { writeWorldbooks: ReadonlySet<string> }) | null = null;
   #maintenanceHandles: MaintenanceHandleTable | null = null;
   #preparedMaintenance: PreparedMaintenance | null = null;
+  #preparedReset: PreparedReset | null = null;
   #sessionCharacterId: string | null = null;
   #closed = false;
   #actionEpoch = 0;
@@ -426,6 +445,7 @@ export class WorkshopTavernController {
   #clearMaintenance(): void {
     this.#maintenanceHandles = null;
     this.#preparedMaintenance = null;
+    this.#preparedReset = null;
   }
 
   /** Includes a timed-out write that may still finish after its failure was delivered. */
@@ -620,6 +640,7 @@ export class WorkshopTavernController {
       case 'apply-prepared':
       case 'inspect-installations':
       case 'prepare-maintenance':
+      case 'prepare-reset':
       case 'apply-maintenance':
         yield* this.#runAction(message, emit, actionEpoch);
         return;
@@ -654,6 +675,8 @@ export class WorkshopTavernController {
             return this.#inspectInstallations(scope, message, emit, actionEpoch);
           case 'prepare-maintenance':
             return this.#prepareMaintenance(scope, message, emit, actionEpoch);
+          case 'prepare-reset':
+            return this.#prepareReset(scope, message, emit, actionEpoch);
           case 'apply-maintenance':
             return this.#applyMaintenance(scope, message, emit, actionEpoch);
         }
@@ -1700,7 +1723,9 @@ export class WorkshopTavernController {
     touched: readonly string[] = [],
     inspect = false,
     includeExtensions = false,
-  ): Effect.Effect<MaintenanceRead & { projected?: ReturnType<typeof projectInstallationInspection> }, unknown> {
+    includeAllWorldbooks = false,
+    tolerateExtensionReads = false,
+  ): Effect.Effect<MaintenanceRead & { primary?: WorkshopTavernWorldbookProjection; projected?: ReturnType<typeof projectInstallationInspection> }, unknown> {
     const capabilities = this.#adapter.installationMaintenance;
     if (capabilities === null) return Effect.fail(maintenanceUnavailable());
     return this.#withReadScope(scope, 'durable', (reader) => Effect.gen({ self: this }, function* () {
@@ -1725,12 +1750,32 @@ export class WorkshopTavernController {
           };
       scope.throwIfEnded();
       const extensions = includeExtensions
-        ? { regexes: yield* reader.captureCharacterRegexes(), scripts: yield* reader.captureCharacterScripts({ compareActive: true }) }
+        ? {
+            regexes: yield* (tolerateExtensionReads
+              // Reset can still remove worldbooks when extension capture is unavailable.
+              ? reader.captureCharacterRegexes().pipe(Effect.catch(() => Effect.succeed(undefined)))
+              : reader.captureCharacterRegexes()),
+            scripts: yield* (tolerateExtensionReads
+              // Reset can still remove Regexes and worldbooks when scripts cannot be read.
+              ? reader.captureCharacterScripts({ compareActive: true }).pipe(Effect.catch(() => Effect.succeed(null)))
+              : reader.captureCharacterScripts({ compareActive: true })),
+          }
         : undefined;
       const books = new Map<string, WorkshopTavernWorldbookProjection>();
       // Repairs compare only the raw book, so a book with entries the content
       // model cannot represent is still repairable.
-      for (const name of touched) books.set(name, yield* reader.readWorldbook(name, { fingerprintOnly: true }));
+      const namesToRead = [...new Set([
+        ...touched,
+        ...(includeAllWorldbooks ? scan.workshopWorldbookNames : []),
+        ...(includeAllWorldbooks && scan.bindings.primary !== null ? [scan.bindings.primary] : []),
+      ])];
+      for (const name of namesToRead) {
+        const book = yield* (includeAllWorldbooks
+          // Reset skips one unreadable recognized book and continues with the bounded set.
+          ? reader.readWorldbook(name, { fingerprintOnly: false }).pipe(Effect.catch(() => Effect.succeed(null)))
+          : reader.readWorldbook(name, { fingerprintOnly: true }));
+        if (book !== null) books.set(name, book);
+      }
       const view = classifyInstallations({
         scan,
         readControls,
@@ -1738,7 +1783,12 @@ export class WorkshopTavernController {
         canDetachBindings: capabilities.detachWorldbookBinding,
         canDeleteWorldbooks: capabilities.deleteWorldbook,
       });
-      if (!inspect) return { view, books, ...(extensions ?? {}) };
+      if (!inspect) return {
+        view,
+        books,
+        ...(scan.bindings.primary === null ? {} : { primary: books.get(scan.bindings.primary) }),
+        ...(extensions ?? {}),
+      };
       const projected = projectInstallationInspection(view, this.#createOpaqueId);
       const switchSources = migration ? yield* readMigrationSources(reader, view, projected.inspection) : [];
       const inspection = switchSources.length ? { ...projected.inspection, switchSources } : projected.inspection;
@@ -1840,6 +1890,146 @@ export class WorkshopTavernController {
     }).pipe(Effect.withSpan('tavern.controller.prepare-maintenance')));
   }
 
+  #prepareReset(
+    action: HostOperationScope,
+    message: Extract<WorkshopTavernFrameMessage, { type: 'prepare-reset' }>,
+    emit: Emit,
+    actionEpoch: number,
+  ): Effect.Effect<void> {
+    return this.#maintenanceAction(action, emit, message.actionId, actionEpoch, Effect.gen({ self: this }, function* () {
+      if (this.#adapter.installationMaintenance === null) return yield* Effect.fail(maintenanceUnavailable());
+      this.#preparedMaintenance = null;
+      this.#preparedReset = null;
+      const read = yield* this.#readInstallations(action, [], false, true, true, true);
+      let card = null;
+      const parsed = message.manifest === undefined
+        ? null
+        : publishedCardManifestSchema.safeParse(message.manifest);
+      if (parsed?.success && this.#coreCardSource !== null) {
+        const targetIds = new Set(parsed.data.entries.map(({ entryId }) => entryId));
+        card = yield* this.#coreCardSource.resolve({
+          cardName: read.view.observation.scan.cardName,
+          targetIds,
+          cardManifest: parsed.data,
+        // A Registry or Card Manifest failure must not block bounded Workshop cleanup.
+        }).pipe(Effect.catch(() => Effect.succeed(null)));
+      }
+      const plan = yield* planCurrentCharacterReset({
+        ...read,
+        regexes: read.regexes,
+        scripts: read.scripts,
+      }, card);
+      if (!this.#isActionCurrent(actionEpoch)) {
+        this.#emitFailure(emit, message.actionId, this.#endStale(action), false);
+        return;
+      }
+      const previewId = this.#createOpaqueId();
+      this.#preparedReset = {
+        previewId,
+        plan,
+        touchedWorldbooks: [...new Set([...plan.deletes, ...plan.coreWorldbooks.map(({ name }) => name)])],
+      };
+      this.#emit(emit, {
+        type: 'reset-prepared',
+        actionId: message.actionId,
+        inspectionId: message.inspectionId,
+        previewId,
+        planHash: plan.planHash,
+        summary: plan.summary,
+      });
+    }).pipe(Effect.withSpan('tavern.controller.prepare-reset')));
+  }
+
+  readonly #applyReset = Effect.fn('tavern.controller.apply-reset')(function* (
+    this: WorkshopTavernController,
+    action: HostOperationScope,
+    message: Extract<WorkshopTavernFrameMessage, { type: 'apply-maintenance' }>,
+    emit: Emit,
+    actionEpoch: number,
+  ): Effect.fn.Return<void> {
+    const prior = this.#outcomeOf(message.actionId);
+    if (prior) {
+      this.#emitOutcome(emit, message.actionId, prior);
+      return;
+    }
+    const prepared = this.#preparedReset;
+    if (prepared === null || prepared.previewId !== message.previewId || prepared.plan.planHash !== message.planHash) {
+      this.#emitFailure(emit, message.actionId, 'stale', false);
+      return;
+    }
+    const { plan } = prepared;
+    this.#clearMaintenance();
+    this.#emit(emit, { type: 'apply-state', actionId: message.actionId, state: 'preflight' });
+    let finalVerificationReached = false;
+    let finalCaptureFailed = false;
+    const writer = createApplyWriter(() => this.#isActionCurrent(actionEpoch), action.timers, this.#runner);
+    let failureDiagnostic: WorkshopTavernFailureDiagnostic = { stage: 'apply-preflight', field: 'inspection' };
+    const finish = (outcome: ApplyOutcome) => {
+      this.#recordOutcome(message.actionId, outcome);
+      this.#emitOutcome(emit, message.actionId, outcome);
+    };
+    const invalidated = () => Effect.fail(new TypeError('Controller session was invalidated'));
+    const reset = settle(Effect.gen({ self: this }, function* () {
+      const preflight = yield* this.#readInstallations(action, prepared.touchedWorldbooks, false, true, true, true);
+      if (!this.#isActionCurrent(actionEpoch)) return yield* invalidated();
+      if (!(yield* resetFactsMatch(plan, { ...preflight, primary: preflight.primary }))) {
+        finish({ kind: 'failure', code: 'stale', partial: false, diagnostic: failureDiagnostic,
+          evidence: wireFailureEvidence({ persistence: applyPersistenceEvidence(writer.state.writes, false) }) });
+        return;
+      }
+      yield* this.#checkWorldbookCaches(
+        action,
+        [
+          ...plan.coreWorldbooks.map(({ name, expected }) => ({ name, expected: preflight.books.get(name) ?? expected })),
+          ...plan.deletes.map((name) => ({ name, expected: preflight.books.get(name) ?? null, ifAvailable: true })),
+        ],
+        (diagnostic) => { failureDiagnostic = diagnostic; },
+      );
+      if (!this.#isActionCurrent(actionEpoch)) return yield* invalidated();
+      this.#activeApplyMutating = true;
+      this.#emit(emit, { type: 'apply-state', actionId: message.actionId, state: 'mutating' });
+      yield* persistResetPlan({
+        adapter: this.#adapter,
+        plan,
+        preflight: { ...preflight, primary: preflight.primary },
+        write: writer.write,
+        stage: (diagnostic) => { failureDiagnostic = diagnostic; },
+      });
+      this.#emit(emit, { type: 'apply-state', actionId: message.actionId, state: 'verifying' });
+      failureDiagnostic = { stage: 'apply-final-verification', field: 'inspection' };
+      finalVerificationReached = true;
+      const final = yield* this.#readFinal(
+        action,
+        { operation: 'final reset inspection', field: 'inspection' },
+        actionEpoch,
+        writer.state.writes,
+        (scope) => this.#readInstallations(scope, prepared.touchedWorldbooks, false, true, true, true),
+      ).pipe(Effect.tapError(() => Effect.sync(() => { finalCaptureFailed = true; })));
+      if (!this.#isActionCurrent(actionEpoch)) return yield* invalidated();
+      verifyResetResult(plan, { ...final, primary: final.primary });
+      writer.confirmSubmitted();
+      const { inspection, table } = projectInstallationInspection(final.view, this.#createOpaqueId);
+      this.#maintenanceHandles = table;
+      finish({ kind: 'maintenance-result', previewId: message.previewId, inspection });
+    }));
+    yield* reset.pipe(Effect.flatMap((result) => Effect.sync(() => {
+      if (Result.isSuccess(result)) return;
+      const error = result.failure;
+      this.#failMutation({
+        action,
+        emit,
+        actionId: message.actionId,
+        actionEpoch,
+        error,
+        progress: { writer, failureDiagnostic, finalVerificationReached, finalCaptureFailed },
+        refusal: error instanceof WorkshopTavernResetVerificationError
+          ? { diagnostic: { stage: 'apply-final-verification', field: 'repair-target', reason: 'repair-postcondition' },
+              verification: { status: 'mismatch', slot: 'installations' }, expected: false }
+          : null,
+      });
+    })), Effect.ensuring(this.#releaseMutation(writer)));
+  });
+
   /**
    * Applies a prepared repair like a prepared apply: one writer, a fresh
    * durable preflight that must equal the prepared facts before any write, a
@@ -1853,6 +2043,9 @@ export class WorkshopTavernController {
     emit: Emit,
     actionEpoch: number,
   ): Effect.fn.Return<void> {
+    if (this.#preparedMaintenance === null && this.#preparedReset !== null) {
+      return yield* this.#applyReset(action, message, emit, actionEpoch);
+    }
     const prior = this.#outcomeOf(message.actionId);
     if (prior) {
       this.#emitOutcome(emit, message.actionId, prior);

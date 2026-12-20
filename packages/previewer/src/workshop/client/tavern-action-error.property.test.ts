@@ -38,6 +38,7 @@ const ACTIONS = Object.keys({
   cancel: true,
   inspect: true,
   'prepare-maintenance': true,
+  'prepare-reset': true,
   'apply-maintenance': true,
 } satisfies Record<WorkshopTavernAction, true>) as WorkshopTavernAction[];
 

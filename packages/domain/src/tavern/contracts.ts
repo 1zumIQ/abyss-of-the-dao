@@ -1,4 +1,5 @@
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
+import { REGISTRY_INDEX_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/authority';
 import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 import {
   createCurrentVersionedEnvelopeCodec,
@@ -67,6 +68,7 @@ import {
   workshopTavernMaintenanceHandleSchemaV1,
   workshopTavernMaintenanceRepairsSchemaV1,
   workshopTavernMaintenanceSummarySchemaV1,
+  workshopTavernResetSummarySchemaV1,
 } from './maintenance';
 
 export { WORKSHOP_TAVERN_PROTOCOL_LIMITS, sameHostValue } from './host-primitives';
@@ -154,6 +156,13 @@ const transferableRegistryIndexBytesSchema = z.custom<Uint8Array>(
     && value.byteLength <= WORKSHOP_TAVERN_PROTOCOL_LIMITS.registryIndexBytes,
   'Expected bounded Registry Index bytes',
 );
+const resetManifestSchema = z.unknown().refine((value) => {
+  try {
+    return canonicalJsonByteLength(value) <= REGISTRY_INDEX_MAX_CANONICAL_BYTES;
+  } catch {
+    return false;
+  }
+}, 'Expected a bounded CardManifest JSON object');
 
 export const workshopTavernRegistryIdentitySchemaV1 = z.strictObject({
   trustDomain: z.enum(['production', 'preview']),
@@ -2533,6 +2542,14 @@ const workshopTavernFrameMaintenanceMessageSchemasV1 = [
   }),
   z.strictObject({
     ...frameMessageBase,
+    type: z.literal('prepare-reset'),
+    actionId: actionIdSchema,
+    inspectionId: opaqueIdSchema,
+    /** The Registry Index projection. Runtime validates it against the card hash. */
+    manifest: resetManifestSchema.optional(),
+  }),
+  z.strictObject({
+    ...frameMessageBase,
     type: z.literal('apply-maintenance'),
     actionId: actionIdSchema,
     previewId: opaqueIdSchema,
@@ -3335,6 +3352,15 @@ const workshopTavernHostMaintenancePreparedMessageSchemaV1 = z.strictObject({
   planHash: lowercaseSha256Schema,
   summary: workshopTavernMaintenanceSummarySchemaV1,
 });
+const workshopTavernHostResetPreparedMessageSchemaV1 = z.strictObject({
+  ...hostMessageBase,
+  type: z.literal('reset-prepared'),
+  actionId: actionIdSchema,
+  inspectionId: opaqueIdSchema,
+  previewId: opaqueIdSchema,
+  planHash: lowercaseSha256Schema,
+  summary: workshopTavernResetSummarySchemaV1,
+});
 /** The mutation terminal of a maintenance apply, carrying its verifying inspection. */
 const workshopTavernHostMaintenanceResultMessageSchemaV1 = z.strictObject({
   ...hostMessageBase,
@@ -3349,6 +3375,7 @@ const workshopTavernHostNonFailureMessagesV2 = [
   ...workshopTavernHostCommonMessages,
   workshopTavernHostInstallationsMessageSchemaV1,
   workshopTavernHostMaintenancePreparedMessageSchemaV1,
+  workshopTavernHostResetPreparedMessageSchemaV1,
   workshopTavernHostMaintenanceResultMessageSchemaV1,
 ] as const;
 
@@ -3424,6 +3451,7 @@ export const workshopTavernHostMessageDataSchemaV8 = z.discriminatedUnion('type'
   ...workshopTavernHostCommonMessages,
   workshopTavernHostInstallationsMessageSchemaV1.extend({ inspection: workshopTavernInstallationInspectionSchemaV2 }),
   workshopTavernHostMaintenancePreparedMessageSchemaV1,
+  workshopTavernHostResetPreparedMessageSchemaV1,
   workshopTavernHostMaintenanceResultMessageSchemaV1,
   workshopTavernHostFailureMessageSchemaV1.extend({
     diagnostic: workshopTavernFailureDiagnosticSchemaV7.optional(),
