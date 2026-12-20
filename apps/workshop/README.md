@@ -17,9 +17,15 @@ pnpm cloudflare-builds:deploy
 pnpm cloudflare-builds:upload
 ```
 
-`cloudflare-builds:deploy` activates a Preview/Production deployment: it first
-reads the target Registry metadata Queue, then sends one
-`card_manifest_reconciliation` message after `wrangler deploy` succeeds.
+Before activation, Workers Builds and manual deployments run the candidate's
+`dist/registry-gate.mjs` with the target's public trust configuration. It checks
+the current signed Index against the bundled Card Data and resolver even when
+the Manifests are unchanged. A changed pointer repeats the check. A 404 alone
+cannot bootstrap a Registry. Confirming first use requires read access to the
+target database and private R2 bucket. Missing evidence blocks activation.
+The deployment resolves the target Registry metadata Queue before activation
+and sends one `card_manifest_reconciliation` message after Wrangler succeeds.
+Retained-version rollback keeps its independent compatibility review.
 `cloudflare-builds:upload` uploads an isolated version without activation or a
 Registry message. Local `workshop:deploy:publish:cloudflare:*` and
 `workshop:deploy:cloudflare:*` share the hook. Prepare, checks/dry-runs and builds

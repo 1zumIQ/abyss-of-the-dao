@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
+
 import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 import { z } from 'zod';
@@ -278,6 +280,8 @@ function overlayReleasePublished(
   previous: RegistryIndex,
   mutation: RegistryReleasePublishedMutationV5,
 ): RegistryIndex {
+  // Submission admits no card-owned identity. The signed Index never carries a new one.
+  if (isCardOwner(mutation.package.packageId)) fail('release-package-record-mismatch');
   const converged = convergePublisherProjection(previous, mutation);
   const targetPackage = mutation.targetPackage;
   const packages = [...converged.packages];

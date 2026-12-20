@@ -1,6 +1,6 @@
+import { cardDlcs, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { installedCardBundles } from '@daoyuan/previewer/domain/actual-state';
 import { pinnedRegistryLookupV1, releaseSelection } from '@daoyuan/previewer/domain/pinned-registry';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
 import type { PackageIntentCommand } from '@daoyuan/previewer/domain/package-intent';
 import type { EvaluatedProposal } from '@daoyuan/previewer/domain/character-pool';
@@ -198,7 +198,7 @@ function resolvePackageIntentAction(
   if (context.packageIntents.matches(packageId, intent)) return null;
   const core = context.proposalState?.actual?.core;
   if (context.binding?.status === 'exact'
-    && context.binding.manifest.preinstalledDlcs?.some(dlc => dlc.packageId === packageId)) {
+    && cardDlcs(context.binding.coreVersion).some(dlc => dlc.packageId === packageId)) {
     if (intent.operation === 'pin') throw new PackageSelectionError();
     const install = intent.operation === 'clear'
       ? core && installedCardBundles(core).includes(packageId)

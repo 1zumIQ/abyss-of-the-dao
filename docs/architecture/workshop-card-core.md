@@ -103,7 +103,7 @@ The trusted catalog projects the card through `trustedCardManifestOfCore`.
 ## Official character-pool DLC
 
 The [specification](../compose/spec/workshop-single-core-and-entry-replacement.md#official-character-pool-dlc)
-defines the releases. `workshopCharacterPoolSlotPatch` generates each patch
+defines the built-in candidate at the selected core version. Card Data supplies its declarations without external publication or download. `workshopCharacterPoolSlotPatch` generates each Regex patch
 and `characterPoolSlotIssues` checks the merged slots in Preview and Tavern.
 [Planning](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#character-management)
 compares each slot's distinct candidates after switches and replacements.

@@ -257,7 +257,7 @@ function selectedGraphNodes(
     ) {
       throw new TypeError('Resolved package is absent from the trusted catalog selection');
     }
-    const relations = normalizeReleaseRelations(release);
+    const relations = normalizeReleaseRelations(release, manifest);
     return {
       id: workshopPackage.id,
       kind: workshopPackage.type,

@@ -77,6 +77,32 @@ export function pointerMatchesDescriptor(
     && (expectedEtag === undefined || pointer.etag === expectedEtag);
 }
 
+/** Which durable and pointer state a Registry holds, observed without verifying it. */
+type RegistryHistoryObservation = Readonly<{
+  durableHead: boolean;
+  publishedReleases: boolean;
+  currentPointer: boolean;
+}>;
+
+/**
+ * A Registry with a durable head is read through its verified current Index.
+ * Without one it is `empty` only if it has never published: an orphan pointer
+ * or published releases require an explicit history migration instead of a
+ * fresh bootstrap.
+ */
+export function classifyRegistryHistory(observed: RegistryHistoryObservation): 'current' | 'empty' {
+  if (observed.durableHead) return 'current';
+  if (observed.currentPointer || observed.publishedReleases) {
+    throw serviceError(
+      'REGISTRY_BOOTSTRAP_REQUIRES_MIGRATION',
+      'configuration',
+      false,
+      'Registry bootstrap requires an explicit existing-history migration',
+    );
+  }
+  return 'empty';
+}
+
 /** Reads Registry state only after verifying trust domain, signature and identity. */
 export function createVerifiedRegistryReader<Transaction>(
   context: RegistryPublicationContext<Transaction>,
@@ -233,15 +259,11 @@ export function createVerifiedRegistryReader<Transaction>(
       const current = yield* readVerifiedCurrentIndex(durable.head, durable.snapshot);
       return Object.freeze({ kind: 'current', ...current });
     }
-    const currentPointer = yield* readCurrentPointer();
-    if (currentPointer !== null || durable.hasPublishedReleases) {
-      throw serviceError(
-        'REGISTRY_BOOTSTRAP_REQUIRES_MIGRATION',
-        'configuration',
-        false,
-        'Registry bootstrap requires an explicit existing-history migration',
-      );
-    }
+    classifyRegistryHistory({
+      durableHead: false,
+      publishedReleases: durable.hasPublishedReleases,
+      currentPointer: (yield* readCurrentPointer()) !== null,
+    });
     return Object.freeze({ kind: 'empty' });
   });
 

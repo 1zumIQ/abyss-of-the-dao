@@ -16,7 +16,7 @@ import {
 import { z } from 'zod';
 import { characterInjectionSchema } from '@daoyuan/domain/entry-content/kind-content';
 import { imageSchemaV2 } from '@daoyuan/content/images';
-import { BUNDLE_CORE_VERSION, DAOYUAN_CORE_ID, isBuiltinDlc, isCardOwner, WORKSHOP_PACKAGE_TYPES, workshopEntryKey, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { injectionId, installedBuiltinDlcsOn, DAOYUAN_CORE_ID, isBuiltinDlc, isCardOwner, WORKSHOP_PACKAGE_TYPES, workshopEntryKey, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { EMBED_THEMES } from '@daoyuan/embed/protocol/theme';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -822,7 +822,9 @@ const workshopTavernPlanSourceReplacementSchemaV1 = z.strictObject({
 
 export const workshopTavernReplacementRecordSchemaV1 = workshopTavernPlanSourceReplacementSchemaV1.extend({
   images: z.array(imageSchemaV2).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).optional(),
-  builtinCharacter: z.strictObject({ uid: nonNegativeSafeIntegerSchema, injection: characterInjectionSchema }).optional(),
+  // The native UID of a built-in Worldbook or Character target whose images
+  // or merged injection flags the runtime reads, with those flags.
+  builtinCharacter: z.strictObject({ uid: nonNegativeSafeIntegerSchema, injection: characterInjectionSchema.optional() }).optional(),
 });
 
 function addReplacementRecordIssues(
@@ -861,9 +863,32 @@ const installedBuiltinDlcs = z.array(boundedIdentifierSchema.refine(isBuiltinDlc
   .refine(ids => ids.every((id, index) => index === 0 || ids[index - 1]! < id), 'Expected sorted, unique built-in DLC IDs')
   .optional();
 
+/**
+ * The card whose built-in DLCs `installedBuiltinDlcs` lists, present exactly
+ * when the membership is. After an in-place card upgrade, a DLC that card did
+ * not offer is still installed.
+ */
+const builtinDlcsCoreVersion = boundedIdentifierSchema.optional();
+
+/**
+ * The installed built-in DLCs that only a dependency requires, as an
+ * automatic package is. Each leaves with its last dependent; absent, none do.
+ */
+const automaticBuiltinDlcs = installedBuiltinDlcs;
+
+/** Automatic built-ins are a subset of the installed ones. */
+export function isAutomaticBuiltinSubset(value: Readonly<{
+  installedBuiltinDlcs?: readonly string[];
+  automaticBuiltinDlcs?: readonly string[];
+}>): boolean {
+  return (value.automaticBuiltinDlcs ?? []).every(id => value.installedBuiltinDlcs?.includes(id));
+}
+
 const installationChanges = {
   replacements: workshopTavernReplacementRecordsSchemaV1,
   installedBuiltinDlcs,
+  automaticBuiltinDlcs,
+  coreVersion: builtinDlcsCoreVersion,
 };
 
 /**
@@ -2181,6 +2206,8 @@ const switchScopeSchema = z.array(workshopTavernSourceSwitchStateSchemaV1)
 
 const workshopTavernApplySourceSchemaV3 = z.strictObject({
   installedBuiltinDlcs,
+  automaticBuiltinDlcs,
+  coreVersion: builtinDlcsCoreVersion,
   packages: z.array(workshopTavernPlanSourcePackageSchemaV3)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
   cardRegexes: z.array(workshopTavernCardRegexSwitchSchemaV1)
@@ -2193,6 +2220,7 @@ const workshopTavernApplySourceSchemaV3 = z.strictObject({
 
 const workshopTavernApplyTargetSchemaV3 = z.strictObject({
   installedBuiltinDlcs,
+  automaticBuiltinDlcs,
   coreVersion: boundedIdentifierSchema.optional(),
   packages: z.array(workshopTavernPlanTargetPackageSchemaV3)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
@@ -2220,6 +2248,14 @@ function addPlanReplacementIssues(
     || plan.target.replacements.some(({ target }) => isCardOwner(target.packageId));
   if (needsCore !== (plan.target.coreVersion !== undefined)) {
     context.addIssue({ code: 'custom', path: ['target', 'coreVersion'], message: 'Built-in selections and targets require a core version' });
+  }
+  if ((plan.source.installedBuiltinDlcs !== undefined) !== (plan.source.coreVersion !== undefined)) {
+    context.addIssue({ code: 'custom', path: ['source', 'coreVersion'], message: 'Built-in membership names the card it was recorded on' });
+  }
+  for (const side of ['source', 'target'] as const) {
+    if (!isAutomaticBuiltinSubset(plan[side])) {
+      context.addIssue({ code: 'custom', path: [side, 'automaticBuiltinDlcs'], message: 'Automatic built-in DLCs must be installed' });
+    }
   }
   const evidenced = new Set(plan.evidence.map(workshopTavernEvidenceReleaseKeyV1));
   const hasEvidence = new Map(plan.target.packages.map((pkg) => [
@@ -2276,8 +2312,10 @@ function addPlanReplacementIssues(
     for (const declaration of replacement.declarations) {
       const key = `${declaration.packageId}\u0000${declaration.version}\u0000${declaration.entryId}`;
       const provider = packages.get(declaration.packageId);
-      if (!provider || provider.release.version !== declaration.version
-        || !workshopEntryContentVersionHasOperations(provider.contentVersion)
+      const builtIn = declaration.packageId === injectionId && plan.target.installedBuiltinDlcs?.includes(injectionId);
+      if ((builtIn ? provider || declaration.version !== plan.target.coreVersion
+        : !provider || provider.release.version !== declaration.version
+          || !workshopEntryContentVersionHasOperations(provider.contentVersion))
         || declaration.packageId === replacement.target.packageId
         || ownedEntries.has(workshopEntryKey(declaration)) || used.has(key)) {
         context.addIssue({
@@ -2289,7 +2327,7 @@ function addPlanReplacementIssues(
       used.add(key);
     }
     const evidenceOwners = [
-      ...replacement.declarations.map(({ packageId }) => packageId),
+      ...replacement.declarations.map(({ packageId }) => packageId).filter(id => !plan.target.installedBuiltinDlcs?.includes(id)),
       ...(isCardOwner(owner) ? [] : [owner]),
     ];
     if (evidenceOwners.some((packageId) => hasEvidence.get(packageId) !== true)) {
@@ -3737,9 +3775,14 @@ export type WorkshopTavernApplyPlan = WorkshopTavernApplyPlanV3;
 export function workshopTavernVerificationPlan(
   plan: WorkshopTavernApplyPlan,
   releases: ReadonlyMap<string, WorkshopTavernPlanReleaseV1> | undefined,
+  capturedCoreVersion: string | undefined,
 ): WorkshopTavernApplyPlan {
   const { source, target } = plan;
   if (!source.installedBuiltinDlcs || target.installedBuiltinDlcs) return plan;
+  const recordedOn = source.coreVersion;
+  if (!recordedOn) throw new TypeError('Built-in membership must name its card');
+  // A renamed card has no name lookup; the Ledger names the card it recorded.
+  const coreVersion = capturedCoreVersion ?? recordedOn;
   if (target.coreVersion || target.primaryWorldbooks.length || target.cardRegexes.length || target.cardScripts.length
     || !releases || target.packages.length >= releases.size
     || target.packages.some(({ release }) => !isWorkshopTavernPlanReleaseExactV1(releases.get(release.packageId), release))) {
@@ -3747,7 +3790,7 @@ export function workshopTavernVerificationPlan(
   }
   return {
     ...plan,
-    target: { ...target, installedBuiltinDlcs: source.installedBuiltinDlcs, coreVersion: BUNDLE_CORE_VERSION },
+    target: { ...target, installedBuiltinDlcs: installedBuiltinDlcsOn(coreVersion, source.installedBuiltinDlcs, recordedOn), coreVersion },
   };
 }
 

@@ -52,6 +52,7 @@ export default {
   ],
   allowedEdges: {
     'previewer.domain': [
+      'card-data.character-pool-dlc',
       'card-data.bundles',
       'card-data.character-pools',
       'rules.entry',
@@ -110,6 +111,7 @@ export default {
       'previewer.ui',
     ],
     'previewer.worker': [
+      'card-data.character-pool-dlc',
       'card-data.bundles',
       'content.workshop-identity',
       'crypto.errors',
@@ -212,6 +214,7 @@ export default {
       'embed.host',
     ],
     'previewer.workshop.session': [
+      'content.workshop-identity',
       'effect-kit.ports',
       'effect-kit.react',
       'effect-kit.run',

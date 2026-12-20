@@ -15,7 +15,6 @@ export default {
     'ops-cli.domains': [
       'domain.entry-patch',
       'app-manifest.provisions',
-      'card-data.character-pool-dlc',
       'ops-cli.kernel',
       'cli.command',
       'cli.credentials',

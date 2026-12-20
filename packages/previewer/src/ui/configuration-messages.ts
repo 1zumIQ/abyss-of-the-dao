@@ -3,8 +3,8 @@ import { defineMessages } from '@daoyuan/i18n/core';
 /** Messages for the configuration workbench and its phone page: browse, search, overview map, inspector and sheets. */
 export const configurationWorkbenchMessages = defineMessages({
   en: {
-    'bundle.title': 'Preinstalled DLCs',
-    'bundle.help': 'Install or remove a DLC with its main switch. Factions and characters can be switched independently. Review the changes before applying.',
+    'bundle.title': 'Built-in DLCs',
+    'bundle.help': 'Install or remove a DLC with its main switch. Each of its entries keeps its own switch. Review the changes before applying.',
     'bundle.install': 'Install {name}',
     'bundle.direct': 'A static directory is enabled directly. Without host filtering, duplicate or disabled entries may reach the AI. Turn off direct activation of the Xuantian faction and character directories and the Immortal Realm character directory.',
     'injection.rosters.suggested': 'The draw lists changed. This plan includes Workshop Injection to update them.',
@@ -344,8 +344,8 @@ export const configurationWorkbenchMessages = defineMessages({
     'tavern.line.expiredDetail': 'Reopen Workshop from SillyTavern to read the character again',
   },
   zh: {
-    'bundle.title': '预装 DLC',
-    'bundle.help': '总开关用于安装或卸载 DLC。势力和人物可独立开关，调整后请在预览中确认并应用。',
+    'bundle.title': '内置 DLC',
+    'bundle.help': '总开关用于安装或卸载 DLC。其中每个条目仍可单独开关，调整后请在预览中确认并应用。',
     'bundle.install': '安装{name}',
     'bundle.direct': '静态目录已直接启用。若酒馆无法过滤，AI 可能收到重复或已关闭的内容。请关闭玄天界的势力、人物目录条目和仙界的人物目录条目。',
     'injection.rosters.suggested': '抽取名单已变化，方案已加入创意工坊注入 DLC 以同步名单。',

@@ -32,6 +32,7 @@
     "packages/card-data/src/bundles/index.ts",
     "packages/card-data/src/card-originals/index.ts",
     "packages/card-data/src/card-source/directory.ts",
+    "packages/card-data/src/character-pool-dlc/index.ts",
     "packages/card-data/src/manifests/character-pools.ts",
     "packages/card-data/src/opening/builtin-data.json",
     "packages/card-data/src/opening/card-identities.json",

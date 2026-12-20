@@ -168,6 +168,23 @@ it('checks retained dependencies and conflicts on card DLCs without transfers or
   expect(check([], {}, { [packageId]: '*' }).memberships.size).toBe(0);
 });
 
+it.each([
+  // Shipped historical injection component and its built-in successor.
+  'daoyuan.regex.workshop_character_injection',
+  'dlc:daoyuan.workshop_character_pool',
+])('lets a renamed card remove packages when a retained release depends on %s', (dependency) => {
+  const index = (dependencies: Record<string, string>) => ({
+    schemaVersion: 7 as const, cardManifests: [], openingDirectory: {},
+    packages: [{ packageId: release.packageId, availability: 'withdrawn' as const, releases: [{ version: release.version, dependencies }] }],
+  });
+  const retained = { packages: [target({ declarations: [] })], replacements: [] };
+  expect(selectRegistryMemberships(index({ [dependency]: '^5.4.2' }), new Set(), retained).memberships.size).toBe(0);
+  // A named card still requires the built-in it recorded.
+  expect(() => selectRegistryMemberships(index({ [dependency]: '^5.4.2' }), new Set(), {
+    ...retained, coreVersion: '5.6.0', installedBuiltinDlcs: [],
+  })).toThrow();
+});
+
 it('orders retained providers through the selected card DLC node', () => {
   const builtin = builtinDlcs[0]!;
   const providers = ['dlc:daoyuan.a_first', 'dlc:daoyuan.b_second'].map(packageId => ({ ...release, packageId }));

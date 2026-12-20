@@ -337,15 +337,14 @@ describe('Workshop Registry maintenance', () => {
         await expect(execution).resolves.toMatchObject({ action: { kind: 'card_manifests_changed', generation: '2' } });
       } else {
         await expect(execution).rejects.toMatchObject({
-          code: 'REGISTRY_MAINTENANCE_CATALOG_INVALID',
-          cause: { message: `No Registry core version satisfies ${range}` },
+          code: 'REGISTRY_MAINTENANCE_DRIFT_INCOMPATIBLE',
         });
         expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
       }
     }
   });
 
-  it('requires the character-pool DLC for a character-injection component dependency', async () => {
+  it('provides built-in injection for a character-injection component dependency', async () => {
     const [v51, v52] = await Promise.all([loadPublishedCardManifest('5.1.0'), loadPublishedCardManifest('5.2.0')]);
     const fixture = await packageFixture();
     const dependent = { ...fixture, releases: [{ ...fixture.releases[0],
@@ -374,23 +373,21 @@ describe('Workshop Registry maintenance', () => {
       }).runCardManifestReconciliation();
     };
 
-    await expect(reconcile([dependent])).rejects.toMatchObject({
-      code: 'REGISTRY_MAINTENANCE_CATALOG_INVALID',
-      cause: { message: 'Unknown Registry package target: dlc:daoyuan.workshop_character_pool' },
-    });
-    await expect(reconcile([characterPool, dependent])).resolves.toMatchObject({
+    await expect(reconcile([dependent])).resolves.toMatchObject({
       action: { kind: 'card_manifests_changed', generation: '2' },
+    });
+    // No Registry may publish the built-in ID.
+    await expect(reconcile([characterPool, dependent])).rejects.toMatchObject({
+      code: 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED',
     });
   });
 
-  it('places no requirement from a release a retained component conflict makes ineligible', async () => {
+  it('rejects an unsupported core range despite a nonmatching component conflict', async () => {
     const [v51, v52] = await Promise.all([loadPublishedCardManifest('5.1.0'), loadPublishedCardManifest('5.2.0')]);
     const componentId = v51.components.find((component) => !component.required
       && v52.components.some(({ id }) => id === component.id))?.id;
     if (!componentId) throw new Error('Expected a shared optional component');
     const fixture = await packageFixture();
-    // Neither the conflict range nor a core range no target card satisfies
-    // matters: the release cannot be installed on any card.
     const pkg = { ...fixture, releases: [{ ...fixture.releases[0],
       counts: { ...fixture.releases[0].counts, conflicts: 1 },
       dependencies: { 'daoyuan.core': '^9.0.0' },
@@ -400,7 +397,7 @@ describe('Workshop Registry maintenance', () => {
     const port = createPort({ base: await currentBase(base.verifiedIndex), writeResults: [succeeded()] });
     await expect(createWorkshopRegistryMaintenanceService({ publication: port,
       loadCardManifests: async () => [v52], now: () => NOW,
-    }).runCardManifestReconciliation()).resolves.toMatchObject({ action: { kind: 'card_manifests_changed' } });
+    }).runCardManifestReconciliation()).rejects.toMatchObject({ code: 'REGISTRY_MAINTENANCE_DRIFT_INCOMPATIBLE' });
   });
 
   it('recomputes compatibility before upgrading a nonempty package directory', async () => {

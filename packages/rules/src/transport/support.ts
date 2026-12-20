@@ -1,5 +1,5 @@
 import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
-import { isBuiltinDlc, cardBundles } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, isBuiltinDlc, cardDlcs } from '@daoyuan/content/workshop-identity';
 import satisfies from 'semver/functions/satisfies';
 import { builtinDlcNode, normalizeReleaseRelations, type NormalizedReleaseRelations, type ResolutionRelation } from '@daoyuan/domain/resolution/historical-relations';
 import { replacementLoadOrder } from '@daoyuan/domain/resolution/replacement-targets';
@@ -313,11 +313,14 @@ export function selectRegistryMemberships(
     if (!planned.has(key)) return;
     const parsed = registryRelations.safeParse(input);
     if (!parsed.success) failRegistry(parsed.error);
-    const normalized = normalizeReleaseRelations(parsed.data);
+    const normalized = normalizeReleaseRelations(parsed.data, target.coreVersion ? { coreVersion: target.coreVersion } : undefined);
     const matches = ({ targetId, range }: ResolutionRelation) =>
-      target.installedBuiltinDlcs?.includes(targetId) && target.coreVersion && satisfies(target.coreVersion, range);
-    if (normalized.dependencies.some(dep => isBuiltinDlc(dep.targetId) && !matches(dep))
-      || normalized.conflicts.some(matches)) failRegistry();
+      (targetId === DAOYUAN_CORE_ID || target.installedBuiltinDlcs?.includes(targetId)) && target.coreVersion && satisfies(target.coreVersion, range);
+    // Without a core version the plan names no card, so neither the core nor
+    // its built-in DLCs can be checked: a renamed card only removes packages.
+    if (target.coreVersion && (normalized.ineligibleComponentIds.length
+      || normalized.dependencies.some(dep => (isBuiltinDlc(dep.targetId) || dep.targetId === DAOYUAN_CORE_ID) && !matches(dep))
+      || normalized.conflicts.some(matches))) failRegistry();
     relations.set(key, normalized);
   }
   const packageIds = new Set<string>();
@@ -357,7 +360,7 @@ export function selectRegistryMemberships(
   }
   if (target.installedBuiltinDlcs !== undefined) {
     if (!target.coreVersion || relations.size !== planned.size) failRegistry();
-    const offered = cardBundles(target.coreVersion);
+    const offered = cardDlcs(target.coreVersion);
     if (target.installedBuiltinDlcs.some(id => !offered.some(dlc => dlc.packageId === id))) failRegistry();
   }
   if (target.replacements.some(item => item.declarations.length > 1)) verifyReplacementOrder(target, relations);

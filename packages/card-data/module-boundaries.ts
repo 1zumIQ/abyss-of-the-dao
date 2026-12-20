@@ -22,7 +22,6 @@ export default {
   allowedEdges: {
     'card-data.bundles': ['card-data.card-source', 'content.workshop-identity', 'domain.tavern'],
     'card-data.character-pools': ['domain.card-manifest'],
-    'card-data.manifest-hashes': ['content.versioning'],
     'card-data.manifests': ['rules.card-manifest-integrity', 'domain.card-manifest', 'content.versioning', 'effect-kit.ports', 'effect-kit.run'],
     'card-data.card-source': ['domain.card-manifest', 'domain.tavern', 'rules.tavern-projection', 'schema.canonical-json'],
     // Built-in entry originals from registered card source, verified against the published manifests,

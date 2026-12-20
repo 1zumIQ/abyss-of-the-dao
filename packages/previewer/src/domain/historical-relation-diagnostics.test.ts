@@ -24,7 +24,6 @@ const CYCLE_A_ID = 'dlc:daoyuan.cycle_a';
 const CYCLE_B_ID = 'dlc:daoyuan.cycle_b';
 const POOL_ID = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId;
 const INJECTION_ID = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
-const LEGACY_ID = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
 
 type PackageFixture = Readonly<{
   id: string;
@@ -385,14 +384,14 @@ describe('local preview historical relation diagnostics', () => {
     }));
   });
 
-  it('names an installed release that conflicts with a card component as ineligible', () => {
+  it('names an installed release that conflicts with an unknown component as ineligible', () => {
     const result = analyze([{
       id: CONFLICT_SOURCE_ID,
-      conflicts: { [LEGACY_ID]: '<5.4.0' },
+      conflicts: { ['daoyuan.unknown.injection']: '<5.4.0' },
     }, {
       id: 'dlc:daoyuan.untrusted_ineligible',
       availability: 'artifact-mismatch',
-      conflicts: { [LEGACY_ID]: '*' },
+      conflicts: { ['daoyuan.unknown.injection']: '*' },
     }]);
 
     expect(result.proposed.diagnosticCodes).toEqual(['RELEASE_INELIGIBLE']);
@@ -400,7 +399,7 @@ describe('local preview historical relation diagnostics', () => {
       expect.objectContaining({
         kind: 'conflict',
         declaredBy: { kind: 'package', id: CONFLICT_SOURCE_ID, version: '1.0.0' },
-        target: { kind: 'component', id: LEGACY_ID, version: null },
+        target: { kind: 'component', id: 'daoyuan.unknown.injection', version: null },
         range: '<5.4.0',
         satisfaction: 'ineligible',
         diagnosticCode: 'RELEASE_INELIGIBLE',

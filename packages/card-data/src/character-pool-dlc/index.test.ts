@@ -26,13 +26,9 @@ import {
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { projectTavernRegexToWorkshopDymodRegexV1 } from '@daoyuan/rules/tavern-projection';
 
-import {
-  WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS,
-  buildWorkshopCharacterPoolDlcRelease,
-  buildWorkshopCharacterPoolDlcReleases,
-} from './index';
+import { buildWorkshopCharacterPoolDlcRelease } from './index';
 
-const { dlcPackageId, members } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+const { coreVersions, dlcPackageId, members } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
 const REGEX_IDENTITY = workshopEntryIdentityPointers('regex');
 const REGEX_PUBLISHED = workshopPatchedEntryContentSchema('regex', 'published');
 
@@ -54,10 +50,10 @@ function originalContent(
 
 describe('the official character-pool DLC releases', () => {
   it('has one release per supported core version, and none for another core', () => {
-    expect(buildWorkshopCharacterPoolDlcReleases().map(({ version }) => version))
-      .toEqual([...WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS]);
+    expect(coreVersions.map((coreVersion) => buildWorkshopCharacterPoolDlcRelease(coreVersion).version))
+      .toEqual([...coreVersions]);
     const withoutPools = CARD_MANIFEST_CORE_VERSIONS.filter((coreVersion) => (
-      !(WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS as readonly string[]).includes(coreVersion)
+      !(coreVersions as readonly string[]).includes(coreVersion)
     ));
     expect(withoutPools.length).toBeGreaterThan(0);
     for (const coreVersion of withoutPools) {
@@ -67,7 +63,7 @@ describe('the official character-pool DLC releases', () => {
   });
 });
 
-describe.each(WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS)('the character-pool DLC release %s', (coreVersion) => {
+describe.each(coreVersions)('the character-pool DLC release %s', (coreVersion) => {
   const release = buildWorkshopCharacterPoolDlcRelease(coreVersion);
   const slots = release.entries.filter(entry => entry.type === 'regex');
 

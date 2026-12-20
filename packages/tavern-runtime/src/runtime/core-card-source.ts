@@ -1,7 +1,7 @@
 import type { WorkshopCardOriginalsReader } from '@daoyuan/card-data/card-originals';
-import { PUBLISHED_CARD_MANIFEST_HASHES } from '@daoyuan/card-data/manifest-hashes';
 import { computeDecodedCardManifestHash, normalizeCardManifest, publishedCardEnvelope } from '@daoyuan/domain/card-manifest';
-import { CARD_MANIFEST_REGISTRY } from '@daoyuan/content/versioning/cards';
+import { getCardManifestRegistration, registeredCardByName } from '@daoyuan/content/versioning/cards';
+import { registeredCardHash } from '@daoyuan/content/workshop-identity';
 import * as Effect from 'effect/Effect';
 
 import type { WorkshopTavernCoreCardSource } from '../controller';
@@ -17,13 +17,13 @@ export function createPublishedWorkshopTavernCoreCardSource(
   return {
     resolve: Effect.fn('tavern.runtime.resolve-core-card')(function* (input) {
       const { cardName, targetIds, cardManifest } = input;
-      const registration = CARD_MANIFEST_REGISTRY.find(({ coreVersion, formalName, aliases }) =>
-        cardName === undefined ? coreVersion === cardManifest?.coreVersion
-          : formalName === cardName || (aliases as readonly string[]).includes(cardName));
+      const registration = cardName === undefined
+        ? cardManifest && getCardManifestRegistration(cardManifest.coreVersion)
+        : registeredCardByName(cardName);
       if (!registration || cardManifest?.coreVersion !== registration.coreVersion) return null;
       const published = publishedCardEnvelope(cardManifest);
       const cardManifestHash = yield* Effect.tryPromise(() => computeDecodedCardManifestHash(published));
-      if (cardManifestHash !== PUBLISHED_CARD_MANIFEST_HASHES[registration.coreVersion]) return null;
+      if (cardManifestHash !== registeredCardHash(registration.coreVersion)) return null;
       const card = normalizeCardManifest(published);
       // The controller indexes immutable entry arrays once for all targets.
       Object.freeze(card.entries);

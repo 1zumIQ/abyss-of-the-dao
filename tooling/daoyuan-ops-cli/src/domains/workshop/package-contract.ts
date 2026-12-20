@@ -63,3 +63,17 @@ export const workshopPackageNextVersionContract = defineOperationContract({
   runsIn: inCli(),
   timeoutMs: 60_000,
 });
+
+export const workshopPackageWithdrawContract = defineOperationContract({
+  id: 'workshop.package.withdraw',
+  summary: 'Withdraw an exact published package through Workshop moderation',
+  input: z.strictObject({
+    target: targetSchema,
+    package: z.string().min(1).max(256).describe('Exact published package ID'),
+    reason: z.string().trim().min(1).max(1_000).describe('Audited withdrawal reason'),
+    apply: switchFlag('Withdraw the package'),
+  }),
+  mutating: true,
+  runsIn: inCli(),
+  timeoutMs: 120_000,
+});

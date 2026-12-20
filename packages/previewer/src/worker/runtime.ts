@@ -1,7 +1,8 @@
+import { injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { planCharacterPool } from '@daoyuan/previewer/domain/character-pool';
 import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registry/snapshot';
 import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
-import { isCardOwner } from '@daoyuan/content/workshop-identity';
 import type { CardBuiltinEntry, SourceContentHash } from '@daoyuan/domain/card-manifest';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { decodeWorkshopTavernSnapshotBytes, type WorkshopTavernSnapshot } from '@daoyuan/domain/tavern';
@@ -942,7 +943,7 @@ export class WorkshopPreviewWorkerRuntime {
     let history = pending.history;
     if (!history) {
       const bound = proposal ? undefined : bindInstalledReplacements(this.#snapshot, closure);
-      let core = await this.#resolveCore(this.#binding, this.#snapshot, proposal ? closure : null, proposal?.fallback?.core);
+      let core = await this.#resolveCore(this.#binding, this.#snapshot, proposal ? closure : null, proposal?.fallback?.core, proposal?.direct.core?.installedBuiltinDlcs);
       this.#assertCommitFence(request, sessionEpoch, registry);
       const { cards, releases } = workshopPreviewTextBaseRequests(
         closure, core, proposal ? 'proposal' : bound,
@@ -1006,6 +1007,7 @@ export class WorkshopPreviewWorkerRuntime {
     snapshot: LocalSnapshotV1 | null,
     closure: ProposalCandidate['closure'],
     current = binding === this.#binding && snapshot === this.#snapshot ? this.#replacements.core : null,
+    selected?: readonly string[],
   ): Promise<WorkshopPreviewReplacementSession['core']> {
     if (binding?.status !== 'exact' || !snapshot) return null;
     if (!this.#readCoreOriginals) return current ?? createLocalPreviewCoreReplacementSource(binding, snapshot);
@@ -1014,6 +1016,9 @@ export class WorkshopPreviewWorkerRuntime {
     const targets = new Set(binding.entries
       .filter(entry => entry.kind === 'script' && entry.status === 'modified')
       .map(entry => entry.entryId));
+    if (selected?.includes(injectionId)) {
+      for (const { target } of injectionReplacements(binding.coreVersion)) targets.add(target.entryId);
+    }
     for (const { target } of snapshot.tavern?.installation?.replacements ?? []) {
       if (isCardOwner(target.packageId)) targets.add(target.entryId);
     }

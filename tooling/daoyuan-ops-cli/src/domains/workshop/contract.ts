@@ -1,6 +1,5 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
-import { WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS } from '@daoyuan/card-data/character-pool-dlc';
 import { workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
 import { entryIdSchema, packageTitleSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
@@ -120,17 +119,4 @@ export const workshopDraftEntryConvertContract = defineOperationContract({
   mutating: true,
   runsIn: inProvision('workshopAuthoring'),
   timeoutMs: 60_000,
-});
-
-export const workshopDlcCharacterPoolContract = defineOperationContract({
-  id: 'workshop.dlc.character-pool',
-  summary: 'Plan aligning the official Workshop Injection draft with one exact core release; with --apply, write its relations and replacements at the exact revision',
-  input: z.strictObject({
-    target: targetSchema, draft, expectedRevision,
-    coreVersion: z.enum(WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS).describe('Exact core version; the DLC draft\'s own version must equal it'),
-    apply: switchFlag('Write the core dependency and the reviewed replacements; never validates, submits or publishes'),
-  }),
-  mutating: true,
-  runsIn: inCli(),
-  timeoutMs: 120_000,
 });

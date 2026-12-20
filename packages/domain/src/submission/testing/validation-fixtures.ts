@@ -193,26 +193,7 @@ export function createValidTrustedCatalog(): TrustedCatalogSnapshotDataV2 {
         entries: poolRegexIds.map((entryId) => ({ entryId, kind: 'regex', defaultEnabled: true })),
       }],
     }],
-    packages: [{
-      availability: 'available',
-      id: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId,
-      type: 'dlc',
-      releases: [{
-        availability: 'available',
-        version: coreVersion,
-        artifactSha256: 'e'.repeat(64),
-        blobIds: [],
-        dependencies: { 'daoyuan.core': coreVersion },
-        conflicts: {},
-        contentVersion: 4,
-        entries: poolRegexIds.map((entryId, index) => ({
-          entryId: `entry_01890d57-02d8-7cc1-98a1-12345678a0d${index}`,
-          kind: 'regex',
-          operation: 'replace',
-          target: { packageId: 'daoyuan.core', entryId },
-        })),
-      }],
-    }],
+    packages: [],
   });
 }
 

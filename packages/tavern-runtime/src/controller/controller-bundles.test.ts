@@ -15,7 +15,7 @@ import { expect, it } from 'vitest';
 
 import {
   apply, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan,
-  fixtureRelease, indexSha256, managedLedger, packageId, plan, planRelease, prepare, registerSignedPatch, removalPlan, resetControllerFixtures,
+  fixtureRelease, indexSha256, managedLedger, packageId, plan, planRelease, prepare, recordedMembership, registerSignedPatch, removalPlan, resetControllerFixtures,
 } from './__fixtures__/controller';
 import { createWorkshopContentRuntime } from '../runtime/content';
 import { FakeAdapter } from './__fixtures__/fake-adapter';
@@ -29,9 +29,6 @@ async function bundleHarness(useDefaults = false) {
   const document = decodeCardOriginalsDocument(published.json);
   const installedIds = builtinDlcs.map(({ packageId }) => packageId).sort();
   const injection = buildWorkshopCharacterPoolDlcRelease(BUNDLE_CORE_VERSION);
-  const releases = [{
-    ...fixtureRelease(injection.version, '1'.repeat(64), '5'.repeat(64)), packageId: injection.packageId,
-  }];
   const originals = new Map(Object.entries(document.originals).flatMap(([id, entry]) =>
     entry.status === 'available' ? [[id, entry.content] as const] : []));
   const bundleIds = new Set(builtinDlcs.flatMap(pkg => pkg.uids));
@@ -63,16 +60,15 @@ async function bundleHarness(useDefaults = false) {
   const harness = createHarness(adapter, {
     coreCardSource: { resolve: () => Effect.succeed({ ...core.card, originals }) },
   });
-  return { harness, adapter, name, primary, modified, installedIds, injection, releases, originals, bundleIds, regexMembers };
+  return { harness, adapter, name, primary, modified, installedIds, injection, originals, bundleIds, regexMembers };
 }
 
-async function injectionPatches({ injection, releases, originals }: Awaited<ReturnType<typeof bundleHarness>>) {
+async function injectionPatches({ injection, originals }: Awaited<ReturnType<typeof bundleHarness>>) {
   const expectedControllers = new Map<number, string>();
-  const replacements = await Promise.all(injection.entries.map(async (patch, index) => {
-    const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab' + index;
+  const replacements = await Promise.all(injection.entries.map(async (patch) => {
+    const entryId = patch.target.entryId;
     const { target, type: kind } = patch;
     const edits = patch.type === 'regex' ? { patch: [...patch.patch] } : { textPatch: patch.textPatch };
-    registerSignedPatch(planRelease(releases[0]!), { entryId, kind, target, ...edits });
     const result = evaluateWorkshopEntryPatch({
       original: originals.get(target.entryId)!, ...edits, identityPointers: workshopEntryIdentityPointers(kind),
       contentSchema: workshopPatchedEntryContentSchema(kind, 'published'),
@@ -93,7 +89,7 @@ async function injectionPatches({ injection, releases, originals }: Awaited<Retu
 
 it('applies the unified injection to the original 5.7.0 bindings across removal and reinstall of every bundle', async () => {
   const fixture = await bundleHarness(true);
-  const { harness, adapter, name, primary, modified, installedIds, injection, releases, bundleIds } = fixture;
+  const { harness, adapter, name, primary, modified, installedIds, injection, bundleIds } = fixture;
   const { replacements, expectedControllers } = await injectionPatches(fixture);
   const initial = await capture(harness);
   expect(initial.installation).toBeNull();
@@ -106,24 +102,21 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
       if (!member?.defaultEnabled) return [];
       return [{ sourceId, entryId: member.entryId, sourceIdentity: { id: regex.id, scriptName: regex.scriptName }, enabled: regex.enabled }];
     });
-    const evidence = releases;
+    const membership = [...installed ? installedIds : [], injection.packageId].sort();
     const plan = currentPlan({
       kind: 'source-target', snapshotId: snapshot.snapshotId,
-      registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence,
+      registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
       source: {
-        ...(snapshot.installation?.installedBuiltinDlcs && { installedBuiltinDlcs: snapshot.installation.installedBuiltinDlcs }),
+        ...recordedMembership(snapshot),
         packages: capturedSourcePackages(snapshot).map(pkg => ({ ...pkg, contentVersion: injection.contentVersion })),
         replacements: capturedSourceReplacements(snapshot), cardRegexes,
         primaryWorldbooks: switches.map(({ sourceId, entry }) => ({ sourceId, enabled: entry.enabled })),
       },
       target: {
-        coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: installed ? installedIds : [], replacements,
+        coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: membership, replacements,
         cardRegexes: cardRegexes.map(row => ({ ...row, enabled: installed })),
         primaryWorldbooks: switches.map(({ sourceId }) => ({ sourceId, enabled: installed })),
-        packages: evidence.map(identity => ({
-          release: planRelease(identity), installationOwnership: 'manual', entries: [],
-          contentVersion: injection.contentVersion,
-        })),
+        packages: [],
       },
     });
     if (!installed) {
@@ -136,8 +129,8 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
     }
     await apply(harness, plan, installed ? 'install_all_bundles' : 'remove_all_bundles');
     const ledger = managedLedger(adapter);
-    expect(ledger.installedBuiltinDlcs).toEqual(installed ? installedIds : []);
-    expect(ledger.packages.map(pkg => pkg.packageId)).toEqual(evidence.map(pkg => pkg.packageId));
+    expect(ledger.installedBuiltinDlcs).toEqual(membership);
+    expect(ledger.packages).toEqual([]);
     expect(ledger.replacements).toHaveLength(10);
     const book = adapter.state.worldbooks.find(item => item.name === name)!;
     expect(book.entries).toEqual(modified.map(entry => {
@@ -197,7 +190,7 @@ it.each([0, 1])('preserves %i selected DLCs when removing a package after a card
   expect(remove.source.packages).toEqual([]);
   await apply(harness, currentPlan({
     ...remove,
-    source: { ...remove.source, installedBuiltinDlcs: snapshot.installation?.installedBuiltinDlcs },
+    source: { ...remove.source, ...recordedMembership(snapshot) },
   }), 'remove_after_rename', []);
   expect((await capture(createHarness(adapter))).installation).toMatchObject({ packages: [], installedBuiltinDlcs });
 });
@@ -208,7 +201,7 @@ it('records a membership-only removal and rejects a stale claim even when all na
   const proposal = async (source: string[] | undefined, installedBuiltinDlcs: string[]) => currentPlan({
     kind: 'source-target', snapshotId: (await capture(harness)).snapshotId,
     registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
-    source: { ...side, ...(source && { installedBuiltinDlcs: source }) },
+    source: { ...side, ...(source && { installedBuiltinDlcs: source, coreVersion: BUNDLE_CORE_VERSION }) },
     target: { ...side, coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs },
   });
   await apply(harness, await proposal(undefined, installedIds), 'record_disabled_bundles');
@@ -246,7 +239,7 @@ it('restores a signed Character body and clears its portrait when its provider a
       registry: { trustDomain: 'preview', generation: '1', indexSha256 },
       evidence: selected,
       source: {
-        ...(snapshot.installation?.installedBuiltinDlcs && { installedBuiltinDlcs: snapshot.installation.installedBuiltinDlcs }),
+        ...recordedMembership(snapshot),
         packages: capturedSourcePackages(snapshot), replacements: capturedSourceReplacements(snapshot),
         cardRegexes: [], primaryWorldbooks: changes.map(({ sourceId, entry }) => ({ sourceId, enabled: entry.enabled })),
       },
@@ -287,7 +280,7 @@ it('restores a signed Character body and clears its portrait when its provider a
 
 it('checks retained local directories but accepts a provider removal that restores the readable original', async () => {
   const fixture = await bundleHarness();
-  const { adapter, harness, name, installedIds, releases, injection, originals } = fixture;
+  const { adapter, harness, name, installedIds, injection, originals } = fixture;
   const { replacements } = await injectionPatches(fixture);
   const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.玄天界主要势力与组织' };
   const original = workshopPatchedEntryContentSchema('worldbook', 'published').parse(originals.get(target.entryId));
@@ -299,19 +292,19 @@ it('checks retained local directories but accepts a provider removal that restor
   });
   async function proposal(keep: boolean) {
     const snapshot = await capture(harness);
-    const evidence = [...releases, provider];
+    const evidence = [provider];
     const version = (id: string) => id === injection.packageId ? injection.contentVersion : 4;
     return currentPlan({
       kind: 'source-target', snapshotId: snapshot.snapshotId,
       registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence,
       source: {
-        ...(snapshot.installation?.installedBuiltinDlcs && { installedBuiltinDlcs: snapshot.installation.installedBuiltinDlcs }),
+        ...recordedMembership(snapshot),
         packages: capturedSourcePackages(snapshot).map(pkg => ({ ...pkg, contentVersion: version(pkg.release.packageId) })),
         replacements: capturedSourceReplacements(snapshot), cardRegexes: [], primaryWorldbooks: [],
       },
       target: {
-        coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: installedIds, cardRegexes: [], primaryWorldbooks: [],
-        packages: (keep ? evidence : releases).map(identity => ({
+        coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: [...installedIds, injection.packageId].sort(), cardRegexes: [], primaryWorldbooks: [],
+        packages: (keep ? evidence : []).map(identity => ({
           release: planRelease(identity), installationOwnership: 'manual', entries: [], contentVersion: version(identity.packageId),
         })),
         replacements: [...replacements, {

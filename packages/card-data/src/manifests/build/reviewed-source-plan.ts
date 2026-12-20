@@ -1,4 +1,3 @@
-import { BUNDLE_CORE_VERSION, builtinDlcDefinitions } from '@daoyuan/content/workshop-identity';
 import {
   CARD_MANIFEST_CURRENT_SCHEMA_VERSION,
   CARD_MANIFEST_SCHEMA_VERSION,
@@ -7,6 +6,7 @@ import {
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
   cardComponentSchemaV1,
   cardEntryGroupSchemaV1,
+  cardPreinstalledDlcs,
   type CardComponentV1,
   type CardEntryGroup,
 } from '@daoyuan/domain/card-manifest';
@@ -448,10 +448,11 @@ export function planReviewedCardSourceV2(
     sourceBackedEntries,
     characterPoolArtifacts,
   } = reviewedSourceMappings(source, coreVersion);
+  const preinstalledDlcs = cardPreinstalledDlcs(coreVersion, new Set(sourceBackedEntries.map(({ entryId }) => entryId)));
   const plan = cardManifestSourcePlanSchemaV2.parse({
     coreVersion,
     source: reviewedCardSource(coreVersion),
-    ...(coreVersion === BUNDLE_CORE_VERSION && { preinstalledDlcs: builtinDlcDefinitions }),
+    ...(preinstalledDlcs.length && { preinstalledDlcs }),
     entryGroups: reviewedCardEntryGroups(groupingIds, orderedEntries),
     entries: sourceBackedEntries,
   });
