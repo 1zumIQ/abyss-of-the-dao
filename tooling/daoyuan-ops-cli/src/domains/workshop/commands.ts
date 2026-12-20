@@ -1,6 +1,7 @@
 import { command, type CommandDefinition } from '../../kernel/registry';
 import {
   workshopPackageGetContract, workshopPackageListContract, workshopTargetSearchContract, workshopPackageNextVersionContract,
+  workshopPackageWithdrawContract,
 } from './package-contract';
 import {
   workshopSubmissionListContract, workshopSubmissionStatusContract, workshopSubmissionApproveContract,
@@ -22,6 +23,7 @@ export const workshopCommands: readonly CommandDefinition[] = [
   command(['workshop', 'package', 'list'], workshopPackageListContract),
   command(['workshop', 'package', 'get'], workshopPackageGetContract),
   command(['workshop', 'package', 'next-version'], workshopPackageNextVersionContract),
+  command(['workshop', 'package', 'withdraw'], workshopPackageWithdrawContract),
   command(['workshop', 'submission', 'list'], workshopSubmissionListContract),
   command(['workshop', 'submission', 'status'], workshopSubmissionStatusContract),
   command(['workshop', 'submission', 'approve'], workshopSubmissionApproveContract),
