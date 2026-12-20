@@ -689,6 +689,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   }
 
   const rowProps = {
+    draftId: initialList.draftId,
     disabled: batchMode ? batchDisabled : collectionDisabled,
     numbered: large,
     orderingHint,

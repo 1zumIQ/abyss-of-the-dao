@@ -64,6 +64,8 @@ const api = vi.hoisted(() => ({
   getEntrySource: vi.fn(),
   prepareEntryContent: vi.fn(),
   getRelationsSection: vi.fn(),
+  listReplacementTargets: vi.fn(),
+  searchRegistryTargets: vi.fn(),
   importEntries: vi.fn(),
   reorderEntries: vi.fn(),
   updateEntry: vi.fn(),
@@ -75,11 +77,11 @@ vi.mock('../../api/entries', () => api);
 vi.mock('../../api/relations', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../api/relations')>(),
   getRelationsSection: api.getRelationsSection,
-  // A replacement looks up its owner's versions; no test here needs them.
-  searchRegistryTargets: vi.fn(async () => []),
+  searchRegistryTargets: api.searchRegistryTargets,
 }));
 vi.mock('../../api/replacements', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../api/replacements')>(),
+  listReplacementTargets: api.listReplacementTargets,
   getReplacementOriginal: vi.fn(() => new Promise(() => {})),
 }));
 vi.mock('../../api/assets', async (importOriginal) => ({
@@ -420,6 +422,9 @@ beforeEach(() => {
     disconnect(): void {}
   });
   api.getRelationsSection.mockResolvedValue({ draftId, revision: 1, dependencies: {}, conflicts: {} });
+  // A replacement looks up its owner's versions; most tests here need none.
+  api.searchRegistryTargets.mockResolvedValue([]);
+  api.listReplacementTargets.mockResolvedValue({ ownerId: 'daoyuan.core', ownerVersion: '0.0.0', entries: [] });
   window.history.replaceState({}, '', `/workshop/drafts/${draftId}/entries`);
   api.convertEntry.mockResolvedValue({ revision: 2, changed: true });
   api.disableEntryRecursion.mockResolvedValue({ revision: 2, changed: true });
@@ -647,6 +652,29 @@ describe('EntryWorkspace replacements', () => {
 
     expect(await screen.findByRole('heading', { name: target.entryId })).toBeVisible();
     expect(screen.getByRole('button', { name: target.entryId, current: true }).closest('li')).toHaveClass('is-current');
+  });
+
+  it('names a replacement row by its target at the latest owner version and keeps the full ID in its tooltip', async () => {
+    const replacementId = 'entry_019f7920-0000-7000-8000-0000000000ab';
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.xuantian' } as const;
+    api.searchRegistryTargets.mockResolvedValue([{
+      kind: 'core', targetId: 'daoyuan.core', availableVersions: ['5.7.0', '5.6.0'],
+      availableVersionsTruncated: false, knownCoreDependencyPath: [],
+    }]);
+    // The Draft declares no dependency on the owner, so the row reads the latest version.
+    api.listReplacementTargets.mockImplementation(async (ownerId: string, ownerVersion: string) => ({
+      ownerId,
+      ownerVersion,
+      entries: [{ entryId: target.entryId, kind: 'worldbook', label: ownerVersion === '5.7.0' ? '玄天' : '旧名' }],
+    }));
+    renderWorkspace({
+      initialList: entryList(1, [...initialEntries, { entryId: replacementId, type: 'worldbook', operation: 'replace', target }]),
+    });
+
+    const row = await screen.findByRole('button', { name: '玄天' });
+    expect(within(row).queryByText(target.entryId)).toBeNull();
+    act(() => { row.focus(); });
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(target.entryId);
   });
 });
 
