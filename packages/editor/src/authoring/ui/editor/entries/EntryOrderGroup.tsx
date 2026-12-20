@@ -14,6 +14,8 @@ import { useDraftSectionSnapshot } from '../../state';
 import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
 import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
 import { entryTypeLabel } from './kinds';
+import { useReplacementTargetName } from './useReplacementOwner';
+import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
   isWorkshopEntryResourceReference,
   type WorkshopEntryResourceReference,
@@ -42,6 +44,8 @@ export function EntryTypeIcon({ type }: Readonly<{ type: EntryListItem['type'] }
 }
 
 interface EntryRowsProps {
+  /** The Draft whose dependencies pick the owner version a replacement row is named from. */
+  draftId: string;
   /** Every entry of this list, in order, to number rows and label drag announcements. */
   allEntries: readonly EntryListItem[];
   contextId: string;
@@ -66,6 +70,7 @@ interface EntryRowsProps {
 /** The rows of one ordered list: type icon, name and summary, status, and a grip to reorder. */
 export function EntryRows({
   allEntries,
+  draftId,
   contextId,
   disabled,
   orderingDisabled = false,
@@ -108,31 +113,14 @@ export function EntryRows({
     const number = numbered ? `#${index + 1}` : '';
     const sub = summary(entry);
     const className = ['c-row', current && 'is-current', checked && 'is-checked'].filter(Boolean).join(' ');
-    const main = (
-      <Tooltip delayDuration={500}>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            className="c-row__main"
-            id={entrySelectionControlId(entry.entryId)}
-            aria-label={label}
-            aria-current={current ? 'true' : undefined}
-            disabled={disabled}
-            onClick={() => {
-              if (selection !== null) onToggle(entry.entryId);
-              else void onSelect(entry.entryId);
-            }}
-          >
-            <span className="c-row__name">{label}</span>
-            <span className="c-row__sub"><span className="c-row__num">{number}</span>{sub}</span>
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="right" align="start" className="c-tip">
-          <strong>{label}</strong>
-          <span>{number ? `${number} · ${sub}` : sub}</span>
-        </TooltipContent>
-      </Tooltip>
-    );
+    const select = () => {
+      if (selection !== null) onToggle(entry.entryId);
+      else void onSelect(entry.entryId);
+    };
+    const mainProps = { entryId: entry.entryId, current, disabled, number, sub, onClick: select };
+    const main = entry.operation === 'replace'
+      ? <ReplacementRowMain {...mainProps} draftId={draftId} target={entry.target} />
+      : <EntryRowMain {...mainProps} label={label} />;
     const lead = selection !== null ? (
       <Checkbox
         aria-label={translateCopy("entryordergroup.select", { value1: label })}
@@ -211,6 +199,67 @@ export function EntryRows({
       </ol>
     </AccessibleSortableList>
   );
+}
+
+type EntryRowMainProps = Readonly<{
+  entryId: string;
+  current: boolean;
+  disabled: boolean;
+  number: string;
+  sub: string;
+  onClick: () => void;
+}>;
+
+/** A row's selectable name and summary, with both in full on hover. */
+function EntryRowMain({
+  entryId,
+  label,
+  detail,
+  current,
+  disabled,
+  number,
+  sub,
+  onClick,
+}: EntryRowMainProps & Readonly<{ label: string; detail?: string }>) {
+  return (
+    <Tooltip delayDuration={500}>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          className="c-row__main"
+          id={entrySelectionControlId(entryId)}
+          aria-label={label}
+          aria-current={current ? 'true' : undefined}
+          disabled={disabled}
+          onClick={onClick}
+        >
+          <span className="c-row__name">{label}</span>
+          <span className="c-row__sub"><span className="c-row__num">{number}</span>{sub}</span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="right" align="start" className="c-tip">
+        <strong>{label}</strong>
+        {detail ? <span>{detail}</span> : null}
+        <span>{number ? `${number} · ${sub}` : sub}</span>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * A replacement row names its target by the owner's display name once known,
+ * and keeps the target's full entry ID on hover.
+ */
+function ReplacementRowMain({
+  draftId,
+  target,
+  ...props
+}: EntryRowMainProps & Readonly<{ draftId: string; target: WorkshopEntryPatchTarget }>) {
+  const { locale } = useLocale();
+  const name = useReplacementTargetName(draftId, target, locale);
+  return name
+    ? <EntryRowMain {...props} label={name} detail={target.entryId} />
+    : <EntryRowMain {...props} label={target.entryId} />;
 }
 
 function RowEnd({ issues, children }: Readonly<{ issues: ReactNode; children: ReactNode }>) {

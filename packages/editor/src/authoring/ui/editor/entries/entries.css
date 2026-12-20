@@ -7,6 +7,7 @@
 
 /* Container queries in the workspace follow its own width. */
 .c-entries {
+  --entries-browser-inline-size: 22rem;
   container: entries-workspace / inline-size;
 }
 
@@ -49,7 +50,7 @@
 /* Entry list: the browser beside the open entry (ported from the canvas, in its order). */
 .c-ed-entries {
   display: grid;
-  grid-template-columns: 22rem minmax(0, 1fr);
+  grid-template-columns: var(--entries-browser-inline-size) minmax(0, 1fr);
   align-items: start;
   gap: var(--space-4);
 }
@@ -765,6 +766,11 @@
   }
   .c-vlist {
     max-height: none;
+  }
+  /* The sticky title row and the band it masks above it span only the list column. The entry editor beside it
+     scrolls with the page up to the viewport edge instead of being cut off under the title row. */
+  .c-entries > .c-section-head {
+    inline-size: var(--entries-browser-inline-size);
   }
 }
 .c-list-wrap {

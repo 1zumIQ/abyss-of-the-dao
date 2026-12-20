@@ -344,6 +344,20 @@ test('the list toolbar keeps New inside the panel and swaps to the selection bar
   await expectToolbarInPanel(page);
 });
 
+test('the sticky title row leaves the entry editor beside it visible as the page scrolls', async ({ page }) => {
+  await openWorkspace(page);
+  const title = page.getByRole('heading', { name: 'Entries', exact: true });
+  const editor = page.locator('article').filter({ has: page.getByLabel('Name', { exact: true }) });
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await expect.poll(async () => (await editor.boundingBox())?.y ?? Infinity).toBeLessThan((await title.boundingBox())!.y);
+  // The point beside the title, inside the editor column, shows the editor rather than the title row's mask.
+  const covered = await editor.evaluate((element, y) => {
+    const box = element.getBoundingClientRect();
+    return !element.contains(document.elementFromPoint(box.left + box.width / 2, y));
+  }, (await title.boundingBox())!.y + 1);
+  expect(covered).toBe(false);
+});
+
 test('the list toolbar keeps New inside the panel on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openWorkspace(page, true);
