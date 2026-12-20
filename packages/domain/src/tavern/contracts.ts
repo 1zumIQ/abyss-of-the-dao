@@ -864,15 +864,30 @@ const installedBuiltinDlcs = z.array(boundedIdentifierSchema.refine(isBuiltinDlc
   .optional();
 
 /**
- * The card whose built-in DLCs `installedBuiltinDlcs` lists. After an in-place
- * card upgrade, a DLC that card did not offer is still installed. Absent, the
- * membership was recorded on the current card.
+ * The card whose built-in DLCs `installedBuiltinDlcs` lists, present exactly
+ * when the membership is. After an in-place card upgrade, a DLC that card did
+ * not offer is still installed.
  */
 const builtinDlcsCoreVersion = boundedIdentifierSchema.optional();
+
+/**
+ * The installed built-in DLCs that only a dependency requires, as an
+ * automatic package is. Each leaves with its last dependent; absent, none do.
+ */
+const automaticBuiltinDlcs = installedBuiltinDlcs;
+
+/** Automatic built-ins are a subset of the installed ones. */
+export function isAutomaticBuiltinSubset(value: Readonly<{
+  installedBuiltinDlcs?: readonly string[];
+  automaticBuiltinDlcs?: readonly string[];
+}>): boolean {
+  return (value.automaticBuiltinDlcs ?? []).every(id => value.installedBuiltinDlcs?.includes(id));
+}
 
 const installationChanges = {
   replacements: workshopTavernReplacementRecordsSchemaV1,
   installedBuiltinDlcs,
+  automaticBuiltinDlcs,
   coreVersion: builtinDlcsCoreVersion,
 };
 
@@ -2191,6 +2206,7 @@ const switchScopeSchema = z.array(workshopTavernSourceSwitchStateSchemaV1)
 
 const workshopTavernApplySourceSchemaV3 = z.strictObject({
   installedBuiltinDlcs,
+  automaticBuiltinDlcs,
   coreVersion: builtinDlcsCoreVersion,
   packages: z.array(workshopTavernPlanSourcePackageSchemaV3)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
@@ -2204,6 +2220,7 @@ const workshopTavernApplySourceSchemaV3 = z.strictObject({
 
 const workshopTavernApplyTargetSchemaV3 = z.strictObject({
   installedBuiltinDlcs,
+  automaticBuiltinDlcs,
   coreVersion: boundedIdentifierSchema.optional(),
   packages: z.array(workshopTavernPlanTargetPackageSchemaV3)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
@@ -2231,6 +2248,14 @@ function addPlanReplacementIssues(
     || plan.target.replacements.some(({ target }) => isCardOwner(target.packageId));
   if (needsCore !== (plan.target.coreVersion !== undefined)) {
     context.addIssue({ code: 'custom', path: ['target', 'coreVersion'], message: 'Built-in selections and targets require a core version' });
+  }
+  if ((plan.source.installedBuiltinDlcs !== undefined) !== (plan.source.coreVersion !== undefined)) {
+    context.addIssue({ code: 'custom', path: ['source', 'coreVersion'], message: 'Built-in membership names the card it was recorded on' });
+  }
+  for (const side of ['source', 'target'] as const) {
+    if (!isAutomaticBuiltinSubset(plan[side])) {
+      context.addIssue({ code: 'custom', path: [side, 'automaticBuiltinDlcs'], message: 'Automatic built-in DLCs must be installed' });
+    }
   }
   const evidenced = new Set(plan.evidence.map(workshopTavernEvidenceReleaseKeyV1));
   const hasEvidence = new Map(plan.target.packages.map((pkg) => [
@@ -3754,17 +3779,18 @@ export function workshopTavernVerificationPlan(
 ): WorkshopTavernApplyPlan {
   const { source, target } = plan;
   if (!source.installedBuiltinDlcs || target.installedBuiltinDlcs) return plan;
+  const recordedOn = source.coreVersion;
+  if (!recordedOn) throw new TypeError('Built-in membership must name its card');
   // A renamed card has no name lookup; the Ledger names the card it recorded.
-  const coreVersion = capturedCoreVersion ?? source.coreVersion;
+  const coreVersion = capturedCoreVersion ?? recordedOn;
   if (target.coreVersion || target.primaryWorldbooks.length || target.cardRegexes.length || target.cardScripts.length
     || !releases || target.packages.length >= releases.size
     || target.packages.some(({ release }) => !isWorkshopTavernPlanReleaseExactV1(releases.get(release.packageId), release))) {
     throw new TypeError('Package recovery must remove only recorded releases');
   }
-  if (!coreVersion) return plan;
   return {
     ...plan,
-    target: { ...target, installedBuiltinDlcs: installedBuiltinDlcsOn(coreVersion, source.installedBuiltinDlcs, source.coreVersion), coreVersion },
+    target: { ...target, installedBuiltinDlcs: installedBuiltinDlcsOn(coreVersion, source.installedBuiltinDlcs, recordedOn), coreVersion },
   };
 }
 

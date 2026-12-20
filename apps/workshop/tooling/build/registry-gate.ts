@@ -4,7 +4,7 @@ import { createWorkshopRegistrySnapshotClient } from '@daoyuan/registry/client';
 import { loadPublishedWorkshopRegistryReviewedCardCatalog } from '@daoyuan/registry/server/card-catalog';
 import { createRegistryCardManifestSetV1, validateCardManifestDrift } from '@daoyuan/registry/server/publication/maintenance';
 import { workshopDeploymentTargetSchema } from '../deployment/contracts';
-import { proveCurrentRegistry } from '../deployment/registry-compatibility';
+import { proveCurrentRegistry, requireTargetRegistry } from '../deployment/registry-compatibility';
 
 async function check() {
   const environment = workshopDeploymentTargetSchema.parse(process.argv[2]);
@@ -21,10 +21,7 @@ async function check() {
         currentUrl, cacheStorage: null,
         fetch: (url, init) => url === currentUrl ? Promise.resolve(response) : fetch(url, init),
       });
-      const { handle, source } = await client.load();
-      if (source !== 'current' || handle.identity.trustDomain !== environment) {
-        throw new Error('Unexpected Workshop Registry environment or stale head');
-      }
+      const handle = requireTargetRegistry(await client.load(), environment);
       await runPromise(validateCardManifestDrift(target, handle.index));
       return handle;
     },

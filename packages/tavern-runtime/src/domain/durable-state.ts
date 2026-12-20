@@ -1,4 +1,5 @@
 import {
+  isAutomaticBuiltinSubset,
   workshopTavernCapturedInstallationSummarySchemaV3,
   workshopTavernInstallationSummarySchemaV1,
   workshopTavernInstallationSummarySchemaV2,
@@ -112,7 +113,10 @@ const workshopTavernInstallationLedgerDataSchemaV4 =
 const workshopTavernInstallationLedgerDataSchemaV5 = z.strictObject({
   kind: z.literal('installation-ledger'),
   ...workshopTavernInstallationSummarySchemaV4.shape,
-});
+}).refine(
+  data => (data.installedBuiltinDlcs === undefined) === (data.coreVersion === undefined),
+  'Built-in membership names the card it was recorded on',
+).refine(isAutomaticBuiltinSubset, 'Automatic built-in DLCs must be installed');
 const ledgerEnvelopeV3 = createEnvelopeSchema(3, workshopTavernInstallationLedgerDataSchemaV2);
 const ledgerEnvelopeV4 = createEnvelopeSchema(4, workshopTavernInstallationLedgerDataSchemaV4);
 
@@ -386,6 +390,7 @@ export function toWorkshopTavernInstallationSummary(
     })),
     replacements: ledger.replacements,
     ...(ledger.installedBuiltinDlcs && { installedBuiltinDlcs: ledger.installedBuiltinDlcs }),
+    ...(ledger.automaticBuiltinDlcs && { automaticBuiltinDlcs: ledger.automaticBuiltinDlcs }),
     ...(ledger.coreVersion && { coreVersion: ledger.coreVersion }),
   });
 }

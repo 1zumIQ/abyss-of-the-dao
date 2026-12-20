@@ -3,6 +3,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 /** Messages for the always-mounted preview panel; lazily loaded leaves extend this catalog with their own. */
 export const localPreviewMessages = defineMessages({
   en: {
+    'injection.name': 'Workshop Injection',
     checks_passed: "Checks passed",
     action_required: "Action required",
     installed: "Installed",
@@ -118,6 +119,7 @@ export const localPreviewMessages = defineMessages({
     'diagnostic.detail.tavernApplyReason.unrecorded-regex-not-signed': 'A Regex sits at a different ID than its installation record and cannot replace it: its name or content differs from the signed release, it is not unique, or another entry records it',
   },
   zh: {
+    'injection.name': '创意工坊注入',
     checks_passed: "检查通过",
     action_required: "需要处理",
     installed: "已安装",

@@ -2,6 +2,7 @@
 import { readJsonPath } from '@daoyuan/schema/json-pointer';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { replacementOwnerNeedsPin, replacementOwnerVersion } from '@daoyuan/domain/mod-content/manifest';
+import type { Locale } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { FeedbackHint } from '@daoyuan/ui/feedback';
@@ -41,6 +42,7 @@ import {
 import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import { WORKSHOP_TEXT_PATH, workshopEntryPatchFailurePointer, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
+import { targetLabel } from '../relations/CommonRelationShortcuts';
 import { EntryDeleteDialog, useEntryDeletion } from './EntryDeletion';
 import { readEntryFile } from './ResourceEntryFields';
 import { entryContentPathForPointer, focusEditorElement } from '../navigation';
@@ -94,12 +96,12 @@ export interface ReplacementEntryEditorProps {
 }
 
 /** The published versions of the target's owner, highest first, and its name, from the public directory. */
-function useOwnerVersions(ownerId: string, coreLabel: string) {
+function useOwnerVersions(ownerId: string, locale: Locale) {
   const search = useRegistryTargetSearch(ownerId);
   const target = search.normalizedQuery === ownerId
     ? search.data?.find((candidate) => candidate.targetId === ownerId)
     : undefined;
-  const label = target === undefined ? ownerId : target.kind === 'core' ? coreLabel : target.latestRelease.displayName;
+  const label = target === undefined ? ownerId : targetLabel(target, locale);
   return { versions: target?.availableVersions ?? [], label, search };
 }
 
@@ -133,7 +135,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   const scriptLocked = editorEntryKind(kind).requiresScriptEditing && !scriptEditingEnabled;
   const editable = sectionEditable && !scriptLocked;
   const sectionId = `entry:${entryId}`;
-  const owner = useOwnerVersions(target.packageId, translateCopy('head.daoyuanCore'));
+  const owner = useOwnerVersions(target.packageId, locale);
   const relations = useDraftRelations(draftId);
   const [chosenVersion, setChosenVersion] = useState<string | null>(initialOwnerVersion ?? null);
   const declaredRange = relations?.dependencies[target.packageId];

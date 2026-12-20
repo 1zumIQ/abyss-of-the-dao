@@ -878,7 +878,6 @@ const materializeVerifiedRelease = Effect.fn('publication.materialize-verified-r
   }
   // An existing release may predate the single-core cutover. Only new
   // releases have to satisfy the current relation vocabulary.
-  if (isCardOwner(release.sourceLineage.packageId)) return failure('state_conflict');
   if (release.relations.some(relation => relation.targetKind === 'component' && !isCardOwner(relation.targetId))) {
     return failure('data_integrity');
   }

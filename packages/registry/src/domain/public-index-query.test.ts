@@ -2,7 +2,8 @@ import { zodIssues } from '../../testing/zod-issues';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { findSelectedDependencyPathToCore, type SelectedResolutionNode } from '@daoyuan/domain/resolution/graph';
-import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
+import { injectionId } from '@daoyuan/content/workshop-identity';
+import { builtinDlcNode, normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { loadPublishedCardCoreSnapshot, loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it } from 'vitest';
@@ -576,7 +577,6 @@ describe('consumer Registry Index projections', () => {
 
   it('routes known core paths through interpreted historical relations across diamonds and cycles', async () => {
     const core = 'daoyuan.core';
-    const characterPool = 'dlc:daoyuan.workshop_character_pool';
     const pkg = (key: string) => `dlc:daoyuan.track_${key}`;
     const releases: Record<string, Readonly<{
       dependencies: Record<string, string>;
@@ -591,9 +591,8 @@ describe('consumer Registry Index projections', () => {
       // Several constraints on the core: the path names the first by range.
       [pkg('both')]: { dependencies: { 'daoyuan.track.legacy': '^5.1.0', [core]: '>=5.2.0' } },
       [pkg('orphan')]: { dependencies: { [pkg('missing')]: '*' } },
-      // The character-injection component reads as the character-pool DLC.
+      // The character-injection component reads as the built-in injection DLC.
       [pkg('character')]: { dependencies: { 'daoyuan.regex.workshop_character_injection': '^5.2.0' } },
-      [characterPool]: { dependencies: { [core]: '5.2.0' } },
       // A component conflict makes a release ineligible: it provides no path,
       // neither for itself nor for its dependents.
       [pkg('ineligible')]: { dependencies: { [core]: '*' }, conflicts: { 'daoyuan.track.shared': '*' } },
@@ -624,6 +623,7 @@ describe('consumer Registry Index projections', () => {
     // ineligible release is no node, so nothing reaches the core through it.
     const nodes: SelectedResolutionNode[] = [
       { id: core, kind: 'core', version: '5.2.0', dependencies: [], conflicts: [] },
+      { id: injectionId, kind: 'dlc', version: '5.2.0', dependencies: builtinDlcNode(injectionId, '5.2.0').dependencies, conflicts: [] },
       ...Object.entries(releases).flatMap(([id, signed]) => {
         const relations = normalizeReleaseRelations({ dependencies: signed.dependencies, conflicts: signed.conflicts ?? {} });
         return relations.ineligibleComponentIds.length > 0 ? [] : [{
@@ -635,7 +635,7 @@ describe('consumer Registry Index projections', () => {
     const graph = nodes.map((node) => ({
       ...node, dependencies: node.dependencies.filter(({ targetId }) => known.has(targetId)),
     }));
-    const expected = [core, ...Object.keys(releases)].sort().flatMap((targetId) => {
+    const expected = [core, injectionId, ...Object.keys(releases)].sort().flatMap((targetId) => {
       const path = targetId === core ? [] : findSelectedDependencyPathToCore(graph, targetId);
       return path ? [{ targetId, path: path.map(({ dependentId, dependencyId, range }) => (
         { declaredById: dependentId, targetId: dependencyId, range }
@@ -652,8 +652,8 @@ describe('consumer Registry Index projections', () => {
       { declaredById: pkg('both'), targetId: core, range: '>=5.2.0' },
     ]);
     expect(paths.find(({ targetId }) => targetId === pkg('character'))?.path).toEqual([
-      { declaredById: pkg('character'), targetId: characterPool, range: '^5.2.0' },
-      { declaredById: characterPool, targetId: core, range: '5.2.0' },
+      { declaredById: pkg('character'), targetId: injectionId, range: '^5.2.0' },
+      { declaredById: injectionId, targetId: core, range: '5.2.0' },
     ]);
     expect(paths.map(({ targetId }) => targetId)).not.toContain(pkg('ineligible'));
     expect(paths.map(({ targetId }) => targetId)).not.toContain(pkg('via_ineligible'));

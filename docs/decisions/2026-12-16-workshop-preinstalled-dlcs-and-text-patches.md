@@ -10,8 +10,8 @@
 > Contracts and acceptance: [specification](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md)
 
 > Amended by [built-in Workshop Injection](./2026-12-19-workshop-builtin-injection.md).
-> The later decision governs injection delivery, historical component
-> relations and migration of published injection releases.
+> The later decision governs injection delivery and historical component
+> relations.
 
 ## Context
 

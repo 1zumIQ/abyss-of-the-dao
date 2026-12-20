@@ -23,7 +23,7 @@ import {
   type TrustedCardManifestV1,
   type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
-import { isInjectionHistory, isHistoricalCardComponentId, normalizeReleaseRelations, type ResolutionRelation } from '@daoyuan/domain/resolution/historical-relations';
+import { isHistoricalCardComponentId, normalizeReleaseRelations, type ResolutionRelation } from '@daoyuan/domain/resolution/historical-relations';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
@@ -68,7 +68,7 @@ const projectTrustedCardManifest = Effect.fn('registry.publication.project-trust
 });
 
 function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV2[] {
-  return index.packages.filter(pkg => !isInjectionHistory(pkg)).map((pkg): TrustedPackageV2 => {
+  return index.packages.map((pkg): TrustedPackageV2 => {
     const type = pkg.availability === 'available'
       ? pkg.type
       : workshopPackageTypeOf(pkg.packageId);

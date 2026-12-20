@@ -1,4 +1,3 @@
-import { isInjectionHistory } from '@daoyuan/domain/resolution/historical-relations';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import { workshopPackageNameOf } from '@daoyuan/content/workshop-identity';
@@ -85,14 +84,9 @@ export async function authenticateRegistryIndexBytesAgainstDescriptorV1(
   bytes: Uint8Array,
 ): Promise<AuthenticatedRegistryWireBytes<VerifiedRegistryIndex>> {
   const descriptor = decodeRegistrySnapshotDescriptorWire(descriptorInput);
-  const authenticated = await authenticateRegistryIndexCanonicalBytes(bytes, {
+  return authenticateRegistryIndexCanonicalBytes(bytes, {
     byteLength: descriptor.indexByteLength, sha256: descriptor.indexSha256,
   });
-  return { ...authenticated, decode() {
-    const verified = authenticated.decode();
-    for (const pkg of verified.current.packages) isInjectionHistory(pkg, descriptor.trustDomain);
-    return verified;
-  } };
 }
 
 export async function verifyRegistryIndexBytesAgainstDescriptorV1(

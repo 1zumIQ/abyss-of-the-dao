@@ -3,8 +3,6 @@ import { defineMessages } from '@daoyuan/i18n/core';
 /** Messages for the configuration workbench and its phone page: browse, search, overview map, inspector and sheets. */
 export const configurationWorkbenchMessages = defineMessages({
   en: {
-    'injection.name': 'Workshop Injection',
-    'injection.convert': 'Applying this preview replaces the published Workshop Injection with the built-in version. Review the changes before confirming.',
     'bundle.title': 'Built-in DLCs',
     'bundle.help': 'Install or remove a DLC with its main switch. Each of its entries keeps its own switch. Review the changes before applying.',
     'bundle.install': 'Install {name}',
@@ -346,8 +344,6 @@ export const configurationWorkbenchMessages = defineMessages({
     'tavern.line.expiredDetail': 'Reopen Workshop from SillyTavern to read the character again',
   },
   zh: {
-    'injection.name': '创意工坊注入',
-    'injection.convert': '应用本次预览会将已发布的创意工坊注入替换为内置版本，请检查变更后确认。',
     'bundle.title': '内置 DLC',
     'bundle.help': '总开关用于安装或卸载 DLC。其中每个条目仍可单独开关，调整后请在预览中确认并应用。',
     'bundle.install': '安装{name}',

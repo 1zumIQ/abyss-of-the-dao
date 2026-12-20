@@ -805,31 +805,26 @@ async function candidateBuild(projectRoot: string) {
   return `${file.ino}:${file.mtimeNs}`;
 }
 
+/** Runs the Registry gate once and refuses a build that changed since `candidate` was fingerprinted. */
 async function checkRegistry(
   context: WorkshopDeploymentContext,
   target: WorkshopDeploymentTarget,
   variables: Readonly<Record<string, string | undefined>>,
-  uploadedBuild?: string,
+  candidate: string,
 ) {
   const config = readCloudflareBrowserBuildConfiguration(variables);
-  const environment = {
-    ...context.environment,
-    DAOYUAN_ENVIRONMENT: target,
-    PUBLIC_SITE_ORIGIN: variables.PUBLIC_SITE_ORIGIN,
-    NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY: config.publicKeyRegistryJson,
-    NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_CONTENT_BASE_URL: config.contentBaseUrl,
-  };
-  let build = await candidateBuild(context.projectRoot);
-  for (;;) {
-    if (uploadedBuild && uploadedBuild !== build) throw new Error('Workshop build changed after version upload');
-    await context.runCommand(process.execPath, ['dist/registry-gate.mjs', target], {
-      cwd: context.projectRoot, environment,
-    });
-    const current = await candidateBuild(context.projectRoot);
-    if (current === build) return;
-    await assertWorkshopDeploymentManifest(artifactManifestPath(context.projectRoot), 'cloudflare', target,
-      config.buildConfigurationSha256);
-    build = current;
+  await context.runCommand(process.execPath, ['dist/registry-gate.mjs', target], {
+    cwd: context.projectRoot,
+    environment: {
+      ...context.environment,
+      DAOYUAN_ENVIRONMENT: target,
+      PUBLIC_SITE_ORIGIN: variables.PUBLIC_SITE_ORIGIN,
+      NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY: config.publicKeyRegistryJson,
+      NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_CONTENT_BASE_URL: config.contentBaseUrl,
+    },
+  });
+  if (await candidateBuild(context.projectRoot) !== candidate) {
+    throw new Error('Workshop build changed after deployment checks');
   }
 }
 
@@ -846,6 +841,7 @@ async function publishCloudflareArtifact(
   const buildConfigurationSha256 = cloudflareBrowserBuildConfigurationSha256(
     input.runtimeVariables,
   );
+  const candidate = await candidateBuild(context.projectRoot);
   await assertWorkshopDeploymentManifest(
     artifactManifestPath(context.projectRoot),
     'cloudflare',
@@ -894,14 +890,13 @@ async function publishCloudflareArtifact(
           await runWrangler(['whoami', '--json', '--account', input.accountId]);
         }
         if (target === 'production') {
-          if (!dryRun) await checkRegistry({ ...context, environment }, target, input.runtimeVariables);
+          if (!dryRun) await checkRegistry({ ...context, environment }, target, input.runtimeVariables, candidate);
           await runWrangler(cloudflareDirectDeployArguments(context.projectRoot, configPath, dryRun));
           return;
         }
 
         const configArgs = ['--config', configPath, '--cwd', context.projectRoot];
         const dryRunArgs = dryRun ? ['--dry-run'] : [];
-        const uploadedBuild = dryRun ? undefined : await candidateBuild(context.projectRoot);
         const uploadOutput = join(temporaryDirectory, 'version-upload.jsonl');
         await runWrangler(
           ['versions', 'upload', ...configArgs, '--tag', workshopCloudflareDatabaseCompatibilityTag, ...dryRunArgs],
@@ -911,7 +906,7 @@ async function publishCloudflareArtifact(
         if (!dryRun) {
           const version = uploadedPreviewVersion(await readFile(uploadOutput, 'utf8'), generatedConfig.name);
           console.log(`Uploaded Workshop Preview version ${version}. Promoting to 100% traffic.`);
-          await checkRegistry({ ...context, environment }, target, input.runtimeVariables, uploadedBuild);
+          await checkRegistry({ ...context, environment }, target, input.runtimeVariables, candidate);
           await runWrangler(['versions', 'deploy', `${version}@100%`, '--yes', ...configArgs]);
           console.log(`Workshop Preview version ${version} promoted. Applying triggers.`);
         }
@@ -931,6 +926,7 @@ export async function publishCloudflareWorkersBuildArtifact(
   const buildConfigurationSha256 = cloudflareBrowserBuildConfigurationSha256(
     context.environment,
   );
+  const candidate = await candidateBuild(context.projectRoot);
   await assertWorkshopDeploymentManifest(
     artifactManifestPath(context.projectRoot),
     'cloudflare',
@@ -964,7 +960,7 @@ export async function publishCloudflareWorkersBuildArtifact(
         target,
       }),
       async () => {
-        if (action === 'deploy') await checkRegistry(context, target, context.environment);
+        if (action === 'deploy') await checkRegistry(context, target, context.environment, candidate);
         await context.runCommand(
           resolve(context.projectRoot, 'node_modules/.bin/wrangler'),
           cloudflareWorkersDeployArguments(context.projectRoot, action),

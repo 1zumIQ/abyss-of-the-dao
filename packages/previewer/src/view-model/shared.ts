@@ -1,4 +1,4 @@
-import { cardDlcs, DAOYUAN_CORE_ID, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, DAOYUAN_CORE_ID, injectionId, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
@@ -28,15 +28,21 @@ export function localPreviewViewModelNodeId(
   return `${kind}:${id}`;
 }
 
-export const localPreviewViewModelNodeLabelSchemaV1 = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('named'), name: z.string().min(1).max(512) }),
-  // The card's core: the UI names it in the active locale.
-  z.object({ kind: z.literal('core') }),
-  z.object({
-    kind: z.literal('unrecognized'),
-    subject: z.enum(['withdrawn-package', 'package', 'component']),
-  }),
-]);
+/** A node label whose authored name is bounded by `name`. */
+export function localPreviewNodeLabelSchema(name: z.ZodString) {
+  return z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('named'), name }),
+    // The card's core and Workshop Injection: the UI names them in the active locale.
+    z.object({ kind: z.literal('core') }),
+    z.object({ kind: z.literal('injection') }),
+    z.object({
+      kind: z.literal('unrecognized'),
+      subject: z.enum(['withdrawn-package', 'package', 'component']),
+    }),
+  ]);
+}
+
+export const localPreviewViewModelNodeLabelSchemaV1 = localPreviewNodeLabelSchema(z.string().min(1).max(512));
 
 /** A Registry display name, or a missing-name reason for the UI to translate. */
 export type LocalPreviewViewModelNodeLabelV1 = Readonly<z.infer<
@@ -62,7 +68,7 @@ export function localPreviewViewModelNodeLabel(
   const lookup = index ? pinnedRegistryLookupV1(index.current) : null;
   const card = index?.current.cardManifests.find(item => item.coreVersion === version);
   const builtin = card && cardDlcs(card.coreVersion).find(item => item.packageId === ownerId);
-  if (builtin) return { kind: 'named', name: builtin.displayName };
+  if (builtin) return builtin.packageId === injectionId ? { kind: 'injection' } : { kind: 'named', name: builtin.displayName };
   const pkg = lookup?.registryPackage(ownerId);
   const release = pkg?.availability === 'available'
     ? version === null

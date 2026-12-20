@@ -35,6 +35,14 @@ const scriptCapture = z.object({
 });
 export type CharacterScriptCapture = ReadonlyData<z.output<typeof scriptCapture>>;
 
+/** A card's Regex switch as the owner bridge reads it from the stored card. */
+export const characterRegexSwitchSchema = z.strictObject({
+  id: z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name),
+  scriptName: z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name),
+  enabled: z.boolean(),
+});
+export type CharacterRegexSwitch = ReadonlyData<z.output<typeof characterRegexSwitchSchema>>;
+
 // An older bridge omits some flags. Unrecognized diagnostic evidence can be dropped.
 export const characterScriptCaptureSchema = scriptCapture.extend({
   hostScriptIdsComplete: scriptCapture.shape.hostScriptIdsComplete.default(true),

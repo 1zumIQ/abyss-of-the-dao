@@ -105,7 +105,7 @@ function withRelations(
   }));
 }
 
-/** Adds the official character-pool DLC release for one exact core version. */
+/** Adds an external package under the built-in injection ID, which no Registry may hold. */
 function withCharacterPool(index: RegistryIndex, coreVersion: string): RegistryIndex {
   const pkg = availableFixturePackage(index);
   const [release] = pkg.releases;
@@ -229,7 +229,7 @@ describe('Registry CardManifest drift recomputation', () => {
     await expect(runPromise(recomputeRegistryCardManifestDriftV1([v52], dependent)))
       .resolves.toEqual({ coreVersionCount: 1, packageCount: 1, releaseCount: 1 });
     await expect(runPromise(recomputeRegistryCardManifestDriftV1([v52], withCharacterPool(dependent, '5.2.0'))))
-      .rejects.toMatchObject({ reason: 'catalog_invalid' });
+      .rejects.toMatchObject({ reason: 'solver_failed' });
   });
 
   it('skips a release that a card-component conflict makes ineligible on every card', async () => {

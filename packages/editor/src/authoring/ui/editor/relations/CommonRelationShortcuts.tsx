@@ -50,8 +50,11 @@ function commonRelationName(targetId: string, locale: Locale = DEFAULT_LOCALE): 
   return getCommonRelations(locale).find((item) => item.targetId === targetId)?.label;
 }
 
+/** A target's name: the core and Workshop Injection are product names in the catalog. */
 export function targetLabel(target: AuthoringRelationTarget, locale: Locale = DEFAULT_LOCALE): string {
-  return target.kind === 'core' ? translate(messages, locale, 'target.daoyuanCore') : target.latestRelease.displayName;
+  if (target.kind === 'core') return translate(messages, locale, 'target.daoyuanCore');
+  if (target.targetId === CHARACTER_POOL_DLC_ID) return translate(messages, locale, 'target.workshopInjection');
+  return target.latestRelease.displayName;
 }
 
 /** Looks a declared target up in the public directory; the exact id match is the only accepted answer. */

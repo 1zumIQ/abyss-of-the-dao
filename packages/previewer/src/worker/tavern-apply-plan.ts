@@ -43,9 +43,10 @@ import {
   type InstalledPackageReleaseRecognitionV1,
 } from '@daoyuan/previewer/domain/installed-package-recognition';
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
-import type {
-  LocalPreviewProposalStateV1,
-  LocalPreviewProposedPackageV1,
+import {
+  automaticBuiltinDlcs,
+  type LocalPreviewProposalStateV1,
+  type LocalPreviewProposedPackageV1,
 } from '@daoyuan/previewer/domain/proposal';
 import {
   createLocalPreviewPackageContentStateV1,
@@ -1388,6 +1389,7 @@ export function createWorkshopTavernApplyPlanDraft(
   const installation = input.snapshot.tavern?.installation;
   const observed = installation?.installedBuiltinDlcs;
   const selected = input.mode === 'proposal' ? input.proposal.core?.installedBuiltinDlcs : undefined;
+  const automatic = input.mode === 'proposal' ? automaticBuiltinDlcs(input.proposal.core) : [];
   const plan = withPlanFailureReason('plan-contract-invalid', () => (
     workshopTavernApplyPlanSchemaV3.parse({
       kind: 'source-target',
@@ -1400,7 +1402,11 @@ export function createWorkshopTavernApplyPlanDraft(
       evidence: releaseDocuments.map(({ release }) => release),
       source: {
         packages: sourcePackages,
-        ...(observed && { installedBuiltinDlcs: observed, ...(installation.coreVersion && { coreVersion: installation.coreVersion }) }),
+        ...(observed && {
+          installedBuiltinDlcs: observed,
+          ...(installation.automaticBuiltinDlcs && { automaticBuiltinDlcs: installation.automaticBuiltinDlcs }),
+          ...(installation.coreVersion && { coreVersion: installation.coreVersion }),
+        }),
         cardRegexes: cardChanges.builtinRegexChanges.map((change) => ({
           sourceId: change.sourceId,
           entryId: change.entryId,
@@ -1419,7 +1425,7 @@ export function createWorkshopTavernApplyPlanDraft(
       },
       target: {
         packages: targetPackages,
-        ...(selected && { installedBuiltinDlcs: selected }),
+        ...(selected && { installedBuiltinDlcs: selected, ...(automatic.length && { automaticBuiltinDlcs: automatic }) }),
         ...(input.mode === 'proposal' && input.binding.status === 'exact'
           && (selected || replacements.target.some(({ target }) => isCardOwner(target.packageId)))
           && { coreVersion: input.binding.coreVersion }),

@@ -1,5 +1,3 @@
-import { injectionId } from '@daoyuan/content/workshop-identity';
-import { matchesPublishedInjection } from '@daoyuan/domain/resolution/historical-relations';
 import {
   RuleExecutionError,
   runRuleset,
@@ -277,16 +275,9 @@ export function createWorkshopDymodTransportVerifier(
         observedAtEpochMilliseconds: now(),
       }, stage);
       const index = decodeRegistryIndex(registrySnapshot.indexBytes);
-      const legacy = plan.source.packages.find(pkg => pkg.release.packageId === injectionId);
-      if (legacy && plan.target.installedBuiltinDlcs?.includes(injectionId)
-        && (legacy.entries.length
-          || plan.source.installedBuiltinDlcs?.includes(injectionId)
-          || !matchesPublishedInjection(legacy.release.version, legacy.release.artifactSha256))) {
-        throw workshopDymodVerificationFailure();
-      }
       const selections = createPlanSelections(plan);
       const { memberships, history } = selectRegistryMemberships(
-        index, selections, plan.target, new Set(historicalDocuments.map(releaseKey)), descriptor.trustDomain,
+        index, selections, plan.target, new Set(historicalDocuments.map(releaseKey)),
       );
       if (history.size !== historicalDocuments.length) throw workshopDymodVerificationFailure();
       yield* requireRules(registryMembershipRuleset, { memberships, evidence: plan.evidence }, stage);

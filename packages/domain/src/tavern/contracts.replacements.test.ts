@@ -257,12 +257,25 @@ describe('plan V3 replacements', () => {
       const plan: PlanInput = {
         ...patchOnlyPlan(),
         evidence: [],
-        source: { ...emptyScopes(), installedBuiltinDlcs: [builtinDlcDefinitions[0]!.packageId] },
+        source: { ...emptyScopes(), installedBuiltinDlcs: [builtinDlcDefinitions[0]!.packageId], coreVersion: BUNDLE_CORE_VERSION },
         target: { ...emptyScopes(), installedBuiltinDlcs: [], coreVersion: BUNDLE_CORE_VERSION },
       };
       expect(workshopTavernApplyPlanSchemaV3.parse(plan)).toEqual(plan);
       delete plan.target.coreVersion;
       expect(issuesOf(plan)).toContainEqual(zodIssue(['target', 'coreVersion'], 'custom'));
+    });
+
+    it('records automatic built-in DLCs only among the installed ones', () => {
+      const [first, second] = builtinDlcDefinitions.map(({ packageId }) => packageId).sort();
+      const plan: PlanInput = {
+        ...patchOnlyPlan(),
+        evidence: [],
+        source: { ...emptyScopes(), installedBuiltinDlcs: [first!], automaticBuiltinDlcs: [first!], coreVersion: BUNDLE_CORE_VERSION },
+        target: { ...emptyScopes(), installedBuiltinDlcs: [first!], automaticBuiltinDlcs: [first!], coreVersion: BUNDLE_CORE_VERSION },
+      };
+      expect(workshopTavernApplyPlanSchemaV3.parse(plan)).toEqual(plan);
+      plan.target.automaticBuiltinDlcs = [second!];
+      expect(issuesOf(plan)).toContainEqual(zodIssue(['target', 'automaticBuiltinDlcs'], 'custom'));
     });
 
     it('rejects a recorded package target whose owner version is not the recorded release', () => {

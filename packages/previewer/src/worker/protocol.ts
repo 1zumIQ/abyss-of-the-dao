@@ -229,7 +229,8 @@ const workerCardSummarySchema = z.object({
     directDirectory: z.boolean(),
     bundles: z.array(z.object({
       packageId: z.string().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
-      displayName: z.string(),
+      /** The card's name for a preinstalled bundle; null for Workshop Injection, which the UI names. */
+      displayName: z.string().nullable(),
       installed: z.boolean(),
       entries: z.array(z.object({
         entryId: z.string().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),

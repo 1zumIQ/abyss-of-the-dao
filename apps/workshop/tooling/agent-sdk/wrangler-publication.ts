@@ -9,7 +9,7 @@ import type { AgentSdkPublishDependencies } from '@daoyuan/agent-runtime/sdk-pub
 
 import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
 import { wranglerCliEnvironment } from '../storage/bucket-cors';
-import { WORKSHOP_PRIVATE_BUCKET_NAMES } from '../storage/sync-private-bucket-cors';
+import { WORKSHOP_PRIVATE_BUCKET_NAMES } from '../storage/private-bucket-names';
 
 const execFileAsync = promisify(execFile);
 const projectRoot = resolve(import.meta.dirname, '../..');

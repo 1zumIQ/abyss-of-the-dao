@@ -175,7 +175,7 @@ it.each([
 ])('lets a renamed card remove packages when a retained release depends on %s', (dependency) => {
   const index = (dependencies: Record<string, string>) => ({
     schemaVersion: 7 as const, cardManifests: [], openingDirectory: {},
-    packages: [{ packageId: release.packageId, availability: 'withdrawn', releases: [{ version: release.version, dependencies }] }],
+    packages: [{ packageId: release.packageId, availability: 'withdrawn' as const, releases: [{ version: release.version, dependencies }] }],
   });
   const retained = { packages: [target({ declarations: [] })], replacements: [] };
   expect(selectRegistryMemberships(index({ [dependency]: '^5.4.2' }), new Set(), retained).memberships.size).toBe(0);

@@ -344,8 +344,8 @@ it('offers reviewed primary switches without a manual installation and keeps unr
   const scan = await runPromise(adapter.scanInstallations());
   adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7' });
   adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [
-    { characterId: 'bob.png', primary: 'Bob' },
-    { characterId: 'carol.png', primary: 'Missing' },
+    { characterId: 'bob.png', primary: 'Bob', coreVersion: '5.6.0' },
+    { characterId: 'carol.png', primary: 'Missing', coreVersion: '5.6.0' },
   ] });
   const originalRead = adapter.readWorldbook.bind(adapter);
   adapter.readWorldbook = name => name !== 'Bob' ? originalRead(name) : Effect.succeed({
@@ -358,8 +358,8 @@ it('offers reviewed primary switches without a manual installation and keeps unr
   });
   const inspection = await (await connect(adapter)).inspect();
   expect(inspection.switchSources).toMatchObject([{ recordHandle: null, switches: [
-    { entryId: 'daoyuan.worldbook.势力详情_桃花宗', enabled: false },
     { entryId: 'daoyuan.character.桃幽', enabled: true },
+    { entryId: 'daoyuan.worldbook.势力详情_桃花宗', enabled: false },
   ] }]);
   expect(adapter.calls).toEqual([]);
 });
@@ -395,7 +395,7 @@ it.each(['5.4.2', '5.6.0'] as const)('carries the %s Regex DLC switches matched 
   const [creator, mvu, chiyu] = ['daoyuan.regex.开局创造人物2', 'daoyuan.regex.mvu_statusbar', 'daoyuan.regex.吃鱼_mvu状态栏_v1_9_5']
     .map(entryId => cardBuiltinRegexes(coreVersion).get(entryId)!);
   adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [{
-    characterId: 'bob.png', primary: 'Missing', ...(coreVersion === '5.6.0' ? {} : { coreVersion }), regexes: [
+    characterId: 'bob.png', primary: 'Missing', coreVersion, regexes: [
       { id: creator![0], scriptName: creator![1], enabled: false },
       { id: mvu![0], scriptName: mvu![1], enabled: false },
       // A renamed Regex is no longer the reviewed one.

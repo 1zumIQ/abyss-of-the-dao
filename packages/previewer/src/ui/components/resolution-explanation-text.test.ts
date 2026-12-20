@@ -23,6 +23,12 @@ const range = `${'>=1.0.0 || '.repeat(3)}>=1.0…`;
 const versions = { items: ['2.0.0', '2.0.1', '2.0.2'], total: 3 };
 
 describe('localPreviewResolutionExplanationText', () => {
+  it.each([['en', 'Workshop Injection'], ['zh', '创意工坊注入']] as const)('names Workshop Injection in %s', (locale, name) => {
+    expect(explanationText({
+      kind: 'no-versions', node: { kind: 'injection' }, lockedVersion: null, removed: false,
+    }, locale)).toContain(name);
+  });
+
   it.each([
     { locale: 'en' as const, removal: /scheduled for removal\.$/u, conflict: /cannot both be retained\.$/u },
     { locale: 'zh' as const, removal: /已准备移除。$/u, conflict: /不能同时保留。$/u },

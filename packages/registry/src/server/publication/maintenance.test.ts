@@ -376,8 +376,9 @@ describe('Workshop Registry maintenance', () => {
     await expect(reconcile([dependent])).resolves.toMatchObject({
       action: { kind: 'card_manifests_changed', generation: '2' },
     });
+    // No Registry may publish the built-in ID.
     await expect(reconcile([characterPool, dependent])).rejects.toMatchObject({
-      code: 'REGISTRY_MAINTENANCE_CATALOG_INVALID',
+      code: 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED',
     });
   });
 

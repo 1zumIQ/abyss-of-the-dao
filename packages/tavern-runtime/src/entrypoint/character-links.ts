@@ -1,4 +1,4 @@
-import { CARD_MANIFEST_REGISTRY } from '@daoyuan/content/versioning/cards';
+import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import { cardBuiltinRegexes } from '@daoyuan/content/workshop-identity';
 /** Other cards' saved Workshop links for installation maintenance. */
 import { isHostRecord as isRecord } from '../host-operations/values';
@@ -11,6 +11,7 @@ import {
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 
 import { WorkshopTavernHostError } from '../host-operations/errors';
+import type { CharacterRegexSwitch } from '../shared/character-bridge';
 import type { TavernFrame } from '../host-operations/tavern-frame';
 import {
   workshopTavernCharacterIdSchema,
@@ -35,7 +36,6 @@ const characterLinksRequestSchema = z.object({
 });
 
 type CardRow = { displayName: string | null; primary: string | null | undefined; regexes?: readonly CharacterRegexSwitch[] };
-type CharacterRegexSwitch = Readonly<{ id: string; scriptName: string; enabled: boolean }>;
 
 /**
  * Every card's Workshop links: additional links from persisted settings and
@@ -171,17 +171,16 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   if (linked.length > WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards) {
     diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
   }
+  // Only an adapter that reads `coreVersion` asks for migration cards: those
+  // released before it never send `migration`, and earlier bridges ignore it.
   const migrationCards = migration ? [...candidates].flatMap(([characterId, { displayName, primary, regexes }]) => {
-    const source = CARD_MANIFEST_REGISTRY.find(candidate =>
-      displayName === candidate.formalName || (candidate.aliases as readonly string[]).includes(displayName ?? ''));
-    if (!source || !(displayName === source.formalName || (source.aliases as readonly string[]).includes(displayName ?? ''))
-      || !primary || primary.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) return [];
-    // Only the card's own built-in DLC Regexes carry switches to migrate.
-    const builtin = new Set([...cardBuiltinRegexes(source.coreVersion).values()].map(([id]) => id));
-    const switches = regexes?.filter(({ id }) => builtin.has(id)) ?? [];
+    const source = displayName === null ? undefined : registeredCardByName(displayName);
+    if (!source || !primary || primary.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) return [];
+    // Only the card's own built-in DLC Regexes, still under their reviewed names, carry switches to migrate.
+    const builtin = new Map(cardBuiltinRegexes(source.coreVersion).values());
+    const switches = regexes?.filter(({ id, scriptName }) => builtin.get(id) === scriptName) ?? [];
     return [{
-      characterId, primary,
-      ...(source.coreVersion === '5.6.0' ? {} : { coreVersion: source.coreVersion }),
+      characterId, primary, coreVersion: source.coreVersion,
       ...(switches.length > 0 && { regexes: switches }),
     }];
   }).slice(0, WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records) : [];

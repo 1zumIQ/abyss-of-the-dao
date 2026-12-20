@@ -564,6 +564,58 @@ describe('Cloudflare Preview publication', () => {
   });
 });
 
+describe('Cloudflare Production publication', () => {
+  /** Publishes Production directly; records the gate and Wrangler writes in order. */
+  async function publishProduction(gate: (projectRoot: string) => Promise<void> = async () => undefined) {
+    const projectRoot = await temporaryProject();
+    const environment = {
+      ...deploymentEnvironment('production'),
+      NODE_ENV: 'test' as const,
+      DAOYUAN_ENVIRONMENT: 'production' as const,
+      WIKI_AI_GATEWAY_ID: 'daoyuan-workshop-wiki' as const,
+      SCRIPT_REVIEW_AI_GATEWAY_ID: 'daoyuan-workshop-script-review' as const,
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' as const,
+      DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: browserBuildEnvironment().DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY,
+    };
+    await writeProductionArtifactFixture(projectRoot);
+    await writeBrowserBuildFixture(projectRoot, environment, WORKER_URL);
+    await writeWorkshopDeploymentManifest(join(projectRoot, 'dist/workshop-deployment.json'), 'cloudflare', 'production',
+      cloudflareBrowserBuildConfigurationSha256(environment));
+    const events: string[] = [];
+    const deployment = cloudflareDeploymentProvider.publish({
+      projectRoot, monorepoRoot: projectRoot, environment,
+      runCommand: async (command, args) => {
+        if (args[0] === 'whoami') return;
+        if (command === process.execPath) {
+          events.push(args.join(' '));
+          return gate(projectRoot);
+        }
+        events.push(args[0]!);
+      },
+    }, 'production', { dryRun: false });
+    return { deployment, events };
+  }
+
+  it('proves the Production Registry before deploying', async () => {
+    const { deployment, events } = await publishProduction();
+    await deployment;
+    expect(events).toEqual(['dist/registry-gate.mjs production', 'deploy']);
+  });
+
+  it('does not deploy when the Registry gate fails', async () => {
+    const { deployment, events } = await publishProduction(async () => { throw new Error('incompatible'); });
+    await expect(deployment).rejects.toThrow('incompatible');
+    expect(events).toEqual(['dist/registry-gate.mjs production']);
+  });
+
+  it('does not deploy a build replaced while the gate ran', async () => {
+    const { deployment, events } = await publishProduction(projectRoot => writeWorkshopDeploymentManifest(
+      join(projectRoot, 'dist/workshop-deployment.json'), 'cloudflare', 'production', 'f'.repeat(64)));
+    await expect(deployment).rejects.toThrow('build changed');
+    expect(events).toEqual(['dist/registry-gate.mjs production']);
+  });
+});
+
 describe('Cloudflare Flagship selection', () => {
   const previewAppId = resolveCloudflareFlagshipAppId('preview', {});
 

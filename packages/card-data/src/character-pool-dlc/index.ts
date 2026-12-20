@@ -14,9 +14,6 @@ import {
 
 const { coreVersions, dlcPackageId, members } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
 
-/** The exact core versions the official character-pool DLC has a release for. */
-export const WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS = coreVersions;
-
 export type WorkshopCharacterPoolDlcCoreVersion = (typeof coreVersions)[number];
 
 type InjectionTarget = Readonly<{
@@ -92,11 +89,6 @@ export function buildWorkshopCharacterPoolDlcRelease(coreVersion: string): Works
     entries: Object.freeze(entries),
   };
   return Object.freeze(release);
-}
-
-/** Every official character-pool DLC release, one per supported core version, in core order. */
-export function buildWorkshopCharacterPoolDlcReleases(): readonly WorkshopCharacterPoolDlcRelease[] {
-  return Object.freeze(coreVersions.map(buildWorkshopCharacterPoolDlcRelease));
 }
 
 /** Each built-in declaration addresses exactly one stable original. */

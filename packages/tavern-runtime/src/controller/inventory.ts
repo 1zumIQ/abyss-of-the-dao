@@ -588,8 +588,9 @@ function projectRuntimeContent(
   }
   const card = registeredCardByName(cardName);
   const recorded = managed?.ledger.installedBuiltinDlcs;
-  if (recorded && card) {
-    const installed = new Set(installedBuiltinDlcsOn(card.coreVersion, recorded, managed.ledger.coreVersion));
+  const recordedOn = managed?.ledger.coreVersion;
+  if (recorded && recordedOn && card) {
+    const installed = new Set(installedBuiltinDlcsOn(card.coreVersion, recorded, recordedOn));
     for (const bundle of cardBundles(card.coreVersion)) {
       if (!installed.has(bundle.packageId)) for (const uid of bundle.uids) builtins.delete(uid);
     }

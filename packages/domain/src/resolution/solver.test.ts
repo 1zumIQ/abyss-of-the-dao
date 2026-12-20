@@ -477,6 +477,7 @@ describe('historical relations in resolution', () => {
     ], { coreVersions: [coreVersion] })));
     expect(response.packages).toContainEqual(expect.objectContaining({ id: poolDlcId, version: coreVersion, builtin: true }));
   });
+
 });
 
 describe('releases that conflict with a card component', () => {

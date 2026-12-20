@@ -1,4 +1,18 @@
-import type { WorkshopRegistrySnapshotHandle } from '@daoyuan/registry/client';
+import type { createWorkshopRegistrySnapshotClient, WorkshopRegistrySnapshotHandle } from '@daoyuan/registry/client';
+import type { WorkshopDeploymentTarget } from './contracts';
+
+type RegistrySnapshotLoad = Awaited<ReturnType<ReturnType<typeof createWorkshopRegistrySnapshotClient>['load']>>;
+
+/** Accepts only a freshly read head signed for the deployment target's trust domain. */
+export function requireTargetRegistry<Handle extends Pick<WorkshopRegistrySnapshotHandle, 'identity'>>(
+  loaded: Readonly<{ source: RegistrySnapshotLoad['source']; handle: Handle }>,
+  target: WorkshopDeploymentTarget,
+): Handle {
+  if (loaded.source !== 'current' || loaded.handle.identity.trustDomain !== target) {
+    throw new Error('Unexpected Workshop Registry environment or stale head');
+  }
+  return loaded.handle;
+}
 
 /** A changed pointer must go through full signature, integrity and graph verification again. */
 export async function proveCurrentRegistry(input: {

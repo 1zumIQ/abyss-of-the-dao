@@ -1,4 +1,3 @@
-import { matchesPublishedInjection } from '@daoyuan/domain/resolution/historical-relations';
 import { workshopTavernMigrationSwitchesSchema } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
@@ -93,8 +92,35 @@ export type LocalPreviewProposedEntryV1 = Pick<LocalPreviewActualEntryV1,
  * card. Its native switches and selected built-in DLCs can change.
  */
 export type LocalPreviewProposedCoreV1 = Pick<LocalPreviewActualCoreV1, 'kind' | 'id' | 'version' | 'installedBuiltinDlcs'> & Readonly<{
+  /**
+   * The built-in DLCs the recorded membership or the user selects: the roots
+   * of every solve. `installedBuiltinDlcs` is the solved membership, which adds
+   * the built-ins a dependency pulled in and drops inherited bundles set aside
+   * for a conflict. Absent, the two are the same.
+   */
+  selectedBuiltinDlcs?: readonly string[];
   entries: readonly LocalPreviewProposedEntryV1[];
 }>;
+
+export function selectedBuiltinDlcs(core: LocalPreviewProposedCoreV1 | null): readonly string[] {
+  return core?.selectedBuiltinDlcs ?? core?.installedBuiltinDlcs ?? [];
+}
+
+/** Record a membership and its roots, keeping the roots only where they differ. */
+function withBuiltinMembership(
+  core: LocalPreviewProposedCoreV1,
+  installed: Iterable<string>,
+  selected: Iterable<string>,
+): LocalPreviewProposedCoreV1 {
+  const { selectedBuiltinDlcs: _selected, ...rest } = core;
+  const installedBuiltinDlcs = [...new Set(installed)].sort(compareUtf16CodeUnits);
+  const roots = [...new Set(selected)].sort(compareUtf16CodeUnits);
+  return {
+    ...rest,
+    installedBuiltinDlcs,
+    ...(!canonicalJsonEquals(roots, installedBuiltinDlcs) && { selectedBuiltinDlcs: roots }),
+  };
+}
 
 export const packageProvenanceSchema = z.enum(['actual', 'user', 'solver']);
 export type LocalPreviewPackageProvenanceV1 = z.infer<typeof packageProvenanceSchema>;
@@ -530,15 +556,25 @@ function proposedCoreFromActual(
   core: LocalPreviewActualCoreV1,
   execution: LocalExecutionGatesV1,
 ): LocalPreviewProposedCoreV1 {
-  return Object.freeze({
+  const proposed: LocalPreviewProposedCoreV1 = {
     kind: 'core',
     id: DAOYUAN_CORE_ID,
     version: core.version,
-    ...((core.bundleOwners || core.installedBuiltinDlcs !== undefined) && { installedBuiltinDlcs: [...installedCardBundles(core)].sort(compareUtf16CodeUnits) }),
     entries: Object.freeze(core.entries.map((entry) => (
       proposedEntryFromActual(entry, execution, 'core')
     ))),
-  });
+  };
+  if (!core.bundleOwners && core.installedBuiltinDlcs === undefined) return Object.freeze(proposed);
+  // A built-in only a dependency required is no root: it leaves with its last dependent.
+  const installed = installedCardBundles(core);
+  const automatic = new Set(core.automaticBuiltinDlcs);
+  return Object.freeze(withBuiltinMembership(proposed, installed, installed.filter(id => !automatic.has(id))));
+}
+
+/** The installed built-ins no root selects: a dependency pulled them in. */
+export function automaticBuiltinDlcs(core: LocalPreviewProposedCoreV1 | null): readonly string[] {
+  const roots = new Set(selectedBuiltinDlcs(core));
+  return (core?.installedBuiltinDlcs ?? []).filter(id => !roots.has(id));
 }
 
 function proposedPackageFromActual(
@@ -630,13 +666,8 @@ function projectBundleSwitches(
 export function createLocalPreviewProposalStateV1(
   actual: LocalPreviewActualStateV1 | null = null,
 ): LocalPreviewProposalStateV1 {
-  let core = actual?.core ? proposedCoreFromActual(actual.core, actual) : null;
-  const legacy = actual?.packages.find(pkg => pkg.id === injectionId);
-  const release = legacy?.selectedRelease;
-  const convert = core && injectionForCard(core.version) && !core.installedBuiltinDlcs?.includes(injectionId)
-    && !legacy?.entries.length && release?.artifactSha256 && matchesPublishedInjection(release.version, release.artifactSha256);
-  if (core && convert) core = { ...core, installedBuiltinDlcs: [...core.installedBuiltinDlcs ?? [], injectionId].sort(compareUtf16CodeUnits) };
-  const packages = actual?.packages.filter(pkg => !convert || pkg.id !== injectionId).map(pkg => proposedPackageFromActual(pkg, actual)) ?? [];
+  const core = actual?.core ? proposedCoreFromActual(actual.core, actual) : null;
+  const packages = actual?.packages.map(pkg => proposedPackageFromActual(pkg, actual)) ?? [];
   return createState({
     actual,
     core: projectBundleSwitches(actual, core),
@@ -893,7 +924,8 @@ export function applyLocalPreviewPackageActionsV1(
   const exclusions = new Set(state.hardExclusions);
   const builtins = new Set(Object.values(state.actual?.core?.bundleOwners ?? {}).map(owner => owner.packageId));
   if (state.core && injectionForCard(state.core.version)) builtins.add(injectionId);
-  const selectedBuiltins = new Set(state.core?.installedBuiltinDlcs);
+  const selectedBuiltins = new Set(selectedBuiltinDlcs(state.core));
+  const installedBuiltins = new Set(state.core?.installedBuiltinDlcs);
   // Pinning sorts the selection. Later additions retain their insertion order.
   let lastPin: LocalPreviewPackageBatchMemberV1 | undefined;
   for (const action of actions) if (action.kind === 'pin-package') lastPin = action;
@@ -902,9 +934,11 @@ export function applyLocalPreviewPackageActionsV1(
     if (builtins.has(id) && !packages.has(id)) {
       if (action.kind === 'add-package') {
         selectedBuiltins.add(id);
+        installedBuiltins.add(id);
         exclusions.delete(id);
       } else if (action.kind === 'remove-package') {
         selectedBuiltins.delete(id);
+        installedBuiltins.delete(id);
         if (!action.allowAsDependency) exclusions.add(id);
       } else fail('ACTION_INVALID');
       continue;
@@ -965,7 +999,7 @@ export function applyLocalPreviewPackageActionsV1(
   }
   return {
     core: state.core && builtins.size
-      ? { ...state.core, installedBuiltinDlcs: [...selectedBuiltins].sort(compareUtf16CodeUnits) }
+      ? withBuiltinMembership(state.core, installedBuiltins, selectedBuiltins)
       : state.core,
     packages: [...packages.values()],
     hardPins: [...pins.values()].sort((a, b) => compareUtf16CodeUnits(a.packageId, b.packageId)),
@@ -1185,7 +1219,7 @@ function resolutionRequest(
     [pkg.id, pkg.selectedRelease?.version ?? null] as const
   )));
   const builtins = new Set(Object.values(direct.actual?.core?.bundleOwners ?? {}).map(owner => owner.packageId));
-  const roots = direct.core?.installedBuiltinDlcs ?? [];
+  const roots = selectedBuiltinDlcs(direct.core);
   for (const id of roots) builtins.delete(id);
   return deepFreezeLocalPreviewValue({
     actionId,
@@ -1337,7 +1371,7 @@ export async function prepareLocalPreviewProposalActionV1(
     while (attempt.status === 'unsatisfiable' && removable.size < inherited.length) {
       const found = attempt.reasons.flatMap(reason =>
         reason.kind === 'conflict' && reason.targetNodeId !== injectionId && inherited.includes(reason.targetNodeId)
-          && !removable.has(reason.targetNodeId) && selection.core?.installedBuiltinDlcs?.includes(reason.targetNodeId)
+          && !removable.has(reason.targetNodeId) && selectedBuiltinDlcs(selection.core).includes(reason.targetNodeId)
           ? [reason.targetNodeId] : []);
       if (!found.length) break;
       for (const id of found) removable.add(id);
@@ -1349,10 +1383,12 @@ export async function prepareLocalPreviewProposalActionV1(
     if (attempt.status === 'resolved') result = attempt;
   }
   if (result.status === 'resolved') assertResolvedPackageSelections(selection, result.packages);
-  // A legacy Ledger records no membership; the solved built-ins become the first one.
+  // The solved built-ins become the membership, which a legacy Ledger first records here.
+  // The selection stays the roots, so a built-in a dependency pulled in and an
+  // inherited bundle set aside for a conflict last only while their cause does.
   if (result.status === 'resolved' && result.loadOrder && direct.core && cardDlcs(direct.core.version).length) {
-    const installedBuiltinDlcs = result.loadOrder.filter(isBuiltinDlc).sort(compareUtf16CodeUnits);
-    return { actionId, before, direct: { ...direct, core: { ...direct.core, installedBuiltinDlcs } }, result };
+    const core = withBuiltinMembership(direct.core, result.loadOrder.filter(isBuiltinDlc), selectedBuiltinDlcs(direct.core));
+    return { actionId, before, direct: { ...direct, core }, result };
   }
   return { actionId, before, direct, result };
 }
@@ -1462,6 +1498,7 @@ function proposedCoreEqual(
   if (left === null || right === null) return left === right;
   return left.version === right.version
     && canonicalJsonEquals(left.installedBuiltinDlcs ?? [], right.installedBuiltinDlcs ?? [])
+    && canonicalJsonEquals(selectedBuiltinDlcs(left), selectedBuiltinDlcs(right))
     && proposedEntriesEqual(left.entries, right.entries);
 }
 

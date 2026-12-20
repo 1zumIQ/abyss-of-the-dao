@@ -10,6 +10,7 @@ import {
   applyLocalPreviewPackageActionsV1,
   createLocalPreviewProposalStateV1,
   localPreviewProposalVisibleStateEqualV1,
+  selectedBuiltinDlcs,
   type LocalPreviewProposalStateV1,
   type LocalPreviewPackageBatchMemberV1,
 } from '@daoyuan/previewer/domain/proposal';
@@ -585,6 +586,7 @@ function displayBundleMembership(state: LocalPreviewProposalStateV1) {
   const core = state.actual?.core;
   if (!state.actual || !core || !state.core?.installedBuiltinDlcs) return state;
   const installed = new Set(installedCardBundles(core));
+  const selected = new Set(selectedBuiltinDlcs(state.core));
   const actual = [...installed].map((id): LocalPreviewActualPackageV1 => ({
     kind: 'package', id, packageType: 'dlc', installationOwnership: 'manual',
     selectedRelease: { version: core.version, artifactSha256: null, availability: 'available' },
@@ -592,7 +594,7 @@ function displayBundleMembership(state: LocalPreviewProposalStateV1) {
   }));
   const proposed = state.core.installedBuiltinDlcs.map((id): LocalPreviewProposalStateV1['packages'][number] => ({
     kind: 'package', id, packageType: 'dlc', installationOwnership: 'manual',
-    provenance: installed.has(id) ? 'actual' : 'user', availability: 'available',
+    provenance: installed.has(id) ? 'actual' : selected.has(id) ? 'user' : 'solver', availability: 'available',
     version: core.version, artifactSha256: null, entries: [],
   }));
   return deepFreezeLocalPreviewValue({
