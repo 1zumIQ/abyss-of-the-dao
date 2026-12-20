@@ -1699,6 +1699,7 @@ export class WorkshopTavernController {
     scope: HostOperationScope,
     touched: readonly string[] = [],
     inspect = false,
+    includeExtensions = false,
   ): Effect.Effect<MaintenanceRead & { projected?: ReturnType<typeof projectInstallationInspection> }, unknown> {
     const capabilities = this.#adapter.installationMaintenance;
     if (capabilities === null) return Effect.fail(maintenanceUnavailable());
@@ -1723,6 +1724,9 @@ export class WorkshopTavernController {
             diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-capability-unavailable' },
           };
       scope.throwIfEnded();
+      const extensions = includeExtensions
+        ? { regexes: yield* reader.captureCharacterRegexes(), scripts: yield* reader.captureCharacterScripts({ compareActive: true }) }
+        : undefined;
       const books = new Map<string, WorkshopTavernWorldbookProjection>();
       // Repairs compare only the raw book, so a book with entries the content
       // model cannot represent is still repairable.
@@ -1734,11 +1738,11 @@ export class WorkshopTavernController {
         canDetachBindings: capabilities.detachWorldbookBinding,
         canDeleteWorldbooks: capabilities.deleteWorldbook,
       });
-      if (!inspect) return { view, books };
+      if (!inspect) return { view, books, ...(extensions ?? {}) };
       const projected = projectInstallationInspection(view, this.#createOpaqueId);
       const switchSources = migration ? yield* readMigrationSources(reader, view, projected.inspection) : [];
       const inspection = switchSources.length ? { ...projected.inspection, switchSources } : projected.inspection;
-      return { view, books, projected: { ...projected, inspection } };
+      return { view, books, ...(extensions ?? {}), projected: { ...projected, inspection } };
     }));
   }
 
@@ -1816,7 +1820,8 @@ export class WorkshopTavernController {
       this.#preparedMaintenance = null;
       const repairs = resolveMaintenanceRepairs(this.#maintenanceHandles, message.inspectionId, message.repairs);
       const touchedWorldbooks = maintenanceTouchedWorldbooks(repairs);
-      const read = yield* this.#readInstallations(action, touchedWorldbooks);
+      const requiresExtensions = repairs.some(({ op, record }) => op === 'delete' && record.ledger?.packages.some(pkg => pkg.entries.some(entry => entry.kind === 'regex' || entry.kind === 'script')));
+      const read = yield* this.#readInstallations(action, touchedWorldbooks, false, requiresExtensions);
       const plan = yield* planMaintenanceRepairs(read, repairs);
       if (!this.#isActionCurrent(actionEpoch)) {
         this.#emitFailure(emit, message.actionId, this.#endStale(action), false);
@@ -1878,7 +1883,7 @@ export class WorkshopTavernController {
     };
     const invalidated = () => Effect.fail(new TypeError('Controller session was invalidated'));
     const repaired = settle(Effect.gen({ self: this }, function* () {
-      const preflight = yield* this.#readInstallations(action, prepared.touchedWorldbooks);
+      const preflight = yield* this.#readInstallations(action, prepared.touchedWorldbooks, false, plan.regexRemovals.length > 0 || plan.scriptRemovals.length > 0);
       if (!this.#isActionCurrent(actionEpoch)) return yield* invalidated();
       if ((yield* maintenanceFactsDigest(preflight, plan.deletes.length > 0)) !== plan.factsDigest) {
         finish({
@@ -1920,7 +1925,7 @@ export class WorkshopTavernController {
         actionEpoch,
         writer.state.writes,
         // Detached books are read whole: the persisted book is the verification.
-        (scope) => this.#readInstallations(scope, plan.detaches),
+        (scope) => this.#readInstallations(scope, plan.detaches, false, plan.regexRemovals.length > 0 || plan.scriptRemovals.length > 0),
       ).pipe(Effect.tapError(() => Effect.sync(() => { finalCaptureFailed = true; })));
       if (!this.#isActionCurrent(actionEpoch)) {
         return yield* Effect.fail(new WorkshopTavernFinalSessionInvalidatedError(

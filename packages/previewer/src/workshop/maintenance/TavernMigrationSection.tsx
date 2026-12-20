@@ -55,10 +55,10 @@ type Translate = (
   key: keyof typeof tavernMigrationMessages.en,
   parameters?: Readonly<Record<string, string | number>>,
 ) => string;
-type View = 'installations' | 'doctor' | 'migrate';
+type View = 'installations' | 'doctor' | 'migrate' | 'reset';
 type Tone = 'success' | 'warning' | 'danger' | 'neutral';
 
-const VIEWS: readonly View[] = ['installations', 'doctor', 'migrate'];
+const VIEWS: readonly View[] = ['installations', 'doctor', 'migrate', 'reset'];
 /** Packages shown on a row before the rest collapse into a count. */
 const VISIBLE_PACKAGES = 4;
 
@@ -597,6 +597,41 @@ function MigrateView({
   );
 }
 
+function ResetView({
+  doctor,
+  busy,
+  onReset,
+  t,
+}: Readonly<{
+  doctor: WorkshopDoctorModel;
+  busy: boolean;
+  onReset(): void;
+  t: Translate;
+}>) {
+  const currentInstallations = doctor.deletable.filter(({ record }) => concernsCurrentCard(record));
+  const deletions = currentInstallations.filter(({ repairs }) => repairs !== null);
+  const blocked = currentInstallations.length - deletions.length;
+  const replacementCount = deletions.reduce((total, { record }) => total + (record.installation?.replacementCount ?? 0), 0);
+  return (
+    <>
+      <p className={styles.intro}>{t('reset.description')}</p>
+      <Group title={t('reset.previewTitle')} description={t('reset.previewDescription', { count: deletions.length, replacements: replacementCount })}>
+        {deletions.length === 0 ? <EmptyState description={t('reset.none')} icon={<ShieldCheck />} title={t('reset.noneTitle')} /> : (
+          <ul className={styles.rows}>
+            {deletions.map(({ record }) => <RecordRow cardName="" current={record.owner.linkedByCurrentCard} key={record.handle} record={record} t={t} />)}
+          </ul>
+        )}
+        {blocked > 0 ? <p className={styles.rowNote}>{t('reset.blocked', { count: blocked })}</p> : null}
+      </Group>
+      <ActionBar hint={t('reset.hint')}>
+        <Button disabled={busy || deletions.length === 0 || blocked > 0} onClick={onReset} type="button" variant="destructive">
+          <Trash2 aria-hidden="true" data-icon="inline-start" />{t('reset.button')}
+        </Button>
+      </ActionBar>
+    </>
+  );
+}
+
 function phaseText(state: WorkshopMaintenanceState, t: Translate): string | null {
   const { operation } = state;
   switch (operation.status) {
@@ -677,6 +712,7 @@ export function TavernMigrationSection({
     installations: inspection?.records.length ?? null,
     doctor: inspection === null || doctor === null ? null : problemCount(inspection, doctor),
     migrate: null,
+    reset: doctor === null ? null : doctor.deletable.length,
   };
 
   return (
@@ -751,6 +787,20 @@ export function TavernMigrationSection({
               t={t}
             />
           ) : null}
+          {view === 'reset' && doctor !== null ? (
+            <ResetView
+              busy={busy}
+              doctor={doctor}
+              onReset={() => {
+                const selected = new Map<string, WorkshopTavernMaintenanceRepairV1>();
+                for (const item of doctor.deletable.filter(({ record }) => concernsCurrentCard(record))) {
+                  for (const repair of item.repairs ?? []) selected.set(repair.handle, repair);
+                }
+                prepare({ kind: 'reset' }, [...selected.values()]);
+              }}
+              t={t}
+            />
+          ) : null}
           {view === 'migrate' ? (
             <MigrateView
               busy={busy}
@@ -781,6 +831,19 @@ export function TavernMigrationSection({
         }}
         open={pending !== null && pending.intent.kind === 'repair'}
         title={t('confirm.title')}
+      />
+      <HighRiskConfirmDialog
+        busy={operation.status === 'applying'}
+        onConfirm={() => void store.apply()}
+        onOpenChange={(open) => { if (!open) store.discardPrepared(); }}
+        open={pending !== null && pending.intent.kind === 'reset'}
+        policy={{
+          title: t('reset.confirmTitle'),
+          confirmLabel: t('reset.confirm'),
+          targetLabel: bridge.status === 'ready' ? bridge.releaseId : '',
+          consequence: t('reset.consequence', { summary: pending === null ? '' : formatSummary(pending.prepared.summary, t) }),
+          irreversibility: t('reset.irreversible'),
+        }}
       />
       <HighRiskConfirmDialog
         busy={operation.status === 'applying'}

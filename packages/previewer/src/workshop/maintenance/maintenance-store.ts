@@ -34,7 +34,8 @@ import {
 /** What the user asked to repair; the UI presents the prepared plan by it. */
 export type WorkshopMaintenanceIntent =
   | Readonly<{ kind: 'repair'; keepHandle: string | null }>
-  | Readonly<{ kind: 'delete'; handle: string; worldbookName: string }>;
+  | Readonly<{ kind: 'delete'; handle: string; worldbookName: string }>
+  | Readonly<{ kind: 'reset' }>;
 
 type WorkshopMaintenanceOperation =
   | Readonly<{ status: 'idle' }>
