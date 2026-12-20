@@ -58,6 +58,7 @@ export default {
       'effect-kit.run',
       'schema.deep-freeze',
       'domain.dymod',
+      'domain.card-manifest',
       'domain.registry',
       'domain.registry-limits',
       'registry.domain',

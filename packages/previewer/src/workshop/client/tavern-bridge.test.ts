@@ -2263,7 +2263,7 @@ describe('Workshop Tavern installation maintenance client', () => {
     omittedRecordCount: 0,
   } as const;
 
-  function maintenanceReady(actionId: string, installationMaintenance: boolean) {
+  function maintenanceReady(actionId: string, installationMaintenance: boolean, installationReset = installationMaintenance) {
     return workshopTavernHostMessageCodec.encode({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,
@@ -2280,6 +2280,7 @@ describe('Workshop Tavern installation maintenance client', () => {
         transferableSnapshots: true,
         pageOwnedChrome: true,
         installationMaintenance,
+        ...(installationReset ? { installationReset: true } : {}),
       },
     });
   }
@@ -2296,6 +2297,7 @@ describe('Workshop Tavern installation maintenance client', () => {
   async function connectMaintenanceHost(
     installationMaintenance: boolean,
     respond: (message: ReturnType<typeof workshopTavernFrameMessageCodec.decode>['data'], reply: (data: Record<string, unknown>) => void) => void,
+    installationReset = installationMaintenance,
   ) {
     const harness = createWindowHarness();
     const actionIds = ['inspect_0123456789', 'prepare_0123456789', 'apply_0123456789'];
@@ -2307,7 +2309,7 @@ describe('Workshop Tavern installation maintenance client', () => {
       const decoded = workshopTavernFrameMessageCodec.decode(event.data);
       received.push(decoded.data.type);
       if (decoded.data.type === 'handshake') {
-        channel.port2.postMessage(maintenanceReady(decoded.data.actionId, installationMaintenance));
+        channel.port2.postMessage(maintenanceReady(decoded.data.actionId, installationMaintenance, installationReset));
         return;
       }
       respond(decoded.data, (data) => channel.port2.postMessage(host(data)));
@@ -2335,6 +2337,18 @@ describe('Workshop Tavern installation maintenance client', () => {
     expect(failure).toMatchObject({ operation: 'inspect', reason: 'unsupported' });
     expect(connection.received).toEqual(['handshake']);
     expect(connection.bridge.getSnapshot().status).toBe('ready');
+    connection.close();
+  });
+
+  it('withholds Reset from an older maintenance host', async () => {
+    const connection = await connectMaintenanceHost(true, () => undefined, false);
+    expect(connection.bridge.getSnapshot()).not.toHaveProperty('installationReset');
+
+    const failure = await connection.bridge.prepareReset('inspection_0123456789').catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(WorkshopTavernBridgeTransportError);
+    expect(failure).toMatchObject({ operation: 'prepare-reset', reason: 'unsupported' });
+    expect(connection.received).toEqual(['handshake']);
     connection.close();
   });
 

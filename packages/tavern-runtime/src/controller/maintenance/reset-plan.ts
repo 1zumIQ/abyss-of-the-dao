@@ -46,8 +46,6 @@ export type ResetRepairPlan = Readonly<{
   coreScriptUpdates: readonly Readonly<{ expected: WorkshopTavernObservedScriptV1; script: WorkshopTavernObservedScriptV1 }>[];
   expectedRegexes: readonly WorkshopTavernObservedRegexV1[];
   expectedScripts: readonly unknown[];
-  expectedPrimaryFingerprint: string | undefined;
-  coreRestoreAvailable: boolean;
   manifestIdentity: string | null;
   summary: WorkshopTavernResetSummaryV1;
   factsDigest: string;
@@ -88,18 +86,26 @@ function currentScript(
   return null;
 }
 
-function retainedReferenceIds(read: ResetRead, deleted: ReadonlySet<string>): ReadonlySet<string> {
-  const retained = new Set<string>();
-  for (const record of read.view.records) {
-    if (deleted.has(record.worldbookName)) continue;
-    for (const pkg of record.ledger?.packages ?? []) {
-      for (const entry of pkg.entries) {
-        if (entry.kind === 'regex') retained.add(`regex:${entry.regexId}`);
-        if (entry.kind === 'script') retained.add(`script:${entry.scriptId}`);
-      }
-    }
-  }
-  return retained;
+function hasUnreadableRetainedLedger(read: ResetRead, deleted: ReadonlySet<string>): boolean {
+  return read.view.records.some((record) => !deleted.has(record.worldbookName) && record.ledger === null);
+}
+
+function resetFactsDigest(
+  read: ResetRead,
+  deletedNames: readonly string[],
+  manifestIdentity: string | null,
+): Effect.Effect<string, unknown> {
+  return Effect.gen(function* () {
+    const factsDigest = yield* maintenanceFactsDigest(read, true);
+    return yield* sha256Hex(utf8Encoder.encode(JSON.stringify({
+      factsDigest,
+      regexes: read.regexes?.rawRegexes ?? null,
+      scripts: read.scripts?.rawTrees ?? null,
+      primary: read.primary?.rawFingerprint ?? null,
+      deletedNames,
+      manifest: manifestIdentity,
+    })));
+  });
 }
 
 function resetWorldbookNames(read: ResetRead): readonly string[] {
@@ -129,14 +135,19 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
   } satisfies WorkshopTavernCharacterBindings;
 
   const cleanup = cleanupReferences(read, deleted);
-  const retained = retainedReferenceIds(read, deleted);
+  const retained = cleanup.retainedIds;
+  const retainedLedgerUnknown = hasUnreadableRetainedLedger(read, deleted);
   const regexIds = new Set([...cleanup.regexIds]);
   for (const regex of read.regexes?.regexes ?? []) {
-    if (parseWorkshopManagedEntryMarkerV1(regex.scriptName) !== null && !retained.has(`regex:${regex.id}`)) regexIds.add(regex.id);
+    if (
+      !retainedLedgerUnknown
+      && parseWorkshopManagedEntryMarkerV1(regex.scriptName) !== null
+      && !retained.has(`regex:${regex.id}`)
+    ) regexIds.add(regex.id);
   }
   const regexRemovals = [...regexIds].flatMap((id) => {
     const observed = read.regexes?.byId.get(id);
-    return observed && observed !== null ? [{ expected: observed.regex }] : [];
+    return observed ? [{ expected: observed.regex }] : [];
   });
   const scriptRemovals = read.scripts?.trees.flatMap((tree) => (
     tree.kind === 'script' && cleanup.scriptIds.has(tree.script.id) ? [tree.script.id] : []
@@ -181,15 +192,7 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
     }
   }
 
-  const factsDigest = yield* maintenanceFactsDigest(read, true);
-  const extendedFacts = yield* sha256Hex(utf8Encoder.encode(JSON.stringify({
-    factsDigest,
-    regexes: read.regexes?.rawRegexes ?? null,
-    scripts: read.scripts?.rawTrees ?? null,
-    primary: read.primary?.rawFingerprint ?? null,
-    deletedNames,
-    manifest: card?.coreVersion ?? null,
-  })));
+  const extendedFacts = yield* resetFactsDigest(read, deletedNames, card?.coreVersion ?? null);
   const planHash = yield* domainHash(RESET_PLAN_HASH_DOMAIN, {
     characterId: read.view.observation.scan.characterId,
     targetBindings,
@@ -203,12 +206,13 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
   });
   const summary = {
     worldbooks: deletedNames.length,
+    worldbookNames: deletedNames,
     coreWorldbookEntries: coreWorldbooks.reduce((total, item) => total + item.entryUids.length, 0),
     coreRegexes: coreRegexUpdates.length,
     coreScripts: coreScriptUpdates.length,
     exclusiveRegexes: regexRemovals.length,
     exclusiveScripts: scriptRemovals.length,
-    replacements: coreWorldbooks.reduce((total, item) => total + item.entryUids.length, 0) + coreRegexUpdates.length + coreScriptUpdates.length,
+    coreRestoreAvailable: card !== null,
   } satisfies WorkshopTavernResetSummaryV1;
   return Object.freeze({
     characterId: read.view.observation.scan.characterId,
@@ -222,8 +226,6 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
     coreScriptUpdates: Object.freeze(coreScriptUpdates),
     expectedRegexes: Object.freeze(read.regexes?.regexes ?? []),
     expectedScripts: Object.freeze(read.scripts?.rawTrees ?? []),
-    expectedPrimaryFingerprint: read.primary?.rawFingerprint,
-    coreRestoreAvailable: card !== null,
     manifestIdentity: card?.coreVersion ?? null,
     summary,
     factsDigest: extendedFacts,
@@ -232,16 +234,8 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
 }, thrownAsFailure);
 
 export function resetFactsMatch(plan: ResetRepairPlan, read: ResetRead): Effect.Effect<boolean, unknown> {
-  return Effect.gen(function* () {
-    const facts = yield* maintenanceFactsDigest(read, true);
-    const digest = yield* sha256Hex(utf8Encoder.encode(JSON.stringify({
-      factsDigest: facts,
-      regexes: read.regexes?.rawRegexes ?? null,
-      scripts: read.scripts?.rawTrees ?? null,
-      primary: read.primary?.rawFingerprint ?? null,
-      deletedNames: plan.deletes,
-      manifest: plan.manifestIdentity,
-    })));
-    return digest === plan.factsDigest;
-  });
+  return Effect.map(
+    resetFactsDigest(read, plan.deletes, plan.manifestIdentity),
+    digest => digest === plan.factsDigest,
+  );
 }

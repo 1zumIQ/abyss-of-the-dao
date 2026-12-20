@@ -64,7 +64,7 @@ describe('current-character Reset planning', () => {
     expect(plan.deletes).toEqual([removedBook]);
     expect(plan.regexRemovals.map(({ expected }) => expected.id)).toEqual(['regex-workshop']);
     expect(plan.scriptRemovals).toEqual([]);
-    expect(plan.coreRestoreAvailable).toBe(false);
+    expect(plan.summary.coreRestoreAvailable).toBe(false);
   });
 
   it('keeps an extension referenced by a retained readable Ledger', async () => {
@@ -96,6 +96,34 @@ describe('current-character Reset planning', () => {
       ]),
       regexes: regexCapture([regex(shared, marker)]),
     } as unknown as ResetRead);
+    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, null));
+
+    expect(plan.deletes).toEqual([removedBook]);
+    expect(plan.regexRemovals).toEqual([]);
+  });
+
+  it('keeps marker Regexes when a retained Ledger is unreadable', async () => {
+    const subject = read({
+      view: {
+        ...read().view,
+        records: [
+          ...read().view.records,
+          {
+            kind: 'book', worldbookName: retainedBook, status: 'unreadable', reasons: ['worldbook-unreadable'],
+            owner: { relation: 'other', displayName: 'Bob', linkedByCurrentCard: false, linkingCardCount: 1 },
+            claimantId: 'bob.png', ledger: null, actions: [],
+          },
+        ],
+        observation: {
+          ...read().view.observation,
+          scan: {
+            ...read().view.observation.scan,
+            workshopWorldbookNames: [removedBook, retainedBook],
+          },
+        },
+      },
+      regexes: regexCapture([regex('regex-workshop', marker)]),
+    });
     const plan = await Effect.runPromise(planCurrentCharacterReset(subject, null));
 
     expect(plan.deletes).toEqual([removedBook]);
@@ -136,7 +164,7 @@ describe('current-character Reset planning', () => {
     } as unknown as WorkshopTavernPinnedCard;
     const plan = await Effect.runPromise(planCurrentCharacterReset(subject, card));
 
-    expect(plan.coreRestoreAvailable).toBe(true);
+    expect(plan.summary.coreRestoreAvailable).toBe(true);
     expect(plan.coreWorldbooks).toHaveLength(1);
     expect(plan.coreWorldbooks[0]?.entries[0]?.content).toBe('published');
   });

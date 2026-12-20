@@ -64,6 +64,8 @@ export type WorkshopTavernBridgeState =
      * maintenance; the frame never sends maintenance commands otherwise.
      */
     installationMaintenance?: true;
+    /** Present only when the host announced the independent current-card reset. */
+    installationReset?: true;
   }>
   | Readonly<{
     status: 'failed';
@@ -342,6 +344,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   // A terminal-ready recovery carries no capabilities; it reconnects the same
   // host, which keeps the capability its ready announced.
   let installationMaintenance = false;
+  let installationReset = false;
 
   function notifyMutationTerminal(terminal: WorkshopTavernMutationTerminal): void {
     for (const listener of [...terminalListeners]) {
@@ -408,6 +411,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           && state.dismissible === next.dismissible
           && state.theme === next.theme
           && state.installationMaintenance === next.installationMaintenance
+          && state.installationReset === next.installationReset
         )
       )
       && (
@@ -637,7 +641,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     createPending: Parameters<typeof dispatchAction<TResult>>[1],
     createDelivery: Parameters<typeof dispatchAction<TResult>>[2],
   ): Promise<TResult> {
-    if (state.status === 'ready' && state.installationMaintenance !== true) {
+    const supported = state.status === 'ready'
+      && state.installationMaintenance === true
+      && (operation !== 'prepare-reset' || state.installationReset === true);
+    if (!supported) {
       return Promise.reject(new WorkshopTavernBridgeTransportError(
         operation,
         'unsupported',
@@ -836,6 +843,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       active.ready = true;
       if (message.type === 'ready') {
         installationMaintenance = message.capabilities.installationMaintenance === true;
+        installationReset = message.capabilities.installationReset === true;
       }
       cancelConnectionDeadline();
       const dismissible = modalControl?.dismissible ?? true;
@@ -855,6 +863,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         generation: message.generation,
         dismissible,
         ...(installationMaintenance ? { installationMaintenance: true } : {}),
+        ...(installationReset ? { installationReset: true } : {}),
       });
       synchronizeReportingConsent();
       return;
@@ -1298,6 +1307,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         modalControl = null;
         consumedApplyTerminal = null;
         installationMaintenance = false;
+        installationReset = false;
         options.targetWindow.addEventListener('message', receiveWindowMessage);
         options.targetWindow.addEventListener(
           'messageerror',
@@ -1532,7 +1542,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
             type: 'prepare-reset',
             actionId,
             inspectionId,
-            ...(manifest === undefined ? {} : { manifest }),
+            ...(manifest !== null && typeof manifest === 'object' && !Array.isArray(manifest)
+              ? { manifest: manifest as Record<string, unknown> }
+              : {}),
           }),
         }),
       );

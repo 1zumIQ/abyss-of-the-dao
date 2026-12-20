@@ -94,6 +94,7 @@ const READY: WorkshopTavernBridgeState = {
   generation: 3,
   dismissible: true,
   installationMaintenance: true,
+  installationReset: true,
 };
 
 function renderSection(
@@ -132,12 +133,13 @@ function renderSection(
       planHash: 'd'.repeat(64),
       summary: {
         worldbooks: 1,
+        worldbookNames: ['Book'],
         coreWorldbookEntries: 0,
         coreRegexes: 0,
         coreScripts: 0,
         exclusiveRegexes: 1,
         exclusiveScripts: 0,
-        replacements: 0,
+        coreRestoreAvailable: true,
       },
     })),
     applyMaintenance: vi.fn(async (previewId: string) => ({ previewId, inspection: current })),
