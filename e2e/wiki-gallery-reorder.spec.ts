@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
+import { startBrowserResourceProbe, writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
 import {
   CARD_SELECTOR,
   expectNoOverlap,
@@ -207,6 +207,7 @@ function longTaskMetrics(sample: SampleReport): BenchmarkMetric[] {
 /** FLIP owns sort/filter reflow without jumping cards, shifting the reading
  * position, leaving overlap or producing long blocking tasks. */
 test('a reorder tweens the cards instead of teleporting them', { tag: '@performance-budget' }, async ({ page, browserName }) => {
+  const resourceProbe = await startBrowserResourceProbe(page);
   await openGallery(page);
   if (browserName === 'chromium') {
     const cdp = await page.context().newCDPSession(page);
@@ -283,5 +284,5 @@ test('a reorder tweens the cards instead of teleporting them', { tag: '@performa
     })),
   ];
   console.log('wiki-gallery-reorder-benchmark', JSON.stringify({ metrics }));
-  await writeBenchmark(page, 'wiki-gallery-reorder', metrics);
+  await writeBenchmark(page, 'wiki-gallery-reorder', metrics, await resourceProbe.stop());
 });

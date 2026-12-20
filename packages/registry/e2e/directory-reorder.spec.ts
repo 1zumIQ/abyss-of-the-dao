@@ -3,7 +3,7 @@ import { releasePresentationMessages } from '@daoyuan/release-presentation/messa
 import { registryMessages } from '../src/messages/index';
 import { expect, test, type Page } from '@playwright/test';
 import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
-import { writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
+import { startBrowserResourceProbe, writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
 import { tokenLength } from '@daoyuan/config/testing/browser-geometry';
 import type { SampleReport } from './fixtures/directory-interaction/instrumentation';
 import { expectNoOverlap, stubDirectoryCardImages } from './fixtures/directory-cards';
@@ -114,6 +114,7 @@ test('directory sort and filter animate into a stable grid without blocking scro
 // The same commit measured 80 ms locally and 255–488 ms on a cloud VM under
 // 4× slowdown. Keep absolute timings for comparison on the same host.
 test('directory reorder and scroll timing', { tag: '@performance-budget' }, async ({ page }) => {
+  const resourceProbe = await startBrowserResourceProbe(page);
   await openDirectory(page, '/?benchmark');
   expect(await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('longtask'))).toBe(true);
   const cdp = await page.context().newCDPSession(page);
@@ -136,7 +137,7 @@ test('directory reorder and scroll timing', { tag: '@performance-budget' }, asyn
   } finally {
     await cdp.detach();
   }
-  await writeBenchmark(page, 'registry-directory', metrics);
+  await writeBenchmark(page, 'registry-directory', metrics, await resourceProbe.stop());
 });
 
 test('mobile icon segments use the shared control height', async ({ page }) => {

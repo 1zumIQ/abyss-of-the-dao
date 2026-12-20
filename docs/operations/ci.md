@@ -338,6 +338,67 @@ overruns against its own target, and the table shows the candidate target. A zer
 baseline has no percentage change. Do not infer device performance from
 desktop Chromium or set a new gate from one runner.
 
+## Layered performance benchmarks
+
+The benchmark is split into three layers so a browser regression is not
+mistaken for a Worker or database regression.
+
+| Layer | CPU | Elapsed time | Memory |
+| --- | --- | --- | --- |
+| Browser | Chromium `TaskDuration` on the renderer main thread | Existing interaction timings and probe elapsed time | JavaScript heap samples with the observed peak and heap total |
+| Worker | `process.cpuUsage()` around the local Worker-compatible profile | Profile wall time | Node RSS after each measured batch, which is a local Worker-process proxy |
+| Production PostgreSQL | Client CPU time | `EXPLAIN (ANALYZE, BUFFERS)` wall and execution time | Client RSS. PostgreSQL backend peak memory and per-query CPU are reported as unavailable unless the database supplies a separate approved telemetry source |
+
+The Worker and PostgreSQL profiles are read-only. The Worker profile uses the
+existing synthetic registry workload. Run it with
+
+```bash
+DAOYUAN_BENCHMARK_NODE=current \
+  pnpm --filter @daoyuan/workshop profile:registry-download-cpu
+```
+
+For a PostgreSQL workload, put one `SELECT`, `WITH`, or `VALUES` statement in a
+file and provide three data nodes. The Production URL is refused unless the
+explicit read-only guard is set.
+
+```bash
+export DAOYUAN_BENCHMARK_SQL_FILE=/absolute/path/to/query.sql
+export DAOYUAN_BENCHMARK_PRODUCTION_DATABASE_URL='postgresql://…'
+export DAOYUAN_BENCHMARK_HISTORICAL_DATABASE_URL='postgresql://local-snapshot…'
+export DAOYUAN_BENCHMARK_CURRENT_DATABASE_URL='postgresql://local-snapshot…'
+export DAOYUAN_BENCHMARK_ALLOW_PRODUCTION_READ=true
+pnpm --filter @daoyuan/workshop profile:postgres-layers > .daoyuan/benchmarks/postgres.json
+```
+
+The PostgreSQL runner starts a `READ ONLY` transaction, rejects multiple
+statements and write-leading statements, runs warmups, and then records at
+least three samples per node. Its output includes the query plan and buffer
+counts. The reported CPU and RSS are the client-side measurements. `EXPLAIN`
+does not expose PostgreSQL's per-query CPU or peak backend memory, so those
+fields remain `null` instead of being presented as database measurements.
+
+### Three comparable data nodes
+
+Use one immutable snapshot for the two local nodes and keep the live
+Production node read-only.
+
+1. Capture the current Production database with `pg_dump --format=custom
+   --no-owner --no-acl` into a local, access-controlled path. Do not commit the
+   dump or put its URL in a report.
+2. Restore that dump into a local PostgreSQL instance for the historical
+   commit and current working tree. Record the exact dump checksum and commit
+   SHA in the benchmark metadata.
+3. Check out the historical commit in a separate worktree and start its Worker
+   against the restored snapshot. Start the current Worker against the same
+   snapshot. Keep the live Production URL as the third node for read-only
+   PostgreSQL comparison.
+
+The browser report already records the code revisions and keeps raw samples in
+`.daoyuan/benchmarks/`. When the same browser workload is served by the three
+nodes, retain the node name and snapshot checksum alongside each report. Do
+not compare a live Production dataset with a different local fixture without
+calling out the data-size difference.
+
 ## Scheduled cache maintenance
 
 [Cache maintenance](../../.github/workflows/cache-maintenance.yml) runs daily
