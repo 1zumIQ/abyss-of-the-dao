@@ -69,6 +69,20 @@ function createBridge() {
       planHash: 'c'.repeat(64),
       summary: { bind: 1, unbind: 0, detach: 0, delete: 0 },
     })),
+    prepareReset: vi.fn(async (inspectionId: string) => ({
+      inspectionId,
+      previewId: 'preview_reset_012345',
+      planHash: 'd'.repeat(64),
+      summary: {
+        worldbooks: 0,
+        coreWorldbookEntries: 0,
+        coreRegexes: 0,
+        coreScripts: 0,
+        exclusiveRegexes: 0,
+        exclusiveScripts: 0,
+        replacements: 0,
+      },
+    })),
     applyMaintenance: vi.fn<WorkshopTavernBridgeClient['applyMaintenance']>(async (previewId, _planHash, onState) => {
       onState?.({ state: 'mutating' });
       // The bridge notifies terminals before the apply's own continuation runs.

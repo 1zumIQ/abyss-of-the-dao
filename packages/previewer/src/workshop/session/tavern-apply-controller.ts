@@ -93,6 +93,7 @@ const TAVERN_FAILURE_OPERATIONS: Record<
   prepare: 'tavern_prepare_apply',
   inspect: 'tavern_inspect_installations',
   'prepare-maintenance': 'tavern_prepare_maintenance',
+  'prepare-reset': 'tavern_prepare_reset',
   'apply-maintenance': 'tavern_apply_maintenance',
 };
 

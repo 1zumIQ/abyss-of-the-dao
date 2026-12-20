@@ -20,6 +20,7 @@ export type WorkshopTavernAction =
   | 'cancel'
   | 'inspect'
   | 'prepare-maintenance'
+  | 'prepare-reset'
   | 'apply-maintenance';
 
 const tavernActionMessages = defineMessages({
@@ -46,6 +47,7 @@ const tavernActionMessages = defineMessages({
     'action.cancel': 'Cancel',
     'action.inspect': 'Installation check',
     'action.prepare-maintenance': 'Repair preparation',
+    'action.prepare-reset': 'Reset preparation',
     'action.apply-maintenance': 'Repair',
     'maintenanceUnsupported': 'the DaoYuan Tavern script cannot inspect or repair installations. Update it, then reload Tavern.',
     'maintenanceInspectionExpired': 'the installation list is outdated. Check again and choose the repair again.',
@@ -232,6 +234,7 @@ const tavernActionMessages = defineMessages({
     'action.cancel': '取消',
     'action.inspect': '安装检查',
     'action.prepare-maintenance': '准备修复',
+    'action.prepare-reset': '准备初始化',
     'action.apply-maintenance': '修复',
     'maintenanceUnsupported': '当前道渊酒馆脚本不支持检查或修复工坊安装，请更新后重新加载酒馆。',
     'maintenanceInspectionExpired': '安装列表已过期，请重新检查后再选择修复。',

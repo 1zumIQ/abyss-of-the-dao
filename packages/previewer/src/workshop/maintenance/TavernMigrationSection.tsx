@@ -1,12 +1,14 @@
 'use client';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import * as Effect from 'effect/Effect';
 import type {
   WorkshopTavernInstallationInspectionV1,
   WorkshopTavernInstallationRecordV1,
   WorkshopTavernInstallationStatusV1,
   WorkshopTavernMaintenanceRepairV1,
   WorkshopTavernMaintenanceSummaryV1,
+  WorkshopTavernResetSummaryV1,
 } from '@daoyuan/domain/tavern';
 import {
   ArrowRight,
@@ -29,6 +31,7 @@ import { FailureUploadSwitch } from '@daoyuan/ui/diagnostics-upload';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Notice } from '@daoyuan/ui/notice';
 import { useRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
@@ -111,6 +114,20 @@ function formatSummary(summary: WorkshopTavernMaintenanceSummaryV1, t: Translate
     .filter((op) => summary[op] > 0)
     .map((op) => t(`summary.${op}`, { count: summary[op] }))
     .join(t('summary.separator'));
+}
+
+function formatPreparedSummary(
+  summary: WorkshopTavernMaintenanceSummaryV1 | WorkshopTavernResetSummaryV1,
+  t: Translate,
+): string {
+  if ('worldbooks' in summary) {
+    return t('reset.summary', {
+      worldbooks: summary.worldbooks,
+      restored: summary.coreWorldbookEntries + summary.coreRegexes + summary.coreScripts,
+      extensions: summary.exclusiveRegexes + summary.exclusiveScripts,
+    });
+  }
+  return formatSummary(summary, t);
 }
 
 function problemCount(inspection: WorkshopTavernInstallationInspectionV1, doctor: WorkshopDoctorModel): number {
@@ -598,32 +615,29 @@ function MigrateView({
 }
 
 function ResetView({
-  doctor,
+  inspection,
   busy,
   onReset,
   t,
 }: Readonly<{
-  doctor: WorkshopDoctorModel;
+  inspection: WorkshopTavernInstallationInspectionV1;
   busy: boolean;
   onReset(): void;
   t: Translate;
 }>) {
-  const currentInstallations = doctor.deletable.filter(({ record }) => concernsCurrentCard(record));
-  const deletions = currentInstallations.filter(({ repairs }) => repairs !== null);
-  const blocked = currentInstallations.length - deletions.length;
+  const deletions = inspection.records.filter((record) => concernsCurrentCard(record));
   return (
     <>
       <p className={styles.intro}>{t('reset.description')}</p>
       <Group title={t('reset.previewTitle')} description={t('reset.previewDescription', { count: deletions.length })}>
         {deletions.length === 0 ? <EmptyState description={t('reset.none')} icon={<ShieldCheck />} title={t('reset.noneTitle')} /> : (
           <ul className={styles.rows}>
-            {deletions.map(({ record }) => <RecordRow cardName="" current={record.owner.linkedByCurrentCard} key={record.handle} record={record} t={t} />)}
+            {deletions.map((record) => <RecordRow cardName="" current={record.owner.linkedByCurrentCard} key={record.handle} record={record} t={t} />)}
           </ul>
         )}
-        {blocked > 0 ? <p className={styles.rowNote}>{t('reset.blocked', { count: blocked })}</p> : null}
       </Group>
       <ActionBar hint={t('reset.hint')}>
-        <Button disabled={busy || deletions.length === 0 || blocked > 0} onClick={onReset} type="button" variant="destructive">
+        <Button disabled={busy || deletions.length === 0} onClick={onReset} type="button" variant="destructive">
           <Trash2 aria-hidden="true" data-icon="inline-start" />{t('reset.button')}
         </Button>
       </ActionBar>
@@ -660,10 +674,12 @@ function LoadingRows({ label }: Readonly<{ label: string }>) {
 export function TavernMigrationSection({
   store,
   onNavigateToPreview,
+  readCurrentCardManifest,
 }: Readonly<{
   store: WorkshopMaintenanceStore;
   /** Called after a migration was handed to Local Preview, before navigation. */
   onNavigateToPreview?: () => void;
+  readCurrentCardManifest?: (cardName: string) => Promise<unknown>;
 }>) {
   const t = useTranslations(tavernMigrationMessages);
   const { locale } = useLocale();
@@ -711,7 +727,7 @@ export function TavernMigrationSection({
     installations: inspection?.records.length ?? null,
     doctor: inspection === null || doctor === null ? null : problemCount(inspection, doctor),
     migrate: null,
-    reset: doctor === null ? null : doctor.deletable.length,
+    reset: inspection === null ? null : inspection.records.filter(concernsCurrentCard).length,
   };
 
   return (
@@ -786,16 +802,21 @@ export function TavernMigrationSection({
               t={t}
             />
           ) : null}
-          {view === 'reset' && doctor !== null ? (
+          {view === 'reset' && inspection !== null ? (
             <ResetView
               busy={busy}
-              doctor={doctor}
+              inspection={inspection}
               onReset={() => {
-                const selected = new Map<string, WorkshopTavernMaintenanceRepairV1>();
-                for (const item of doctor.deletable.filter(({ record }) => concernsCurrentCard(record))) {
-                  for (const repair of item.repairs ?? []) selected.set(repair.handle, repair);
-                }
-                prepare({ kind: 'reset' }, [...selected.values()]);
+                const manifest = readCurrentCardManifest === undefined
+                  ? Effect.succeed(undefined)
+                  : Effect.tryPromise({
+                    try: () => readCurrentCardManifest(inspection.currentCard.displayName),
+                    catch: () => undefined,
+                  }).pipe(
+                    // A missing Registry read must leave Reset available for artifact cleanup.
+                    Effect.catch(() => Effect.succeed(undefined)),
+                  );
+                void runPromise(manifest.pipe(Effect.flatMap((value) => Effect.promise(() => store.prepareReset(value)))));
               }}
               t={t}
             />
@@ -823,7 +844,7 @@ export function TavernMigrationSection({
       <ConfirmDialog
         busy={operation.status === 'applying'}
         confirmLabel={t('confirm.apply')}
-        description={pending === null ? '' : t('confirm.description', { summary: formatSummary(pending.prepared.summary, t) })}
+        description={pending === null ? '' : t('confirm.description', { summary: formatPreparedSummary(pending.prepared.summary, t) })}
         onConfirm={() => void store.apply()}
         onOpenChange={(open) => {
           if (!open) store.discardPrepared();
@@ -840,7 +861,7 @@ export function TavernMigrationSection({
           title: t('reset.confirmTitle'),
           confirmLabel: t('reset.confirm'),
           targetLabel: bridge.status === 'ready' ? bridge.releaseId : '',
-          consequence: t('reset.consequence', { summary: pending === null ? '' : formatSummary(pending.prepared.summary, t) }),
+          consequence: t('reset.consequence', { summary: pending === null ? '' : formatPreparedSummary(pending.prepared.summary, t) }),
           irreversibility: t('reset.irreversible'),
         }}
       />
@@ -856,7 +877,7 @@ export function TavernMigrationSection({
           confirmLabel: t('delete.confirm'),
           targetLabel: pending?.intent.kind === 'delete' ? pending.intent.worldbookName : '',
           consequence: t('delete.consequence', {
-            summary: pending === null ? '' : formatSummary(pending.prepared.summary, t),
+            summary: pending === null ? '' : formatPreparedSummary(pending.prepared.summary, t),
           }),
           irreversibility: t('delete.irreversible'),
         }}
@@ -929,8 +950,20 @@ function CoverageNotices({ inspection, busy, onRetry, onContinue, t }: Readonly<
 }
 
 /** The lazily loaded section content, bound to the document's bridge. */
-export function TavernMigrationSettingsContent({ reportingAvailable }: Readonly<{ reportingAvailable: boolean }>) {
+export function TavernMigrationSettingsContent({
+  reportingAvailable,
+  readCurrentCardManifest,
+}: Readonly<{
+  reportingAvailable: boolean;
+  readCurrentCardManifest?: (cardName: string) => Promise<unknown>;
+}>) {
   const [store] = useState(() => getBrowserWorkshopTavernMaintenanceStore(reportingAvailable));
   const auth = useWorkshopBrowserAuth();
-  return <TavernMigrationSection onNavigateToPreview={auth.closeDialog} store={store} />;
+  return (
+    <TavernMigrationSection
+      onNavigateToPreview={auth.closeDialog}
+      readCurrentCardManifest={readCurrentCardManifest}
+      store={store}
+    />
+  );
 }

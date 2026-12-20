@@ -77,6 +77,13 @@ describe('Workshop Tavern installation maintenance wire', () => {
       },
       {
         ...frameBase,
+        type: 'prepare-reset',
+        actionId: 'action_0123456789',
+        inspectionId: 'inspection_0123456789',
+        manifest: { coreVersion: '5.7.0' },
+      },
+      {
+        ...frameBase,
         type: 'apply-maintenance',
         actionId: 'action_0123456789',
         previewId: 'preview_0123456789',
@@ -194,6 +201,25 @@ describe('Workshop Tavern installation maintenance wire', () => {
     } as const;
     expect(workshopTavernHostMessageCodec.decode(workshopTavernHostMessageCodec.encode(prepared)).data)
       .toEqual(prepared);
+    const resetPrepared = {
+      ...hostBase,
+      type: 'reset-prepared',
+      actionId: 'action_0123456789',
+      inspectionId: 'inspection_0123456789',
+      previewId: 'preview_reset_0123456789',
+      planHash,
+      summary: {
+        worldbooks: 1,
+        coreWorldbookEntries: 2,
+        coreRegexes: 1,
+        coreScripts: 1,
+        exclusiveRegexes: 2,
+        exclusiveScripts: 1,
+        replacements: 4,
+      },
+    } as const;
+    expect(workshopTavernHostMessageCodec.decode(workshopTavernHostMessageCodec.encode(resetPrepared)).data)
+      .toEqual(resetPrepared);
   });
 
   it('rejects inspections that would leak or overflow', () => {

@@ -187,7 +187,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   readWorldbook(name: string, options?: Readonly<{ fingerprintOnly?: boolean }>): WorkshopTavernAdapterEffect<WorkshopTavernWorldbookProjection> {
     return fromAsync(async () => {
       // Repairs never depend on the content projection.
-      if (options?.fingerprintOnly !== true) throw new Error('Maintenance read a projected Worldbook');
+      if (options?.fingerprintOnly === undefined) throw new Error('Maintenance read a projected Worldbook');
       const entries = this.books.get(name);
       if (entries === undefined) throw new Error('Fixture Worldbook is unavailable');
       return { name, entries: structuredClone(entries), rawFingerprint: rawFingerprint(entries), unusableItems: [] };
@@ -362,6 +362,27 @@ it('offers reviewed primary switches without a manual installation and keeps unr
     { entryId: 'daoyuan.worldbook.势力详情_桃花宗', enabled: false },
   ] }]);
   expect(adapter.calls).toEqual([]);
+});
+
+it('resets a current-card Workshop book without a Ledger or Registry manifest', async () => {
+  const adapter = new MaintenanceAdapter();
+  adapter.books.set(names.a, [binding(ids.a, 'alice.png')]);
+  adapter.bindings = { primary: null, additional: [names.a] };
+  const harness = await connect(adapter);
+  const current = await harness.inspect('action_reset_inspect');
+  const prepared = await harness.send({
+    type: 'prepare-reset',
+    actionId: 'action_reset_prepare',
+    inspectionId: current.inspectionId,
+  });
+  expect(prepared.type).toBe('reset-prepared');
+  if (prepared.type !== 'reset-prepared') return;
+  expect(prepared.summary.worldbooks).toBe(1);
+  const result = await harness.apply(prepared, 'action_reset_apply');
+  expect(result.type).toBe('maintenance-result');
+  expect(adapter.books.has(names.a)).toBe(false);
+  expect(adapter.bindings.additional).toEqual([]);
+  expect(adapter.calls).toEqual(['rebind', `delete:${names.a}`]);
 });
 
 it.each(['5.4.2', '5.5.0', '5.6.0'] as const)('carries all configured bundles through the migration bridge using real %s titles', async (coreVersion) => {

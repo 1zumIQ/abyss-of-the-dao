@@ -126,6 +126,20 @@ function renderSection(
         delete: repairs.filter(({ op }) => op === 'delete').length,
       },
     })),
+    prepareReset: vi.fn(async (inspectionId: string) => ({
+      inspectionId,
+      previewId: 'preview_reset_012345',
+      planHash: 'd'.repeat(64),
+      summary: {
+        worldbooks: 1,
+        coreWorldbookEntries: 0,
+        coreRegexes: 0,
+        coreScripts: 0,
+        exclusiveRegexes: 1,
+        exclusiveScripts: 0,
+        replacements: 0,
+      },
+    })),
     applyMaintenance: vi.fn(async (previewId: string) => ({ previewId, inspection: current })),
   };
   if (options.inspectFailure !== undefined) fake.inspectInstallations.mockRejectedValueOnce(options.inspectFailure);
@@ -159,9 +173,7 @@ describe('Settings › Migration section', () => {
     await screen.findByText(t('reset.previewTitle'));
     fireEvent.click(screen.getByRole('button', { name: t('reset.button') }));
     await screen.findByRole('button', { name: t('reset.confirm') });
-    expect(fake.prepareMaintenance).toHaveBeenCalledWith('inspection_0123456789', [
-      { op: 'delete', handle: current.handle },
-    ]);
+    expect(fake.prepareReset).toHaveBeenCalledWith('inspection_0123456789', undefined);
   });
 
   it('asks for a script update when the host cannot maintain installations', () => {

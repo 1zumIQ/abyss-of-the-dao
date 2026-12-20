@@ -138,6 +138,17 @@ export const workshopTavernMaintenanceSummarySchemaV1 = z.strictObject({
   delete: repairCountSchema,
 });
 
+/** Bounded Reset preview counts. These are separate from repair operations. */
+export const workshopTavernResetSummarySchemaV1 = z.strictObject({
+  worldbooks: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
+  coreWorldbookEntries: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
+  coreRegexes: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
+  coreScripts: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
+  exclusiveRegexes: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
+  exclusiveScripts: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
+  replacements: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
+});
+
 export type WorkshopTavernInstallationStatusV1 = z.infer<typeof workshopTavernInstallationStatusSchemaV1>;
 export type WorkshopTavernInstallationReasonV1 = z.infer<typeof workshopTavernInstallationReasonSchemaV1>;
 export type WorkshopTavernInstallationRecordActionV1 = z.infer<
@@ -149,3 +160,4 @@ export type WorkshopTavernMaintenanceRepairOperationV1 = z.infer<
 >;
 export type WorkshopTavernMaintenanceRepairV1 = z.infer<typeof workshopTavernMaintenanceRepairSchemaV1>;
 export type WorkshopTavernMaintenanceSummaryV1 = z.infer<typeof workshopTavernMaintenanceSummarySchemaV1>;
+export type WorkshopTavernResetSummaryV1 = z.infer<typeof workshopTavernResetSummarySchemaV1>;
