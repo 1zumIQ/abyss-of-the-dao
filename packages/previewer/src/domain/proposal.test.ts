@@ -1,5 +1,6 @@
 import { completeTavernCoverage as COMPLETE_TAVERN_COVERAGE } from '../../testing/tavern-snapshot';
 import { describe, expect, it, vi } from 'vitest';
+import { injectionId } from '@daoyuan/content/workshop-identity';
 
 import {
   deepFreezeLocalPreviewValue,
@@ -15,6 +16,7 @@ import {
   localPreviewEntryGroupMembersV1,
   localPreviewProposalVisibleStateEqualV1,
   rebaseLocalPreviewExactReleaseV1,
+  prepareLocalPreviewProposalActionV1,
   selectLocalPreviewActualStateV1,
   undoLocalPreviewProposalActionV1,
   type LocalPreviewExactReleaseV1,
@@ -442,6 +444,29 @@ describe('local preview proposal state', () => {
       actionId: 'reject-reset-empty-core',
       action: { kind: 'reset-node-switch-defaults', target: { kind: 'core', id: 'daoyuan.core' } },
     })).toThrow(expect.objectContaining({ code: 'NODE_NOT_EDITABLE' }));
+  });
+
+  it('preserves a missing bundled switch as null when its DLC is unselected', () => {
+    const builtin = 'dlc:daoyuan.mvu_statusbar';
+    const baseline = actual({
+      includePackage: false,
+      coreVersion: '5.6.0',
+      coreEntries: [coreEntry(ENTRY_A, {
+        enabled: null,
+        effectiveEnabled: null,
+        bindingStatus: 'unmatched',
+      })],
+    });
+    const state = createLocalPreviewProposalStateV1({
+      ...baseline,
+      core: {
+        ...baseline.core!,
+        bundleOwners: { [ENTRY_A]: { packageId: builtin, entryId: ENTRY_A } },
+        installedBuiltinDlcs: [],
+      },
+    });
+
+    expect(state.core?.entries[0]).toMatchObject({ enabled: null, effectiveEnabled: null, editable: false });
   });
 
   it('never activates or removes the core as a whole', () => {
@@ -920,6 +945,89 @@ describe('local preview proposal state', () => {
     const restored = undoLocalPreviewProposalActionV1(after);
     expect(restored.packages[0]?.id).toBe(PACKAGE_ID);
     expect(restored.hardExclusions).toEqual([]);
+  });
+
+  it('keeps an explicitly added conflicting built-in unsatisfiable', async () => {
+    const builtin = 'dlc:daoyuan.mvu_statusbar';
+    const baseline = actual({ includePackage: false, coreVersion: '5.7.0' });
+    const before = createLocalPreviewProposalStateV1({
+      ...baseline,
+      core: {
+        ...baseline.core!,
+        bundleOwners: { [ENTRY_A]: { packageId: builtin, entryId: ENTRY_A } },
+        installedBuiltinDlcs: [builtin],
+      },
+    });
+    const resolver: LocalPreviewResolverPortV1 = {
+      resolve: vi.fn(async () => ({
+        status: 'unsatisfiable' as const,
+        packages: [],
+        diagnosticCodes: ['DEPENDENCY_CONFLICT' as const],
+        reasons: [{
+          kind: 'conflict' as const,
+          sourceNodeId: 'mod:example',
+          sourceVersion: '1.0.0',
+          targetNodeId: builtin,
+          range: '*',
+          targetVersions: ['5.7.0'],
+        }],
+      })),
+    };
+    const after = await executeLocalPreviewProposalActionV1(before, {
+      actionId: 'add-conflicting-builtin',
+      action: { kind: 'add-package', packageId: builtin, packageType: 'dlc' },
+      resolver,
+      releaseDefaults: resolvedPorts([]).releaseDefaults,
+    });
+
+    expect(resolver.resolve).toHaveBeenCalledOnce();
+    expect(after.resolution).toMatchObject({ status: 'unsatisfiable', diagnosticCodes: ['DEPENDENCY_CONFLICT'] });
+    expect(after.core?.installedBuiltinDlcs).toEqual([builtin]);
+  });
+
+  it('retries a temporary pool action after excluding inherited conflicting built-ins', async () => {
+    const builtin = 'dlc:daoyuan.mvu_statusbar';
+    const baseline = actual({ includePackage: false, coreVersion: '5.7.0' });
+    const before = createLocalPreviewProposalStateV1({
+      ...baseline,
+      core: {
+        ...baseline.core!,
+        bundleOwners: { [ENTRY_A]: { packageId: builtin, entryId: ENTRY_A } },
+        installedBuiltinDlcs: [builtin],
+      },
+    });
+    const resolver: LocalPreviewResolverPortV1 = {
+      resolve: vi.fn()
+        .mockResolvedValueOnce({
+          status: 'unsatisfiable' as const,
+          packages: [],
+          diagnosticCodes: ['DEPENDENCY_CONFLICT' as const],
+          reasons: [{
+            kind: 'conflict' as const,
+            sourceNodeId: 'mod:example',
+            sourceVersion: '1.0.0',
+            targetNodeId: builtin,
+            range: '*',
+            targetVersions: ['5.7.0'],
+          }],
+        })
+        .mockResolvedValueOnce({
+          status: 'resolved' as const,
+          packages: [],
+          loadOrder: ['daoyuan.core', injectionId],
+          diagnosticCodes: [],
+        }),
+    };
+    const action = { kind: 'add-package' as const, packageId: injectionId, packageType: 'dlc' as const };
+    const direct = { ...before, poolPlan: 'suggested' as const };
+    const prepared = await prepareLocalPreviewProposalActionV1(before, {
+      actionId: 'temporary-pool-retry', direct, action, resolver,
+    });
+
+    expect(resolver.resolve).toHaveBeenCalledTimes(2);
+    expect(prepared.result.status).toBe('resolved');
+    expect(prepared.direct.core?.installedBuiltinDlcs).toEqual([injectionId]);
+    expect(prepared.direct.core?.selectedBuiltinDlcs).toEqual([builtin]);
   });
 
   it.each(['automatic', 'manual'] as const)('restores the captured %s ownership and switches when an uninstall is cleared', async (installationOwnership) => {

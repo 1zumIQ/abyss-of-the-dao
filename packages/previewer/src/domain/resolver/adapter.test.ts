@@ -289,6 +289,10 @@ describe('local PubGrub resolver adapter', () => {
     const result = await resolver([{
       packageId: A_ID,
       releases: [release('1.0.0', { [INJECTION_ID]: '^5.2.0' })],
+    }, {
+      packageId: POOL_ID,
+      availability: 'withdrawn',
+      releases: [release('5.2.0')],
     }]).resolve(request({ packages: [{ packageId: A_ID }] }));
 
     expect(result).toEqual({

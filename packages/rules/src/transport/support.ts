@@ -328,7 +328,8 @@ export function selectRegistryMemberships(
   let releaseCount = 0;
   for (const pkg of index.packages) {
     releaseCount += pkg.releases.length;
-    if (isBuiltinDlc(pkg.packageId) || packageIds.has(pkg.packageId) || releaseCount > REGISTRY_INDEX_MAX_RELEASES) failRegistry();
+    if ((pkg.availability !== 'withdrawn' && isBuiltinDlc(pkg.packageId))
+      || packageIds.has(pkg.packageId) || releaseCount > REGISTRY_INDEX_MAX_RELEASES) failRegistry();
     packageIds.add(pkg.packageId);
     const versions = new Set<string>();
     for (const input of pkg.releases) {

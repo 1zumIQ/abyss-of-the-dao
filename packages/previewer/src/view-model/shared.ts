@@ -1,4 +1,11 @@
-import { cardDlcs, DAOYUAN_CORE_ID, injectionId, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import {
+  builtinDlcDefinitions,
+  cardDlcs,
+  DAOYUAN_CORE_ID,
+  injectionId,
+  isBuiltinDlc,
+  workshopPackageTypeOf,
+} from '@daoyuan/content/workshop-identity';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
@@ -69,6 +76,13 @@ export function localPreviewViewModelNodeLabel(
   const card = index?.current.cardManifests.find(item => item.coreVersion === version);
   const builtin = card && cardDlcs(card.coreVersion).find(item => item.packageId === ownerId);
   if (builtin) return builtin.packageId === injectionId ? { kind: 'injection' } : { kind: 'named', name: builtin.displayName };
+  if (version === null && isBuiltinDlc(ownerId)) {
+    if (ownerId === injectionId) return { kind: 'injection' };
+    const definition = builtinDlcDefinitions.find(item => item.packageId === ownerId);
+    return definition
+      ? { kind: 'named', name: definition.displayName }
+      : { kind: 'unrecognized', subject: 'package' };
+  }
   const pkg = lookup?.registryPackage(ownerId);
   const release = pkg?.availability === 'available'
     ? version === null
