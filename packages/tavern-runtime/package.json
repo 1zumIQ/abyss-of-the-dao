@@ -12,7 +12,7 @@
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src e2e vitest.config.ts --max-warnings=0",
+    "lint": "node ../../tooling/verification/lint.mjs src e2e testing vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:e2e:install": "playwright test -c e2e/install-native.config.ts",
     "test:e2e:transport": "playwright test -c e2e/transport.config.ts"

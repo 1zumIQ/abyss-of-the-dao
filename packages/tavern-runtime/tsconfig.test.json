@@ -11,7 +11,8 @@
     "vitest.config.ts",
     "src/**/*.test.ts",
     "src/**/__fixtures__/**/*.ts",
-    "e2e/**/*.ts"
+    "e2e/**/*.ts",
+    "testing/**/*.ts"
   ],
   "exclude": []
 }

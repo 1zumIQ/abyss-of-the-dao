@@ -442,6 +442,41 @@ listed as pending in `environment.json` until a UI transport fixture is wired
 to this runner. The current report therefore measures the native controller
 path precisely and labels the omitted browser transport stages explicitly.
 
+### Tavern Save benchmark at production scale
+
+`pnpm benchmark:tavern-save` measures the #1308 Save path over the host data
+of the heaviest observed users, not over unit-test fixtures. A deterministic
+generator in `packages/tavern-runtime/testing/performance/large-host.ts` builds 1,500
+global and 200 preset Regexes with replacement bodies up to 600 KB, 150
+character Regexes, 12 Tavern Helper script bundles, a 6,000-entry primary
+Worldbook and a pretty-printed settings response that carries the same global
+Regexes and Helper scripts. The text mixes CJK, markup, quotes, backslashes and
+newlines, so escaping and UTF-8 widths match real hosts.
+
+Each run starts a fresh Node process with `--expose-gc` and drives the real
+controller, owner bridge and adapter over the Tavern Helper host fixture
+through these phases: settings read, capture, install prepare, install apply,
+Worker snapshot decode, recapture, toggle prepare and toggle apply. For each
+phase it records wall time, process CPU, peak RSS rise from a 1 ms sampler
+thread, heap at the end of the phase and heap retained after two forced
+collections.
+
+```bash
+pnpm benchmark:tavern-save --node current --runs 6
+pnpm benchmark:tavern-save --scale small --runs 1
+pnpm benchmark:tavern-save --runs 1 --profile capture,install-apply
+```
+
+The runner writes `run-N.json` per process, `environment.json` with the commit,
+dirty flag, machine, Node version, scale, seed and data sizes, and a
+`summary.md` table of median [min–max] values to
+`.daoyuan/benchmarks/tavern-save-<time>-<node>-<scale>/`. `--profile` adds a
+`node:inspector` CPU profile per named phase next to the run file. The `small`
+scale only checks that the harness still runs; its numbers say nothing about
+#1308. To compare revisions, run the same command from each checkout on the
+same machine. The benchmark has no thresholds and is not part of CI, because
+its numbers depend on the machine.
+
 ## Scheduled cache maintenance
 
 [Cache maintenance](../../.github/workflows/cache-maintenance.yml) runs daily
