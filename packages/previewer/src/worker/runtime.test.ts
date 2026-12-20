@@ -1360,6 +1360,43 @@ describe('Workshop preview Worker runtime', () => {
     };
   }
 
+  it.each([
+    // Production Index 1082 conflict shapes: one shared status bar component, one creator.
+    ['5.6.0', 'daoyuan.regex.core.mvu.statusbar', ['dlc:daoyuan.chiyu_statusbar', 'dlc:daoyuan.mvu_statusbar']],
+    ['5.7.0', 'daoyuan.regex.core.mvu.statusbar',
+      ['dlc:daoyuan.chiyu_statusbar', 'dlc:daoyuan.mvu_statusbar', 'dlc:daoyuan.qiyue_statusbar']],
+    ['5.6.0', 'daoyuan.character_creator', ['dlc:daoyuan.character_creator']],
+  ])('removes every conflicting inherited bundle in one step on %s for %s', async (coreVersion, componentId, removed) => {
+    const core = await loadVerifiedCardCoreSnapshot(coreVersion);
+    const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(
+      coreVersion, await readRegisteredCardSourceFile(coreVersion))).json);
+    const fixture = await createSignedFixture(1, '', false, core.card, {
+      releases: [{ packageIndex: 0, version, worldbook: 'Replacement', conflicts: { [componentId]: '*' } }],
+    });
+    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) =>
+      new Map(entries.flatMap(({ entryId }) => {
+        const original = originals.originals[entryId];
+        return original?.status === 'available' ? [[entryId, original.content] as const] : [];
+      })) });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_conflicting_bundles';
+    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
+      ...currentTavernSnapshot(), snapshotId, cardName: core.card.source.formalName, ...nativeBindings(core.card, originals),
+    }) });
+    const accept = async (responses: readonly WorkshopPreviewWorkerResponse[]) =>
+      (await commitProposalReleaseDocuments(harness, responses, plan => fixtureDocumentsForPlan(fixture, plan))).state;
+    await accept(await harness.send({ kind: 'repair' }));
+
+    const installed = await accept(await harness.send({
+      kind: 'set-package-intent', packageId: fixturePackageId(0), intent: { operation: 'add-unlocked' },
+    }));
+
+    expect(installed.projection.packages.filter(item => item.actual && !item.proposed).map(item => item.packageId).sort())
+      .toEqual(removed);
+    expect(installed.projection.packages).toContainEqual(expect.objectContaining({ packageId: fixturePackageId(0), proposed: true }));
+    harness.runtime.dispose();
+  });
+
   it('plans preinstalled bundles on the original book and adds unified injection on removal', async () => {
     const version = '5.7.0';
     const core = await loadVerifiedCardCoreSnapshot(version);
@@ -1540,6 +1577,9 @@ describe('Workshop preview Worker runtime', () => {
     harness.runtime.dispose();
   });
 
+  // The 5.6.0 card's own Regex DLCs are listed beside the packages these tests follow.
+  const isPreinstalled = (id: string) => cardBundles('5.6.0').some(bundle => bundle.packageId === id);
+
   async function poolGroupFixture() {
     const coreVersion = '5.6.0';
     const manifest = await loadPublishedCardManifest(coreVersion);
@@ -1583,7 +1623,7 @@ describe('Workshop preview Worker runtime', () => {
     }));
     expect(unlocked.poolPlan).toBeUndefined();
     const restored = finalState(await change('restore-defaults'));
-    expect(restored.projection.packages).toMatchObject([
+    expect(restored.projection.packages.filter(item => !isPreinstalled(item.packageId))).toMatchObject([
       { packageId: pool.packageId, proposed: true, hardPinned: false, intent: { operation: 'add-unlocked' } },
     ]);
     harness.runtime.dispose();
@@ -1604,7 +1644,7 @@ describe('Workshop preview Worker runtime', () => {
     const installing = await harness.send({ kind: 'set-package-intent', packageId, intent: { operation: 'add-unlocked' } });
     const { state, plan } = await commitProposalReleaseDocuments(harness, installing, batch => fixtureDocumentsForPlan(fixture, batch));
     expect(plan?.resources).toHaveLength(1);
-    expect(state.projection.packages.map(item => item.packageId)).toEqual([packageId, pool.packageId]);
+    expect(state.projection.packages.map(item => item.packageId).filter(id => !isPreinstalled(id))).toEqual([packageId, pool.packageId]);
     expect(state.poolPlan).toBe('suggested');
     harness.runtime.dispose();
   });

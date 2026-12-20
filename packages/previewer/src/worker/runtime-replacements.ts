@@ -2,6 +2,11 @@ import { injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { directoryUids } from '@daoyuan/card-data/bundles';
 import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import { isWorkshopReplacementEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
   DAOYUAN_CORE_ID,
@@ -180,6 +185,11 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
     } else if (physicalId && input.core && input.installed) {
       const expected = before ? before.content : input.core.original(physicalId);
       if (expected !== null) observation = input.core.compare(physicalId, expected) ?? 'unverified';
+      // The retired injection component wrote the reviewed template in place: not a local edit.
+      const core = input.core;
+      if (observation === 'modified' && !before && legacyPoolTemplates(target).some(body => core.compare(physicalId, body) === 'exact')) {
+        observation = 'exact';
+      }
     } else if (installation?.packages.get(target.target.packageId)?.installed.version === target.ownerVersion) {
       const content = input.packageContent.get(localPreviewPackageContentKeyV1(
         target.target.packageId,
@@ -191,6 +201,17 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
     observed.set(key, observation);
   }
   return observed;
+}
+
+/**
+ * The reviewed Workshop bodies a legacy card may hold in a slot Regex that
+ * injection now patches: its current template and the superseded ones.
+ */
+function legacyPoolTemplates(target: LocalPreviewReplacementTarget): readonly WorkshopEntryPatchJson[] {
+  const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(member => member.sourceEntryId === target.target.entryId);
+  if (slot < 0 || !target.content || !target.declarations.some(({ packageId }) => packageId === injectionId)) return [];
+  const content = target.content;
+  return [content, ...workshopCharacterPoolSupersededReplaceStrings(target.ownerVersion, slot).map(replaceString => ({ ...content, replaceString }))];
 }
 
 type HashedReplacement = Pick<LocalPreviewReplacementTarget, 'target' | 'kind' | 'declarations'>

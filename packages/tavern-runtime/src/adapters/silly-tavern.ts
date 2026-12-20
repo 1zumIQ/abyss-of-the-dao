@@ -400,6 +400,12 @@ const characterLinksSchema = z.strictObject({
     characterId: workshopTavernCharacterIdSchema,
     primary: workshopTavernWorldbookNameSchema,
     coreVersion: z.string().regex(/^\d+\.\d+\.\d+$/u).optional(),
+    // The card's own built-in DLC Regex switches, matched later by ID and script name.
+    regexes: z.array(z.strictObject({
+      id: z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name),
+      scriptName: z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name),
+      enabled: z.boolean(),
+    })).max(WORKSHOP_TAVERN_READ_LIMITS.entries).optional(),
   })).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records).optional(),
   cards: z.array(z.strictObject({
     characterKey: z.string().max(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId),

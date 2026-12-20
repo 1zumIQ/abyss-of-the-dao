@@ -236,7 +236,7 @@ export function isCardOwner(packageId: string): boolean {
 }
 
 export {
-  registeredCardHash, historicalOwner, injectionId, injectionForCard, cardDlcs, builtinDlcDefinitions, builtinDlcsForManifest, isBuiltinDlc,
-  bundleOwnerByEntryId, bundleUid, cardBundles, builtinDlcs,
-  BUNDLE_CORE_VERSION, BUNDLE_MIGRATION_SOURCE_VERSION,
+  registeredCardHash, historicalOwners, injectionId, injectionForCard, cardDlcs, installedBuiltinDlcsOn, builtinDlcDefinitions, builtinDlcsForManifest, isBuiltinDlc,
+  bundleOwnerByEntryId, bundleUid, cardBundles, cardBuiltinRegexes, builtinDlcs,
+  BUILTIN_DLC_CORE_VERSIONS, BUNDLE_CORE_VERSION, BUNDLE_MIGRATION_SOURCE_VERSION,
 } from './bundles';

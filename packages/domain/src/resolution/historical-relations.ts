@@ -1,4 +1,4 @@
-import { historicalOwner, injectionId, DAOYUAN_CORE_ID, isCardOwner, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { historicalOwners, injectionId, DAOYUAN_CORE_ID, isCardOwner, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
 /** Only externally published relation targets have package records to lock. */
@@ -23,17 +23,19 @@ export function isHistoricalCardComponentId(targetId: string): boolean {
     && workshopPackageTypeOf(targetId) === undefined;
 }
 
-export function interpretReleaseDependencyTargetId(declaredId: string, card?: Card): string {
+/** A dependency target before any card is chosen: a historical component constrains the core. */
+export function interpretReleaseDependencyTargetId(declaredId: string): string {
   if (!isHistoricalCardComponentId(declaredId)) return declaredId;
-  return componentOwner(declaredId, card) ?? DAOYUAN_CORE_ID;
+  return componentOwners(declaredId)?.[0] ?? DAOYUAN_CORE_ID;
 }
 
 /** One constraint a release places on a node; several may name the same node. */
 export type ResolutionRelation = Readonly<{ targetId: string; range: string }>;
 
 /**
- * Only conflicts with no provable common owner are unconditionally
- * ineligible. The solver evaluates all other ranges on the selected graph.
+ * Only conflicts with a component whose members a card lacks are
+ * unconditionally ineligible. The solver evaluates all other ranges on the
+ * selected graph.
  */
 export type NormalizedReleaseRelations = Readonly<{
   dependencies: readonly ResolutionRelation[];
@@ -48,9 +50,10 @@ function compareRelations(left: ResolutionRelation, right: ResolutionRelation): 
 
 type Card = { coreVersion: string; cardManifestHash?: string };
 
-function componentOwner(id: string, card?: Card) {
-  if (id === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop) return injectionId;
-  return card && historicalOwner(card.coreVersion, id, card.cardManifestHash);
+/** Every owner of a component's members on the card, which a relation then names one by one. */
+function componentOwners(id: string, card?: Card): readonly string[] | undefined {
+  if (id === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop) return [injectionId];
+  return card && historicalOwners(card.coreVersion, id, card.cardManifestHash);
 }
 
 /** Project the signed constraints independently for each attempted card. */
@@ -60,21 +63,22 @@ export function normalizeReleaseRelations(relations: Readonly<{
 }>, card?: Card): NormalizedReleaseRelations {
   const dependencies = new Map<string, ResolutionRelation>();
   for (const [declaredId, range] of Object.entries(relations.dependencies)) {
-    const targetId = interpretReleaseDependencyTargetId(declaredId, card);
+    // Alternatives such as the status bars cannot all be required: depending
+    // on a component several DLCs share constrains the core instead.
+    const owners = isHistoricalCardComponentId(declaredId) ? componentOwners(declaredId, card) : [declaredId];
+    const targetId = owners?.length === 1 ? owners[0]! : DAOYUAN_CORE_ID;
     dependencies.set(`${targetId}\u0000${range}`, { targetId, range });
   }
-  const conflicts: ResolutionRelation[] = [];
+  const conflicts = new Map<string, ResolutionRelation>();
   const ineligibleComponentIds: string[] = [];
-  for (const [targetId, range] of Object.entries(relations.conflicts)) {
-    if (isHistoricalCardComponentId(targetId)) {
-      const owner = componentOwner(targetId, card);
-      if (owner) conflicts.push({ targetId: owner, range });
-      else ineligibleComponentIds.push(targetId);
-    } else conflicts.push({ targetId, range });
+  for (const [declaredId, range] of Object.entries(relations.conflicts)) {
+    const targetIds = isHistoricalCardComponentId(declaredId) ? componentOwners(declaredId, card) : [declaredId];
+    if (!targetIds) ineligibleComponentIds.push(declaredId);
+    for (const targetId of targetIds ?? []) conflicts.set(`${targetId}\u0000${range}`, { targetId, range });
   }
   return {
     dependencies: [...dependencies.values()].sort(compareRelations),
-    conflicts: conflicts.sort(compareRelations),
+    conflicts: [...conflicts.values()].sort(compareRelations),
     ineligibleComponentIds: ineligibleComponentIds.sort(),
   };
 }

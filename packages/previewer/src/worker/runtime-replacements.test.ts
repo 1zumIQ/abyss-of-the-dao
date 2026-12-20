@@ -1,4 +1,4 @@
-import { builtinDlcs } from '@daoyuan/content/workshop-identity';
+import { builtinDlcs, injectionId } from '@daoyuan/content/workshop-identity';
 import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
 import { currentTavernSnapshot, emptyTavernSnapshot, loreEntry } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +7,11 @@ import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  workshopCharacterPoolSlotPatch,
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
@@ -15,6 +20,7 @@ import {
   compareLocalPreviewReplacements,
   EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
   type LocalPreviewReplacementRelease,
+  type LocalPreviewReplacementTarget,
 } from '@daoyuan/previewer/domain/replacements';
 import { createLocalSnapshotFromWorkshopTavern } from '@daoyuan/previewer/domain/tavern-local-snapshot';
 
@@ -353,5 +359,40 @@ describe('a card replaced while patches remain', () => {
       packageContent: new Map(),
     });
     expect(observed.get('daoyuan.core\u0000' + LORE_ID)).toBe('modified');
+  });
+});
+
+describe('legacy Workshop templates in character-pool slots', () => {
+  const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0]!;
+  const target = { packageId: 'daoyuan.core', entryId: slot.sourceEntryId } as const;
+  const original = { findRegex: '[slot]', replaceString: 'Card pool', placement: [2] };
+  const [findRegex, replaceString] = workshopCharacterPoolSlotPatch('5.6.0', 0);
+  const patched = { ...original, findRegex: findRegex.value, replaceString: replaceString.value };
+  const adopted = {
+    target, kind: 'regex', ownerVersion: '5.6.0', status: 'merged', changes: [], content: patched,
+    declarations: [{ packageId: injectionId, version: '5.6.0', entryId: slot.sourceEntryId }],
+  } as unknown as LocalPreviewReplacementTarget;
+
+  // A captured slot body judged the way the core source compares controlled content.
+  function observe(captured: Record<string, unknown>) {
+    const core = {
+      original: () => original,
+      compare: (_entryId: string, expected: unknown) => JSON.stringify(expected) === JSON.stringify(captured) ? 'exact' : 'modified',
+    } as unknown as Parameters<typeof workshopPreviewReplacementObservations>[0]['core'];
+    return workshopPreviewReplacementObservations({
+      snapshot: null, core, installed: EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1, packageContent: new Map(),
+      comparisons: new Map([['daoyuan.core\u0000' + slot.sourceEntryId, { before: null, after: adopted }]]) as never,
+    }).get('daoyuan.core\u0000' + slot.sourceEntryId);
+  }
+
+  it.each([
+    ['the current template', patched],
+    ['a superseded template', { ...patched, replaceString: workshopCharacterPoolSupersededReplaceStrings('5.6.0', 0)[0]! }],
+  ])('reads %s the retired component left as no local edit', (_name, captured) => {
+    expect(observe(captured)).toBe('exact');
+  });
+
+  it('still reports a player edit of the slot', () => {
+    expect(observe({ ...original, replaceString: 'My pool' })).toBe('modified');
   });
 });

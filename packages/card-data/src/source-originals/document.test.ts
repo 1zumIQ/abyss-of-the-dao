@@ -75,7 +75,7 @@ describe('registered card source file', () => {
   });
 
   it('makes every original unavailable when the source cannot be read', async () => {
-    const document = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument('5.6.0', null)).json);
+    const document = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument('5.4.0', null)).json);
 
     expect(new Set(Object.values(document.originals).map((original) => original.status))).toEqual(new Set(['unavailable']));
   });

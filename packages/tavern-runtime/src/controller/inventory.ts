@@ -1,7 +1,7 @@
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
-import { BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
+import { installedBuiltinDlcsOn } from '@daoyuan/content/workshop-identity';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
-import { builtinDlcs, bundleUid, compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
+import { cardBundles, bundleUid, compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
 import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import {
   workshopWorldbookTitle,
@@ -587,9 +587,10 @@ function projectRuntimeContent(
     if (entry.enabled) builtins.set(entry.uid, { primaryKeys: entry.strategy.keys });
   }
   const card = registeredCardByName(cardName);
-  if (managed?.ledger.installedBuiltinDlcs && card?.coreVersion === BUNDLE_CORE_VERSION) {
-    const installed = new Set(managed.ledger.installedBuiltinDlcs);
-    for (const bundle of builtinDlcs) {
+  const recorded = managed?.ledger.installedBuiltinDlcs;
+  if (recorded && card) {
+    const installed = new Set(installedBuiltinDlcsOn(card.coreVersion, recorded, managed.ledger.coreVersion));
+    for (const bundle of cardBundles(card.coreVersion)) {
       if (!installed.has(bundle.packageId)) for (const uid of bundle.uids) builtins.delete(uid);
     }
   }
@@ -601,7 +602,7 @@ function projectRuntimeContent(
     const displayName = images?.length && primary?.entries.find(entry => entry.uid === uid)?.name;
     builtins.set(uid, {
       ...enabled,
-      ...(builtinCharacter && { injection: builtinCharacter.injection }),
+      ...(builtinCharacter?.injection && { injection: builtinCharacter.injection }),
       ...(displayName && images && (kind === 'worldbook' || kind === 'character')
         && { replacementImages: { kind, displayName: workshopWorldbookTitle(displayName), images } }),
     });
