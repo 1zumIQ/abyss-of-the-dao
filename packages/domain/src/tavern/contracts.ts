@@ -156,7 +156,7 @@ const transferableRegistryIndexBytesSchema = z.custom<Uint8Array>(
     && value.byteLength <= WORKSHOP_TAVERN_PROTOCOL_LIMITS.registryIndexBytes,
   'Expected bounded Registry Index bytes',
 );
-const resetManifestSchema = z.unknown().refine((value) => {
+const resetManifestSchema = z.record(z.string(), z.unknown()).refine((value) => {
   try {
     return canonicalJsonByteLength(value) <= REGISTRY_INDEX_MAX_CANONICAL_BYTES;
   } catch {
@@ -2542,18 +2542,21 @@ const workshopTavernFrameMaintenanceMessageSchemasV1 = [
   }),
   z.strictObject({
     ...frameMessageBase,
+    type: z.literal('apply-maintenance'),
+    actionId: actionIdSchema,
+    previewId: opaqueIdSchema,
+    planHash: lowercaseSha256Schema,
+  }),
+] as const;
+
+const workshopTavernFrameResetMessageSchemasV1 = [
+  z.strictObject({
+    ...frameMessageBase,
     type: z.literal('prepare-reset'),
     actionId: actionIdSchema,
     inspectionId: opaqueIdSchema,
     /** The Registry Index projection. Runtime validates it against the card hash. */
     manifest: resetManifestSchema.optional(),
-  }),
-  z.strictObject({
-    ...frameMessageBase,
-    type: z.literal('apply-maintenance'),
-    actionId: actionIdSchema,
-    previewId: opaqueIdSchema,
-    planHash: lowercaseSha256Schema,
   }),
 ] as const;
 
@@ -2583,12 +2586,13 @@ export const workshopTavernHistoricalDocumentsSchema = z.array(
 ).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages).readonly();
 export type WorkshopTavernHistoricalDocuments = z.infer<typeof workshopTavernHistoricalDocumentsSchema>;
 
-/** Frame V3 prepares a plan V3; every other command keeps its frame V2 shape. */
+/** Frame V3 adds the independent current-card reset command. */
 export const workshopTavernFrameMessageDataSchemaV3 = z.discriminatedUnion(
   'type',
   [
     ...workshopTavernFrameOtherMessageSchemasV1,
     ...workshopTavernFrameMaintenanceMessageSchemasV1,
+    ...workshopTavernFrameResetMessageSchemasV1,
     workshopTavernFramePrepareApplyMessageSchemaV1.extend({
       plan: workshopTavernApplyPlanSchemaV3,
       historicalDocuments: workshopTavernHistoricalDocumentsSchema.optional(),
@@ -3236,6 +3240,11 @@ const workshopTavernHostReadyMessageSchemaV2 = workshopTavernHostReadyMessageSch
     installationMaintenance: z.boolean().optional(),
   }),
 });
+const workshopTavernHostReadyMessageSchemaV3 = workshopTavernHostReadyMessageSchemaV2.extend({
+  capabilities: workshopTavernHostReadyMessageSchemaV2.shape.capabilities.extend({
+    installationReset: z.boolean().optional(),
+  }),
+});
 
 /** A decoded installation Ledger as maintenance presents it: package identity only. */
 const workshopTavernInspectedInstallationSchemaV1 = z.strictObject({
@@ -3375,6 +3384,14 @@ const workshopTavernHostNonFailureMessagesV2 = [
   ...workshopTavernHostCommonMessages,
   workshopTavernHostInstallationsMessageSchemaV1,
   workshopTavernHostMaintenancePreparedMessageSchemaV1,
+  workshopTavernHostMaintenanceResultMessageSchemaV1,
+] as const;
+
+const workshopTavernHostNonFailureMessagesV3 = [
+  workshopTavernHostReadyMessageSchemaV3,
+  ...workshopTavernHostCommonMessages,
+  workshopTavernHostInstallationsMessageSchemaV1.extend({ inspection: workshopTavernInstallationInspectionSchemaV2 }),
+  workshopTavernHostMaintenancePreparedMessageSchemaV1,
   workshopTavernHostResetPreparedMessageSchemaV1,
   workshopTavernHostMaintenanceResultMessageSchemaV1,
 ] as const;
@@ -3446,13 +3463,9 @@ export const workshopTavernHostMessageDataSchemaV7 = z.discriminatedUnion('type'
   }),
 ]);
 
+/** Host v12 adds the independent current-card reset terminal. */
 export const workshopTavernHostMessageDataSchemaV8 = z.discriminatedUnion('type', [
-  workshopTavernHostReadyMessageSchemaV2,
-  ...workshopTavernHostCommonMessages,
-  workshopTavernHostInstallationsMessageSchemaV1.extend({ inspection: workshopTavernInstallationInspectionSchemaV2 }),
-  workshopTavernHostMaintenancePreparedMessageSchemaV1,
-  workshopTavernHostResetPreparedMessageSchemaV1,
-  workshopTavernHostMaintenanceResultMessageSchemaV1,
+  ...workshopTavernHostNonFailureMessagesV3,
   workshopTavernHostFailureMessageSchemaV1.extend({
     diagnostic: workshopTavernFailureDiagnosticSchemaV7.optional(),
     evidence: workshopTavernFailureEvidenceSchemaV3.nullable(),
@@ -3558,10 +3571,10 @@ function migrateWorkshopTavernFrameMessageV1(message: WorkshopTavernFrameMessage
 }
 
 /**
- * A message other than `prepare-apply` has the same data in every frame
- * version that holds it, so an earlier Scripts host keeps answering captures,
- * cancellations and maintenance. A plan V3 has no earlier form: an earlier
- * frame rejects it, and the codec writes v3.
+ * A message other than `prepare-apply` and `prepare-reset` has the same data
+ * in every frame version that holds it, so an earlier Scripts host keeps
+ * answering captures, cancellations and maintenance. A plan V3 and reset have
+ * no earlier form. An earlier frame rejects them, and the codec writes v3.
  */
 function lowerWorkshopTavernFrameMessageV3(message: WorkshopTavernFrameMessageV3): unknown {
   return message;

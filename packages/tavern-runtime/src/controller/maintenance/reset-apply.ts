@@ -6,6 +6,7 @@ import type { WorkshopTavernAdapter } from '../../adapters';
 import { thrownAsFailure } from '../../shared/host-effect';
 import type { createApplyWriter } from '../apply-writer';
 import type { ResetRead, ResetRepairPlan } from './reset-plan';
+import { sameBindings } from './repair-apply';
 
 export class WorkshopTavernResetVerificationError extends TypeError {
   constructor(
@@ -15,12 +16,6 @@ export class WorkshopTavernResetVerificationError extends TypeError {
     super(`Current-character reset verification failed: ${check}`, options);
     this.name = 'WorkshopTavernResetVerificationError';
   }
-}
-
-function sameBindings(a: ResetRepairPlan['bindings'], b: ResetRepairPlan['bindings']): boolean {
-  return a.primary === b.primary
-    && a.additional.length === b.additional.length
-    && a.additional.every((name, index) => b.additional[index] === name);
 }
 
 export const persistResetPlan = Effect.fn('tavern.maintenance.persist-reset')(function* (input: Readonly<{

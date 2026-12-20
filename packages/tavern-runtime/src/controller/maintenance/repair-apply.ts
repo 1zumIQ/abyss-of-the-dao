@@ -22,7 +22,7 @@ export class WorkshopTavernMaintenanceVerificationError extends TypeError {
 }
 
 /** The same primary link and the same additional links in the same order. */
-function sameBindings(a: WorkshopTavernCharacterBindings, b: WorkshopTavernCharacterBindings): boolean {
+export function sameBindings(a: WorkshopTavernCharacterBindings, b: WorkshopTavernCharacterBindings): boolean {
   return a.primary === b.primary
     && a.additional.length === b.additional.length
     && a.additional.every((name, index) => b.additional[index] === name);

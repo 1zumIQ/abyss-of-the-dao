@@ -44,6 +44,7 @@ function createBridge() {
     generation: 1,
     dismissible: true,
     installationMaintenance: true,
+    installationReset: true,
   };
   const listeners = new Set<() => void>();
   const terminals = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
@@ -75,12 +76,13 @@ function createBridge() {
       planHash: 'd'.repeat(64),
       summary: {
         worldbooks: 0,
+        worldbookNames: [],
         coreWorldbookEntries: 0,
         coreRegexes: 0,
         coreScripts: 0,
         exclusiveRegexes: 0,
         exclusiveScripts: 0,
-        replacements: 0,
+        coreRestoreAvailable: true,
       },
     })),
     applyMaintenance: vi.fn<WorkshopTavernBridgeClient['applyMaintenance']>(async (previewId, _planHash, onState) => {

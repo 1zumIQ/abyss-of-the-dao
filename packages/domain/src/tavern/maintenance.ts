@@ -141,12 +141,15 @@ export const workshopTavernMaintenanceSummarySchemaV1 = z.strictObject({
 /** Bounded Reset preview counts. These are separate from repair operations. */
 export const workshopTavernResetSummarySchemaV1 = z.strictObject({
   worldbooks: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
+  worldbookNames: z.array(workshopTavernMaintenanceDisplayNameSchemaV1)
+    .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records)
+    .readonly(),
   coreWorldbookEntries: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
   coreRegexes: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
   coreScripts: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
   exclusiveRegexes: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
   exclusiveScripts: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
-  replacements: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
+  coreRestoreAvailable: z.boolean(),
 });
 
 export type WorkshopTavernInstallationStatusV1 = z.infer<typeof workshopTavernInstallationStatusSchemaV1>;

@@ -20,7 +20,7 @@ import { WorkshopSiteShell } from './_components/WorkshopSiteShell';
 export default function WorkshopLayout({ children }: { children: ReactNode }) {
   return (
     <WorkshopBrowserAuthProvider>
-      <WorkshopConsumerRegistryProvider>
+      <WorkshopConsumerRegistryProvider autoConnect={false}>
         <WorkshopSiteNotifications>
           <WorkshopHistoryTracker />
           <WorkshopSiteShell

@@ -121,7 +121,8 @@ function formatPreparedSummary(
   t: Translate,
 ): string {
   if ('worldbooks' in summary) {
-    return t('reset.summary', {
+    const key = summary.coreRestoreAvailable ? 'reset.summary' : 'reset.summaryWithoutCore';
+    return t(key, {
       worldbooks: summary.worldbooks,
       restored: summary.coreWorldbookEntries + summary.coreRegexes + summary.coreScripts,
       extensions: summary.exclusiveRegexes + summary.exclusiveScripts,
@@ -618,18 +619,24 @@ function ResetView({
   inspection,
   busy,
   onReset,
+  prepared,
   t,
 }: Readonly<{
   inspection: WorkshopTavernInstallationInspectionV1;
   busy: boolean;
   onReset(): void;
+  prepared: WorkshopTavernResetSummaryV1 | null;
   t: Translate;
 }>) {
-  const deletions = inspection.records.filter((record) => concernsCurrentCard(record));
+  const names = prepared?.worldbookNames ?? inspection.records
+    .filter((record) => concernsCurrentCard(record))
+    .map((record) => record.worldbookName);
+  const nameSet = new Set(names);
+  const deletions = inspection.records.filter((record) => nameSet.has(record.worldbookName));
   return (
     <>
       <p className={styles.intro}>{t('reset.description')}</p>
-      <Group title={t('reset.previewTitle')} description={t('reset.previewDescription', { count: deletions.length })}>
+      <Group title={t('reset.previewTitle')} description={t('reset.previewDescription', { count: names.length })}>
         {deletions.length === 0 ? <EmptyState description={t('reset.none')} icon={<ShieldCheck />} title={t('reset.noneTitle')} /> : (
           <ul className={styles.rows}>
             {deletions.map((record) => <RecordRow cardName="" current={record.owner.linkedByCurrentCard} key={record.handle} record={record} t={t} />)}
@@ -722,6 +729,8 @@ export function TavernMigrationSection({
     if (repairs !== null) void store.prepare(intent, repairs);
   };
   const pending = operation.status === 'prepared' || operation.status === 'applying' ? operation : null;
+  const visibleViews = bridge.installationReset === true ? VIEWS : VIEWS.filter((item) => item !== 'reset');
+  const activeView = visibleViews.includes(view) ? view : 'installations';
   const progress = phaseText(state, t);
   const counts: Readonly<Record<View, number | null>> = {
     installations: inspection?.records.length ?? null,
@@ -734,11 +743,11 @@ export function TavernMigrationSection({
     <div className={styles.section}>
       <CardSummary doctor={doctor} inspection={inspection} onRefresh={() => void store.inspect()} state={state} t={t} />
       <div aria-label={t('views')} className="c-segmented c-segmented--fill" role="group">
-        {VIEWS.map((item) => {
+        {visibleViews.map((item) => {
           const count = counts[item];
           return (
             <button
-              aria-pressed={view === item}
+              aria-pressed={activeView === item}
               className="c-segmented__item"
               key={item}
               onClick={() => setView(item)}
@@ -785,11 +794,11 @@ export function TavernMigrationSection({
             busy={busy}
             inspection={inspection}
             onRetry={() => void store.inspect()}
-            onContinue={view !== 'migrate' && sources.length > 0 ? () => setView('migrate') : undefined}
+            onContinue={activeView !== 'migrate' && sources.length > 0 ? () => setView('migrate') : undefined}
             t={t}
           />
-          {view === 'installations' ? <InstallationsView inspection={inspection} t={t} /> : null}
-          {view === 'doctor' && doctor !== null ? (
+          {activeView === 'installations' ? <InstallationsView inspection={inspection} t={t} /> : null}
+          {activeView === 'doctor' && doctor !== null ? (
             <DoctorView
               busy={busy}
               doctor={doctor}
@@ -802,10 +811,13 @@ export function TavernMigrationSection({
               t={t}
             />
           ) : null}
-          {view === 'reset' && inspection !== null ? (
+          {activeView === 'reset' && inspection !== null ? (
             <ResetView
               busy={busy}
               inspection={inspection}
+              prepared={pending?.intent.kind === 'reset' && 'worldbookNames' in pending.prepared.summary
+                ? pending.prepared.summary
+                : null}
               onReset={() => {
                 const manifest = readCurrentCardManifest === undefined
                   ? Effect.succeed(undefined)
@@ -821,7 +833,7 @@ export function TavernMigrationSection({
               t={t}
             />
           ) : null}
-          {view === 'migrate' ? (
+          {activeView === 'migrate' ? (
             <MigrateView
               busy={busy}
               inspection={inspection}

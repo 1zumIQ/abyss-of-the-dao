@@ -65,6 +65,23 @@ function inspection(
 }
 
 describe('Workshop Tavern installation maintenance wire', () => {
+  it('keeps the Reset capability on the current Host envelope', () => {
+    const ready = {
+      ...hostBase,
+      type: 'ready' as const,
+      actionId: 'connect_0123456789',
+      releaseId: 'release_0123456789',
+      generation: 1,
+      capabilities: {
+        ...shippedReadyCapabilities,
+        installationMaintenance: true,
+        installationReset: true,
+      },
+    };
+    expect(workshopTavernHostMessageCodec.encode(ready).schemaVersion).toBe(12);
+    expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 11, data: ready }).success).toBe(false);
+  });
+
   it('encodes maintenance commands as frame v2 while older commands keep v1', () => {
     const messages: WorkshopTavernFrameMessage[] = [
       { ...frameBase, type: 'inspect-installations', actionId: 'action_0123456789' },
@@ -92,9 +109,12 @@ describe('Workshop Tavern installation maintenance wire', () => {
     ];
     for (const message of messages) {
       const encoded = workshopTavernFrameMessageCodec.encode(message);
-      expect(encoded.schemaVersion).toBe(2);
+      expect(encoded.schemaVersion).toBe(message.type === 'prepare-reset' ? 3 : 2);
       expect(workshopTavernFrameMessageCodec.decode(encoded).data).toEqual(message);
       expect(workshopTavernFrameMessageCodec.safeDecode({ schemaVersion: 1, data: message }).success).toBe(false);
+      if (message.type === 'prepare-reset') {
+        expect(workshopTavernFrameMessageCodec.safeDecode({ schemaVersion: 2, data: message }).success).toBe(false);
+      }
       expect(workshopTavernFrameMessageCodec.safeDecode({ ...encoded, data: { ...message, extra: true } }).success)
         .toBe(false);
     }
@@ -210,16 +230,18 @@ describe('Workshop Tavern installation maintenance wire', () => {
       planHash,
       summary: {
         worldbooks: 1,
+        worldbookNames: ['Worldbook'] as string[],
         coreWorldbookEntries: 2,
         coreRegexes: 1,
         coreScripts: 1,
         exclusiveRegexes: 2,
         exclusiveScripts: 1,
-        replacements: 4,
+        coreRestoreAvailable: true,
       },
     } as const;
     expect(workshopTavernHostMessageCodec.decode(workshopTavernHostMessageCodec.encode(resetPrepared)).data)
       .toEqual(resetPrepared);
+    expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 11, data: resetPrepared }).success).toBe(false);
   });
 
   it('rejects inspections that would leak or overflow', () => {

@@ -45,8 +45,6 @@ export type MaintenanceRepairPlan = Readonly<{
   deletes: readonly string[];
   regexRemovals: readonly Readonly<{ expected: WorkshopTavernObservedRegexV1 }>[];
   scriptRemovals: readonly string[];
-  regexCapture?: WorkshopTavernCharacterRegexCapture;
-  scriptCapture?: WorkshopTavernCharacterScriptCapture;
   /** Whether the final state must meet the current card's ownership postcondition. */
   touchesCurrentCard: boolean;
   summary: WorkshopTavernMaintenanceSummaryV1;
@@ -106,6 +104,7 @@ function withoutBinding(book: WorkshopTavernInstallationScanBook): WorkshopTaver
 export function cleanupReferences(read: MaintenanceRead, deleted: ReadonlySet<string>): Readonly<{
   regexIds: ReadonlySet<string>;
   scriptIds: ReadonlySet<string>;
+  retainedIds: ReadonlySet<string>;
 }> {
   const removed = new Set<string>();
   const retained = new Set<string>();
@@ -127,7 +126,7 @@ export function cleanupReferences(read: MaintenanceRead, deleted: ReadonlySet<st
     if (kind === 'regex' && id) regexIds.add(id);
     if (kind === 'script' && id) scriptIds.add(id);
   }
-  return { regexIds, scriptIds };
+  return { regexIds, scriptIds, retainedIds: retained };
 }
 
 /**
@@ -179,7 +178,7 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
   }
   const regexRemovals = [...cleanup.regexIds].flatMap((id) => {
     const observed = read.regexes?.byId.get(id);
-    return observed && observed !== null ? [{ expected: observed.regex }] : [];
+    return observed ? [{ expected: observed.regex }] : [];
   });
   const scriptRemovals = read.scripts?.trees.flatMap((tree) => tree.kind === 'script' && cleanup.scriptIds.has(tree.script.id) ? [tree.script.id] : []) ?? [];
   const detached = new Set(names.detach);
@@ -217,8 +216,6 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
     deletes: Object.freeze(names.delete),
     regexRemovals: Object.freeze(regexRemovals),
     scriptRemovals: Object.freeze(scriptRemovals),
-    ...(read.regexes ? { regexCapture: read.regexes } : {}),
-    ...(read.scripts ? { scriptCapture: read.scripts } : {}),
     touchesCurrentCard,
     summary: {
       bind: names.bind.length,
