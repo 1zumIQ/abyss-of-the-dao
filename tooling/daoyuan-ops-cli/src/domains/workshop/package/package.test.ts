@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestCapabilityContext } from '../../../kernel/testing/capability-context';
 import get from './get';
 import list from './list';
+import targetSearch from '../target/search';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 const environment = { DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'test-operator-token-0123456789abcdef', HOME: '/nonexistent' };
@@ -19,6 +20,43 @@ const release = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Workshop package reads', () => {
+  it('accepts the legacy Registry response versions still served by Production', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      const path = new URL(url).pathname;
+      const legacyRelease = {
+        packageId, type: 'mod', version: '1.0.0', availability: 'available', displayName: 'Content', summary: 'World lore',
+        contentVersion: 3, contentCounts: { character: 0, worldbook: 1, regex: 0, script: 0 },
+        relationCounts: { dependencies: 1, conflicts: 0 }, hasReadme: false,
+        artifact: { sha256: `sha256:${'a'.repeat(64)}`, byteLength: 1, contentType: 'application/octet-stream', downloadUrl: '/artifact' },
+        publishedAt: '2026-11-04T00:00:00Z',
+      };
+      if (path.endsWith('/relations')) return Response.json({ schemaVersion: 1, data: {
+        packageId, version: '1.0.0', availability: 'available',
+        dependencies: [{ targetId: 'daoyuan.core', range: '=5.4.2' }], conflicts: [], truncated: false,
+        completeArtifactUrl: '/artifact',
+      } });
+      if (path.endsWith('/entries')) return Response.json({ schemaVersion: 3, data: {
+        packageId, version: '1.0.0', contentVersion: 3,
+        entries: [{ entryId: 'entry', kind: 'worldbook', ordinal: 0, defaultEnabled: true }],
+      } });
+      if (path.endsWith('/releases/1.0.0')) return Response.json({ schemaVersion: 3, data: legacyRelease });
+      return Response.json({ schemaVersion: 3, data: { packageId, type: 'mod', publisher: null, latestRelease: legacyRelease } });
+    }));
+    const { context } = await createTestCapabilityContext({}, { environment });
+    const result = await runPromise(get.run({ target: 'production', package: packageId, version: '1.0.0', readme: false, content: false }, context));
+    expect(result.data).toMatchObject({ version: '1.0.0', relationsComplete: true, relations: { dependencies: [{ targetId: 'daoyuan.core' }] } });
+  });
+
+  it('accepts legacy component targets while Production is on the older Registry deployment', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Response.json({ schemaVersion: 1, data: {
+      targets: [{ kind: 'component', targetId: 'daoyuan.core', displayName: 'Core', availableVersions: ['5.4.2'], availableVersionsTruncated: false, knownCoreDependencyPath: [] }],
+      nextCursor: null,
+    } })));
+    const { context } = await createTestCapabilityContext({}, { environment });
+    const result = await runPromise(targetSearch.run({ target: 'production', query: 'daoyuan.core', all: false }, context));
+    expect(result.data).toMatchObject({ count: 1, targets: [{ kind: 'component', targetId: 'daoyuan.core' }] });
+  });
+
   it('follows every Registry page without writes and retains scope in the cursor request', async () => {
     const requests: URL[] = [];
     vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {

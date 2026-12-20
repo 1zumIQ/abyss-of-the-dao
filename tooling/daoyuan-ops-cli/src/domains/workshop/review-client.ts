@@ -1,4 +1,3 @@
-import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import type { OperatorClient } from '@daoyuan/cli/operator';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -6,6 +5,7 @@ import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import { z } from 'zod';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { envelope } from './client';
 
 const submissionKey = { submittedAt: z.iso.datetime({ offset: true }), submissionId: z.uuidv7() };
 const reviewQueueCursorSchema = z.strictObject(submissionKey);
@@ -20,13 +20,13 @@ const queueItemSchema = z.object({
     displayName: z.string(),
   }),
 }).transform(({ submission }) => submission);
-const queueSchema = createEnvelopeSchema(1, z.object({
+const queueSchema = envelope([1], z.object({
   items: z.array(queueItemSchema),
   // Rows the Workshop could not verify, by identity only; a Workshop deployed before it sends none.
   unavailable: z.array(z.object(submissionKey)).default([]),
   nextCursor: reviewQueueCursorSchema.nullable(),
 }));
-const diffSchema = createEnvelopeSchema(2, z.record(z.string(), z.unknown()));
+const diffSchema = envelope([2], z.record(z.string(), z.unknown()));
 
 function encodeCursor(value: z.infer<typeof reviewQueueCursorSchema> | null) {
   return value === null ? null : Buffer.from(requireCanonicalJson(value), 'utf8').toString('base64url');
