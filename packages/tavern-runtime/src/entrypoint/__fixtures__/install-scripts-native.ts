@@ -48,10 +48,12 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
     return document.contentVersion ?? 1;
   };
   // Like the Workshop page, every action reaches the controller through the frame codec.
+  const benchmarkStages: { stage: string; at: number }[] = [];
   const controller = new WorkshopTavernController({
     adapter: createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(sourceWindow())),
     artifactVerifier: createWorkshopTransportArtifactVerifier(fixture.publicKeyRegistry),
     channelId: 'script_acceptance_channel', sessionNonce: 'script_acceptance_session', releaseId: 'local-acceptance', generation: 1,
+    onBenchmarkStage: (stage) => benchmarkStages.push({ stage, at: performance.now() }),
   });
   let action = 0;
   const send = async (message: Record<string, unknown>) => {
@@ -81,7 +83,10 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
     capture,
     /** Captures, plans the reviewed target against that capture, then prepares and applies it. */
     async apply(target: ScriptInstallTarget) {
+      benchmarkStages.length = 0;
+      benchmarkStages.push({ stage: 'apply-start', at: performance.now() });
       const snapshot = await capture();
+      benchmarkStages.push({ stage: 'capture-end', at: performance.now() });
       const selected = target.map(item => ({ ...item, fixture: release(item.release) }));
       const evidence = selected.filter(item => item.entries.some(entry => entry.body === 'restore-signed')).map(item => item.fixture);
       const plan = workshopTavernApplyPlanSchemaV3.parse({
@@ -119,10 +124,13 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
       const prepared = await send({ type: 'prepare-apply', plan,
         registrySnapshot: { descriptorBytes: Uint8Array.from(fixture.descriptorBytes), indexBytes: Uint8Array.from(fixture.indexBytes) },
         artifacts: evidence.map(item => ({ release: item.release, releaseDocumentBytes: Uint8Array.from(item.releaseDocumentBytes), artifactBytes: Uint8Array.from(item.artifactBytes) })) });
+      benchmarkStages.push({ stage: 'prepare-end', at: performance.now() });
       if (prepared.type !== 'prepared') return { terminal: prepared, snapshot: null };
       const result = await send({ type: 'apply-prepared', previewId: prepared.previewId });
+      const resultSnapshot = result.type === 'result' ? decodeWorkshopTavernSnapshotBytes(result.snapshotBytes) : null;
+      benchmarkStages.push({ stage: 'snapshot-decode-end', at: performance.now() });
       return { terminal: result.type === 'result' ? { ...result, snapshotBytes: undefined } : result,
-        snapshot: result.type === 'result' ? decodeWorkshopTavernSnapshotBytes(result.snapshotBytes) : null };
+        snapshot: resultSnapshot, benchmarkStages: [...benchmarkStages] };
     },
   };
 }
