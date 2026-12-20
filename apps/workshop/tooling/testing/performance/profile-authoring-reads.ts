@@ -70,6 +70,14 @@ const actor: WorkshopActor = {
   status: 'active',
   roles: [],
 };
+// Keep the local PGlite benchmark focused on authoring read allocations. The
+// default shared_buffers value reserves a large native buffer on this machine,
+// which otherwise dominates RSS before a read operation starts.
+const PROFILE_PGLITE_START_PARAMS = [
+  ...PGlite.defaultStartParams,
+  '-c',
+  'shared_buffers=16MB',
+];
 type Query = Readonly<{ query: string; params: unknown[] }>;
 type ReadOperation = (transaction: WorkshopDatabaseTransaction) => Promise<unknown>;
 
@@ -206,8 +214,11 @@ async function main(): Promise<void> {
     }
   }
   const local = await createWorkshopPGliteTestDatabase(fixture
-    ? new PGlite({ loadDataDir: new Blob([new Uint8Array(fixture)]) })
-    : new PGlite());
+    ? new PGlite({
+        loadDataDir: new Blob([new Uint8Array(fixture)]),
+        startParams: PROFILE_PGLITE_START_PARAMS,
+      })
+    : new PGlite({ startParams: PROFILE_PGLITE_START_PARAMS }));
   try {
     if (!fixture) {
       await local.execute(seed);
