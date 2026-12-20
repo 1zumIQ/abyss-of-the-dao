@@ -70,6 +70,23 @@ function tavernPage(input: Readonly<{
 }
 
 describe('Workshop owner bridge installation maintenance', () => {
+  it('prepares and applies global reset across persisted characters and Workshop books', async () => {
+    const name = `${prefix}global`;
+    const page = tavernPage({
+      characters: [],
+      roster: [],
+      worldbooks: { [name]: { entries: {} } },
+    });
+    const prepare = page.bridge.prepareWorkshopGlobalReset as () => Promise<{
+      planHash: string;
+      summary: { characters: number; worldbooks: number; regexes: number };
+    }>;
+    const prepared = await prepare();
+    expect(prepared.summary).toMatchObject({ characters: 0, worldbooks: 1, regexes: 0 });
+    await (page.bridge.applyWorkshopGlobalReset as (hash: string) => Promise<void>)(prepared.planHash);
+    expect(page.worldbooks.has(name)).toBe(false);
+  });
+
   it('describes every card\'s saved Workshop links and the requested cards', async () => {
     const { bridge } = tavernPage({
       charLore: [

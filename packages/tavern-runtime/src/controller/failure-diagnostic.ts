@@ -127,7 +127,8 @@ export type ApplyWriteTarget =
   | 'primary-worldbook'
   | 'managed-worldbook'
   | 'character-binding'
-  | 'worldbook-deletion';
+  | 'worldbook-deletion'
+  | 'global-reset';
 
 /**
  * What is known about one write: `confirmed` returned successfully,

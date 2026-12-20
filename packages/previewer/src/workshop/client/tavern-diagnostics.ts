@@ -123,6 +123,7 @@ export type WorkshopTavernClientFailureOperation =
   | 'tavern_prepare_apply'
   | 'tavern_prepare_maintenance'
   | 'tavern_prepare_reset'
+  | 'tavern_prepare_global_reset'
   | 'window_message_decoding'
   | 'window_message_identity'
   | 'window_message_sequencing'

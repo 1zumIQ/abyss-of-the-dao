@@ -22,6 +22,7 @@ import {
   type WorkshopTavernBridgeState,
   type WorkshopTavernPreparedMaintenanceV1,
   type WorkshopTavernPreparedResetV1,
+  type WorkshopTavernPreparedGlobalResetV1,
 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import {
   describeWorkshopTavernClientFailure,
@@ -36,7 +37,8 @@ import {
 export type WorkshopMaintenanceIntent =
   | Readonly<{ kind: 'repair'; keepHandle: string | null }>
   | Readonly<{ kind: 'delete'; handle: string; worldbookName: string }>
-  | Readonly<{ kind: 'reset' }>;
+  | Readonly<{ kind: 'reset' }>
+  | Readonly<{ kind: 'global-reset' }>;
 
 type WorkshopMaintenanceOperation =
   | Readonly<{ status: 'idle' }>
@@ -45,17 +47,17 @@ type WorkshopMaintenanceOperation =
   | Readonly<{
       status: 'prepared';
       intent: WorkshopMaintenanceIntent;
-      prepared: WorkshopTavernPreparedMaintenanceV1 | WorkshopTavernPreparedResetV1;
+      prepared: WorkshopTavernPreparedMaintenanceV1 | WorkshopTavernPreparedResetV1 | WorkshopTavernPreparedGlobalResetV1;
     }>
   | Readonly<{
       status: 'applying';
       intent: WorkshopMaintenanceIntent;
-      prepared: WorkshopTavernPreparedMaintenanceV1 | WorkshopTavernPreparedResetV1;
+      prepared: WorkshopTavernPreparedMaintenanceV1 | WorkshopTavernPreparedResetV1 | WorkshopTavernPreparedGlobalResetV1;
       phase: WorkshopTavernApplyPhaseV1 | null;
     }>;
 
 type WorkshopMaintenanceFailure = Readonly<{
-  action: Extract<WorkshopTavernAction, 'inspect' | 'prepare-maintenance' | 'prepare-reset' | 'apply-maintenance'>;
+  action: Extract<WorkshopTavernAction, 'inspect' | 'prepare-maintenance' | 'prepare-reset' | 'prepare-global-reset' | 'apply-maintenance'>;
   error: unknown;
   diagnostic: WorkshopLocalPreviewFailureDetails;
 }>;
@@ -81,6 +83,7 @@ export type WorkshopMaintenanceStore = Readonly<{
     repairs: readonly WorkshopTavernMaintenanceRepairV1[],
   ): Promise<void>;
   prepareReset(manifest?: unknown): Promise<void>;
+  prepareGlobalReset(): Promise<void>;
   apply(): Promise<void>;
   /** Forgets a prepared repair locally; the host replaces it on the next action. */
   discardPrepared(): void;
@@ -94,6 +97,7 @@ const FAILURE_OPERATIONS = {
   inspect: 'tavern_inspect_installations',
   'prepare-maintenance': 'tavern_prepare_maintenance',
   'prepare-reset': 'tavern_prepare_reset',
+  'prepare-global-reset': 'tavern_prepare_global_reset',
   'apply-maintenance': 'tavern_apply_maintenance',
 } as const satisfies Record<WorkshopMaintenanceFailure['action'], WorkshopTavernClientFailureOperation>;
 
@@ -263,6 +267,19 @@ export function createWorkshopTavernMaintenanceStore(
       }, (error) => {
         if (current !== generation) return;
         fail('prepare-reset', error);
+      });
+    },
+    prepareGlobalReset(): Promise<void> {
+      if (isWorking(state.operation)) return Promise.resolve();
+      const current = ++generation;
+      const intent: WorkshopMaintenanceIntent = { kind: 'global-reset' };
+      publish({ operation: Object.freeze({ status: 'preparing', intent }), failure: null, completed: null });
+      return runBridgeCall(() => bridge.prepareGlobalReset(), (prepared) => {
+        if (current !== generation) return;
+        publish({ operation: Object.freeze({ status: 'prepared', intent, prepared }) });
+      }, (error) => {
+        if (current !== generation) return;
+        fail('prepare-global-reset', error);
       });
     },
     apply(): Promise<void> {

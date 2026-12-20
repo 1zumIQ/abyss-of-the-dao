@@ -69,6 +69,7 @@ import {
   workshopTavernMaintenanceRepairsSchemaV1,
   workshopTavernMaintenanceSummarySchemaV1,
   workshopTavernResetSummarySchemaV1,
+  workshopTavernGlobalResetSummarySchemaV1,
 } from './maintenance';
 
 export { WORKSHOP_TAVERN_PROTOCOL_LIMITS, sameHostValue } from './host-primitives';
@@ -2560,6 +2561,14 @@ const workshopTavernFrameResetMessageSchemasV1 = [
   }),
 ] as const;
 
+const workshopTavernFrameGlobalResetMessageSchemasV1 = [
+  z.strictObject({
+    ...frameMessageBase,
+    type: z.literal('prepare-global-reset'),
+    actionId: actionIdSchema,
+  }),
+] as const;
+
 /**
  * Frame V2 prepares a plan V2 and adds the installation maintenance commands,
  * which frame v1 cannot hold, so they always encode as v2.
@@ -2586,13 +2595,14 @@ export const workshopTavernHistoricalDocumentsSchema = z.array(
 ).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages).readonly();
 export type WorkshopTavernHistoricalDocuments = z.infer<typeof workshopTavernHistoricalDocumentsSchema>;
 
-/** Frame V3 adds the independent current-card reset command. */
+/** Frame V3 adds the independent current-card and all-character reset commands. */
 export const workshopTavernFrameMessageDataSchemaV3 = z.discriminatedUnion(
   'type',
   [
     ...workshopTavernFrameOtherMessageSchemasV1,
     ...workshopTavernFrameMaintenanceMessageSchemasV1,
     ...workshopTavernFrameResetMessageSchemasV1,
+    ...workshopTavernFrameGlobalResetMessageSchemasV1,
     workshopTavernFramePrepareApplyMessageSchemaV1.extend({
       plan: workshopTavernApplyPlanSchemaV3,
       historicalDocuments: workshopTavernHistoricalDocumentsSchema.optional(),
@@ -3243,6 +3253,7 @@ const workshopTavernHostReadyMessageSchemaV2 = workshopTavernHostReadyMessageSch
 const workshopTavernHostReadyMessageSchemaV3 = workshopTavernHostReadyMessageSchemaV2.extend({
   capabilities: workshopTavernHostReadyMessageSchemaV2.shape.capabilities.extend({
     installationReset: z.boolean().optional(),
+    installationGlobalReset: z.boolean().optional(),
   }),
 });
 
@@ -3370,6 +3381,14 @@ const workshopTavernHostResetPreparedMessageSchemaV1 = z.strictObject({
   planHash: lowercaseSha256Schema,
   summary: workshopTavernResetSummarySchemaV1,
 });
+const workshopTavernHostGlobalResetPreparedMessageSchemaV1 = z.strictObject({
+  ...hostMessageBase,
+  type: z.literal('global-reset-prepared'),
+  actionId: actionIdSchema,
+  previewId: opaqueIdSchema,
+  planHash: lowercaseSha256Schema,
+  summary: workshopTavernGlobalResetSummarySchemaV1,
+});
 /** The mutation terminal of a maintenance apply, carrying its verifying inspection. */
 const workshopTavernHostMaintenanceResultMessageSchemaV1 = z.strictObject({
   ...hostMessageBase,
@@ -3393,6 +3412,7 @@ const workshopTavernHostNonFailureMessagesV3 = [
   workshopTavernHostInstallationsMessageSchemaV1.extend({ inspection: workshopTavernInstallationInspectionSchemaV2 }),
   workshopTavernHostMaintenancePreparedMessageSchemaV1,
   workshopTavernHostResetPreparedMessageSchemaV1,
+  workshopTavernHostGlobalResetPreparedMessageSchemaV1,
   workshopTavernHostMaintenanceResultMessageSchemaV1,
 ] as const;
 
@@ -3463,7 +3483,7 @@ export const workshopTavernHostMessageDataSchemaV7 = z.discriminatedUnion('type'
   }),
 ]);
 
-/** Host v12 adds the independent current-card reset terminal. */
+/** Host v12 adds the independent current-card and all-character reset terminals. */
 export const workshopTavernHostMessageDataSchemaV8 = z.discriminatedUnion('type', [
   ...workshopTavernHostNonFailureMessagesV3,
   workshopTavernHostFailureMessageSchemaV1.extend({

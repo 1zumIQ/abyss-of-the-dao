@@ -101,6 +101,11 @@ describe('Workshop Tavern installation maintenance wire', () => {
       },
       {
         ...frameBase,
+        type: 'prepare-global-reset',
+        actionId: 'action_0123456789',
+      },
+      {
+        ...frameBase,
         type: 'apply-maintenance',
         actionId: 'action_0123456789',
         previewId: 'preview_0123456789',
@@ -109,10 +114,10 @@ describe('Workshop Tavern installation maintenance wire', () => {
     ];
     for (const message of messages) {
       const encoded = workshopTavernFrameMessageCodec.encode(message);
-      expect(encoded.schemaVersion).toBe(message.type === 'prepare-reset' ? 3 : 2);
+      expect(encoded.schemaVersion).toBe(message.type === 'prepare-maintenance' || message.type === 'inspect-installations' || message.type === 'apply-maintenance' ? 2 : 3);
       expect(workshopTavernFrameMessageCodec.decode(encoded).data).toEqual(message);
       expect(workshopTavernFrameMessageCodec.safeDecode({ schemaVersion: 1, data: message }).success).toBe(false);
-      if (message.type === 'prepare-reset') {
+      if (message.type === 'prepare-reset' || message.type === 'prepare-global-reset') {
         expect(workshopTavernFrameMessageCodec.safeDecode({ schemaVersion: 2, data: message }).success).toBe(false);
       }
       expect(workshopTavernFrameMessageCodec.safeDecode({ ...encoded, data: { ...message, extra: true } }).success)
@@ -186,6 +191,24 @@ describe('Workshop Tavern installation maintenance wire', () => {
     }
   });
 
+  it('keeps the all-character Reset capability on host v12', () => {
+    const ready = {
+      ...hostBase,
+      type: 'ready' as const,
+      actionId: 'connect_0123456789',
+      releaseId: 'release-1',
+      generation: 1,
+      capabilities: {
+        ...shippedReadyCapabilities,
+        installationMaintenance: true,
+        installationReset: true,
+        installationGlobalReset: true,
+      },
+    };
+    expect(workshopTavernHostMessageCodec.encode(ready).schemaVersion).toBe(12);
+    expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 11, data: ready }).success).toBe(false);
+  });
+
   it('carries bounded inspections in host v9', () => {
     const installations = {
       ...hostBase,
@@ -242,6 +265,25 @@ describe('Workshop Tavern installation maintenance wire', () => {
     expect(workshopTavernHostMessageCodec.decode(workshopTavernHostMessageCodec.encode(resetPrepared)).data)
       .toEqual(resetPrepared);
     expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 11, data: resetPrepared }).success).toBe(false);
+    const globalResetPrepared = {
+      ...hostBase,
+      type: 'global-reset-prepared',
+      actionId: 'action_0123456789',
+      previewId: 'preview_global_0123456789',
+      planHash,
+      summary: {
+        characters: 2,
+        worldbooks: 3,
+        regexes: 4,
+        scripts: 5,
+        unrecognized: 1,
+        retained: 2,
+        failures: 0,
+      },
+    } as const;
+    expect(workshopTavernHostMessageCodec.decode(workshopTavernHostMessageCodec.encode(globalResetPrepared)).data)
+      .toEqual(globalResetPrepared);
+    expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 11, data: globalResetPrepared }).success).toBe(false);
   });
 
   it('rejects inspections that would leak or overflow', () => {
