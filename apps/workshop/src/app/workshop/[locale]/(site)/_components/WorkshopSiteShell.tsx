@@ -8,13 +8,13 @@ import {
 } from '@daoyuan/notifications/ui/notification-center';
 import { useTavernMigrationSettingsSection } from '@daoyuan/previewer/workshop/maintenance/useTavernMigrationSettingsSection';
 import { useOptionalWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
-import { readSelectedWorkshopCardManifest } from '@daoyuan/registry/client/selected-card-manifest';
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import { HeaderSearch } from '@daoyuan/registry/ui/client/directory/HeaderSearch';
 import { WorkshopShell } from '@daoyuan/workshop-client/shell/WorkshopShell';
 import type { Route } from 'next';
 import { useMemo, type ReactNode } from 'react';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import * as Effect from 'effect/Effect';
 
 import {
   isDirectoryListing,
@@ -22,15 +22,23 @@ import {
   useWorkshopSitePathname,
 } from './site-navigation';
 
-function readCurrentCardManifestFromRegistry(
+/**
+ * Only the lazily loaded Migration section reads the current CardManifest, so
+ * its Registry snapshot decoder loads with it, never with the site shell.
+ */
+const readCurrentCardManifestFromRegistry = Effect.fn('workshop.site-shell.read-current-card-manifest')(function* (
   registry: ReturnType<typeof useOptionalWorkshopConsumerRegistry>,
   cardName: string,
-): Promise<unknown> {
-  if (registry === null) throw new Error('Pinned Registry is unavailable');
+) {
+  if (registry === null) return yield* Effect.fail(new Error('Pinned Registry is unavailable'));
   const version = registeredCardByName(cardName)?.coreVersion;
-  if (version === undefined) throw new Error('Current card is not a registered CardManifest');
-  return runPromise(readSelectedWorkshopCardManifest(registry, version));
-}
+  if (version === undefined) return yield* Effect.fail(new Error('Current card is not a registered CardManifest'));
+  const { readSelectedWorkshopCardManifest } = yield* Effect.tryPromise({
+    try: () => import('@daoyuan/registry/client/selected-card-manifest'),
+    catch: (error) => error,
+  });
+  return yield* readSelectedWorkshopCardManifest(registry, version);
+});
 
 /** Workshop's shell with its site navigation, directory search and notifications. */
 export function WorkshopSiteShell({
@@ -48,7 +56,7 @@ export function WorkshopSiteShell({
   const reportingAvailable = isWorkshopBrowserReportingAvailable();
   const registry = useOptionalWorkshopConsumerRegistry();
   const readCurrentCardManifest = useMemo(() => (
-    (cardName: string) => readCurrentCardManifestFromRegistry(registry, cardName)
+    (cardName: string): Promise<unknown> => runPromise(readCurrentCardManifestFromRegistry(registry, cardName))
   ), [registry]);
   // Tavern embeds manage Workshop installations from Settings; elsewhere there is no section.
   const migrationSection = useTavernMigrationSettingsSection(reportingAvailable, readCurrentCardManifest);
