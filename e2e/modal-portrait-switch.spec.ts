@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
+import { startBrowserResourceProbe, writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
 import { catalogAssetOrigin } from './fixtures/catalog-asset-origin-address';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
 
@@ -290,6 +290,7 @@ async function drag(page: Page, start: Locator, target: Locator) {
 test('mobile portrait selection updates layout under constrained CPU', { tag: '@performance-budget' }, async ({
   page,
 }, testInfo) => {
+  const resourceProbe = await startBrowserResourceProbe(page);
   const dialog = await openTargetModal(page);
   const portraitGroup = dialog.getByRole('group', { name: 'Switch portrait' });
   const firstPortrait = portraitGroup.getByRole('button', { name: "portrait 1" });
@@ -341,7 +342,7 @@ test('mobile portrait selection updates layout under constrained CPU', { tag: '@
   ]);
   console.log('wiki-portrait-layout-report', JSON.stringify({ metrics }));
   await expect(dialog.getByRole('img', { name: TARGET_NAME })).toBeVisible();
-  await writeBenchmark(page, 'wiki-portrait-layout', metrics);
+  await writeBenchmark(page, 'wiki-portrait-layout', metrics, await resourceProbe.stop());
 });
 
 test('wide modal stays inside the viewport while browser height shrinks', async ({ page }) => {

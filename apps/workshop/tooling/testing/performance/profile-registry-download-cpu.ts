@@ -42,13 +42,15 @@ const contentBaseUrl = 'https://registry-cpu-profile.invalid/';
 const keyId = 'registry-cpu-profile-v1';
 const version = '2.0.0';
 
-type Sample = Readonly<{ cpuMs: number; wallMs: number }>;
+type Sample = Readonly<{ cpuMs: number; wallMs: number; rssBytes: number }>;
 type Result = Readonly<{
   phase: string;
   iterationsPerSample: number;
   cpuP50Ms: number;
   cpuP95Ms: number;
   wallP50Ms: number;
+  rssP50Bytes: number;
+  rssPeakBytes: number;
   samples: readonly Sample[];
 }>;
 
@@ -73,6 +75,7 @@ async function profile(
     samples.push({
       cpuMs: (cpu.user + cpu.system) / 1_000 / iterationsPerSample,
       wallMs: (performance.now() - wallStart) / iterationsPerSample,
+      rssBytes: process.memoryUsage().rss,
     });
   }
   const percentile = (field: keyof Sample, ratio: number) => {
@@ -85,6 +88,8 @@ async function profile(
     cpuP50Ms: percentile('cpuMs', 0.5),
     cpuP95Ms: percentile('cpuMs', 0.95),
     wallP50Ms: percentile('wallMs', 0.5),
+    rssP50Bytes: percentile('rssBytes', 0.5),
+    rssPeakBytes: Math.max(...samples.map((sample) => sample.rssBytes)),
     samples,
   };
   process.stderr.write(`${phase}: CPU P50 ${result.cpuP50Ms.toFixed(3)} ms\n`);
@@ -265,6 +270,8 @@ process.stdout.write(`${JSON.stringify({
   startedAt, finishedAt: new Date().toISOString(),
   provider: 'cloudflare (Node conditional export)',
   cpuScope: 'process.cpuUsage user+system; milliseconds per operation',
+  memoryScope: 'Node process RSS sampled after each batch; this is a local Worker-process proxy, not Cloudflare isolate billing memory',
+  node: process.env.DAOYUAN_BENCHMARK_NODE ?? 'synthetic',
   fixture: 'synthetic, real schemas/crypto/cache adapter; in-memory pointer/objects/counts/private fact; no remote I/O',
   nodeVersion: process.version, platform: process.platform, arch: process.arch,
   availableParallelism: availableParallelism(), sampleCount: SAMPLE_COUNT, warmupCount: WARMUP_COUNT,

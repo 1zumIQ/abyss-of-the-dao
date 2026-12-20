@@ -4,13 +4,22 @@ import { availableParallelism, cpus, loadavg, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { benchmarkRound, benchmarkSummary, type Round } from './benchmark-report.ts';
+import { benchmarkResourceSummary, benchmarkRound, benchmarkSummary, type Round } from './benchmark-report.ts';
 
 const { values } = parseArgs({
-  options: { 'base-dir': { type: 'string' }, runs: { type: 'string', default: '3' } },
+  options: {
+    'base-dir': { type: 'string' },
+    runs: { type: 'string', default: '3' },
+    'data-node': { type: 'string', default: process.env.DAOYUAN_BENCHMARK_DATA_NODE ?? 'current' },
+    'data-snapshot': { type: 'string' },
+  },
 });
 const runs = Number(values.runs);
 if (!Number.isInteger(runs) || runs < 3) throw new Error('Usage: pnpm benchmark [--base-dir <checkout>] [--runs <n ≥ 3>]');
+const dataNode = values['data-node'];
+if (dataNode !== 'production' && dataNode !== 'historical' && dataNode !== 'current') {
+  throw new Error('Usage: --data-node production|historical|current');
+}
 
 function revision(name: Round['revision'], cwd: string) {
   const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -59,6 +68,7 @@ function measure(cwd: string) {
 const rounds: Round[] = [];
 const metadata = {
   comparison, host, runs, unit: 'ms',
+  data: { node: dataNode, snapshot: values['data-snapshot'] ?? null },
   revisions: (base ? [base, candidate] : [candidate]).map(({ name, commit, dirty }) => ({ name, commit, dirty })),
 };
 const save = (file: string, data: unknown) => writeFileSync(join(directory, file), JSON.stringify(data, null, 2));
@@ -75,12 +85,16 @@ for (let round = 0; round <= runs; round += 1) {
 }
 
 const metrics = benchmarkSummary(rounds);
-save('summary.json', metrics);
+const resources = benchmarkResourceSummary(rounds);
+save('summary.json', { metrics, resources });
 const show = (stats: (typeof metrics)[number]['candidate']) =>
+  `${stats.median.toFixed(1)} [${stats.min.toFixed(1)}–${stats.max.toFixed(1)}]`;
+const showResource = (stats: (typeof resources)[number]['candidate']) =>
   `${stats.median.toFixed(1)} [${stats.min.toFixed(1)}–${stats.max.toFixed(1)}]`;
 const summary = [
   '## Browser benchmarks', '', comparison, '',
   ...metadata.revisions.map(({ name, commit, dirty }) => `- ${name} \`${commit}\`${dirty ? ' (working tree changes)' : ''}`),
+  `- data node: ${metadata.data.node}${metadata.data.snapshot ? `, snapshot ${metadata.data.snapshot}` : ''}`,
   `- ${host.runner}, ${host.platform}, ${host.cpu}, ${host.cores} CPUs, Chromium ${rounds[0]!.browserVersion}`,
   `- ${build}. One warmup per revision, then ${runs} rounds with fresh browser processes.`,
   '', 'Times in ms show the median [min–max] across rounds. Layout uses the median of four clicks per round, gallery interactions use peaks. Positive deltas indicate slower timings. A zero base median has no percentage change.',
@@ -88,6 +102,12 @@ const summary = [
   '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
   ...metrics.map(({ suite, name, throttle, targetMs, base, candidate, deltaPercent }) =>
     `| ${suite}/${name} | ${throttle}× | ${targetMs} | ${base ? show(base) : '—'} | ${show(candidate)} | ${deltaPercent === null ? '—' : `${deltaPercent.toFixed(1)}%`} | ${candidate.aboveTarget}/${runs} |`),
+  '',
+  '### Browser resources', '',
+  'CPU is Chromium main-thread TaskDuration. Heap values are renderer JavaScript heap samples and include the observed peak during the interaction. Values are medians across measured rounds.',
+  '', '| Resource | Base | Candidate | Change |', '| --- | ---: | ---: | ---: |',
+  ...resources.map(({ name, base, candidate, deltaPercent }) =>
+    `| ${name} | ${base ? showResource(base) : '—'} | ${showResource(candidate)} | ${deltaPercent === null ? '—' : `${deltaPercent.toFixed(1)}%`} |`),
   '',
 ].join('\n');
 writeFileSync(join(directory, 'summary.md'), summary);

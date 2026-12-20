@@ -338,6 +338,110 @@ overruns against its own target, and the table shows the candidate target. A zer
 baseline has no percentage change. Do not infer device performance from
 desktop Chromium or set a new gate from one runner.
 
+## Layered performance benchmarks
+
+The benchmark is split into three layers so a browser regression is not
+mistaken for a Worker or database regression.
+
+| Layer | CPU | Elapsed time | Memory |
+| --- | --- | --- | --- |
+| Browser | Chromium `TaskDuration` on the renderer main thread | Existing interaction timings and probe elapsed time | JavaScript heap peak, page total memory when supported, DOM/document/listener peaks, and Long Task totals |
+| Worker | `process.cpuUsage()` around the local Worker-compatible profile | Profile wall time | Node RSS after each measured batch, which is a local Worker-process proxy |
+| Production PostgreSQL | Client CPU time | `EXPLAIN (ANALYZE, BUFFERS)` wall and execution time | Client RSS. PostgreSQL backend peak memory and per-query CPU are reported as unavailable unless the database supplies a separate approved telemetry source |
+
+The Worker and PostgreSQL profiles are read-only. The Worker profile uses the
+existing synthetic registry workload. Run it with
+
+```bash
+DAOYUAN_BENCHMARK_NODE=current \
+  pnpm --filter @daoyuan/workshop profile:registry-download-cpu
+```
+
+For a PostgreSQL workload, put one `SELECT`, `WITH`, or `VALUES` statement in a
+file and provide three data nodes. The Production URL is refused unless the
+explicit read-only guard is set.
+
+```bash
+export DAOYUAN_BENCHMARK_SQL_FILE=/absolute/path/to/query.sql
+export DAOYUAN_BENCHMARK_PRODUCTION_DATABASE_URL='postgresql://…'
+export DAOYUAN_BENCHMARK_HISTORICAL_DATABASE_URL='postgresql://local-snapshot…'
+export DAOYUAN_BENCHMARK_CURRENT_DATABASE_URL='postgresql://local-snapshot…'
+export DAOYUAN_BENCHMARK_ALLOW_PRODUCTION_READ=true
+pnpm --filter @daoyuan/workshop profile:postgres-layers > .daoyuan/benchmarks/postgres.json
+```
+
+The PostgreSQL runner starts a `READ ONLY` transaction, rejects multiple
+statements and write-leading statements, runs warmups, and then records at
+least three samples per node. Its output includes the query plan and buffer
+counts. The reported CPU and RSS are the client-side measurements. `EXPLAIN`
+does not expose PostgreSQL's per-query CPU or peak backend memory, so those
+fields remain `null` instead of being presented as database measurements.
+
+Native Tavern installation profiling uses the same browser probe around the
+first mixed installation. It records the renderer CPU time, JS heap peak,
+page total memory when Chromium exposes `measureUserAgentSpecificMemory`, DOM
+and document peaks, event-listener peaks, and Long Tasks. A browser that does
+not expose the page total memory API keeps `totalMemorySupported` false and
+does not treat JS heap as the whole client process.
+
+Artifact downloads keep the desktop window at 16 MiB and four concurrent
+requests. A client that reports four GiB or less through `navigator.deviceMemory`
+uses an 8 MiB window and two concurrent requests to reduce installation memory
+pressure while retaining the normal desktop throughput.
+
+### Three comparable data nodes
+
+Use one immutable snapshot for the two local nodes and keep the live
+Production node read-only.
+
+1. Capture the current Production database with `pg_dump --format=custom
+   --no-owner --no-acl` into a local, access-controlled path. Do not commit the
+   dump or put its URL in a report.
+2. Restore that dump into a local PostgreSQL instance for the historical
+   commit and current working tree. Record the exact dump checksum and commit
+   SHA in the benchmark metadata.
+3. Check out the historical commit in a separate worktree and start its Worker
+   against the restored snapshot. Start the current Worker against the same
+   snapshot. Keep the live Production URL as the third node for read-only
+   PostgreSQL comparison.
+
+The browser report already records the code revisions and keeps raw samples in
+`.daoyuan/benchmarks/`. When the same browser workload is served by the three
+nodes, retain the node name and snapshot checksum alongside each report. Do
+not compare a live Production dataset with a different local fixture without
+calling out the data-size difference.
+
+### Tavern install benchmark
+
+The #1308 browser install benchmark is persisted as `pnpm benchmark:install`.
+It runs the first signed native installation in six fresh Chromium processes,
+records controller verification, native write, readback and renderer JS heap
+peaks, and stores one raw JSON file per run under `.daoyuan/benchmarks/`.
+The resource probe also records renderer RSS and the observed external sampling
+interval when the host exposes `ps` process listings.
+The command requires the isolated Tavern fixture and signed script fixture from
+the [native installation procedure](../../packages/tavern-runtime/e2e/README.md).
+
+```bash
+OPENING_TAVERN_FIXTURE=/absolute/path/to/fixture.json \
+SCRIPT_INSTALL_FIXTURE=/absolute/path/to/script-install-fixture.json \
+DAOYUAN_BENCHMARK_DATA_NODE=current \
+pnpm benchmark:install --node current --runs 6
+```
+
+Run the same command from the historical and slow-CF checkouts with
+`--node historical` and `--node slow-cf`, using the same isolated Tavern
+fixture, Chromium version and immutable data snapshot. The benchmark records
+the commit, node name, snapshot label, machine details and every stage sample.
+Stage peaks remain separate and are never added together.
+
+The persisted native fixture starts after the Workshop UI has produced the
+Worker plan and transferred signed bytes. Download, ReleaseDocument fetch,
+browser SHA-256, signature verification, Worker import and chat refresh are
+listed as pending in `environment.json` until a UI transport fixture is wired
+to this runner. The current report therefore measures the native controller
+path precisely and labels the omitted browser transport stages explicitly.
+
 ## Scheduled cache maintenance
 
 [Cache maintenance](../../.github/workflows/cache-maintenance.yml) runs daily

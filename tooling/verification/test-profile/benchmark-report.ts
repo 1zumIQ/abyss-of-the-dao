@@ -21,6 +21,25 @@ const observation = z.object({
     targetMs: z.number().positive(),
     throttle: z.number().positive(),
   })),
+  resources: z.object({
+    cpuMs: z.number().nonnegative(),
+    elapsedMs: z.number().nonnegative(),
+    heapUsedBytes: z.number().nonnegative(),
+    heapPeakBytes: z.number().nonnegative(),
+    heapTotalBytes: z.number().nonnegative(),
+    totalMemoryBytes: z.number().nonnegative().optional(),
+    totalMemoryPeakBytes: z.number().nonnegative().optional(),
+    totalMemorySupported: z.boolean().optional(),
+    domNodes: z.number().nonnegative().optional(),
+    domNodesPeak: z.number().nonnegative().optional(),
+    documents: z.number().nonnegative().optional(),
+    documentsPeak: z.number().nonnegative().optional(),
+    jsEventListeners: z.number().nonnegative().optional(),
+    jsEventListenersPeak: z.number().nonnegative().optional(),
+    longTaskCount: z.number().nonnegative().optional(),
+    longTaskTotalMs: z.number().nonnegative().optional(),
+    longTaskMaxMs: z.number().nonnegative().optional(),
+  }).optional(),
 });
 
 function median(values: number[]): number {
@@ -57,7 +76,27 @@ export function benchmarkRound(files: unknown[]) {
       return { suite, name, throttle, targetMs, values, value };
     });
   });
-  return { browserVersion, metrics };
+  const resources = reports.flatMap((item) => item.resources ?? []);
+  const resource = resources.length === 0 ? undefined : resources.reduce((total, item) => ({
+    cpuMs: total.cpuMs + item.cpuMs,
+    elapsedMs: total.elapsedMs + item.elapsedMs,
+    heapUsedBytes: Math.max(total.heapUsedBytes, item.heapUsedBytes),
+    heapPeakBytes: Math.max(total.heapPeakBytes, item.heapPeakBytes),
+    heapTotalBytes: Math.max(total.heapTotalBytes, item.heapTotalBytes),
+    totalMemoryBytes: Math.max(total.totalMemoryBytes ?? 0, item.totalMemoryBytes ?? 0),
+    totalMemoryPeakBytes: Math.max(total.totalMemoryPeakBytes ?? 0, item.totalMemoryPeakBytes ?? 0),
+    totalMemorySupported: total.totalMemorySupported || item.totalMemorySupported === true,
+    domNodes: item.domNodes ?? total.domNodes,
+    domNodesPeak: Math.max(total.domNodesPeak ?? 0, item.domNodesPeak ?? 0),
+    documents: item.documents ?? total.documents,
+    documentsPeak: Math.max(total.documentsPeak ?? 0, item.documentsPeak ?? 0),
+    jsEventListeners: item.jsEventListeners ?? total.jsEventListeners,
+    jsEventListenersPeak: Math.max(total.jsEventListenersPeak ?? 0, item.jsEventListenersPeak ?? 0),
+    longTaskCount: (total.longTaskCount ?? 0) + (item.longTaskCount ?? 0),
+    longTaskTotalMs: (total.longTaskTotalMs ?? 0) + (item.longTaskTotalMs ?? 0),
+    longTaskMaxMs: Math.max(total.longTaskMaxMs ?? 0, item.longTaskMaxMs ?? 0),
+  }));
+  return { browserVersion, metrics, resources: resource };
 }
 
 export type Round = ReturnType<typeof benchmarkRound> & { revision: 'base' | 'candidate'; round: number };
@@ -89,5 +128,30 @@ export function benchmarkSummary(rounds: Round[]) {
     const base = samples.base.length > 0 ? stats(samples.base, targets.base) : null;
     const deltaPercent = base?.median ? 100 * (candidate.median - base.median) / base.median : null;
     return { suite, name, throttle, targetMs, base, candidate, deltaPercent };
+  });
+}
+
+function resourceStats(values: number[]) {
+  return { median: median(values), min: Math.min(...values), max: Math.max(...values) };
+}
+
+/** Summarize optional browser CPU and memory samples without changing timing rows. */
+export function benchmarkResourceSummary(rounds: Round[]) {
+  const names = [
+    'cpuMs', 'elapsedMs', 'heapUsedBytes', 'heapPeakBytes', 'heapTotalBytes',
+    'totalMemoryBytes', 'totalMemoryPeakBytes', 'domNodes', 'domNodesPeak',
+    'documents', 'documentsPeak', 'jsEventListeners', 'jsEventListenersPeak',
+    'longTaskCount', 'longTaskTotalMs', 'longTaskMaxMs',
+  ] as const;
+  return names.flatMap((name) => {
+    const values = { base: [] as number[], candidate: [] as number[] };
+    for (const round of rounds) {
+      const value = round.resources?.[name];
+      if (value !== undefined && round.round > 0) values[round.revision].push(value);
+    }
+    if (!values.candidate.length) return [];
+    const candidate = resourceStats(values.candidate);
+    const base = values.base.length ? resourceStats(values.base) : null;
+    return [{ name, base, candidate, deltaPercent: base && base.median ? 100 * (candidate.median - base.median) / base.median : null }];
   });
 }

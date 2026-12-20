@@ -46,6 +46,7 @@
     "profile:authoring-reads": "node --conditions=react-server --conditions=workshop-node --import tsx tooling/testing/performance/profile-authoring-reads.ts",
     "profile:validation-report": "node --conditions=react-server --import tsx tooling/testing/performance/profile-validation-report.ts",
     "profile:registry-download-cpu": "node --conditions=react-server --conditions=cloudflare --import tsx tooling/testing/performance/profile-registry-download-cpu.ts",
+    "profile:postgres-layers": "node --import tsx tooling/testing/performance/profile-postgres-layers.ts",
     "preview:cloudflare": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3001",
     "typecheck": "pnpm prepare:cloudflare && tsx ../../tooling/verification/run-parallel.ts 'tsrs -p tsconfig.json --noEmit' 'tsrs -p tsconfig.cloudflare.json --noEmit' 'tsrs -p tsconfig.test.json --noEmit' 'tsrs -p tsconfig.workers-test.json --noEmit'",
     "lint": "node ../../tooling/verification/lint.mjs src tooling vitest.config.ts vitest.workers.config.ts drizzle.preview.config.ts drizzle.production.config.ts next.config.mjs vite.config.ts --max-warnings=0",
