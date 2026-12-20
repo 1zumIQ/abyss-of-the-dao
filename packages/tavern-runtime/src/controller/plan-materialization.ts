@@ -66,10 +66,13 @@ export function planForVerification(
   return workshopTavernVerificationPlan(plan, prepared.inventory?.releases, registeredCardByName(prepared.state.cardName)?.coreVersion);
 }
 
-/** Built-in DLC membership and the card it was recorded on, as the Ledger keeps them. */
-export function builtinMembership(value: Pick<WorkshopTavernApplyPlan['source'], 'installedBuiltinDlcs' | 'coreVersion'> | undefined) {
+/** Built-in DLC membership, its automatic members and the card it was recorded on, as the Ledger keeps them. */
+export function builtinMembership(
+  value: Pick<WorkshopTavernApplyPlan['source'], 'installedBuiltinDlcs' | 'automaticBuiltinDlcs' | 'coreVersion'> | undefined,
+) {
   return value?.installedBuiltinDlcs ? {
     installedBuiltinDlcs: value.installedBuiltinDlcs,
+    ...(value.automaticBuiltinDlcs?.length && { automaticBuiltinDlcs: value.automaticBuiltinDlcs }),
     ...(value.coreVersion && { coreVersion: value.coreVersion }),
   } : null;
 }

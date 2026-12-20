@@ -15,9 +15,6 @@ import {
   type CardManifestExternalNodeV1,
 } from '@daoyuan/rules/card-manifest-integrity';
 import semver from 'semver';
-import {
-  isInjectionHistory,
-} from '@daoyuan/domain/resolution/historical-relations';
 
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
@@ -214,7 +211,7 @@ export function createRegistryCardManifestSetV1(
 function packageTargetStubs(
   index: RegistryIndex,
 ): readonly CardManifestExternalNodeV1[] {
-  return Object.freeze(index.packages.filter(pkg => !isInjectionHistory(pkg)).map(({ packageId }) => ({
+  return Object.freeze(index.packages.map(({ packageId }) => ({
     id: packageId,
     dependencies: {},
     conflicts: {},

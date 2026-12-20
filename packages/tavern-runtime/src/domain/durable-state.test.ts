@@ -1,3 +1,4 @@
+import { injectionId } from '@daoyuan/content/workshop-identity';
 // @vitest-environment node
 
 import { workshopTavernCapturedComponentSelectionSchemaV1 } from '@daoyuan/domain/tavern';
@@ -420,12 +421,21 @@ describe('Workshop Tavern durable state', () => {
   });
 
   it('distinguishes a confirmed removal of every bundle from a legacy package list', () => {
-    const ledger = { ...exactLedger(), packages: [], installedBuiltinDlcs: [] };
+    const ledger = { ...exactLedger(), packages: [], installedBuiltinDlcs: [], coreVersion: '5.7.0' };
     const entry = createWorkshopTavernControlEntry('ledger', 11, ledger);
     expect(entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toEqual({ schemaVersion: 5, data: ledger });
     const recovered = decodeWorkshopTavernLedgerEntry(entry);
     expect(recovered).toEqual(ledger);
     expect(toWorkshopTavernInstallationSummary(recovered!).installedBuiltinDlcs).toEqual([]);
+  });
+
+  it('keeps which built-in DLCs only a dependency required', () => {
+    const ledger = { ...exactLedger(), packages: [], installedBuiltinDlcs: [injectionId], automaticBuiltinDlcs: [injectionId], coreVersion: '5.7.0' };
+    const entry = createWorkshopTavernControlEntry('ledger', 11, ledger);
+    expect(decodeWorkshopTavernLedgerEntry(entry)).toEqual(ledger);
+    expect(toWorkshopTavernInstallationSummary(ledger).automaticBuiltinDlcs).toEqual([injectionId]);
+    const stray = { ...entry, extra: { [WORKSHOP_TAVERN_EXTRA_KEY]: { schemaVersion: 5, data: { ...ledger, installedBuiltinDlcs: [] } } } };
+    expect(decodeWorkshopTavernLedgerEntry(stray)).toBeNull();
   });
 
   it('records replacements in Ledger v5 when bundle membership is unknown', () => {

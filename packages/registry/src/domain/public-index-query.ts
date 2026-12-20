@@ -1,4 +1,4 @@
-import { cardDlcs, injectionId, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { registryArtifactDownloadApiPath, registryArtifactDownloadPathSchemaV1 } from '@daoyuan/domain/registry/artifact-download';
 import {
   createCurrentVersionedEnvelopeCodec,
@@ -1036,7 +1036,7 @@ function indexLookups(index: RegistryIndex) {
 
   let directoryCandidates: DirectoryCandidate[] | undefined;
   const getDirectoryCandidates = (): DirectoryCandidate[] => {
-    directoryCandidates ??= index.packages.filter(pkg => pkg.packageId !== injectionId).flatMap((workshopPackage) => {
+    directoryCandidates ??= index.packages.flatMap((workshopPackage) => {
       if (workshopPackage.availability !== 'available') return [];
       const latestRelease = registryVisibleRelease(workshopPackage);
       return latestRelease === null ? [] : [{ package: workshopPackage, latestRelease, publishedAtKey: isoInstantSortKey(latestRelease.publishedAt) }];

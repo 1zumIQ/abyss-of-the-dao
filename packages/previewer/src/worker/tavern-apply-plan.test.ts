@@ -2488,7 +2488,7 @@ describe('Workshop Tavern package apply plan', () => {
       ...currentTavernSnapshot(),
       snapshotId,
       cardName: 'Renamed card',
-      installation: { ...installation, replacements: [], installedBuiltinDlcs: [] },
+      installation: { ...installation, replacements: [], installedBuiltinDlcs: [], coreVersion: CORE_VERSION },
       regexes: capturedPoolRegexes(base.currentRegexes),
       unusableItems: [],
       scripts: [],

@@ -13,7 +13,6 @@ import chiyuStatusbar from './preinstalled-dlcs/5.7.0/chiyu_statusbar.json' with
 import qiyueStatusbar from './preinstalled-dlcs/5.7.0/qiyue_statusbar.json' with { type: 'json' };
 
 export const BUNDLE_CORE_VERSION = '5.7.0';
-export const BUNDLE_MIGRATION_SOURCE_VERSION = '5.6.0';
 
 /**
  * Cards that ship built-in DLCs. 5.7.0 adds the Worldbook content DLCs;
@@ -43,16 +42,16 @@ export const builtinDlcs = builtinDlcDefinitions.map(bundle => ({
 type BuiltinDlc = (typeof builtinDlcs)[number];
 
 /**
- * An earlier card offers each Regex-only DLC whose members it carries, named
- * after its own Regex. Its Worldbook entries stay with the core.
+ * An earlier card offers the Regex-only DLCs the generator lists for it,
+ * named after its own Regex. Its Worldbook entries stay with the core. The
+ * generator lists a DLC's members only when the card carries them all.
  */
 const bundlesByVersion = new Map<string, BuiltinDlc[]>(BUILTIN_DLC_CORE_VERSIONS.map(version => [
   version,
   version === BUNDLE_CORE_VERSION ? builtinDlcs : builtinDlcDefinitions.flatMap(({ packageId, memberEntryIds }) => {
-    const regexes = builtinRegexes.get(version);
     const [first] = memberEntryIds;
-    if (!regexes || !first || !memberEntryIds.every(entryId => regexes.has(entryId))) return [];
-    return [{ packageId, displayName: regexes.get(first)![1], memberEntryIds, version, uids: [], regexIds: regexIdsOf(version, memberEntryIds) }];
+    const regex = first === undefined ? undefined : builtinRegexes.get(version)?.get(first);
+    return regex ? [{ packageId, displayName: regex[1], memberEntryIds, version, uids: [], regexIds: regexIdsOf(version, memberEntryIds) }] : [];
   }),
 ]));
 
@@ -72,10 +71,9 @@ export function cardDlcs(version: string) {
 /**
  * The built-in DLCs a card has installed under a membership recorded on the
  * same or an earlier card: a recorded removal stands, while a preinstalled DLC
- * the recording card did not offer starts installed. Without a recording
- * card the membership was recorded on this one.
+ * the recording card did not offer starts installed.
  */
-export function installedBuiltinDlcsOn(version: string, recorded: readonly string[], recordedVersion = version) {
+export function installedBuiltinDlcsOn(version: string, recorded: readonly string[], recordedVersion: string) {
   const known = new Set(cardDlcs(recordedVersion).map(dlc => dlc.packageId));
   return cardDlcs(version).flatMap(({ packageId }) => (
     recorded.includes(packageId) || (packageId !== injectionId && !known.has(packageId)) ? [packageId] : []
@@ -93,6 +91,7 @@ export function builtinDlcsForManifest(version: string, hash: string) {
   return cardBundles(version);
 }
 
+/** A registered card's published CardManifest hash, from the one generated table of them. */
 export function registeredCardHash(version: string) {
   return componentOwners.get(version)?.hash;
 }

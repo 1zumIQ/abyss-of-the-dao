@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  isInjectionHistory,
   isActiveRelationTargetId,
   isHistoricalCardComponentId,
   normalizeReleaseRelations,
@@ -19,17 +18,6 @@ const CHIYU_STATUSBAR = 'dlc:daoyuan.chiyu_statusbar';
 const QIYUE_STATUSBAR = 'dlc:daoyuan.qiyue_statusbar';
 
 describe('historical relation interpretation', () => {
-  it('checks every historical injection identity in its signed environment', () => {
-    const release = { version: '5.7.0', artifact: { sha256: '0b434fb1b94a83e1e87620cd607c606a4e4311e6ebe2a1f68d96777401704acd' } };
-    const pkg = { packageId: POOL_DLC, packageRecordId: '01a28eb7-31c5-7101-b5e6-cda5a5801f7e', releases: [release] };
-    expect(isInjectionHistory(pkg, 'preview')).toBe(true);
-    expect(isInjectionHistory(pkg, 'production')).toBe(true);
-    expect(() => isInjectionHistory({ ...pkg, releases: [release, { ...release, version: '5.5.4' }] }, 'preview')).toThrow();
-    expect(isInjectionHistory({ ...pkg, releases: [{ ...release, version: '5.5.5', artifact: { sha256: 'a'.repeat(64) } }] }, 'preview')).toBe(true);
-    expect(() => isInjectionHistory({ ...pkg, releases: [{ ...release, version: '5.4.0' }] }, 'preview')).toThrow();
-    expect(() => isInjectionHistory({ ...pkg, packageRecordId: 'wrong-record' }, 'preview')).toThrow();
-  });
-
   it('maps a creator to its optional owner on every card that offers it', () => {
     for (const coreVersion of ['5.4.2', '5.6.0', '5.7.0']) {
       expect(normalizeReleaseRelations({

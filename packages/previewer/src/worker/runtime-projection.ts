@@ -166,8 +166,9 @@ export class WorkshopPreviewProjectionMemo {
 function bundleControls({ binding, proposalState, replacements }: WorkshopPreviewProjectionState) {
   if (binding?.status !== 'exact' || !proposalState?.core) return undefined;
   const pool = injectionForCard(binding.coreVersion);
+  // Workshop Injection has no card-given name: the UI names it from its catalog.
   const releases = [...cardBundles(binding.coreVersion), ...(pool ? [{
-    ...pool, memberEntryIds: injectionReplacements(pool.version).map(item => item.entryId),
+    packageId: pool.packageId, displayName: null, memberEntryIds: injectionReplacements(pool.version).map(item => item.entryId),
   }] : [])];
   if (!releases.length) return undefined;
   const installed = new Set(proposalState.core.installedBuiltinDlcs);

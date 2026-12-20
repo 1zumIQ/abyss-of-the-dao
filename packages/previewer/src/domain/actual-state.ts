@@ -196,6 +196,8 @@ export type LocalPreviewActualCoreV1 = Readonly<{
   /** Physical switches stay in the primary book when a bundle owns the entry. */
   bundleOwners?: Readonly<Record<string, WorkshopEntryPatchTarget>>;
   installedBuiltinDlcs?: readonly string[];
+  /** The installed built-ins that only a dependency requires. */
+  automaticBuiltinDlcs?: readonly string[];
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
 
@@ -452,6 +454,9 @@ function coreState(
   const memberIds = new Set(entries.map(({ entryId }) => entryId));
   const installation = snapshot.tavern?.installation;
   const recorded = installation?.installedBuiltinDlcs;
+  const recordedOn = installation?.coreVersion;
+  const installed = recorded && recordedOn ? installedBuiltinDlcsOn(binding.coreVersion, recorded, recordedOn) : undefined;
+  const automatic = installation?.automaticBuiltinDlcs?.filter(id => installed?.includes(id));
   return Object.freeze({
     kind: 'core',
     id: DAOYUAN_CORE_ID,
@@ -459,7 +464,8 @@ function coreState(
     entries,
     ...(Object.keys(owners).length && { bundleOwners: owners }),
     ...((Object.keys(owners).length || injectionForCard(binding.coreVersion)) && {
-      installedBuiltinDlcs: recorded && installedBuiltinDlcsOn(binding.coreVersion, recorded, installation?.coreVersion),
+      installedBuiltinDlcs: installed,
+      ...(automatic?.length && { automaticBuiltinDlcs: automatic }),
     }),
     entryGroups: Object.freeze(binding.manifest.entryGroups.map(group => Object.freeze({
       ...group,

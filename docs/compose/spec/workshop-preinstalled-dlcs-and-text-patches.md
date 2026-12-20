@@ -2,7 +2,7 @@
 
 > Status: Accepted. EC 4 text patches support exact application and cross-version three-way merge.
 > The 5.7.0 card supplies preinstalled DLCs (C2). The [on-demand injection amendment](../../decisions/2026-12-19-workshop-builtin-injection.md)
-> is accepted. Implementation and migration are pending.
+> is implemented.
 >
 > Decision: [Preinstalled DLCs, text patches and pool planning](../../decisions/2026-12-16-workshop-preinstalled-dlcs-and-text-patches.md).
 >
@@ -55,8 +55,10 @@ entry of an earlier card and no directory is filtered there.
 Use the existing [built-in DLC node](../../../packages/domain/src/resolution/historical-relations.ts)
 for each preinstalled DLC and for [Workshop Injection](./workshop-single-core-and-entry-replacement.md#official-character-pool-dlc)
 where supported. Each has the card's version and requires that exact core.
-Reserve built-in IDs against external publication. Handle [existing injection
-releases](#migrating-published-workshop-injection) before rejecting collisions.
+Reserve built-in IDs, including injection's, against external publication:
+submission refuses them and Registry composition rejects them. Injection was
+published as an external package only on Preview, which keeps no compatibility
+for it; remove that package from Preview before deploying.
 
 Selection and ownership are independent. Core and preinstalled DLCs own
 originals. A card without preinstalled DLCs can still offer injection.
@@ -341,32 +343,6 @@ every package that depends on injection on an earlier card.
   installations and with Ledger v2–v4 installations through upgrade,
   Repair and removal.
 
-## Migrating published Workshop Injection
-
-Reserve the [injection ID](./workshop-single-core-and-entry-replacement.md#official-character-pool-dlc)
-for built-in use. Stop new external creation, submission and publication
-under it, including next versions and queued writes. Retire the independent
-release procedure. Keep signed history, documents and archives available
-under their original rules. No backfill, yank or Registry reset is needed.
-
-When building a catalog from the verified Index, classify former official
-releases once using the environment and existing signed package and
-artifact identities. Keep them out of external candidates before checking
-built-in ID collisions. Reject unknown or mismatched records, including
-mixed histories. The [deployment gate](./workshop-single-core-and-entry-replacement.md#workshop-deployment-gate)
-and normal resolution use that same catalog. Frozen plans retain their
-original inputs. Require a fresh Preview if replay is unsupported.
-
-### Source and target selection
-
-Use the ordinary [source-target plan](./workshop-single-core-and-entry-replacement.md#changing-the-installation).
-On import, keep an installed external release in the source. Propose
-replacing its inventory reference with built-in membership in the target.
-Show the change and any patch differences in Preview. Require confirmation
-even when the ID and version match. Block conversion if the source is
-ambiguous, the card lacks support or an unresolved pin prevents the change.
-Apply injection once. Subsequent imports read the resulting membership.
-
 ## Migration from 5.6.x to 5.7.0
 
 Use the existing [Settings migration panel and Tavern maintenance bridge](../../architecture/workshop-tavern-integration-v2.md#installation-maintenance).
@@ -378,9 +354,8 @@ recorded bundle membership as the baseline. Only a confirmed target apply
 writes changes.
 
 - Copy missing manual package IDs unlocked in the existing batch. Resolve
-  versions and dependencies on 5.7.0. A manual pool selection proposes built-in
-  Workshop Injection under the same ID, subject to the [provider transition](#source-and-target-selection).
-  Recompute automatic injection from the final target plan. Never copy
+  versions and dependencies on 5.7.0. Recompute automatic injection from the
+  final target plan. Never copy
   source Regex bodies, controller patches, Ledger records or bindings.
 - A 5.6.x card has no preinstalled membership to transfer. On a fresh
   target start with the preinstalled DLCs only. On an existing target
@@ -406,18 +381,12 @@ writes changes.
 
 ## Acceptance
 
-- Bootstrap an empty Registry and upgrade heads with zero, one or multiple
-  verified official releases without a prerequisite publication. Reject
-  a mixed spoofed history before solving.
+- Bootstrap an empty Registry and upgrade heads without a prerequisite
+  publication.
 - Exercise a fresh card, a pool-only card, an explicit removal and an
   inherited dependency without any external injection artifact. Verify
   default-off behavior, exclusion handling and the same final patches
   in Preview and Tavern. Removing injection preserves unrelated patches.
-- Use a retained official 5.7.0 release beside the same-version built-in.
-  Verify frozen replay, cancellation without writes, a confirmed switch
-  with one provider, stale-plan refusal, interrupted readback and repeat
-  import. Reject spoofed identities and unsupported readers. Compare
-  final bindings, switches and membership as well as content.
 - With no content DLC releases in Registry, resolve and apply a dependent
   Mod and a built-in replacement. Reject a conflicting selection. Compare
   server and Preview decisions, verify restoration and require no built-in

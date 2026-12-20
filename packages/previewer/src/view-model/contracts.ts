@@ -33,7 +33,7 @@ import {
   localPreviewReportableProfileNamesV1,
   localPreviewViewModelProfileV1,
 } from './profile';
-import { localPreviewViewModelNodeLabelSchemaV1 } from './shared';
+import { localPreviewNodeLabelSchema, localPreviewViewModelNodeLabelSchemaV1 } from './shared';
 
 const VIEW_MODEL_ID_MAX_LENGTH = 1_536;
 const VIEW_MODEL_OWNER_ID_MAX_LENGTH = 512;
@@ -958,14 +958,7 @@ const explanationNameSchema = z.string()
 const explanationFactSchema = z.string()
   .min(1)
   .max(localPreviewResolutionExplanationFactMaxLengthV1);
-const explanationNodeSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('named'), name: explanationNameSchema }),
-  z.object({ kind: z.literal('core') }),
-  z.object({
-    kind: z.literal('unrecognized'),
-    subject: z.enum(['withdrawn-package', 'package', 'component']),
-  }),
-]);
+const explanationNodeSchema = localPreviewNodeLabelSchema(explanationNameSchema);
 // Total counts every fact, including those not listed.
 const explanationListSchema = z.object({
   items: boundedArray(

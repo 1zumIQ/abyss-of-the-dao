@@ -13,6 +13,7 @@ import {
   verifyRegistryIndexCanonicalBytes,
 } from '@daoyuan/domain/registry/snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { injectionId } from '@daoyuan/content/workshop-identity';
 
 import { loadPublishedCardCoreSnapshot, loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import semver from 'semver';
@@ -530,6 +531,23 @@ describe('Registry Index publication composer v1', () => {
     const firstRelease = await composeRelease(bootstrap, '1.0.0');
     expect(firstRelease.verifiedIndex.current.packages.map(({ packageId: id }) => id))
       .toEqual([packageId]);
+  });
+
+  it('never composes a release under a card-owned identity', async () => {
+    const base = await previousBase([]);
+    const nextRelease = release('5.8.0', { recordId: thirdRecordId });
+    const pool = { packageId: injectionId, type: 'dlc', publisher: null } as const;
+    await expect(composeRegistryIndexPublicationV1({
+      base,
+      sourceEnvelope: registrySnapshotPublicationSourceCodec.encode({
+        kind: 'release_published', releasePublicationId, plannedReleaseId,
+        package: { ...pool, packageRecordId: thirdRecordId },
+        release: nextRelease,
+        targetPackage: { ...pool, availability: 'available', releases: [nextRelease] },
+        publisherAuthority: { type: 'dlc', publisher: null },
+      }),
+      expectedReleaseExecutionIdentity: expectedReleaseExecution('5.8.0', thirdRecordId),
+    })).rejects.toMatchObject({ reason: 'release-package-record-mismatch' });
   });
 
   it('rejects a bootstrap with missing manifests or malformed package history', async () => {

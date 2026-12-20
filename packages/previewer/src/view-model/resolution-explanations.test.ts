@@ -1,3 +1,4 @@
+import { injectionId } from '@daoyuan/content/workshop-identity';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { describe, expect, it } from 'vitest';
 
@@ -351,6 +352,10 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
 describe('localPreviewViewModelNodeLabel', () => {
   it('labels the card’s core for the UI to name', () => {
     expect(localPreviewViewModelNodeLabel('core', 'daoyuan.core', '5.3.0', registryIndex())).toEqual({ kind: 'core' });
+  });
+
+  it('labels the card’s Workshop Injection for the UI to name', () => {
+    expect(localPreviewViewModelNodeLabel('package', injectionId, '5.2.0', registryIndex())).toEqual({ kind: 'injection' });
   });
 
   it('uses the latest pinned display name while a package version is pending, and a historical component’s own name', () => {

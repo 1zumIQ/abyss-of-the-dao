@@ -221,7 +221,12 @@ function cardCoreFromManifestV1(manifest: CardManifestDataV1): CardManifestData 
   };
 }
 
-/** The built-in DLCs a card offers, as its manifest lists them, among the entries it carries. */
+/**
+ * The built-in DLCs a card offers, as its manifest lists them, among the
+ * entries it carries. For a registered manifest every offered DLC is complete
+ * by generation; integrity validation also normalizes unregistered v1
+ * manifests, which may lack members, so this checks the manifest at hand.
+ */
 export function cardPreinstalledDlcs(coreVersion: string, entryIds: ReadonlySet<string>) {
   return cardBundles(coreVersion).flatMap(({ packageId, displayName, memberEntryIds }) => (
     memberEntryIds.every(entryId => entryIds.has(entryId)) ? [{ packageId, displayName, memberEntryIds: [...memberEntryIds] }] : []

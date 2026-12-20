@@ -46,7 +46,7 @@ describe('installed built-in DLCs after an in-place card upgrade', () => {
   });
 
   it('keeps every removal recorded on the same card', () => {
-    expect(installedBuiltinDlcsOn('5.7.0', [MVU])).toEqual([MVU]);
+    expect(installedBuiltinDlcsOn('5.7.0', [MVU], '5.7.0')).toEqual([MVU]);
     expect(installedBuiltinDlcsOn('5.7.0', [], '5.7.0')).not.toContain(JUBAOQIANKUN);
   });
 });

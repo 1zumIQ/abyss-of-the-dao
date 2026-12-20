@@ -1,6 +1,6 @@
 # ADR: Supply Workshop Injection from Card Data
 
-> Status: Accepted. Implementation and migration pending.
+> Status: Accepted and implemented.
 >
 > Date: 2026-12-19
 >
@@ -48,13 +48,13 @@ Keep the same interpretation in Registry maintenance and actual installs.
 
 The [single-core specification](../compose/spec/workshop-single-core-and-entry-replacement.md#historical-releases)
 owns the mapping and [injection contract](../compose/spec/workshop-single-core-and-entry-replacement.md#official-character-pool-dlc).
-The [cutover specification](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#migrating-published-workshop-injection)
-covers previous releases and installed copies.
+Production never published injection as a package. Its Preview releases and
+installed copies get no compatibility handling.
 
 ## Consequences
 
 New cards can support injection without waiting for an operator release.
 A missing historical DLC publication no longer blocks reconciliation.
-Actual dependency conflicts still do. Existing signed releases and frozen
-plans retain their original meaning. Switching an installed copy to the
-built-in DLC requires confirmation even when its ID and version match.
+Actual dependency conflicts still do. Production releases that depend on
+the historical injection component resolve to the built-in DLC. Preview's
+injection package must be removed before this build deploys there.

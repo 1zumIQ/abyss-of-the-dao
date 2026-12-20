@@ -1,7 +1,7 @@
 # Workshop single core and entry replacement
 
-> Status: Single core and replacement implemented. The [built-in injection amendment](../../decisions/2026-12-19-workshop-builtin-injection.md)
-> includes per-card historical relations and a deployment gate. Implementation is pending.
+> Status: Single core and replacement implemented. The [built-in injection amendment](../../decisions/2026-12-19-workshop-builtin-injection.md),
+> with per-card historical relations and a deployment gate, is implemented.
 > See the [card core](../../architecture/workshop-card-core.md) for current behavior.
 >
 > Decision: [One Workshop core and in-place entry replacement](../../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md).
@@ -92,9 +92,8 @@ On import, allow removal or upgrade of an incompatible installation.
 
 Before activating a new Workshop build through Workers Builds or manual
 deployment, run [Registry maintenance's integrity and drift checks](../../../packages/registry/src/server/publication/maintenance.ts)
-read-only with the candidate's Card Data and resolver. Use the target's
-current signed Index and [classify historical injection releases](./workshop-preinstalled-dlcs-and-text-patches.md#migrating-published-workshop-injection)
-when building the catalog. Check each environment independently, even
+read-only with the candidate's Card Data and resolver against the target's
+current signed Index. Check each environment independently, even
 when Manifest hashes are unchanged. Only a confirmed empty Registry may
 bootstrap without packages.
 
@@ -104,11 +103,14 @@ verification, leave traffic unchanged and report the failed input or the
 release, dependency path and unsatisfied constraint to the operator.
 
 Check the head immediately before issuing the activation command. Repeat
-the proof if the build or head changed. Publication can still race with
+the proof if the head changed; refuse activation if the build changed. Publication can still race with
 the traffic switch. Retain the existing queued Manifest revalidation,
 Registry pointer checks and [post-deploy reconciliation](./workshop-registry-metadata-queue.md).
 This gate covers new builds. Rollback to a retained Worker version keeps
-its existing compatibility review.
+its existing compatibility review. The gate reads the head through the
+incumbent Worker's Registry route, so a broken route blocks every build:
+first [roll back to a retained version](../../architecture/cloudflare-workers-builds-runtime.md#version-deployment-and-branch-lifecycle)
+whose route works, then deploy the fix.
 
 ## Package entries
 
@@ -232,8 +234,7 @@ On 5.7.0 it also supplies one EC 4 Worldbook `textPatch` per
 [directory controller](./workshop-preinstalled-dlcs-and-text-patches.md#runtime-directories).
 Preview and Tavern check the merged slot templates and directory reads
 before writing. Permit independent edits elsewhere. See
-[selection](./workshop-preinstalled-dlcs-and-text-patches.md#character-management)
-and [migration](./workshop-preinstalled-dlcs-and-text-patches.md#migrating-published-workshop-injection).
+[selection](./workshop-preinstalled-dlcs-and-text-patches.md#character-management).
 
 ## In-place writes and restoration
 
@@ -292,7 +293,7 @@ contains Workshop templates.
   and verify the gate passes. A failed Index read must block activation.
 - Change the Registry head after a passing check. Verify the new release
   participates in the repeated proof before the activation command.
-- With no external injection releases, resolve the historical exact 5.5.5
+- Resolve the historical exact 5.5.5
   dependency and the 5.5.4 core pin with injection range `^5.4.2`. Reject
   a mismatched exact range. Verify maintenance and installation agree.
 - Resolve a dependent through the replacement creator with the optional

@@ -8,9 +8,14 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
-import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
+import {
+  deepFreezeLocalPreviewValue, type LocalPreviewActualCoreV1, type LocalPreviewActualStateV1,
+} from '@daoyuan/previewer/domain/actual-state';
 import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
-import { createLocalPreviewProposalStateV1, prepareLocalPreviewProposalActionV1, type LocalPreviewResolutionRequestV1 } from '@daoyuan/previewer/domain/proposal';
+import {
+  automaticBuiltinDlcs, createLocalPreviewProposalStateV1, executeLocalPreviewProposalActionV1, prepareLocalPreviewProposalActionV1,
+  type LocalPreviewResolutionRequestV1,
+} from '@daoyuan/previewer/domain/proposal';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import { createLocalPreviewResolverV1 } from './adapter';
 import {
@@ -170,6 +175,35 @@ function release(
   return { version, dependencies, conflicts };
 }
 
+/** Proposal ports over a real resolver that records each result. */
+function proposalPorts(subject: ReturnType<typeof resolver>) {
+  const solved: unknown[] = [];
+  const ports = {
+    resolver: { resolve: async (request: LocalPreviewResolutionRequestV1) => {
+      const result = await subject.resolve(request);
+      solved.push(result);
+      return result;
+    } },
+    releaseDefaults: { hydrate: async (packages: readonly Readonly<{
+      packageId: string; packageType: 'dlc' | 'mod'; version: string; artifactSha256: string;
+    }>[]) => ({ status: 'complete' as const, releases: packages.map(pkg => ({ ...pkg, entries: [] })) }) },
+  };
+  return { solved, ports };
+}
+
+/** An exact 5.2.0 card that offers injection, with its recorded membership and packages. */
+function actualCard(
+  membership: Pick<LocalPreviewActualCoreV1, 'installedBuiltinDlcs' | 'automaticBuiltinDlcs'> = {},
+  packages: LocalPreviewActualStateV1['packages'] = [],
+): LocalPreviewActualStateV1 {
+  return {
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1, regexExecution: null, scriptExecution: null,
+    cardContext: 'exact', coreVersion: '5.2.0', cardManifestHash: `sha256:${'f'.repeat(64)}`,
+    closureStatus: 'complete', packages, diagnostics: [],
+    core: { id: CORE_ID, kind: 'core', version: '5.2.0', entries: [], diagnostics: [], entryGroups: [], ...membership },
+  };
+}
+
 function resolver(packages: readonly PackageFixture[], options: Readonly<{
   isCancelled?: () => boolean;
   coreVersions?: readonly string[];
@@ -265,6 +299,54 @@ describe('local PubGrub resolver adapter', () => {
       ],
       diagnosticCodes: [],
     });
+  });
+
+  it('drops the character-pool DLC a removed Mod pulled in', async () => {
+    const subject = resolver([{
+      packageId: A_ID,
+      releases: [release('1.0.0', { [INJECTION_ID]: '^5.2.0' })],
+    }]);
+    const { solved, ports } = proposalPorts(subject);
+    const start = createLocalPreviewProposalStateV1(actualCard());
+
+    const added = await executeLocalPreviewProposalActionV1(start, {
+      actionId: 'add', action: { kind: 'add-package', packageId: A_ID, packageType: 'dlc' }, ...ports,
+    });
+    expect(solved.at(-1)).toMatchObject({ status: 'resolved', loadOrder: [CORE_ID, POOL_ID, A_ID] });
+    expect(added.core?.installedBuiltinDlcs).toEqual([POOL_ID]);
+    // The apply plan records it as automatic, so a later import keeps it out of the roots.
+    expect(automaticBuiltinDlcs(added.core)).toEqual([POOL_ID]);
+
+    const removed = await executeLocalPreviewProposalActionV1(added, {
+      actionId: 'remove', action: { kind: 'remove-package', packageId: A_ID }, ...ports,
+    });
+    expect(solved.at(-1)).toMatchObject({ status: 'resolved', loadOrder: [CORE_ID] });
+    expect(removed.core?.installedBuiltinDlcs).toEqual([]);
+    expect(removed.packages).toEqual([]);
+  });
+
+  it.each([
+    ['drops an automatic', [POOL_ID], []],
+    ['keeps an explicitly selected', undefined, [POOL_ID]],
+  ])('%s character-pool DLC when a later session removes its dependent Mod', async (_, automatic, expected) => {
+    const subject = resolver([{
+      packageId: A_ID,
+      releases: [release('1.0.0', { [INJECTION_ID]: '^5.2.0' })],
+    }]);
+    const { ports } = proposalPorts(subject);
+    const observed = { version: '1.0.0', artifactSha256: 'a'.repeat(64), availability: 'available' as const };
+    const imported = createLocalPreviewProposalStateV1(actualCard({
+      installedBuiltinDlcs: [POOL_ID], ...(automatic && { automaticBuiltinDlcs: automatic }),
+    }, [{
+      kind: 'package', id: A_ID, packageType: 'dlc', installationOwnership: 'manual',
+      selectedRelease: observed, observedReleases: [observed], entries: [], diagnostics: [],
+    }]));
+
+    const removed = await executeLocalPreviewProposalActionV1(imported, {
+      actionId: 'remove', action: { kind: 'remove-package', packageId: A_ID }, ...ports,
+    });
+    expect(removed.packages).toEqual([]);
+    expect(removed.core?.installedBuiltinDlcs).toEqual(expected);
   });
 
   it('rejects a mismatched exact injection version', async () => {
@@ -847,7 +929,7 @@ describe('local PubGrub resolver adapter', () => {
     expect(permuted.reasons).toEqual(canonical.reasons);
   });
 
-  it('compiles the catalog once and sends only the reachable graph per action', async () => {
+  it('sends only the reachable graph per action', async () => {
     const unrelated = Array.from({ length: 200 }, (_, index) => ({
       packageId: `dlc:daoyuan.unrelated_${index.toString().padStart(3, '0')}`,
       releases: [release('1.0.0')],
@@ -887,11 +969,5 @@ describe('local PubGrub resolver adapter', () => {
     expect((solverInputs[1] as { nodes: unknown[] }).nodes).toHaveLength(2);
     expect((solverInputs[0] as { nodes: { nodeId: string }[] }).nodes
       .map(({ nodeId }) => nodeId)).toEqual([A_ID, CORE_ID].sort());
-    expect(subject.compilationMetrics()).toEqual({
-      catalogCompilations: 1,
-      resolutions: 2,
-      catalogNodes: 202,
-      reachableNodes: 2,
-    });
   });
 });

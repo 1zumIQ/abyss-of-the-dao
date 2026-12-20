@@ -2,7 +2,7 @@ import { cardDlcs, type WorkshopPackageType } from '@daoyuan/content/workshop-id
 import semver from 'semver';
 
 import {
-  isInjectionHistory, builtinDlcNode,
+  builtinDlcNode,
   normalizeReleaseRelations,
   DAOYUAN_CORE_ID,
   type ResolutionRelation,
@@ -114,12 +114,6 @@ export type LocalPreviewResolverV1 = LocalPreviewResolverPortV1 & Readonly<{
   resolveDetailed(
     request: LocalPreviewResolutionRequestV1,
   ): Promise<LocalPreviewResolverDetailedResultV1>;
-  compilationMetrics(): Readonly<{
-    catalogCompilations: 1;
-    resolutions: number;
-    catalogNodes: number;
-    reachableNodes: number;
-  }>;
 }>;
 
 class ResolverAdapterInputError extends Error {}
@@ -206,7 +200,7 @@ function createCardCatalogNode(coreVersion: string, packageId?: string): Catalog
 function compileCatalog(index: RegistryIndex, coreVersion: string | null): CompiledCatalog {
   const packageNodes = new Map<string, CatalogNode>();
   for (const pkg of index.packages) {
-    if (!isInjectionHistory(pkg)) packageNodes.set(pkg.packageId, createPackageCatalogNode(pkg, coreVersion));
+    packageNodes.set(pkg.packageId, createPackageCatalogNode(pkg, coreVersion));
   }
   return Object.freeze({
     packageNodes,
@@ -926,8 +920,6 @@ export function createLocalPreviewResolverV1(input: Readonly<{
     maxSolverIterations: input.maxSolverIterations ?? DEFAULT_MAX_SOLVER_ITERATIONS,
     maxDurationMs: input.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
   });
-  let resolutions = 0;
-  let reachableNodes = 0;
 
   const resolveDetailed = async (
     requestInput: LocalPreviewResolutionRequestV1,
@@ -952,8 +944,6 @@ export function createLocalPreviewResolverV1(input: Readonly<{
         request.data,
         limits,
       );
-      resolutions += 1;
-      reachableNodes = compiled.nodes.size;
     } catch {
       return Object.freeze({
         result: incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']),
@@ -1055,11 +1045,5 @@ export function createLocalPreviewResolverV1(input: Readonly<{
       (await resolveDetailed(request)).result
     ),
     resolveDetailed,
-    compilationMetrics: () => Object.freeze({
-      catalogCompilations: 1 as const,
-      resolutions,
-      catalogNodes: registryIndex.packages.length + 1,
-      reachableNodes,
-    }),
   }) as LocalPreviewResolverV1;
 }

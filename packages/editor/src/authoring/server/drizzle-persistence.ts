@@ -1,4 +1,3 @@
-import { isBuiltinDlc } from '@daoyuan/content/workshop-identity';
 import 'server-only';
 
 import {
@@ -171,7 +170,6 @@ export const persistNextVersionDraft = Effect.fn('editor.persist-next-version-dr
     if (
       !lockedPackage
       || !lockedPackage.packageId
-      || isBuiltinDlc(lockedPackage.packageId)
       || lockedPackage.deletedAt !== null
       || !hasWorkshopPackageMutationCapability(
         record.actor,
