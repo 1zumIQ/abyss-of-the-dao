@@ -611,11 +611,10 @@ function ResetView({
   const currentInstallations = doctor.deletable.filter(({ record }) => concernsCurrentCard(record));
   const deletions = currentInstallations.filter(({ repairs }) => repairs !== null);
   const blocked = currentInstallations.length - deletions.length;
-  const replacementCount = deletions.reduce((total, { record }) => total + (record.installation?.replacementCount ?? 0), 0);
   return (
     <>
       <p className={styles.intro}>{t('reset.description')}</p>
-      <Group title={t('reset.previewTitle')} description={t('reset.previewDescription', { count: deletions.length, replacements: replacementCount })}>
+      <Group title={t('reset.previewTitle')} description={t('reset.previewDescription', { count: deletions.length })}>
         {deletions.length === 0 ? <EmptyState description={t('reset.none')} icon={<ShieldCheck />} title={t('reset.noneTitle')} /> : (
           <ul className={styles.rows}>
             {deletions.map(({ record }) => <RecordRow cardName="" current={record.owner.linkedByCurrentCard} key={record.handle} record={record} t={t} />)}

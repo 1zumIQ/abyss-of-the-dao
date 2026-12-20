@@ -33,7 +33,6 @@ function projectRecord(
       ? null
       : {
           revision: record.ledger.revision,
-          replacementCount: record.ledger.replacements.length,
           packages: record.ledger.packages.map((pkg) => ({
             packageId: pkg.packageId,
             displayName: pkg.displayName,
