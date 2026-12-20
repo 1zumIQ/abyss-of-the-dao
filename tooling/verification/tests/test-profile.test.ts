@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
 import type { VitestProfile } from '@daoyuan/config/testing/vitest-profile-reporter';
 
-import { benchmarkRound, benchmarkSummary } from '../test-profile/benchmark-report.ts';
+import { benchmarkResourceSummary, benchmarkRound, benchmarkSummary } from '../test-profile/benchmark-report.ts';
 import { measureAttempt } from '../test-profile/ci-runs.ts';
 import { summarize, type RunEvidence } from '../test-profile/summary.ts';
 
@@ -94,6 +94,30 @@ describe('browser benchmark evidence', () => {
     expect(() => benchmarkSummary([candidate, next])).toThrow(Error);
     next.metrics[0]!.throttle += 1;
     expect(() => benchmarkSummary([candidate, { ...next, revision: 'base' }])).toThrow(Error);
+  });
+
+  it('aggregates browser CPU and heap peaks without weighting suites by interaction count', () => {
+    const withResources = (revision: 'base' | 'candidate', round: number, value: number) => {
+      const data = structuredClone(reports).map((item) => ({
+        ...item,
+        resources: {
+          cpuMs: value,
+          elapsedMs: value + 1,
+          heapUsedBytes: value * 10,
+          heapPeakBytes: value * 20,
+          heapTotalBytes: value * 30,
+        },
+      }));
+      return { revision, round, ...benchmarkRound(data) };
+    };
+    const summary = benchmarkResourceSummary([
+      withResources('base', 1, 10), withResources('base', 2, 20),
+      withResources('candidate', 1, 30), withResources('candidate', 2, 40),
+    ]);
+    expect(summary.find(({ name }) => name === 'cpuMs')).toMatchObject({
+      base: { median: 60 }, candidate: { median: 140 }, deltaPercent: 133.33333333333334,
+    });
+    expect(summary.find(({ name }) => name === 'heapPeakBytes')?.candidate.median).toBe(700);
   });
 });
 

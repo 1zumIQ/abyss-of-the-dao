@@ -21,6 +21,13 @@ const observation = z.object({
     targetMs: z.number().positive(),
     throttle: z.number().positive(),
   })),
+  resources: z.object({
+    cpuMs: z.number().nonnegative(),
+    elapsedMs: z.number().nonnegative(),
+    heapUsedBytes: z.number().nonnegative(),
+    heapPeakBytes: z.number().nonnegative(),
+    heapTotalBytes: z.number().nonnegative(),
+  }).optional(),
 });
 
 function median(values: number[]): number {
@@ -57,7 +64,15 @@ export function benchmarkRound(files: unknown[]) {
       return { suite, name, throttle, targetMs, values, value };
     });
   });
-  return { browserVersion, metrics };
+  const resources = reports.flatMap((item) => item.resources ?? []);
+  const resource = resources.length === 0 ? undefined : resources.reduce((total, item) => ({
+    cpuMs: total.cpuMs + item.cpuMs,
+    elapsedMs: total.elapsedMs + item.elapsedMs,
+    heapUsedBytes: Math.max(total.heapUsedBytes, item.heapUsedBytes),
+    heapPeakBytes: Math.max(total.heapPeakBytes, item.heapPeakBytes),
+    heapTotalBytes: Math.max(total.heapTotalBytes, item.heapTotalBytes),
+  }));
+  return { browserVersion, metrics, resources: resource };
 }
 
 export type Round = ReturnType<typeof benchmarkRound> & { revision: 'base' | 'candidate'; round: number };
@@ -89,5 +104,25 @@ export function benchmarkSummary(rounds: Round[]) {
     const base = samples.base.length > 0 ? stats(samples.base, targets.base) : null;
     const deltaPercent = base?.median ? 100 * (candidate.median - base.median) / base.median : null;
     return { suite, name, throttle, targetMs, base, candidate, deltaPercent };
+  });
+}
+
+function resourceStats(values: number[]) {
+  return { median: median(values), min: Math.min(...values), max: Math.max(...values) };
+}
+
+/** Summarize optional browser CPU and memory samples without changing timing rows. */
+export function benchmarkResourceSummary(rounds: Round[]) {
+  const names = ['cpuMs', 'elapsedMs', 'heapUsedBytes', 'heapPeakBytes', 'heapTotalBytes'] as const;
+  return names.flatMap((name) => {
+    const values = { base: [] as number[], candidate: [] as number[] };
+    for (const round of rounds) {
+      const value = round.resources?.[name];
+      if (value !== undefined && round.round > 0) values[round.revision].push(value);
+    }
+    if (!values.candidate.length) return [];
+    const candidate = resourceStats(values.candidate);
+    const base = values.base.length ? resourceStats(values.base) : null;
+    return [{ name, base, candidate, deltaPercent: base && base.median ? 100 * (candidate.median - base.median) / base.median : null }];
   });
 }
