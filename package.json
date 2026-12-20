@@ -67,6 +67,7 @@
     "test:e2e:streaming-perf": "pnpm --filter @daoyuan/scripts test:e2e:streaming-perf",
     "benchmark": "tsx tooling/verification/test-profile/benchmark.ts",
     "benchmark:install": "tsx tooling/verification/test-profile/install-browser.ts",
+    "benchmark:tavern-save": "tsx tooling/verification/test-profile/tavern-save.ts",
     "benchmark:worker": "pnpm --filter @daoyuan/workshop profile:registry-download-cpu",
     "benchmark:postgres": "pnpm --filter @daoyuan/workshop profile:postgres-layers",
     "profile:tests": "tsx tooling/verification/test-profile/cli.ts",

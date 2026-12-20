@@ -2,5 +2,6 @@ import type { WorkspaceKnipConfig } from '../../tooling/verification/code-health
 
 export default {
   // Runtime's native-install browser spec bundles its own protocol fixture.
-  entry: ['src/entrypoint/__fixtures__/*.ts', 'e2e/**/*.{config,spec}.ts'],
+  // `pnpm benchmark:tavern-save` runs the benchmark config by path.
+  entry: ['src/entrypoint/__fixtures__/*.ts', 'e2e/**/*.{config,spec}.ts', 'testing/performance/vitest.config.ts', 'testing/performance/*.benchmark.ts'],
 } satisfies WorkspaceKnipConfig;
