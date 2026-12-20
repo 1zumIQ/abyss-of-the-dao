@@ -39,6 +39,17 @@ if a kingdom's description mentions a guild, disabling the guild leaves
 the kingdom's description intact. An entry without a directory row still
 has a switch and retains its original pool eligibility.
 
+### Earlier cards
+
+Cards from 5.4.2 to 5.6.0 offer the opening creator and their two MVU
+status bars as the same Regex-only DLCs, so a historical creator or
+status bar conflict can exclude them there too. Their shipped v1
+Manifests and hashes stay unchanged: reading a verified v1 Manifest adds
+each DLC whose members the card carries. The generator records each
+card's own Regex IDs and script names, which name the DLC. Worldbook
+content DLCs and directories stay on 5.7.0, so core keeps every Worldbook
+entry of an earlier card and no directory is filtered there.
+
 ### Resolution and replacements
 
 Use the existing [built-in DLC node](../../../packages/domain/src/resolution/historical-relations.ts)
@@ -74,11 +85,18 @@ Use the existing `installedBuiltinDlcs` set in the Ledger and captured
 summary for all selected built-ins, including injection on older cards.
 Encode unique IDs in deterministic order. Omit the field on cards with
 no built-in candidates. If absent on import, default to preinstalled DLCs
-only. A recorded set, including `[]`, is authoritative. Preserve observed
-switches and never infer installation from them.
+only. A recorded set, including `[]`, is authoritative for the card it was
+recorded on, which the Ledger names beside it. After an in-place card
+upgrade, a preinstalled DLC that card did not offer starts installed and
+recorded removals stand. A solved repair or pool suggestion records the
+first set on a card whose Ledger has none. Preserve observed switches and
+never infer installation from them.
 
 Carry the observed and proposed membership in the existing source and
-target plan. Preserve unknown source membership for stale-plan checks.
+target plan, the source with its recorded card. Preserve unknown source
+membership for stale-plan checks. A renamed card's package-only recovery
+checks retained packages against the recorded card, never a guessed one,
+and keeps the recorded built-in patches of card-owned entries untouched.
 On a card with built-ins, a confirmed apply records the final set, even
 when no native switch changes. Reuse `primaryWorldbooks` and `cardRegexes` for
 switch changes. Compare membership during no-op detection, fresh preflight and
@@ -303,6 +321,26 @@ changed contracts. Preserve shipped Manifests, hashes and historical
 readers. Reject unsupported plans before writing. Down-level only when
 the complete state round-trips.
 
+Deploy built-in injection with the earlier-card support in Workshop and
+Scripts before publishing migrated packages. Never publish an external
+`dlc:daoyuan.workshop_character_pool`: a 5.7.0-only release would break
+every package that depends on injection on an earlier card.
+
+- Import runs Repair whenever the card shows built-in DLC controls. Publish
+  each de-conflicted release, such as a Mod that drops a status bar
+  conflict it never needed, at cutover. Repair then upgrades it instead of
+  removing the player's built-in status bars.
+- Worldbook content entries belong to `daoyuan.core` before 5.7.0 and to
+  their DLC on 5.7.0. A replacement or text patch authored on 5.7.0 can
+  conflict on an earlier card: pin such a release to core 5.7.0 and keep
+  its predecessor for earlier cards.
+- A release that drops a dependency removes it on upgrade when it was
+  installed automatically. Its release notes say how to restore a status
+  bar the player had replaced.
+- Verify each publication on 5.4.2, 5.5.4, 5.6.0 and 5.7.0, with fresh
+  installations and with Ledger v2–v4 installations through upgrade,
+  Repair and removal.
+
 ## Migrating published Workshop Injection
 
 Reserve the [injection ID](./workshop-single-core-and-entry-replacement.md#official-character-pool-dlc)
@@ -352,7 +390,8 @@ writes changes.
   offer switch migration, read the source card's actual built-in switches
   through the existing maintenance flow when the source is identifiable
   and readable. Verify each source binding by its own UID and original
-  title. Transfer only `entryId` and `enabled` per switch. Resolve the
+  title, and each source creator or status bar Regex by that card's own
+  Regex ID and script name. Transfer only `entryId` and `enabled` per switch. Resolve the
   permanent ID against the target Manifest for its current owner and UID.
   Show proposed changes separately for confirmation,
   keep target values for unknown entries and skip absent owners. A source

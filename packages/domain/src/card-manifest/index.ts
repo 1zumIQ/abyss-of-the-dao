@@ -46,6 +46,7 @@ export {
   cardEntryGroupsOf,
   cardManifestDataSchemaV2,
   cardManifestEnvelopeSchemaV2,
+  cardPreinstalledDlcs,
   decodePersistedCardManifest,
   normalizeCardManifest,
   persistedCardManifestEnvelopeSchema,

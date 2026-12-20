@@ -25,7 +25,7 @@ import {
   packageIdSchemaV1,
 } from '@daoyuan/domain/mod-content/primitives';
 import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import { injectionId, injectionForCard, isBuiltinDlc, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, injectionId, injectionForCard, isBuiltinDlc, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import {
   deepFreezeLocalPreviewValue,
@@ -1329,21 +1329,28 @@ export async function prepareLocalPreviewProposalActionV1(
   const request = resolutionRequest(before, selection, actionId, action);
   let result = await resolver.resolve(request);
   // Only propose removing conflicting inherited bundles. Explicit additions stay roots.
+  // The solver reports one conflict per attempt, so exclude each in turn.
   if (result.status === 'unsatisfiable' && selection.actual?.core && !input.direct) {
     const inherited = installedCardBundles(selection.actual.core);
-    const removable = new Set(result.reasons.flatMap(reason =>
-      reason.kind === 'conflict' && reason.targetNodeId !== injectionId && inherited.includes(reason.targetNodeId)
-        && selection.core?.installedBuiltinDlcs?.includes(reason.targetNodeId) ? [reason.targetNodeId] : []));
-    if (removable.size) {
-      const retry = await resolver.resolve({ ...request,
+    const removable = new Set<string>();
+    let attempt: LocalPreviewResolutionResultV1 = result;
+    while (attempt.status === 'unsatisfiable' && removable.size < inherited.length) {
+      const found = attempt.reasons.flatMap(reason =>
+        reason.kind === 'conflict' && reason.targetNodeId !== injectionId && inherited.includes(reason.targetNodeId)
+          && !removable.has(reason.targetNodeId) && selection.core?.installedBuiltinDlcs?.includes(reason.targetNodeId)
+          ? [reason.targetNodeId] : []);
+      if (!found.length) break;
+      for (const id of found) removable.add(id);
+      attempt = await resolver.resolve({ ...request,
         packages: request.packages.filter(pkg => !removable.has(pkg.packageId)),
         hardExclusions: [...request.hardExclusions, ...removable],
       });
-      if (retry.status === 'resolved') result = retry;
     }
+    if (attempt.status === 'resolved') result = attempt;
   }
   if (result.status === 'resolved') assertResolvedPackageSelections(selection, result.packages);
-  if (result.status === 'resolved' && result.loadOrder && direct.core?.installedBuiltinDlcs) {
+  // A legacy Ledger records no membership; the solved built-ins become the first one.
+  if (result.status === 'resolved' && result.loadOrder && direct.core && cardDlcs(direct.core.version).length) {
     const installedBuiltinDlcs = result.loadOrder.filter(isBuiltinDlc).sort(compareUtf16CodeUnits);
     return { actionId, before, direct: { ...direct, core: { ...direct.core, installedBuiltinDlcs } }, result };
   }

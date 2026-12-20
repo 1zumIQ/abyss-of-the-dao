@@ -1,4 +1,4 @@
-import { injectionId, BUNDLE_CORE_VERSION, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { injectionForCard, injectionId, BUNDLE_CORE_VERSION, isCardOwner } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
 import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
@@ -81,12 +81,21 @@ type ReplacementResolution = Readonly<{
 }>;
 
 type PlanPackage = WorkshopTavernApplyPlan['target' | 'source']['packages'][number];
+type PlanReplacementTarget = Pick<PlanReplacement, 'target'>;
 
 function replacementSide(plan: WorkshopTavernApplyPlan, name: 'source' | 'target', evidence: VerifiedEvidence) {
   const packages: readonly PlanPackage[] = plan[name].packages;
   const byId = new Map(packages.map(pkg => [pkg.release.packageId, pkg]));
+  // Each declaration names the card version its injection was generated for,
+  // which an in-place card upgrade leaves behind on the source side.
+  const load = (version: string) => injectionForCard(version) ? workshopEntriesById(injectionReplacements(version)) : undefined;
+  const versions = new Map<string, ReturnType<typeof load>>();
   const injection = plan[name].installedBuiltinDlcs?.includes(injectionId)
-    ? workshopEntriesById(injectionReplacements(plan.target.coreVersion!)) : undefined;
+    ? (version: string) => {
+        if (!versions.has(version)) versions.set(version, load(version));
+        return versions.get(version);
+      }
+    : undefined;
   return { name, byId, injection, verified: (pkg: PlanPackage) => evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release)) };
 }
 
@@ -151,7 +160,7 @@ function packageOriginal(
 
 function declarationPatches(side: Side, record: Pick<PlanReplacement, 'target' | 'kind' | 'declarations'>) {
   const result = bindWorkshopEntryPatches(record, ({ packageId, version }) => {
-    if (packageId === injectionId && side.injection) return side.injection;
+    if (packageId === injectionId && side.injection) return side.injection(version);
     const pkg = side.byId.get(packageId);
     const material = pkg?.release.version === version ? side.verified(pkg) : undefined;
     return material && workshopEntriesById(material.replacements);
@@ -197,8 +206,19 @@ function failMerge(
  * be reconciled by the plan, with an empty provider set when its last patch
  * goes: otherwise a removed provider's edit would silently stay.
  */
-function assertSourceTargetsReconciled(plan: WorkshopTavernApplyPlan, side: Side): void {
-  const missing = replacementTargetsToRestore(plan.source.replacements, plan.target.replacements, target =>
+/**
+ * Package-only recovery on a card it cannot name leaves the recorded native
+ * selection untouched, including built-in patches of card-owned targets.
+ */
+function retainedBuiltinRecords(capture: CaptureRecord, plan: WorkshopTavernApplyPlan) {
+  const recorded = plan.source.installedBuiltinDlcs;
+  if (plan.target.coreVersion !== undefined || !recorded) return [];
+  return (capture.managedWorldbook?.ledger.replacements ?? []).filter(({ target, declarations }) =>
+    isCardOwner(target.packageId) && declarations.every(({ packageId }) => recorded.includes(packageId)));
+}
+
+function assertSourceTargetsReconciled(plan: WorkshopTavernApplyPlan, side: Side, retained: readonly PlanReplacementTarget[]): void {
+  const missing = replacementTargetsToRestore(plan.source.replacements, [...plan.target.replacements, ...retained], target =>
     !!side.byId.get(target.packageId)?.entries.some(({ entryId }) => entryId === target.entryId));
   if (missing.length) throw new TypeError('Plan omits an installed replacement target whose owner stays');
 }
@@ -342,7 +362,8 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
 
   const targetSide = replacementSide(plan, 'target', evidence);
   const sourceSide = replacementSide(plan, 'source', evidence);
-  assertSourceTargetsReconciled(plan, targetSide);
+  const retained = retainedBuiltinRecords(capture, plan);
+  assertSourceTargetsReconciled(plan, targetSide, retained);
   const sourceReplacements = new Map(plan.source.replacements.map((replacement) => (
     [targetKey(replacement.target), replacement] as const
   )));
@@ -446,9 +467,10 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     const record = core?.record;
     const uid = record?.kind === 'worldbook' ? record.entry.uid : undefined;
     const injection = isWorkshopCharacterEntry(merged) ? merged.content.injection : undefined;
+    const images = 'images' in merged.content ? merged.content.images : undefined;
     const resolved = {
       ...replacement, ownerVersion, content: merged.content,
-      ...(injection && uid !== undefined && { builtinCharacter: { uid, injection } }),
+      ...((injection || images?.length) && uid !== undefined && { builtinCharacter: { uid, ...(injection && { injection }) } }),
     };
     replacements.push(resolved);
     if (record) {
@@ -466,7 +488,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     checkEffectiveInjection(pool, card, coreCapture, replacements, coreTargets);
   }
   return Object.freeze({
-    records: ledgerReplacementRecords(replacements),
+    records: [...ledgerReplacementRecords(replacements), ...retained],
     packageTargets,
     coreTargets: Object.freeze(coreTargets),
   });

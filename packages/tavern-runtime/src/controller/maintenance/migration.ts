@@ -1,4 +1,4 @@
-import { BUNDLE_MIGRATION_SOURCE_VERSION } from '@daoyuan/content/workshop-identity';
+import { BUNDLE_MIGRATION_SOURCE_VERSION, cardBuiltinRegexes } from '@daoyuan/content/workshop-identity';
 import { migrationTitles, migrationTitlesByCoreVersion } from '@daoyuan/card-data/bundles';
 import { workshopWorldbookTitle, type WorkshopTavernInstallationInspectionV1 } from '@daoyuan/domain/tavern';
 import * as Effect from 'effect/Effect';
@@ -9,9 +9,14 @@ import type { InstallationMaintenanceView } from './classify';
 
 type SwitchSource = NonNullable<WorkshopTavernInstallationInspectionV1['switchSources']>[number];
 
-/** Match reviewed source bindings by both UID and original title. */
-function sourceSwitches(book: WorkshopTavernWorldbookProjection, coreVersion?: string) {
-  const entries = indexPrimaryEntries(book);
+type MigrationCard = NonNullable<InstallationMaintenanceView['observation']['links']['migrationCards']>[number];
+
+/**
+ * Match reviewed source bindings by both UID and original title, and the
+ * card's built-in DLC Regexes by both ID and script name.
+ */
+function sourceSwitches(book: WorkshopTavernWorldbookProjection | null, { coreVersion, regexes }: MigrationCard) {
+  const entries = book ? indexPrimaryEntries(book) : new Map<number, never>();
   const switches: SwitchSource['switches'] = [];
   const seen = new Set<string>();
   let sourceVersion = BUNDLE_MIGRATION_SOURCE_VERSION;
@@ -40,7 +45,11 @@ function sourceSwitches(book: WorkshopTavernWorldbookProjection, coreVersion?: s
       switches.push({ entryId, enabled: entry.enabled });
     }
   }
-  return { sourceVersion, switches };
+  for (const [entryId, [id, name]] of cardBuiltinRegexes(coreVersion ?? BUNDLE_MIGRATION_SOURCE_VERSION)) {
+    const regex = regexes?.find(item => item.id === id && item.scriptName === name);
+    if (regex) switches.push({ entryId, enabled: regex.enabled });
+  }
+  return { sourceVersion: coreVersion ?? sourceVersion, switches };
 }
 
 /** Switch discovery is advisory. It can never make the package list or Doctor unavailable. */
@@ -51,14 +60,14 @@ export const readMigrationSources = Effect.fn('tavern.maintenance.migration-sour
 ) {
   const { links, scan } = view.observation;
   const sources: SwitchSource[] = [];
-  for (const { characterId, primary, coreVersion } of links.migrationCards ?? []) {
+  for (const card of links.migrationCards ?? []) {
+    const { characterId, primary } = card;
     if (characterId === scan.characterId || primary === scan.bindings.primary) continue;
     const book = yield* readCharacterWorldbook(reader, primary, undefined).pipe(
-      // An unreadable primary book leaves manual package copying available.
+      // An unreadable primary book leaves manual package copying and Regex switches available.
       Effect.catch(() => Effect.succeed(null)),
     );
-    if (!book) continue;
-    const matched = sourceSwitches(book, coreVersion);
+    const matched = sourceSwitches(book, card);
     if (matched.switches.length === 0) continue;
     const index = view.records.findIndex(record => record.claimantId === characterId && record.ledger !== null);
     const recordHandle = inspection.records[index]?.handle ?? null;

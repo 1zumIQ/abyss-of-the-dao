@@ -15,7 +15,7 @@ import { expect, it } from 'vitest';
 
 import {
   apply, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan,
-  fixtureRelease, indexSha256, managedLedger, packageId, plan, planRelease, prepare, registerSignedPatch, removalPlan, resetControllerFixtures,
+  fixtureRelease, indexSha256, managedLedger, packageId, plan, planRelease, prepare, recordedMembership, registerSignedPatch, removalPlan, resetControllerFixtures,
 } from './__fixtures__/controller';
 import { createWorkshopContentRuntime } from '../runtime/content';
 import { FakeAdapter } from './__fixtures__/fake-adapter';
@@ -107,7 +107,7 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
       kind: 'source-target', snapshotId: snapshot.snapshotId,
       registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
       source: {
-        ...(snapshot.installation?.installedBuiltinDlcs && { installedBuiltinDlcs: snapshot.installation.installedBuiltinDlcs }),
+        ...recordedMembership(snapshot),
         packages: capturedSourcePackages(snapshot).map(pkg => ({ ...pkg, contentVersion: injection.contentVersion })),
         replacements: capturedSourceReplacements(snapshot), cardRegexes,
         primaryWorldbooks: switches.map(({ sourceId, entry }) => ({ sourceId, enabled: entry.enabled })),
@@ -190,7 +190,7 @@ it.each([0, 1])('preserves %i selected DLCs when removing a package after a card
   expect(remove.source.packages).toEqual([]);
   await apply(harness, currentPlan({
     ...remove,
-    source: { ...remove.source, installedBuiltinDlcs: snapshot.installation?.installedBuiltinDlcs },
+    source: { ...remove.source, ...recordedMembership(snapshot) },
   }), 'remove_after_rename', []);
   expect((await capture(createHarness(adapter))).installation).toMatchObject({ packages: [], installedBuiltinDlcs });
 });
@@ -201,7 +201,7 @@ it('records a membership-only removal and rejects a stale claim even when all na
   const proposal = async (source: string[] | undefined, installedBuiltinDlcs: string[]) => currentPlan({
     kind: 'source-target', snapshotId: (await capture(harness)).snapshotId,
     registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
-    source: { ...side, ...(source && { installedBuiltinDlcs: source }) },
+    source: { ...side, ...(source && { installedBuiltinDlcs: source, coreVersion: BUNDLE_CORE_VERSION }) },
     target: { ...side, coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs },
   });
   await apply(harness, await proposal(undefined, installedIds), 'record_disabled_bundles');
@@ -239,7 +239,7 @@ it('restores a signed Character body and clears its portrait when its provider a
       registry: { trustDomain: 'preview', generation: '1', indexSha256 },
       evidence: selected,
       source: {
-        ...(snapshot.installation?.installedBuiltinDlcs && { installedBuiltinDlcs: snapshot.installation.installedBuiltinDlcs }),
+        ...recordedMembership(snapshot),
         packages: capturedSourcePackages(snapshot), replacements: capturedSourceReplacements(snapshot),
         cardRegexes: [], primaryWorldbooks: changes.map(({ sourceId, entry }) => ({ sourceId, enabled: entry.enabled })),
       },
@@ -298,7 +298,7 @@ it('checks retained local directories but accepts a provider removal that restor
       kind: 'source-target', snapshotId: snapshot.snapshotId,
       registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence,
       source: {
-        ...(snapshot.installation?.installedBuiltinDlcs && { installedBuiltinDlcs: snapshot.installation.installedBuiltinDlcs }),
+        ...recordedMembership(snapshot),
         packages: capturedSourcePackages(snapshot).map(pkg => ({ ...pkg, contentVersion: version(pkg.release.packageId) })),
         replacements: capturedSourceReplacements(snapshot), cardRegexes: [], primaryWorldbooks: [],
       },

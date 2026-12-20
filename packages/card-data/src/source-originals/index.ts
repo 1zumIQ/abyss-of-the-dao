@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createHash } from 'node:crypto';
-import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
+import { cardBundles, compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
 import { workshopTextBody } from '@daoyuan/domain/entry-patch';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -322,7 +322,10 @@ const buildDocument = Effect.fn('card-data.build-originals-document')(function* 
       }
       if (sourceBinding.sourceType === 'worldbook') enabled.add(sourceBinding.sourceId);
     }
-    for (const kind of Object.keys(directoryUids) as (keyof typeof directoryUids)[]) {
+    // Directories list Worldbook DLC members; a card with only Regex DLCs has none to filter.
+    const directories = cardBundles(derived.coreVersion).some(bundle => bundle.uids.length)
+      ? Object.keys(directoryUids) as (keyof typeof directoryUids)[] : [];
+    for (const kind of directories) {
       const definition = core.card.entries.find(({ sourceBinding }) =>
         sourceBinding.sourceType === 'worldbook' && sourceBinding.sourceId === directoryUids[kind]);
       const original = definition && derived.original(definition.entryId);
