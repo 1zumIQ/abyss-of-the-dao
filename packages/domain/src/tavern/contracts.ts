@@ -16,7 +16,7 @@ import {
 import { z } from 'zod';
 import { characterInjectionSchema } from '@daoyuan/domain/entry-content/kind-content';
 import { imageSchemaV2 } from '@daoyuan/content/images';
-import { injectionId, BUNDLE_CORE_VERSION, DAOYUAN_CORE_ID, isBuiltinDlc, isCardOwner, WORKSHOP_PACKAGE_TYPES, workshopEntryKey, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { injectionId, installedBuiltinDlcsOn, DAOYUAN_CORE_ID, isBuiltinDlc, isCardOwner, WORKSHOP_PACKAGE_TYPES, workshopEntryKey, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { EMBED_THEMES } from '@daoyuan/embed/protocol/theme';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -822,7 +822,9 @@ const workshopTavernPlanSourceReplacementSchemaV1 = z.strictObject({
 
 export const workshopTavernReplacementRecordSchemaV1 = workshopTavernPlanSourceReplacementSchemaV1.extend({
   images: z.array(imageSchemaV2).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).optional(),
-  builtinCharacter: z.strictObject({ uid: nonNegativeSafeIntegerSchema, injection: characterInjectionSchema }).optional(),
+  // The native UID of a built-in Worldbook or Character target whose images
+  // or merged injection flags the runtime reads, with those flags.
+  builtinCharacter: z.strictObject({ uid: nonNegativeSafeIntegerSchema, injection: characterInjectionSchema.optional() }).optional(),
 });
 
 function addReplacementRecordIssues(
@@ -861,9 +863,17 @@ const installedBuiltinDlcs = z.array(boundedIdentifierSchema.refine(isBuiltinDlc
   .refine(ids => ids.every((id, index) => index === 0 || ids[index - 1]! < id), 'Expected sorted, unique built-in DLC IDs')
   .optional();
 
+/**
+ * The card whose built-in DLCs `installedBuiltinDlcs` lists. After an in-place
+ * card upgrade, a DLC that card did not offer is still installed. Absent, the
+ * membership was recorded on the current card.
+ */
+const builtinDlcsCoreVersion = boundedIdentifierSchema.optional();
+
 const installationChanges = {
   replacements: workshopTavernReplacementRecordsSchemaV1,
   installedBuiltinDlcs,
+  coreVersion: builtinDlcsCoreVersion,
 };
 
 /**
@@ -2181,6 +2191,7 @@ const switchScopeSchema = z.array(workshopTavernSourceSwitchStateSchemaV1)
 
 const workshopTavernApplySourceSchemaV3 = z.strictObject({
   installedBuiltinDlcs,
+  coreVersion: builtinDlcsCoreVersion,
   packages: z.array(workshopTavernPlanSourcePackageSchemaV3)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
   cardRegexes: z.array(workshopTavernCardRegexSwitchSchemaV1)
@@ -3743,19 +3754,17 @@ export function workshopTavernVerificationPlan(
 ): WorkshopTavernApplyPlan {
   const { source, target } = plan;
   if (!source.installedBuiltinDlcs || target.installedBuiltinDlcs) return plan;
-  // Renamed cards have no name lookup. Preinstalled membership predates
-  // on-demand injection and was only recorded by the bundle card.
-  const coreVersion = capturedCoreVersion ?? (source.installedBuiltinDlcs.includes(injectionId)
-    ? source.replacements.find(item => item.declarations.some(d => d.packageId === injectionId))?.ownerVersion
-    : BUNDLE_CORE_VERSION);
-  if (!coreVersion || target.coreVersion || target.primaryWorldbooks.length || target.cardRegexes.length || target.cardScripts.length
+  // A renamed card has no name lookup; the Ledger names the card it recorded.
+  const coreVersion = capturedCoreVersion ?? source.coreVersion;
+  if (target.coreVersion || target.primaryWorldbooks.length || target.cardRegexes.length || target.cardScripts.length
     || !releases || target.packages.length >= releases.size
     || target.packages.some(({ release }) => !isWorkshopTavernPlanReleaseExactV1(releases.get(release.packageId), release))) {
     throw new TypeError('Package recovery must remove only recorded releases');
   }
+  if (!coreVersion) return plan;
   return {
     ...plan,
-    target: { ...target, installedBuiltinDlcs: source.installedBuiltinDlcs, coreVersion },
+    target: { ...target, installedBuiltinDlcs: installedBuiltinDlcsOn(coreVersion, source.installedBuiltinDlcs, source.coreVersion), coreVersion },
   };
 }
 

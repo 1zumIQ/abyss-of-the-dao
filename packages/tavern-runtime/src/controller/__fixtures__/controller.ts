@@ -402,6 +402,17 @@ export function capturedSourceReplacements(
   }));
 }
 
+/** The plan source restates the Ledger's membership and the card it was recorded on. */
+export function recordedMembership(
+  snapshot: Readonly<{ installation?: Readonly<{ installedBuiltinDlcs?: readonly string[]; coreVersion?: string }> | null }>,
+) {
+  const installation = snapshot.installation;
+  return installation?.installedBuiltinDlcs ? {
+    installedBuiltinDlcs: [...installation.installedBuiltinDlcs],
+    ...(installation.coreVersion && { coreVersion: installation.coreVersion }),
+  } : {};
+}
+
 export function fixtureRelease(version: string, sha256: string, documentSha256: string): WorkshopTavernReleaseIdentityV1 {
   return {
     packageId, version, releaseDocumentSha256: documentSha256,

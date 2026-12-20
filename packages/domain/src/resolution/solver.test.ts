@@ -357,11 +357,14 @@ describe('historical relations in resolution', () => {
       { conflicts: { 'daoyuan.character_creator': '*' } })]);
     const requiresOriginal = availablePackage(omegaId, [release('1.0.0', { 'daoyuan.character_creator': '*' })]);
     const { resolve } = prepareWorkshopCatalog(catalog([dependent, replacement, requiresOriginal], {
-      coreVersions: ['5.6.0', '5.7.0'],
+      coreVersions: ['5.4.0', '5.6.0', '5.7.0'],
     }));
-    expect(resolve(request({ coreVersion: '5.6.0', packages: solve(alphaId) })).status).toBe('failed');
-    const compatible = expectResolved(resolve(request({ coreVersion: '5.7.0', packages: solve(alphaId) })));
-    expect(compatible.packages.map(pkg => pkg.id)).toEqual([betaId, alphaId]);
+    // The core still owns the creator on 5.4.0; from 5.4.2 it is a removable built-in DLC.
+    expect(resolve(request({ coreVersion: '5.4.0', packages: solve(alphaId) })).status).toBe('failed');
+    for (const coreVersion of ['5.6.0', '5.7.0']) {
+      const compatible = expectResolved(resolve(request({ coreVersion, packages: solve(alphaId) })));
+      expect(compatible.packages.map(pkg => pkg.id)).toEqual([betaId, alphaId]);
+    }
     expect(resolve(request({ coreVersion: '5.7.0', packages: solve(alphaId, omegaId) })).status).toBe('failed');
     expect(resolve(request({ coreVersion: '5.7.0', packages: solve(omegaId), excludedPackageIds: [creator] })).status).toBe('failed');
   });

@@ -21,7 +21,7 @@ describe('published Workshop Tavern core card source', () => {
 
     const pinned = await Effect.runPromise(source.resolve({ cardName: registration.formalName, targetIds, cardManifest: published.data }));
 
-    expect(pinned).toEqual({ coreVersion: '5.6.0', entries: card.entries, originals });
+    expect(pinned).toEqual({ coreVersion: '5.6.0', entries: card.entries, preinstalledDlcs: card.preinstalledDlcs, originals });
     expect(load).toHaveBeenCalledWith({ coreVersion: '5.6.0', cardManifestHash, entries: [first] });
   });
 

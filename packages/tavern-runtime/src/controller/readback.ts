@@ -20,7 +20,7 @@ import type {
 } from '../adapters';
 import { workshopTavernCharacterBindingsSchema } from '../adapters';
 import { admitWorkshopTavernSnapshotSize } from './snapshot-admission';
-import { assertWorldbookSourceCoverage } from './plan-materialization';
+import { assertWorldbookSourceCoverage, builtinMembership } from './plan-materialization';
 import {
   createWorkshopTavernControlEntry,
   workshopTavernWorldbookName,
@@ -183,7 +183,7 @@ export class WorkshopTavernApplyReadbackMismatchError extends TypeError {
 function buildLedger(prepared: PreparedPlan): WorkshopTavernInstallationLedger {
   return {
     kind: 'installation-ledger',
-    ...(prepared.target.installedBuiltinDlcs && { installedBuiltinDlcs: prepared.target.installedBuiltinDlcs }),
+    ...builtinMembership(prepared.target),
     installationId: prepared.capture.installationId,
     revision: prepared.capture.expectedRevision + 1,
     registry: prepared.registry.identity,
@@ -422,7 +422,7 @@ export function buildTargetState(
   // A switch-only apply can leave the existing book and ledger at their
   // current revision when none of the data they own needs to change.
   const keepManagedWorldbook = existing?.bound === true && managedWorldbook !== null
-    && canonicalJsonEquals(existing.ledger.installedBuiltinDlcs ?? null, prepared.target.installedBuiltinDlcs ?? null)
+    && canonicalJsonEquals(builtinMembership(existing.ledger), builtinMembership(prepared.target))
     && canonicalJsonEquals(existing.ledger.registry, prepared.registry.identity)
     && canonicalJsonEquals(existing.ledger.packages, prepared.target.packages)
     && canonicalJsonEquals(existing.ledger.replacements, prepared.target.replacements)

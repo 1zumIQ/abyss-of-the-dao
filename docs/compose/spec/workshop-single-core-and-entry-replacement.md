@@ -46,7 +46,7 @@ release alone.
 | Historical target | Dependency | Conflict |
 | --- | --- | --- |
 | `daoyuan.regex.workshop_character_injection` | Require [Workshop Injection](#official-character-pool-dlc). | Exclude matching injection versions. |
-| Component with a proven optional owner on this card | Require that DLC. | Exclude matching versions of that DLC. |
+| Component with proven optional owners on this card | Require its one DLC; with several, require `daoyuan.core`. | Exclude matching versions of every owner. |
 | Component retained in required core | Require `daoyuan.core`. | Reject this core if its version matches. |
 | Explicit core, DLC or Mod ID | Keep the declared dependency. | Keep the declared conflict. |
 
@@ -54,10 +54,15 @@ Apply the injection rule first. For other historical components, look up
 the component's member entry IDs in the candidate card's component or
 corresponding Entry Group data. Resolve each member through the existing
 [entry ownership lookup](../../../packages/content/src/workshop-identity/bundles.ts).
-Use the common owner only when all members exist and agree. Groups confer
-no ownership. Keep no separate mapping table. For unknown components,
-missing members or mixed owners, retain the legacy fallback. Dependencies
-constrain core and conflicts block that candidate with a diagnostic.
+When all members exist and either the core or built-in DLCs alone own
+them, use every distinct owner. Several DLCs can share one component: the
+status bar component splits across two status bar DLCs from 5.4.2 and
+three on 5.7.0. A conflict excludes each of them. A dependency cannot
+require alternatives, so it constrains the core. Groups confer no
+ownership. Keep no separate mapping table. For unknown components,
+missing members or owners mixing the core and a DLC, retain the legacy
+fallback. Dependencies constrain core and conflicts block that candidate
+with a diagnostic.
 
 Preserve each original range, including when several declarations converge
 on one ID. Require all dependencies and honor every matching conflict.
@@ -69,9 +74,10 @@ interpreted target, range and candidate core when blocked.
 
 For example, the historical component `daoyuan.character_creator` contains
 the entry `daoyuan.regex.开局创造人物2`. On 5.7.0 its owner is
-`dlc:daoyuan.character_creator`. A matching conflict allows the replacement
-creator and its dependents when that DLC is absent. On a card where core
-owns the entry, the conflict blocks that card.
+`dlc:daoyuan.character_creator`, as on every card from 5.4.2. A matching
+conflict allows the replacement creator and its dependents when that DLC is
+absent. On a card where core owns the entry, such as 5.4.0, the conflict
+blocks that card.
 
 Use the [resolver's per-card attempts](../../../packages/domain/src/resolution/pre-publication-candidate.ts)
 for eligibility and diagnostics. Recognize built-in targets without an

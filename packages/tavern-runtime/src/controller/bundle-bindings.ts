@@ -1,4 +1,4 @@
-import { injectionForCard, injectionId, builtinDlcs, cardBundles } from '@daoyuan/content/workshop-identity';
+import { injectionForCard, injectionId, cardBundles } from '@daoyuan/content/workshop-identity';
 import type { CardBuiltinEntry, CardManifestData } from '@daoyuan/domain/card-manifest';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
@@ -23,21 +23,32 @@ export type WorkshopTavernPinnedCard = Readonly<Pick<CardManifestData, 'preinsta
   originals?: ReadonlyMap<string, WorkshopEntryPatchJson>;
 }>;
 
-/** Check all native bindings, including switches outside the sparse write scope. */
+/** The built-in DLCs of the card the capture names, or none for a renamed card. */
+function capturedBundles(capture: CaptureRecord) {
+  const registration = registeredCardByName(capture.state.cardName);
+  return { registration, bundles: registration ? cardBundles(registration.coreVersion) : [] };
+}
+
+/**
+ * Check all native bindings, including switches outside the sparse write
+ * scope. A player may have deleted or renamed a built-in Regex: a missing
+ * one cannot run, and a renamed one keeps its ID and switch.
+ */
 export function verifyBundleBindings(
   capture: CaptureRecord,
   plan: WorkshopTavernApplyPlan,
   card: WorkshopTavernPinnedCard | null,
 ) {
-  const registration = registeredCardByName(capture.state.cardName);
+  const { registration, bundles } = capturedBundles(capture);
   const installed = plan.target.installedBuiltinDlcs;
-  if (registration && !cardBundles(registration.coreVersion).length && injectionForCard(registration.coreVersion)) {
-    if (!installed && !plan.source.installedBuiltinDlcs) return;
+  // A plan that records no membership keeps every built-in DLC installed.
+  if (!installed && !plan.source.installedBuiltinDlcs) return;
+  if (registration && !bundles.length && injectionForCard(registration.coreVersion)) {
     if (!installed || installed.some(id => id !== injectionId) || card?.coreVersion !== registration.coreVersion
       || plan.target.coreVersion !== registration.coreVersion) throw new TypeError('Invalid Workshop Injection card');
     return;
   }
-  if (!registration || !cardBundles(registration.coreVersion).length) {
+  if (!registration || !bundles.length) {
     if (installed) throw new TypeError('Unknown built-in DLC owner card');
     if (registration && plan.source.installedBuiltinDlcs) {
       throw new TypeError('Card does not support recorded DLCs');
@@ -45,7 +56,8 @@ export function verifyBundleBindings(
     return;
   }
   const primary = capture.state.bindings.primary;
-  if (!installed || !primary || !card?.preinstalledDlcs || card.coreVersion !== registration.coreVersion || plan.target.coreVersion !== card.coreVersion) {
+  if (!installed || (!primary && bundles.some(bundle => bundle.uids.length)) || !card?.preinstalledDlcs
+    || card.coreVersion !== registration.coreVersion || plan.target.coreVersion !== card.coreVersion) {
     throw new TypeError('Preinstalled DLCs require a pinned primary card and explicit membership');
   }
   const definitions = workshopEntriesById(card.entries);
@@ -63,15 +75,12 @@ export function verifyBundleBindings(
       const binding = definitions.get(id)?.sourceBinding;
       if (binding?.sourceType === 'regex') {
         const current = capture.characterRegexCapture.byId.get(binding.sourceId)?.regex;
-        if (!current || current.scriptName !== binding.sourceName) {
-          throw new TypeError('Missing or ambiguous Regex bundle binding');
-        }
-        if (!selected && (regexSwitches.get(binding.sourceId) ?? current.enabled)) {
+        if (current && !selected && (regexSwitches.get(binding.sourceId) ?? current.enabled)) {
           throw new TypeError('An absent bundle cannot leave a Regex enabled');
         }
         continue;
       }
-      if (binding?.sourceType !== 'worldbook') throw new TypeError('Missing native DLC member');
+      if (binding?.sourceType !== 'worldbook' || !primary) throw new TypeError('Missing native DLC member');
       const current = capture.locators.primaryEntry(primary, binding.sourceId);
       if (!current || workshopWorldbookTitle(current.name) !== binding.sourceName) {
         throw new TypeError('Missing or ambiguous primary bundle binding');
@@ -83,17 +92,17 @@ export function verifyBundleBindings(
   }
 }
 
-/** Also protect unchanged switches which are absent from the sparse write scope. */
+/** Also protect unchanged switches of the card's own bundles, which are absent from the sparse write scope. */
 export function bundleBindingsUnchanged(before: CaptureRecord, after: CaptureRecord) {
   const name = before.state.bindings.primary;
-  if (!name || after.state.bindings.primary !== name || before.state.cardName !== after.state.cardName) return false;
-  return builtinDlcs.every(bundle => bundle.uids.every(uid => {
-    const a = before.locators.primaryEntry(name, uid);
-    const b = after.locators.primaryEntry(name, uid);
+  if (after.state.bindings.primary !== name || before.state.cardName !== after.state.cardName) return false;
+  return capturedBundles(before).bundles.every(bundle => bundle.uids.every(uid => {
+    const a = name && before.locators.primaryEntry(name, uid);
+    const b = name && after.locators.primaryEntry(name, uid);
     return a && b && workshopWorldbookTitle(a.name) === workshopWorldbookTitle(b.name) && a.enabled === b.enabled;
   }) && bundle.regexIds.every(id => {
     const a = before.characterRegexCapture.byId.get(id)?.regex;
     const b = after.characterRegexCapture.byId.get(id)?.regex;
-    return a && b && a.scriptName === b.scriptName && a.enabled === b.enabled;
+    return a?.scriptName === b?.scriptName && a?.enabled === b?.enabled;
   }));
 }

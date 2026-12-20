@@ -3,7 +3,7 @@ import {
   workshopEntryContentVersionSchema,
 } from '@daoyuan/domain/entry-content';
 import { dlcPackageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
+import { cardBundles, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
 import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 import { z } from 'zod';
@@ -192,12 +192,15 @@ export function publishedCardEnvelope(data: PublishedCardManifest): PersistedCar
  * resolution. Build-generated Workshop Regex were alternative bodies of
  * source Regex; the official character-pool DLC now patches those source
  * Regex in place, so the generated entries and their component disappear.
+ * A card that offers built-in DLCs gains those whose members it carries;
+ * they never feed its hash.
  */
 function cardCoreFromManifestV1(manifest: CardManifestDataV1): CardManifestData {
   const entries = manifest.entries.filter(
     (entry): entry is CardBuiltinEntry => entry.provenance === 'source-backed',
   );
   const builtinEntryIds = new Set(entries.map(({ entryId }) => entryId));
+  const preinstalledDlcs = cardPreinstalledDlcs(manifest.coreVersion, builtinEntryIds);
   return {
     coreVersion: manifest.coreVersion,
     source: manifest.source,
@@ -214,7 +217,15 @@ function cardCoreFromManifestV1(manifest: CardManifestDataV1): CardManifestData 
             memberEntryIds,
           }];
     }),
+    ...(preinstalledDlcs.length && { preinstalledDlcs }),
   };
+}
+
+/** The built-in DLCs a card offers, as its manifest lists them, among the entries it carries. */
+export function cardPreinstalledDlcs(coreVersion: string, entryIds: ReadonlySet<string>) {
+  return cardBundles(coreVersion).flatMap(({ packageId, displayName, memberEntryIds }) => (
+    memberEntryIds.every(entryId => entryIds.has(entryId)) ? [{ packageId, displayName, memberEntryIds: [...memberEntryIds] }] : []
+  ));
 }
 
 /**

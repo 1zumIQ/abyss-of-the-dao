@@ -1385,7 +1385,8 @@ export function createWorkshopTavernApplyPlanDraft(
     });
   }
 
-  const observed = input.snapshot.tavern?.installation?.installedBuiltinDlcs;
+  const installation = input.snapshot.tavern?.installation;
+  const observed = installation?.installedBuiltinDlcs;
   const selected = input.mode === 'proposal' ? input.proposal.core?.installedBuiltinDlcs : undefined;
   const plan = withPlanFailureReason('plan-contract-invalid', () => (
     workshopTavernApplyPlanSchemaV3.parse({
@@ -1399,7 +1400,7 @@ export function createWorkshopTavernApplyPlanDraft(
       evidence: releaseDocuments.map(({ release }) => release),
       source: {
         packages: sourcePackages,
-        ...(observed && { installedBuiltinDlcs: observed }),
+        ...(observed && { installedBuiltinDlcs: observed, ...(installation.coreVersion && { coreVersion: installation.coreVersion }) }),
         cardRegexes: cardChanges.builtinRegexChanges.map((change) => ({
           sourceId: change.sourceId,
           entryId: change.entryId,

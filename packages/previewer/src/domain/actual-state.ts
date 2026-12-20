@@ -1,5 +1,5 @@
 import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
-import { injectionForCard, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { injectionForCard, installedBuiltinDlcsOn, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import type { WorkshopEntryPatchJson, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
@@ -450,6 +450,8 @@ function coreState(
       });
     }));
   const memberIds = new Set(entries.map(({ entryId }) => entryId));
+  const installation = snapshot.tavern?.installation;
+  const recorded = installation?.installedBuiltinDlcs;
   return Object.freeze({
     kind: 'core',
     id: DAOYUAN_CORE_ID,
@@ -457,7 +459,7 @@ function coreState(
     entries,
     ...(Object.keys(owners).length && { bundleOwners: owners }),
     ...((Object.keys(owners).length || injectionForCard(binding.coreVersion)) && {
-      installedBuiltinDlcs: snapshot.tavern?.installation?.installedBuiltinDlcs,
+      installedBuiltinDlcs: recorded && installedBuiltinDlcsOn(binding.coreVersion, recorded, installation?.coreVersion),
     }),
     entryGroups: Object.freeze(binding.manifest.entryGroups.map(group => Object.freeze({
       ...group,
