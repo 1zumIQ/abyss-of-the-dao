@@ -510,9 +510,7 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
   expect(initial.scripts.map(item => [item.script.id, item.managed])).toEqual([[unrelatedId, null]]);
 
   // First installation: a script-only runtime package and a mixed package together.
-  const resourceProbe = process.env.DAOYUAN_BENCHMARK === 'true'
-    ? await startBrowserResourceProbe(page)
-    : undefined;
+  const resourceProbe = await startBrowserResourceProbe(page);
   const installStartedAt = performance.now();
   let installed: ApplyResult | undefined;
   try {
@@ -521,8 +519,9 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
       { release: 'mixed@1.0.0', entries: [worldbook, regex, mixedScript].map(entryId => ({ entryId, enabled: true, body: 'restore-signed' as const })) },
     ]);
   } finally {
-    if (resourceProbe) {
-      const resources = await resourceProbe.stop();
+    // Only a benchmark run samples resources and records this evidence.
+    const resources = await resourceProbe.stop();
+    if (resources) {
       const evidencePath = info.outputPath('native-install-resources.json');
       await writeFile(evidencePath, JSON.stringify({
         browserVersion: page.context().browser()?.version() ?? null,

@@ -46,13 +46,45 @@ function metric(metrics: readonly CdpMetric[], name: string): number {
   return metrics.find((item) => item.name === name)?.value ?? 0;
 }
 
+/** Browser benchmarks record evidence; the same suites run as CI gates otherwise. */
+function benchmarking(): boolean {
+  return process.env.DAOYUAN_BENCHMARK === 'true';
+}
+
+/** Counts each document's long tasks for the probe; installed in every document it samples. */
+function installLongTaskCounter() {
+  const key = '__daoyuanBrowserResourceProbe';
+  const target = window as unknown as Record<string, { longTaskCount: number; longTaskTotalMs: number; longTaskMaxMs: number }>;
+  if (target[key]) return;
+  const state = { longTaskCount: 0, longTaskTotalMs: 0, longTaskMaxMs: 0 };
+  target[key] = state;
+  if (typeof PerformanceObserver !== 'function') return;
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        state.longTaskCount += 1;
+        state.longTaskTotalMs += entry.duration;
+        state.longTaskMaxMs = Math.max(state.longTaskMaxMs, entry.duration);
+      }
+    }).observe({ type: 'longtask', buffered: true });
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Long Task timing is an optional browser diagnostic and its absence must not affect the interaction under test.
+  } catch {
+    // Long Task timing is unavailable in some browsers.
+  }
+}
+
 /**
  * Sample browser resources while a benchmark interaction is running.
  * TaskDuration is Chromium's main-thread CPU time. Heap values come from the
  * same renderer target, so they describe the client memory that the test can
  * actually observe. The polling keeps a transient heap peak from being lost.
+ * Outside a benchmark run the probe samples nothing and `stop` returns
+ * undefined, so a CI gate measures the interaction without it.
  */
-export async function startBrowserResourceProbe(page: Page) {
+export async function startBrowserResourceProbe(page: Page): Promise<Readonly<{
+  stop: () => Promise<BrowserResourceSample | undefined>;
+}>> {
+  if (!benchmarking()) return Object.freeze({ stop: async () => undefined });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
   const startedAt = performance.now();
@@ -106,7 +138,10 @@ export async function startBrowserResourceProbe(page: Page) {
   };
   const rssTimer = setInterval(() => void sampleRendererRss(), 20);
   const timer = setInterval(() => {
-    if (!sampling) void sample();
+    // A navigation destroys the sampled document mid-read. The next sample
+    // reads its successor, and `stop` samples the settled page.
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A sample lost to navigation is replaced by the next one; stop() still fails on its own sample.
+    if (!sampling) void sample().catch(() => {});
   }, 10);
   const sample = async () => {
     sampling = true;
@@ -160,27 +195,10 @@ export async function startBrowserResourceProbe(page: Page) {
   let longTaskCount = 0;
   let longTaskTotalMs = 0;
   let longTaskMaxMs = 0;
-  await page.evaluate(() => {
-    const key = '__daoyuanBrowserResourceProbe';
-    const state = { longTaskCount: 0, longTaskTotalMs: 0, longTaskMaxMs: 0 };
-    (window as unknown as Record<string, typeof state>)[key] = state;
-    if (typeof PerformanceObserver === 'function') {
-      try {
-        new PerformanceObserver((list) => {
-          for (const entry of list.getEntries()) {
-            state.longTaskCount += 1;
-            state.longTaskTotalMs += entry.duration;
-            state.longTaskMaxMs = Math.max(state.longTaskMaxMs, entry.duration);
-          }
-        }).observe({ type: 'longtask', buffered: true });
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Long Task timing is an optional browser diagnostic and its absence must not affect the interaction under test.
-      } catch {
-        // Long Task timing is unavailable in some browsers.
-      }
-    }
-  });
+  await page.addInitScript(installLongTaskCounter);
+  await page.evaluate(installLongTaskCounter);
   return Object.freeze({
-    stop: async (): Promise<BrowserResourceSample> => {
+    stop: async (): Promise<BrowserResourceSample | undefined> => {
       if (timer) clearInterval(timer);
       clearInterval(rssTimer);
       await sample();
@@ -224,7 +242,7 @@ export async function writeBenchmark(
   metrics: readonly BenchmarkMetric[],
   resources?: BrowserResourceSample,
 ) {
-  if (process.env.DAOYUAN_BENCHMARK !== 'true') return;
+  if (!benchmarking()) return;
   const directory = process.env.DAOYUAN_BENCHMARK_DIR;
   if (!directory) throw new Error('Set DAOYUAN_BENCHMARK_DIR for browser benchmarks.');
   const browserVersion = page.context().browser()?.version();
