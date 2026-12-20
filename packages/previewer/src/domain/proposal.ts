@@ -24,7 +24,7 @@ import {
   packageIdSchemaV1,
 } from '@daoyuan/domain/mod-content/primitives';
 import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, injectionId, injectionForCard, isBuiltinDlc, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import {
   deepFreezeLocalPreviewValue,
@@ -92,8 +92,35 @@ export type LocalPreviewProposedEntryV1 = Pick<LocalPreviewActualEntryV1,
  * card. Its native switches and selected built-in DLCs can change.
  */
 export type LocalPreviewProposedCoreV1 = Pick<LocalPreviewActualCoreV1, 'kind' | 'id' | 'version' | 'installedBuiltinDlcs'> & Readonly<{
+  /**
+   * The built-in DLCs the recorded membership or the user selects: the roots
+   * of every solve. `installedBuiltinDlcs` is the solved membership, which adds
+   * the built-ins a dependency pulled in and drops inherited bundles set aside
+   * for a conflict. Absent, the two are the same.
+   */
+  selectedBuiltinDlcs?: readonly string[];
   entries: readonly LocalPreviewProposedEntryV1[];
 }>;
+
+export function selectedBuiltinDlcs(core: LocalPreviewProposedCoreV1 | null): readonly string[] {
+  return core?.selectedBuiltinDlcs ?? core?.installedBuiltinDlcs ?? [];
+}
+
+/** Record a membership and its roots, keeping the roots only where they differ. */
+function withBuiltinMembership(
+  core: LocalPreviewProposedCoreV1,
+  installed: Iterable<string>,
+  selected: Iterable<string>,
+): LocalPreviewProposedCoreV1 {
+  const { selectedBuiltinDlcs: _selected, ...rest } = core;
+  const installedBuiltinDlcs = [...new Set(installed)].sort(compareUtf16CodeUnits);
+  const roots = [...new Set(selected)].sort(compareUtf16CodeUnits);
+  return {
+    ...rest,
+    installedBuiltinDlcs,
+    ...(!canonicalJsonEquals(roots, installedBuiltinDlcs) && { selectedBuiltinDlcs: roots }),
+  };
+}
 
 export const packageProvenanceSchema = z.enum(['actual', 'user', 'solver']);
 export type LocalPreviewPackageProvenanceV1 = z.infer<typeof packageProvenanceSchema>;
@@ -529,15 +556,25 @@ function proposedCoreFromActual(
   core: LocalPreviewActualCoreV1,
   execution: LocalExecutionGatesV1,
 ): LocalPreviewProposedCoreV1 {
-  return Object.freeze({
+  const proposed: LocalPreviewProposedCoreV1 = {
     kind: 'core',
     id: DAOYUAN_CORE_ID,
     version: core.version,
-    ...(core.bundleOwners && { installedBuiltinDlcs: [...installedCardBundles(core)].sort(compareUtf16CodeUnits) }),
     entries: Object.freeze(core.entries.map((entry) => (
       proposedEntryFromActual(entry, execution, 'core')
     ))),
-  });
+  };
+  if (!core.bundleOwners && core.installedBuiltinDlcs === undefined) return Object.freeze(proposed);
+  // A built-in only a dependency required is no root: it leaves with its last dependent.
+  const installed = installedCardBundles(core);
+  const automatic = new Set(core.automaticBuiltinDlcs);
+  return Object.freeze(withBuiltinMembership(proposed, installed, installed.filter(id => !automatic.has(id))));
+}
+
+/** The installed built-ins no root selects: a dependency pulled them in. */
+export function automaticBuiltinDlcs(core: LocalPreviewProposedCoreV1 | null): readonly string[] {
+  const roots = new Set(selectedBuiltinDlcs(core));
+  return (core?.installedBuiltinDlcs ?? []).filter(id => !roots.has(id));
 }
 
 function proposedPackageFromActual(
@@ -886,19 +923,23 @@ export function applyLocalPreviewPackageActionsV1(
   const pins = new Map(state.hardPins.map((pin) => [pin.packageId, pin]));
   const exclusions = new Set(state.hardExclusions);
   const builtins = new Set(Object.values(state.actual?.core?.bundleOwners ?? {}).map(owner => owner.packageId));
-  const selectedBuiltins = new Set(state.core?.installedBuiltinDlcs);
+  if (state.core && injectionForCard(state.core.version)) builtins.add(injectionId);
+  const selectedBuiltins = new Set(selectedBuiltinDlcs(state.core));
+  const installedBuiltins = new Set(state.core?.installedBuiltinDlcs);
   // Pinning sorts the selection. Later additions retain their insertion order.
   let lastPin: LocalPreviewPackageBatchMemberV1 | undefined;
   for (const action of actions) if (action.kind === 'pin-package') lastPin = action;
   for (const action of actions) {
     const id = packageBatchMemberId(action);
-    if (builtins.has(id)) {
+    if (builtins.has(id) && !packages.has(id)) {
       if (action.kind === 'add-package') {
         selectedBuiltins.add(id);
+        installedBuiltins.add(id);
         exclusions.delete(id);
       } else if (action.kind === 'remove-package') {
         selectedBuiltins.delete(id);
-        exclusions.add(id);
+        installedBuiltins.delete(id);
+        if (!action.allowAsDependency) exclusions.add(id);
       } else fail('ACTION_INVALID');
       continue;
     }
@@ -958,7 +999,7 @@ export function applyLocalPreviewPackageActionsV1(
   }
   return {
     core: state.core && builtins.size
-      ? { ...state.core, installedBuiltinDlcs: [...selectedBuiltins].sort(compareUtf16CodeUnits) }
+      ? withBuiltinMembership(state.core, installedBuiltins, selectedBuiltins)
       : state.core,
     packages: [...packages.values()],
     hardPins: [...pins.values()].sort((a, b) => compareUtf16CodeUnits(a.packageId, b.packageId)),
@@ -1131,6 +1172,7 @@ function applyDirectAction(
     packages,
     hardPins,
     hardExclusions,
+    poolPlan: action.kind === 'add-package' && action.packageId === injectionId ? undefined : state.poolPlan,
     resolution: uncheckedResolution(),
   }) as LocalPreviewProposalSnapshotV1;
 }
@@ -1177,7 +1219,7 @@ function resolutionRequest(
     [pkg.id, pkg.selectedRelease?.version ?? null] as const
   )));
   const builtins = new Set(Object.values(direct.actual?.core?.bundleOwners ?? {}).map(owner => owner.packageId));
-  const roots = direct.core?.installedBuiltinDlcs ?? [];
+  const roots = selectedBuiltinDlcs(direct.core);
   for (const id of roots) builtins.delete(id);
   return deepFreezeLocalPreviewValue({
     actionId,
@@ -1221,7 +1263,7 @@ function assertResolvedPackageSelections(
   }
   const excluded = new Set(direct.hardExclusions);
   for (const { id } of direct.actual?.packages ?? []) {
-    if (!excluded.has(id) && !byPackageId.has(id)) fail('RESOLUTION_RESULT_INVALID');
+    if (id !== injectionId && !excluded.has(id) && !byPackageId.has(id)) fail('RESOLUTION_RESULT_INVALID');
   }
 }
 
@@ -1285,7 +1327,7 @@ function coreWithEffectiveDefaults(
 
 export type TemporaryPackageConstraint = Readonly<{
   direct: LocalPreviewProposalSnapshotV1;
-  action: Extract<LocalPreviewPackageBatchMemberV1, { kind: 'pin-package' | 'remove-package' }>;
+  action: Extract<LocalPreviewPackageBatchMemberV1, { kind: 'add-package' | 'pin-package' | 'remove-package' }>;
 }>;
 
 export type PreparedLocalPreviewProposalActionV1 = Readonly<{
@@ -1315,8 +1357,39 @@ export async function prepareLocalPreviewProposalActionV1(
   const selection = input.direct
     ? { ...direct, ...applyLocalPreviewPackageActionsV1(direct, [input.action]) }
     : direct;
-  const result = await resolver.resolve(resolutionRequest(before, selection, actionId, action));
+  if (selection.packages.some(pkg => isBuiltinDlc(pkg.id)) || selection.hardPins.some(pin => isBuiltinDlc(pin.packageId))) {
+    fail('RESOLUTION_RESULT_INVALID');
+  }
+  const request = resolutionRequest(before, selection, actionId, action);
+  let result = await resolver.resolve(request);
+  // Only propose removing conflicting inherited bundles. Explicit additions stay roots.
+  // The solver reports one conflict per attempt, so exclude each in turn.
+  if (result.status === 'unsatisfiable' && selection.actual?.core && !input.direct) {
+    const inherited = installedCardBundles(selection.actual.core);
+    const removable = new Set<string>();
+    let attempt: LocalPreviewResolutionResultV1 = result;
+    while (attempt.status === 'unsatisfiable' && removable.size < inherited.length) {
+      const found = attempt.reasons.flatMap(reason =>
+        reason.kind === 'conflict' && reason.targetNodeId !== injectionId && inherited.includes(reason.targetNodeId)
+          && !removable.has(reason.targetNodeId) && selectedBuiltinDlcs(selection.core).includes(reason.targetNodeId)
+          ? [reason.targetNodeId] : []);
+      if (!found.length) break;
+      for (const id of found) removable.add(id);
+      attempt = await resolver.resolve({ ...request,
+        packages: request.packages.filter(pkg => !removable.has(pkg.packageId)),
+        hardExclusions: [...request.hardExclusions, ...removable],
+      });
+    }
+    if (attempt.status === 'resolved') result = attempt;
+  }
   if (result.status === 'resolved') assertResolvedPackageSelections(selection, result.packages);
+  // The solved built-ins become the membership, which a legacy Ledger first records here.
+  // The selection stays the roots, so a built-in a dependency pulled in and an
+  // inherited bundle set aside for a conflict last only while their cause does.
+  if (result.status === 'resolved' && result.loadOrder && direct.core && cardDlcs(direct.core.version).length) {
+    const core = withBuiltinMembership(direct.core, result.loadOrder.filter(isBuiltinDlc), selectedBuiltinDlcs(direct.core));
+    return { actionId, before, direct: { ...direct, core }, result };
+  }
   return { actionId, before, direct, result };
 }
 
@@ -1425,6 +1498,7 @@ function proposedCoreEqual(
   if (left === null || right === null) return left === right;
   return left.version === right.version
     && canonicalJsonEquals(left.installedBuiltinDlcs ?? [], right.installedBuiltinDlcs ?? [])
+    && canonicalJsonEquals(selectedBuiltinDlcs(left), selectedBuiltinDlcs(right))
     && proposedEntriesEqual(left.entries, right.entries);
 }
 

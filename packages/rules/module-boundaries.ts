@@ -74,6 +74,7 @@ export default {
       'schema.json-pointer',
     ],
     'rules.card-manifest-integrity': [
+      'content.workshop-identity',
       'domain.card-manifest',
       'domain.tavern',
       'domain.mod-content',

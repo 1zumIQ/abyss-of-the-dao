@@ -4,7 +4,7 @@ import { directoryLabel, matchesDirectoryName } from '../card-source/directory';
 import { directoryRows } from './generated';
 
 export { bundleUid, cardBundles, builtinDlcs } from '@daoyuan/content/workshop-identity';
-export { directoryUids, migrationTitles } from './generated';
+export { directoryUids, migrationTitlesByCoreVersion } from './generated';
 
 /** Require each original label exactly once in the effective, possibly edited body. */
 export function compileDirectory(kind: WorkshopDirectory, body: string) {

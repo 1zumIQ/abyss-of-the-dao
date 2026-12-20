@@ -1,3 +1,5 @@
+import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
+import { injectionForCard, installedBuiltinDlcsOn, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import type { WorkshopEntryPatchJson, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
@@ -11,7 +13,6 @@ import {
   type WorkshopTavernSnapshotNoticeCode,
   type WorkshopTavernSnapshotUnusableItemV1,
 } from '@daoyuan/domain/tavern';
-import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { DAOYUAN_CORE_ID, type CardBuiltinEntry, type CardEntryGroup } from '@daoyuan/domain/card-manifest';
 import { workshopEntriesById, type WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
@@ -195,6 +196,8 @@ export type LocalPreviewActualCoreV1 = Readonly<{
   /** Physical switches stay in the primary book when a bundle owns the entry. */
   bundleOwners?: Readonly<Record<string, WorkshopEntryPatchTarget>>;
   installedBuiltinDlcs?: readonly string[];
+  /** The installed built-ins that only a dependency requires. */
+  automaticBuiltinDlcs?: readonly string[];
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
 
@@ -449,14 +452,20 @@ function coreState(
       });
     }));
   const memberIds = new Set(entries.map(({ entryId }) => entryId));
+  const installation = snapshot.tavern?.installation;
+  const recorded = installation?.installedBuiltinDlcs;
+  const recordedOn = installation?.coreVersion;
+  const installed = recorded && recordedOn ? installedBuiltinDlcsOn(binding.coreVersion, recorded, recordedOn) : undefined;
+  const automatic = installation?.automaticBuiltinDlcs?.filter(id => installed?.includes(id));
   return Object.freeze({
     kind: 'core',
     id: DAOYUAN_CORE_ID,
     version: binding.coreVersion,
     entries,
-    ...(Object.keys(owners).length && {
-      bundleOwners: owners,
-      installedBuiltinDlcs: snapshot.tavern?.installation?.installedBuiltinDlcs,
+    ...(Object.keys(owners).length && { bundleOwners: owners }),
+    ...((Object.keys(owners).length || injectionForCard(binding.coreVersion)) && {
+      installedBuiltinDlcs: installed,
+      ...(automatic?.length && { automaticBuiltinDlcs: automatic }),
     }),
     entryGroups: Object.freeze(binding.manifest.entryGroups.map(group => Object.freeze({
       ...group,
@@ -470,9 +479,9 @@ function coreState(
 function releaseIneligibility(
   packageId: string,
   version: string,
-  hydrated: HydratedReleaseDocumentV1,
+  hydrated: HydratedReleaseDocumentV1, coreVersion?: string,
 ): LocalPreviewActualDiagnosticV1 | null {
-  const { ineligibleComponentIds } = previewReleaseEntries(hydrated.document).relations;
+  const { ineligibleComponentIds } = normalizeReleaseRelations(hydrated.document, coreVersion ? { coreVersion } : undefined);
   return ineligibleComponentIds.length === 0 ? null : diagnostic('PACKAGE_RELEASE_INELIGIBLE', [Object.freeze({
     kind: 'release-ineligible' as const,
     packageId,
@@ -611,6 +620,7 @@ function observedRelease(
 }
 
 function packageStates(
+  coreVersion: string | undefined,
   snapshot: LocalSnapshotV1,
   recognition: InstalledPackageRecognitionV1,
   closure: HydratedReleaseDocumentClosureV1 | null,
@@ -650,7 +660,7 @@ function packageStates(
             ?? [];
         const ineligible = hydrated === undefined
           ? null
-          : releaseIneligibility(installedPackage.packageId, installedPackage.version, hydrated);
+          : releaseIneligibility(installedPackage.packageId, installedPackage.version, hydrated, coreVersion);
         if (ineligible !== null) diagnosticCodes.push(ineligible);
         let entries: readonly LocalPreviewActualEntryV1[] = Object.freeze([]);
         if (hydrated !== undefined) {
@@ -702,7 +712,7 @@ function packageStates(
           const verified = verifiedPackageEntries(snapshot, selected, document);
           entries = verified.entries;
           diagnosticCodes.push(...verified.diagnosticCodes);
-          const ineligible = releaseIneligibility(packageId, selected.version, document);
+          const ineligible = releaseIneligibility(packageId, selected.version, document, coreVersion);
           if (ineligible !== null) diagnosticCodes.push(ineligible);
         } else {
           entries = unverifiedPackageEntries(snapshot, selected);
@@ -908,6 +918,7 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
     : undefined;
   const core = coreState(input.binding, input.snapshot, input.replacements ?? null, input.verifiedOriginals, defaults);
   const packageProjection = packageStates(
+    core?.version,
     input.snapshot,
     input.recognition,
     input.closure,

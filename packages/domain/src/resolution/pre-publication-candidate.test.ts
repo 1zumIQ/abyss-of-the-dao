@@ -1,3 +1,4 @@
+import { registeredCardHash } from '@daoyuan/content/workshop-identity';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -18,7 +19,7 @@ function catalog(
   return {
     cardManifests: [{
       coreVersion: '5.2.0',
-      cardManifestHash: `sha256:${'c'.repeat(64)}`,
+      cardManifestHash: registeredCardHash('5.2.0')!,
       components: [{
         id: 'daoyuan.core',
         required: true,
@@ -326,7 +327,7 @@ describe('pre-publication package resolution', () => {
   it('reports a candidate that conflicts with a card component as ineligible', () => {
     const conflicting = prePublicationPackageCandidateSchemaV1.parse({
       ...candidate(),
-      conflicts: { 'daoyuan.realm.immortal': '<5.4.0' },
+      conflicts: { 'daoyuan.unknown.immortal': '<5.4.0' },
     });
 
     expect(resolvePrePublicationCandidate(conflicting, catalog()).attempts).toEqual([
@@ -336,7 +337,7 @@ describe('pre-publication package resolution', () => {
           code: 'RELEASE_INELIGIBLE',
           packageId: candidateId,
           version: '1.0.0',
-          componentIds: ['daoyuan.realm.immortal'],
+          componentIds: ['daoyuan.unknown.immortal'],
         })]),
       }),
     ]);

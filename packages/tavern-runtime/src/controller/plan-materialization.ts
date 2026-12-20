@@ -1,3 +1,5 @@
+import { registeredCardByName } from '@daoyuan/content/versioning/cards';
+import { injectionForCard, injectionId } from '@daoyuan/content/workshop-identity';
 import {
   selectWorkshopTavernInventoryEntries,
   isWorkshopTavernEntryInventoryExactV1,
@@ -58,10 +60,21 @@ export function planForVerification(
   if (plan.snapshotId !== prepared.snapshot.snapshotId || prepared.blocked) {
     throw new TypeError('Plan is stale or local ownership is ambiguous');
   }
-  if (!canonicalJsonEquals(prepared.managedWorldbook?.ledger.installedBuiltinDlcs ?? null, plan.source.installedBuiltinDlcs ?? null)) {
+  if (!canonicalJsonEquals(builtinMembership(prepared.managedWorldbook?.ledger), builtinMembership(plan.source))) {
     throw new TypeError('Plan source does not match installed built-in DLCs');
   }
-  return workshopTavernVerificationPlan(plan, prepared.inventory?.releases);
+  return workshopTavernVerificationPlan(plan, prepared.inventory?.releases, registeredCardByName(prepared.state.cardName)?.coreVersion);
+}
+
+/** Built-in DLC membership, its automatic members and the card it was recorded on, as the Ledger keeps them. */
+export function builtinMembership(
+  value: Pick<WorkshopTavernApplyPlan['source'], 'installedBuiltinDlcs' | 'automaticBuiltinDlcs' | 'coreVersion'> | undefined,
+) {
+  return value?.installedBuiltinDlcs ? {
+    installedBuiltinDlcs: value.installedBuiltinDlcs,
+    ...(value.automaticBuiltinDlcs?.length && { automaticBuiltinDlcs: value.automaticBuiltinDlcs }),
+    ...(value.coreVersion && { coreVersion: value.coreVersion }),
+  } : null;
 }
 
 export type VerifiedEvidence = ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>;
@@ -85,9 +98,12 @@ function assertSourceReplacements(capture: CaptureRecord, plan: WorkshopTavernAp
   if (!recorded.length) return providers;
   const releases = new Set(plan.source.packages.map(({ release }) =>
     workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version)));
-  for (const { target, declarations } of recorded) {
+  for (const { target, ownerVersion, declarations } of recorded) {
     for (const { packageId, version } of declarations) {
       const key = workshopTavernReleaseCoordinateKeyV1(packageId, version);
+      // Built-in injection was generated for the card the record was made on.
+      if (packageId === injectionId && plan.source.installedBuiltinDlcs?.includes(packageId)
+        && version === ownerVersion && injectionForCard(version) && !releases.has(key)) continue;
       if (!releases.has(key)) {
         return replacementFailure('replacement-content-mismatch', 'Plan source omits an installed replacement provider',
           target, { contributors: declarations });
@@ -457,9 +473,9 @@ export function materializeApplyTarget(
   }
 
   // Package-only recovery leaves the recorded native selection untouched.
-  const installedBuiltinDlcs = plan.target.installedBuiltinDlcs ?? plan.source.installedBuiltinDlcs;
+  const membership = builtinMembership(plan.target.installedBuiltinDlcs ? plan.target : plan.source);
   return Object.freeze({
-    ...(installedBuiltinDlcs && { installedBuiltinDlcs }),
+    ...membership,
     managedName: capture.managedWorldbook?.name
       ?? workshopTavernWorldbookName(capture.installationId),
     packages,

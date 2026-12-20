@@ -22,7 +22,7 @@ import { authoringDataKeys } from '../../data-keys';
 import { presentAuthoringFailureNotice } from '../../failures';
 import { useRegistryTargetSearch } from '../data/relations-data';
 import { retryRead } from '../data/retry-read';
-import { messages as relationMessages } from '../relations/messages';
+import { targetLabel } from '../relations/CommonRelationShortcuts';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { EntryTypeIcon, type EntryListItem } from './EntryOrderGroup';
 import { Tip } from './kinds/field-ui';
@@ -65,7 +65,6 @@ function ReplacementPickerSession({
   onPick: (pick: ReplacementPick) => Promise<void>;
 }>) {
   const translateCopy = useTranslations(messages);
-  const translateRelation = useTranslations(relationMessages);
   const { locale } = useLocale();
   const [ownerQuery, setOwnerQuery] = useState('');
   const search = useRegistryTargetSearch(ownerQuery.trim() === '' ? DEFAULT_OWNER_QUERY : ownerQuery);
@@ -102,9 +101,7 @@ function ReplacementPickerSession({
   const entry = all.find((candidate) => candidate.entryId === entryId && changeOf(candidate.entryId) === undefined);
   const kinds = [...new Set(all.map((candidate) => candidate.kind))];
 
-  const ownerName = (target: AuthoringRelationTarget) => (
-    target.kind === 'core' ? translateRelation('target.daoyuanCore') : target.latestRelease.displayName
-  );
+  const ownerName = (target: AuthoringRelationTarget) => targetLabel(target, locale);
   const entriesTitle = owner && ownerVersion ? `${ownerName(owner)} ${ownerVersion}` : translateCopy('replacementpicker.entries');
   const typeLabel = type === 'all'
     ? translateCopy('replacementpicker.filterByType')

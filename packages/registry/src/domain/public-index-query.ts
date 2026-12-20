@@ -1,3 +1,4 @@
+import { cardDlcs, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { registryArtifactDownloadApiPath, registryArtifactDownloadPathSchemaV1 } from '@daoyuan/domain/registry/artifact-download';
 import {
   createCurrentVersionedEnvelopeCodec,
@@ -6,7 +7,6 @@ import {
 import * as Effect from 'effect/Effect';
 import semver from 'semver';
 import { z } from 'zod';
-import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { compareSearchRank } from '@daoyuan/search/ranking';
 import { createSubstringSearchProvider } from '@daoyuan/search/substring';
 import {
@@ -902,8 +902,7 @@ type MaterializedPackageTargetCandidate = Omit<Extract<RegistryTarget, { kind: '
 function builtinTargets(index: RegistryIndex): MaterializedPackageTargetCandidate[] {
   const targets = new Map<string, MaterializedPackageTargetCandidate>();
   for (const card of [...index.cardManifests].sort((a, b) => semver.rcompare(a.coreVersion, b.coreVersion))) {
-    if (!('preinstalledDlcs' in card)) continue;
-    for (const { packageId, displayName } of card.preinstalledDlcs ?? []) {
+    for (const { packageId, displayName } of cardDlcs(card.coreVersion)) {
       const existing = targets.get(packageId);
       if (existing) {
         if (existing.availableVersions.length < MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS) existing.availableVersions.push(card.coreVersion);
@@ -978,11 +977,8 @@ function compareKnownCoreDependencySteps(
  * Index only the next hop of each shortest path to the core, sharing
  * suffixes. Only the core and packages are nodes, and the core declares
  * nothing. Each package contributes the relations of its latest available
- * release as resolution reads them: a historical card-component dependency
- * names the core or the official character-pool DLC with its signed range,
- * so path steps name those interpreted targets. A release that conflicts
- * with a card component cannot be installed on any card and provides no
- * path. An Index without a card manifest has no core and therefore no path.
+ * release. The path is a search hint. Preview rechecks all constraints
+ * against the selected card before proposing an installation.
  */
 function knownCorePaths(
   hasCore: boolean,
@@ -1062,14 +1058,15 @@ function indexLookups(index: RegistryIndex) {
             release.availability === registryReleaseAvailabilitySchemaV1.enum.available
           ))
           .map(({ version }) => version);
-        const relations = normalizeReleaseRelations(candidate.latestRelease);
+        const relations = index.cardManifests.map(card => normalizeReleaseRelations(candidate.latestRelease, card))
+          .find(projected => !projected.ineligibleComponentIds.length);
         return Object.freeze({
           kind: 'package' as const,
           targetId: candidate.package.packageId,
           type: candidate.package.type,
           publisher: publicPublisher(candidate.package.publisher),
           latestRelease: releaseSummary(candidate.latestRelease),
-          dependencies: relations.ineligibleComponentIds.length ? [] : relations.dependencies,
+          dependencies: relations?.dependencies ?? [],
           availableVersions: availableVersions.slice(0, MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS),
           availableVersionsTruncated: availableVersions.length > MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
         });

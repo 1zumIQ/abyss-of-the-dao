@@ -1,4 +1,4 @@
-import { bundleOwnerByEntryId } from '@daoyuan/content/workshop-identity';
+import { injectionForCard, bundleOwnerByEntryId } from '@daoyuan/content/workshop-identity';
 import { directoryChanged } from '@daoyuan/card-data/bundles';
 import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
 import { isWorkshopCharacterEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
@@ -7,7 +7,7 @@ import { characterPoolCandidates, type PoolCharacter } from '@daoyuan/domain/tav
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import type { createLocalPreviewCoreReplacementSource } from './core-originals';
 import { localPreviewPackageContentKeyV1 } from './package-release-content';
-import { pinnedRegistryLookupV1, releaseSelection, type VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
+import { type VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 import type { LocalPreviewProposalSnapshotV1, TemporaryPackageConstraint } from './proposal';
 import { hydratedReleaseLookup, type HydratedReleaseDocumentClosureV1 } from './release-document-closure';
 import { blockingReplacementTarget, localPreviewReplacementTargetKey, type LocalPreviewReplacementAnalysis } from './replacements';
@@ -31,7 +31,7 @@ export function planCharacterPool(
 } {
   if (!index || !core || !snapshot.core || !analysis || blockingReplacementTarget(analysis)
     || snapshot.resolution.status === 'unsatisfiable' || snapshot.resolution.status === 'incomplete') return { first: snapshot };
-  const selected = snapshot.packages.some(pkg => pkg.id === poolId);
+  const selected = snapshot.core.installedBuiltinDlcs?.includes(poolId);
   if (selected && snapshot.poolPlan !== 'suggested') return { first: snapshot };
 
   const enabled = new Set<number>();
@@ -53,15 +53,12 @@ export function planCharacterPool(
 
   const first = { ...snapshot, poolPlan: 'static' as const };
   if (snapshot.hardExclusions.includes(poolId)) return { first };
-  const lookup = pinnedRegistryLookupV1(index.current);
-  const pkg = lookup.registryPackage(poolId);
-  const release = pkg?.availability === 'available' && lookup.release(pkg, core.version);
-  if (!release || release.availability !== 'available') return { first };
+  if (!injectionForCard(core.version)) return { first };
   return {
     first,
     retry: {
       direct: { ...snapshot, poolPlan: 'suggested' },
-      action: { kind: 'pin-package', selection: releaseSelection(pkg, release) },
+      action: { kind: 'add-package', packageId: poolId, packageType: 'dlc' },
     },
   };
 }
@@ -75,7 +72,7 @@ function rosterChanged(
   analysis: LocalPreviewReplacementAnalysis,
 ) {
   const pools = getWorkshopLegacyCharacterPools(core.version);
-  if (!pools) return false;
+  if (!pools || !entries.some(entry => entry.kind === 'character')) return false;
   const merged = new Map<string, PoolCharacter>();
   for (const item of analysis.targets) {
     if (item.status === 'merged' && isWorkshopCharacterEntry(item)) merged.set(localPreviewReplacementTargetKey(item.target), item.content);

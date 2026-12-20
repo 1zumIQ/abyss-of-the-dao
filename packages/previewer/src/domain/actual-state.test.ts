@@ -814,7 +814,7 @@ describe('local preview actual state', () => {
         ...release,
         document: {
           ...release.document,
-          conflicts: { 'daoyuan.regex.legacy_character_injection': '^5.2.0' },
+          conflicts: { 'daoyuan.unknown.injection': '^5.2.0' },
         },
       })),
     } as unknown as HydratedReleaseDocumentClosureV1;
@@ -837,7 +837,7 @@ describe('local preview actual state', () => {
         kind: 'release-ineligible',
         packageId: PACKAGE_ID,
         version: '1.0.0',
-        componentIds: ['daoyuan.regex.legacy_character_injection'],
+        componentIds: ['daoyuan.unknown.injection'],
       }],
     });
     const proposal = createLocalPreviewProposalStateV1(actual);

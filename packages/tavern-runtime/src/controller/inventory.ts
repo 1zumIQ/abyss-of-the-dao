@@ -1,5 +1,7 @@
+import { registeredCardByName } from '@daoyuan/content/versioning/cards';
+import { installedBuiltinDlcsOn } from '@daoyuan/content/workshop-identity';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
-import { builtinDlcs, bundleUid, compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
+import { cardBundles, bundleUid, compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
 import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import {
   workshopWorldbookTitle,
@@ -573,7 +575,7 @@ export function projectWorkshopTavernRuntimeContent(
 }
 
 function projectRuntimeContent(
-  { characterId, bindings }: Pick<WorkshopTavernOwnershipScan, 'characterId' | 'bindings'>,
+  { characterId, bindings, cardName }: Pick<WorkshopTavernOwnershipScan, 'characterId' | 'bindings' | 'cardName'>,
   primary: WorkshopTavernWorldbookProjection | null,
   managed: ManagedWorldbook | null,
   worldbook: WorkshopTavernWorldbookProjection | null,
@@ -584,9 +586,12 @@ function projectRuntimeContent(
   for (const entry of primary?.entries ?? []) {
     if (entry.enabled) builtins.set(entry.uid, { primaryKeys: entry.strategy.keys });
   }
-  if (managed?.ledger.installedBuiltinDlcs) {
-    const installed = new Set(managed.ledger.installedBuiltinDlcs);
-    for (const bundle of builtinDlcs) {
+  const card = registeredCardByName(cardName);
+  const recorded = managed?.ledger.installedBuiltinDlcs;
+  const recordedOn = managed?.ledger.coreVersion;
+  if (recorded && recordedOn && card) {
+    const installed = new Set(installedBuiltinDlcsOn(card.coreVersion, recorded, recordedOn));
+    for (const bundle of cardBundles(card.coreVersion)) {
       if (!installed.has(bundle.packageId)) for (const uid of bundle.uids) builtins.delete(uid);
     }
   }
@@ -598,7 +603,7 @@ function projectRuntimeContent(
     const displayName = images?.length && primary?.entries.find(entry => entry.uid === uid)?.name;
     builtins.set(uid, {
       ...enabled,
-      ...(builtinCharacter && { injection: builtinCharacter.injection }),
+      ...(builtinCharacter?.injection && { injection: builtinCharacter.injection }),
       ...(displayName && images && (kind === 'worldbook' || kind === 'character')
         && { replacementImages: { kind, displayName: workshopWorldbookTitle(displayName), images } }),
     });

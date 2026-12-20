@@ -1,4 +1,4 @@
-import { WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
+import { injectionId, WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 /**
  * Reviewed relation between the card's eight character-pool Regex entries and
@@ -15,7 +15,7 @@ import { WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/content/versioni
  */
 export const WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT = Object.freeze({
   coreVersions: WORKSHOP_CHARACTER_POOL_CORE_VERSIONS,
-  dlcPackageId: 'dlc:daoyuan.workshop_character_pool',
+  dlcPackageId: injectionId,
   componentIds: Object.freeze({
     legacy: 'daoyuan.regex.legacy_character_injection',
     workshop: 'daoyuan.regex.workshop_character_injection',

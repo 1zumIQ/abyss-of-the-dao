@@ -209,7 +209,7 @@ function characterIndex(
           artifact: { sha256: 'a'.repeat(64) },
           dependencies: {},
           // A conflict on a card component makes this exact release ineligible, whatever its range.
-          conflicts: { 'daoyuan.realm.immortal': '<5.0.0' },
+          conflicts: { 'daoyuan.unknown.immortal': '<5.0.0' },
         }],
       }],
     },
@@ -1052,7 +1052,7 @@ describe('local preview projection of historical releases and in-place replaceme
         kind: 'release-ineligible' as const,
         packageId: INELIGIBLE_MOD_ID,
         version: '1.0.0',
-        componentIds: ['daoyuan.realm.immortal'],
+        componentIds: ['daoyuan.unknown.immortal'],
       }],
     };
     const actual = deepFreezeLocalPreviewValue({
@@ -1081,9 +1081,9 @@ describe('local preview projection of historical releases and in-place replaceme
       kind: 'conflict',
       declaredByNodeId: `package:${INELIGIBLE_MOD_ID}`,
       targetKind: 'component',
-      targetOwnerId: 'daoyuan.realm.immortal',
+      targetOwnerId: 'daoyuan.unknown.immortal',
     }));
-    const ineligible = { kind: 'release-ineligible', packageId: INELIGIBLE_MOD_ID, version: '1.0.0', componentIds: ['daoyuan.realm.immortal'], omittedComponentCount: 0 };
+    const ineligible = { kind: 'release-ineligible', packageId: INELIGIBLE_MOD_ID, version: '1.0.0', componentIds: ['daoyuan.unknown.immortal'], omittedComponentCount: 0 };
     expect(projection.overlay.items.find(({ code }) => code === 'PACKAGE_RELEASE_INELIGIBLE')?.details).toEqual([ineligible]);
     expect(projection.overlay.items.find(({ code }) => code === 'RELEASE_INELIGIBLE')?.details).toEqual([ineligible]);
 

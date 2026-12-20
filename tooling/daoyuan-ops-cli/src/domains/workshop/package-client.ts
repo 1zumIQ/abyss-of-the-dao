@@ -65,6 +65,22 @@ const targetsResponse = createEnvelopeSchema(2, z.object({
   nextCursor: z.string().nullable(),
 }));
 
+const governanceItem = z.object({
+  packageRecordId: z.uuidv7(), packageId: z.string(), packageType: packageTypeSchemaV1,
+  title: z.string(), publisherDisplayName: z.string().nullable(), firstPublishedAt: z.iso.datetime({ offset: true }),
+  latestVersion: z.string(), releaseCount: z.number().int().positive(), availability: z.enum(['available', 'withdrawn']),
+  availabilityRevision: z.number().int().nonnegative(), availabilityUpdatedAt: z.iso.datetime({ offset: true }),
+});
+const governanceResponse = createEnvelopeSchema(1, z.object({ items: z.array(governanceItem), nextCursor: z.unknown().nullable() }));
+const moderationResponse = createEnvelopeSchema(1, z.object({
+  sourceCommandSchemaVersion: z.literal(1), mutationId: z.uuidv7(), changed: z.boolean(),
+  state: z.object({
+    packageRecordId: z.uuidv7(), packageId: z.string(), availability: z.enum(['available', 'withdrawn']),
+    availabilityRevision: z.number().int().nonnegative(), availabilityUpdatedAt: z.iso.datetime({ offset: true }),
+    deletedAt: z.iso.datetime({ offset: true }).nullable(), updatedAt: z.iso.datetime({ offset: true }),
+  }),
+}));
+
 export const searchDependencyTargets = Effect.fn('ops-cli.workshop.search-dependency-targets')(function* (client: OperatorClient, query: string, cursor: string | null) {
   const parameters = new URLSearchParams({ schemaVersion: '1', query, limit: '50' });
   if (cursor !== null) parameters.set('cursor', cursor);
@@ -115,4 +131,34 @@ export const readPublishedPackage = Effect.fn('ops-cli.workshop.read-published-p
     return yield* Effect.fail(failed('The entry preview has a different package, version or entry identity'));
   }
   return { overview, relations, entries: entries.entries, readme, entryPreview };
+});
+
+export const readPackageGovernance = Effect.fn('ops-cli.workshop.read-package-governance')(function* (
+  client: OperatorClient, packageId: string,
+) {
+  const query = new URLSearchParams({ schemaVersion: '1', q: packageId, packageType: 'dlc', deletion: 'all', limit: '100' });
+  const response = (yield* awaitPort(client.json({ path: `/workshop/api/admin/packages?${query}`, schema: governanceResponse }))).data.data;
+  const matches = response.items.filter((item) => item.packageId === packageId);
+  if (matches.length !== 1) return yield* Effect.fail(failed(
+    matches.length === 0 ? `Published package ${packageId} was not found in moderation governance` : `Moderation governance returned multiple records for ${packageId}`,
+  ));
+  return matches[0];
+});
+
+export const withdrawPackage = Effect.fn('ops-cli.workshop.withdraw-package')(function* (
+  client: OperatorClient,
+  input: Readonly<{ packageRecordId: string; availabilityRevision: number; availabilityUpdatedAt: string; mutationId: string; reason: string }>,
+) {
+  const body = {
+    schemaVersion: 1,
+    data: {
+      mutationId: input.mutationId, packageRecordId: input.packageRecordId,
+      expectedAvailability: 'available', expectedAvailabilityRevision: input.availabilityRevision,
+      expectedAvailabilityUpdatedAt: input.availabilityUpdatedAt, reason: input.reason,
+    },
+  };
+  return (yield* awaitPort(client.json({
+    method: 'DELETE', path: `/workshop/api/admin/packages/${encodeURIComponent(input.packageRecordId)}`,
+    body, schema: moderationResponse,
+  }))).data.data;
 });

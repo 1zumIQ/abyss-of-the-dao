@@ -25,6 +25,7 @@ import {
   type WorkshopTavernUnusableRegexV1,
   type WorkshopTavernUnusableWorldbookEntryV1,
 } from '@daoyuan/domain/tavern';
+import { boundedIdentifierSchema } from '@daoyuan/domain/tavern/host-primitives';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import {
   inspectTavernHelperScriptTreesV1,
@@ -50,6 +51,7 @@ import {
 } from '../domain';
 import {
   characterRegexCaptureSchema,
+  characterRegexSwitchSchema,
   characterScriptCaptureSchema,
   type CharacterRegexCapture,
   type CharacterRegexMutation,
@@ -399,6 +401,10 @@ const characterLinksSchema = z.strictObject({
   migrationCards: z.array(z.strictObject({
     characterId: workshopTavernCharacterIdSchema,
     primary: workshopTavernWorldbookNameSchema,
+    // The registered card it is, named as the Ledger and plans name a card.
+    coreVersion: boundedIdentifierSchema,
+    // The card's own built-in DLC Regex switches, matched later by ID and script name.
+    regexes: z.array(characterRegexSwitchSchema).max(WORKSHOP_TAVERN_READ_LIMITS.entries).optional(),
   })).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records).optional(),
   cards: z.array(z.strictObject({
     characterKey: z.string().max(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId),

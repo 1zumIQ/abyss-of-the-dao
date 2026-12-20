@@ -1,6 +1,8 @@
 import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import 'server-only';
 
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
+
 import { insertFrozenEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
 import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
 
@@ -261,7 +263,9 @@ export const beginSubmission = Effect.fn('validation.begin-submission')(function
       ? success({ kind: 'replay' as const, submission: replay })
       : failure('SUBMISSION_CONFLICT');
   }
-  if (workflow.status !== 'draft' || draft.frozen) {
+  // A card owns its core and built-in DLC identities, including published
+  // injection history. Every release passes here, so none can claim one.
+  if (isCardOwner(packageRow.packageId) || workflow.status !== 'draft' || draft.frozen) {
     return failure('DRAFT_NOT_EDITABLE');
   }
 

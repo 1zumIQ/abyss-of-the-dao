@@ -1,3 +1,4 @@
+import { build as bundle } from 'esbuild';
 import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import {
@@ -6,6 +7,7 @@ import {
   readdir,
   readFile,
   rm,
+  stat,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -797,6 +799,35 @@ async function runCloudflareWorkspaceBuild(
   );
 }
 
+// The builder removes this manifest before compilation and writes it last.
+async function candidateBuild(projectRoot: string) {
+  const file = await stat(artifactManifestPath(projectRoot), { bigint: true });
+  return `${file.ino}:${file.mtimeNs}`;
+}
+
+/** Runs the Registry gate once and refuses a build that changed since `candidate` was fingerprinted. */
+async function checkRegistry(
+  context: WorkshopDeploymentContext,
+  target: WorkshopDeploymentTarget,
+  variables: Readonly<Record<string, string | undefined>>,
+  candidate: string,
+) {
+  const config = readCloudflareBrowserBuildConfiguration(variables);
+  await context.runCommand(process.execPath, ['dist/registry-gate.mjs', target], {
+    cwd: context.projectRoot,
+    environment: {
+      ...context.environment,
+      DAOYUAN_ENVIRONMENT: target,
+      PUBLIC_SITE_ORIGIN: variables.PUBLIC_SITE_ORIGIN,
+      NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY: config.publicKeyRegistryJson,
+      NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_CONTENT_BASE_URL: config.contentBaseUrl,
+    },
+  });
+  if (await candidateBuild(context.projectRoot) !== candidate) {
+    throw new Error('Workshop build changed after deployment checks');
+  }
+}
+
 async function publishCloudflareArtifact(
   context: WorkshopDeploymentContext,
   target: WorkshopDeploymentTarget,
@@ -810,6 +841,7 @@ async function publishCloudflareArtifact(
   const buildConfigurationSha256 = cloudflareBrowserBuildConfigurationSha256(
     input.runtimeVariables,
   );
+  const candidate = await candidateBuild(context.projectRoot);
   await assertWorkshopDeploymentManifest(
     artifactManifestPath(context.projectRoot),
     'cloudflare',
@@ -858,6 +890,7 @@ async function publishCloudflareArtifact(
           await runWrangler(['whoami', '--json', '--account', input.accountId]);
         }
         if (target === 'production') {
+          if (!dryRun) await checkRegistry({ ...context, environment }, target, input.runtimeVariables, candidate);
           await runWrangler(cloudflareDirectDeployArguments(context.projectRoot, configPath, dryRun));
           return;
         }
@@ -873,6 +906,7 @@ async function publishCloudflareArtifact(
         if (!dryRun) {
           const version = uploadedPreviewVersion(await readFile(uploadOutput, 'utf8'), generatedConfig.name);
           console.log(`Uploaded Workshop Preview version ${version}. Promoting to 100% traffic.`);
+          await checkRegistry({ ...context, environment }, target, input.runtimeVariables, candidate);
           await runWrangler(['versions', 'deploy', `${version}@100%`, '--yes', ...configArgs]);
           console.log(`Workshop Preview version ${version} promoted. Applying triggers.`);
         }
@@ -892,6 +926,7 @@ export async function publishCloudflareWorkersBuildArtifact(
   const buildConfigurationSha256 = cloudflareBrowserBuildConfigurationSha256(
     context.environment,
   );
+  const candidate = await candidateBuild(context.projectRoot);
   await assertWorkshopDeploymentManifest(
     artifactManifestPath(context.projectRoot),
     'cloudflare',
@@ -924,20 +959,23 @@ export async function publishCloudflareWorkersBuildArtifact(
         apiToken: context.environment.CLOUDFLARE_API_TOKEN,
         target,
       }),
-      () => context.runCommand(
-        resolve(context.projectRoot, 'node_modules/.bin/wrangler'),
-        cloudflareWorkersDeployArguments(context.projectRoot, action),
-        {
-          cwd: context.projectRoot,
-          environment: Object.assign({ ...context.environment }, {
-            CLOUDFLARE_ENV: '',
-            CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
-            CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
-            WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
-            ...(action === 'deploy' ? output.environment : {}),
-          }),
-        },
-      ),
+      async () => {
+        if (action === 'deploy') await checkRegistry(context, target, context.environment, candidate);
+        await context.runCommand(
+          resolve(context.projectRoot, 'node_modules/.bin/wrangler'),
+          cloudflareWorkersDeployArguments(context.projectRoot, action),
+          {
+            cwd: context.projectRoot,
+            environment: Object.assign({ ...context.environment }, {
+              CLOUDFLARE_ENV: '',
+              CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+              CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+              WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
+              ...(action === 'deploy' ? output.environment : {}),
+            }),
+          },
+        );
+      },
       async () => {
         try {
           const version = parseCloudflareDeployedVersion(await output.read());
@@ -1050,6 +1088,16 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
         ) !== null);
       }
       await omitEmbeddedWorkerSources(join(context.projectRoot, 'dist/server'));
+      // Keep the proof code and Card Data with the Worker even when publish
+      // runs later from another checkout.
+      await bundle({
+        absWorkingDir: context.projectRoot,
+        entryPoints: ['tooling/build/registry-gate.ts'],
+        outfile: 'dist/registry-gate.mjs',
+        bundle: true, platform: 'node', format: 'esm', conditions: ['react-server'],
+        mainFields: ['module', 'main'],
+        banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+      });
       await writeWorkshopDeploymentManifest(
         manifest,
         'cloudflare',

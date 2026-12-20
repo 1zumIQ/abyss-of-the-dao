@@ -1,5 +1,5 @@
 import { loadVerifiedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
-import { builtinDlcs } from '@daoyuan/content/workshop-identity';
+import { builtinDlcs, cardBuiltinRegexes } from '@daoyuan/content/workshop-identity';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   workshopTavernHostMessageCodec,
@@ -344,8 +344,8 @@ it('offers reviewed primary switches without a manual installation and keeps unr
   const scan = await runPromise(adapter.scanInstallations());
   adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7' });
   adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [
-    { characterId: 'bob.png', primary: 'Bob' },
-    { characterId: 'carol.png', primary: 'Missing' },
+    { characterId: 'bob.png', primary: 'Bob', coreVersion: '5.6.0' },
+    { characterId: 'carol.png', primary: 'Missing', coreVersion: '5.6.0' },
   ] });
   const originalRead = adapter.readWorldbook.bind(adapter);
   adapter.readWorldbook = name => name !== 'Bob' ? originalRead(name) : Effect.succeed({
@@ -358,20 +358,20 @@ it('offers reviewed primary switches without a manual installation and keeps unr
   });
   const inspection = await (await connect(adapter)).inspect();
   expect(inspection.switchSources).toMatchObject([{ recordHandle: null, switches: [
-    { entryId: 'daoyuan.worldbook.势力详情_桃花宗', enabled: false },
     { entryId: 'daoyuan.character.桃幽', enabled: true },
+    { entryId: 'daoyuan.worldbook.势力详情_桃花宗', enabled: false },
   ] }]);
   expect(adapter.calls).toEqual([]);
 });
 
-it('carries all configured bundles through the migration bridge using real 5.6.0 titles', async () => {
+it.each(['5.4.2', '5.5.0', '5.6.0'] as const)('carries all configured bundles through the migration bridge using real %s titles', async (coreVersion) => {
   const adapter = new MaintenanceAdapter();
   const scan = await runPromise(adapter.scanInstallations());
   adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7' });
   adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [
-    { characterId: 'bob.png', primary: 'Bob' },
+    { characterId: 'bob.png', primary: 'Bob', coreVersion },
   ] });
-  const source = await loadVerifiedCardCoreSnapshot('5.6.0');
+  const source = await loadVerifiedCardCoreSnapshot(coreVersion);
   const entries = source.card.entries.flatMap(({ sourceBinding }) => sourceBinding.sourceType === 'worldbook' ? [{
     ...binding(ids.a, 'bob.png'), uid: sourceBinding.sourceId, name: sourceBinding.sourceName,
     enabled: sourceBinding.sourceId % 2 === 0,
@@ -383,8 +383,30 @@ it('carries all configured bundles through the migration bridge using real 5.6.0
   const expected = source.card.entries.flatMap(({ entryId, sourceBinding }) =>
     members.has(entryId) && sourceBinding.sourceType === 'worldbook'
       ? [{ entryId, enabled: sourceBinding.sourceId % 2 === 0 }] : []);
+  expect(inspection.switchSources?.[0]?.label).toBe(`${coreVersion} (1)`);
   expect(inspection.switchSources?.[0]?.switches).toHaveLength(expected.length);
   expect(inspection.switchSources?.[0]?.switches).toEqual(expect.arrayContaining(expected));
+});
+
+it.each(['5.4.2', '5.6.0'] as const)('carries the %s Regex DLC switches matched by ID and script name', async (coreVersion) => {
+  const adapter = new MaintenanceAdapter();
+  const scan = await runPromise(adapter.scanInstallations());
+  adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7' });
+  const [creator, mvu, chiyu] = ['daoyuan.regex.开局创造人物2', 'daoyuan.regex.mvu_statusbar', 'daoyuan.regex.吃鱼_mvu状态栏_v1_9_5']
+    .map(entryId => cardBuiltinRegexes(coreVersion).get(entryId)!);
+  adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [{
+    characterId: 'bob.png', primary: 'Missing', coreVersion, regexes: [
+      { id: creator![0], scriptName: creator![1], enabled: false },
+      { id: mvu![0], scriptName: mvu![1], enabled: false },
+      // A renamed Regex is no longer the reviewed one.
+      { id: chiyu![0], scriptName: 'My status bar', enabled: true },
+    ],
+  }] });
+  const inspection = await (await connect(adapter)).inspect();
+  expect(inspection.switchSources).toEqual([expect.objectContaining({ label: `${coreVersion} (1)`, switches: [
+    { entryId: 'daoyuan.regex.开局创造人物2', enabled: false },
+    { entryId: 'daoyuan.regex.mvu_statusbar', enabled: false },
+  ] })]);
 });
 
 async function prepareRepairs(...args: Parameters<typeof requestRepairs>) {

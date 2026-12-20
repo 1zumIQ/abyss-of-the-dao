@@ -1,5 +1,5 @@
+import { cardDlcs, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { alg, Graph } from '@dagrejs/graphlib';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   builtinDlcNode,
   normalizeReleaseRelations,
@@ -154,18 +154,18 @@ function proposedNodes(
 
 function relationMaps(
   node: HistoricalRelationNode,
-  index: VerifiedPinnedRegistryIndexV1,
+  index: VerifiedPinnedRegistryIndexV1, coreVersion?: string | null,
 ): RelationMaps | null {
   // The core relates to nothing; only packages declare relations.
   if (node.version === null || node.kind !== 'package') return null;
   const card = index.current.cardManifests.find(item => item.coreVersion === node.version);
-  if (card && 'preinstalledDlcs' in card && card.preinstalledDlcs?.some(item => item.packageId === node.id)) {
+  if (card && cardDlcs(card.coreVersion).some(item => item.packageId === node.id)) {
     return { dependencies: builtinDlcNode(node.id, node.version).dependencies, conflicts: [], ineligibleComponentIds: [] };
   }
   const lookup = pinnedRegistryLookupV1(index.current);
   const registryPackage = lookup.registryPackage(node.id);
   const release = registryPackage && lookup.release(registryPackage, node.version);
-  return release ? normalizeReleaseRelations(release) : null;
+  return release ? normalizeReleaseRelations(release, coreVersion ? { coreVersion } : undefined) : null;
 }
 
 function relationPresence(
@@ -256,7 +256,7 @@ function buildRelations(
     compareUtf16CodeUnits(left.id, right.id)
   ))) {
     if (source.version === null || !source.exactRelationAuthority) continue;
-    const maps = relationMaps(source, index);
+    const maps = relationMaps(source, index, nodesById.get(DAOYUAN_CORE_ID)?.version);
     if (!maps) continue;
 
     for (const kind of ['dependency', 'conflict'] as const) {
@@ -295,8 +295,7 @@ function buildRelations(
         });
       }
     }
-    // A conflict on a card component makes the exact release ineligible,
-    // whatever its range or whether the component still exists.
+    // An unknown or mixed component cannot safely be excluded.
     const presence = relationPresence(source);
     for (const componentId of maps.ineligibleComponentIds) {
       const range = (index.current.packages.find(({ packageId }) => packageId === source.id)
