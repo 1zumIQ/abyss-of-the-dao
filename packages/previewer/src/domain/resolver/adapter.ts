@@ -1,4 +1,4 @@
-import { cardDlcs, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, isBuiltinDlc, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import semver from 'semver';
 
 import {
@@ -200,6 +200,7 @@ function createCardCatalogNode(coreVersion: string, packageId?: string): Catalog
 function compileCatalog(index: RegistryIndex, coreVersion: string | null): CompiledCatalog {
   const packageNodes = new Map<string, CatalogNode>();
   for (const pkg of index.packages) {
+    if (pkg.availability === 'withdrawn' && isBuiltinDlc(pkg.packageId)) continue;
     packageNodes.set(pkg.packageId, createPackageCatalogNode(pkg, coreVersion));
   }
   return Object.freeze({

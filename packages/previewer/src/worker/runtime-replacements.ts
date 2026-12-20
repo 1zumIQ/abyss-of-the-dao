@@ -101,6 +101,26 @@ export function workshopPreviewLedgerReplacements(
 }
 
 /**
+ * A renamed card has no current core source in the preview Worker. Its
+ * recorded card-owned replacements from built-in DLCs are retained by the
+ * Tavern runtime during package-only removal, so they must not be planned as
+ * restorations here. Third-party patches to the same core targets remain in
+ * the source and still block when their original is unavailable.
+ */
+function workshopPreviewRemovalSource(
+  snapshot: LocalSnapshotV1 | null,
+  removing: boolean | undefined,
+): readonly WorkshopPreviewLedgerReplacement[] {
+  const source = workshopPreviewLedgerReplacements(snapshot);
+  const recorded = snapshot?.tavern?.installation?.installedBuiltinDlcs;
+  if (!removing || !recorded) return source;
+  return source.filter(record => !(
+    isCardOwner(record.target.packageId)
+    && record.declarations.every(({ packageId }) => recorded.includes(packageId))
+  ));
+}
+
+/**
  * The installed configuration's replacements. Only the captured Ledger proves
  * that a provider is installed, so a capture that records none has none, and
  * content that happens to match a patched body never counts. Each recorded
@@ -187,7 +207,8 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
       if (expected !== null) observation = input.core.compare(physicalId, expected) ?? 'unverified';
       // The retired injection component wrote the reviewed template in place: not a local edit.
       const core = input.core;
-      if (observation === 'modified' && !before && legacyPoolTemplates(target).some(body => core.compare(physicalId, body) === 'exact')) {
+      if (observation === 'modified' && !before
+        && legacyPoolTemplates(target, core.original(physicalId)).some(body => core.compare(physicalId, body) === 'exact')) {
         observation = 'exact';
       }
     } else if (installation?.packages.get(target.target.packageId)?.installed.version === target.ownerVersion) {
@@ -207,11 +228,29 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
  * The reviewed Workshop bodies a legacy card may hold in a slot Regex that
  * injection now patches: its current template and the superseded ones.
  */
-function legacyPoolTemplates(target: LocalPreviewReplacementTarget): readonly WorkshopEntryPatchJson[] {
+function legacyPoolTemplates(
+  target: LocalPreviewReplacementTarget,
+  original: WorkshopEntryPatchJson | null,
+): readonly WorkshopEntryPatchJson[] {
   const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(member => member.sourceEntryId === target.target.entryId);
   if (slot < 0 || !target.content || !target.declarations.some(({ packageId }) => packageId === injectionId)) return [];
   const content = target.content;
-  return [content, ...workshopCharacterPoolSupersededReplaceStrings(target.ownerVersion, slot).map(replaceString => ({ ...content, replaceString }))];
+  const currentReplaceString = typeof content === 'object' && content !== null && !Array.isArray(content)
+    && 'replaceString' in content && typeof content.replaceString === 'string'
+    ? content.replaceString
+    : undefined;
+  const replaceStrings = [
+    ...(currentReplaceString === undefined ? [] : [currentReplaceString]),
+    ...workshopCharacterPoolSupersededReplaceStrings(target.ownerVersion, slot),
+  ];
+  const originalObject = original && typeof original === 'object' && !Array.isArray(original)
+    ? original as Record<string, unknown>
+    : null;
+  return [
+    content,
+    ...replaceStrings.map(replaceString => ({ ...content, replaceString })),
+    ...(originalObject ? replaceStrings.map(replaceString => ({ ...originalObject, replaceString })) : []),
+  ];
 }
 
 type HashedReplacement = Pick<LocalPreviewReplacementTarget, 'target' | 'kind' | 'declarations'>
@@ -334,7 +373,7 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
   const observed = workshopPreviewReplacementObservations({
     snapshot, core, installed, comparisons, packageContent: input.packageContent,
   });
-  const source = workshopPreviewLedgerReplacements(snapshot);
+  const source = workshopPreviewRemovalSource(snapshot, removing);
   const plan = binding?.status === 'exact' || removing
     ? await planWorkshopPreviewReplacements({ core, source, releases, analysis: proposed })
     : emptyPlan;

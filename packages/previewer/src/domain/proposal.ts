@@ -653,7 +653,10 @@ function projectBundleSwitches(
       const owner = owners[entry.entryId];
       if (!owner) return entry;
       if (!selected.has(owner.packageId)) {
-        return { ...withProposedEntryEnabled(entry, false, actual), editable: false };
+        return {
+          ...withProposedEntryEnabled(entry, entry.enabled === null ? null : false, actual),
+          editable: false,
+        };
       }
       if (entry.editable) return entry;
       const original = originals.get(entry.entryId);
@@ -911,6 +914,12 @@ type PackageSelectionDraft = Pick<LocalPreviewProposalSnapshotV1, 'core' | 'pack
 
 function packageBatchMemberId(action: LocalPreviewPackageBatchMemberV1): string {
   return action.kind === 'pin-package' ? action.selection.packageId : action.packageId;
+}
+
+function explicitBuiltinAdditions(action: LocalPreviewProposalActionV1): ReadonlySet<string> {
+  const actions = action.kind === 'package-batch' ? action.actions : [action];
+  return new Set(actions.flatMap(item =>
+    item.kind === 'add-package' && isBuiltinDlc(item.packageId) ? [item.packageId] : []));
 }
 
 /** Apply a batch in order, materializing its lists only once for the solver. */
@@ -1364,13 +1373,15 @@ export async function prepareLocalPreviewProposalActionV1(
   let result = await resolver.resolve(request);
   // Only propose removing conflicting inherited bundles. Explicit additions stay roots.
   // The solver reports one conflict per attempt, so exclude each in turn.
-  if (result.status === 'unsatisfiable' && selection.actual?.core && !input.direct) {
+  if (result.status === 'unsatisfiable' && selection.actual?.core) {
     const inherited = installedCardBundles(selection.actual.core);
+    const explicit = explicitBuiltinAdditions(action);
     const removable = new Set<string>();
     let attempt: LocalPreviewResolutionResultV1 = result;
     while (attempt.status === 'unsatisfiable' && removable.size < inherited.length) {
       const found = attempt.reasons.flatMap(reason =>
         reason.kind === 'conflict' && reason.targetNodeId !== injectionId && inherited.includes(reason.targetNodeId)
+          && !explicit.has(reason.targetNodeId)
           && !removable.has(reason.targetNodeId) && selectedBuiltinDlcs(selection.core).includes(reason.targetNodeId)
           ? [reason.targetNodeId] : []);
       if (!found.length) break;

@@ -1,4 +1,4 @@
-import { injectionId } from '@daoyuan/content/workshop-identity';
+import { builtinDlcDefinitions, injectionId } from '@daoyuan/content/workshop-identity';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { describe, expect, it } from 'vitest';
 
@@ -356,6 +356,14 @@ describe('localPreviewViewModelNodeLabel', () => {
 
   it('labels the card’s Workshop Injection for the UI to name', () => {
     expect(localPreviewViewModelNodeLabel('package', injectionId, '5.2.0', registryIndex())).toEqual({ kind: 'injection' });
+  });
+
+  it('labels built-in DLCs when their version is unresolved', () => {
+    const index = registryIndex();
+    expect(localPreviewViewModelNodeLabel('package', injectionId, null, index)).toEqual({ kind: 'injection' });
+    const statusbar = builtinDlcDefinitions.find(({ packageId }) => packageId === 'dlc:daoyuan.mvu_statusbar')!;
+    expect(localPreviewViewModelNodeLabel('package', statusbar.packageId, null, index))
+      .toEqual({ kind: 'named', name: statusbar.displayName });
   });
 
   it('uses the latest pinned display name while a package version is pending, and a historical component’s own name', () => {

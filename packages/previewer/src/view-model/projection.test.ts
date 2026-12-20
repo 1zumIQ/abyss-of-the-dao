@@ -502,7 +502,7 @@ describe('local preview projection historical diagnostics', () => {
           kind: 'dependency',
           source: { kind: 'named', name: '角色扩展' },
           sourceVersions: { items: ['1.0.0'], total: 1 },
-          target: { kind: 'unrecognized', subject: 'package' },
+          target: { kind: 'injection' },
           ranges: { items: ['^5.3.0'], total: 1 },
           matchingVersions: { items: [], total: 0 },
           targetRemoved: false,

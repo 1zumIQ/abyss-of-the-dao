@@ -145,6 +145,52 @@ describe('built-in originals from the card originals document', () => {
   });
 });
 
+it('does not block renamed-card package removal on retained built-in replacements', async () => {
+  const captured = createLocalSnapshotFromWorkshopTavern({
+    ...currentTavernSnapshot(),
+    snapshotId: 'snapshot_renamed_builtin_removal',
+    cardName: 'Renamed card',
+    installation: {
+      installationId: '01890d57-02d8-4cc1-98a1-123456789778',
+      revision: 2,
+      registry: { trustDomain: 'preview', generation: '1', indexSha256: 'a'.repeat(64) },
+      planHash: '6'.repeat(64),
+      coreVersion: '5.6.0',
+      installedBuiltinDlcs: [injectionId],
+      packages: [{
+        packageId: FIX,
+        displayName: 'Lore fix',
+        installationOwnership: 'manual',
+        version: '1.0.0',
+        artifactSha256: 'b'.repeat(64),
+        releaseDocumentSha256: 'c'.repeat(64),
+        entries: [],
+      }],
+      replacements: [{
+        target: loreTarget,
+        kind: 'worldbook',
+        ownerVersion: '5.6.0',
+        declarations: [{ packageId: injectionId, version: '5.6.0', entryId: LORE_ID }],
+      }],
+    },
+  });
+  const binding = {
+    status: 'unsupported-card', coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1, coreVersion: null,
+    cardManifestHash: null, matchedNameKind: null, manifest: null, entries: [], diagnostics: [],
+  } as LocalCardManifestBindingV1;
+  const view = await refreshWorkshopPreviewReplacementView({
+    snapshot: captured,
+    binding,
+    evidenceClosure: { releases: [] } as unknown as HydratedReleaseDocumentClosureV1,
+    proposal: null,
+    packageContent: new Map(),
+    packageIntents: new Map([[FIX, { operation: 'remove' }]]),
+    replacements: { core: null, installed: EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1, restores: new Set() },
+  });
+
+  expect(view.plan).toEqual({ status: 'planned', replacements: [] });
+});
+
 it('reuses signed results on restore and undo, but invalidates them when the selected version changes', async () => {
   const captured = snapshot('My edit');
   const card = binding('modified');
@@ -363,14 +409,15 @@ describe('a card replaced while patches remain', () => {
 });
 
 describe('legacy Workshop templates in character-pool slots', () => {
+  const coreVersion = '5.5.7';
   const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0]!;
   const target = { packageId: 'daoyuan.core', entryId: slot.sourceEntryId } as const;
   const original = { findRegex: '[slot]', replaceString: 'Card pool', placement: [2] };
-  const [findRegex, replaceString] = workshopCharacterPoolSlotPatch('5.6.0', 0);
+  const [findRegex, replaceString] = workshopCharacterPoolSlotPatch(coreVersion, 0);
   const patched = { ...original, findRegex: findRegex.value, replaceString: replaceString.value };
   const adopted = {
-    target, kind: 'regex', ownerVersion: '5.6.0', status: 'merged', changes: [], content: patched,
-    declarations: [{ packageId: injectionId, version: '5.6.0', entryId: slot.sourceEntryId }],
+    target, kind: 'regex', ownerVersion: coreVersion, status: 'merged', changes: [], content: patched,
+    declarations: [{ packageId: injectionId, version: coreVersion, entryId: slot.sourceEntryId }],
   } as unknown as LocalPreviewReplacementTarget;
 
   // A captured slot body judged the way the core source compares controlled content.
@@ -387,7 +434,8 @@ describe('legacy Workshop templates in character-pool slots', () => {
 
   it.each([
     ['the current template', patched],
-    ['a superseded template', { ...patched, replaceString: workshopCharacterPoolSupersededReplaceStrings('5.6.0', 0)[0]! }],
+    ['a superseded template', { ...patched, replaceString: workshopCharacterPoolSupersededReplaceStrings(coreVersion, 0)[0]! }],
+    ['a superseded template on an early card', { ...original, replaceString: workshopCharacterPoolSupersededReplaceStrings(coreVersion, 0)[0]! }],
   ])('reads %s the retired component left as no local edit', (_name, captured) => {
     expect(observe(captured)).toBe('exact');
   });
