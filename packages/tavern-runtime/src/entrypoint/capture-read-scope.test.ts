@@ -602,7 +602,7 @@ describe('Workshop Tavern capture read scope', () => {
       regex: [{ id: 'global', scriptName: 'Global', placement: [1] }],
     } });
     expect(await runPromise(tavern.adapter.readGlobalRegexes())).toEqual({
-      regexes: [expect.objectContaining({ id: 'global' })], unusableItems: [],
+      locators: [{ scope: 'global', position: 1, id: 'global', name: 'Global', enabled: true }], unusableItems: [],
     });
     expect((await runPromise(tavern.adapter.readEnvironment())).coverage.regexExecution).toBe(false);
   });
@@ -616,7 +616,7 @@ describe('Workshop Tavern capture read scope', () => {
       },
     });
     expect(await runPromise(tavern.adapter.readPresetRegexes())).toEqual({
-      regexes: [expect.objectContaining({ id: 'preset' })], unusableItems: [],
+      locators: [{ scope: 'preset', position: 1, id: 'preset', name: 'Preset', enabled: true }], unusableItems: [],
     });
     await expect(runPromise(tavern.adapter.readGlobalRegexes())).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
   });
@@ -660,11 +660,12 @@ describe('Workshop Tavern capture read scope', () => {
 
       const { snapshot, wireVersion } = await captureSnapshot(tavern);
 
-      expect(wireVersion).toBe(6);
+      // Locators need snapshot v8; their bodies never leave the host.
+      expect(wireVersion).toBe(8);
       expect(snapshot.regexes.map(({ regex }) => regex.id)).toEqual([characterRegexId]);
       expect(snapshot.externalRegexes).toEqual([
-        { scope, regex: expect.objectContaining({ id: 'numeric', enabled: true }) },
-        { scope, regex: expect.objectContaining({ id: 'usable' }) },
+        { scope, position: 2, id: 'numeric', name: 'Numeric switch', enabled: true },
+        { scope, position: 3, id: 'usable', name: 'Usable', enabled: true },
       ]);
       // The unusable item keeps the ID it shares with the character Regex.
       const collection = scope === 'global' ? 'globalRegexes' : 'presetRegexes';
@@ -689,7 +690,7 @@ describe('Workshop Tavern capture read scope', () => {
 
       expect(snapshot.unusableItems).toEqual([]);
       expect(snapshot.externalRegexes).toEqual([
-        { scope, regex: expect.objectContaining({ id: 'numeric', enabled: false }) },
+        { scope, position: 1, id: 'numeric', name: 'Numeric switch', enabled: false },
       ]);
       expect(snapshot.coverage).toMatchObject({ globalRegexes: true, presetRegexes: true });
       expect(snapshot.diagnostics).toEqual([]);

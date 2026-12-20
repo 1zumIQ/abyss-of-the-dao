@@ -746,7 +746,7 @@ describe('SillyTavern Workshop adapter', () => {
       });
       const observed = scope === 'character'
         ? await runPromise(adapter.readCharacterRegexes())
-        : (await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).regexes;
+        : (await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).locators;
 
       expect(observed.map(({ id }) => id)).toEqual(regexes.map(({ id }) => id));
       expect(observed.every(({ enabled }) => !enabled)).toBe(true);
@@ -1364,7 +1364,10 @@ describe('SillyTavern Workshop adapter', () => {
     const collection = await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes());
 
     // The same rule as character Regex: usable items are read, the rest named by position.
-    expect(collection.regexes.map(({ id }) => id)).toEqual([rawRegex().id]);
+    // A usable item becomes its locator, never its body.
+    expect(collection.locators).toEqual([
+      { scope, position: 2, id: rawRegex().id, name: rawRegex().scriptName, enabled: true },
+    ]);
     expect(collection.unusableItems).toEqual([
       { position: 1, id: rawRegex().id, name: rawRegex().scriptName, enabled: true },
       { position: 3, id: null, name: null, enabled: null },
@@ -1383,7 +1386,7 @@ describe('SillyTavern Workshop adapter', () => {
       const collection = await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes());
 
       // Workshop installs no global or preset Regex, so the marker claims nothing there.
-      expect(collection.regexes.map(({ id }) => id)).toEqual([rawRegex().id]);
+      expect(collection.locators.map(({ id }) => id)).toEqual([rawRegex().id]);
       expect(collection.unusableItems).toEqual([
         { position: 1, id: 'marked', name: CLAIMED_REGEX_NAME.slice(0, 80), enabled: true },
       ]);
@@ -1402,7 +1405,7 @@ describe('SillyTavern Workshop adapter', () => {
       });
       const observed = scope === 'character'
         ? await runPromise(adapter.readCharacterRegexes())
-        : (await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).regexes;
+        : (await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).locators;
 
       // Its engine skips a script whose `disabled` is truthy.
       expect(observed.map(({ enabled }) => enabled)).toEqual(switches.map((disabled) => !disabled));
@@ -1522,11 +1525,10 @@ describe('SillyTavern Workshop adapter', () => {
       ? await runPromise(adapter.readGlobalRegexes())
       : await runPromise(adapter.readPresetRegexes());
 
-    expect(collection).toMatchObject({ unusableItems: [], regexes: [{
-      scriptName: scope,
-      destination: { display: true, prompt: true },
-      substituteRegex: 2,
-    }] });
+    // Each item is validated as the read model would, then named by its locator alone.
+    expect(collection).toEqual({ unusableItems: [], locators: [
+      { scope, position: 1, id: rawRegex().id, name: scope, enabled: true },
+    ] });
   });
 
   it('captures Regex execution when optional metadata APIs are absent', async () => {

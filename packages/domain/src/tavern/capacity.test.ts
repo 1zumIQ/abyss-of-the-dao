@@ -26,7 +26,7 @@ import {
   workshopTavernObservedWorldbookEntrySchemaV2,
   workshopTavernRegexSchemaV2,
   workshopTavernSnapshotSchemaV3,
-  workshopTavernSnapshotSchemaV5,
+  workshopTavernSnapshotSchemaV6,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernSnapshot,
   type WorkshopTavernSnapshotV3,
@@ -95,6 +95,7 @@ function currentSnapshot(): WorkshopTavernSnapshot {
   return {
     ...base,
     installation: null,
+    externalRegexes: [],
     scripts: [],
     unusableItems: [],
     coverage: { ...base.coverage, characterScripts: true, scriptExecution: false },
@@ -248,13 +249,14 @@ describe('Tavern observation capacity', () => {
     };
     expect(decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytes(input)).scripts)
       .toHaveLength(8_192);
-    input.externalRegexes = [{ scope: 'preset', regex: regex() }];
-    expect(workshopTavernSnapshotSchemaV5.safeParse(input).success).toBe(false);
+    // An external Regex locator is a record too.
+    input.externalRegexes = [{ scope: 'preset', position: 1, id: 'preset-regex', name: 'Preset', enabled: true }];
+    expect(workshopTavernSnapshotSchemaV6.safeParse(input).success).toBe(false);
     expect(() => encodeWorkshopTavernSnapshotBytes(input)).toThrowError(combinedRecordBudgetIssue);
     // An unusable item is a record too.
     input.externalRegexes = [];
     input.unusableItems = [{ scope: 'characterRegexes', position: 1, id: null, name: null, enabled: true }];
-    expect(workshopTavernSnapshotSchemaV5.safeParse(input).success).toBe(false);
+    expect(workshopTavernSnapshotSchemaV6.safeParse(input).success).toBe(false);
   });
 
   it.each([

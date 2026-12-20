@@ -22,7 +22,6 @@ import type {
   LocalWorldbookProjectionV1,
 } from './local-snapshot';
 import {
-  capturedHostPositionsV1,
   projectLocalCharacterScriptsV1,
   resolveLocalRegexEffectiveEnabledV1,
 } from './local-snapshot';
@@ -144,16 +143,10 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
   // Each external collection in host order, its unusable items included.
   const externalRegexes = Object.freeze((['global', 'preset'] as const).flatMap((scope) => {
     const collection = scope === 'global' ? 'globalRegexes' : 'presetRegexes';
-    const captured = snapshot.externalRegexes.filter((external) => external.scope === scope);
-    const positions = capturedHostPositionsV1(captured.length, snapshot.unusableItems, collection);
     return [
-      ...captured.map(({ regex }, index) => ({
-        position: positions[index]!, id: regex.id, name: regex.scriptName, enabled: regex.enabled,
-      })),
+      ...snapshot.externalRegexes.filter((locator) => locator.scope === scope),
       ...snapshot.unusableItems.flatMap((item) => (
-        item.scope !== 'primaryWorldbook' && item.scope === collection
-          ? [{ position: item.position, id: item.id, name: item.name, enabled: item.enabled }]
-          : []
+        item.scope !== 'primaryWorldbook' && item.scope === collection ? [item] : []
       )),
     ]
       .sort((left, right) => left.position - right.position)

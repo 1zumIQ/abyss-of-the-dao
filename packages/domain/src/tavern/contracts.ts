@@ -98,7 +98,9 @@ export * from './discovery';
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION = 3 as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 12 as const;
-export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 7 as const;
+export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 8 as const;
+/** The last snapshot Envelope that carried global and preset Regex bodies. */
+const WORKSHOP_TAVERN_REGEX_BODY_SNAPSHOT_SCHEMA_VERSION = 7 as const;
 /** The last snapshot Envelope that captured a component selection. */
 const WORKSHOP_TAVERN_COMPONENT_SNAPSHOT_SCHEMA_VERSION = 6 as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
@@ -563,6 +565,40 @@ export const workshopTavernUnusableRegexSchemaV1 = z.looseObject({
 export type WorkshopTavernUnusableRegexV1 = z.infer<typeof workshopTavernUnusableRegexSchemaV1>;
 
 /**
+ * A stored name as a locator states it: its first 80 code points, control
+ * characters and lone surrogates replaced; null when it is not text.
+ */
+export function workshopTavernLocatorName(name: unknown): string | null {
+  // Slice by code point first so a truncated name never contains a lone surrogate.
+  return typeof name === 'string'
+    ? Array.from(name).slice(0, 80).join('').replace(/[\p{Cc}\p{Cs}]/gu, ' ')
+    : null;
+}
+
+/**
+ * Snapshot data V6: a global or preset Regex, named by its locator and never
+ * by its body. Only character Regexes are installation content. An external
+ * Regex is evidence of the ID it occupies, its name and whether it runs, so
+ * the snapshot does not grow with the bodies of the user's whole collection.
+ * Locators are the extension point described on the unusable-item fields.
+ */
+export const workshopTavernExternalRegexLocatorSchemaV1 = z.looseObject({
+  ...workshopTavernUnusableRegexSchemaV1.shape,
+  scope: workshopTavernExternalRegexSchemaV1.shape.scope,
+});
+
+export type WorkshopTavernExternalRegexLocatorV1 = z.infer<typeof workshopTavernExternalRegexLocatorSchemaV1>;
+
+/** The locator of a usable external Regex at its 1-based host position. */
+export function workshopTavernExternalRegexLocatorV1(
+  scope: WorkshopTavernExternalRegexLocatorV1['scope'],
+  position: number,
+  regex: Readonly<{ id: string; scriptName: string; enabled: boolean }>,
+): WorkshopTavernExternalRegexLocatorV1 {
+  return { scope, position, id: regex.id, name: workshopTavernLocatorName(regex.scriptName), enabled: regex.enabled };
+}
+
+/**
  * An unusable item of one covered collection. Its scope is the coverage key
  * of that collection, so the snapshot accounts for every item it covers.
  */
@@ -580,6 +616,25 @@ export const workshopTavernSnapshotUnusableItemSchemaV1 = z.discriminatedUnion('
 export type WorkshopTavernSnapshotUnusableItemV1 = z.infer<
   typeof workshopTavernSnapshotUnusableItemSchemaV1
 >;
+
+/**
+ * The host positions of a collection's captured items, in capture order: the
+ * 1-based positions its unusable items leave free.
+ */
+export function workshopTavernCapturedHostPositionsV1(
+  capturedCount: number,
+  unusableItems: readonly WorkshopTavernSnapshotUnusableItemV1[],
+  scope: WorkshopTavernSnapshotUnusableItemV1['scope'],
+): readonly number[] {
+  const taken = new Set(unusableItems.flatMap((item) => (
+    item.scope === scope ? [item.position] : []
+  )));
+  const positions: number[] = [];
+  for (let position = 1; positions.length < capturedCount; position += 1) {
+    if (!taken.has(position)) positions.push(position);
+  }
+  return Object.freeze(positions);
+}
 
 export const workshopTavernRuntimeEnvironmentSchemaV1 = z.strictObject({
   sillyTavernVersion: boundedIdentifierSchema,
@@ -1143,13 +1198,41 @@ export type WorkshopTavernSnapshotV4 = z.infer<typeof workshopTavernSnapshotSche
  * summary names the installed in-place replacements.
  */
 const { componentSelection: _componentSelectionV4, ...workshopTavernSnapshotShapeV5Base } = workshopTavernSnapshotShapeV4;
-export const workshopTavernSnapshotSchemaV5 = z.strictObject({
+const workshopTavernSnapshotShapeV5 = {
   ...workshopTavernSnapshotShapeV5Base,
   installation: workshopTavernCapturedInstallationSummarySchemaV3.nullable(),
-}).superRefine(addWorkshopTavernSnapshotIssues);
+} as const;
+export const workshopTavernSnapshotSchemaV5 = z.strictObject(workshopTavernSnapshotShapeV5)
+  .superRefine(addWorkshopTavernSnapshotIssues);
 export type WorkshopTavernSnapshotV5 = z.infer<typeof workshopTavernSnapshotSchemaV5>;
+
+/**
+ * Snapshot data V6, Envelope v8. Global and preset Regexes are locators: each
+ * stored item of a covered external collection is a locator or an unusable
+ * item, at its own host position. Everything else is data V5.
+ */
+export const workshopTavernSnapshotSchemaV6 = z.strictObject({
+  ...workshopTavernSnapshotShapeV5,
+  externalRegexes: z.array(workshopTavernExternalRegexLocatorSchemaV1)
+    .max(WORKSHOP_TAVERN_READ_LIMITS.entries),
+}).superRefine((snapshot, context) => {
+  addWorkshopTavernSnapshotIssues(snapshot, context);
+  const positions = new Set(snapshot.unusableItems.map(({ scope, position }) => `${scope}:${position}`));
+  snapshot.externalRegexes.forEach(({ scope, position }, index) => {
+    const key = `${scope === 'global' ? 'globalRegexes' : 'presetRegexes'}:${position}`;
+    if (positions.has(key)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['externalRegexes', index],
+        message: 'An external Regex locator names one position of its collection',
+      });
+    }
+    positions.add(key);
+  });
+});
+export type WorkshopTavernSnapshotV6 = z.infer<typeof workshopTavernSnapshotSchemaV6>;
 /** The current captured snapshot. */
-export type WorkshopTavernSnapshot = WorkshopTavernSnapshotV5;
+export type WorkshopTavernSnapshot = WorkshopTavernSnapshotV6;
 
 /** Reads validated V1 data; the caller validates the migrated snapshot once. */
 function migrateWorkshopTavernSnapshotV1(
@@ -1200,6 +1283,26 @@ function migrateWorkshopTavernSnapshotV4(
 }
 
 /**
+ * Data V5 read as V6: each captured external Regex becomes its locator, at the
+ * host position its collection's unusable items leave free, and its body is
+ * dropped. Reads validated data.
+ */
+function migrateWorkshopTavernSnapshotV5(snapshot: WorkshopTavernSnapshotV5): WorkshopTavernSnapshotV6 {
+  return {
+    ...snapshot,
+    externalRegexes: (['global', 'preset'] as const).flatMap((scope) => {
+      const captured = snapshot.externalRegexes.filter((external) => external.scope === scope);
+      const positions = workshopTavernCapturedHostPositionsV1(
+        captured.length,
+        snapshot.unusableItems,
+        scope === 'global' ? 'globalRegexes' : 'presetRegexes',
+      );
+      return captured.map(({ regex }, index) => workshopTavernExternalRegexLocatorV1(scope, positions[index]!, regex));
+    }),
+  };
+}
+
+/**
  * The current snapshot as Envelope v6 data. It represents a snapshot exactly
  * when the installation records neither replacements nor bundle membership.
  * An earlier page then reads a card without a saved component selection.
@@ -1219,14 +1322,16 @@ function lowerSnapshotInstallation(snapshot: z.infer<typeof snapshotInstallation
 export function normalizeWorkshopTavernSnapshot(
   input: unknown,
 ): WorkshopTavernSnapshot {
-  const current = workshopTavernSnapshotSchemaV5.safeParse(input);
+  const current = workshopTavernSnapshotSchemaV6.safeParse(input);
   if (current.success) return current.data;
+  const v5 = workshopTavernSnapshotSchemaV5.safeParse(input);
+  if (v5.success) return migrateWorkshopTavernSnapshotV5(v5.data);
   const v4 = workshopTavernSnapshotSchemaV4.safeParse(input);
-  if (v4.success) return workshopTavernSnapshotSchemaV5.parse(migrateWorkshopTavernSnapshotV4(v4.data));
+  if (v4.success) return workshopTavernSnapshotSchemaV6.parse(migrateWorkshopTavernSnapshotV5(migrateWorkshopTavernSnapshotV4(v4.data)));
   const v3 = workshopTavernSnapshotSchemaV3.safeParse(input);
-  return workshopTavernSnapshotSchemaV5.parse(migrateWorkshopTavernSnapshotV4(migrateWorkshopTavernSnapshotV3(
+  return workshopTavernSnapshotSchemaV6.parse(migrateWorkshopTavernSnapshotV5(migrateWorkshopTavernSnapshotV4(migrateWorkshopTavernSnapshotV3(
     v3.success ? v3.data : migrateWorkshopTavernSnapshotV1(workshopTavernSnapshotSchemaV1.parse(input)),
-  )));
+  ))));
 }
 
 const workshopTavernSnapshotCodecV2 = createCurrentVersionedEnvelopeCodec({
@@ -1250,11 +1355,16 @@ const workshopTavernSnapshotEnvelopeSchemaV6 = createEnvelopeSchema(
   workshopTavernSnapshotSchemaV4,
 );
 const workshopTavernSnapshotEnvelopeSchemaV7 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
+  WORKSHOP_TAVERN_REGEX_BODY_SNAPSHOT_SCHEMA_VERSION,
   workshopTavernSnapshotSchemaV5,
+);
+const workshopTavernSnapshotEnvelopeSchemaV8 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
+  workshopTavernSnapshotSchemaV6,
 );
 const workshopTavernSnapshotPersistedSchema = z.union([
   z.discriminatedUnion('schemaVersion', [
+    workshopTavernSnapshotEnvelopeSchemaV8,
     workshopTavernSnapshotEnvelopeSchemaV7,
     workshopTavernSnapshotEnvelopeSchemaV6,
     workshopTavernSnapshotCodecV5.currentSchema,
@@ -1279,10 +1389,10 @@ const snapshotInstallation = z.strictObject({
   installation: workshopTavernCapturedInstallationSummarySchemaV3.omit({ packages: true }).nullable(),
 });
 const snapshotInstallationCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
+  schemaVersion: WORKSHOP_TAVERN_REGEX_BODY_SNAPSHOT_SCHEMA_VERSION,
   dataSchema: snapshotInstallation,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
-    createEnvelopeSchema(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION, snapshotInstallation),
+    createEnvelopeSchema(WORKSHOP_TAVERN_REGEX_BODY_SNAPSHOT_SCHEMA_VERSION, snapshotInstallation),
     snapshotInstallationV6,
   ]),
   migrate: ({ data }) => ({ installation: migrateCapturedInstallation(data.installation) }),
@@ -1293,7 +1403,18 @@ const snapshotInstallationCodec = createVersionedEnvelopeCodec({
   }],
 });
 
-function snapshotEnvelope({ installation, ...records }: WorkshopTavernSnapshot) {
+/**
+ * The Envelope the writer emits. A snapshot without external Regex locators is
+ * data V5 exactly, so it keeps the v7 or v6 Envelope an earlier page reads;
+ * locators need v8.
+ */
+function snapshotEnvelope(snapshot: WorkshopTavernSnapshot) {
+  return snapshot.externalRegexes.length === 0
+    ? regexBodySnapshotEnvelope(snapshot)
+    : { schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION, data: snapshot };
+}
+
+function regexBodySnapshotEnvelope({ installation, ...records }: WorkshopTavernSnapshot) {
   if (installation === null) {
     const envelope = snapshotInstallationCodec.encode({ installation });
     return { schemaVersion: envelope.schemaVersion, data: { ...records, ...envelope.data } };
@@ -1425,15 +1546,23 @@ export function encodeWorkshopTavernSnapshotBytesV6(input: unknown): Uint8Array 
   });
 }
 
+/** Preserves the shipped V7 Envelope, with external Regex bodies, for historical compatibility fixtures. */
+export function encodeWorkshopTavernSnapshotBytesV7(input: unknown): Uint8Array {
+  return encodeBoundedCanonicalSnapshot({
+    schemaVersion: WORKSHOP_TAVERN_REGEX_BODY_SNAPSHOT_SCHEMA_VERSION,
+    data: workshopTavernSnapshotSchemaV5.parse(input),
+  });
+}
+
 /** The private schema output is the replay source. Each send owns a fresh buffer. */
 export function createWorkshopTavernSnapshotWriter(input: unknown, admittedLength?: number) {
-  const envelope = snapshotEnvelope(workshopTavernSnapshotSchemaV5.parse(input));
+  const envelope = snapshotEnvelope(workshopTavernSnapshotSchemaV6.parse(input));
   const length = admittedLength ?? canonicalJsonByteLength(envelope);
   return () => encodeBoundedCanonicalSnapshot(envelope, WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes, length);
 }
 
 /**
- * The only runtime writer: Envelope v7, or v6 when it represents the
+ * The only runtime writer: Envelope v8, or v7 or v6 when it represents the
  * snapshot exactly.
  */
 export function encodeWorkshopTavernSnapshotBytes(input: unknown): Uint8Array {
@@ -1460,6 +1589,19 @@ function arrayGrowth(before: number, items: readonly unknown[], lengths?: Canoni
   return items.length === 0 ? 0 : canonicalJsonByteLength(items, lengths) - 2 + (before > 0 ? 1 : 0);
 }
 
+/**
+ * The first external Regex locator moves a snapshot from the Envelope its
+ * installation lowers to into v8. Both Envelopes hold the same records, so
+ * their difference is measured without them.
+ */
+function locatorEnvelopeGrowth(snapshot: WorkshopTavernSnapshot): number {
+  const frame: WorkshopTavernSnapshot = {
+    ...snapshot, worldbookEntries: [], regexes: [], scripts: [], externalRegexes: [], unusableItems: [],
+  };
+  return canonicalJsonByteLength({ schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION, data: frame })
+    - canonicalJsonByteLength(snapshotEnvelope(frame));
+}
+
 /** A newly covered scope flips one flag from false to true, saving one byte. */
 export function measureWorkshopTavernSnapshotWithRegexScope(
   snapshot: WorkshopTavernSnapshot,
@@ -1469,22 +1611,28 @@ export function measureWorkshopTavernSnapshotWithRegexScope(
   lengths?: CanonicalJsonStringLengths,
 ): number {
   return byteLength - 1
+    + (snapshot.externalRegexes.length === 0 && external.length > 0 ? locatorEnvelopeGrowth(snapshot) : 0)
     + arrayGrowth(snapshot.externalRegexes.length, external, lengths)
     + arrayGrowth(snapshot.unusableItems.length, unusable, lengths);
 }
 
-/** Reads shipped raw V1 and Envelope V2-V7 bytes into the current data shape. */
+/** Reads shipped raw V1 and Envelope V2-V8 bytes into the current data shape. */
 export function decodeWorkshopTavernSnapshotBytes(
   input: unknown,
   reuse?: { previous?: CanonicalJsonTextIndex; current: CanonicalJsonTextIndex },
 ): WorkshopTavernSnapshot {
   const persisted = decodeCanonicalSnapshot(input, workshopTavernSnapshotPersistedSchema, reuse);
   if ('schemaVersion' in persisted && persisted.schemaVersion === WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION) return persisted.data;
+  if ('schemaVersion' in persisted && persisted.schemaVersion === WORKSHOP_TAVERN_REGEX_BODY_SNAPSHOT_SCHEMA_VERSION) {
+    return migrateWorkshopTavernSnapshotV5(persisted.data);
+  }
   if ('schemaVersion' in persisted && persisted.schemaVersion === WORKSHOP_TAVERN_COMPONENT_SNAPSHOT_SCHEMA_VERSION) {
-    return migrateWorkshopTavernSnapshotV4(persisted.data);
+    return migrateWorkshopTavernSnapshotV5(migrateWorkshopTavernSnapshotV4(persisted.data));
   }
   const legacy = 'schemaVersion' in persisted ? persisted.data : migrateWorkshopTavernSnapshotV1(persisted);
-  return workshopTavernSnapshotSchemaV5.parse(migrateWorkshopTavernSnapshotV4(migrateWorkshopTavernSnapshotV3(legacy)));
+  return workshopTavernSnapshotSchemaV6.parse(
+    migrateWorkshopTavernSnapshotV5(migrateWorkshopTavernSnapshotV4(migrateWorkshopTavernSnapshotV3(legacy))),
+  );
 }
 
 export const workshopTavernPlanEntryBodySchemaV1 = z.strictObject({

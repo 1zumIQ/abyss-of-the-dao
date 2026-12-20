@@ -1038,12 +1038,12 @@ export class WorkshopTavernController {
     // Admit each optional scope whole, unusable items included, only after
     // required content: a covered scope is accounted for item by item. The
     // snapshot and CAS read set must describe the same captured coverage.
-    for (const [scope, coverageKey, result] of [
-      ['global', 'globalRegexes', globalRegexCapture],
-      ['preset', 'presetRegexes', presetRegexCapture],
+    for (const [coverageKey, result] of [
+      ['globalRegexes', globalRegexCapture],
+      ['presetRegexes', presetRegexCapture],
     ] as const) {
       if (result === null || Result.isFailure(result)) continue;
-      const external = result.success.regexes.map(regex => ({ scope, regex }));
+      const external = [...result.success.locators];
       const unusable = result.success.unusableItems.map(item => ({ ...item, scope: coverageKey }));
       const length = admitExternalRegexScope(snapshot, byteLength, external, unusable, snapshotLengths);
       if (length === null) continue;

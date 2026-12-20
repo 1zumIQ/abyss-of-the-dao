@@ -10,7 +10,7 @@ import type {
   WorkshopTavernCharacterScriptMutation,
   WorkshopTavernOwnershipScan,
   WorkshopTavernReadFreshness,
-  WorkshopTavernRegexCollection,
+  WorkshopTavernExternalRegexCollection,
   WorkshopTavernWorldbookProjection,
   WorkshopTavernWorldbookEnabledChange,
   WorkshopTavernWriteResult,
@@ -362,20 +362,20 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
-  readGlobalRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernRegexCollection> {
+  readGlobalRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernExternalRegexCollection> {
     return fromAsync(async () => {
       if (this.failGlobalRegex) throw new Error('fixture global Regex failure');
       return {
-        regexes: cloneFixture(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'global' ? [regex] : []))),
+        locators: cloneFixture(this.state.externalRegexes.filter(({ scope }) => scope === 'global')),
         unusableItems: this.unusableRegexes('globalRegexes'),
       };
     });
   }
 
-  readPresetRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernRegexCollection> {
+  readPresetRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernExternalRegexCollection> {
     return fromAsync(async () => {
       return {
-        regexes: cloneFixture(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'preset' ? [regex] : []))),
+        locators: cloneFixture(this.state.externalRegexes.filter(({ scope }) => scope === 'preset')),
         unusableItems: this.unusableRegexes('presetRegexes'),
       };
     });

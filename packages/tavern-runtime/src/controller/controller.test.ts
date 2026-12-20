@@ -10,6 +10,7 @@ import {
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernObservedRegexV1,
+  type WorkshopTavernSnapshot,
 } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import {
@@ -166,6 +167,16 @@ function deferred<Value = void>() {
     reject = rejectPromise;
   });
   return { promise, resolve, reject };
+}
+
+/** A global or preset Regex as a snapshot names it: a locator, never a body. */
+function externalLocator(
+  scope: 'global' | 'preset',
+  position: number,
+  id: string,
+  name: string,
+): WorkshopTavernSnapshot['externalRegexes'][number] {
+  return { scope, position, id, name, enabled: true };
 }
 
 function entry(
@@ -1036,11 +1047,8 @@ describe('Workshop Tavern controller', () => {
       ...adapter.state,
       regexes: [builtinRegex(0, 'Required character content')],
       externalRegexes: [
-        ...Array.from({ length: 16_384 }, (_, index) => ({
-          scope: 'global' as const,
-          regex: { ...builtinRegex(1, 'Global content'), id: `global-${index}` },
-        })),
-        { scope: 'preset', regex: builtinRegex(2, 'Active preset content') },
+        ...Array.from({ length: 16_384 }, (_, index) => externalLocator('global', index + 1, `global-${index}`, 'Global content')),
+        externalLocator('preset', 1, 'preset-0', 'Active preset content'),
       ],
     };
 
@@ -1049,32 +1057,43 @@ describe('Workshop Tavern controller', () => {
     expect(snapshot.regexes).toMatchObject([
       { regex: { replaceString: 'Required character content' } },
     ]);
-    expect(snapshot.externalRegexes).toMatchObject([
-      { scope: 'preset', regex: { replaceString: 'Active preset content' } },
-    ]);
+    expect(snapshot.externalRegexes).toEqual([externalLocator('preset', 1, 'preset-0', 'Active preset content')]);
     expect(snapshot.coverage).toMatchObject({ globalRegexes: false, presetRegexes: true });
   });
 
   describe('optional scope canonical byte capacity', () => {
     let adapter: FakeAdapter | undefined;
+    const globalLocators = Array.from({ length: 64 }, (_, index) => (
+      externalLocator('global', index + 1, `global-${index}`, 'Global content')
+    ));
 
     beforeEach(async () => {
-      adapter = new FakeAdapter();
+      // Required character content that leaves less room than the global
+      // locators need and more than the preset locator does.
+      // Text fields are bounded, so the content spans several required Regexes.
+      const withRequired = (length: number) => {
+        const fixture = new FakeAdapter();
+        fixture.state = {
+          ...fixture.state,
+          regexes: [
+            ...Array.from({ length: 27 }, (_, index) => ({
+              ...builtinRegex(0, capacityText('x', 6_000_000)), id: `required-${index}`,
+            })),
+            { ...builtinRegex(0, capacityText('x', length)), id: 'required-last' },
+          ],
+        };
+        return fixture;
+      };
+      const probe = createHarness(withRequired(1));
+      await capture(probe);
+      const event = probe.emitted.at(-1);
+      if (event?.type !== 'snapshot') throw new TypeError('Expected the probe snapshot');
+      // Each further ASCII unit of the required content adds one canonical byte.
+      adapter = withRequired(1 + WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes - event.snapshotBytes.byteLength - 1_024);
       adapter.state = {
         ...adapter.state,
-        regexes: [builtinRegex(0, 'Required character content')],
-        externalRegexes: [
-          ...Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes / (1_024 * 1_024) + 1 }, (_, index) => ({
-            scope: 'global' as const,
-            regex: { ...builtinRegex(1, capacityText('x', 1_024 * 1_024)), id: `global-${index}` },
-          })),
-          { scope: 'preset', regex: builtinRegex(2, 'Active preset content') },
-        ],
+        externalRegexes: [...globalLocators, externalLocator('preset', 1, 'preset-0', 'Active preset content')],
       };
-
-      // Prepare the fake host read before timing the real controller capture.
-      const globalRegexes = await runPromise(adapter.readGlobalRegexes());
-      adapter.readGlobalRegexes = () => fromAsync(async () => globalRegexes);
     });
 
     afterEach(() => {
@@ -1085,10 +1104,8 @@ describe('Workshop Tavern controller', () => {
       if (!adapter) throw new Error('Capacity fixture is unavailable');
       const snapshot = await capture(createHarness(adapter));
 
-      expect(snapshot.regexes).toHaveLength(1);
-      expect(snapshot.externalRegexes).toMatchObject([
-        { scope: 'preset', regex: { replaceString: 'Active preset content' } },
-      ]);
+      expect(snapshot.regexes).toHaveLength(28);
+      expect(snapshot.externalRegexes).toEqual([externalLocator('preset', 1, 'preset-0', 'Active preset content')]);
       expect(snapshot.coverage).toMatchObject({ globalRegexes: false, presetRegexes: true });
     });
   });
@@ -1097,10 +1114,9 @@ describe('Workshop Tavern controller', () => {
     const adapter = new FakeAdapter();
     adapter.state = {
       ...adapter.state,
-      externalRegexes: Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.entries }, (_, index) => ({
-        scope: 'global' as const,
-        regex: { ...builtinRegex(0, 'External content'), id: `global-${index}` },
-      })),
+      externalRegexes: Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.entries }, (_, index) => (
+        externalLocator('global', index + 1, `global-${index}`, 'External content')
+      )),
     };
     const harness = createHarness(adapter);
     const before = await capture(harness);
@@ -4440,10 +4456,7 @@ describe('Workshop Tavern controller', () => {
       mutate: (adapter: FakeAdapter) => {
         adapter.state = {
           ...adapter.state,
-          externalRegexes: [{
-            scope: 'preset',
-            regex: { ...builtinRegex(9, 'external'), id: uncontrolledRegexId },
-          }],
+          externalRegexes: [externalLocator('preset', 1, uncontrolledRegexId, 'external')],
         };
       },
     },
