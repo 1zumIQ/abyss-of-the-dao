@@ -23,6 +23,7 @@ import {
   encodeWorkshopTavernSnapshotBytesV3,
   encodeWorkshopTavernSnapshotBytesV4,
   encodeWorkshopTavernSnapshotBytesV5,
+  encodeWorkshopTavernSnapshotBytesV7,
   encodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV1,
   isWorkshopTavernApplyPhaseDismissible,
@@ -366,7 +367,7 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(decodeWorkshopTavernSnapshotBytes(v4Bytes).scripts).toEqual([]);
     expect(decodeWorkshopTavernSnapshotBytes(v1Bytes).coverage.characterScripts).toBe(false);
     // Shipped wire contract: the snapshot envelope version hosts write.
-    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(7);
+    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(8);
     const current = withoutComponentSelection(withoutScriptCoverage);
     const v6Bytes = encodeWorkshopTavernSnapshotBytes(current);
     // Without an installation the snapshot is written down-level as v6.
@@ -388,12 +389,68 @@ describe('Workshop Tavern protocol codecs', () => {
       JSON.stringify({ schemaVersion: 5, data: withoutScriptCoverage }),
     )))).toContainEqual(zodIssue(['data', 'coverage'], 'unrecognized_keys', { keys: ['characterScripts', 'scriptExecution'] }));
     expect(zodIssuesThrownBy(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
-      JSON.stringify({ schemaVersion: 8, data: current }),
+      JSON.stringify({ schemaVersion: 9, data: current }),
     )))).toContainEqual(zodIssue(['schemaVersion'], 'invalid_union', { discriminator: 'schemaVersion' }));
     // Whitespace preserves the decoded shape but fails canonical comparison.
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
       ` ${new TextDecoder().decode(v3Bytes)}`,
     ))).toThrow(TypeError);
+  });
+
+  it('names global and preset Regexes by locator, never by body, and reads v7 bodies as locators', () => {
+    const observed = (id: string, scriptName: string, enabled = true) => ({
+      ...baseRegexContent, id, scriptName, enabled, replaceString: `${id} body`.repeat(64), substituteRegex: 0,
+    });
+    const base = {
+      snapshotId: 'snapshot_v8_0123456789', cardName: 'Character', installation: null,
+      worldbookEntries: [], regexes: [], scripts: [], diagnostics: [],
+      ...withoutComponentSelection(completeSnapshotEnvironment),
+      coverage: { ...completeSnapshotEnvironment.coverage, globalRegexes: true, presetRegexes: true,
+        characterScripts: false, scriptExecution: false },
+      environment: { ...completeSnapshotEnvironment.environment, scriptExecution: null },
+    };
+    const unusableItems = [
+      { scope: 'globalRegexes', position: 2, id: 'broken-global', name: 'Broken', enabled: true },
+      { scope: 'presetRegexes', position: 1, id: null, name: null, enabled: null },
+    ] as const;
+    const longName = `${'正'.repeat(79)}\u0007名字`;
+    const v7 = {
+      ...base,
+      unusableItems,
+      externalRegexes: [
+        { scope: 'global', regex: observed('global-a', 'Global A') },
+        { scope: 'global', regex: observed('global-b', longName, false) },
+        { scope: 'preset', regex: observed('preset-a', 'Preset A') },
+      ],
+    };
+    // A v7 capture keeps its bodies on the wire; its reader keeps only locators,
+    // at the positions the collection's unusable items leave free.
+    const locators = [
+      { scope: 'global', position: 1, id: 'global-a', name: 'Global A', enabled: true },
+      { scope: 'global', position: 3, id: 'global-b', name: '正'.repeat(79) + ' ', enabled: false },
+      { scope: 'preset', position: 2, id: 'preset-a', name: 'Preset A', enabled: true },
+    ];
+    const current = { ...base, unusableItems, externalRegexes: locators };
+    expect(decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytesV7(v7))).toEqual(current);
+
+    // Locators need v8: no earlier reader represents them.
+    const v8Bytes = encodeWorkshopTavernSnapshotBytes(current);
+    const v8 = new TextDecoder().decode(v8Bytes);
+    expect(JSON.parse(v8).schemaVersion).toBe(8);
+    expect(v8).not.toContain('body');
+    expect(decodeWorkshopTavernSnapshotBytes(v8Bytes)).toEqual(current);
+    expect(zodIssuesThrownBy(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
+      JSON.stringify({ schemaVersion: 7, data: current }),
+    )))).toContainEqual(expect.objectContaining({ path: ['data', 'externalRegexes', 0, 'regex'] }));
+    // Without locators the same data is v5 exactly, so an earlier page still reads it.
+    const withoutLocators = { ...current, externalRegexes: [] };
+    expect(JSON.parse(new TextDecoder().decode(encodeWorkshopTavernSnapshotBytes(withoutLocators))).schemaVersion).toBe(6);
+
+    // A locator names one position of its collection, apart from unusable items.
+    expect(zodIssuesThrownBy(() => encodeWorkshopTavernSnapshotBytes({
+      ...current, externalRegexes: [...locators, { ...locators[0]!, position: 2 }],
+    }))).toContainEqual(zodIssue(['externalRegexes', 3], 'custom'));
+
   });
 
   it('reads frozen v6 bytes, keeping unusable items, notices and fields a reader does not know', () => {

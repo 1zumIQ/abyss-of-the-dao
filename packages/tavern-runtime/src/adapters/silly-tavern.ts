@@ -14,7 +14,9 @@ import {
   workshopTavernUnusableWorldbookEntrySchemaV1,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernEnvironmentV2,
-  type WorkshopTavernExternalRegexV1,
+  type WorkshopTavernExternalRegexLocatorV1,
+  workshopTavernExternalRegexLocatorV1,
+  workshopTavernLocatorName,
   type WorkshopTavernFailureDiagnostic,
   boundWorkshopTavernFailureEvidenceV3,
   workshopTavernFailureDiagnosticSchemaV6,
@@ -183,8 +185,8 @@ export type WorkshopTavernWorldbookProjection = Readonly<{
   /** Stored entries `skipUnusableEntries` left out of `entries`; the book itself is untouched. */
   unusableItems: readonly WorkshopTavernUnusableWorldbookEntryV1[];
 }>;
-/** A stored Regex collection, in any scope, as the read model sees it. */
-export type WorkshopTavernRegexCollection = Readonly<{
+/** The character's stored Regex collection as the read model sees it. */
+type WorkshopTavernRegexCollection = Readonly<{
   regexes: readonly WorkshopTavernObservedRegexV1[];
   /** Stored items left out of `regexes`; they stay on the host. */
   unusableItems: readonly WorkshopTavernUnusableRegexV1[];
@@ -192,6 +194,15 @@ export type WorkshopTavernRegexCollection = Readonly<{
 type StoredCharacterRegex = Readonly<{
   regex: WorkshopTavernObservedRegexV1;
   raw: Readonly<Record<string, unknown>>;
+}>;
+/**
+ * A stored global or preset Regex collection as the snapshot names it: a
+ * locator for each item the read model represents, never its body.
+ */
+export type WorkshopTavernExternalRegexCollection = Readonly<{
+  locators: readonly WorkshopTavernExternalRegexLocatorV1[];
+  /** Stored items the read model cannot represent; they stay on the host. */
+  unusableItems: readonly WorkshopTavernUnusableRegexV1[];
 }>;
 export type WorkshopTavernCharacterRegexCapture = WorkshopTavernRegexCollection & CharacterRegexCapture & Readonly<{
   /** Null means an ambiguous ID. Skipped raw entries never shift a readable locator. */
@@ -208,7 +219,7 @@ export type CapturedWorkshopTavernState =
   WorkshopTavernOwnershipScan & Readonly<{
     worldbooks: readonly WorkshopTavernWorldbookProjection[];
     regexes: readonly WorkshopTavernObservedRegexV1[];
-    externalRegexes: readonly WorkshopTavernExternalRegexV1[];
+    externalRegexes: readonly WorkshopTavernExternalRegexLocatorV1[];
     /** Every stored item of a covered collection that the read model cannot represent. */
     unusableItems: readonly WorkshopTavernSnapshotUnusableItemV1[];
     /** Top-level and folder items; empty when `coverage.characterScripts` is false. */
@@ -294,8 +305,8 @@ type ReadAdapter = Readonly<{
   captureCharacterScripts(
     options?: Readonly<{ compareActive?: boolean }>,
   ): WorkshopTavernAdapterEffect<WorkshopTavernCharacterScriptCapture | null>;
-  readGlobalRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernRegexCollection>;
-  readPresetRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernRegexCollection>;
+  readGlobalRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernExternalRegexCollection>;
+  readPresetRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernExternalRegexCollection>;
   readEnvironment(): WorkshopTavernAdapterEffect<EnvironmentCapture>;
   scanInstallations(): WorkshopTavernAdapterEffect<WorkshopTavernInstallationScan>;
   /** Other cards' saved Workshop links, with the names of `characterIds`. */
@@ -821,14 +832,6 @@ function claimsWorkshopIdentity(input: unknown): boolean {
     ));
 }
 
-/** A stored name fit for display: bounded, without control characters. */
-function displayName(name: unknown): string | null {
-  // Slice by code point first so a truncated name never contains a lone surrogate.
-  return typeof name === 'string'
-    ? Array.from(name).slice(0, 80).join('').replace(/[\p{Cc}\p{Cs}]/gu, ' ')
-    : null;
-}
-
 /** Names a stored Worldbook entry the read model cannot represent, never its body. */
 function unusableWorldbookEntry(
   input: unknown,
@@ -839,7 +842,7 @@ function unusableWorldbookEntry(
   return Object.freeze({
     position,
     id: id.success ? id.data : null,
-    name: displayName(raw.name),
+    name: workshopTavernLocatorName(raw.name),
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : null,
   });
 }
@@ -851,7 +854,7 @@ function unusableRegex(input: unknown, position: number): WorkshopTavernUnusable
   return Object.freeze({
     position,
     id: id.success ? id.data : null,
-    name: displayName(raw.scriptName),
+    name: workshopTavernLocatorName(raw.scriptName),
     // An item that is not a record has no switch.
     enabled: isRecord(input) ? workshopTavernRegexEnabledFromDisabled(raw.disabled) : null,
   });
@@ -897,7 +900,7 @@ function projectHostItems<Item>(
   rule: Readonly<{
     project: (raw: unknown) => Item;
     ownedFailure: (raw: unknown) => WorkshopOwnedFailureReason | null;
-    accept: (item: Item, raw: unknown) => void;
+    accept: (item: Item, raw: unknown, position: number) => void;
     skip: (raw: unknown, position: number) => void;
   }>,
 ): void {
@@ -912,7 +915,7 @@ function projectHostItems<Item>(
       rule.skip(raw, index + 1);
       return;
     }
-    rule.accept(item, raw);
+    rule.accept(item, raw, index + 1);
   });
 }
 
@@ -1037,16 +1040,22 @@ function normalizeCharacterScriptCapture(
   });
 }
 
+/**
+ * Validates each stored external Regex as the read model would, then keeps
+ * only its locator. The bodies, which can be the size of the user's whole
+ * collection, end with this read.
+ */
 function readRegexCollection(
   timers: HostTimers,
   hostOperation: 'getWorkshopGlobalRegexes' | 'getWorkshopPresetRegexes',
+  scope: WorkshopTavernExternalRegexLocatorV1['scope'],
   operation: () => unknown,
-): Effect.Effect<WorkshopTavernRegexCollection, AdapterFailure> {
+): Effect.Effect<WorkshopTavernExternalRegexCollection, AdapterFailure> {
   return withDiagnostic(
     { stage: 'content-projection', field: 'regexes' },
     withDeadline(timers, hostOperation, operation).pipe(Effect.map((rawResponse) => {
       const rawRegexes = boundedRawEntriesSchema.parse(rawResponse);
-      const regexes: WorkshopTavernObservedRegexV1[] = [];
+      const locators: WorkshopTavernExternalRegexLocatorV1[] = [];
       const unusableItems: WorkshopTavernUnusableRegexV1[] = [];
       projectHostItems(rawRegexes, {
         project: (raw) => normalizeCharacterRegex(raw, {
@@ -1054,11 +1063,13 @@ function readRegexCollection(
           field: 'regexes',
         }),
         ownedFailure: () => null,
-        accept: (regex) => { regexes.push(regex); },
+        accept: (regex, _raw, position) => {
+          locators.push(Object.freeze(workshopTavernExternalRegexLocatorV1(scope, position, regex)));
+        },
         skip: (raw, position) => { unusableItems.push(unusableRegex(raw, position)); },
       });
       return Object.freeze({
-        regexes: Object.freeze(regexes),
+        locators: Object.freeze(locators),
         unusableItems: Object.freeze(unusableItems),
       });
     })),
@@ -1649,18 +1660,20 @@ function createReadAdapter(
       );
     },
 
-    readGlobalRegexes(): Effect.Effect<WorkshopTavernRegexCollection, AdapterFailure> {
+    readGlobalRegexes(): Effect.Effect<WorkshopTavernExternalRegexCollection, AdapterFailure> {
       return readRegexCollection(
         timers,
         'getWorkshopGlobalRegexes',
+        'global',
         () => host.getWorkshopGlobalRegexes(),
       );
     },
 
-    readPresetRegexes(): Effect.Effect<WorkshopTavernRegexCollection, AdapterFailure> {
+    readPresetRegexes(): Effect.Effect<WorkshopTavernExternalRegexCollection, AdapterFailure> {
       return readRegexCollection(
         timers,
         'getWorkshopPresetRegexes',
+        'preset',
         () => host.getWorkshopPresetRegexes(),
       );
     },

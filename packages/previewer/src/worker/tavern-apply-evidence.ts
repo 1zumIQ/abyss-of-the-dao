@@ -1,15 +1,13 @@
 import { projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/rules/tavern-projection';
 import {
+  workshopTavernCapturedHostPositionsV1,
   workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import { capturedInstallationIndex, type InstalledPackageRecognitionV1 } from '@daoyuan/previewer/domain/installed-package-recognition';
-import {
-  capturedHostPositionsV1,
-  type LocalSnapshotV1,
-} from '@daoyuan/previewer/domain/local-snapshot';
+import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 import { observedCharacterRegex } from '@daoyuan/previewer/domain/package-release-content';
 import { ledgerRegexEntry, signedRegexBody } from '../domain/kinds';
 import { hydratedReleaseLookup, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
@@ -118,7 +116,7 @@ function observation(
 
 /** Where each captured character Regex sits among the character's stored Regex. */
 function characterHostPositions(snapshot: LocalSnapshotV1): readonly number[] {
-  return capturedHostPositionsV1(
+  return workshopTavernCapturedHostPositionsV1(
     snapshot.projection.regexes.length,
     snapshot.tavern?.unusableItems ?? [],
     'characterRegexes',

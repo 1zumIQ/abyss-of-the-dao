@@ -304,7 +304,8 @@ projection. Raising a floor follows reader retirement.
 
 The host writes snapshot v6 when the installation records neither replacements
 nor explicit bundle membership. Snapshot v7 carries both and drops component
-selection. Host messages use the lowest exact encoding from v9 through v12.
+selection. Snapshot v8 names global and preset Regexes by locator instead of
+body; the host writes it only when a capture holds such a locator. Host messages use the lowest exact encoding from v9 through v12.
 A page that cannot read a message must reload. A v3 prepare always requires
 updated Scripts, including when the plan removes every package.
 

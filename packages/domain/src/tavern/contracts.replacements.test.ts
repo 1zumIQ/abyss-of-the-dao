@@ -13,6 +13,7 @@ import {
   encodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV6,
   measureWorkshopTavernSnapshotBytes,
+  measureWorkshopTavernSnapshotWithRegexScope,
   workshopTavernApplyPlanSchemaV3,
   workshopTavernCapturedInstallationSummarySchemaV3,
   workshopTavernFrameMessageCodec,
@@ -657,6 +658,34 @@ describe('snapshot Envelope v7', () => {
     expect(wire.data.installation === null || !('replacements' in wire.data.installation)).toBe(true);
     expect(decodeWorkshopTavernSnapshotBytes(bytes)).toEqual(value);
     expect(measureWorkshopTavernSnapshotBytes(value)).toBe(bytes.byteLength);
+  });
+
+  it.each([
+    ['no installation', null, 6],
+    ['an installation without replacements', captured([]), 6],
+    ['an explicitly empty set of bundles', { ...captured([]), installedBuiltinDlcs: [] }, 7],
+    ['a recorded replacement', captured([{
+      target: { packageId: CORE, entryId: SLOT },
+      kind: 'regex' as const,
+      ownerVersion: '5.6.0',
+      declarations: [declaration(poolRelease, 'entry-slot-0')],
+    }]), 7],
+  ] as const)('measures the first external Regex locators of a snapshot with %s into v8', (_name, installation, lowered) => {
+    const before = snapshot(installation as WorkshopTavernSnapshot['installation']);
+    expect(written(encodeWorkshopTavernSnapshotBytes(before)).schemaVersion).toBe(lowered);
+    const locators = [
+      { scope: 'global' as const, position: 1, id: 'global-a', name: 'Global A', enabled: true },
+      { scope: 'global' as const, position: 3, id: 'global-b', name: null, enabled: false },
+    ];
+    const unusable = [{ scope: 'globalRegexes' as const, position: 2, id: null, name: null, enabled: null }];
+    const after = { ...before, externalRegexes: locators, unusableItems: unusable,
+      coverage: { ...before.coverage, globalRegexes: true } };
+    const bytes = encodeWorkshopTavernSnapshotBytes(after);
+
+    expect(written(bytes).schemaVersion).toBe(8);
+    expect(decodeWorkshopTavernSnapshotBytes(bytes)).toEqual(after);
+    expect(measureWorkshopTavernSnapshotWithRegexScope(before, measureWorkshopTavernSnapshotBytes(before), locators, unusable))
+      .toBe(bytes.byteLength);
   });
 
   it('drops a component selection a v6 host captured', () => {

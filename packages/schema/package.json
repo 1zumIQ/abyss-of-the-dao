@@ -9,6 +9,7 @@
     "./canonical-json-identity": "./src/canonical-json-identity.ts",
     "./deep-freeze": "./src/deep-freeze.ts",
     "./discord-avatar": "./src/discord-avatar.ts",
+    "./json-member": "./src/json-member.ts",
     "./json-pointer": "./src/json-pointer.ts",
     "./owned-bytes": "./src/owned-bytes.ts",
     "./platform-provider": "./src/platform-provider.ts",

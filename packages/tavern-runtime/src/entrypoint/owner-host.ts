@@ -25,6 +25,7 @@ import {
 import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
+import { parseJsonObjectMember } from '@daoyuan/schema/json-member';
 import { characterWorldbookBindingsSchema } from '../shared/worldbook-bridge';
 
 import { hostCall, thrownAsFailure } from '../shared/host-effect';
@@ -1508,6 +1509,22 @@ export class BindingSettings {
   }
 }
 
+/**
+ * The settings document reduced to the one member binding reads use. The
+ * document can hold the user's whole global Regex and script collections:
+ * they are checked as JSON but never built. Text that is not one JSON object
+ * is parsed whole, so its outcome and error stay JSON.parse's.
+ */
+function persistedWorldInfoSettings(settings: string): unknown {
+  let member: unknown;
+  try {
+    member = parseJsonObjectMember(settings, 'world_info_settings');
+  } catch {
+    return JSON.parse(settings) as unknown;
+  }
+  return member === undefined ? {} : { world_info_settings: member };
+}
+
 export function decodePersistedCharLore(input: unknown): readonly unknown[] {
   if (input instanceof BindingSettings) return input.rows;
   if (!isRecord(input) || typeof input.settings !== 'string') {
@@ -1515,7 +1532,7 @@ export function decodePersistedCharLore(input: unknown): readonly unknown[] {
   }
   let decoded: unknown;
   try {
-    decoded = JSON.parse(input.settings) as unknown;
+    decoded = persistedWorldInfoSettings(input.settings);
   } catch (cause) {
     throw new WorkshopTavernHostError('settings-json-invalid', 'SillyTavern settings persistence was not confirmed', { cause });
   }
