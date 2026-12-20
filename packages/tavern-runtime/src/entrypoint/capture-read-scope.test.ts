@@ -660,8 +660,8 @@ describe('Workshop Tavern capture read scope', () => {
 
       const { snapshot, wireVersion } = await captureSnapshot(tavern);
 
-      // Locators need snapshot v8; their bodies never leave the host.
-      expect(wireVersion).toBe(8);
+      // Locators need snapshot v7; their bodies never leave the host.
+      expect(wireVersion).toBe(7);
       expect(snapshot.regexes.map(({ regex }) => regex.id)).toEqual([characterRegexId]);
       expect(snapshot.externalRegexes).toEqual([
         { scope, position: 2, id: 'numeric', name: 'Numeric switch', enabled: true },

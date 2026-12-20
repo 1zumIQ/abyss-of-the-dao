@@ -208,6 +208,7 @@ export default {
       'domain.entry-content',
       'domain.registry',
       'schema.canonical-json',
+      'schema.text',
       'schema.versioned-envelope',
     ],
     'domain.dymod.archive': ['domain.dymod', 'effect-kit.ports', 'effect-kit.run'],

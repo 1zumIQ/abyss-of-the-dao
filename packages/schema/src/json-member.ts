@@ -102,10 +102,23 @@ function skipValue(text: string, index: number): number {
  * `JSON.parse(text)[key]` for a JSON object text, parsing only that member:
  * the last one with the key, as JSON.parse keeps it, or `undefined` when there
  * is none. Every other member is checked against the JSON grammar and skipped.
- * Throws a SyntaxError for any text that is not one JSON object, so a caller
- * can parse such text wholly to report JSON.parse's own error.
+ * Throws a SyntaxError for any text that is not one JSON object.
  */
 export function parseJsonObjectMember(text: string, key: string): unknown {
+  let member: Readonly<{ start: number; end: number }> | undefined;
+  try {
+    member = findMember(text, key);
+  } finally {
+    // The realm's legacy RegExp state (`RegExp.input`) keeps the last matched
+    // text reachable until another match. Never let it hold the document.
+    released.exec('');
+  }
+  return member === undefined ? undefined : JSON.parse(text.slice(member.start, member.end));
+}
+
+const released = /(?:)/;
+
+function findMember(text: string, key: string): Readonly<{ start: number; end: number }> | undefined {
   let position = skipWhitespace(text, 0);
   if (text.charCodeAt(position) !== OPEN_OBJECT) invalid();
   let member: Readonly<{ start: number; end: number }> | undefined;
@@ -133,5 +146,5 @@ export function parseJsonObjectMember(text: string, key: string): unknown {
     }
   }
   if (skipWhitespace(text, position) !== text.length) invalid();
-  return member === undefined ? undefined : JSON.parse(text.slice(member.start, member.end));
+  return member;
 }

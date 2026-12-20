@@ -26,7 +26,7 @@ import {
   workshopTavernObservedWorldbookEntrySchemaV2,
   workshopTavernRegexSchemaV2,
   workshopTavernSnapshotSchemaV3,
-  workshopTavernSnapshotSchemaV6,
+  workshopTavernSnapshotSchemaV5,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernSnapshot,
   type WorkshopTavernSnapshotV3,
@@ -251,12 +251,12 @@ describe('Tavern observation capacity', () => {
       .toHaveLength(8_192);
     // An external Regex locator is a record too.
     input.externalRegexes = [{ scope: 'preset', position: 1, id: 'preset-regex', name: 'Preset', enabled: true }];
-    expect(workshopTavernSnapshotSchemaV6.safeParse(input).success).toBe(false);
+    expect(workshopTavernSnapshotSchemaV5.safeParse(input).success).toBe(false);
     expect(() => encodeWorkshopTavernSnapshotBytes(input)).toThrowError(combinedRecordBudgetIssue);
     // An unusable item is a record too.
     input.externalRegexes = [];
     input.unusableItems = [{ scope: 'characterRegexes', position: 1, id: null, name: null, enabled: true }];
-    expect(workshopTavernSnapshotSchemaV6.safeParse(input).success).toBe(false);
+    expect(workshopTavernSnapshotSchemaV5.safeParse(input).success).toBe(false);
   });
 
   it.each([

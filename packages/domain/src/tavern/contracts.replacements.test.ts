@@ -670,7 +670,7 @@ describe('snapshot Envelope v7', () => {
       ownerVersion: '5.6.0',
       declarations: [declaration(poolRelease, 'entry-slot-0')],
     }]), 7],
-  ] as const)('measures the first external Regex locators of a snapshot with %s into v8', (_name, installation, lowered) => {
+  ] as const)('measures external Regex locators of a snapshot with %s into v7', (_name, installation, lowered) => {
     const before = snapshot(installation as WorkshopTavernSnapshot['installation']);
     expect(written(encodeWorkshopTavernSnapshotBytes(before)).schemaVersion).toBe(lowered);
     const locators = [
@@ -682,10 +682,17 @@ describe('snapshot Envelope v7', () => {
       coverage: { ...before.coverage, globalRegexes: true } };
     const bytes = encodeWorkshopTavernSnapshotBytes(after);
 
-    expect(written(bytes).schemaVersion).toBe(8);
+    expect(written(bytes).schemaVersion).toBe(7);
     expect(decodeWorkshopTavernSnapshotBytes(bytes)).toEqual(after);
     expect(measureWorkshopTavernSnapshotWithRegexScope(before, measureWorkshopTavernSnapshotBytes(before), locators, unusable))
       .toBe(bytes.byteLength);
+
+    // A further scope extends a snapshot that already holds locators.
+    const preset = [{ scope: 'preset' as const, position: 1, id: 'preset-a', name: 'Preset A', enabled: true }];
+    const both = { ...after, externalRegexes: [...locators, ...preset],
+      coverage: { ...after.coverage, presetRegexes: true } };
+    expect(measureWorkshopTavernSnapshotWithRegexScope(after, bytes.byteLength, preset, []))
+      .toBe(encodeWorkshopTavernSnapshotBytes(both).byteLength);
   });
 
   it('drops a component selection a v6 host captured', () => {

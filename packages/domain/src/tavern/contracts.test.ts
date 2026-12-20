@@ -23,7 +23,6 @@ import {
   encodeWorkshopTavernSnapshotBytesV3,
   encodeWorkshopTavernSnapshotBytesV4,
   encodeWorkshopTavernSnapshotBytesV5,
-  encodeWorkshopTavernSnapshotBytesV7,
   encodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV1,
   isWorkshopTavernApplyPhaseDismissible,
@@ -367,7 +366,7 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(decodeWorkshopTavernSnapshotBytes(v4Bytes).scripts).toEqual([]);
     expect(decodeWorkshopTavernSnapshotBytes(v1Bytes).coverage.characterScripts).toBe(false);
     // Shipped wire contract: the snapshot envelope version hosts write.
-    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(8);
+    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(7);
     const current = withoutComponentSelection(withoutScriptCoverage);
     const v6Bytes = encodeWorkshopTavernSnapshotBytes(current);
     // Without an installation the snapshot is written down-level as v6.
@@ -389,7 +388,7 @@ describe('Workshop Tavern protocol codecs', () => {
       JSON.stringify({ schemaVersion: 5, data: withoutScriptCoverage }),
     )))).toContainEqual(zodIssue(['data', 'coverage'], 'unrecognized_keys', { keys: ['characterScripts', 'scriptExecution'] }));
     expect(zodIssuesThrownBy(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
-      JSON.stringify({ schemaVersion: 9, data: current }),
+      JSON.stringify({ schemaVersion: 8, data: current }),
     )))).toContainEqual(zodIssue(['schemaVersion'], 'invalid_union', { discriminator: 'schemaVersion' }));
     // Whitespace preserves the decoded shape but fails canonical comparison.
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
@@ -397,52 +396,39 @@ describe('Workshop Tavern protocol codecs', () => {
     ))).toThrow(TypeError);
   });
 
-  it('names global and preset Regexes by locator, never by body, and reads v7 bodies as locators', () => {
-    const observed = (id: string, scriptName: string, enabled = true) => ({
-      ...baseRegexContent, id, scriptName, enabled, replaceString: `${id} body`.repeat(64), substituteRegex: 0,
-    });
-    const base = {
-      snapshotId: 'snapshot_v8_0123456789', cardName: 'Character', installation: null,
+  it('names global and preset Regexes by locator, never by body, and reads frozen v6 bodies as locators', () => {
+    // Production Scripts writes v6 with each captured external body, around
+    // the positions its collection's unusable items occupy.
+    const frozenSnapshotEnvelopeV6Bytes = `{"data":{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"characterScripts":false,"extensions":true,"globalRegexes":true,"managedWorldbooks":true,"presetRegexes":true,"primaryWorldbook":true,"regexExecution":true,"runtime":true,"scriptExecution":false},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"},"scriptExecution":null},"externalRegexes":[{"regex":{"destination":{"display":true,"prompt":true},"enabled":true,"findRegex":"/foo/g","id":"global-a","maxDepth":null,"minDepth":null,"replaceString":"global-a body","runOnEdit":false,"scriptName":"Global A","source":{"aiOutput":false,"reasoning":false,"slashCommand":false,"userInput":true,"worldInfo":false},"substituteRegex":0,"trimStrings":[]},"scope":"global"},{"regex":{"destination":{"display":true,"prompt":true},"enabled":false,"findRegex":"/foo/g","id":"global-b","maxDepth":null,"minDepth":null,"replaceString":"global-b body","runOnEdit":false,"scriptName":"正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正\\u0007名字","source":{"aiOutput":false,"reasoning":false,"slashCommand":false,"userInput":true,"worldInfo":false},"substituteRegex":0,"trimStrings":[]},"scope":"global"},{"regex":{"destination":{"display":true,"prompt":true},"enabled":true,"findRegex":"/foo/g","id":"preset-a","maxDepth":null,"minDepth":null,"replaceString":"preset-a body","runOnEdit":false,"scriptName":"Preset A","source":{"aiOutput":false,"reasoning":false,"slashCommand":false,"userInput":true,"worldInfo":false},"substituteRegex":0,"trimStrings":[]},"scope":"preset"}],"installation":null,"regexes":[],"scripts":[],"snapshotId":"snapshot_v6_0123456789","unusableItems":[{"enabled":true,"id":"broken-global","name":"Broken","position":2,"scope":"globalRegexes"},{"enabled":null,"id":null,"name":null,"position":1,"scope":"presetRegexes"}],"worldbookEntries":[]},"schemaVersion":6}`;
+    const unusableItems = [
+      { scope: 'globalRegexes', position: 2, id: 'broken-global', name: 'Broken', enabled: true },
+      { scope: 'presetRegexes', position: 1, id: null, name: null, enabled: null },
+    ];
+    // Its reader keeps only locators, at the positions the unusable items leave free.
+    const locators = [
+      { scope: 'global', position: 1, id: 'global-a', name: 'Global A', enabled: true },
+      { scope: 'global', position: 3, id: 'global-b', name: `${'正'.repeat(79)} `, enabled: false },
+      { scope: 'preset', position: 2, id: 'preset-a', name: 'Preset A', enabled: true },
+    ];
+    const current = {
+      snapshotId: 'snapshot_v6_0123456789', cardName: 'Character', installation: null,
       worldbookEntries: [], regexes: [], scripts: [], diagnostics: [],
       ...withoutComponentSelection(completeSnapshotEnvironment),
       coverage: { ...completeSnapshotEnvironment.coverage, globalRegexes: true, presetRegexes: true,
         characterScripts: false, scriptExecution: false },
       environment: { ...completeSnapshotEnvironment.environment, scriptExecution: null },
-    };
-    const unusableItems = [
-      { scope: 'globalRegexes', position: 2, id: 'broken-global', name: 'Broken', enabled: true },
-      { scope: 'presetRegexes', position: 1, id: null, name: null, enabled: null },
-    ] as const;
-    const longName = `${'正'.repeat(79)}\u0007名字`;
-    const v7 = {
-      ...base,
       unusableItems,
-      externalRegexes: [
-        { scope: 'global', regex: observed('global-a', 'Global A') },
-        { scope: 'global', regex: observed('global-b', longName, false) },
-        { scope: 'preset', regex: observed('preset-a', 'Preset A') },
-      ],
+      externalRegexes: locators,
     };
-    // A v7 capture keeps its bodies on the wire; its reader keeps only locators,
-    // at the positions the collection's unusable items leave free.
-    const locators = [
-      { scope: 'global', position: 1, id: 'global-a', name: 'Global A', enabled: true },
-      { scope: 'global', position: 3, id: 'global-b', name: '正'.repeat(79) + ' ', enabled: false },
-      { scope: 'preset', position: 2, id: 'preset-a', name: 'Preset A', enabled: true },
-    ];
-    const current = { ...base, unusableItems, externalRegexes: locators };
-    expect(decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytesV7(v7))).toEqual(current);
+    expect(decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(frozenSnapshotEnvelopeV6Bytes))).toEqual(current);
 
-    // Locators need v8: no earlier reader represents them.
-    const v8Bytes = encodeWorkshopTavernSnapshotBytes(current);
-    const v8 = new TextDecoder().decode(v8Bytes);
-    expect(JSON.parse(v8).schemaVersion).toBe(8);
-    expect(v8).not.toContain('body');
-    expect(decodeWorkshopTavernSnapshotBytes(v8Bytes)).toEqual(current);
-    expect(zodIssuesThrownBy(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
-      JSON.stringify({ schemaVersion: 7, data: current }),
-    )))).toContainEqual(expect.objectContaining({ path: ['data', 'externalRegexes', 0, 'regex'] }));
-    // Without locators the same data is v5 exactly, so an earlier page still reads it.
+    // Locators need v7: no earlier reader represents them.
+    const v7Bytes = encodeWorkshopTavernSnapshotBytes(current);
+    const v7 = new TextDecoder().decode(v7Bytes);
+    expect(JSON.parse(v7).schemaVersion).toBe(7);
+    expect(v7).not.toContain('body');
+    expect(decodeWorkshopTavernSnapshotBytes(v7Bytes)).toEqual(current);
+    // Without external Regexes the same data is v6 exactly, so an earlier page still reads it.
     const withoutLocators = { ...current, externalRegexes: [] };
     expect(JSON.parse(new TextDecoder().decode(encodeWorkshopTavernSnapshotBytes(withoutLocators))).schemaVersion).toBe(6);
 
@@ -450,7 +436,6 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(zodIssuesThrownBy(() => encodeWorkshopTavernSnapshotBytes({
       ...current, externalRegexes: [...locators, { ...locators[0]!, position: 2 }],
     }))).toContainEqual(zodIssue(['externalRegexes', 3], 'custom'));
-
   });
 
   it('reads frozen v6 bytes, keeping unusable items, notices and fields a reader does not know', () => {
