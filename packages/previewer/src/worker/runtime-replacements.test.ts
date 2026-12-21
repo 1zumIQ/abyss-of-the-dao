@@ -443,4 +443,40 @@ describe('legacy Workshop templates in character-pool slots', () => {
   it('still reports a player edit of the slot', () => {
     expect(observe({ ...original, replaceString: 'My pool' })).toBe('modified');
   });
+
+  it('plans force-restores for legacy pool slots when injection leaves with an empty Ledger', async () => {
+    const core = {
+      version: coreVersion,
+      definitions: new Map([[slot.sourceEntryId, { kind: 'regex' as const }]]),
+      original: (entryId: string) => entryId === slot.sourceEntryId ? original : null,
+      compare: (entryId: string, expected: unknown) => (
+        entryId === slot.sourceEntryId && JSON.stringify(expected) === JSON.stringify(patched) ? 'exact' as const : 'modified' as const
+      ),
+      history: new Map(),
+    };
+    const restorePlan = await planWorkshopPreviewReplacements({
+      core,
+      source: [],
+      releases: [],
+      analysis: EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
+    });
+    expect(restorePlan).toEqual({
+      status: 'planned',
+      replacements: [{
+        target,
+        kind: 'regex',
+        declarations: [],
+        write: 'restore',
+        contentSha256: await workshopReplacementContentSha256({ target, kind: 'regex', content: original }),
+      }],
+    });
+    // A capture whose Ledger already records built-in DLC membership never synthesizes legacy restores.
+    expect(await planWorkshopPreviewReplacements({
+      core,
+      source: [],
+      releases: [],
+      analysis: EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
+      legacyPool: false,
+    })).toEqual({ status: 'planned', replacements: [] });
+  });
 });

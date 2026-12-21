@@ -57,7 +57,7 @@ export type LocalPreviewCoreReplacementSource = Readonly<{
   version: string;
   definitions: ReadonlyMap<string, Pick<CardBuiltinEntry, 'kind'> & Partial<Pick<CardBuiltinEntry, 'sourceBinding'>>>;
   observedWorldbookBody?(entryId: string): string | undefined;
-  compare(entryId: string, expected: WorkshopEntryPatchJson): 'exact' | 'modified' | 'runtime-only' | null;
+  compare?(entryId: string, expected: WorkshopEntryPatchJson): 'exact' | 'modified' | 'runtime-only' | null;
   original(entryId: string): WorkshopEntryPatchJson | null;
   /** Verified originals of earlier or later card versions, by version and entry ID. */
   history: ReadonlyMap<string, ReadonlyMap<string, WorkshopEntryPatchJson>>;

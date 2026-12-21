@@ -14,6 +14,8 @@ import {
   pinnedRegistryLookupV1,
   type VerifiedPinnedRegistryIndexV1,
 } from './pinned-registry';
+import type { LocalPreviewProposalStateV1 } from './proposal';
+import { deepFreezeLocalPreviewValue } from './actual-state';
 
 export function releaseSupportsCoreVersion(
   release: { contentVersion?: number; counts?: Readonly<Record<string, number>>; dependencies: Readonly<Record<string, string>>; conflicts: Readonly<Record<string, string>> },
@@ -33,8 +35,6 @@ export function releaseSupportsCoreVersion(
   ));
   return relations.ineligibleComponentIds.length === 0 && dependenciesSatisfied && !coreConflict;
 }
-import type { LocalPreviewProposalStateV1 } from './proposal';
-import { deepFreezeLocalPreviewValue } from './actual-state';
 
 type LocalPreviewHistoricalRelationKindV1 = 'dependency' | 'conflict';
 

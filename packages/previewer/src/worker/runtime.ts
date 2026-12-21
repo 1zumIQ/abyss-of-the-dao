@@ -1019,14 +1019,21 @@ export class WorkshopPreviewWorkerRuntime {
     if (selected?.includes(injectionId)) {
       for (const { target } of injectionReplacements(binding.coreVersion)) targets.add(target.entryId);
     }
-    // Old Ledger v2-v4 captures did not record the character-pool
-    // replacements. A modified pool Regex still needs its signed original so
-    // actual-state can distinguish the reviewed legacy template from an edit.
-    if (snapshot.tavern?.installation !== null
-      && snapshot.tavern?.installation?.installedBuiltinDlcs === undefined) {
+    // Captures without recorded built-in DLC membership (Ledger v2-v4, no
+    // Ledger, or card files) did not record character-pool replacements. A
+    // modified pool Regex whose CardManifest lacks an embedded tavernRegex
+    // needs its signed original so actual-state can recognize legacy templates.
+    if (snapshot.tavern?.installation?.installedBuiltinDlcs === undefined) {
       const poolEntries = new Set(injectionReplacements(binding.coreVersion).map(({ target }) => target.entryId));
+      const manifestEntries = new Map(binding.manifest.entries.map(entry => [entry.entryId, entry]));
       for (const entry of binding.entries) {
-        if (entry.kind === 'regex' && entry.status === 'modified' && poolEntries.has(entry.entryId)) {
+        const manifestEntry = manifestEntries.get(entry.entryId);
+        if (
+          entry.kind === 'regex'
+          && entry.status === 'modified'
+          && poolEntries.has(entry.entryId)
+          && !(manifestEntry?.kind === 'regex' && manifestEntry.tavernRegex !== undefined)
+        ) {
           targets.add(entry.entryId);
         }
       }

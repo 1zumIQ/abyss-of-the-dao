@@ -1757,6 +1757,29 @@ describe('Workshop Tavern in-place replacement plan', () => {
     expect(result.plan.evidence).toEqual([expect.objectContaining({ packageId: DLC_PACKAGE_ID })]);
   });
 
+  it('force-restores legacy pool templates when injection leaves without Ledger replacements', async () => {
+    const scenario = poolScenario({ installedDlc: false, slots: 'reviewed' });
+    expect(scenario.actual.core?.entries.filter(({ bindingStatus }) => bindingStatus === 'modified')).toEqual([]);
+    expect(scenario.actual.core?.installedBuiltinDlcs).toContain(DLC_PACKAGE_ID);
+
+    const baseProposal = createLocalPreviewProposalStateV1(scenario.actual);
+    const proposal = {
+      ...baseProposal,
+      core: {
+        ...baseProposal.core!,
+        installedBuiltinDlcs: (scenario.actual.core?.installedBuiltinDlcs ?? []).filter(id => id !== DLC_PACKAGE_ID),
+      },
+    };
+    const { input } = await withReplacements(poolPlanInput(scenario, proposal));
+    const draft = createWorkshopTavernApplyPlanDraft(input);
+
+    expect(draft.plan.source.replacements).toEqual([]);
+    expect(draft.plan.target.replacements).toHaveLength(8);
+    expect(draft.plan.target.replacements.every(({ declarations, write }) => (
+      declarations.length === 0 && write === 'restore'
+    ))).toBe(true);
+  });
+
   it('restores the core when a withdrawn patch-only provider has no physical markers', async () => {
     const scenario = poolScenario({ installedDlc: true });
     const gap: HydratedReleaseDocumentClosureV1 = {
