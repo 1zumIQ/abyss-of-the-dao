@@ -148,6 +148,29 @@ export function readWorkshopFailurePhase(error: unknown): WorkshopFailurePhaseMe
 }
 
 /**
+ * The upstream outages and timeouts: a database, network or provider that
+ * failed for now, where the same work can succeed later. A route declares
+ * them as failures behind its 503, and a durable step retries them.
+ */
+const UPSTREAM_CLASSIFICATIONS: ReadonlySet<WorkshopFailureClassification> = new Set([
+  'database_connection',
+  'database_capacity',
+  'database_lock_unavailable',
+  'database_serialization',
+  'database_deadlock',
+  'network_connection',
+  'network_timeout',
+  'provider_capacity',
+  'provider_transient',
+  'provider_response',
+]);
+
+/** Whether a failure, or a cause in its chain, is an upstream outage or timeout. */
+export function isUpstreamWorkshopFailure(error: unknown): boolean {
+  return UPSTREAM_CLASSIFICATIONS.has(readWorkshopFailurePhase(error).classification);
+}
+
+/**
  * The stage migrated code names with its Effect spans when the owner recorded
  * no phase. It is the record's `stage` (`daoyuan.stage`) only: an owner's
  * recorded phase alone enters the error projection and the Sentry fingerprint,
