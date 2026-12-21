@@ -255,7 +255,7 @@ export function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
 }
 
 /** The raw collection includes folders. Only unique top-level scripts are addressable. */
-function indexScripts(
+export function indexScripts(
   state: Pick<CapturedWorkshopTavernState, 'scriptIds' | 'scriptTrees'>,
   inventory: Inventory | null,
 ) {
