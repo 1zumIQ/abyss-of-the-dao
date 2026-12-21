@@ -88,6 +88,13 @@ function confirmedRelationDetails(
     const version = nodes.get(nodeId)?.versions.proposed;
     return version ? t('diagnostic.relation.versionedName', { name: name(nodeId), version }) : name(nodeId);
   };
+  // A release published before the single core keeps its signed declaration beside this card's reading.
+  const withDeclaration = (text: string, declaredAs: readonly string[] | undefined, target: string) => (
+    declaredAs?.length ? `${text} ${t('diagnostic.relation.declaredAs', {
+      components: declaredAs.join(locale === 'zh' ? '、' : ', '),
+      target,
+    })}` : text
+  );
   const edgeIds = new Set(item.edgeIds);
   // The overlay already selects the confirmed relations for this diagnostic.
   const details = graph.edges.filter((edge) => edgeIds.has(edge.edgeId)).flatMap((edge) => {
@@ -105,11 +112,7 @@ function confirmedRelationDetails(
         range: declaration.range,
         version: version ?? '',
       });
-      // A release published before the single core keeps its signed declaration beside this card's reading.
-      return declaration.declaredAs?.length ? `${text} ${t('diagnostic.relation.declaredAs', {
-        components: declaration.declaredAs.join(locale === 'zh' ? '、' : ', '),
-        target: name(declaration.targetNodeId),
-      })}` : text;
+      return withDeclaration(text, declaration.declaredAs, name(declaration.targetNodeId));
     });
     return texts.length > 0 ? [{ id: edge.edgeId, text: texts.join(' ') }] : [];
   });
@@ -120,13 +123,14 @@ function confirmedRelationDetails(
         !unresolvedIds.has(relation.relationId)
         || relation.ranges.proposed === null
       ) continue;
+      const target = labels.get(relation.targetNodeId) ?? localPreviewNodeLabelText(relation.targetLabel, t);
       details.push({
         id: relation.relationId,
-        text: t('diagnostic.relation.missing', {
+        text: withDeclaration(t('diagnostic.relation.missing', {
           source: versionedName(relation.declaredByNodeId),
-          target: name(relation.targetNodeId),
+          target,
           range: relation.ranges.proposed,
-        }),
+        }), relation.declaredAs, target),
       });
     }
   }

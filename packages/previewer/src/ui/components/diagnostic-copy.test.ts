@@ -223,6 +223,18 @@ describe('diagnostic finding copy from projected relations', () => {
     expect(relationsText(projection, 'zh')).toContainEqual(expect.stringMatching(/卡片组件 daoyuan\.realm\.xuantian/u));
   });
 
+  it('names the signed injection component and the DLC it means before that DLC is selected', () => {
+    const component = 'daoyuan.regex.workshop_character_injection';
+    const projection = relationProjection([{
+      id: 'mod:daoyuan.pool_bound', name: 'Pool MOD', dependencies: { [component]: '^5.3.0' },
+    }]);
+    const t = (key: keyof typeof localPreviewGraphMessages.en) => translate(localPreviewGraphMessages, 'en', key);
+    const relations = relationsText(projection).join('\n');
+    expect(relations).toContain(`Pool MOD v1.0.0 requires ${t('injection.name')} ^5.3.0, which is not selected.`);
+    expect(relations).toContain(component);
+    expect(relations).not.toContain(t('graph.accessible.unrecognizedTarget'));
+  });
+
   it('names independent and overlapping conflict pairs with both matching declaration directions', () => {
     const projection = relationProjection([{
       id: 'mod:daoyuan.a', name: 'MOD A',

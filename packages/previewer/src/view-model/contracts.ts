@@ -366,6 +366,10 @@ const graphUnresolvedRelationSchema = z.object({
   targetOwnerId: ownerIdSchema,
   targetKind: relationTargetKindSchema,
   targetNodeId: viewModelIdSchema,
+  /** What the missing target is called without a node, never its raw ID. */
+  targetLabel: localPreviewViewModelNodeLabelSchemaV1,
+  /** The card components the release declared, where the card reads them as the target. */
+  declaredAs: boundedArray(ownerIdSchema, localPreviewViewModelProfileV1.graphRelationFactsPerSide, 'Declared card components').optional(),
   ranges: z.object({
     actual: relationRangeSchema.nullable(),
     proposed: relationRangeSchema.nullable(),

@@ -375,9 +375,10 @@ describe('local preview historical relation diagnostics', () => {
       .proposed.relations.filter(({ target }) => target.id === CORE_ID);
     expect(relations({ 'daoyuan.realm.xuantian': '^5.2.0', 'daoyuan.realm.immortal': '^5.2.0' }))
       .toEqual([expect.objectContaining({ range: '^5.2.0', declaredAs: ['daoyuan.realm.immortal', 'daoyuan.realm.xuantian'] })]);
-    // A target the release names itself needs no component to explain it.
+    // Naming the target too keeps the component that also declared it.
     expect(relations({ 'daoyuan.realm.xuantian': '^5.2.0', [CORE_ID]: '^5.2.0' }))
-      .toEqual([expect.not.objectContaining({ declaredAs: expect.anything() })]);
+      .toEqual([expect.objectContaining({ range: '^5.2.0', declaredAs: ['daoyuan.realm.xuantian'] })]);
+    expect(relations({ [CORE_ID]: '^5.2.0' })).toEqual([expect.not.objectContaining({ declaredAs: expect.anything() })]);
   });
 
   it('reads a historical injection dependency as a dependency on the character-pool DLC', () => {

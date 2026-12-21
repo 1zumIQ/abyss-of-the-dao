@@ -435,6 +435,7 @@ function unresolvedChange(
 function buildUnresolvedRelations(
   actualFacts: readonly RelationFact[],
   proposedFacts: readonly RelationFact[],
+  registryIndex: VerifiedPinnedRegistryIndexV1 | null | undefined,
 ): readonly LocalPreviewGraphUnresolvedRelationV1[] {
   const accumulators = new Map<string, UnresolvedAccumulator>();
   addUnresolvedFacts(accumulators, actualFacts, 'actual');
@@ -456,6 +457,7 @@ function buildUnresolvedRelations(
           || relation.proposed?.diagnosticCode === 'RELEASE_INELIGIBLE'
           ? 'blocked' as const
           : 'none' as const;
+      const declaredAs = (relation.proposed ?? relation.actual)?.declaredAs;
       return {
         relationId,
         kind: relation.kind,
@@ -463,6 +465,8 @@ function buildUnresolvedRelations(
         targetOwnerId: relation.targetOwnerId,
         targetKind: relation.targetKind,
         targetNodeId: relation.targetNodeId,
+        targetLabel: localPreviewViewModelNodeLabel(relation.targetKind, relation.targetOwnerId, null, registryIndex),
+        ...(declaredAs && { declaredAs }),
         ranges: {
           actual: relation.actual?.range ?? null,
           proposed: relation.proposed?.range ?? null,
@@ -697,6 +701,7 @@ export function createLocalPreviewGraphViewModelV1(
   const unresolvedRelations = buildUnresolvedRelations(
     actualFacts,
     proposedFacts,
+    input.registryIndex,
   );
   const relationCodesByNodeId = proposedRelationDiagnosticCodesByNodeId(
     proposedFacts,
