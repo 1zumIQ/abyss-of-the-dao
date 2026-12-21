@@ -98,7 +98,7 @@ export * from './discovery';
 // independently deployed Workshop and Scripts applications.
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION = 3 as const;
-export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 12 as const;
+export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 13 as const;
 export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 7 as const;
 /** The last snapshot Envelope that captured a component selection. */
 const WORKSHOP_TAVERN_COMPONENT_SNAPSHOT_SCHEMA_VERSION = 6 as const;
@@ -3263,6 +3263,141 @@ export function boundWorkshopTavernFailureEvidenceV3(
   return workshopTavernFailureEvidenceSchemaV3.parse(evidence);
 }
 
+/**
+ * What the owner that refused a write before submission found different
+ * from the state the write was admitted against. Each value is a fact its
+ * producer established, never an inference from the public conflict class:
+ *
+ * - `character-changed`: the current character is not the admitted one.
+ * - `working-copy-diverged`: a host working copy (live bindings, the loaded
+ *   card, Tavern Helper's store, the World Info cache) differs from the
+ *   admitted or persisted state.
+ * - `persisted-target-changed`: the stored target differs from the admitted one.
+ * - `target-exists`: a target to create already exists.
+ * - `target-unlisted`: a target the write names is not listed by the host.
+ * - `mutation-incompatible`: the mutation does not fit the target it was built from.
+ * - `plan-changed`: the plan to apply is not the one prepared.
+ * - `host-api-unavailable`: the host function the guard checks with is absent.
+ * - `new-character-editor`: Tavern is editing a character that is not saved yet.
+ * - `exclusive-write-unavailable`: neither a conditional settings write nor a
+ *   cross-tab write claim is available.
+ * - `write-claim-superseded`: another Workshop tab claimed the binding write.
+ * - `write-claim-unconfirmed`: an earlier claimed binding write is not proven to have landed.
+ * - `*-save-pending`: a native save of that kind is still in flight.
+ * - `*-save-indeterminate`: a native save of that kind ended without a
+ *   confirmed outcome; only a Tavern reload clears it.
+ * - `settings-save-compressing`: a native settings request is being compressed.
+ * - `settings-changed`: a native settings save started during admission.
+ */
+export const workshopTavernConflictOriginSchemaV1 = z.enum([
+  'character-changed',
+  'working-copy-diverged',
+  'persisted-target-changed',
+  'target-exists',
+  'target-unlisted',
+  'mutation-incompatible',
+  'plan-changed',
+  'host-api-unavailable',
+  'new-character-editor',
+  'exclusive-write-unavailable',
+  'write-claim-superseded',
+  'write-claim-unconfirmed',
+  'settings-save-pending',
+  'settings-save-indeterminate',
+  'settings-save-compressing',
+  'settings-changed',
+  'worldbook-save-pending',
+  'worldbook-save-indeterminate',
+  'character-save-pending',
+  'character-save-indeterminate',
+]);
+
+export type WorkshopTavernConflictOrigin = z.infer<typeof workshopTavernConflictOriginSchemaV1>;
+
+/**
+ * The guard that refused the write: the writer, then the step it checks at.
+ * `binding-admission` runs before the write's scope opens and
+ * `binding-pre-setter` immediately before either native setter;
+ * `settings-admission`, `settings-pre-setter` and `settings-receipt` are the
+ * native settings-save fence at admission, before the setter and while
+ * draining the binding save's own requests. `mutation-admission` is the
+ * controller adapter's check that a write names the target it was built
+ * from, before it reaches the page owner.
+ */
+export const workshopTavernConflictCheckpointSchemaV1 = z.enum([
+  'mutation-admission',
+  'binding-admission',
+  'binding-settings-read',
+  'binding-claim',
+  'binding-settings-refresh',
+  'binding-pre-setter',
+  'binding-native-setter',
+  'settings-admission',
+  'settings-pre-setter',
+  'settings-receipt',
+  'regex-admission',
+  'regex-persisted-read',
+  'regex-pre-write',
+  'regex-mutation',
+  'script-admission',
+  'script-persisted-read',
+  'script-pre-write',
+  'script-mutation',
+  'helper-save-fence',
+  'character-save-fence',
+  'worldbook-create',
+  'worldbook-persisted-read',
+  'worldbook-preflight',
+  'worldbook-cache',
+  'worldbook-save-fence',
+  'worldbook-deletion-admission',
+  'global-reset-admission',
+]);
+
+export type WorkshopTavernConflictCheckpoint = z.infer<typeof workshopTavernConflictCheckpointSchemaV1>;
+
+/**
+ * The origin and checkpoint the refusing owner named. Absent when the
+ * failure is no refusal or its owner predates attributed refusals: a reader
+ * then reports the origin as unavailable, never a guessed one.
+ */
+export const workshopTavernConflictEvidenceSchemaV1 = z.union([
+  z.strictObject({
+    status: z.literal('recorded'),
+    origin: workshopTavernConflictOriginSchemaV1,
+    checkpoint: workshopTavernConflictCheckpointSchemaV1,
+  }),
+  workshopTavernOmittedFailureEvidenceSchemaV1,
+]);
+
+/** Host v13 evidence adds the refusing owner's origin and checkpoint. */
+export const workshopTavernFailureEvidenceSchemaV4 = workshopTavernFailureEvidenceSchemaV3.extend({
+  conflict: workshopTavernConflictEvidenceSchemaV1.optional(),
+});
+
+export type WorkshopTavernFailureEvidenceV4 = z.infer<
+  typeof workshopTavernFailureEvidenceSchemaV4
+>;
+
+/** The current failure evidence. */
+export type WorkshopTavernFailureEvidence = WorkshopTavernFailureEvidenceV4;
+
+/** Validates each section on its own, like `boundWorkshopTavernFailureEvidenceV3`. */
+export function boundWorkshopTavernFailureEvidenceV4(
+  input: Readonly<Partial<Record<keyof WorkshopTavernFailureEvidenceV4, unknown>>>,
+): WorkshopTavernFailureEvidenceV4 {
+  const { conflict, ...earlier } = input;
+  const bounded: WorkshopTavernFailureEvidenceV4 = boundWorkshopTavernFailureEvidenceV3(earlier);
+  if (conflict === undefined) return bounded;
+  const parsed = workshopTavernConflictEvidenceSchemaV1.safeParse(conflict);
+  return {
+    ...bounded,
+    conflict: parsed.success
+      ? parsed.data
+      : { status: 'omitted', reason: 'schema-invalid', issueCount: Math.max(1, parsed.error.issues.length) },
+  };
+}
+
 const workshopTavernHostReadyMessageSchemaV1 = z.strictObject({
   ...hostMessageBase,
   type: z.literal('ready'),
@@ -3618,6 +3753,15 @@ export const workshopTavernHostMessageDataSchemaV8 = z.discriminatedUnion('type'
   }),
 ]);
 
+/** Host v13 adds the refusing owner's origin and checkpoint to failure evidence; v9-v12 decode unchanged. */
+export const workshopTavernHostMessageDataSchemaV9 = z.discriminatedUnion('type', [
+  ...workshopTavernHostNonFailureMessagesV3,
+  workshopTavernHostFailureMessageSchemaV1.extend({
+    diagnostic: workshopTavernFailureDiagnosticSchemaV7.optional(),
+    evidence: workshopTavernFailureEvidenceSchemaV4.nullable(),
+  }),
+]);
+
 const workshopTavernFrameMessageEnvelopeSchemaV1 = createEnvelopeSchema(
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernFrameMessageDataSchemaV1,
@@ -3810,8 +3954,12 @@ const workshopTavernHostMessageEnvelopeSchemaV11 = createEnvelopeSchema(
   workshopTavernHostMessageDataSchemaV7,
 );
 const workshopTavernHostMessageEnvelopeSchemaV12 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  12,
   workshopTavernHostMessageDataSchemaV8,
+);
+const workshopTavernHostMessageEnvelopeSchemaV13 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  workshopTavernHostMessageDataSchemaV9,
 );
 
 /**
@@ -3820,11 +3968,12 @@ const workshopTavernHostMessageEnvelopeSchemaV12 = createEnvelopeSchema(
  * but a failure that names its write conflict, which needs v10, a script
  * namesake or cache-conflict differences, which need v11, or a failure that
  * names an in-place replacement, which requires v12. An inspection with
- * native migration switch choices also requires v12.
+ * native migration switch choices also requires v12. A refusal whose owner
+ * named its origin and checkpoint requires v13.
  */
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
-  dataSchema: workshopTavernHostMessageDataSchemaV8,
+  dataSchema: workshopTavernHostMessageDataSchemaV9,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernHostMessageEnvelopeSchemaV1,
     workshopTavernHostMessageEnvelopeSchemaV2,
@@ -3838,13 +3987,15 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
     workshopTavernHostMessageEnvelopeSchemaV10,
     workshopTavernHostMessageEnvelopeSchemaV11,
     workshopTavernHostMessageEnvelopeSchemaV12,
+    workshopTavernHostMessageEnvelopeSchemaV13,
   ]),
   // A v1-v7 host could not send failure evidence: unavailable, never empty.
-  // V8-v11 vocabulary and evidence are subsets of v12's.
+  // V8-v12 vocabulary and evidence are subsets of v13's; a v8-v12 refusal
+  // names no origin, which readers report as unavailable.
   migrate: (persisted): WorkshopTavernHostMessage => {
     if (
       persisted.schemaVersion === 8 || persisted.schemaVersion === 9 || persisted.schemaVersion === 10
-      || persisted.schemaVersion === 11
+      || persisted.schemaVersion === 11 || persisted.schemaVersion === 12
     ) return persisted.data;
     const data = persisted.data;
     return data.type === 'failure' ? { ...data, evidence: null } : data;
@@ -3860,6 +4011,10 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   }, {
     schemaVersion: 11,
     envelopeSchema: workshopTavernHostMessageEnvelopeSchemaV11,
+    lower: (message: WorkshopTavernHostMessage) => message,
+  }, {
+    schemaVersion: 12,
+    envelopeSchema: workshopTavernHostMessageEnvelopeSchemaV12,
     lower: (message: WorkshopTavernHostMessage) => message,
   }],
 });
@@ -4006,7 +4161,7 @@ export type WorkshopTavernFailureDiagnostic = z.infer<
   typeof workshopTavernFailureDiagnosticSchemaV7
 >;
 export type WorkshopTavernHostMessage = z.infer<
-  typeof workshopTavernHostMessageDataSchemaV8
+  typeof workshopTavernHostMessageDataSchemaV9
 >;
 export type WorkshopTavernInstallationRecordV1 = z.infer<
   typeof workshopTavernInstallationRecordSchemaV1
