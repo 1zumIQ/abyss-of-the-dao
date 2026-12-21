@@ -192,6 +192,8 @@ export function createWorkshopTavernMaintenanceStore(
         action,
         error,
         diagnostic: {
+          // The release the failure itself names wins over the one connected now.
+          ...(state.bridge.status === 'ready' ? { hostRelease: state.bridge.releaseId } : {}),
           ...describeWorkshopTavernClientFailure(error),
           failureId: reported?.failureId ?? null,
           occurredAt: reported?.occurredAt ?? Date.now(),
@@ -199,7 +201,6 @@ export function createWorkshopTavernMaintenanceStore(
           operation,
           ...(outcome === null ? {} : { outcome }),
           ...(error instanceof WorkshopTavernBridgeActionError ? { hostEvidence: error.evidence } : {}),
-          ...(state.bridge.status === 'ready' ? { hostRelease: state.bridge.releaseId } : {}),
         },
       }),
     });

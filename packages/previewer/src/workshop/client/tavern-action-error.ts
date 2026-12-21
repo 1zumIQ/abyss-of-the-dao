@@ -1,7 +1,11 @@
 'use client';
 
 import { DEFAULT_LOCALE, defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
-import { isWorkshopTavernLocalStateRefusal, type WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
+import {
+  isWorkshopTavernLocalStateRefusal,
+  type WorkshopTavernConflictOrigin,
+  type WorkshopTavernFailureDiagnostic,
+} from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 
 import {
@@ -190,6 +194,11 @@ const tavernActionMessages = defineMessages({
     'recovery.preview': 'Read the character again and preview before applying.',
     'recovery.verify': 'Reopen Workshop and read the character to verify before applying again.',
     'recovery.bindingRefused': 'Wait until Tavern finishes saving its settings (reload Tavern if this keeps happening), then read the character again and apply to finish linking the Workshop worldbook.',
+    'recovery.savePending': 'Wait until Tavern finishes saving, then read the character again and verify the preview before applying.',
+    'recovery.saveUnconfirmed': 'Tavern could not confirm an earlier save. Reload Tavern, then read the character again and verify the preview before applying.',
+    'recovery.otherWriter': 'Another Workshop tab wrote to this Tavern first. Let it finish or close it, then read the character again and verify the preview before applying.',
+    'recovery.newCharacter': 'Tavern is creating a new character. Save it and open it, then read the character again and apply.',
+    'recovery.exclusiveWrite': 'This browser blocks the storage Workshop needs to write Tavern settings safely. Allow site storage for Tavern, reload it, then apply again.',
     'bindingNotWritten': 'The character worldbook binding was not written. {recovery}',
     'refusal.character-scripts-namesake': 'Tavern was not modified. Tavern Helper before 4.11 cannot tell this character from another with the same name, so its script save could reach the other card. Update Tavern Helper or rename one of the characters, then read the character again.',
     'refusal.character-regexes-unsynchronized': 'Tavern was not modified. Character Regexes on this page differ from the saved character. Save the character or reload Tavern, then read the character again and preview before applying.',
@@ -378,6 +387,11 @@ const tavernActionMessages = defineMessages({
     'recovery.preview': '请重新读取当前角色，核对预览后再应用。',
     'recovery.verify': '请重新打开工坊并读取当前角色，确认后再应用。',
     'recovery.bindingRefused': '请等待酒馆保存完设置（若反复出现请刷新酒馆），然后重新读取当前角色并应用，以完成工坊世界书的绑定。',
+    'recovery.savePending': '请等待酒馆保存完成，然后重新读取当前角色，核对预览后再应用。',
+    'recovery.saveUnconfirmed': '酒馆无法确认之前的一次保存。请刷新酒馆，然后重新读取当前角色，核对预览后再应用。',
+    'recovery.otherWriter': '另一个工坊标签页已先写入此酒馆。请等它完成或将其关闭，然后重新读取当前角色，核对预览后再应用。',
+    'recovery.newCharacter': '酒馆正在创建新角色。请先保存并打开该角色，然后重新读取当前角色并应用。',
+    'recovery.exclusiveWrite': '此浏览器阻止了工坊安全写入酒馆设置所需的存储。请允许酒馆使用站点存储并刷新酒馆，然后再次应用。',
     'bindingNotWritten': '角色世界书绑定未写入。{recovery}',
     'refusal.character-scripts-namesake': '酒馆未被修改。4.11 之前的 Tavern Helper 无法区分同名角色，脚本保存可能写入另一个角色。请更新 Tavern Helper 或重命名其中一个角色，然后重新读取当前角色。',
     'refusal.character-regexes-unsynchronized': '酒馆未被修改。页面中的角色 Regex 与已保存的角色不一致。请保存角色或刷新酒馆，然后重新读取当前角色并预览后再应用。',
@@ -406,6 +420,35 @@ const tavernActionMessages = defineMessages({
 type TavernActionMessageKey = keyof typeof tavernActionMessages.en;
 type TavernActionText = (key: TavernActionMessageKey, parameters?: Readonly<Record<string, string | number>>) => string;
 type WriteCompletion = NonNullable<ReturnType<typeof workshopTavernApplyCompletion>>;
+
+/**
+ * Guidance for a refusal whose owner named a guard the user can act on: a
+ * save still running clears by waiting, an unconfirmed one only by a Tavern
+ * reload. Any other origin keeps the guidance of its public reason.
+ */
+const conflictRecoveries: Partial<Readonly<Record<WorkshopTavernConflictOrigin, TavernActionMessageKey>>> = {
+  'settings-save-pending': 'recovery.savePending',
+  'settings-save-compressing': 'recovery.savePending',
+  'worldbook-save-pending': 'recovery.savePending',
+  'character-save-pending': 'recovery.savePending',
+  'settings-save-indeterminate': 'recovery.saveUnconfirmed',
+  'worldbook-save-indeterminate': 'recovery.saveUnconfirmed',
+  'character-save-indeterminate': 'recovery.saveUnconfirmed',
+  'write-claim-unconfirmed': 'recovery.saveUnconfirmed',
+  'write-claim-superseded': 'recovery.otherWriter',
+  'new-character-editor': 'recovery.newCharacter',
+  'exclusive-write-unavailable': 'recovery.exclusiveWrite',
+};
+
+function conflictRecovery(error: WorkshopTavernBridgeActionError): TavernActionMessageKey | null {
+  const conflict = error.evidence?.conflict;
+  return conflict?.status === 'recorded' ? conflictRecoveries[conflict.origin] ?? null : null;
+}
+
+/** Whether the refusal's owner named the guard, so the public reason's catch-all guidance is not needed. */
+function conflictAttributed(error: WorkshopTavernBridgeActionError): boolean {
+  return error.evidence?.conflict?.status === 'recorded';
+}
 
 function writeWasNotApplied(outcome: WriteCompletion['writes'][number]['outcome'] | undefined): boolean {
   return outcome === 'conflict-not-applied' || outcome === 'not-submitted';
@@ -577,15 +620,18 @@ export function presentWorkshopTavernActionError(
   }
   const cacheDiverged = error.diagnostic?.reason === 'conflict-cache-diverged';
   // The binding admission refuses while a native settings save is pending or
-  // its outcome is unknown, as well as after a changed card or link; the
-  // owner states none of these apart, and only a Tavern reload ends an unknown one.
+  // its outcome is unknown, as well as after a changed card or link. A v13
+  // host names which guard refused; an older one states none of these apart,
+  // and only a Tavern reload ends an unknown save.
   // A repair's binding write unlinks, so its refusal keeps the usual guidance.
   const bindingRefused = action === 'apply' && error.diagnostic?.field === 'worldbook-bindings'
     && error.diagnostic.reason === 'conflict-target-changed';
   const uncertain = persistence?.completion === 'unknown' || persistence?.completion === 'partial-unknown';
-  const recovery = text(cacheDiverged
+  const recovery = text(conflictRecovery(error) ?? (cacheDiverged
     ? 'recovery.cacheDiverged'
-    : bindingRefused ? 'recovery.bindingRefused' : uncertain ? 'recovery.verify' : 'recovery.preview');
+    : bindingRefused && !conflictAttributed(error)
+      ? 'recovery.bindingRefused'
+      : uncertain ? 'recovery.verify' : 'recovery.preview'));
   if (cacheDiverged && !error.partial) {
     return failed(text('cacheDivergedNotWritten', { reason: text('reason.conflict-cache-diverged'), recovery }))
       + formatDiagnostic({ ...error.diagnostic, reason: undefined }, text);

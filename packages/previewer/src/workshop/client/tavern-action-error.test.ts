@@ -315,7 +315,7 @@ describe('Tavern local-state refusal guidance', () => {
   );
 });
 
-// #1287: the binding admission does not say whether a settings save was pending,
+// #1287: a host before v13 does not say whether a settings save was pending,
 // unknown or superseded; only a Tavern reload ends an unknown one.
 describe('Tavern binding refusal guidance', () => {
   const binding = { stage: 'apply-write', field: 'worldbook-bindings', reason: 'conflict-target-changed' } as const;
@@ -345,6 +345,31 @@ describe('Tavern binding refusal guidance', () => {
     const retried = presentWorkshopTavernActionError('apply', alone, locale);
     expect(retried).toContain(notWritten);
     expect(retried).toContain(reload);
+  });
+
+  const named = (
+    origin: 'settings-save-pending' | 'settings-save-indeterminate' | 'character-changed',
+    checkpoint: 'settings-admission' | 'binding-pre-setter' = 'settings-admission',
+  ) => new WorkshopTavernBridgeActionError('partial-apply', true, binding, 'action_binding_refused_01', {
+    ...afterWrites.evidence,
+    conflict: { status: 'recorded', origin, checkpoint },
+  });
+
+  it.each([
+    { locale: 'en', reload: /reload Tavern/iu, wait: /wait until Tavern finishes saving/iu },
+    { locale: 'zh', reload: /刷新酒馆/u, wait: /等待酒馆保存完成/u },
+  ] as const)('tells a pending save from an unconfirmed one by the host\'s named guard in $locale', ({ locale, reload, wait }) => {
+    // Waiting ends a pending save; only a reload ends one whose outcome is unknown.
+    const pending = presentWorkshopTavernActionError('apply', named('settings-save-pending'), locale);
+    expect(pending).toMatch(wait);
+    expect(pending).not.toMatch(reload);
+    const unconfirmed = presentWorkshopTavernActionError('apply', named('settings-save-indeterminate'), locale);
+    expect(unconfirmed).toMatch(reload);
+    expect(unconfirmed).not.toMatch(wait);
+    // A guard that names neither keeps the guidance of its write outcome.
+    const changed = presentWorkshopTavernActionError('apply', named('character-changed', 'binding-pre-setter'), locale);
+    expect(changed).not.toMatch(reload);
+    expect(changed).not.toMatch(wait);
   });
 });
 

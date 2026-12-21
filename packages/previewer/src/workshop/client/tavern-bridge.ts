@@ -196,6 +196,8 @@ type Connection = {
   terminalActionId: string | null;
   port: MessagePort;
   ready: boolean;
+  /** The Scripts release the host announced in its ready message. */
+  releaseId?: string;
 };
 
 type ModalControl = Readonly<{
@@ -204,6 +206,12 @@ type ModalControl = Readonly<{
   sessionNonce: string;
   dismissible: boolean;
 }>;
+
+function hostReleaseOptions(
+  active: Connection | null,
+): Readonly<{ hostRelease?: string }> | undefined {
+  return active?.releaseId === undefined ? undefined : { hostRelease: active.releaseId };
+}
 
 type PendingActionBase = {
   timer: Fiber.Fiber<void> | null;
@@ -801,6 +809,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         true,
         undefined,
         actionId,
+        undefined,
+        hostReleaseOptions(connection),
       ));
     });
     if (settled) {
@@ -856,6 +866,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         return;
       }
       active.ready = true;
+      active.releaseId = message.releaseId;
       if (message.type === 'ready') {
         installationMaintenance = message.capabilities.installationMaintenance === true;
         installationReset = message.capabilities.installationReset === true;
@@ -995,6 +1006,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           message.diagnostic,
           message.actionId,
           message.evidence,
+          hostReleaseOptions(active),
         ));
       });
       if (settled) {
@@ -1108,6 +1120,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
             message.diagnostic,
             message.actionId,
             message.evidence,
+            hostReleaseOptions(active),
           ));
         }
       });
