@@ -331,7 +331,8 @@ function ItemNote({
     } else if (missing) {
       text = t('note.requires', { name: missing.targetOwnerId, range: configurationRangeText(missing.ranges.proposed ?? '*', t) });
     } else {
-      const dependents = dependentsOf(node.nodeId).length;
+      // The core can't be removed, so what builds on it is no impact of this status.
+      const dependents = node.kind === 'core' ? 0 : dependentsOf(node.nodeId).length;
       const impact = dependents === 0 ? null
         : dependents === 1 ? t('checks.impactOne', { name }) : t('checks.impact', { count: dependents, name });
       const statusText = configurationItemStatusText(node, status, graphT, t);
@@ -554,8 +555,9 @@ export function ConfigurationChecksPane({
   const named = new Set(blocked.flatMap(({ nodeIds }) => nodeIds));
   const unnamed = graph.nodes.filter(({ nodeId }) => statuses.get(nodeId) === 'action' && !named.has(nodeId));
 
+  // The core can't be removed, so what builds on it is no impact of a finding.
   const impactOf = (nodeIds: readonly string[]) => {
-    const nodeId = nodeIds.find((id) => dependentsOf(id).length > 0);
+    const nodeId = nodeIds.find((id) => nodes.get(id)?.kind !== 'core' && dependentsOf(id).length > 0);
     if (nodeId === undefined) return null;
     const dependents = dependentsOf(nodeId);
     const count = dependents.length;
@@ -769,10 +771,13 @@ function FindingBody({ copy, impact, paragraph = false }: Readonly<{
       bullets.length === 0 ? copy.guidance : null,
       impact,
     ].filter((text): text is string => Boolean(text));
+    // Relations and explanations already say what to change; details alone only say where.
+    const detailsOnly = copy.details.length > 0 && copy.details.length === bullets.length;
     return (
       <>
         <h5>{copy.title}</h5>
         <p>{sentences.join(' ')}</p>
+        {detailsOnly ? <p>{copy.guidance}</p> : null}
       </>
     );
   }

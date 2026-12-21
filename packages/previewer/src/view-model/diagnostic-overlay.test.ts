@@ -45,6 +45,8 @@ describe('actionable local preview diagnostics', () => {
     'REPLACEMENT_CONFLICT',
     'REPLACEMENT_RESULT_INVALID',
     'CHARACTER_POOL_SLOT_INVALID',
+    'WORLDBOOK_DIRECTORY_MISSING',
+    'WORLDBOOK_DIRECTORY_INVALID',
   ] as const)('%s blocks', (code) => {
     const item = createLocalPreviewDiagnosticOverlayViewModelV1({
       graph: { nodes: [], edges: [], unresolvedRelations: [] },
