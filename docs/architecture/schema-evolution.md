@@ -299,13 +299,13 @@ projection. Raising a floor follows reader retirement.
 | `.dymod` Manifest and ReleaseDocument | v2 when the release is EC 1 (the content compiler profiles v3 and v4 record it); from profile v4, v2 or v3 only when the release publishes no image | Same, through the Index and installation |
 | Package Installation Ledger | v2 for a legacy entity/Regex inventory, v3 with scripts, v4 with Character injection metadata; v5 for replacements or explicit bundle membership | An earlier Scripts runtime after a rollback |
 | DPoP IndexedDB state | v2 when the state has no Ed25519 fallback key | A cached page or rollback build that reads only v2 and would erase any other record |
-| Host messages | v9; v10 for a failure that names the write conflict that refused it; v11 below the v12 replacement diagnostics and migration switch sources | A Workshop page released since host v9 or v10 that has not reloaded since the Workshop deploy |
+| Host messages | v9; v10 for a failure that names the write conflict that refused it; v11 below the v12 replacement diagnostics and migration switch sources; v12 below the v13 refusal origin | A Workshop page released since host v9 or v10 that has not reloaded since the Workshop deploy |
 | Opening chat draft | v4 when the creator can round-trip the draft through v4 | Older cards and rollback readers can read drafts within their own text limits. Downgrade support excludes strings that fit the Unicode code point limit but exceed an older UTF-16 limit. See [Character Creator](../../packages/character-creator/README.md#wire-lineages) |
 
 The host writes snapshot v6 when the installation records neither replacements
 nor explicit bundle membership and the capture holds no global or preset Regex.
 Snapshot v7 carries them, names global and preset Regexes by locator instead of
-body, and drops component selection. Host messages use the lowest exact encoding from v9 through v12.
+body, and drops component selection. Host messages use the lowest exact encoding from v9 through v13.
 A page that cannot read a message must reload. A v3 prepare always requires
 updated Scripts, including when the plan removes every package.
 
