@@ -23,6 +23,7 @@ import {
   createLocalPreviewActualStateV1,
   localPreviewRuntimeStatusV1,
 } from './actual-state';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT, workshopCharacterPoolSupersededReplaceStrings } from '@daoyuan/domain/tavern/character-regex-contract';
 import { projectWorkshopDymodRegexObservableV2 } from '@daoyuan/rules/tavern-projection';
 
 import type { LocalPreviewReplacementAnalysis } from './replacements';
@@ -877,6 +878,28 @@ describe('local preview actual state', () => {
       }],
       issues: [],
     } as const satisfies LocalPreviewReplacementAnalysis;
+
+    it('recognizes the retired pool template in a local card without accepting unrelated Regex edits', () => {
+      const { dlcPackageId, members } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+      const entryId = members[0]!.sourceEntryId;
+      const base = modifiedBinding();
+      if (base.status !== 'exact') throw new Error('Expected an exact card');
+      const binding = {
+        ...base, manifest: { ...base.manifest, entries: base.manifest.entries.filter(entry => entry.kind === 'regex').map(entry => ({ ...entry, entryId })) },
+        entries: base.entries.filter(entry => entry.kind === 'regex').map(entry => ({ ...entry, entryId })),
+      };
+      const file = snapshot();
+      const [replaceString] = workshopCharacterPoolSupersededReplaceStrings(binding.coreVersion, 0);
+      const read = (runOnEdit: boolean) => createLocalPreviewActualStateV1({
+        snapshot: { ...file, projection: { ...file.projection, regexes: file.projection.regexes.map(entry => ({
+          ...entry, contentIdentity: { kind: 'source-record', value: { ...patchedRegex, runOnEdit, replaceString } },
+        })) } },
+        binding, recognition: { markerCount: 0, releases: [] }, closure: null,
+        verifiedOriginals: new Map([[entryId, patchedRegex]]),
+      }).core;
+      expect(read(false)?.installedBuiltinDlcs).toContain(dlcPackageId);
+      expect(read(true)?.entries[0]?.bindingStatus).toBe('modified');
+    });
 
     function capturedWith(content: typeof patchedRegex): LocalSnapshotV1 {
       const base = snapshot();

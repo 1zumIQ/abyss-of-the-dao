@@ -24,6 +24,14 @@ describe('built-in DLCs per card', () => {
     expect(cardBundles('5.7.0')).toHaveLength(11);
     expect(cardBundles('5.4.0')).toEqual([]);
   });
+
+  it('keeps ownership across a patch that rotated the third status bar identity', () => {
+    const patch = cardBundles('5.7.1');
+    expect(patch.map(bundle => bundle.packageId)).toEqual(cardBundles('5.7.0').map(bundle => bundle.packageId));
+    expect(patch.find(bundle => bundle.packageId === QIYUE)).toMatchObject({
+      version: '5.7.1', displayName: '【123321】MVU状态栏 · 绮月三景', regexIds: ['8e789e4e-53e6-4a19-9fc7-785a67ddb362'],
+    });
+  });
 });
 
 describe('installed built-in DLCs after an in-place card upgrade', () => {

@@ -3,7 +3,7 @@ import {
   workshopEntryContentVersionSchema,
 } from '@daoyuan/domain/entry-content';
 import { dlcPackageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { cardBundles, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
+import { builtinDlcOffers, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
 import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 import { z } from 'zod';
@@ -227,8 +227,8 @@ function cardCoreFromManifestV1(manifest: CardManifestDataV1): CardManifestData 
  * by generation; integrity validation also normalizes unregistered v1
  * manifests, which may lack members, so this checks the manifest at hand.
  */
-export function cardPreinstalledDlcs(coreVersion: string, entryIds: ReadonlySet<string>) {
-  return cardBundles(coreVersion).flatMap(({ packageId, displayName, memberEntryIds }) => (
+export function cardPreinstalledDlcs(coreVersion: string, entryIds: ReadonlySet<string>, regexes?: Parameters<typeof builtinDlcOffers>[1]) {
+  return builtinDlcOffers(coreVersion, regexes).flatMap(({ packageId, displayName, memberEntryIds }) => (
     memberEntryIds.every(entryId => entryIds.has(entryId)) ? [{ packageId, displayName, memberEntryIds: [...memberEntryIds] }] : []
   ));
 }

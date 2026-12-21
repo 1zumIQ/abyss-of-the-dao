@@ -1,10 +1,4 @@
-import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import * as Effect from 'effect/Effect';
-
-import type { WorkshopTavernAdapter } from '../../adapters';
-import { thrownAsFailure } from '../../shared/host-effect';
-import type { createApplyWriter } from '../apply-writer';
 import type { ResetRead, ResetRepairPlan } from './reset-plan';
 import { sameBindings } from './repair-apply';
 
@@ -17,87 +11,6 @@ export class WorkshopTavernResetVerificationError extends TypeError {
     this.name = 'WorkshopTavernResetVerificationError';
   }
 }
-
-export const persistResetPlan = Effect.fn('tavern.maintenance.persist-reset')(function* (input: Readonly<{
-  adapter: WorkshopTavernAdapter;
-  plan: ResetRepairPlan;
-  preflight: ResetRead;
-  write: ReturnType<typeof createApplyWriter>['write'];
-  stage: (diagnostic: WorkshopTavernFailureDiagnostic) => void;
-}>): Effect.fn.Return<void, unknown> {
-  const { adapter, plan, preflight, write, stage } = input;
-  const regexCapture = preflight.regexes;
-  const scriptCapture = preflight.scripts;
-  for (const restore of plan.coreWorldbooks) {
-    stage({ stage: 'apply-write', field: 'worldbook' });
-    yield* write('primary-worldbook', (assertCanSubmit) => adapter.replaceWorldbook(
-      restore.name,
-      preflight.books.get(restore.name) ?? restore.expected,
-      restore.entries,
-      assertCanSubmit,
-    ));
-  }
-  if (plan.coreRegexUpdates.length > 0) {
-    if (!regexCapture) throw new TypeError('Reset preflight did not capture character Regexes');
-    stage({ stage: 'apply-write', field: 'regexes' });
-    yield* write('character-regexes', (assertCanSubmit) => adapter.mutateCharacterRegexes({
-      capture: regexCapture,
-      removals: [],
-      updates: plan.coreRegexUpdates.map(({ expected, regex }) => ({
-        kind: 'content' as const,
-        expected,
-        regex,
-        preserveUnknownFields: true,
-      })),
-      managedOrderIds: regexCapture.regexes.map(({ id }) => id),
-    }, assertCanSubmit));
-  }
-  if (plan.coreScriptUpdates.length > 0) {
-    if (!scriptCapture) throw new TypeError('Reset preflight did not capture character Scripts');
-    stage({ stage: 'apply-write', field: 'character-scripts' });
-    yield* write('character-scripts', (assertCanSubmit) => adapter.mutateCharacterScripts({
-      target: scriptCapture.target,
-      expectedRawTrees: scriptCapture.rawTrees,
-      removals: [],
-      updates: plan.coreScriptUpdates.map(({ script }) => ({ kind: 'content' as const, existing: true, script })),
-    }, assertCanSubmit));
-  }
-  if (plan.regexRemovals.length > 0) {
-    if (!regexCapture) throw new TypeError('Reset preflight did not capture character Regexes');
-    stage({ stage: 'apply-write', field: 'regexes' });
-    yield* write('character-regexes', (assertCanSubmit) => adapter.mutateCharacterRegexes({
-      capture: regexCapture,
-      removals: plan.regexRemovals,
-      updates: [],
-      managedOrderIds: regexCapture.regexes.map(({ id }) => id),
-    }, assertCanSubmit));
-  }
-  if (plan.scriptRemovals.length > 0) {
-    if (!scriptCapture) throw new TypeError('Reset preflight did not capture character Scripts');
-    stage({ stage: 'apply-write', field: 'character-scripts' });
-    yield* write('character-scripts', (assertCanSubmit) => adapter.mutateCharacterScripts({
-      target: scriptCapture.target,
-      expectedRawTrees: scriptCapture.rawTrees,
-      removals: plan.scriptRemovals,
-      updates: [],
-    }, assertCanSubmit));
-  }
-  if (!sameBindings(plan.bindings, plan.targetBindings)) {
-    stage({ stage: 'apply-write', field: 'worldbook-bindings' });
-    yield* write('character-binding', (assertCanSubmit) => adapter.rebindCurrentCharacter(
-      plan.characterId,
-      preflight.view.observation.scan.bindings,
-      plan.targetBindings,
-      assertCanSubmit,
-    ));
-  }
-  for (const name of plan.deletes) {
-    const expected = preflight.books.get(name);
-    if (!expected) throw new TypeError('Reset preflight did not read a deleted Worldbook');
-    stage({ stage: 'apply-write', field: 'worldbook' });
-    yield* write('worldbook-deletion', (assertCanSubmit) => adapter.deleteWorldbook(name, expected, assertCanSubmit));
-  }
-}, thrownAsFailure);
 
 export function verifyResetResult(plan: ResetRepairPlan, final: ResetRead): void {
   const scan = final.view.observation.scan;

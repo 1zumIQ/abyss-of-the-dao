@@ -249,9 +249,11 @@ describe('Workshop Injection recorded on 5.6.0', () => {
     return fixture;
   }
 
-  it.each([['keeps', true], ['removes', false]])('applies a plan that %s injection after the card is replaced in place by 5.7.0', async (_, keep) => {
+  it.each([
+    { keep: true, version: '5.7.0' }, { keep: true, version: '5.7.1' }, { keep: false, version: '5.7.0' },
+  ])('applies injection membership (keep: $keep) after upgrading in place to $version', async ({ keep, version }) => {
     const { harness, show } = await injectedHarness();
-    const upgraded = await show('5.7.0');
+    const upgraded = await show(version);
     const snapshot = await capture(harness);
     expect(snapshot.installation).toMatchObject({ coreVersion: recordedVersion });
     const recordedTargets = snapshot.installation!.replacements.map(({ target }) => target.entryId);

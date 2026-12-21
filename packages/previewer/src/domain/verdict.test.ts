@@ -162,6 +162,11 @@ describe('local preview verdict', () => {
       readOnly: false,
     })).toBe(true);
     expect(isLocalPreviewRepairAvailableV1({
+      state: unchecked,
+      verdict: { ...invalid, diagnosticCodes: ['UNAVAILABLE_PACKAGE_RELEASE'] },
+      readOnly: false,
+    })).toBe(true);
+    expect(isLocalPreviewRepairAvailableV1({
       state: withResolution(unchecked, {
         status: 'unsatisfiable',
         diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],

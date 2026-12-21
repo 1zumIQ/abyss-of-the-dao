@@ -149,7 +149,7 @@ function entryDiff(
     // An in-place replacement changes the expected content of an entry that
     // stays where it is: the same physical entry, owner and switch.
     let contentChanged = false;
-    if (replacements?.comparisons.size) {
+    if (replacements && (replacements.comparisons.size || replacements.restores.size)) {
       const key = localPreviewReplacementTargetKey(localPreviewEntryTarget(core, ownerId, entryId));
       contentChanged = replacements.restores.has(key) || replacements.comparisons.get(key)?.contentChanged === true;
     }

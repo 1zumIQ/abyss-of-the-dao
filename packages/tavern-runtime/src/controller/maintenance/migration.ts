@@ -1,3 +1,4 @@
+import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 import { cardBuiltinRegexes } from '@daoyuan/content/workshop-identity';
 import { migrationTitlesByCoreVersion } from '@daoyuan/card-data/bundles';
 import { workshopWorldbookTitle, type WorkshopTavernInstallationInspectionV1 } from '@daoyuan/domain/tavern';
@@ -48,7 +49,7 @@ export const readMigrationSources = Effect.fn('tavern.maintenance.migration-sour
     if (switches.length === 0) continue;
     const index = view.records.findIndex(record => record.claimantId === characterId && record.ledger !== null);
     const recordHandle = inspection.records[index]?.handle ?? null;
-    sources.push({ label: `${card.coreVersion} (${sources.length + 1})`, recordHandle, switches });
+    sources.push({ label: `${getCardManifestRegistration(card.coreVersion)?.formalName ?? card.coreVersion} (${sources.length + 1})`, recordHandle, switches });
   }
   return sources;
 });

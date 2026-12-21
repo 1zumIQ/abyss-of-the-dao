@@ -8,6 +8,7 @@ import type {
 import { thrownAsFailure } from '../../shared/host-effect';
 import type { createApplyWriter } from '../apply-writer';
 
+import type { ResetRepairPlan } from './reset-plan';
 import type { MaintenanceRead, MaintenanceRepairPlan } from './repair-plan';
 
 /** Console/Sentry-only: the final durable inspection does not show the planned result. */
@@ -30,35 +31,46 @@ export function sameBindings(a: WorkshopTavernCharacterBindings, b: WorkshopTave
 
 /**
  * Persists a prepared plan from its admitted preflight, in the plan's fixed
- * order: detach, rebind, delete. `write` fences and records every host call;
+ * order: restore and clean up, detach, rebind, delete. `write` fences and records every host call;
  * `stage` names the step a failure belongs to before it starts.
  */
 export const persistMaintenancePlan = Effect.fn('tavern.maintenance.persist')(function* (input: Readonly<{
   adapter: WorkshopTavernAdapter;
-  plan: MaintenanceRepairPlan;
-  preflight: MaintenanceRead;
+  plan: Pick<MaintenanceRepairPlan, 'characterId' | 'bindings' | 'targetBindings' | 'regexRemovals' | 'scriptRemovals' | 'deletes'>
+    & (Pick<MaintenanceRepairPlan, 'detaches'> | Pick<ResetRepairPlan, 'coreWorldbooks' | 'coreRegexUpdates' | 'coreScriptUpdates'>);
+  preflight: Pick<MaintenanceRead, 'regexes' | 'scripts' | 'books'>;
   write: ReturnType<typeof createApplyWriter>['write'];
   stage: (diagnostic: WorkshopTavernFailureDiagnostic) => void;
 }>): Effect.fn.Return<void, unknown> {
   const { adapter, plan, preflight, write, stage } = input;
-  if (plan.regexRemovals.length > 0) {
+  const reset = 'coreWorldbooks' in plan ? plan : undefined;
+  for (const restore of reset?.coreWorldbooks ?? []) {
+    stage({ stage: 'apply-write', field: 'worldbook' });
+    yield* write('primary-worldbook', (assertCanSubmit) => adapter.replaceWorldbook(
+      restore.name, preflight.books.get(restore.name) ?? restore.expected, restore.entries, assertCanSubmit,
+    ));
+  }
+  if (plan.regexRemovals.length || reset?.coreRegexUpdates.length) {
     if (!preflight.regexes) throw new TypeError('Maintenance preflight did not capture character Regexes');
     stage({ stage: 'apply-write', field: 'regexes' });
     yield* write('character-regexes', (assertCanSubmit) => adapter.mutateCharacterRegexes({
       capture: preflight.regexes!,
       removals: plan.regexRemovals,
-      updates: [],
-      managedOrderIds: preflight.regexes!.regexes.map(({ id }) => id),
+      updates: reset?.coreRegexUpdates.map(({ expected, regex }) => ({
+        kind: 'content' as const, expected, regex, preserveUnknownFields: true,
+      })) ?? [],
+      // Maintenance never reorders surviving Regexes.
+      managedOrderIds: [],
     }, assertCanSubmit));
   }
-  if (plan.scriptRemovals.length > 0) {
+  if (plan.scriptRemovals.length || reset?.coreScriptUpdates.length) {
     if (!preflight.scripts) throw new TypeError('Maintenance preflight did not capture character Scripts');
     stage({ stage: 'apply-write', field: 'character-scripts' });
     yield* write('character-scripts', (assertCanSubmit) => adapter.mutateCharacterScripts({
       target: preflight.scripts!.target,
       expectedRawTrees: preflight.scripts!.rawTrees,
       removals: plan.scriptRemovals,
-      updates: [],
+      updates: reset?.coreScriptUpdates.map(({ script }) => ({ kind: 'content' as const, existing: true, script })) ?? [],
     }, assertCanSubmit));
   }
   const expected = (name: string) => {
@@ -66,7 +78,7 @@ export const persistMaintenancePlan = Effect.fn('tavern.maintenance.persist')(fu
     if (book === undefined) throw new TypeError('Maintenance preflight did not read a touched Worldbook');
     return book;
   };
-  for (const name of plan.detaches) {
+  for (const name of 'detaches' in plan ? plan.detaches : []) {
     const book = expected(name);
     stage({ stage: 'apply-write', field: 'worldbook-control-entry' });
     // The owner removes only the Binding from the raw book: the Ledger, user
@@ -76,7 +88,7 @@ export const persistMaintenancePlan = Effect.fn('tavern.maintenance.persist')(fu
   if (!sameBindings(plan.bindings, plan.targetBindings)) {
     stage({ stage: 'apply-write', field: 'worldbook-bindings' });
     yield* write('character-binding', (assertCanSubmit) => adapter.rebindCurrentCharacter(
-      plan.characterId, preflight.view.observation.scan.bindings, plan.targetBindings, assertCanSubmit,
+      plan.characterId, plan.bindings, plan.targetBindings, assertCanSubmit,
     ));
   }
   for (const name of plan.deletes) {
@@ -116,7 +128,7 @@ export function verifyMaintenanceResult(
   if (!sameBindings(scan.bindings, plan.targetBindings)) {
     throw new WorkshopTavernMaintenanceVerificationError('bindings');
   }
-  for (const name of plan.detaches) {
+  for (const name of 'detaches' in plan ? plan.detaches : []) {
     // The whole persisted book: only the Binding is gone, every Ledger, user
     // entry and unmodelled field is as prepared.
     if (final.books.get(name)?.rawFingerprint !== plan.detachedFingerprints.get(name)) {

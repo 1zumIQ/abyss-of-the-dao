@@ -9,6 +9,18 @@ const packageRecord = {packageRecordId, packageId, type: 'dlc' as const, firstPu
 const pureRelease: WorkshopCatalogReleaseRecord = {releaseId: '018f0000-0000-7000-8000-000000000002', packageRecordId, version: '1.0.0', artifactSha256: 'a'.repeat(64), publishedAt, yankedAt: null, blobIds: [], relations: [], entries: []};
 
 describe('trusted runtime package catalog', () => {
+  it('keeps a retired injection tombstone out of the built-in resolver namespace', () => {
+    const release: WorkshopCatalogReleaseRecord = { ...pureRelease,
+      entries: [{ entryId: 'entry_018f0000-0000-7000-8000-000000000004', kind: 'regex', operation: 'add', defaultEnabled: true }],
+    };
+    expect(projectTrustedPackage({
+      packageRecord: { ...packageRecord, packageId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId, deletedAt: publishedAt },
+      releases: [release],
+    })).toBeNull();
+    expect(projectTrustedPackage({ packageRecord: { ...packageRecord, deletedAt: publishedAt }, releases: [release] }))
+      .toMatchObject({ availability: 'unavailable', reason: 'soft_deleted' });
+  });
+
   it('excludes a package containing only data releases from installation candidates', () => {
     expect(projectTrustedPackage({packageRecord, releases: [pureRelease]})).toBeNull();
   });

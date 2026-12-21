@@ -113,7 +113,7 @@ export function isLocalPreviewRepairAvailableV1(input: Readonly<{
   return input.verdict.verdict === 'invalid'
     && input.state.resolution.status === 'unchecked'
     && input.verdict.diagnosticCodes.some((code) => (
-      localPreviewHistoricalRelationDiagnosticCodeSet.has(code)
+      code === 'UNAVAILABLE_PACKAGE_RELEASE' || localPreviewHistoricalRelationDiagnosticCodeSet.has(code)
     ));
 }
 

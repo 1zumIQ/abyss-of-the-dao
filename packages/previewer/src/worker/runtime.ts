@@ -1,4 +1,4 @@
-import { injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { injectionForCard, injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { planCharacterPool } from '@daoyuan/previewer/domain/character-pool';
 import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registry/snapshot';
@@ -1023,7 +1023,7 @@ export class WorkshopPreviewWorkerRuntime {
     // Ledger, or card files) did not record character-pool replacements. A
     // modified pool Regex whose CardManifest lacks an embedded tavernRegex
     // needs its signed original so actual-state can recognize legacy templates.
-    if (snapshot.tavern?.installation?.installedBuiltinDlcs === undefined) {
+    if (injectionForCard(binding.coreVersion) && snapshot.tavern?.installation?.installedBuiltinDlcs === undefined) {
       const poolEntries = new Set(injectionReplacements(binding.coreVersion).map(({ target }) => target.entryId));
       const manifestEntries = new Map(binding.manifest.entries.map(entry => [entry.entryId, entry]));
       for (const entry of binding.entries) {

@@ -29,6 +29,7 @@ export type ConsumerDirectoryPackageActionProps = Readonly<{
 }>;
 
 type ConsumerExactReleaseActionProps = Readonly<{
+  latest?: boolean;
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';
@@ -95,6 +96,7 @@ export type IsPackageUpdatable = (
  */
 export type ConsumerRegistryActions = Readonly<{
   slots: ConsumerRegistryActionSlots;
+  coreVersion?: string | null;
   installedPackageIds: ReadonlySet<string>;
   isPackageUpdatable: IsPackageUpdatable;
 }>;

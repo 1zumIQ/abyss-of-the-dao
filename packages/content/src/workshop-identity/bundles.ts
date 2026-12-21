@@ -20,40 +20,42 @@ export const BUNDLE_CORE_VERSION = '5.7.0';
  */
 export const BUILTIN_DLC_CORE_VERSIONS = CARD_MANIFEST_CORE_VERSIONS.slice(
   CARD_MANIFEST_CORE_VERSIONS.indexOf('5.4.2'),
-  CARD_MANIFEST_CORE_VERSIONS.indexOf(BUNDLE_CORE_VERSION) + 1,
 );
+
+const fullDlcVersions = new Set<string>(BUILTIN_DLC_CORE_VERSIONS.slice(BUILTIN_DLC_CORE_VERSIONS.indexOf(BUNDLE_CORE_VERSION)));
+
+export function hasFullBuiltinDlcs(version: string) {
+  return fullDlcVersions.has(version);
+}
 
 export const builtinDlcDefinitions = [
   jubaoqiankun, taohuazhuozhuo, xingluowanxiang, zhutianguren, jiewaixinke, zhongshengbaixiang, zhanxianmeng,
   characterCreator, mvuStatusbar, chiyuStatusbar, qiyueStatusbar,
 ];
 
-function regexIdsOf(version: string, memberEntryIds: readonly string[]) {
-  return memberEntryIds.flatMap(entryId => builtinRegexes.get(version)?.get(entryId)?.[0] ?? []);
+/** Generation supplies the current source bindings. Runtime uses their compact projection. */
+export function builtinDlcOffers(version: string, regexes = cardBuiltinRegexes(version)) {
+  if (!BUILTIN_DLC_CORE_VERSIONS.some(v => v === version)) return [];
+  return builtinDlcDefinitions.flatMap(bundle => {
+    const { memberEntryIds } = bundle;
+    if (!hasFullBuiltinDlcs(version) && !memberEntryIds.every(id => regexes.has(id))) return [];
+    const [first] = memberEntryIds;
+    const displayName = first && regexes.get(first)?.[1];
+    return [{ ...bundle, displayName: displayName || bundle.displayName }];
+  });
 }
 
-export const builtinDlcs = builtinDlcDefinitions.map(bundle => ({
-  ...bundle,
-  version: BUNDLE_CORE_VERSION,
-  uids: bundle.memberEntryIds.flatMap(entryId => builtinUids.get(entryId) ?? []),
-  regexIds: regexIdsOf(BUNDLE_CORE_VERSION, bundle.memberEntryIds),
+const bundlesByVersion = new Map(BUILTIN_DLC_CORE_VERSIONS.map(version => {
+  const regexes = cardBuiltinRegexes(version);
+  return [version as string, builtinDlcOffers(version, regexes).map(bundle => ({
+    ...bundle,
+    version,
+    uids: bundle.memberEntryIds.flatMap(entryId => builtinUids.get(entryId) ?? []),
+    regexIds: bundle.memberEntryIds.flatMap(entryId => regexes.get(entryId)?.[0] ?? []),
+  }))] as const;
 }));
 
-type BuiltinDlc = (typeof builtinDlcs)[number];
-
-/**
- * An earlier card offers the Regex-only DLCs the generator lists for it,
- * named after its own Regex. Its Worldbook entries stay with the core. The
- * generator lists a DLC's members only when the card carries them all.
- */
-const bundlesByVersion = new Map<string, BuiltinDlc[]>(BUILTIN_DLC_CORE_VERSIONS.map(version => [
-  version,
-  version === BUNDLE_CORE_VERSION ? builtinDlcs : builtinDlcDefinitions.flatMap(({ packageId, memberEntryIds }) => {
-    const [first] = memberEntryIds;
-    const regex = first === undefined ? undefined : builtinRegexes.get(version)?.get(first);
-    return regex ? [{ packageId, displayName: regex[1], memberEntryIds, version, uids: [], regexIds: regexIdsOf(version, memberEntryIds) }] : [];
-  }),
-]));
+export const builtinDlcs = cardBundles(BUNDLE_CORE_VERSION);
 
 export { injectionId };
 
@@ -107,7 +109,7 @@ export function bundleOwnerByEntryId(version: string, entryId: string) {
   return cardBundles(version).find(bundle => bundle.memberEntryIds.includes(entryId));
 }
 
-export function cardBundles(version: string): BuiltinDlc[] {
+export function cardBundles(version: string) {
   return bundlesByVersion.get(version) ?? [];
 }
 

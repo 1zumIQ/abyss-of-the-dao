@@ -1,5 +1,5 @@
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
-import { installedBuiltinDlcsOn } from '@daoyuan/content/workshop-identity';
+import { hasFullBuiltinDlcs, installedBuiltinDlcsOn } from '@daoyuan/content/workshop-identity';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { cardBundles, bundleUid, compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
 import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
@@ -647,9 +647,9 @@ function projectRuntimeContent(
       ...(inventory.kind === 'character' && inventory.injection !== undefined && { injection: inventory.injection }),
     }));
   }
-  const injected = workshopDirectoryController.controllers.every(({ entryId }) =>
+  const injected = card && hasFullBuiltinDlcs(card.coreVersion) && workshopDirectoryController.controllers.every(({ entryId }) =>
     managed.ledger.replacements.some(({ target, ownerVersion, declarations }) =>
-      target.entryId === entryId && ownerVersion === workshopDirectoryController.version
+      target.entryId === entryId && ownerVersion === card.coreVersion
       && declarations.some(item => item.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId)));
   const directoryEntries = injected && primary ? indexPrimaryEntries(primary) : null;
   function directory(kind: WorkshopDirectory) {

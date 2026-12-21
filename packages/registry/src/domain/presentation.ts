@@ -1,5 +1,7 @@
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 
+import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
+import type { ConsumerExactReleaseV1 } from './public-index-query';
 import type { Route } from 'next';
 import { registryPresentationMessages } from './translations';
 import {
@@ -16,6 +18,20 @@ import {
 import {
   workshopPublisherPagePath,
 } from './routes';
+
+export function interpretedReleaseTarget(
+  kind: 'dependency' | 'conflict',
+  relation: ConsumerExactReleaseV1['relations']['dependencies'][number],
+  coreVersion?: string | null,
+) {
+  if (!coreVersion) return relation.interpretedTargetId;
+  const declared = { [relation.targetId]: relation.range };
+  const relations = normalizeReleaseRelations({
+    dependencies: kind === 'dependency' ? declared : {}, conflicts: kind === 'conflict' ? declared : {},
+  }, { coreVersion });
+  const owners = kind === 'dependency' ? relations.dependencies : relations.conflicts;
+  return owners.map(item => item.targetId).filter(id => id !== relation.targetId).join(', ');
+}
 
 export type PublicDirectoryQuery = ReturnType<
   typeof packageListQueryCodec.decode

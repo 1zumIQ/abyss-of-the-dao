@@ -416,13 +416,14 @@ function listedRelease(index: RegistryIndex, packageId: string, version: string)
   return pkg?.availability === 'available' ? lookup.release(pkg, version) : undefined;
 }
 
-function requireAvailableEvidenceRelease(
+function requireEvidenceRelease(
   input: Pick<TavernPlanBaseInput, 'index'>,
   release: WorkshopTavernPlanReleaseV1,
+  sourceOnly = false,
 ): WorkshopTavernReleaseIdentityV1 {
   const registryRelease = listedRelease(input.index, release.packageId, release.version);
   const identity: WorkshopTavernReleaseIdentityV1 | null =
-    registryRelease?.availability === 'available'
+    registryRelease && (sourceOnly || registryRelease.availability === 'available')
       ? {
           packageId: release.packageId,
           version: release.version,
@@ -460,7 +461,7 @@ function requireSignedSourceReleaseEvidence(
   recognized: InstalledPackageReleaseRecognitionV1,
 ): SignedSourceReleaseEvidence {
   if (
-    recognized.status !== 'available'
+    (recognized.status !== 'available' && recognized.status !== 'yanked')
     || recognized.artifactSha256 === null
   ) {
     return packageRejection(
@@ -475,7 +476,7 @@ function requireSignedSourceReleaseEvidence(
     recognized.version,
   ));
   if (
-    registryRelease?.availability !== 'available'
+    registryRelease?.availability !== recognized.status
     || registryRelease.artifact.sha256 !== recognized.artifactSha256
     || hydrated === undefined
   ) {
@@ -485,8 +486,8 @@ function requireSignedSourceReleaseEvidence(
       recognized.packageId,
       null,
       workshopTavernUnavailableInputEvidence(input.snapshot, [
-        ...(registryRelease?.availability === 'available' ? [] : ['registry-release' as const]),
-        ...(registryRelease?.availability === 'available'
+        ...(registryRelease?.availability === recognized.status ? [] : ['registry-release' as const]),
+        ...(registryRelease?.availability === recognized.status
           && registryRelease.artifact.sha256 !== recognized.artifactSha256
           ? ['registry-artifact-match' as const] : []),
         ...(hydrated === undefined ? ['hydrated-release-document' as const] : []),
@@ -669,7 +670,7 @@ export function createSourcePackages(
             workshopTavernUnavailableInputEvidence(input.snapshot, ['hydrated-release-document']),
           );
         }
-        const evidence = requireAvailableEvidenceRelease(input, release);
+        const evidence = requireEvidenceRelease(input, release, true);
         const markers = localPreviewTavernObservationsV1(input.snapshot);
         for (const [entryId, recordedRegexId] of split) {
           const definition = hydrated.document.entries[entryId];
@@ -1165,7 +1166,7 @@ function removalTargetPackages(
           artifactSha256: installedPackage.artifactSha256,
           releaseDocumentSha256: installedPackage.releaseDocumentSha256,
         };
-        requireAvailableEvidenceRelease(input, release);
+        requireEvidenceRelease(input, release);
         const recognized = exactRecognizedRelease(input, release);
         // Removal is admitted only with unedited physical workspaces.
         const content = recognized === null ? undefined
@@ -1252,7 +1253,7 @@ function isEvidenceReleaseAvailable(
 ): boolean {
   if (hydrated === undefined) return false;
   try {
-    requireAvailableEvidenceRelease(input, release);
+    requireEvidenceRelease(input, release);
     return true;
   } catch {
     return false;
@@ -1366,6 +1367,7 @@ export function createWorkshopTavernApplyPlanDraft(
       evidenceKeys.add(key);
     }
   }
+  const history = new Map<string, HydratedReleaseDocumentV1>();
   const releaseDocuments: Array<TavernLogicalApplyPlan['releaseDocuments'][number]> = [];
   for (const key of [...evidenceKeys].sort()) {
     const release = releaseByKey.get(key);
@@ -1382,8 +1384,15 @@ export function createWorkshopTavernApplyPlanDraft(
         ...(evidence === undefined ? {} : { evidence }),
       });
     }
+    // A yanked source has no downloadable archive. Its pinned document can only prove removal.
+    if (hydrated.availability === 'yanked' && sourceEvidence.has(key)
+      && !targetPackages.some(pkg => pkg.release.packageId === release.packageId && pkg.release.version === release.version)) {
+      requireEvidenceRelease(input, release, true);
+      history.set(key, hydrated);
+      continue;
+    }
     releaseDocuments.push({
-      release: requireAvailableEvidenceRelease(input, release),
+      release: requireEvidenceRelease(input, release),
       hydrated,
     });
   }
@@ -1452,7 +1461,6 @@ export function createWorkshopTavernApplyPlanDraft(
 
   // Only verified providers can need history. An owner already transferred
   // for the source or target supplies its own original without another copy.
-  const history = new Map<string, HydratedReleaseDocumentV1>();
   for (const { target } of plan.target.replacements) {
     if (isCardOwner(target.packageId)) continue;
     const comparison = input.replacements.comparisons.get(workshopEntryPatchTargetKey(target));

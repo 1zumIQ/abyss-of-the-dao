@@ -66,6 +66,7 @@ type SelectionFixture = Readonly<{
   hardPinned?: boolean;
   intent?: LocalPreviewPackageSelectionViewModelV1['intent'];
   unsupportedCard?: boolean;
+  compatibleUpdate?: string | null;
 }>;
 
 type SessionPort = Awaited<ReturnType<ComponentProps<typeof WorkshopPreviewSessionBoundary>['createSession']>>;
@@ -81,12 +82,15 @@ function viewState(fixture: SelectionFixture): WorkshopPreviewWorkerViewState {
   return {
     analysis: { status: 'no-verdict', verdict: null, reason: 'pending-card-context' },
     readOnly: false,
-    card: fixture.unsupportedCard ? { status: 'unsupported-card', coreVersion: '5.3.0' } : null,
+    card: fixture.compatibleUpdate !== undefined ? { status: 'exact', coreVersion: '5.6.0' } : fixture.unsupportedCard ? { status: 'unsupported-card', coreVersion: '5.3.0' } : null,
     baseline: 0,
     undoDepth: 0,
     packageIntentDirection: null,
     projection: {
       ...empty,
+      graph: { ...empty.graph, nodes: fixture.compatibleUpdate === undefined ? [] : [
+        { ownerId: packageId, availableUpdateVersion: fixture.compatibleUpdate },
+      ] },
       packages: selected ? [{
         packageId,
         actualVersion: actualMember ? actual : null,
@@ -245,7 +249,14 @@ describe('directory card actions', () => {
     await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'pin', version: '3.0.0' }));
   });
 
+  it('pins the compatible update instead of the newer directory release', async () => {
+    const { setPackageIntent } = await renderInSession(<DirectoryCard />, { ...installedOlder, compatibleUpdate: '2.0.0' });
+    fireEvent.click(screen.getByRole('button', { name: t('update') }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'pin', version: '2.0.0' }));
+  });
+
   it.each<SelectionFixture>([
+    { ...installedOlder, compatibleUpdate: null },
     { actual: '3.0.0', proposed: '3.0.0' },
     { actual: '10.0.0', proposed: '10.0.0' },
     { actual: '1.0.0', proposed: '2.0.0' },
@@ -385,6 +396,13 @@ describe('directory card status', () => {
 });
 
 describe('exact release actions', () => {
+  it('names the compatible release when updating from the package landing page', async () => {
+    const { setPackageIntent } = await renderInSession(<ExactReleaseIntentActions {...exactReleaseProps} latest version="3.0.0" />,
+      { ...installedOlder, compatibleUpdate: '2.0.0' });
+    fireEvent.click(screen.getByRole('button', { name: t('update_to_version', { version: '2.0.0' }) }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'pin', version: '2.0.0' }));
+  });
+
   it.each([
     [{}, 'install', { operation: 'pin', version: '2.0.0' }],
     [{ actual: '1.0.0', proposed: '1.0.0' }, 'switch_version', { operation: 'pin', version: '2.0.0' }],

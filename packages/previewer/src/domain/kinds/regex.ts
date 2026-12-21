@@ -116,12 +116,10 @@ export const regexPreviewerKind: PreviewerEntryKind<'regex'> = {
   core: {
     original: builtinRegexOriginal,
     compare(capture, expected) {
-      if (capture.kind !== 'tavern-observable' || capture.value.kind !== 'regex') return null;
       try {
-        const projected = projectWorkshopDymodRegexObservableV2(expected);
-        return projected.kind === 'regex'
-          ? compareInstalledContent(capture.value.content, projected.content)
-          : 'modified';
+        const observed = capture.kind === 'source-record' ? projectWorkshopDymodRegexObservableV2(capture.value) : capture.value;
+        if (observed.kind !== 'regex') return null;
+        return compareInstalledContent(observed.content, projectWorkshopDymodRegexObservableV2(expected).content);
       } catch {
         return 'modified';
       }

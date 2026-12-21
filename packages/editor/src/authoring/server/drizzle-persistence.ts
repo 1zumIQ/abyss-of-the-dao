@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
+
 import {
   deleteDraftAsset,
   deleteDraftCover,
@@ -170,6 +172,7 @@ export const persistNextVersionDraft = Effect.fn('editor.persist-next-version-dr
     if (
       !lockedPackage
       || !lockedPackage.packageId
+      || isCardOwner(lockedPackage.packageId)
       || lockedPackage.deletedAt !== null
       || !hasWorkshopPackageMutationCapability(
         record.actor,

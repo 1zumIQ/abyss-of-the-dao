@@ -98,6 +98,7 @@ import {
   decodeWorkshopTavernApplyWorkerResponse,
   encodeWorkshopTavernApplyWorkerResponse,
 } from '@daoyuan/previewer/worker/tavern-apply-protocol';
+import { createLocalPreviewDiffV1 } from '@daoyuan/previewer/domain';
 import { WorkshopPreviewProjectionMemo } from './runtime-projection';
 
 function sourceRejection(input: Parameters<typeof createSourcePackages>[0]) {
@@ -1171,7 +1172,7 @@ function unmanagedMarkerSourceScenario(
   };
 }
 
-async function unmanagedRegexRemovalScenario() {
+async function unmanagedRegexRemovalScenario(yanked = false) {
   const sourceRelease = bodyReleaseFixture();
   const regexDefinition = addedEntry(sourceRelease, BODY_REGEX_ENTRY_ID);
   if (regexDefinition?.type !== 'regex') {
@@ -1204,19 +1205,17 @@ async function unmanagedRegexRemovalScenario() {
       ),
     }],
   });
+  const recognized = recognizedBodyRelease([{
+    entryId: BODY_REGEX_ENTRY_ID,
+    sources: [{ kind: 'regex', sourceIndex: base.currentRegexes.length }],
+  }]);
   const recognition: InstalledPackageRecognitionV1 = {
     markerCount: 1,
-    releases: [recognizedBodyRelease([{
-        entryId: BODY_REGEX_ENTRY_ID,
-        sources: [{
-          kind: 'regex',
-          sourceIndex: base.currentRegexes.length,
-        }],
-      }])],
+    releases: [yanked ? { ...recognized, status: 'yanked', analysisMode: 'history-diagnostic-only' } : recognized],
   };
   const closure: HydratedReleaseDocumentClosureV1 = {
     ...completeClosure(),
-    releases: [release.hydrated],
+    releases: [{ ...release.hydrated, availability: yanked ? 'yanked' : 'available' }],
     usage: {
       releases: 1,
       releaseDocumentBytes: release.hydrated.canonicalBytes.byteLength,
@@ -1253,7 +1252,9 @@ async function unmanagedRegexRemovalScenario() {
       ...input,
       index: {
         ...input.index,
-        packages: [release.indexPackage],
+        packages: [{ ...release.indexPackage, releases: release.indexPackage.releases.map(item => ({
+          ...item, availability: yanked ? 'yanked' : 'available',
+        })) }],
       } as RegistryIndex,
       evidenceClosure: closure,
     },
@@ -1770,8 +1771,11 @@ describe('Workshop Tavern in-place replacement plan', () => {
         installedBuiltinDlcs: (scenario.actual.core?.installedBuiltinDlcs ?? []).filter(id => id !== DLC_PACKAGE_ID),
       },
     };
-    const { input } = await withReplacements(poolPlanInput(scenario, proposal));
+    const { input, view } = await withReplacements(poolPlanInput(scenario, proposal));
     const draft = createWorkshopTavernApplyPlanDraft(input);
+    const diff = createLocalPreviewDiffV1(proposal, view);
+    expect(diff.nodes.flatMap(node => node.entries.filter(entry => entry.change === 'content-changed')
+      .map(entry => entry.entryId)).sort()).toEqual([...POOL_SOURCE_ENTRY_IDS].sort());
 
     expect(draft.plan.source.replacements).toEqual([]);
     expect(draft.plan.target.replacements).toHaveLength(8);
@@ -1788,6 +1792,8 @@ describe('Workshop Tavern in-place replacement plan', () => {
       withdrawn: [{ packageId: DLC_PACKAGE_ID, version: CORE_VERSION, verification: 'unverified-withdrawn' }],
     };
     const actual = createLocalPreviewActualStateV1({ ...scenario, closure: gap, replacements: null });
+    // An unverified external installation must never also be inferred from the legacy slot bodies.
+    expect(actual.core?.installedBuiltinDlcs ?? []).not.toContain(DLC_PACKAGE_ID);
     const proposal = await executeLocalPreviewProposalActionV1(createLocalPreviewProposalStateV1(actual), {
       actionId: 'remove-withdrawn-dlc',
       action: { kind: 'remove-package', packageId: DLC_PACKAGE_ID },
@@ -2139,6 +2145,14 @@ describe('Workshop Tavern package apply plan', () => {
         }],
       },
     })).toEqual(rejected('source-entry-inventory-incomplete'));
+  });
+
+  it('proves a yanked marker-only removal without requesting its unavailable archive', async () => {
+    const { input } = await unmanagedRegexRemovalScenario(true);
+    const result = createWorkshopTavernApplyPlanDraft(input);
+    expect(result.plan.source.packages[0]?.entries).toMatchObject([{ entryId: BODY_REGEX_ENTRY_ID }]);
+    expect(result.plan.evidence).toEqual([]);
+    expect(result.historicalDocuments).toMatchObject([{ packageId: BODY_PACKAGE_ID, version: BODY_VERSION }]);
   });
 
   it('proves an exact unmanaged Regex removal without exposing its local ID', async () => {

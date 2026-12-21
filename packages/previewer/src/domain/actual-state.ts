@@ -1,5 +1,5 @@
 import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
-import { injectionForCard, installedBuiltinDlcsOn, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { injectionForCard, injectionId, installedBuiltinDlcsOn, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import type { WorkshopEntryPatchJson, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
@@ -19,8 +19,6 @@ import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopCharacterPoolLegacyReplaceStrings,
-  isWorkshopCharacterPoolLegacyBody,
-  workshopCharacterPoolFindRegex,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
 
@@ -30,7 +28,7 @@ import type {
   LocalCardManifestBindingV1,
   LocalManagedEntryBindingStatus,
 } from './card-manifest-binding';
-import { compareLocalPreviewCoreContent } from './core-originals';
+import { compareLocalPreviewCoreContent, matchesLegacyPoolSlot } from './core-originals';
 import { deepFreezeLocalPreviewValue } from './deep-freeze';
 import {
   localPreviewReplacementEffectiveDefaults,
@@ -407,6 +405,9 @@ function coreState(
   const expected = new Map(replacements?.targets.map(target => (
     [localPreviewReplacementTargetKey(target.target), target] as const
   )));
+  const installation = snapshot.tavern?.installation;
+  // A recorded external provider keeps its source identity, even before hydration.
+  const unrecordedPool = !installation?.packages.some(pkg => pkg.packageId === injectionId);
   let legacyPoolDetected = false;
   const entries = Object.freeze([...binding.manifest.entries]
     .sort((left, right) => compareUtf16CodeUnits(left.entryId, right.entryId))
@@ -436,7 +437,7 @@ function coreState(
         ));
         const legacyPoolTemplate = comparison === 'modified'
           && replacement !== undefined
-          && replacement.declarations.some(({ packageId }) => packageId === 'dlc:daoyuan.workshop_character_pool')
+          && replacement.declarations.some(({ packageId }) => packageId === injectionId)
           && (() => {
             const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(
               member => member.sourceEntryId === definition.entryId,
@@ -459,7 +460,7 @@ function coreState(
           diagnostics = others;
         }
       } else if (
-        replacement === undefined
+        unrecordedPool && replacement === undefined
         && definition.kind === 'regex'
         && localBinding?.status === 'modified'
         && localBinding.sourceIndex !== null
@@ -470,26 +471,8 @@ function coreState(
         const original = slot >= 0
           ? verifiedOriginals?.get(definition.entryId) ?? previewerEntryKind('regex').core?.original(definition, null)
           : null;
-        const originalObject = typeof original === 'object' && original !== null && !Array.isArray(original)
-          ? original as Record<string, unknown> : null;
-        const originalFindRegex = originalObject && typeof originalObject.findRegex === 'string'
-          ? originalObject.findRegex : undefined;
-        const legacy = slot >= 0 && originalObject !== null
-          && workshopCharacterPoolLegacyReplaceStrings(binding.coreVersion, slot).some(replaceString => (
-            [originalFindRegex, workshopCharacterPoolFindRegex(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slot]!.slot)]
-              .filter((value): value is string => value !== undefined)
-              .some(findRegex => isWorkshopCharacterPoolLegacyBody(
-                binding.coreVersion,
-                slot,
-                { ...originalObject, findRegex, replaceString },
-                originalFindRegex,
-              ) && compareLocalPreviewCoreContent(
-                definition,
-                snapshot,
-                localBinding.sourceIndex!,
-                { ...originalObject, findRegex, replaceString },
-              ) === 'exact')
-          ));
+        const legacy = slot >= 0 && matchesLegacyPoolSlot(binding.coreVersion, slot, original, candidate =>
+          compareLocalPreviewCoreContent(definition, snapshot, localBinding.sourceIndex!, candidate) === 'exact');
         if (legacy) {
           legacyPoolDetected = true;
           bindingStatus = 'exact';
@@ -510,7 +493,6 @@ function coreState(
       });
     }));
   const memberIds = new Set(entries.map(({ entryId }) => entryId));
-  const installation = snapshot.tavern?.installation;
   const recorded = installation?.installedBuiltinDlcs;
   const recordedOn = installation?.coreVersion;
   const injection = injectionForCard(binding.coreVersion);
@@ -527,7 +509,7 @@ function coreState(
     version: binding.coreVersion,
     entries,
     ...(Object.keys(owners).length && { bundleOwners: owners }),
-    ...((Object.keys(owners).length || injectionForCard(binding.coreVersion)) && {
+    ...((Object.keys(owners).length || injection) && {
       installedBuiltinDlcs: installed,
       ...(automatic?.length && { automaticBuiltinDlcs: automatic }),
     }),

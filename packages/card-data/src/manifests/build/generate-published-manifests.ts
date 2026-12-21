@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
-import { BUILTIN_DLC_CORE_VERSIONS, BUNDLE_CORE_VERSION, builtinDlcDefinitions, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
+import { BUILTIN_DLC_CORE_VERSIONS, BUNDLE_CORE_VERSION, builtinDlcDefinitions, builtinDlcOffers, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
 import { directoryLabel, matchesDirectoryName } from '../../card-source/directory';
@@ -285,15 +285,12 @@ function renderBundleBindings(cards: readonly ReturnType<typeof buildReviewedCar
     })] as const);
   const uids: [string, number][] = [];
   const names = new Map<string, number>();
-  // Each card names its own Regex. The only statement of which built-in DLCs an
-  // earlier card offers: those whose every member it carries as a Regex. The
-  // runtime reads the offer back from the emitted rows and never re-checks it.
+  // Project only the Regex bindings offered on this card.
   const offers = new Map(BUILTIN_DLC_CORE_VERSIONS.map(version => {
     const entries = cards.find(card => card.coreVersion === version)!.envelope.data.entries;
     const bindings = new Map(entries.flatMap(entry => 'sourceBinding' in entry && entry.sourceBinding.sourceType === 'regex'
       ? [[entry.entryId, [entry.sourceBinding.sourceId, entry.sourceBinding.sourceName] as const] as const] : []));
-    const offered = builtinDlcDefinitions
-      .filter(({ memberEntryIds }) => version === BUNDLE_CORE_VERSION || memberEntryIds.every(id => bindings.has(id)));
+    const offered = builtinDlcOffers(version, bindings);
     const rows = offered
       .flatMap(({ memberEntryIds }) => memberEntryIds.flatMap(id => bindings.has(id) ? [[id, bindings.get(id)!] as const] : []));
     return [version, { offered, rows }] as const;
@@ -334,12 +331,11 @@ function renderBundleBindings(cards: readonly ReturnType<typeof buildReviewedCar
       const data = envelope.data;
       const entries = new Set(data.entries.map(entry => entry.entryId));
       const groups = 'components' in data ? data.components : data.entryGroups;
-      // A component maps to the owners of its members when they all exist and
-      // either the core or built-in DLCs alone own them.
+      // A complete group can span core and DLC owners.
       const owners = groups.flatMap(({ id, memberEntryIds }) => {
         if (!memberEntryIds.length || !memberEntryIds.every(entryId => entries.has(entryId))) return [];
         const ids = new Set(memberEntryIds.map(entryId => ownerOf(coreVersion, entryId)));
-        return ids.size > 1 && ids.has(DAOYUAN_CORE_ID) ? [] : [[id, [...ids].sort()]];
+        return [[id, [...ids].sort()]];
       });
       return `  ['${coreVersion}', { hash: '${manifestHash(envelope)}', owners: new Map(${JSON.stringify(owners)}) }],`;
     }),

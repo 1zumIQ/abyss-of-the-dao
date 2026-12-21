@@ -89,12 +89,12 @@ function rosterChanged(
   const additions: PoolCharacter[] = [];
   const documents = hydratedReleaseLookup(closure);
   for (const { id: packageId, version, entries } of packages) {
-    if (!version) return false;
+    if (!version) continue;
     const release = documents.get(localPreviewPackageContentKeyV1(packageId, version));
     for (const { entryId, kind, enabled: on } of entries) {
       if (kind !== 'character' || !on) continue;
       const entry = release?.document.entries[entryId];
-      if (!entry || !isWorkshopCharacterEntry(entry) || isWorkshopReplacementEntry(entry)) return false;
+      if (!entry || !isWorkshopCharacterEntry(entry) || isWorkshopReplacementEntry(entry)) continue;
       additions.push(merged.get(localPreviewReplacementTargetKey({ packageId, entryId })) ?? entry.content);
     }
   }

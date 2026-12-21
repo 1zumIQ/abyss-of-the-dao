@@ -287,6 +287,11 @@ class WorkshopPreviewReactStore {
     return () => this.#listeners.delete(listener);
   };
 
+  readonly getCoreVersion = () => {
+    const { card } = this.#snapshot.state;
+    return card?.status === 'exact' ? card.coreVersion : null;
+  };
+
   readonly getPackageSelections = (): ReadonlyMap<string, WorkshopPreviewPackageSelection> => this.#packageSelections;
 
   #getPackageSelection(packageId: string): WorkshopPreviewPackageSelection {
@@ -551,14 +556,17 @@ class WorkshopPreviewReactStore {
     const changed = new Set<string>();
     const unsupported = state.card?.status === 'unsupported-card';
     const packages = state.projection.packages;
-    if (packages === this.#snapshot.state.projection.packages && unsupported === this.#unsupportedCard) return changed;
+    if (state.projection === this.#snapshot.state.projection && state.card?.status === this.#snapshot.state.card?.status) return changed;
+    const updates = state.card?.status === 'exact'
+      ? new Map(state.projection.graph.nodes.map(node => [node.ownerId, node.availableUpdateVersion]))
+      : null;
 
     const previous = this.#packageSelections;
     const next = new Map<string, WorkshopPreviewPackageSelection>();
     for (const projected of packages) {
       const { packageId } = projected;
       const prior = this.#getPackageSelection(packageId);
-      const selection = createWorkshopPreviewPackageSelection(projected, unsupported);
+      const selection = createWorkshopPreviewPackageSelection(projected, unsupported, updates ? updates.get(packageId) ?? null : undefined);
       if (equalWorkshopPreviewPackageSelection(prior, selection)) next.set(packageId, prior);
       else {
         next.set(packageId, selection);

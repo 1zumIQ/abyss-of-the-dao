@@ -134,6 +134,7 @@ export function materializeApplySource(
   capture: CaptureRecord,
   plan: WorkshopTavernApplyPlan,
   evidence: VerifiedEvidence,
+  removalSources?: VerifiedEvidence,
 ): MaterializedApplySource {
   const providers = assertSourceReplacements(capture, plan);
   const currentPackages = capture.inventory?.releases;
@@ -156,7 +157,8 @@ export function materializeApplySource(
   };
 
   for (const pkg of plan.source.packages) {
-    const material = evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release));
+    const releaseKey = workshopTavernPlanReleaseKeyV1(pkg.release);
+    const material = evidence.get(releaseKey) ?? removalSources?.get(releaseKey);
     // A source may cover only some signed entries after a partial installation.
     const signedEntries = material && workshopEntriesById(material.entries);
     const installed = currentPackages?.get(pkg.release.packageId);

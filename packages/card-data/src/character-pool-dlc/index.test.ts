@@ -76,7 +76,7 @@ describe.each(coreVersions)('the character-pool DLC release %s', (coreVersion) =
       conflicts: {},
     });
     expect(Object.keys(release.dependencies)).toEqual(['daoyuan.core']);
-    expect(release.entries).toHaveLength(coreVersion === '5.7.0' ? 10 : 8);
+    expect(slots).toHaveLength(8);
     expect(slots.map(({ target }) => target)).toEqual(
       members.map(({ sourceEntryId }) => ({ packageId: 'daoyuan.core', entryId: sourceEntryId })),
     );
@@ -86,6 +86,21 @@ describe.each(coreVersions)('the character-pool DLC release %s', (coreVersion) =
       expect(replacementSchema.parse(entry)).toEqual(entry);
     }
     expect(Object.isFrozen(slots[0]?.patch)).toBe(true);
+  });
+
+  it('patches both original controllers on every card with Worldbook DLCs', async () => {
+    const { core, originals } = await exactCard(coreVersion);
+    const controllers = release.entries.filter(entry => entry.type === 'worldbook');
+    const bundled = new Set(core.card.preinstalledDlcs?.flatMap(dlc => dlc.memberEntryIds));
+    const hasDirectories = core.card.entries.some(entry => bundled.has(entry.entryId) && entry.sourceBinding.sourceType === 'worldbook');
+    expect(controllers).toHaveLength(hasDirectories ? 2 : 0);
+    for (const { target, textPatch } of controllers) {
+      expect(evaluateWorkshopEntryPatch({
+        original: originalContent(originals, target.entryId), textPatch, authoringVersion: coreVersion,
+        identityPointers: workshopEntryIdentityPointers('worldbook'),
+        contentSchema: workshopPatchedEntryContentSchema('worldbook', 'published'),
+      })).toMatchObject({ ok: true });
+    }
   });
 
   it('targets built-in Regex of the exact card and changes only their find expression and replacement', async () => {

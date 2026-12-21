@@ -107,6 +107,8 @@ export type WorkshopDymodVerifiedTransport = Readonly<{
   /** Only built-in replacements need the matching card from the signed Index. */
   cardManifest?: PublishedCardManifest;
   historicalCard?: (version: string) => PublishedCardManifest | undefined;
+  /** A yanked document can identify a captured removal, never supply target content. */
+  removalSources?: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>;
   historicalEntries?: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial['entries']>;
   registry: WorkshopDymodVerifiedRegistryAuthority;
   materials: readonly WorkshopDymodVerifiedReleaseMaterial[];
@@ -215,6 +217,7 @@ const registryMembershipReader = {
 export type RegistryReleaseMembership = Readonly<{
   release: WorkshopDymodVerifiedRegistryRelease;
   releaseDocumentByteLength: number;
+  yanked?: boolean;
 }>;
 
 function fail(cause?: unknown): never {
@@ -309,17 +312,24 @@ export function selectRegistryMemberships(
   const memberships = new Map<string, RegistryReleaseMembership>();
   const relations = new Map<string, NormalizedReleaseRelations>();
   const planned = new Set(target.packages.map(pkg => releaseKey(pkg.release)));
+  const versionsById = new Map(target.packages.map(({ release }) => [release.packageId, release.version]));
+  if (target.coreVersion) {
+    versionsById.set(DAOYUAN_CORE_ID, target.coreVersion);
+    for (const id of target.installedBuiltinDlcs ?? []) versionsById.set(id, target.coreVersion);
+  }
   function recordRelations(key: string, input: unknown) {
     if (!planned.has(key)) return;
     const parsed = registryRelations.safeParse(input);
     if (!parsed.success) failRegistry(parsed.error);
     const normalized = normalizeReleaseRelations(parsed.data, target.coreVersion ? { coreVersion: target.coreVersion } : undefined);
-    const matches = ({ targetId, range }: ResolutionRelation) =>
-      (targetId === DAOYUAN_CORE_ID || target.installedBuiltinDlcs?.includes(targetId)) && target.coreVersion && satisfies(target.coreVersion, range);
+    const matches = ({ targetId, range }: ResolutionRelation) => {
+      const version = versionsById.get(targetId);
+      return version !== undefined && satisfies(version, range);
+    };
     // Without a core version the plan names no card, so neither the core nor
     // its built-in DLCs can be checked: a renamed card only removes packages.
     if (target.coreVersion && (normalized.ineligibleComponentIds.length
-      || normalized.dependencies.some(dep => (isBuiltinDlc(dep.targetId) || dep.targetId === DAOYUAN_CORE_ID) && !matches(dep))
+      || normalized.dependencies.some(dep => !matches(dep))
       || normalized.conflicts.some(matches))) failRegistry();
     relations.set(key, normalized);
   }
@@ -356,6 +366,7 @@ export function selectRegistryMemberships(
           releaseDocumentSha256: release.releaseDocument.sha256,
         }),
         releaseDocumentByteLength: release.releaseDocument.byteLength,
+        ...(release.availability === 'yanked' && { yanked: true }),
       });
     }
   }
@@ -411,6 +422,7 @@ export function createVerifiedRegistryAuthority(
 
 export function createPlanSelections(
   plan: WorkshopTavernApplyPlan,
+  history?: ReadonlySet<string>,
 ): ReadonlyMap<string, WorkshopTavernVerifiedPlanSelection> {
   // Only transferred evidence needs an inventory comparison. The wire groups
   // patches by target, but each release signs its own declarations.
@@ -418,6 +430,7 @@ export function createPlanSelections(
     source: WorkshopTavernVerifiedPlanSelection['source'];
     target: WorkshopTavernVerifiedPlanSelection['target'];
   }>();
+  for (const key of history ?? []) selections.set(key, { source: null, target: null });
   for (const release of plan.evidence) selections.set(releaseKey(release), { source: null, target: null });
   function providersFor(side: WorkshopTavernApplyPlan['source' | 'target']) {
     const providers = new Map<string, ProviderInventory['declarations'][number][]>();

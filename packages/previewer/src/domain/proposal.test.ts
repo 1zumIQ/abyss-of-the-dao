@@ -281,7 +281,7 @@ function resolvedPorts(
 }
 
 describe('local preview proposal state', () => {
-  it('preserves observed switches on first import, disables absent owners and restores defaults on reinstall', async () => {
+  it('keeps captured switches when cancelling a removal and uses defaults for previously absent owners', async () => {
     const card = actual({ includePackage: false, coreVersion: '5.7.0', coreEntries: [
       coreEntry(PEACH_ENTRY_ID, { enabled: false, effectiveEnabled: false }),
       coreEntry('daoyuan.worldbook.faction'),
@@ -294,18 +294,26 @@ describe('local preview proposal state', () => {
     const first = createLocalPreviewProposalStateV1({ ...card, core });
     expect(first.core?.installedBuiltinDlcs).toEqual([packageId]);
     expect(first.core?.entries.map(entry => entry.enabled)).toEqual([false, true]);
-    const off = await executeLocalPreviewProposalActionV1(first, {
+    const edited = applyLocalPreviewDirectSwitchActionV1(first, {
+      actionId: 'customize', action: { kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
+        entryId: 'daoyuan.worldbook.faction', enabled: false },
+    });
+    const off = await executeLocalPreviewProposalActionV1(edited, {
       actionId: 'remove', action: { kind: 'remove-package', packageId }, ...resolvedPorts([]),
     });
     expect(off.core?.entries.every(entry => !entry.enabled && !entry.editable)).toBe(true);
     const empty = createLocalPreviewProposalStateV1({ ...card, core: { ...core, installedBuiltinDlcs: [] } });
     expect(empty.packages).toEqual([]);
-    expect(empty.core?.entries).toEqual(off.core?.entries);
+    expect(empty.core?.entries.every(entry => !entry.enabled && !entry.editable)).toBe(true);
     const on = await executeLocalPreviewProposalActionV1(off, {
       actionId: 'install', action: { kind: 'add-package', packageType: 'dlc', packageId },
       ...resolvedPorts([]),
     });
-    expect(on.core?.entries.every(entry => entry.enabled && entry.editable)).toBe(true);
+    expect(on.core?.entries).toEqual(edited.core?.entries);
+    const installed = await executeLocalPreviewProposalActionV1(empty, {
+      actionId: 'install', action: { kind: 'add-package', packageType: 'dlc', packageId }, ...resolvedPorts([]),
+    });
+    expect(installed.core?.entries.every(entry => entry.enabled && entry.editable)).toBe(true);
   });
 
   it('copies independent switches by bundle entry identity and skips a removed owner', () => {

@@ -1,7 +1,6 @@
-import { injectionId, isCardOwner, ownsCardEntry } from '@daoyuan/content/workshop-identity';
+import { hasFullBuiltinDlcs, injectionId, isCardOwner, ownsCardEntry } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { sameWorldbookRecord } from './kinds';
-import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
 import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { characterPoolSlotIssues } from '@daoyuan/domain/tavern/replacement-content';
@@ -184,7 +183,7 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
 
   const issues: LocalPreviewReplacementIssue[] = analysis.issues.map((issue) => ({ kind: 'target', ...issue }));
   let directoryEdit = false;
-  if (input.core?.version === workshopDirectoryController.version) {
+  if (input.core && hasFullBuiltinDlcs(input.core.version)) {
     const directories = Object.keys(directoryUids) as (keyof typeof directoryUids)[];
     for (const [entryId, { sourceBinding }] of input.core.definitions) {
       if (sourceBinding?.sourceType !== 'worldbook') continue;

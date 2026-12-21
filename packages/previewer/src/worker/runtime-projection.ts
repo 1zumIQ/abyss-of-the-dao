@@ -1,4 +1,4 @@
-import { BUNDLE_CORE_VERSION, injectionForCard } from '@daoyuan/content/workshop-identity';
+import { hasFullBuiltinDlcs, injectionForCard } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { cardBundles, directoryChanged, directoryUids } from '@daoyuan/card-data/bundles';
 import {
@@ -186,7 +186,7 @@ function bundleControls({ binding, proposalState, replacements }: WorkshopPrevie
     });
   }
   return {
-    directDirectory: binding.coreVersion === BUNDLE_CORE_VERSION && Object.values(directoryUids).some(uid => enabled.has(uid)),
+    directDirectory: hasFullBuiltinDlcs(binding.coreVersion) && Object.values(directoryUids).some(uid => enabled.has(uid)),
     directoryChanged: replacements?.proposed?.directoryEdit || directoryChanged(binding.coreVersion, installed, enabled),
     bundles: releases.map(({ packageId, displayName, memberEntryIds }) => ({
       packageId, displayName, installed: installed.has(packageId),

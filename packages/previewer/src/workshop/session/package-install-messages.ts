@@ -51,6 +51,7 @@ export const packageInstallMessages = defineMessages({
     unpin: "Unpin",
     install: "Install",
     switch_version: "Switch version",
+    update_to_version: "Update to v{version}",
     pin_this_version: "Pin this version",
     cancel_installation: "Cancel installation"
   },
@@ -102,6 +103,7 @@ export const packageInstallMessages = defineMessages({
     unpin: "取消固定",
     install: "安装",
     switch_version: "切换版本",
+    update_to_version: "更新到 v{version}",
     pin_this_version: "固定此版本",
     cancel_installation: "取消安装"
   },

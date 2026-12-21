@@ -14,10 +14,10 @@ import {
   UserRound,
 } from 'lucide-react';
 import type { Route } from 'next';
-import { useId, type ReactNode } from 'react';
+import { useContext, useId, type ReactNode } from 'react';
 
 import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
-import { formatPublishedDate } from '@daoyuan/registry/domain/presentation';
+import { formatPublishedDate, interpretedReleaseTarget } from '@daoyuan/registry/domain/presentation';
 import type {
   ConsumerExactReleaseV1,
   ConsumerPackagePageV1,
@@ -32,6 +32,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { ReleaseHistory } from '@daoyuan/registry/ui/ReleaseHistory';
 
+import { ConsumerRegistryActionsContext } from '../ConsumerRegistryActionsContext';
 import { ConsumerBackLink } from '../ConsumerBackLink';
 import { ReleaseShowcase } from './ReleaseShowcase';
 import { PackageHeroCover } from '../PackageCardMedia';
@@ -48,6 +49,7 @@ function RelationsPanel({ release }: Readonly<{
   release: ConsumerExactReleaseV1;
 }>) {
   const t = useTranslations(registryMessages);
+  const coreVersion = useContext(ConsumerRegistryActionsContext)?.coreVersion;
   const groups = [
     ['dependency', t("dependency"), release.relations.dependencies],
     ['conflict', t("conflict"), release.relations.conflicts],
@@ -71,17 +73,16 @@ function RelationsPanel({ release }: Readonly<{
               <h3>{title}</h3>
               {relations.length === 0 ? <p>{t("none")}</p> : (
                 <dl>
-                  {relations.map((relation) => (
-                    <div key={relation.targetId}>
+                  {relations.map((relation) => {
+                    const owners = interpretedReleaseTarget(kind, relation, coreVersion);
+                    return <div key={relation.targetId}>
                       <dt>
                         <code>{relation.targetId}</code>
-                        {relation.interpretedTargetId === null ? null : (
-                          <> {t("read_as_value", { value1: relation.interpretedTargetId })}</>
-                        )}
+                        {owners && <> {t("read_as_value", { value1: owners })}</>}
                       </dt>
                       <dd><code>{relation.range}</code></dd>
-                    </div>
-                  ))}
+                    </div>;
+                  })}
                 </dl>
               )}
             </section>

@@ -1,10 +1,32 @@
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT, workshopCharacterPoolLegacyReplaceStrings,
+  workshopCharacterPoolFindRegex, isWorkshopCharacterPoolLegacyBody,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
 import { previewerEntryKind, type PreviewerBuiltinCapture } from './kinds';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import type { LocalSnapshotV1 } from './local-snapshot';
+
+/** Import and removal recognize the same complete controlled Regex, including its original find expression. */
+export function matchesLegacyPoolSlot(
+  version: string,
+  slot: number,
+  original: WorkshopEntryPatchJson | null | undefined,
+  matches: (candidate: WorkshopEntryPatchJson) => boolean,
+) {
+  if (!original || typeof original !== 'object' || Array.isArray(original)) return false;
+  const originalFind = 'findRegex' in original && typeof original.findRegex === 'string' ? original.findRegex : undefined;
+  const reviewed = workshopCharacterPoolFindRegex(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slot]!.slot);
+  return workshopCharacterPoolLegacyReplaceStrings(version, slot).some(replaceString =>
+    [reviewed, originalFind].some(findRegex => {
+      if (findRegex === undefined) return false;
+      const body = { ...original, findRegex, replaceString };
+      return isWorkshopCharacterPoolLegacyBody(version, slot, body, originalFind) && matches(body);
+    }));
+}
 
 /** The captured record of a located built-in entry, by its kind's source. */
 function capturedRecord(

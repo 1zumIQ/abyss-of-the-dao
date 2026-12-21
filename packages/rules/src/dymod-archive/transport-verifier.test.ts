@@ -1912,6 +1912,33 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       };
     }
 
+    it('admits an Index-bound yanked inventory only on the removal side', async () => {
+      const { registrySnapshot, historical, plan, historicalDocument } = await ownerAndProvider();
+      const { packageId, version } = historicalDocument(historical);
+      const source = {
+        release: { ...fixture.plan.target.packages[0]!.release, packageId, version, releaseDocumentSha256: sha256(historical) },
+        contentVersion: 4 as const, entries: [{ entryId: dymodTestEntryId, kind: 'worldbook' as const, enabled: true }],
+      };
+      const verify = (bytes: Uint8Array, retained = false) => transportVerifier().verify({
+        registrySnapshot, artifacts: [], historicalDocuments: [historicalDocument(bytes)],
+        plan: {
+          ...fixture.plan, registry: plan.registry, evidence: [],
+          source: { ...fixture.plan.source, packages: [source] },
+          target: { ...fixture.plan.target, packages: retained ? [{
+            ...source, installationOwnership: 'manual',
+            entries: source.entries.map(entry => ({ ...entry, body: { mode: 'preserve-current' } })),
+          }] : [] },
+        },
+      });
+      const result = await verify(historical);
+      expect(result.materials).toEqual([]);
+      expect(result.removalSources?.size).toBe(1);
+      await expect(verify(historical, true)).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+      const altered = Uint8Array.from(historical);
+      altered[0] = 0;
+      await expect(verify(altered)).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+    });
+
     it('authenticates a yanked text base separately from both installed artifacts and rejects substituted bytes', async () => {
       const { provider, registrySnapshot, originalBody, historical, plan, historicalDocument } = await ownerAndProvider();
       const verify = (bytes: Uint8Array) => transportVerifier().verify({

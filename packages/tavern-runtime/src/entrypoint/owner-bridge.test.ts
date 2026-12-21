@@ -9,6 +9,7 @@ import { HOST_READ_TIMEOUT_MS, HOST_WRITE_TIMEOUT_MS } from '../host-operations/
 import { createObservedTimers, type ObservedTimers } from '../host-operations/__fixtures__/observed-timers';
 import { NATIVE_WORLDBOOK_SAVE_DELAY_MS } from '../host-operations/__fixtures__/silly-tavern-world-info';
 import { readHostFailureEvidence } from '../host-operations/report';
+import { persistMaintenancePlan } from '../controller/maintenance/repair-apply';
 import { createApplyWriter } from '../controller/apply-writer';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../adapters';
@@ -2958,8 +2959,32 @@ describe('Workshop Tavern lifecycle bridge', () => {
       const base = (json === '' ? {} : JSON.parse(json)) as { data?: Record<string, unknown> };
       card.current = { ...base, data: { extensions: {}, ...base.data, description: form.querySelector('textarea')!.value } };
     };
-    return { card, hostSteps, write, nativeSave, characters };
+    return { card, hostSteps, write, nativeSave, characters, bridge };
   }
+
+  it.each([false, true])('deletes a managed Regex without reordering survivors during maintenance (reset: %s)', async reset => {
+    const regex_scripts = ['custom', 'managed', 'native'].map((id, index) => ({
+      id: '01890d57-02d8-4cc1-98a1-123456789ab' + index, scriptName: id, placement: [2], replaceString: id,
+    }));
+    const host = firstRegexWrite({ data: { extensions: { regex_scripts } } });
+    setCharacterEditorJsonData(host.characters[3].json_data);
+    const adapter = adapterOf(host.bridge);
+    const regexes = await runPromise(adapter.createReadScope().captureCharacterRegexes());
+    const native = regexes.regexes[2]!;
+    const bindings = { primary: null, additional: [] };
+    const plan = {
+      characterId: 'character.png', bindings, targetBindings: bindings, regexRemovals: [{ expected: regexes.regexes[1]! }], scriptRemovals: [], deletes: [],
+      ...reset ? { coreWorldbooks: [], coreScriptUpdates: [],
+        coreRegexUpdates: [{ expected: native, regex: { ...native, replaceString: 'restored' } }] } : { detaches: [] },
+    };
+    await runPromise(persistMaintenancePlan({
+      adapter, plan, preflight: { regexes, books: new Map() },
+      write: createApplyWriter(() => true, clock.port).write, stage: () => {},
+    }));
+    expect(host.card.current.data.extensions.regex_scripts).toMatchObject([
+      regex_scripts[0], { scriptName: 'native', replaceString: reset ? 'restored' : 'native' },
+    ]);
+  });
 
   it.each([
     { stored: {}, selected: 'open-chat', expected: 'open-chat' },

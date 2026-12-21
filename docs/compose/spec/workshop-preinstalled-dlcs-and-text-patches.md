@@ -1,8 +1,9 @@
 # Workshop preinstalled DLCs, text patches and pool planning
 
 > Status: Accepted. EC 4 text patches support exact application and cross-version three-way merge.
-> The 5.7.0 card supplies preinstalled DLCs (C2). The [on-demand injection amendment](../../decisions/2026-12-19-workshop-builtin-injection.md)
-> is accepted. Implementation and migration are pending.
+> Registered cards from 5.4.2 offer Regex DLCs. Cards from 5.7.0 also
+> include Worldbook DLCs and directory controllers. The [on-demand injection amendment](../../decisions/2026-12-19-workshop-builtin-injection.md)
+> reserves injection for the card. Conversion of external installations is pending.
 >
 > Decision: [Preinstalled DLCs, text patches and pool planning](../../decisions/2026-12-16-workshop-preinstalled-dlcs-and-text-patches.md).
 >
@@ -28,8 +29,10 @@ preinstalled DLCs with their original Regex IDs and default switches.
 Core owns the remainder. Entry Groups can still overlap and share each
 entry's native switch. They confer no ownership or installation state.
 
-Run `pnpm --filter @daoyuan/card-data generate:workshop-card-manifests`
-after membership changes. Derive physical UIDs, kinds, defaults, directory
+Use the [game version maintenance guide](../../operations/maintenance.md) after
+membership changes. Derive Regex names and IDs from the exact card, including
+when a patch rotates a source locator. Shipped v1 cards from 5.4.2 through
+5.6.0 expose the creator, MVU and Chiyu DLCs during normalization. Derive physical UIDs, kinds, defaults, directory
 labels and migration bindings from the corresponding card inputs. Keep
 only generated projections where readers need them. Never allocate a
 Workshop UUID for a member or maintain a second ownership table.
@@ -344,12 +347,12 @@ writes changes.
   Workshop Injection under the same ID, subject to the [provider transition](#source-and-target-selection).
   Recompute automatic injection from the final target plan. Never copy
   source Regex bodies, controller patches, Ledger records or bindings.
-- A 5.6.x card has no preinstalled membership to transfer. On a fresh
-  target start with the preinstalled DLCs only. On an existing target
+- A 5.6.x card can record its three Regex DLCs. An in-place upgrade keeps
+  removals and installs only newly offered bundles by default. When copying
+  to a fresh target start with the preinstalled DLCs only. On an existing target
   respect explicit removals. Never infer an uninstall from missing package IDs
   or from a group whose entries were all switched off.
-- The current manual-package handoff carries no source switches. To
-  offer switch migration, read the source card's actual built-in switches
+- For switch migration, read the source card's actual built-in switches
   through the existing maintenance flow when the source is identifiable
   and readable. Verify each source binding by its own UID and original
   title. Transfer only `entryId` and `enabled` per switch. Resolve the

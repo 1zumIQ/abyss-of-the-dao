@@ -448,7 +448,9 @@ export function planReviewedCardSourceV2(
     sourceBackedEntries,
     characterPoolArtifacts,
   } = reviewedSourceMappings(source, coreVersion);
-  const preinstalledDlcs = cardPreinstalledDlcs(coreVersion, new Set(sourceBackedEntries.map(({ entryId }) => entryId)));
+  const regexes = new Map(sourceBackedEntries.flatMap(({ entryId, sourceLocator }) => sourceLocator.sourceType === 'regex'
+    ? [[entryId, [sourceLocator.sourceId, sourceLocator.sourceName] as const] as const] : []));
+  const preinstalledDlcs = cardPreinstalledDlcs(coreVersion, new Set(sourceBackedEntries.map(({ entryId }) => entryId)), regexes);
   const plan = cardManifestSourcePlanSchemaV2.parse({
     coreVersion,
     source: reviewedCardSource(coreVersion),

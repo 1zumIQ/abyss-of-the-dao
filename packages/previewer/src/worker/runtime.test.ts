@@ -1191,7 +1191,7 @@ async function prepareInstalledPackageUpdate(
 ) {
   const card = await customRegexCardFixture();
   const coreDependency = { 'daoyuan.core': '>=5.2.0 <6.0.0' };
-  const fixture = await createSignedFixture(4, '', false, card.manifest, {
+  const fixture = await createSignedFixture(5, '', false, card.manifest, {
     releases: [{
       packageIndex: 0,
       version: '1.0.0',
@@ -1211,6 +1211,8 @@ async function prepareInstalledPackageUpdate(
       packageIndex: 3,
       version: '1.0.0',
       conflicts: { [fixturePackageId(2)]: '^1.0.0' },
+    }, {
+      packageIndex: 4, version: '1.0.0', dependencies: { 'daoyuan.core': '>=5.7.0' },
     }],
   });
   const harness = createHarness({ fixture, resolverKernel });
@@ -1353,6 +1355,21 @@ describe('Workshop preview Worker runtime', () => {
     };
   }
 
+  it('imports a registered card predating character pools without requesting injection', async () => {
+    const version = '5.1.0';
+    const core = await loadVerifiedCardCoreSnapshot(version);
+    const fixture = await createSignedFixture(1, '', false, core.published.data);
+    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async () => new Map() });
+    await harness.bootstrap();
+    const input = await readRegisteredCardSourceFile(version);
+    const state = finalState(await harness.send({
+      kind: 'import-card', cardBytes: new TextEncoder().encode(JSON.stringify(input)),
+    }));
+    expect(state.card).toMatchObject({ status: 'exact', coreVersion: version });
+    expect(state.card?.bundleControls).toBeUndefined();
+    harness.runtime.dispose();
+  });
+
   it.each([
     // Production Index 1082 conflict shapes: one shared status bar component, one creator.
     ['5.6.0', 'daoyuan.regex.core.mvu.statusbar', ['dlc:daoyuan.chiyu_statusbar', 'dlc:daoyuan.mvu_statusbar']],
@@ -1395,8 +1412,7 @@ describe('Workshop preview Worker runtime', () => {
     harness.runtime.dispose();
   });
 
-  it('plans preinstalled bundles on the original book and adds unified injection on removal', async () => {
-    const version = '5.7.0';
+  it.each(['5.7.0', '5.7.1'] as const)('plans %s bundles on the original book and adds unified injection on removal', async version => {
     const core = await loadVerifiedCardCoreSnapshot(version);
     const source = await readRegisteredCardSourceFile(version);
     const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(version, source)).json);
@@ -2137,6 +2153,7 @@ describe('Workshop preview Worker runtime', () => {
       intents: [
         { packageId: fixturePackageId(1), intent: { operation: 'add-unlocked' } },
         { packageId: `${packageId}_unknown`, intent: { operation: 'add-unlocked' } },
+        { packageId: fixturePackageId(4), intent: { operation: 'add-unlocked' } },
         { packageId: fixturePackageId(2), intent: { operation: 'add-unlocked' } },
       ],
     });

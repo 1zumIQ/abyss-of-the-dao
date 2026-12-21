@@ -1,4 +1,4 @@
-import { BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
+import { hasFullBuiltinDlcs } from '@daoyuan/content/workshop-identity';
 
 const names = {
   factions: '玄天界主要势力与组织',
@@ -25,12 +25,11 @@ function controller(entryId: string, keys: WorkshopDirectory[], start: number, b
   });
   const range = start + ',' + reads.length;
   const diff = ['@@ -' + range + ' +' + range + ' @@', ...reads.map(read => '-' + read.before), ...reads.map(read => '+' + read.after), ''].join('\n');
-  return { entryId, keys, reads, textPatch: { baseVersion: BUNDLE_CORE_VERSION, baseHash, diff } };
+  return { entryId, keys, reads, textPatch: { baseHash, diff } };
 }
 
 /** The reviewed controller reads shared by the publisher, preview and host. */
 export const workshopDirectoryController = {
-  version: BUNDLE_CORE_VERSION,
   names,
   controllers: [
     controller('daoyuan.worldbook.内容控制开关_玄天界_二选一', ['factions', 'characters'], 2,
@@ -39,6 +38,10 @@ export const workshopDirectoryController = {
       'sha256:6ce6a5289ef65fc19f5e1cdc5358fa1c0254008459fb0a5d762ddfb0d8b1ff43'),
   ],
 } as const;
+
+export function directoryControllersFor(version: string) {
+  return hasFullBuiltinDlcs(version) ? workshopDirectoryController.controllers : [];
+}
 
 export function hasWorkshopDirectoryReads(content: unknown, reads: ReturnType<typeof controller>['reads']) {
   if (!content || typeof content !== 'object' || !('worldbook' in content)) return false;

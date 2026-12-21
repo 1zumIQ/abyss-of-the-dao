@@ -84,6 +84,8 @@ export type LocalPreviewProposedEntryV1 = Pick<LocalPreviewActualEntryV1,
   defaultEnabled: boolean | null;
   /** Whether this exact proposed entry can be changed without guessing a local source. */
   editable: boolean;
+  /** Kept only while a removal is pending in this preview. */
+  enabledBeforeRemoval?: boolean;
   source: 'actual' | 'release-default';
 }>;
 
@@ -642,6 +644,7 @@ export function commitLocalPreviewProposal(
 function projectBundleSwitches(
   actual: LocalPreviewActualStateV1 | null,
   core: LocalPreviewProposedCoreV1 | null,
+  pendingRemoval = false,
 ): LocalPreviewProposedCoreV1 | null {
   const owners = actual?.core?.bundleOwners;
   if (!owners || !actual?.core || !core) return core;
@@ -655,13 +658,15 @@ function projectBundleSwitches(
       if (!selected.has(owner.packageId)) {
         return {
           ...withProposedEntryEnabled(entry, entry.enabled === null ? null : false, actual),
+          ...(pendingRemoval && entry.editable && entry.enabled !== null && { enabledBeforeRemoval: entry.enabled }),
           editable: false,
         };
       }
       if (entry.editable) return entry;
       const original = originals.get(entry.entryId);
       if (!original || !proposedEntryFromActual(original, actual, 'core').editable) return entry;
-      return { ...withProposedEntryEnabled(entry, entry.defaultEnabled, actual), editable: true };
+      const { enabledBeforeRemoval, ...rest } = entry;
+      return { ...withProposedEntryEnabled(rest, enabledBeforeRemoval ?? entry.defaultEnabled, actual), editable: true };
     }),
   };
 }
@@ -1391,7 +1396,7 @@ export async function prepareLocalPreviewProposalActionV1(
         hardExclusions: [...request.hardExclusions, ...removable],
       });
     }
-    if (attempt.status === 'resolved') result = attempt;
+    result = attempt;
   }
   if (result.status === 'resolved') assertResolvedPackageSelections(selection, result.packages);
   // The solved built-ins become the membership, which a legacy Ledger first records here.
@@ -1440,7 +1445,7 @@ export function evaluateLocalPreviewSelection(
   const core = result.status === 'resolved' && hydrated?.status === 'complete'
     ? coreWithEffectiveDefaults(direct, hydrated.defaults)
     : direct.core;
-  return { ...direct, core: projectBundleSwitches(direct.actual, core), packages, resolution };
+  return { ...direct, core: projectBundleSwitches(direct.actual, core, true), packages, resolution };
 }
 
 /** Executes one user action and commits one all-or-nothing resolver result. */
@@ -1489,6 +1494,7 @@ function proposedEntryEqual(
     && left.enabled === right.enabled
     && left.effectiveEnabled === right.effectiveEnabled
     && left.defaultEnabled === right.defaultEnabled
+    && left.enabledBeforeRemoval === right.enabledBeforeRemoval
     && left.editable === right.editable
     && left.source === right.source;
 }
