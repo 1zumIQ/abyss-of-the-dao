@@ -390,8 +390,8 @@ export function evaluateLocalPreviewVerdictV1(input: Readonly<{
     })),
     ...extraDiagnostics,
   ];
-  if (input.state.packages.some(({ availability }) => (
-    availability === 'withdrawn' || availability === 'yanked'
+  if (input.state.packages.some(({ availability, version }) => (
+    version !== null && (availability === 'withdrawn' || availability === 'yanked')
   ))) {
     diagnostics.push(Object.freeze({
       code: 'UNAVAILABLE_PACKAGE_RELEASE',

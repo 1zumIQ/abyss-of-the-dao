@@ -19,6 +19,8 @@ import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopCharacterPoolLegacyReplaceStrings,
+  isWorkshopCharacterPoolLegacyBody,
+  workshopCharacterPoolFindRegex,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
 
@@ -405,6 +407,7 @@ function coreState(
   const expected = new Map(replacements?.targets.map(target => (
     [localPreviewReplacementTargetKey(target.target), target] as const
   )));
+  let legacyPoolDetected = false;
   const entries = Object.freeze([...binding.manifest.entries]
     .sort((left, right) => compareUtf16CodeUnits(left.entryId, right.entryId))
     .map((definition): LocalPreviewActualEntryV1 => {
@@ -457,6 +460,42 @@ function coreState(
           bindingStatus = 'unverified';
           diagnostics = others;
         }
+      } else if (
+        replacement === undefined
+        && definition.kind === 'regex'
+        && localBinding?.status === 'modified'
+        && localBinding.sourceIndex !== null
+        && verifiedOriginals?.has(definition.entryId)
+      ) {
+        const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(
+          member => member.sourceEntryId === definition.entryId,
+        );
+        const original = verifiedOriginals.get(definition.entryId);
+        const originalObject = typeof original === 'object' && original !== null && !Array.isArray(original)
+          ? original as Record<string, unknown> : null;
+        const originalFindRegex = originalObject && typeof originalObject.findRegex === 'string'
+          ? originalObject.findRegex : undefined;
+        const legacy = slot >= 0 && originalObject !== null
+          && workshopCharacterPoolLegacyReplaceStrings(originalObject, binding.coreVersion, slot).some(replaceString => (
+            [originalFindRegex, workshopCharacterPoolFindRegex(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slot]!.slot)]
+              .filter((value): value is string => value !== undefined)
+              .some(findRegex => isWorkshopCharacterPoolLegacyBody(
+                binding.coreVersion,
+                slot,
+                { ...originalObject, findRegex, replaceString },
+                originalFindRegex,
+              ) && compareLocalPreviewCoreContent(
+                definition,
+                snapshot,
+                localBinding.sourceIndex!,
+                { ...originalObject, findRegex, replaceString },
+              ) === 'exact')
+          ));
+        if (legacy) {
+          legacyPoolDetected = true;
+          bindingStatus = 'exact';
+          diagnostics = diagnostics.filter(({ code }) => code !== 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED');
+        }
       }
       const enabled = localBinding?.enabled ?? null;
       const patchedDefault = replacement && defaults?.get(localPreviewReplacementTargetKey(replacement.target));
@@ -475,7 +514,9 @@ function coreState(
   const installation = snapshot.tavern?.installation;
   const recorded = installation?.installedBuiltinDlcs;
   const recordedOn = installation?.coreVersion;
-  const installed = recorded && recordedOn ? installedBuiltinDlcsOn(binding.coreVersion, recorded, recordedOn) : undefined;
+  const installed = recorded && recordedOn
+    ? installedBuiltinDlcsOn(binding.coreVersion, recorded, recordedOn)
+    : legacyPoolDetected ? [injectionForCard(binding.coreVersion)!.packageId] : undefined;
   const automatic = installation?.automaticBuiltinDlcs?.filter(id => installed?.includes(id));
   return Object.freeze({
     kind: 'core',

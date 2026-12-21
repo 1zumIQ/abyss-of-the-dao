@@ -55,9 +55,11 @@ the component's member entry IDs in the candidate card's component or
 corresponding Entry Group data. Resolve each member through the existing
 [entry ownership lookup](../../../packages/content/src/workshop-identity/bundles.ts).
 Use the common owner only when all members exist and agree. Groups confer
-no ownership. Keep no separate mapping table. For unknown components,
-missing members or mixed owners, retain the legacy fallback. Dependencies
-constrain core and conflicts block that candidate with a diagnostic.
+no ownership. Keep no separate mapping table. For unknown components or
+missing members, retain the legacy fallback. When members have multiple
+owners, expand the relation to every owner on the exact card instead of
+marking the component ineligible. Dependencies constrain core and conflicts
+block that candidate with a diagnostic.
 
 Preserve each original range, including when several declarations converge
 on one ID. Require all dependencies and honor every matching conflict.

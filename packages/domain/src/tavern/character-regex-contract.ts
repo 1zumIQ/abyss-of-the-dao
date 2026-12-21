@@ -153,6 +153,21 @@ export function workshopCharacterPoolLegacyReplaceStrings(
   return [...current, ...workshopCharacterPoolSupersededReplaceStrings(ownerVersion, slotIndex)];
 }
 
+/** Whether a Regex body is a reviewed current or historical pool template. */
+export function isWorkshopCharacterPoolLegacyBody(
+  coreVersion: string,
+  slotIndex: number,
+  body: unknown,
+  originalFindRegex?: string,
+): boolean {
+  if (typeof body !== 'object' || body === null || !('findRegex' in body) || !('replaceString' in body)) return false;
+  const findRegex = body.findRegex;
+  const replaceString = body.replaceString;
+  return typeof findRegex === 'string' && typeof replaceString === 'string'
+    && (findRegex === workshopCharacterPoolFindRegex(slotPlaceholder(slotIndex)) || findRegex === originalFindRegex)
+    && workshopCharacterPoolLegacyReplaceStrings({ replaceString }, coreVersion, slotIndex).includes(replaceString);
+}
+
 /**
  * The current reviewed form of an installed generated character-pool Regex
  * whose replacement is one of the slot's superseded templates, or null when it

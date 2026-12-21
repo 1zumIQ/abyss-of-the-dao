@@ -1,4 +1,4 @@
-import { cardDlcs, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, isCardOwner, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { alg, Graph } from '@dagrejs/graphlib';
 import {
   builtinDlcNode,
@@ -7,7 +7,7 @@ import {
   type ResolutionRelation,
 } from '@daoyuan/domain/resolution/historical-relations';
 import semver from 'semver';
-import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
+import { isRegistryReleaseContentSupported, registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
@@ -16,15 +16,22 @@ import {
 } from './pinned-registry';
 
 export function releaseSupportsCoreVersion(
-  release: { counts: Readonly<Record<string, number>>; dependencies: Readonly<Record<string, string>>; conflicts: Readonly<Record<string, string>> },
+  release: { contentVersion?: number; counts?: Readonly<Record<string, number>>; dependencies: Readonly<Record<string, string>>; conflicts: Readonly<Record<string, string>> },
   coreVersion: string,
 ): boolean {
-  if (registryReleaseRuntimeEntryCount(release.counts) === 0) return false;
+  if (release.contentVersion !== undefined && !isRegistryReleaseContentSupported({ contentVersion: release.contentVersion })) return false;
+  if (release.counts !== undefined && registryReleaseRuntimeEntryCount(release.counts) === 0) return false;
   const relations = normalizeReleaseRelations(release, { coreVersion });
-  return relations.ineligibleComponentIds.length === 0
-    && relations.dependencies
-      .filter(({ targetId }) => targetId === DAOYUAN_CORE_ID)
-      .every(({ range }) => semver.satisfies(coreVersion, range));
+  const cardOwners = new Set(cardDlcs(coreVersion).map(({ packageId }) => packageId));
+  const dependenciesSatisfied = relations.dependencies.every(({ targetId, range }) => (
+    (!isCardOwner(targetId) || targetId === DAOYUAN_CORE_ID || cardOwners.has(targetId))
+      && (targetId !== DAOYUAN_CORE_ID && !isCardOwner(targetId)
+        ? true : semver.satisfies(coreVersion, range))
+  ));
+  const coreConflict = relations.conflicts.some(({ targetId, range }) => (
+    targetId === DAOYUAN_CORE_ID && semver.satisfies(coreVersion, range)
+  ));
+  return relations.ineligibleComponentIds.length === 0 && dependenciesSatisfied && !coreConflict;
 }
 import type { LocalPreviewProposalStateV1 } from './proposal';
 import { deepFreezeLocalPreviewValue } from './actual-state';

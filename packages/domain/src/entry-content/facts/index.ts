@@ -137,9 +137,10 @@ export function workshopReplacementEntries<Entry extends object>(
 }
 
 /**
- * Script Review must cover the code that can run. A final literal assignment
- * fixes that code for any admitted owner. An inherited or computed body
- * requires an exact baseline so another version cannot supply different code.
+ * Script Review must cover the code that can run. A complete root or `/content`
+ * replacement supplies the final script body for every admitted owner. An
+ * inherited or nested body requires an exact baseline so another version
+ * cannot supply different code.
  */
 export function requiresExactReplacementOwner(entry: Readonly<{
   type: WorkshopEntryKind;
@@ -152,6 +153,20 @@ export function requiresExactReplacementOwner(entry: Readonly<{
     if (op !== 'test' && (path === '' || path === '/content')) return op !== 'add' && op !== 'replace';
   }
   return true;
+}
+
+export type ReplacementOwnerPolicy =
+  | { kind: 'range-allowed'; reason: 'complete-content' | 'non-script' }
+  | { kind: 'exact-version-required'; reason: 'inherits-owner-content' };
+
+/** Describes whether a replacement may select more than one owner version. */
+export function replacementOwnerPolicy(
+  entry: Parameters<typeof requiresExactReplacementOwner>[0],
+): ReplacementOwnerPolicy {
+  if (entry.type !== 'script') return { kind: 'range-allowed', reason: 'non-script' };
+  return requiresExactReplacementOwner(entry)
+    ? { kind: 'exact-version-required', reason: 'inherits-owner-content' }
+    : { kind: 'range-allowed', reason: 'complete-content' };
 }
 
 /** The fields that identify an entry of a kind and stay fixed under every patch. */

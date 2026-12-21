@@ -469,7 +469,7 @@ not a record that the release has occurred.
    v1–v3, frame v1/v2 and Ledger v1–v3. It checks each plan package's tag
    against its signed ReleaseDocument, writes Ledger v2 unless the inventory
    records a script (then v3), snapshot v6 and host messages v9. Workshop pages
-   loaded before step 2 and still open fail the Tavern connection until
+   loaded before step 3 and still open fail the Tavern connection until
    reloaded. Neither version has a down-level: a host that reads character
    scripts, as every current Tavern Helper allows, needs snapshot v6 even when
    none are installed, and such pages already reject step 3's HTTP versions.
@@ -480,7 +480,7 @@ not a record that the release has occurred.
    key, default false, to the selected environment's Workshop Flagship App,
    enabling it when requested. A missing key already
    evaluates false, and the key gates only Editor entrypoints; the authoring HTTP
-   API accepts script commands earlier, which is why step 2 holds script-bearing
+   API accepts script commands earlier, which is why step 3 holds script-bearing
    approvals until this step rather than relying on the flag. The first
    script-bearing release makes the Index v5; Tavern pages still running a
    Scripts runtime from before step 2 then fail closed on every installation until reloaded, because their

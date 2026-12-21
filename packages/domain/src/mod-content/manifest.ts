@@ -1,5 +1,5 @@
 import semver from 'semver';
-import { requiresExactReplacementOwner } from '@daoyuan/domain/entry-content/facts';
+import { replacementOwnerPolicy } from '@daoyuan/domain/entry-content/facts';
 import { z } from 'zod';
 import {
   WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH,
@@ -40,11 +40,18 @@ export function replacementOwnerVersion(versions: readonly string[], range: stri
   return range ? semver.maxSatisfying([...versions], range) : null;
 }
 
+export { replacementOwnerPolicy, type ReplacementOwnerPolicy } from '@daoyuan/domain/entry-content/facts';
+
+function isExactOwnerVersion(value: string): boolean {
+  return semver.valid(value) !== null;
+}
+
 export function replacementOwnerNeedsPin(
-  entry: Parameters<typeof requiresExactReplacementOwner>[0],
+  entry: Parameters<typeof replacementOwnerPolicy>[0],
   range: string,
 ): boolean {
-  return requiresExactReplacementOwner(entry) && !semver.valid(range);
+  return replacementOwnerPolicy(entry).kind === 'exact-version-required'
+    && !isExactOwnerVersion(range);
 }
 
 export const semverRangeSchema = z.string().min(1).refine(
