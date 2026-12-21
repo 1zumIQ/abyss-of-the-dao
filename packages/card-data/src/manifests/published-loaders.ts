@@ -20,4 +20,5 @@ export const publishedCardManifestSources = {
   '5.5.7': defaultExportOf(() => import('./published-manifests/5.5.7')),
   '5.6.0': defaultExportOf(() => import('./published-manifests/5.6.0')),
   '5.7.0': defaultExportOf(() => import('./published-manifests/5.7.0')),
+  '5.7.1': defaultExportOf(() => import('./published-manifests/5.7.1')),
 } satisfies Record<CardManifestCoreVersion, PublishedCardManifestSource>;

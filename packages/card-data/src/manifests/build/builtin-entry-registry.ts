@@ -212,6 +212,8 @@ const APPROVED_MULTI_LOCATOR_ENTRY_IDS = new Set<string>([
   'daoyuan.worldbook.人物详情_柳舞蝶',
   'daoyuan.regex.不输出思考',
   'daoyuan.regex.吃鱼_mvu状态栏_v1_9_5',
+  // v5.7.1 rotates the 绮月三景 Regex UUID while retaining its reviewed identity.
+  'daoyuan.regex.绮月三景',
 ]);
 
 export const builtinEntryRegistrySchema = z.strictObject({
