@@ -969,14 +969,15 @@ describe('Workshop Tavern iframe bridge', () => {
       expect(error).toMatchObject({ controllerCode: 'partial-apply', partial: true, evidence: null });
     });
 
-    it('keeps v8 host evidence on the rejected action', async () => {
+    it('keeps v8 host evidence and the announcing host release on the rejected action', async () => {
       const error = await rejectCapture((actionId) => workshopTavernHostMessageCodec.encode({
         source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId, sessionNonce,
         type: 'failure', actionId, code: 'host-incompatible', partial: false,
         diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'host-request-failed' },
         evidence: hostEvidence,
       }));
-      expect(error).toMatchObject({ controllerCode: 'host-incompatible', evidence: hostEvidence });
+      // The release the connected host announced, so the failure names its own Tavern runtime.
+      expect(error).toMatchObject({ controllerCode: 'host-incompatible', evidence: hostEvidence, hostRelease: 'release-1' });
     });
   });
 
@@ -2137,6 +2138,7 @@ describe('Workshop Tavern iframe bridge', () => {
       code: 'WORKSHOP_TAVERN_BRIDGE_ACTION_FAILED',
       controllerCode: 'apply-outcome-unknown',
       partial: true,
+      hostRelease: 'release-1',
     });
     expect(bridge.getSnapshot()).toEqual({
       status: 'invalidated',

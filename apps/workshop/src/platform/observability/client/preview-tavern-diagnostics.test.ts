@@ -182,6 +182,108 @@ describe('Tavern failure reporting', () => {
     expect(copied).toContain('Tavern write completion: partial-confirmed');
   });
 
+  describe('a binding refusal after an earlier write is unconfirmed (#1287)', () => {
+    const actionId = 'action_08e060bf570974a0a73559d4b1c946af2b47';
+    const diagnostic = {
+      stage: 'apply-write' as const, field: 'worldbook-bindings' as const, reason: 'conflict-target-changed' as const,
+    };
+    const evidence = {
+      persistence: {
+        status: 'recorded' as const,
+        completion: 'partial-unknown' as const,
+        confirmedWriteCount: 1,
+        writes: [
+          { target: 'character-regexes' as const, outcome: 'confirmed' as const, elapsedMs: 6935 },
+          { target: 'managed-worldbook' as const, outcome: 'unknown' as const, elapsedMs: 11826 },
+          { target: 'character-binding' as const, outcome: 'conflict-not-applied' as const, elapsedMs: 7114 },
+        ],
+        omittedWriteCount: 0,
+      },
+      verification: { status: 'not-reached' as const },
+      hostRead: {
+        status: 'settled-with-error' as const,
+        operation: 'checkSettingsWrites',
+        elapsedMs: 1,
+        deadlineMs: 30_000,
+        requests: null,
+        omittedRequestCount: 0,
+      },
+    };
+    const copiedReport = (error: WorkshopTavernBridgeActionError) => formatWorkshopLocalPreviewFailureDetails([{
+      ...describeWorkshopTavernClientFailure(error),
+      outcome: workshopTavernStateOutcome(error),
+      hostEvidence: error.evidence,
+    }]);
+
+    it('names the producing guard, host read, writes and release in the primary event and the copied report', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const error = new WorkshopTavernBridgeActionError('partial-apply', true, diagnostic, actionId, {
+        ...evidence,
+        conflict: { status: 'recorded', origin: 'settings-save-indeterminate', checkpoint: 'settings-admission' },
+      }, { hostRelease: 'scripts-2026.12.20' });
+      reportWorkshopTavernClientFailure(error, 'tavern_apply_prepared');
+      await getClient()!.flush(1_000);
+      const [event] = outgoingEvents();
+      expect(event?.tags).toMatchObject({
+        'workshop.action_id': actionId,
+        'workshop.field': 'worldbook-bindings',
+        'workshop.reason': 'conflict-target-changed',
+        'workshop.outcome': 'unknown',
+        'workshop.origin': 'settings-save-indeterminate',
+        'workshop.checkpoint': 'settings-admission',
+        'workshop.host_operation': 'checkSettingsWrites',
+        'workshop.host_release': 'scripts-2026.12.20',
+      });
+      expect(event?.contexts?.workshop).toMatchObject({
+        actionId,
+        error: {
+          durationMs: 1,
+          budgetMs: 30_000,
+          writes: evidence.persistence.writes,
+        },
+      });
+      // Grouping stays on the public reason and target, as before the origin was known.
+      expect(event?.fingerprint).toEqual(['workshop', 'session', 'tavern_apply_prepared',
+        'conflict-target-changed', 'apply-write', 'worldbook-bindings']);
+      const copied = copiedReport(error);
+      for (const line of [
+        `Action ID: ${actionId}`,
+        'Origin: settings-save-indeterminate',
+        'Checkpoint: settings-admission',
+        'Host operation: checkSettingsWrites',
+        'Duration (ms): 1',
+        'Timeout budget (ms): 30000',
+        'Tavern Scripts release: scripts-2026.12.20',
+        'Tavern conflict: settings-save-indeterminate at settings-admission',
+        'Tavern writes confirmed: character-regexes',
+        'Tavern writes not-submitted: none',
+        'Tavern writes conflict-not-applied: character-binding',
+        'Tavern writes unknown: managed-worldbook',
+      ]) {
+        expect(copied).toContain(line);
+      }
+    });
+
+    it('reports the origin of an older host\'s refusal as unavailable', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      // A host release that is not a label stays out of the record and its tags.
+      const error = new WorkshopTavernBridgeActionError('partial-apply', true, diagnostic, actionId, evidence, {
+        hostRelease: 'Private Character build',
+      });
+      reportWorkshopTavernClientFailure(error, 'tavern_apply_prepared');
+      await getClient()!.flush(1_000);
+      const [event] = outgoingEvents();
+      expect(event?.tags).toMatchObject({ 'workshop.origin': 'unavailable', 'workshop.host_operation': 'checkSettingsWrites' });
+      expect(event?.tags).not.toHaveProperty('workshop.checkpoint');
+      expect(event?.tags).not.toHaveProperty('workshop.host_release');
+      expect(JSON.stringify([event?.tags, event?.contexts?.workshop])).not.toContain('Private');
+      const copied = copiedReport(error);
+      expect(copied).toContain('Origin: unavailable');
+      expect(copied).not.toContain('Checkpoint:');
+      expect(copied).not.toContain('Tavern conflict:');
+    });
+  });
+
   it('separates failures by reason and target while keeping repeated actions grouped', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const diagnostics = [
