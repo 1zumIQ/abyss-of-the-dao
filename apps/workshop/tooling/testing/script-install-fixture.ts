@@ -1,28 +1,20 @@
 /** Local CLI fixture: signed script packages for the real Scripts controller; no remote writes. */
-import { generateKeyPairSync } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { z } from 'zod';
+import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
-import {
-  decodeReleaseDocumentWire,
-  encodeReleaseDocumentWireAt,
-  identifyReleaseDocument,
-  releaseDocumentCounts,
-  type ReleaseDocument,
-} from '@daoyuan/domain/registry/release-document';
-import { encodeRegistryIndexWire, identifyRegistryIndex, RegistryIndexSchemaVersion, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
-import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/registry/server/publication/signer';
+import { createInstallRegistrySigner, installRelease } from './install-release';
+import { encodeRegistryIndexWire, RegistryIndexSchemaVersion, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 import {
   createPublishedWorkshopTrustedCatalogLoader,
 } from '@daoyuan/validation/resolution/server/published-catalog';
 import { workshopAddedEntries } from '@daoyuan/domain/entry-content/facts';
 import { submissionContentDataSchema, type SubmissionContentData } from '@daoyuan/domain/submission/content';
-import { createDymodTestBuild, dymodTestPublicKeyValue, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
+import { createDymodTestBuild } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 const [outputPath] = process.argv.slice(2);
@@ -87,7 +79,7 @@ function content(release: typeof releases[number]): SubmissionContentData {
     package: { type: 'mod', id: `mod:${publisherId}.${release.name}`, name: `${publisherId}.${release.name}`, version: release.version, displayName: `Script acceptance ${release.name}`, publisherId },
     summary: 'Disposable native script installation acceptance', tags: ['utility'],
     // A new package depends on the card as its one core.
-    dependencies: { 'daoyuan.core': OPENING_CORE_VERSIONS.join(' || ') }, conflicts: {},
+    dependencies: { [DAOYUAN_CORE_ID]: OPENING_CORE_VERSIONS.join(' || ') }, conflicts: {},
     contentVersion: dymodTestContentVersion, entries, openingPresets: {}, ordering, readme: null, styles: {}, assets: {},
   });
 }
@@ -99,14 +91,7 @@ const built = await Promise.all(releases.map(async release => {
   const submission = content(release);
   const compiled = compileDymodContent({ submissionContent: submission, verifiedPublicBlobs: [] });
   const archive = await buildDymodArchive(compiled, { ...fixture.options, verificationContext: { ...fixture.options.verificationContext, expectedPackage: submission.package, packageRecordId: release.recordId, trustedCatalog } });
-  // The ReleaseDocument follows the signed Manifest's version and entry-content tag, as the projector does.
-  const document = await identifyReleaseDocument(encodeReleaseDocumentWireAt(compiled.manifestVersion, {
-    schemaVersion: compiled.manifestVersion === 4 ? 4 : 3, contentVersion: compiled.manifestVersion === 2 ? 1 : compiled.manifestPayloadSource.contentVersion,
-    package: submission.package, summary: submission.summary, tags: submission.tags,
-    artifact: { sha256: archive.artifactSha256, byteLength: archive.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' },
-    dependencies: submission.dependencies, conflicts: submission.conflicts, entries: compiled.entries as ReleaseDocument['entries'], openingPresets: {},
-    ordering: submission.ordering, readme: null, styles: {}, assets: {} }));
-  return { release, submission, archive, document, current: decodeReleaseDocumentWire(JSON.parse(new TextDecoder().decode(document.bytes))) };
+  return { release, submission, archive, ...await installRelease(submission, compiled, archive) };
 }));
 const directory = await identifyOpeningDirectory({ schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } });
 const now = Date.now();
@@ -119,32 +104,26 @@ const index: RegistryIndex = {
     return {
       packageId: first.submission.package.id, type: 'mod' as const, availability: 'available' as const,
       publisher: { publisherId, currentDisplayName: 'Local acceptance', currentAvatarUrl: null },
-      releases: members.map(({ release, submission, archive, document, current }) => ({
+      releases: members.map(({ release, submission, artifact, document, contentVersion, counts }) => ({
         version: release.version, availability: 'available' as const, displayName: submission.package.displayName,
         summary: submission.summary, tags: submission.tags, publishedAt: new Date(now - 1000).toISOString(),
-        contentVersion: current.contentVersion, counts: releaseDocumentCounts(current),
+        contentVersion, counts,
         dependencies: submission.dependencies, conflicts: submission.conflicts, thumbnail: null,
-        artifact: { sha256: archive.artifactSha256, byteLength: archive.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' as const },
+        artifact,
         releaseDocument: { pathname: `packages/${release.recordId}/releases/${release.version}/release-document.json`, sha256: document.sha256, byteLength: document.byteLength, mediaType: 'application/json' as const },
       })),
     };
   }),
 } as RegistryIndex;
 const indexWire = encodeRegistryIndexWire(index);
-const indexIdentity = await identifyRegistryIndex(indexWire);
-const pair = generateKeyPairSync('ed25519');
-const keyId = 'script-install-fixture-v1';
-const signed = createEd25519RegistrySnapshotDescriptorSignerV1({ trustDomain: 'preview', keyId, privateKey: pair.privateKey }).sign({ trustDomain: 'preview', generation: '1', createdAtEpochMilliseconds: now - 1000, contentBaseUrl: 'https://script-install-fixture.invalid/', indexIdentity: { sha256: indexIdentity.sha256, byteLength: indexIdentity.byteLength } });
-const key = (value: string) => ({ algorithm: 'Ed25519', format: 'raw', encoding: 'base64url', value });
+const signRegistry = createInstallRegistrySigner('script');
 const fixture = {
-  schemaVersion: 1, kind: 'daoyuan-script-native-install',
-  publicKeyRegistry: { schemaVersion: 1, data: { trustDomain: 'preview', keys: { [keyId]: key(z.string().parse(pair.publicKey.export({ format: 'jwk' }).x)), [dymodTestSigningKeyId]: key(dymodTestPublicKeyValue) } } },
-  registry: { trustDomain: 'preview', generation: '1', indexSha256: indexIdentity.sha256 },
-  descriptorBytes: [...signed.identity.bytes], indexBytes: [...indexIdentity.bytes], entryIds,
-  releases: built.map(({ release, submission, archive, document }) => ({
+  kind: 'daoyuan-script-native-install', ...await signRegistry(indexWire, now), entryIds,
+  packages: built.map(({ release, submission, archive, document }) => ({
     key: release.key,
-    release: { packageId: submission.package.id, version: release.version, artifact: { sha256: archive.artifactSha256, byteLength: archive.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' }, releaseDocumentSha256: document.sha256 },
-    entries: workshopAddedEntries(submission.entries).map(([entryId, entry]) => ({ entryId, kind: entry.type, content: entry.content })),
+    packageId: submission.package.id, version: release.version,
+    pathname: `packages/${release.recordId}/releases/${release.version}/release-document.json`,
+    entries: workshopAddedEntries(submission.entries).map(([entryId, entry]) => ({ entryId, content: entry.content })),
     artifactBytes: [...archive.artifactBytes], releaseDocumentBytes: [...document.bytes],
   })),
 };

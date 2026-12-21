@@ -602,6 +602,14 @@ describe('Tavern frame HTTP', () => {
     expect(init).not.toHaveProperty('signal');
   });
 
+  it('allows the next character merge if authority expired before submission', async () => {
+    const { frame, requests } = httpFrame({ ok: true, status: 200 });
+    const expired = new Error('Expired');
+    await expect(frame.mergeCharacterAttributes('a.png', {}, { onSubmissionStarted() { throw expired; } })).rejects.toBe(expired);
+    await frame.mergeCharacterAttributes('a.png', {});
+    expect(requests()).toHaveLength(1);
+  });
+
   it('proves a merge was not submitted when fetch is missing', async () => {
     const { window, frame, log } = httpFrame();
     Reflect.deleteProperty(window, 'fetch');

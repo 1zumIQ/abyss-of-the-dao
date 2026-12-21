@@ -17,7 +17,7 @@ import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
 } from '@daoyuan/domain/dymod/media-types';
 import {
-  encodeReleaseDocumentWireAt,
+  encodeReleaseDocumentForManifest,
   releaseDocumentWireSchemaV1,
   type ReleaseDocument,
   type ReleaseDocumentPersistedWire,
@@ -296,11 +296,7 @@ export function projectReleaseDocumentWireV1(
     // version signs: package-shared for v4, release-keyed before it.
     const { manifest } = frozen.build.data.signedManifest;
     if (manifest.schemaVersion !== 1) {
-      return encodeReleaseDocumentWireAt(manifest.schemaVersion, {
-        ...document,
-        schemaVersion: manifest.schemaVersion === 4 ? 4 : 3,
-        contentVersion: manifest.schemaVersion === 2 ? 1 : manifest.payload.contentVersion,
-      });
+      return encodeReleaseDocumentForManifest(manifest, document);
     }
     const {openingPresets, ordering: currentOrdering, entries: currentEntries, ...historical} = document;
     // Manifest v1 signed entry-content 1, which has no operations.

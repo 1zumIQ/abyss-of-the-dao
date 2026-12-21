@@ -412,9 +412,19 @@ export function connectTavernFrame(
       data: Readonly<Record<string, unknown>>,
       submit?: TavernSubmitOptions,
     ) => {
-      await postTavern(
-        owner, context(), '/api/characters/merge-attributes', { avatar, data }, undefined, submit?.onSubmissionStarted,
-      );
+      let finish: ((confirmed: boolean) => void) | undefined;
+      try {
+        await postTavern(owner, context(), '/api/characters/merge-attributes', { avatar, data }, undefined, () => {
+          const saves = observeNativeSaves(owner, context());
+          saves.assertCharacterIdle?.(avatar);
+          submit?.onSubmissionStarted?.();
+          finish = saves.beginCharacterMerge?.(avatar);
+        });
+        finish?.(true);
+      } catch (cause) {
+        finish?.(false);
+        throw cause;
+      }
     },
     fetchSettings: async (options?: TavernRequestOptions) => postTavernJson(
       owner, context(), '/api/settings/get', {}, options?.signal, options?.onResponse,
