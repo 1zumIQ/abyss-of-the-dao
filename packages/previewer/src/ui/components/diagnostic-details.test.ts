@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type Locale } from '@daoyuan/i18n/core';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import type { LocalPreviewActualDiagnosticV1 } from '@daoyuan/previewer/domain/actual-state';
 import type { LocalPreviewReplacementAnalysis } from '@daoyuan/previewer/domain/replacements';
@@ -338,6 +339,51 @@ describe('local preview diagnostic evidence', () => {
     expect(target).toContain('Entry entry_missing of snow v1.0.0');
     expect(target).toContain('has no such entry');
     expect(details.REPLACEMENT_PATCH_INVALID).toBeUndefined();
+  });
+
+  it.each(['en', 'zh'] as const)('names the entry, version and rows injection cannot use in %s', (locale) => {
+    const alpha = { packageId: 'mod:pub_v1_00000000000000000000000000000001.alpha', version: '1.0.0', entryId: 'entry_alpha_patch' };
+    const entry = {
+      kind: 'character-pool', coreVersion: '5.7.0', entryId: 'daoyuan.worldbook.玄天界关键人物',
+      source: { title: '玄天界关键人物', uid: 36 },
+    } as const;
+    const text = (issue: LocalPreviewReplacementAnalysis['issues'][number], targets: LocalPreviewReplacementAnalysis['targets'] = []) => {
+      const details = Object.values(presentLocalPreviewReplacementDetails({ targets, issues: [issue] })).flat();
+      expect(details).toHaveLength(1);
+      return detailText(details, locale);
+    };
+    const said = (key: keyof typeof localPreviewGraphMessages.en, params?: Record<string, string | number>) => (
+      translate(localPreviewGraphMessages, locale, key, params)
+    );
+    const named = [entry.entryId, 'v5.7.0', said('diagnostic.detail.replacement.sourceUid', entry.source)];
+
+    const retitled = text({ ...entry, reason: 'directory-binding', observedTitle: 'Renamed' });
+    for (const part of [...named, said('diagnostic.detail.replacement.observedTitle', { title: 'Renamed' })]) {
+      expect(retitled).toContain(part);
+    }
+
+    const rows = text({ ...entry, reason: 'directory', rows: [
+      { name: '小D', lines: [] }, { name: '桃幽', lines: [46, 95] },
+      ...Array.from({ length: 12 }, (_, index) => ({ name: `Name ${index}`, lines: [] })),
+    ] }, [{
+      target: { packageId: 'daoyuan.core', entryId: entry.entryId }, kind: 'character', ownerVersion: '5.7.0',
+      declarations: [{ packageId: 'dlc:daoyuan.workshop_character_pool', version: '5.7.0', entryId: 'entry_pool' }, alpha],
+      status: 'merged', content: { displayName: '桃幽', images: [], worldbook: createDymodTestWorldbook() }, changes: [],
+    }]);
+    for (const part of [
+      ...named, '小D', 'Name 9', 'alpha v1.0.0',
+      said('diagnostic.detail.replacement.repeatedRow', { name: '桃幽', lines: locale === 'en' ? '46, 95' : '46、95' }),
+      said('diagnostic.detail.replacement.moreRows', { count: 2 }),
+    ]) expect(rows).toContain(part);
+    // Only another package's patch is worth removing.
+    expect(rows).not.toContain('workshop_character_pool');
+    expect(rows).not.toContain('Name 10');
+
+    const slot = text({
+      kind: 'character-pool', reason: 'template', entryId: 'daoyuan.regex.玄天界低阶随机npc注入', coreVersion: '5.7.0', source: { title: 'Slot' },
+    });
+    expect(slot).toContain(said('diagnostic.detail.replacement.source', { title: 'Slot' }));
+    expect(slot).toContain(said('diagnostic.detail.replacement.reason.template'));
   });
 
   it('names the authoring version by the text failure or owner conflict it concerns', () => {

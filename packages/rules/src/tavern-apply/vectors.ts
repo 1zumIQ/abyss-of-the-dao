@@ -485,5 +485,6 @@ export const installedInjectionEdits = [
   { name: 'edited second controller', uid: 155, entry: { content: 'Local' }, failure: 'replacement-patch-invalid' },
   { name: 'broken directory', uid: 36, entry: { content: 'Local' }, failure: 'replacement-patch-invalid' },
   { name: 'broken immortal directory', uid: 5, entry: { content: 'Local' }, failure: 'replacement-patch-invalid' },
+  { name: 'renamed directory', uid: 36, entry: { name: 'Local' }, failure: 'replacement-target-unavailable' },
   { name: 'renamed unchanged DLC member', uid: 293, entry: { name: 'Local' }, failure: 'replacement-target-unavailable' },
 ] as const;

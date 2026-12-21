@@ -10,7 +10,7 @@ import {
   type LocalPreviewReplacementPreview,
   type LocalPreviewReplacementTarget,
 } from '@daoyuan/previewer/domain/replacements';
-import { replacementDiagnosticCode, type LocalPreviewVerdictDiagnosticCode } from '@daoyuan/previewer/domain/verdict';
+import { replacementDiagnosticCode, replacementIssueCode, type LocalPreviewVerdictDiagnosticCode } from '@daoyuan/previewer/domain/verdict';
 
 import { LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1, localPreviewViewModelProfileV1 } from './profile';
 import {
@@ -47,7 +47,7 @@ export function localPreviewReplacementNodeCodes(
     for (const { packageId } of target.declarations) addCode(codes, packageId, code);
   }
   for (const issue of analysis?.issues ?? []) {
-    const code = replacementDiagnosticCode[issue.kind];
+    const code = replacementIssueCode(issue);
     if (issue.kind === 'target') {
       addCode(codes, issue.declaration.packageId, code);
       if (issue.ownerVersion !== null) addCode(codes, issue.target.packageId, code);

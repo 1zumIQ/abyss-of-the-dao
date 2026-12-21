@@ -1,4 +1,4 @@
-import type { WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
+import type { DirectoryRowIssue, WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import { cardBundles } from '@daoyuan/content/workshop-identity';
 import { directoryLabel, matchesDirectoryName } from '../card-source/directory';
 import { directoryRows } from './generated';
@@ -7,22 +7,28 @@ export { bundleUid, cardBundles, builtinDlcs } from '@daoyuan/content/workshop-i
 export { directoryUids, migrationTitlesByCoreVersion } from './generated';
 
 /** Require each original label exactly once in the effective, possibly edited body. */
+function matchDirectoryRows(kind: WorkshopDirectory, lines: readonly string[]) {
+  const labels = lines.map(directoryLabel);
+  const rules = new Map<number, number[]>();
+  const issues: DirectoryRowIssue[] = [];
+  for (const [name, uid] of directoryRows[kind]) {
+    const found = labels.flatMap((label, index) => label && matchesDirectoryName(label, name) ? [index] : []);
+    if (found.length === 1 && !rules.has(found[0]!)) rules.set(found[0]!, [uid]);
+    else issues.push({ name, lines: found.map(index => index + 1) });
+  }
+  return { rules, issues };
+}
+
+/** Every row that keeps `compileDirectory` from filtering this body, in directory order. */
+export function directoryRowIssues(kind: WorkshopDirectory, body: string): readonly DirectoryRowIssue[] {
+  return matchDirectoryRows(kind, body.split('\n')).issues;
+}
+
+/** Null when any row is missing or repeated. */
 export function compileDirectory(kind: WorkshopDirectory, body: string) {
   const lines = body.split('\n');
-  const rows = directoryRows[kind];
-  const rules = new Map<number, number[]>();
-  const found = new Set<number>();
-  for (const [index, line] of lines.entries()) {
-    const label = directoryLabel(line);
-    if (!label) continue;
-    for (const [name, uid] of rows) {
-      if (!matchesDirectoryName(label, name)) continue;
-      if (found.has(uid) || rules.has(index)) return null;
-      rules.set(index, [uid]);
-      found.add(uid);
-    }
-  }
-  if (found.size !== rows.length) return null;
+  const { rules, issues } = matchDirectoryRows(kind, lines);
+  if (issues.length) return null;
 
   // A heading disappears only when all nonblank content below it is controlled.
   // Include nested sections, stopping at the next heading of equal or higher rank.
