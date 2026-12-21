@@ -27,6 +27,7 @@ import {
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -369,7 +370,7 @@ export function createWorkshopPublicationCleanupService<Transaction>(
       }));
       return null;
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error): Effect.Effect<CleanupItemFailure, unknown> => {
         if (error instanceof PublicationCleanupSettlementError) return Effect.fail(error);
         // A concurrent delivery can remove the object between HEAD and GET.
