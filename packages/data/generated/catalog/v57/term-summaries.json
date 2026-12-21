@@ -4,7 +4,7 @@
     "version": "v57",
     "promptVersion": 2,
     "maxSummaryChars": 36,
-    "generatedAt": "2026-12-17T08:16:39.000Z",
+    "generatedAt": "2026-12-21T04:45:10.000Z",
     "records": {
       "character:艾瑟莉雅": {
         "kind": "character",
@@ -3089,11 +3089,11 @@
         "kind": "lore",
         "title": "NPC人物生成规则",
         "summary": "依当地修行环境生成相遇人物，结合身份、性情与处境决定言行。",
-        "sourceHash": "sha256:e4023f857525dffcf276c65e908ab77062bd490c0373e9c9c1c425a09e5f1814",
+        "sourceHash": "sha256:c75c390a97d7009aafed14df035cf2a7ae30d6e0877b85e1f471d4d749f622e5",
         "promptVersion": 2,
         "model": null,
         "generatedBy": "manual",
-        "updatedAt": "2026-12-17T08:16:39.000Z",
+        "updatedAt": "2026-12-21T04:45:10.000Z",
         "qualityIssues": []
       },
       "lore:其它底层机制:172": {
@@ -3170,11 +3170,11 @@
         "kind": "lore",
         "title": "困难模式",
         "summary": "危局多有跨阶威胁与假生路，脱险往往要付出惨重代价。",
-        "sourceHash": "sha256:539e21e3f7223b536fbfb21dd0c4abf44f68790d43528ef2a60285d996589709",
+        "sourceHash": "sha256:3ca66b5e165f403e8878d8794ece8ebe31e6d6a22e8ff4e672658632d3544155",
         "promptVersion": 2,
         "model": null,
         "generatedBy": "manual",
-        "updatedAt": "2026-12-17T08:16:39.000Z",
+        "updatedAt": "2026-12-21T04:45:10.000Z",
         "qualityIssues": []
       },
       "lore:其它底层机制:8": {
