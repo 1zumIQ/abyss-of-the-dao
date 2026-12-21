@@ -1,8 +1,8 @@
-import { injectionForCard, bundleOwnerByEntryId } from '@daoyuan/content/workshop-identity';
+import { injectionForCard } from '@daoyuan/content/workshop-identity';
 import { directoryChanged } from '@daoyuan/card-data/bundles';
 import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
 import { isWorkshopCharacterEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
-import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
+import { cardEntryOwner } from '@daoyuan/domain/card-manifest';
 import { characterPoolCandidates, type PoolCharacter } from '@daoyuan/domain/tavern/character-pool';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import type { createLocalPreviewCoreReplacementSource } from './core-originals';
@@ -82,7 +82,7 @@ function rosterChanged(
     if (!on) continue;
     const definition = core.definitions.get(entryId);
     if (definition?.sourceBinding?.sourceType !== 'worldbook') continue;
-    const packageId = bundleOwnerByEntryId(core.version, entryId)?.packageId ?? DAOYUAN_CORE_ID;
+    const packageId = cardEntryOwner(core, entryId);
     const content = merged.get(localPreviewReplacementTargetKey({ packageId, entryId }));
     builtins.set(definition.sourceBinding.sourceId, content ?? {});
   }

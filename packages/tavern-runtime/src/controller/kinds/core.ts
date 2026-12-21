@@ -26,8 +26,6 @@ export type CoreCapture = Readonly<{
   primary: string | null;
   primaryEntry(name: string, uid: number): WorkshopTavernHostWorldbookEntry | null | undefined;
   scripts: ReadonlyMap<string, WorkshopTavernObservedScriptV1 | null>;
-  /** Script IDs a Ledger records: Workshop's, never a built-in target. */
-  managedScripts: Readonly<{ has(id: string): boolean }> | undefined;
 }>;
 
 export type BuiltinOf<Kind extends CardBuiltinEntry['kind']> = Extract<CardBuiltinEntry, { kind: Kind }>;

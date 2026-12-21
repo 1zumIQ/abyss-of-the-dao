@@ -8,10 +8,8 @@ import { scriptPreviewerKind } from './script';
 import { worldbookPreviewerKind } from './worldbook';
 
 export type {
-  PreviewerBuiltinCapture,
   PreviewerEntrySource,
 } from './behavior';
-export { sameWorldbookRecord } from './entity';
 export { projectControlledFields, type PreviewerContentField } from './fields';
 export { ledgerRegexEntry, signedRegexBody, signedRegexEvidenceEntry } from './regex';
 

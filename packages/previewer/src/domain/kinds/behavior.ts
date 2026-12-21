@@ -22,7 +22,7 @@ type PreviewerReleaseEntry<Kind extends WorkshopInstallableEntryKind> = Extract<
 /** A built-in entry of the exact card, as its kind reads the registered source. */
 export type PreviewerBuiltinEntry = Readonly<{
   defaultEnabled: boolean;
-  sourceBinding: Readonly<{ sourceId: string | number; sourceName: string }>;
+  sourceBinding: NonNullable<LocalSourceProjection['locator']>;
   /** The normalized Tavern Regex a manifest registers for a Regex entry. */
   tavernRegex?: WorkshopTavernRegexV1;
 }>;
@@ -32,10 +32,8 @@ export type PreviewerBuiltinEntry = Readonly<{
  * behavior still hashes to the published one: its observable behavior and
  * the locator Tavern states for it.
  */
-export type PreviewerBuiltinCapture = Readonly<{
+export type PreviewerBuiltinCapture = PreviewerBuiltinEntry['sourceBinding'] & Readonly<{
   identity: LocalEntryContentIdentityV1;
-  sourceId: string | number;
-  sourceName: string;
 }>;
 
 type LocalSourceProjection =
@@ -99,7 +97,7 @@ export type PreviewerEntryKind<Kind extends WorkshopInstallableEntryKind> = Read
    * without it compares as the host loads it in both snapshot formats.
    */
   tavern?: Readonly<{
-    observable(body: WorkshopNativeBody<Kind>): WorkshopTavernObservableEntryV2;
+    observable(body: unknown): WorkshopTavernObservableEntryV2;
     schema: z.ZodType<WorkshopNativeBody<Kind>>;
   }>;
   /**

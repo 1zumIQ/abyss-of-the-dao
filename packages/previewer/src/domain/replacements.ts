@@ -1,10 +1,12 @@
-import { hasFullBuiltinDlcs, injectionId, isCardOwner, ownsCardEntry } from '@daoyuan/content/workshop-identity';
+import { hasFullBuiltinDlcs, injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
-import { sameWorldbookRecord } from './kinds';
+import { installationInjectionVersion, replacementOwnerChanged, replacementWrite } from '@daoyuan/domain/tavern/installation';
+import type { createLocalPreviewCoreReplacementSource } from './core-originals';
+import { previewerEntryKind } from './kinds';
 import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
-import { characterPoolSlotIssues } from '@daoyuan/domain/tavern/replacement-content';
-import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
+import { characterPoolInstallationIssues } from '@daoyuan/domain/tavern/replacement-content';
+import { cardEntryOwner, type CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import { createPublishedReplacementMerger } from '@daoyuan/rules/entry/effective';
 import {
   isWorkshopReplacementEntry,
@@ -34,9 +36,6 @@ import {
 import {
   compareBinaryText,
 } from '@daoyuan/domain/resolution/graph';
-import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-} from '@daoyuan/domain/tavern/character-regex-contract';
 
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type { InstalledContentObservation } from './installed-content';
@@ -47,20 +46,14 @@ import { deepFreezeLocalPreviewValue } from './deep-freeze';
 /** One exact, verified release of the configuration a replacement analysis reads. */
 export type LocalPreviewReplacementRelease = Pick<HydratedReleaseDocumentV1, 'packageId' | 'version' | 'document'>;
 
-/**
- * The exact card as the owner of built-in targets. `original` answers the
- * exact published Entry Content of one built-in entry, from registered card
- * source only, or null when it cannot be reconstructed.
- */
-export type LocalPreviewCoreReplacementSource = Readonly<{
-  version: string;
-  definitions: ReadonlyMap<string, Pick<CardBuiltinEntry, 'kind'> & Partial<Pick<CardBuiltinEntry, 'sourceBinding'>>>;
-  observedWorldbookBody?(entryId: string): string | undefined;
-  compare?(entryId: string, expected: WorkshopEntryPatchJson): 'exact' | 'modified' | 'runtime-only' | null;
-  original(entryId: string): WorkshopEntryPatchJson | null;
-  /** Verified originals of earlier or later card versions, by version and entry ID. */
-  history: ReadonlyMap<string, ReadonlyMap<string, WorkshopEntryPatchJson>>;
-}>;
+type CapturedCore = NonNullable<ReturnType<typeof createLocalPreviewCoreReplacementSource>>;
+
+/** Pure merge callers need only published originals. Capture-backed previews also resolve physical records. */
+export type LocalPreviewCoreReplacementSource = Pick<CapturedCore, 'version' | 'original' | 'history'>
+  & Partial<Pick<CapturedCore, 'preinstalledDlcs' | 'canReplace' | 'observed' | 'compare'>>
+  & Readonly<{
+    definitions: ReadonlyMap<string, Pick<CardBuiltinEntry, 'kind'> & Partial<Pick<CardBuiltinEntry, 'sourceBinding'>>>;
+  }>;
 
 type FailedMerge = Extract<WorkshopEntryMergeResult, { status: 'invalid-patch' | 'conflict' }>;
 
@@ -89,6 +82,8 @@ export type LocalPreviewReplacementIssue =
 
 export type LocalPreviewReplacementAnalysis = Readonly<{
   directoryEdit?: true;
+  /** Restoring any of these targets invalidates the effective injection check. */
+  injectionReads?: readonly string[];
   targets: readonly LocalPreviewReplacementTarget[];
   issues: readonly LocalPreviewReplacementIssue[];
 }>;
@@ -131,8 +126,7 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   restores?: ReadonlySet<string>;
   closure?: HydratedReleaseDocumentClosureV1 | null;
 }>): LocalPreviewReplacementAnalysis {
-  const injection = input.core && input.installedBuiltinDlcs?.includes(injectionId) ? input.core : null;
-  const pool = injection ?? input.releases.find(release => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
+  const pool = installationInjectionVersion(input.core?.version, input.installedBuiltinDlcs, input.releases);
   if (!pool && !input.releases.some(({ document }) => previewReleaseEntries(document).replacements.length)) {
     return EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1;
   }
@@ -154,8 +148,8 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
       loadOrder: position.get(id) ?? 0,
       dependencyIds: id === DAOYUAN_CORE_ID ? [] : [DAOYUAN_CORE_ID],
       entry(entryId) {
-        if (!ownsCardEntry(core.version, { packageId: id, entryId })) return undefined;
-        return core.definitions.get(entryId);
+        if (cardEntryOwner(core, entryId) !== id) return undefined;
+        return core.canReplace?.(entryId) === false ? undefined : core.definitions.get(entryId);
       },
       replacements: id === injectionId ? injectionReplacements(core.version) : [],
     })) : []),
@@ -182,41 +176,65 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   });
 
   const issues: LocalPreviewReplacementIssue[] = analysis.issues.map((issue) => ({ kind: 'target', ...issue }));
+  const directories = new Map<number, string>();
+  const injectionReads: string[] = [];
   let directoryEdit = false;
-  if (input.core && hasFullBuiltinDlcs(input.core.version)) {
-    const directories = Object.keys(directoryUids) as (keyof typeof directoryUids)[];
-    for (const [entryId, { sourceBinding }] of input.core.definitions) {
-      if (sourceBinding?.sourceType !== 'worldbook') continue;
-      const uid = sourceBinding.sourceId;
-      const kind = directories.find(name => directoryUids[name] === uid);
-      if (!kind) continue;
-      const key = workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId });
-      const before = installed.get(key);
+  if (core && hasFullBuiltinDlcs(core.version)) {
+    const uids = new Set<number>(Object.values(directoryUids));
+    for (const [entryId, { sourceBinding }] of core.definitions) {
+      if (sourceBinding?.sourceType !== 'worldbook' || !uids.has(sourceBinding.sourceId)) continue;
+      directories.set(sourceBinding.sourceId, entryId);
       const after = targets.find(item => item.target.packageId === DAOYUAN_CORE_ID && item.target.entryId === entryId);
-      const original = before || after ? input.core.original(entryId) : null;
-      const expected = after ? after.content : original;
+      const original = after?.content && core.original(entryId);
       if (after?.content && original && workshopTextBody(original) !== workshopTextBody(after.content)) directoryEdit = true;
-      if (!pool) continue;
-      // Reconciliation preserves local edits while the projected record is unchanged.
-      // Removing the last declaration instead compares against the published original.
-      const previous = before ? before.content : original;
-      const rewrite = expected !== null && (previous === null
-        || (before !== undefined && before.ownerVersion !== input.core.version)
-        || (after !== undefined && input.restores?.has(key))
-        || !sameWorldbookRecord(previous, expected));
-      const body = rewrite ? workshopTextBody(expected) : input.core.observedWorldbookBody?.(entryId);
-      if (body !== undefined && !compileDirectory(kind, body)) {
-        issues.push({ kind: 'character-pool-slot', entryId, coreVersion: input.core.version });
-      }
     }
   }
   if (pool) {
-    for (const { entryId } of characterPoolSlotIssues(input.core?.version, pool.version, targets)) {
-      issues.push({ kind: 'character-pool-slot', entryId, coreVersion: input.core?.version ?? pool.version });
+    const effective = (entryId: string) => {
+      const record = core?.observed?.(entryId);
+      if (!core || !record) return;
+      const key = workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId });
+      const before = installed.get(key);
+      const after = targets.find(item => item.target.packageId === DAOYUAN_CORE_ID && item.target.entryId === entryId);
+      if (!before && !after) return record;
+      const original = before && after ? null : core.original(entryId);
+      const content = after ? after.content : original;
+      if (!content) return;
+      if (after) injectionReads.push(key);
+      const previous = before ? before.content : original;
+      const { kind } = record.observable;
+      const { observable } = previewerEntryKind(kind).tavern!;
+      const project = (value: WorkshopEntryPatchJson) =>
+        observable(kind === 'regex' ? value : (value as { worldbook: unknown }).worldbook);
+      const written = replacementWrite({
+        write: after && input.restores?.has(key) ? 'restore' : 'reconcile',
+        content,
+        sourceContent: replacementOwnerChanged(before?.ownerVersion, core.version) ? undefined : previous ?? undefined,
+      }, record.observable, project, value => value);
+      return written ? { ...record, observable: written } : record;
+    };
+    const invalid = characterPoolInstallationIssues(core?.version, pool, targets, {
+      directoryUids, compileDirectory,
+      effective(entryId) {
+        const value = effective(entryId)?.observable;
+        return value?.kind === 'worldbook' ? { worldbook: value.content } : value?.content;
+      },
+      directory(uid) {
+        const entryId = directories.get(uid);
+        const record = entryId && effective(entryId);
+        if (!entryId || !record || record.observable.kind !== 'worldbook') return;
+        return { entryId, name: record.sourceName, content: record.observable.content.content };
+      },
+    });
+    for (const { entryId } of invalid) {
+      issues.push({ kind: 'character-pool-slot', entryId, coreVersion: core?.version ?? pool });
     }
   }
 
-  return deepFreezeLocalPreviewValue({ targets, issues, ...(directoryEdit && { directoryEdit: true as const }) });
+  return deepFreezeLocalPreviewValue({
+    targets, issues, ...(directoryEdit && { directoryEdit: true as const }),
+    ...(injectionReads.length && { injectionReads }),
+  });
 }
 
 export function mergeLocalPreviewTarget(
@@ -236,7 +254,7 @@ export function mergeLocalPreviewTarget(
     historicalOriginal(version) {
       rebasedFrom.add(version);
       if (isCardOwner(packageId)) {
-        return ownsCardEntry(version, group.target) ? core?.history.get(version)?.get(entryId) : undefined;
+        return core?.history.get(version)?.get(entryId);
       }
       const release = hydratedReleaseLookup(closure ?? null).get(releaseKey(packageId, version));
       return addedContent(release?.document.entries[entryId], kind) ?? undefined;
@@ -292,7 +310,7 @@ export function localPreviewReplacementOriginal(input: Readonly<{
   target: WorkshopEntryPatchTarget;
 }>): WorkshopEntryPatchJson | null {
   if (isCardOwner(input.target.packageId)) {
-    return input.core && ownsCardEntry(input.core.version, input.target) ? input.core.original(input.target.entryId) : null;
+    return input.core && cardEntryOwner(input.core, input.target.entryId) === input.target.packageId ? input.core.original(input.target.entryId) : null;
   }
   return addedContent(input.owners.get(input.target.packageId)?.document.entries[input.target.entryId]);
 }

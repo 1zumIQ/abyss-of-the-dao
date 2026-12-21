@@ -475,3 +475,15 @@ export const workshopTavernPreservedLedgerRegexVectorsV1: readonly WorkshopTaver
     expected: true,
   },
 ]);
+
+/** The first injection slot and primary UIDs on a 5.7.0 installation, after local edits. */
+export const installedInjectionEdits = [
+  { name: 'edited slot', slot: { replaceString: 'Local' }, failure: 'replacement-patch-invalid' },
+  { name: 'renamed slot', slot: { scriptName: 'Local' }, failure: 'replacement-target-unavailable' },
+  { name: 'deleted slot', slot: null, failure: 'replacement-target-unavailable' },
+  { name: 'edited controller', uid: 93, entry: { content: 'Local' }, failure: 'replacement-patch-invalid' },
+  { name: 'edited second controller', uid: 155, entry: { content: 'Local' }, failure: 'replacement-patch-invalid' },
+  { name: 'broken directory', uid: 36, entry: { content: 'Local' }, failure: 'replacement-patch-invalid' },
+  { name: 'broken immortal directory', uid: 5, entry: { content: 'Local' }, failure: 'replacement-patch-invalid' },
+  { name: 'renamed unchanged DLC member', uid: 293, entry: { name: 'Local' }, failure: 'replacement-target-unavailable' },
+] as const;

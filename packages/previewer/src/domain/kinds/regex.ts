@@ -46,8 +46,6 @@ function capturedTavernRegex(
     capture === null
     || capture.identity.kind !== 'tavern-observable'
     || capture.identity.value.kind !== 'regex'
-    || capture.sourceId !== entry.sourceBinding.sourceId
-    || capture.sourceName !== entry.sourceBinding.sourceName
   ) {
     return null;
   }

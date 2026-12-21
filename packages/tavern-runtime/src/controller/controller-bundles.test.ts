@@ -1,3 +1,4 @@
+import { installedInjectionEdits } from '@daoyuan/rules/tavern-apply/vectors';
 import { buildWorkshopCharacterPoolDlcRelease } from '@daoyuan/card-data/character-pool-dlc';
 import { loadVerifiedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { buildRegisteredCardOriginalsDocument } from '@daoyuan/card-data/source-originals';
@@ -278,6 +279,43 @@ it('restores a signed Character body and clears its portrait when its provider a
   }
 });
 
+it.each(installedInjectionEdits)('refuses $name before writing an installed injection', async edit => {
+  const fixture = await bundleHarness(true);
+  const { adapter, harness, name, installedIds, injection } = fixture;
+  const { replacements } = await injectionPatches(fixture);
+  const side = { packages: [], cardRegexes: [], primaryWorldbooks: [] };
+  async function proposal() {
+    const snapshot = await capture(harness);
+    return currentPlan({
+      kind: 'source-target', snapshotId: snapshot.snapshotId,
+      registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
+      source: { ...side, ...recordedMembership(snapshot), replacements: capturedSourceReplacements(snapshot) },
+      target: { ...side, coreVersion: BUNDLE_CORE_VERSION,
+        installedBuiltinDlcs: [...installedIds, injection.packageId].sort(), replacements },
+    });
+  }
+  await apply(harness, await proposal(), 'install_injection');
+  const installed = adapter.state;
+  adapter.state = {
+    ...installed,
+    regexes: installed.regexes.flatMap((regex, i) => i !== 0 || !('slot' in edit)
+      ? [regex] : edit.slot ? [{ ...regex, ...edit.slot }] : []),
+    worldbooks: installed.worldbooks.map(book => book.name !== name || !('uid' in edit) ? book : {
+      ...book, entries: book.entries.map(entry => entry.uid === edit.uid ? { ...entry, ...edit.entry } : entry),
+    }),
+  };
+  adapter.calls.length = 0;
+  const pending = await proposal();
+  await expect(prepare(harness, pending)).rejects.toThrow();
+  expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', diagnostic: { reason: edit.failure } });
+  expect(adapter.calls).toEqual([]);
+  if ('slot' in edit && edit.slot && 'replaceString' in edit.slot) {
+    pending.target.replacements[0]!.write = 'restore';
+    await apply(harness, pending, 'restore_slot');
+    expect(adapter.state.regexes[0]).toEqual(installed.regexes[0]);
+  }
+});
+
 it('checks retained local directories but accepts a provider removal that restores the readable original', async () => {
   const fixture = await bundleHarness();
   const { adapter, harness, name, installedIds, injection, originals } = fixture;
@@ -317,19 +355,6 @@ it('checks retained local directories but accepts a provider removal that restor
   }
   await apply(harness, await proposal(true), 'install_directory_provider');
   const installed = adapter.state;
-  for (const uid of [5, 36, 93, 155, null]) {
-    adapter.state = {
-      ...installed,
-      regexes: installed.regexes.map((regex, i) => uid === null && i === 0 ? { ...regex, replaceString: 'Local' } : regex),
-      worldbooks: installed.worldbooks.map(book => book.name !== name ? book : {
-        ...book, entries: book.entries.map(entry => entry.uid === uid ? { ...entry, content: 'Local' } : entry),
-      }),
-    };
-    await expect(prepare(harness, await proposal(true))).rejects.toThrow();
-    expect(harness.emitted.at(-1)).toMatchObject({
-      type: 'failure', diagnostic: { reason: 'replacement-patch-invalid' },
-    });
-  }
   adapter.state = {
     ...installed,
     worldbooks: installed.worldbooks.map(book => book.name !== name ? book : {

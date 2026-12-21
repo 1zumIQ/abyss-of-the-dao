@@ -1,9 +1,10 @@
 import { injectionForCard, injectionId, cardBundles } from '@daoyuan/content/workshop-identity';
-import type { CardBuiltinEntry, CardManifestData } from '@daoyuan/domain/card-manifest';
+import { builtinInstallationIssue, type CardBuiltinEntry, type CardManifestData } from '@daoyuan/domain/card-manifest';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import { workshopWorldbookTitle, type WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
+import { replacementFailure } from './kinds/core';
 
 import type { CaptureRecord } from './inventory';
 /**
@@ -29,12 +30,8 @@ function capturedBundles(capture: CaptureRecord) {
   return { registration, bundles: registration ? cardBundles(registration.coreVersion) : [] };
 }
 
-/**
- * Check all native bindings, including switches outside the sparse write
- * scope. A player may have deleted or renamed a built-in Regex: a missing
- * one cannot run, and a renamed one keeps its ID and switch.
- */
-export function verifyBundleBindings(
+/** The host pins the independently registered card before trusting membership. */
+function verifyMembershipCard(
   capture: CaptureRecord,
   plan: WorkshopTavernApplyPlan,
   card: WorkshopTavernPinnedCard | null,
@@ -60,35 +57,42 @@ export function verifyBundleBindings(
     || card.coreVersion !== registration.coreVersion || plan.target.coreVersion !== card.coreVersion) {
     throw new TypeError('Preinstalled DLCs require a pinned primary card and explicit membership');
   }
-  const definitions = workshopEntriesById(card.entries);
-  const switches = new Map<number, boolean>();
-  for (const change of plan.target.primaryWorldbooks) {
-    const ref = capture.sources.get(change.sourceId);
-    if (ref?.kind === 'worldbook' && ref.source === 'primary' && ref.worldbookName === primary) {
-      switches.set(ref.uid, change.enabled);
+}
+
+export function verifyBuiltinInstallation(
+  capture: CaptureRecord,
+  plan: WorkshopTavernApplyPlan,
+  card: WorkshopTavernPinnedCard | null,
+) {
+  verifyMembershipCard(capture, plan, card);
+  if (!card) return;
+  const primary = capture.state.bindings.primary;
+  const issue = builtinInstallationIssue({
+    entries: workshopEntriesById(card.entries), preinstalledDlcs: card.preinstalledDlcs,
+  }, plan.target, sourceId => {
+    const ref = capture.sources.get(sourceId);
+    return ref?.kind === 'worldbook' && ref.source === 'primary' && ref.worldbookName === primary ? ref.uid : undefined;
+  }, ({ sourceBinding: binding }) => {
+    switch (binding.sourceType) {
+      case 'regex': {
+        const record = capture.characterRegexCapture.byId.get(binding.sourceId)?.regex;
+        return record ? { sourceId: record.id, sourceName: record.scriptName, enabled: record.enabled } : null;
+      }
+      case 'worldbook': {
+        const record = primary && capture.locators.primaryEntry(primary, binding.sourceId);
+        return record ? { sourceId: record.uid, sourceName: record.name, enabled: record.enabled } : null;
+      }
+      case 'script': {
+        const record = capture.locators.scripts.byId.get(binding.sourceId);
+        return record ? {
+          sourceId: record.id, sourceName: record.name, enabled: record.enabled,
+          managed: capture.inventory?.scriptsById.has(record.id) ?? false,
+        } : null;
+      }
     }
-  }
-  const regexSwitches = new Map(plan.target.cardRegexes.map(change => [change.sourceIdentity.id, change.enabled]));
-  for (const { packageId, memberEntryIds } of card.preinstalledDlcs) {
-    const selected = installed.includes(packageId);
-    for (const id of memberEntryIds) {
-      const binding = definitions.get(id)?.sourceBinding;
-      if (binding?.sourceType === 'regex') {
-        const current = capture.characterRegexCapture.byId.get(binding.sourceId)?.regex;
-        if (current && !selected && (regexSwitches.get(binding.sourceId) ?? current.enabled)) {
-          throw new TypeError('An absent bundle cannot leave a Regex enabled');
-        }
-        continue;
-      }
-      if (binding?.sourceType !== 'worldbook' || !primary) throw new TypeError('Missing native DLC member');
-      const current = capture.locators.primaryEntry(primary, binding.sourceId);
-      if (!current || workshopWorldbookTitle(current.name) !== binding.sourceName) {
-        throw new TypeError('Missing or ambiguous primary bundle binding');
-      }
-      if (!selected && (switches.get(binding.sourceId) ?? current.enabled)) {
-        throw new TypeError('An absent bundle cannot leave an entry enabled');
-      }
-    }
+  });
+  if (issue) {
+    return replacementFailure('replacement-target-unavailable', 'Invalid native binding: ' + issue.reason, issue.target);
   }
 }
 

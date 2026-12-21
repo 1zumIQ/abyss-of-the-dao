@@ -1784,6 +1784,45 @@ describe('Workshop Tavern in-place replacement plan', () => {
     ))).toBe(true);
   });
 
+  it('retains the exact patch provider after its last physical addition was deleted', () => {
+    const entryId = 'entry_018f0000-0000-7000-8000-000000000702';
+    const target = { packageId: 'daoyuan.core', entryId: POOL_SOURCE_ENTRY_IDS[0]! };
+    const provider = replacementReleaseFixture({
+      packageId: PROVIDER_B_PACKAGE_ID, version: '1.0.0', hash: 'b2', dependencies: { 'daoyuan.core': CORE_VERSION },
+      additions: { [OWNER_ENTRY_ID]: {
+        type: 'worldbook', operation: 'add', defaultEnabled: true,
+        content: { displayName: 'Lore', worldbook: characterWorldbookSource(), images: [] },
+      } },
+      replacements: [{ entryId, kind: 'regex', target, patch: [{ op: 'replace', path: '/replaceString', value: 'Edited' }] }],
+    });
+    const ledger = ledgerWithReplacements([provider], [{
+      target, kind: 'regex', ownerVersion: CORE_VERSION,
+      declarations: [{ packageId: PROVIDER_B_PACKAGE_ID, version: '1.0.0', entryId }],
+    }]);
+    ledger.packages[0]!.entries.push({ entryId: OWNER_ENTRY_ID, kind: 'worldbook', displayName: 'Lore', images: [] });
+    const scenario = poolScenario();
+    const input = poolPlanInput(scenario, createLocalPreviewProposalStateV1(scenario.actual), [provider]);
+    const snapshot = createLocalSnapshotFromWorkshopTavern({
+      ...currentTavernSnapshot(), snapshotId: 'snapshot_missing_addition', cardName: scenario.manifest.source.formalName,
+      installation: ledger,
+    });
+    expect(createSourcePackages({ ...input, snapshot }, new Set())).toMatchObject([{
+      release: { packageId: PROVIDER_B_PACKAGE_ID, version: '1.0.0' }, entries: [], contentVersion: 4,
+    }]);
+  });
+
+  it('rejects a Ledger declaration without the recorded provider release before Save', () => {
+    const scenario = poolScenario({ installedDlc: true });
+    const input = poolPlanInput(scenario, createLocalPreviewProposalStateV1(scenario.actual));
+    const snapshot = createLocalSnapshotFromWorkshopTavern({
+      ...currentTavernSnapshot(), snapshotId: 'snapshot_missing_provider', cardName: scenario.manifest.source.formalName,
+      installation: { ...scenario.snapshot.tavern!.installation!, packages: [] },
+    });
+    expect(sourceRejection({ ...input, snapshot })).toMatchObject({
+      reason: 'source-evidence-unavailable', packageId: DLC_PACKAGE_ID, entryId: poolPatchEntryId(0),
+    });
+  });
+
   it('restores the core when a withdrawn patch-only provider has no physical markers', async () => {
     const scenario = poolScenario({ installedDlc: true });
     const gap: HydratedReleaseDocumentClosureV1 = {

@@ -43,7 +43,8 @@ export {
   type WorkshopEntryPatchIssue,
 } from './apply';
 export {
-  bindWorkshopEntryPatches,
+  createWorkshopEntryPatchBinder,
+  missingReplacementProvider,
   workshopEntryPatchDeclarationRef,
   compareWorkshopEntryPatchDeclarations,
   createWorkshopEntryPatchMerger,

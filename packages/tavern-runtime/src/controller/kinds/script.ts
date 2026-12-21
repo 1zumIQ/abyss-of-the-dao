@@ -1,3 +1,4 @@
+import { replacementWrite } from '@daoyuan/domain/tavern/installation';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import * as Effect from 'effect/Effect';
@@ -10,7 +11,7 @@ import {
   type WorkshopTavernObservedScriptV1,
 } from '@daoyuan/domain/tavern/helper-script';
 
-import { allocateManagedId, replacementWrites, targetMaterializationFailure } from '../support';
+import { allocateManagedId, targetMaterializationFailure } from '../support';
 import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
 
 type ScriptContent = Parameters<typeof projectScriptEntryToObservedTavernHelperScriptV1>[0];
@@ -18,8 +19,7 @@ type ScriptContent = Parameters<typeof projectScriptEntryToObservedTavernHelperS
 const scriptCoreOriginal: CoreKindOriginal<BuiltinOf<'script'>> = Effect.fn('tavern.controller.core-script-original')(function* ({ definition, capture, target, published }) {
   const binding = definition.sourceBinding;
   const script = capture.scripts.get(binding.sourceId);
-  if (!script || script.name !== binding.sourceName
-    || capture.managedScripts?.has(script.id)) {
+  if (!script) {
     return replacementFailure('replacement-target-unavailable', 'The built-in script is not uniquely present', target);
   }
   const record = { kind: 'script', script } as const;
@@ -106,19 +106,11 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
     const project = (content: ScriptContent) =>
       projectScriptEntryToObservedTavernHelperScriptV1(content, scriptId, entry.enabled);
     let target: WorkshopTavernObservedScriptV1;
-    let writeReplacement = false;
-    if (replacement !== undefined) {
-      const expected = project(replacement.content);
-      writeReplacement = replacementWrites({
-        restoresSigned: entry.body.mode === 'restore-signed',
-        write: replacement.write,
-        expected: workshopScriptContent(expected),
-        source: replacement.sourceContent === undefined
-          ? undefined
-          : workshopScriptContent(project(replacement.sourceContent)),
-        current: current === null ? null : workshopScriptContent(current),
-      });
-      target = writeReplacement ? expected : { ...current!, enabled: entry.enabled };
+    const written = replacement && replacementWrite(
+      replacement, current, project, workshopScriptContent, entry.body.mode === 'restore-signed',
+    );
+    if (written) {
+      target = written;
     } else if (entry.body.mode === 'preserve-current') {
       // Same release: the current code, buttons and data stay as they are.
       target = { ...current!, enabled: entry.enabled };
@@ -137,7 +129,7 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
       identity: { ...identity, kind: 'script' },
       expected: current,
       script: target,
-      mutation: entry.body.mode === 'restore-signed' || writeReplacement
+      mutation: entry.body.mode === 'restore-signed' || written
         ? 'content'
         : current?.enabled !== target.enabled ? 'enabled' : 'none',
     });

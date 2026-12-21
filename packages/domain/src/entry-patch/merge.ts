@@ -1,3 +1,4 @@
+import { injectionForCard, injectionId } from '@daoyuan/content/workshop-identity';
 import { formatJsonPointer, JSON_MISSING, type JsonSlot } from '@daoyuan/schema/json-pointer';
 import { canonicalizeParsedJson } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits, withNfcEvidence } from '@daoyuan/schema/text';
@@ -15,8 +16,8 @@ import {
   type WorkshopEntryPatchDeclarationRef,
   type WorkshopEntryPatchJson,
   type WorkshopEntryEdits,
+  type ReplacementIdentity,
   workshopEntryEdits,
-  type WorkshopEntryPatchTarget,
 } from './contracts';
 import type { TextHistory } from './rebase';
 import { mergeTextEdits, TEXT_POINTER, type TextEdit } from './text';
@@ -38,33 +39,77 @@ export type WorkshopEntryPatchDeclaration = WorkshopEntryPatchDeclarationRef & W
   loadOrder: number;
 }>;
 
-/**
- * Bind a Ledger or plan to signed declarations in its recorded order. A
- * partial source must never pick up other patches from the same release.
- */
-export function bindWorkshopEntryPatches(
-  record: Readonly<{
-    target: WorkshopEntryPatchTarget;
-    kind: string;
-    declarations: readonly WorkshopEntryPatchDeclarationRef[];
-  }>,
-  release: (ref: WorkshopEntryPatchDeclarationRef) => ReadonlyMap<string, WorkshopEntryEdits & Readonly<{
-    kind: string;
-    target: WorkshopEntryPatchTarget;
-  }>> | undefined,
+type PatchEntries = ReadonlyMap<string, WorkshopEntryEdits & Pick<ReplacementIdentity, 'kind' | 'target'>>;
+type PatchRecord = Pick<ReplacementIdentity, 'target' | 'kind' | 'declarations'>
+  & Partial<Pick<ReplacementIdentity, 'ownerVersion'>>;
+
+function patchProvider(
+  ref: WorkshopEntryPatchDeclarationRef,
+  ownerVersion: string | undefined,
+  membership: readonly string[] | undefined,
+  externalVersion: string | undefined,
 ) {
-  const patches: WorkshopEntryPatchDeclaration[] = [];
-  for (const [loadOrder, ref] of record.declarations.entries()) {
-    const entries = release(ref);
-    if (!entries) return { reason: 'replacement-original-unavailable', ref } as const;
-    const signed = entries.get(ref.entryId);
-    if (signed?.kind !== record.kind || signed.target.packageId !== record.target.packageId
-      || signed.target.entryId !== record.target.entryId) {
-      return { reason: 'replacement-patch-invalid', ref } as const;
-    }
-    patches.push({ ...ref, loadOrder, ...workshopEntryEdits(signed) });
+  if (ref.packageId === injectionId && membership?.includes(injectionId)) {
+    if (externalVersion !== undefined || (ownerVersion !== undefined && ref.version !== ownerVersion)
+      || !injectionForCard(ref.version)) return;
+    return 'builtin';
   }
-  return { patches } as const;
+  return externalVersion === ref.version ? 'release' : undefined;
+}
+
+/** Markers alone cannot prove a provider. Its exact Ledger release must be in the source even if no additions survive. */
+export function missingReplacementProvider<Release extends Pick<WorkshopEntryPatchDeclarationRef, 'packageId' | 'version'>>(
+  records: readonly ReplacementIdentity[],
+  membership: readonly string[] | undefined,
+  packages: readonly { release: Release }[],
+  matchesLedger: (release: Release) => boolean,
+) {
+  if (!records.length) return;
+  const versions = new Map<string, string>();
+  for (const { release } of packages) {
+    if (matchesLedger(release)) versions.set(release.packageId, release.version);
+  }
+  for (const record of records) {
+    for (const ref of record.declarations) {
+      if (!patchProvider(ref, record.ownerVersion, membership, versions.get(ref.packageId))) return { record, ref };
+    }
+  }
+}
+
+/**
+ * Each side reads its own authenticated releases. Native injection declarations
+ * belong to the recorded card version, even across an in-place upgrade.
+ * Only the declarations actually recorded for this target participate.
+ */
+export function createWorkshopEntryPatchBinder(
+  membership: readonly string[] | undefined,
+  release: (packageId: string) => { version: string; entries: PatchEntries } | undefined,
+  injection: (version: string) => PatchEntries,
+) {
+  const versions = new Map<string, PatchEntries>();
+  function entriesFor(ref: WorkshopEntryPatchDeclarationRef, ownerVersion?: string) {
+    const provider = release(ref.packageId);
+    const source = patchProvider(ref, ownerVersion, membership, provider?.version);
+    if (source === 'builtin') {
+      if (!versions.has(ref.version)) versions.set(ref.version, injection(ref.version));
+      return versions.get(ref.version);
+    }
+    return source === 'release' ? provider?.entries : undefined;
+  }
+  return (record: PatchRecord) => {
+    const patches: WorkshopEntryPatchDeclaration[] = [];
+    for (const [loadOrder, ref] of record.declarations.entries()) {
+      const entries = entriesFor(ref, record.ownerVersion);
+      if (!entries) return { reason: 'replacement-original-unavailable', ref } as const;
+      const signed = entries.get(ref.entryId);
+      if (signed?.kind !== record.kind || signed.target.packageId !== record.target.packageId
+        || signed.target.entryId !== record.target.entryId) {
+        return { reason: 'replacement-patch-invalid', ref } as const;
+      }
+      patches.push({ ...ref, loadOrder, ...workshopEntryEdits(signed) });
+    }
+    return { patches } as const;
+  };
 }
 
 /** A field of the merged content that differs from the original, and who set it. */
