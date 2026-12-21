@@ -596,6 +596,24 @@ explains which environment values were not read; an empty list or `null` must no
 be treated as proof that the host has no extensions or runtime. Both events keep
 the same `workshop.action_id` and their own exception stacks.
 
+A write refusal keeps its public reason (`conflict-target-changed` and the other
+`conflict-*` reasons) and grouping, and a host v13 adds the guard that produced
+it as evidence: `origin`, what the guard found different (for example
+`settings-save-pending`, `settings-save-indeterminate`, `character-changed` or
+`write-claim-superseded`), and `checkpoint`, where it checked (for example
+`settings-admission` or `binding-pre-setter`). The Workshop page's event alone
+shows the host-side reason, so the host sends no second event for an expected
+refusal: `workshop.origin`, `workshop.checkpoint`, `workshop.host_operation`
+(the host read that failed) and `workshop.host_release` (the Scripts release the
+connected host announced) are tags, and the `workshop` context's error carries the
+host read's elapsed time and deadline (`durationMs`, `budgetMs`) and each write's
+target and outcome. A refusal from an older host or page observer has the origin
+`unavailable`, never one inferred from its reason. The copied report states the
+same origin, checkpoint, host read and release, and for an `unknown` or
+`partial-unknown` completion lists the confirmed, not-submitted,
+conflict-not-applied and unknown write targets. Origins and checkpoints are fixed
+vocabularies; no character, Worldbook, setting or tenant name enters them.
+
 Selected-detail and Tavern apply-planning Worker replies carry the originating
 exception as bounded text; it stays in the private Worker reply and is never sent
 in a Tavern apply plan. An unexpected failure is recorded once in the Worker's

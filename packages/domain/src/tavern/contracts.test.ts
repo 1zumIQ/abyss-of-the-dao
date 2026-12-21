@@ -36,6 +36,7 @@ import {
   projectWorkshopTavernWorldbookObservableV1,
   projectWorkshopTavernWorldbookObservableV2,
   boundWorkshopTavernFailureEvidenceV3,
+  boundWorkshopTavernFailureEvidenceV4,
   workshopTavernCacheConflictFieldNameSchemaV1,
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
@@ -482,7 +483,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }))).toContainEqual(zodIssue(['diagnostics', 0, 'code'], 'invalid_format'));
   });
 
-  it('writes host messages down to V9 while reading the V1-V12 envelopes', () => {
+  it('writes host messages down to V9 while reading the V1-V13 envelopes', () => {
     const data = {
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,
@@ -496,17 +497,17 @@ describe('Workshop Tavern protocol codecs', () => {
     const current = workshopTavernHostMessageCodec.encode(data);
 
     // Wire contract: the host message envelope version.
-    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(12);
-    // A message without a v10, v11 or v12 reason stays readable by shipped v9 pages.
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(13);
+    // A message without a v10-v12 reason or v13 conflict origin stays readable by shipped v9 pages.
     expect(current.schemaVersion).toBe(9);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13]) {
       expect(workshopTavernHostMessageCodec.decode({
         schemaVersion,
         data,
       }).data).toEqual(data);
     }
     expect(workshopTavernHostMessageCodec.safeDecode({
-      schemaVersion: 13,
+      schemaVersion: 14,
       data,
     }).success).toBe(false);
   });
@@ -1392,6 +1393,93 @@ describe('Workshop Tavern protocol codecs', () => {
       // v8 and v9 require the key: their writers state evidence or that they have none.
       expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 8, data: failure }).success).toBe(false);
       expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 9, data: failure }).success).toBe(false);
+    });
+
+    describe('a refusal whose owner named its guard', () => {
+      // The #1287 binding refusal: the binding write was refused after two
+      // earlier writes, the last of which Tavern never confirmed.
+      const bindingRefusal = {
+        ...failure,
+        diagnostic: {
+          stage: 'apply-write' as const,
+          field: 'worldbook-bindings' as const,
+          reason: 'conflict-target-changed' as const,
+        },
+        evidence: {
+          persistence: {
+            status: 'recorded' as const,
+            completion: 'partial-unknown' as const,
+            confirmedWriteCount: 1,
+            writes: [
+              { target: 'character-regexes' as const, outcome: 'confirmed' as const, elapsedMs: 6935 },
+              { target: 'managed-worldbook' as const, outcome: 'unknown' as const, elapsedMs: 11826 },
+              { target: 'character-binding' as const, outcome: 'conflict-not-applied' as const, elapsedMs: 7114 },
+            ],
+            omittedWriteCount: 0,
+          },
+          verification: { status: 'not-reached' as const },
+          hostRead: {
+            status: 'settled-with-error' as const,
+            operation: 'checkSettingsWrites',
+            elapsedMs: 1,
+            deadlineMs: 30_000,
+            requests: null,
+            omittedRequestCount: 0,
+          },
+        },
+      };
+      const conflict = {
+        status: 'recorded' as const,
+        origin: 'settings-save-indeterminate' as const,
+        checkpoint: 'settings-admission' as const,
+      };
+
+      it('names the guard and checkpoint only in host V13', () => {
+        const attributed = { ...bindingRefusal, evidence: { ...bindingRefusal.evidence, conflict } };
+        const encoded = workshopTavernHostMessageCodec.encode(attributed);
+        expect(encoded.schemaVersion).toBe(13);
+        expect(workshopTavernHostMessageCodec.decode(JSON.parse(JSON.stringify(encoded))).data).toEqual(attributed);
+        // Shipped v10-v12 evidence schemas are strict and would reject the section.
+        for (const schemaVersion of [10, 11, 12]) {
+          expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion, data: attributed }).success).toBe(false);
+        }
+        // An unattributed refusal still reaches the pages that read it today.
+        expect(workshopTavernHostMessageCodec.encode(bindingRefusal).schemaVersion).toBe(10);
+      });
+
+      it('reads literal shipped refusal bytes that name no guard', () => {
+        const shippedV10 = `{"schemaVersion":10,"data":{"source":"daoyuan-workshop-tavern-host","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"failure","actionId":"action_0123456789","code":"partial-apply","partial":true,"diagnostic":{"stage":"apply-write","field":"worldbook-bindings","reason":"conflict-target-changed"},"evidence":{"persistence":{"status":"recorded","confirmedWriteCount":1,"completion":"partial-unknown","writes":[{"target":"character-regexes","outcome":"confirmed","elapsedMs":6935},{"target":"managed-worldbook","outcome":"unknown","elapsedMs":11826},{"target":"character-binding","outcome":"conflict-not-applied","elapsedMs":7114}],"omittedWriteCount":0},"verification":{"status":"not-reached"},"hostRead":{"status":"settled-with-error","operation":"checkSettingsWrites","elapsedMs":1,"deadlineMs":30000,"requests":null,"omittedRequestCount":0}}}}`;
+        const decoded = decodeFrozenBytes(workshopTavernHostMessageCodec, shippedV10).data;
+        expect(decoded).toEqual(bindingRefusal);
+        // No origin is invented for an older host: readers report it unavailable.
+        expect(decoded).not.toHaveProperty('evidence.conflict');
+        expect(workshopTavernHostMessageCodec.decode({ schemaVersion: 12, data: bindingRefusal }).data)
+          .not.toHaveProperty('evidence.conflict');
+      });
+
+      it('refuses Tavern content in place of an origin or checkpoint', () => {
+        for (const invalid of [
+          { ...conflict, origin: 'Private Character' },
+          { ...conflict, checkpoint: 'Private Worldbook' },
+          { ...conflict, characterName: 'Private Character' },
+          { status: 'recorded', origin: conflict.origin },
+        ]) {
+          expect(workshopTavernHostMessageCodec.safeDecode({
+            schemaVersion: 13,
+            data: { ...bindingRefusal, evidence: { conflict: invalid } },
+          }).success).toBe(false);
+        }
+        const bounded = boundWorkshopTavernFailureEvidenceV4({
+          ...bindingRefusal.evidence,
+          conflict: { ...conflict, origin: 'Private Character' },
+        });
+        expect(bounded).toEqual({
+          ...bindingRefusal.evidence,
+          conflict: { status: 'omitted', reason: 'schema-invalid', issueCount: 1 },
+        });
+        expect(JSON.stringify(workshopTavernHostMessageCodec.encode({ ...bindingRefusal, evidence: bounded })))
+          .not.toContain('Private');
+      });
     });
 
     it('marks a section outside its schema as omitted and keeps the others', () => {

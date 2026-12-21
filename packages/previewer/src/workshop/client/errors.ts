@@ -2,7 +2,7 @@
 
 import type {
   WorkshopTavernFailureDiagnostic,
-  WorkshopTavernFailureEvidenceV3,
+  WorkshopTavernFailureEvidence,
   WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
 
@@ -210,12 +210,31 @@ export class WorkshopTavernBridgeActionError extends Error {
      * The Tavern runtime's host failure evidence. Null when it is
      * unavailable: a v1-v7 host, or no terminal arrived from the host.
      */
-    readonly evidence: WorkshopTavernFailureEvidenceV3 | null = null,
-    options?: ErrorOptions,
+    readonly evidence: WorkshopTavernFailureEvidence | null = null,
+    options?: ErrorOptions & Readonly<{
+      /** The Scripts release of the Tavern runtime this failure came from. */
+      hostRelease?: string;
+    }>,
   ) {
     super('Workshop Tavern controller action failed', options);
     this.name = 'WorkshopTavernBridgeActionError';
+    // An own field, so the reported event's error context carries it too.
+    if (options?.hostRelease !== undefined) this.hostRelease = options.hostRelease;
   }
+
+  /** The Scripts release the connected Tavern runtime announced; absent when it is unknown. */
+  declare readonly hostRelease?: string;
+}
+
+/**
+ * Whether the host refused after the write was submitted: while it drained
+ * the settings requests of a binding save it had already read back
+ * (`settings-receipt`). The host records the write as not applied, but it
+ * may have taken effect, so it is never presented as unwritten.
+ */
+export function isWorkshopTavernRefusalAfterSubmission(error: WorkshopTavernBridgeActionError): boolean {
+  const conflict = error.evidence?.conflict;
+  return conflict?.status === 'recorded' && conflict.checkpoint === 'settings-receipt';
 }
 
 /**
@@ -225,7 +244,7 @@ export class WorkshopTavernBridgeActionError extends Error {
  */
 export function workshopTavernApplyCompletion(
   error: WorkshopTavernBridgeActionError,
-): Extract<NonNullable<WorkshopTavernFailureEvidenceV3['persistence']>, { status: 'recorded' }> | null {
+): Extract<NonNullable<WorkshopTavernFailureEvidence['persistence']>, { status: 'recorded' }> | null {
   const persistence = error.evidence?.persistence;
   if (persistence?.status !== 'recorded') return null;
   const wrote = persistence.completion !== 'not-submitted';

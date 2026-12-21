@@ -24,6 +24,10 @@ export type HostFailureEvidence = Readonly<{
   request?: Readonly<Record<string, string | number | boolean | Readonly<Record<string, string | number | boolean>>>>;
   /** Owned host requests at the failure, pending first; timing and framing only. */
   reads?: readonly Readonly<Record<string, string | number | boolean>>[];
+  /** What a refusing guard found different, in the host protocol's fixed vocabulary. */
+  conflictOrigin?: string;
+  /** The guard that refused the write. */
+  conflictCheckpoint?: string;
 }>;
 
 export type HostFailureReport = Readonly<{
@@ -75,6 +79,11 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value.slice(0, TEXT_LIMIT) : undefined;
 }
 
+/** A fixed-vocabulary label: lowercase words joined by hyphens, never free text. */
+function label(value: unknown): string | undefined {
+  return typeof value === 'string' && /^[a-z][a-z0-9-]{0,63}$/u.test(value) ? value : undefined;
+}
+
 function count(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
@@ -118,6 +127,8 @@ const evidenceReaders = {
   providerStatus: count,
   request: requestEvidence,
   reads: readsEvidence,
+  conflictOrigin: label,
+  conflictCheckpoint: label,
 } as const satisfies { [Key in keyof HostFailureEvidence]-?: (value: unknown) => HostFailureEvidence[Key] };
 
 /** The allowlisted host facts of a failure, each from the nearest error that states it. */

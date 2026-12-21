@@ -75,8 +75,15 @@ export const prepareBindingWrite = Effect.fn('tavern.binding-write-slot')(functi
     claim: (target, readback) => access(db, current => {
       // Only a fresh settings read that proves the previous write landed can
       // replace an unacknowledged claim. A newer generation invalidates that read.
-      if (current.generation !== before.generation || (before.pending && before.pending.digest !== readback)) {
-        throwMutationConflict('Another Workshop tab changed the binding write');
+      if (current.generation !== before.generation) {
+        throwMutationConflict('Another Workshop tab changed the binding write', {
+          origin: 'write-claim-superseded', checkpoint: 'binding-claim',
+        });
+      }
+      if (before.pending && before.pending.digest !== readback) {
+        throwMutationConflict('An earlier Workshop binding write is unconfirmed', {
+          origin: 'write-claim-unconfirmed', checkpoint: 'binding-claim',
+        });
       }
       return { generation: before.generation + 1, pending: target };
     }),

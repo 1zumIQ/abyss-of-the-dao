@@ -365,6 +365,8 @@ export class WorkshopTavernApplyController<
       // A reported failure can also be sent on request, under the ID it was reported with.
       const handle = failureId === null ? null : workshopTavernClientFailureHandle(error, TAVERN_FAILURE_OPERATIONS[action]);
       diagnostic = {
+        // The release the failure itself names wins over the one connected now.
+        ...(bridgeState?.status === 'ready' ? { hostRelease: bridgeState.releaseId } : {}),
         ...describeWorkshopTavernClientFailure(error),
         failureId: handle?.failureId ?? failureId,
         occurredAt: handle?.occurredAt ?? Date.now(),
@@ -372,7 +374,6 @@ export class WorkshopTavernApplyController<
         operation: TAVERN_FAILURE_OPERATIONS[action],
         ...(outcome === null ? {} : { outcome }),
         ...(error instanceof WorkshopTavernBridgeActionError ? { hostEvidence: error.evidence } : {}),
-        ...(bridgeState?.status === 'ready' ? { hostRelease: bridgeState.releaseId } : {}),
       };
     } else {
       const reported = this.#host.reportFailure(error, operation);

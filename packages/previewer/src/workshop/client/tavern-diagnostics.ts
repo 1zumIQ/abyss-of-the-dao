@@ -1,10 +1,10 @@
 'use client';
 
 import {
-  workshopTavernFailureDiagnosticSchemaV6,
-  workshopTavernFailureEvidenceSchemaV3,
+  workshopTavernFailureDiagnosticSchemaV7,
+  workshopTavernFailureEvidenceSchemaV4,
   type WorkshopTavernCacheConflictDifferenceV1,
-  type WorkshopTavernFailureEvidenceV3,
+  type WorkshopTavernFailureEvidence,
 } from '@daoyuan/domain/tavern';
 
 import {
@@ -33,6 +33,7 @@ import {
   WorkshopTavernSessionTerminatedError,
   isWorkshopTavernFinalReadbackDrift,
   isWorkshopTavernMutationOperation,
+  isWorkshopTavernRefusalAfterSubmission,
   workshopTavernApplyCompletion,
 } from './errors';
 
@@ -77,7 +78,7 @@ export function workshopTavernStateOutcome(error: unknown): WorkshopTavernStateO
   }
   if (error instanceof WorkshopTavernBridgeActionError) {
     if (error.controllerCode === 'apply-outcome-unknown') return 'unknown';
-    if (!error.partial) return 'not-modified';
+    if (!error.partial) return isWorkshopTavernRefusalAfterSubmission(error) ? 'unknown' : 'not-modified';
     // The host's write completion comes first: a final readback mismatch
     // proves the saved state is not the target, not that a write took effect.
     switch (workshopTavernApplyCompletion(error)?.completion) {
@@ -147,18 +148,62 @@ export class WorkshopTavernClientRuntimeError extends Error {
   }
 }
 
+/** A host-side fact that may enter the failure record as a label. */
+const HOST_LABEL = /^[A-Za-z0-9_.:-]{1,128}$/u;
+
+type WorkshopTavernActionFailureDetails = WorkshopFailureDetailsData & Readonly<{
+  /** The connected host's Scripts release, when it announced a label-safe one. */
+  hostRelease?: string;
+  /** Each submitted write's known outcome, from the host's evidence. */
+  writes?: readonly Readonly<{ target: string; outcome: string; elapsedMs: number }>[];
+}>;
+
+/**
+ * The facts a refused or failed action's host established: the guard and
+ * checkpoint that refused a write (`unavailable` for a conflict whose host
+ * did not name them, such as one released before v13), the host read that
+ * failed with its timing, and the outcome of each write.
+ */
+function hostFailureFacts(
+  error: WorkshopTavernBridgeActionError,
+  reason: string | undefined,
+): Partial<WorkshopTavernActionFailureDetails> {
+  const parsed = workshopTavernFailureEvidenceSchemaV4.safeParse(error.evidence);
+  const evidence = parsed.success ? parsed.data : null;
+  const conflict = evidence?.conflict?.status === 'recorded' ? evidence.conflict : null;
+  const hostRead = evidence?.hostRead?.status === 'omitted' ? undefined : evidence?.hostRead;
+  const persistence = evidence?.persistence?.status === 'recorded' ? evidence.persistence : undefined;
+  return {
+    ...(conflict !== null
+      ? { origin: conflict.origin, checkpoint: conflict.checkpoint }
+      : reason?.startsWith('conflict-') === true ? { origin: 'unavailable' } : {}),
+    ...(hostRead === undefined ? {} : {
+      hostOperation: hostRead.operation,
+      durationMs: hostRead.elapsedMs,
+      budgetMs: hostRead.deadlineMs,
+    }),
+    ...(error.hostRelease === undefined || !HOST_LABEL.test(error.hostRelease)
+      ? {}
+      : { hostRelease: error.hostRelease }),
+    ...(persistence === undefined ? {} : {
+      writes: persistence.writes.map(({ target, outcome, elapsedMs }) => ({ target, outcome, elapsedMs })),
+    }),
+  };
+}
+
 /**
  * One projection feeds both copyable details and the existing remote
  * reporter. The copied report also lists the error's cause chain by names
  * and codes.
  */
-export function describeWorkshopTavernClientFailure(error: unknown): WorkshopFailureDetailsData {
+export function describeWorkshopTavernClientFailure(error: unknown): WorkshopTavernActionFailureDetails {
   if (error instanceof WorkshopTavernBridgeActionError) {
-    const parsed = workshopTavernFailureDiagnosticSchemaV6.safeParse(error.diagnostic);
+    const parsed = workshopTavernFailureDiagnosticSchemaV7.safeParse(error.diagnostic);
     return {
       code: error.controllerCode,
       actionId: error.actionId,
       ...(parsed.success ? parsed.data : {}),
+      ...hostFailureFacts(error, parsed.success ? parsed.data.reason : undefined),
       error,
     };
   }
@@ -196,6 +241,12 @@ function workshopTavernClientFailureContext(
       ...(details.reason == null ? {} : { reason: details.reason }),
       ...(details.providerStatus == null ? {} : { providerStatus: details.providerStatus }),
       ...(details.durationMs == null ? {} : { durationMs: details.durationMs }),
+      ...(details.budgetMs == null ? {} : { budgetMs: details.budgetMs }),
+      ...(details.origin == null ? {} : { origin: details.origin }),
+      ...(details.checkpoint == null ? {} : { checkpoint: details.checkpoint }),
+      ...(details.hostOperation == null ? {} : { hostOperation: details.hostOperation }),
+      ...(details.hostRelease === undefined ? {} : { hostRelease: details.hostRelease }),
+      ...(details.writes === undefined ? {} : { writes: details.writes }),
     },
   };
 }
@@ -361,10 +412,15 @@ function formatCacheConflictDifference(difference: WorkshopTavernCacheConflictDi
 function formatWorkshopTavernHostEvidence(input: unknown): string {
   if (input === undefined) return '';
   if (input === null) return 'Tavern evidence: unavailable (sent by an older Tavern runtime, or no result arrived)';
-  const parsed = workshopTavernFailureEvidenceSchemaV3.safeParse(input);
+  const parsed = workshopTavernFailureEvidenceSchemaV4.safeParse(input);
   if (!parsed.success) return 'Tavern evidence: unavailable';
-  const { ledger, persistence, verification, hostRead, cacheConflict } = parsed.data;
+  const { ledger, persistence, verification, hostRead, cacheConflict, conflict } = parsed.data;
   const lines: string[] = [];
+  if (conflict !== undefined) {
+    lines.push(`Tavern conflict: ${conflict.status === 'omitted'
+      ? omitted(conflict)
+      : `${conflict.origin} at ${conflict.checkpoint}`}`);
+  }
   if (ledger !== undefined) {
     lines.push(`Tavern Ledger: ${ledger.status === 'read'
       ? `read, ${ledger.installationId} revision ${ledger.revision} (${ledger.packageCount} packages, ${ledger.entryCount} entries)`
@@ -380,6 +436,14 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
     });
     if (persistence.omittedWriteCount > 0) {
       lines.push(`Tavern writes omitted before the last: ${persistence.omittedWriteCount}`);
+    }
+    // An unknown completion names every listed write's outcome, so none
+    // reads as written or as safe to repeat by omission.
+    if (persistence.completion === 'unknown' || persistence.completion === 'partial-unknown') {
+      for (const outcome of ['confirmed', 'not-submitted', 'conflict-not-applied', 'unknown'] as const) {
+        const targets = persistence.writes.filter((write) => write.outcome === outcome).map((write) => write.target);
+        lines.push(`Tavern writes ${outcome}: ${targets.length === 0 ? 'none' : targets.join(', ')}`);
+      }
     }
   }
   if (verification !== undefined) {
@@ -424,13 +488,11 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
 }
 
 /** Copyable failure facts plus the owner's structured evidence, when any. */
-export type WorkshopLocalPreviewFailureDetails = WorkshopFailureDetailsData & Readonly<{
+export type WorkshopLocalPreviewFailureDetails = WorkshopTavernActionFailureDetails & Readonly<{
   evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
   evidenceOmission?: WorkshopTavernApplyEvidenceOmissionV1;
   /** The Tavern runtime's failure evidence; null when the host could not send it. */
-  hostEvidence?: WorkshopTavernFailureEvidenceV3 | null;
-  /** The Tavern Scripts release the connected host announced, when it was connected. */
-  hostRelease?: string;
+  hostEvidence?: WorkshopTavernFailureEvidence | null;
 }>;
 
 /**

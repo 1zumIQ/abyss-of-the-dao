@@ -1,4 +1,8 @@
-import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
+import type {
+  WorkshopTavernConflictCheckpoint,
+  WorkshopTavernConflictOrigin,
+  WorkshopTavernFailureDiagnostic,
+} from '@daoyuan/domain/tavern';
 
 import { isHostRecord, readProperty } from './values';
 
@@ -33,15 +37,30 @@ export function isMutationConflict(error: unknown): boolean {
   return isHostRecord(error) && error.code === MUTATION_CONFLICT_CODE && error.owner === HOST_FAILURE_OWNER;
 }
 
+/**
+ * Where a refusal came from: what the guard found different (`origin`) and
+ * which guard it was (`checkpoint`), in the host v13 vocabulary. The message
+ * stays local; only these fixed values leave the realm.
+ */
+export type MutationConflictAttribution = Readonly<{
+  origin: WorkshopTavernConflictOrigin;
+  checkpoint: WorkshopTavernConflictCheckpoint;
+  /** The public comparison class; `target-changed` unless stated. */
+  conflict?: MutationConflict;
+  /** Bounded Worldbook cache differences, decoded by the adapter. */
+  cacheConflict?: unknown;
+}>;
+
 export function throwMutationConflict(
   message: string,
-  conflict: MutationConflict = 'target-changed',
-  cacheConflict?: unknown,
+  { origin, checkpoint, conflict = 'target-changed', cacheConflict }: MutationConflictAttribution,
 ): never {
   throw Object.assign(new TypeError(message), {
     code: MUTATION_CONFLICT_CODE,
     owner: HOST_FAILURE_OWNER,
     conflict,
+    conflictOrigin: origin,
+    conflictCheckpoint: checkpoint,
     ...(cacheConflict === undefined ? {} : { cacheConflict }),
   });
 }
@@ -50,6 +69,15 @@ export function throwMutationConflict(
 export function readMutationConflict(error: unknown): MutationConflict | null {
   const conflict = readProperty(error, 'conflict');
   return typeof conflict === 'string' && mutationConflicts.has(conflict) ? conflict as MutationConflict : null;
+}
+
+/**
+ * The origin and checkpoint a refusal names, unvalidated: an owner or native
+ * save observer released before refusals named them carries neither, and
+ * the adapter checks both against the protocol vocabulary.
+ */
+export function readMutationConflictAttribution(error: unknown): Readonly<{ origin: unknown; checkpoint: unknown }> {
+  return { origin: readProperty(error, 'conflictOrigin'), checkpoint: readProperty(error, 'conflictCheckpoint') };
 }
 
 /** Raw Worldbook cache-conflict details carried by an owner refusal, decoded by the adapter. */

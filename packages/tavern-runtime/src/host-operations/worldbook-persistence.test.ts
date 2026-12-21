@@ -9,6 +9,7 @@ import { createNativeWorldbookSave, NATIVE_WORLDBOOK_SAVE_DELAY_MS } from './__f
 import { HOST_READ_TIMEOUT_MS } from './errors';
 import { createHostOperationScope, type HostOperationScope } from './scope';
 import { connectTavernFrame } from './tavern-frame';
+import { observeNativeSaves } from './worldbook-persistence';
 
 const target = { entries: { '3': { uid: 3 } } };
 const baseline = { entries: {} };
@@ -461,5 +462,77 @@ describe('native Worldbook persistence', () => {
 
     expect(host.disk.get(book)).toEqual(target);
     expect(host.cache.get(book)).toEqual(target);
+  });
+});
+
+describe('native save fences', () => {
+  const privateName = 'Private Character';
+  const characterForm = () => {
+    const form = new FormData();
+    form.set('avatar_url', `${privateName}.png`);
+    form.set('extensions', '{}');
+    return form;
+  };
+  const fences = [
+    {
+      subject: 'settings',
+      request: { url: '/api/settings/save', body: JSON.stringify({ name: privateName }) },
+      check: (saves: ReturnType<typeof observeNativeSaves>) => saves.checkSettingsWrites(),
+      checkpoint: 'settings-admission',
+      conflict: 'target-changed',
+    },
+    {
+      subject: 'worldbook',
+      request: { url: '/api/worldinfo/edit', body: JSON.stringify({ name: privateName, data: {} }) },
+      check: (saves: ReturnType<typeof observeNativeSaves>) => saves.assertWorldbookIdle(privateName),
+      checkpoint: 'worldbook-save-fence',
+      conflict: 'target-changed',
+    },
+    {
+      subject: 'character',
+      request: { url: '/api/characters/edit', body: characterForm() },
+      check: (saves: ReturnType<typeof observeNativeSaves>) => saves.assertCharacterIdle!(`${privateName}.png`),
+      checkpoint: 'character-save-fence',
+      conflict: 'cache-diverged',
+    },
+  ];
+
+  // A save still in flight ends with its response; one whose outcome is
+  // unknown holds until Tavern reloads, so each names a different origin.
+  it.each(fences)('names a pending $subject save apart from one whose outcome is unknown', async ({
+    subject, request, check, checkpoint, conflict,
+  }) => {
+    let respond!: (outcome: Response | Error) => void;
+    const fetch = vi.fn(() => new Promise<Response>((resolve, reject) => {
+      respond = (outcome) => { if (outcome instanceof Error) reject(outcome); else resolve(outcome); };
+    }));
+    const owner = { fetch } as unknown as Window;
+    const saves = observeNativeSaves(owner, {});
+    const refusal = async () => {
+      try {
+        await check(saves);
+      } catch (error) {
+        return error;
+      }
+      throw new Error('Expected the save fence to refuse');
+    };
+    const saving = owner.fetch(request.url, { method: 'POST', body: request.body });
+
+    const pending = await refusal();
+    expect(pending).toMatchObject({
+      code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT', conflict,
+      conflictOrigin: `${subject}-save-pending`, conflictCheckpoint: checkpoint,
+    });
+    respond(new TypeError('Connection lost'));
+    await expect(saving).rejects.toThrow(TypeError);
+    const indeterminate = await refusal();
+    expect(indeterminate).toMatchObject({
+      code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT', conflict,
+      conflictOrigin: `${subject}-save-indeterminate`, conflictCheckpoint: checkpoint,
+    });
+    // The refusal names the guard, never the book, card or settings it protects.
+    for (const error of [pending, indeterminate] as Error[]) {
+      expect(JSON.stringify({ ...error, message: error.message })).not.toContain(privateName);
+    }
   });
 });

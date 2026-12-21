@@ -349,6 +349,37 @@ describe('Settings › Migration section', () => {
       expect(fake.applyMaintenance).toHaveBeenCalledWith('preview_0123456789', 'c'.repeat(64), expect.any(Function));
       expect(await screen.findByText(t('completed'))).toBeInTheDocument();
     });
+
+    // A repair's first binding write can meet a native settings save: waiting
+    // clears a pending one, and only a Tavern reload one whose outcome is unknown.
+    // Met while draining the binding's own save, after its readback, the
+    // binding may have taken effect, so the notice never says it was not written.
+    it.each([
+      { origin: 'settings-save-pending', checkpoint: 'settings-admission', shown: /wait until Tavern finishes saving/iu, hidden: /reload Tavern/iu },
+      { origin: 'settings-save-indeterminate', checkpoint: 'settings-admission', shown: /reload Tavern/iu, hidden: /wait until Tavern finishes saving/iu },
+      { origin: 'settings-save-indeterminate', checkpoint: 'settings-receipt', shown: /whether it took effect is unknown.*reload Tavern/iu, hidden: /nothing was written/iu },
+    ] as const)('says how to clear a repair refused by a $origin settings save at $checkpoint', async ({
+      origin, checkpoint, shown, hidden,
+    }) => {
+      const { fake } = await renderCandidates();
+      fake.applyMaintenance.mockRejectedValueOnce(new WorkshopTavernBridgeActionError('stale', false, {
+        stage: 'apply-write', field: 'worldbook-bindings', reason: 'conflict-target-changed',
+      }, 'action_repair_refused_01', {
+        persistence: {
+          status: 'recorded', completion: 'not-submitted', confirmedWriteCount: 0, omittedWriteCount: 0,
+          writes: [{ target: 'character-binding', outcome: 'conflict-not-applied', elapsedMs: 1 }],
+        },
+        conflict: { status: 'recorded', origin, checkpoint },
+      }));
+      await keepUnlinked();
+      const dialog = await screen.findByRole('dialog', { name: t('confirm.title') });
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole('button', { name: t('confirm.apply') }));
+      });
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(shown);
+      expect(alert).not.toHaveTextContent(hidden);
+    });
   });
 
   describe('deleting a worldbook', () => {
