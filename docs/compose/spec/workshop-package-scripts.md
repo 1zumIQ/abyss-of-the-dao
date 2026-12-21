@@ -455,10 +455,10 @@ not a record that the release has occurred.
    v2, ReleaseDocument v2, a compact Index v4 and plan packages tagged 1. Frame
    v1 is used unless a character-pool upgrade requires frame v2. It reads host
    messages v1–v9 and snapshots v1–v6 from either Scripts runtime. Before
-   deploying Workshop, hold all new release approvals and publication retries,
-   and let in-flight publications settle. Keep that hold until
-   step 2 is verified: this release also enables larger capacity writes, which
-   an earlier Scripts reader cannot safely consume. Metadata publications
+   deploying Workshop, confirm step 2 is verified, hold all new release
+   approvals and publication retries, and let in-flight publications settle.
+   Keep that hold until step 4 is verified: this release also enables larger
+   capacity writes, which an earlier Scripts reader cannot safely consume. Metadata publications
    (withdraw, yank, restore, publisher profile, card manifests) continue.
    Workshop pages loaded earlier reject the new HTTP versions until reloaded,
    and the validation ruleset `2026-10-27.v1`

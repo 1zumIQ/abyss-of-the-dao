@@ -249,7 +249,8 @@ function legacyPoolTemplates(
 }
 
 type HashedReplacement = Pick<LocalPreviewReplacementTarget, 'target' | 'kind' | 'declarations'>
-  & Readonly<Pick<WorkshopTavernApplyPlan['target']['replacements'][number], 'contentSha256'>>;
+  & Readonly<Pick<WorkshopTavernApplyPlan['target']['replacements'][number], 'contentSha256'>>
+  & Readonly<{ write?: 'restore' }>;
 
 type ReplacementPlan =
   | Readonly<{ status: 'planned'; replacements: readonly HashedReplacement[] }>
@@ -263,6 +264,8 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
   source: readonly WorkshopPreviewLedgerReplacement[];
   releases: readonly LocalPreviewReplacementRelease[] | null;
   analysis: LocalPreviewReplacementAnalysis | null;
+  /** Whether the captured card predates Ledger-recorded built-in DLC membership. */
+  legacyPool?: boolean;
 }>): Promise<ReplacementPlan> {
   const { source, releases, analysis } = input;
   if (!analysis || !releases) {
@@ -270,7 +273,6 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
   }
   const blocker = blockingReplacementTarget(analysis);
   if (blocker) return { status: 'blocked', target: blocker };
-  if (!analysis.targets.length && !source.length) return emptyPlan;
   const pending: (Omit<HashedReplacement, 'contentSha256'> & { content: unknown })[] = [...analysis.targets];
   if (source.length) {
     const owners = new Map(releases.map(release => [release.packageId, release]));
@@ -284,13 +286,15 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
       pending.push({ target, kind, declarations: [], content });
     }
   }
-  // Legacy Ledger versions did not record the pool patches. If the captured
-  // Core still contains a reviewed pool template and the new proposal no
-  // longer selects the injection DLC, synthesize ordinary restore targets.
+  // Legacy captures (Ledger v2-v4 or unrecorded) did not store pool patches.
+  // If the captured Core still holds a reviewed pool template and the new
+  // proposal no longer selects the injection DLC, force-restore the original
+  // slot Regexes so Tavern writes them back even when source.replacements is empty.
   const injectionSelected = analysis.targets.some(({ declarations }) => (
     declarations.some(({ packageId }) => packageId === injectionId)
   ));
-  if (!injectionSelected && input.core) {
+  const compare = input.core?.compare;
+  if (input.legacyPool !== false && !injectionSelected && input.core && compare) {
     const pendingKeys = new Set(pending.map(({ target }) => localPreviewReplacementTargetKey(target)));
     for (const { target } of injectionReplacements(input.core.version)) {
       const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(
@@ -308,7 +312,7 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
       ));
       const legacy = candidates.find(candidate => (
         isWorkshopCharacterPoolLegacyBody(input.core!.version, slot, candidate, originalFindRegex)
-          && input.core!.compare(target.entryId, candidate) === 'exact'
+          && compare(target.entryId, candidate) === 'exact'
       ));
       const key = localPreviewReplacementTargetKey({ packageId: DAOYUAN_CORE_ID, entryId: target.entryId });
       if (legacy && !pendingKeys.has(key)) {
@@ -316,12 +320,14 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
           target: { packageId: DAOYUAN_CORE_ID, entryId: target.entryId },
           kind: 'regex',
           declarations: [],
+          write: 'restore',
           content: original,
         });
         pendingKeys.add(key);
       }
     }
   }
+  if (!pending.length) return emptyPlan;
 
   // Overlap small digests. A large body ends the batch immediately, so
   // at most one such buffer overlaps up to 256 KiB of preceding inputs.
@@ -337,8 +343,8 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
     }
     const results = await Promise.all(hashes);
     results.forEach((contentSha256, i) => {
-      const { target, kind, declarations } = pending[first + i]!;
-      replacements.push({ target, kind, declarations, contentSha256 });
+      const { target, kind, declarations, write } = pending[first + i]!;
+      replacements.push({ target, kind, declarations, contentSha256, ...(write ? { write } : {}) });
     });
   }
   // The plan hash uses UTF-16 target order, including restorations and non-ASCII built-ins.
@@ -408,7 +414,13 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
   });
   const source = workshopPreviewRemovalSource(snapshot, removing);
   const plan = binding?.status === 'exact' || removing
-    ? await planWorkshopPreviewReplacements({ core, source, releases, analysis: proposed })
+    ? await planWorkshopPreviewReplacements({
+        core,
+        source,
+        releases,
+        analysis: proposed,
+        legacyPool: snapshot?.tavern?.installation?.installedBuiltinDlcs === undefined,
+      })
     : emptyPlan;
   return { proposed, comparisons, observed, restores: effectiveRestores(observed), plan };
 }

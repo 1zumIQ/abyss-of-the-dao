@@ -56,7 +56,7 @@ import {
   type LocalSnapshotV1,
 } from './local-snapshot';
 import { matchesInstalledContent } from './installed-content';
-import { previewerEntrySource } from './kinds';
+import { previewerEntryKind, previewerEntrySource } from './kinds';
 import {
   hydratedReleaseLookup,
   previewReleaseEntries,
@@ -463,12 +463,13 @@ function coreState(
         && definition.kind === 'regex'
         && localBinding?.status === 'modified'
         && localBinding.sourceIndex !== null
-        && verifiedOriginals?.has(definition.entryId)
       ) {
         const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(
           member => member.sourceEntryId === definition.entryId,
         );
-        const original = verifiedOriginals.get(definition.entryId);
+        const original = slot >= 0
+          ? verifiedOriginals?.get(definition.entryId) ?? previewerEntryKind('regex').core?.original(definition, null)
+          : null;
         const originalObject = typeof original === 'object' && original !== null && !Array.isArray(original)
           ? original as Record<string, unknown> : null;
         const originalFindRegex = originalObject && typeof originalObject.findRegex === 'string'

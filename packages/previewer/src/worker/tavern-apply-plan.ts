@@ -1232,7 +1232,9 @@ function createReplacementLists(input: TavernPlanInput, targetPackages: readonly
     ({ target, kind, ownerVersion, declarations }));
   const target = plan.replacements.map(replacement => ({
     ...replacement,
-    write: input.mode === 'proposal' && restores.has(workshopEntryPatchTargetKey(replacement.target)) ? 'restore' : 'reconcile',
+    write: replacement.write === 'restore'
+      || (input.mode === 'proposal' && restores.has(workshopEntryPatchTargetKey(replacement.target)))
+      ? 'restore' : 'reconcile',
   }));
   return {
     source, target,
