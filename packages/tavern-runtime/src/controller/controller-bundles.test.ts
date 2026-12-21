@@ -15,7 +15,7 @@ import * as Effect from 'effect/Effect';
 import { expect, it } from 'vitest';
 
 import {
-  apply, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan,
+  apply, applyPreparedMessage, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan,
   fixtureRelease, indexSha256, managedLedger, packageId, plan, planRelease, prepare, recordedMembership, registerSignedPatch, removalPlan, resetControllerFixtures,
 } from './__fixtures__/controller';
 import { createWorkshopContentRuntime } from '../runtime/content';
@@ -314,6 +314,53 @@ it.each(installedInjectionEdits)('refuses $name before writing an installed inje
     await apply(harness, pending, 'restore_slot');
     expect(adapter.state.regexes[0]).toEqual(installed.regexes[0]);
   }
+});
+
+it('restores one unpatched directory in place, keeping its switch, metadata and every other local edit', async () => {
+  const fixture = await bundleHarness(true);
+  const { adapter, harness, name, installedIds, injection, originals } = fixture;
+  const { replacements } = await injectionPatches(fixture);
+  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.玄天界关键人物' };
+  const side = { packages: [], cardRegexes: [], primaryWorldbooks: [] };
+  const installedBuiltinDlcs = [...installedIds, injection.packageId].sort();
+  const restore = {
+    target, kind: 'worldbook', write: 'restore', declarations: [],
+    contentSha256: await workshopReplacementContentSha256({ target, kind: 'worldbook', content: originals.get(target.entryId)! }),
+  };
+  async function proposal(restoring: boolean) {
+    const snapshot = await capture(harness);
+    return currentPlan({
+      kind: 'source-target', snapshotId: snapshot.snapshotId,
+      registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
+      source: { ...side, ...recordedMembership(snapshot), replacements: capturedSourceReplacements(snapshot) },
+      target: { ...side, coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs,
+        replacements: [...replacements, ...restoring ? [restore] : []] },
+    });
+  }
+  await apply(harness, await proposal(false), 'install_injection');
+  // The host's own metadata, a switch the player turned off and a second edited entry stay as they are.
+  const books = (content?: string) => adapter.state.worldbooks.map(book => book.name !== name ? book : {
+    ...book, entries: book.entries.map(entry => entry.uid !== 36 ? entry
+      : { ...entry, enabled: false, extra: { local: 'kept' }, ...(content !== undefined && { content }) }),
+  });
+  const expected = books();
+  const edit = (content: string) => { adapter.state = { ...adapter.state, worldbooks: books(content) }; };
+  edit('A removed character row');
+  await expect(prepare(harness, await proposal(false))).rejects.toThrow();
+
+  // A directory edited again after Preview is never overwritten.
+  const stale = await proposal(true);
+  edit('Edited after Preview');
+  adapter.calls.length = 0;
+  const { previewId } = await prepare(harness, stale);
+  await harness.send(applyPreparedMessage(previewId, 'action_apply_stale_restore'));
+  expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'stale' });
+  expect(adapter.calls).toEqual([]);
+
+  await apply(harness, await proposal(true), 'restore_directory');
+  expect(adapter.state.worldbooks).toEqual(expected);
+  // The next capture reads the original back from the host and needs no restore.
+  await prepare(harness, await proposal(false));
 });
 
 it('checks retained local directories but accepts a provider removal that restores the readable original', async () => {

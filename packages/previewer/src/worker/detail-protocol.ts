@@ -7,6 +7,7 @@ import {
 import {
   localPreviewInteractionEntryContentDetailSchemaV1,
   localPreviewReplacementBodySchema,
+  localPreviewRestoreChangesSchema,
   nodeKindSchema,
   localPreviewInteractionNodeSchemaV1,
 } from '@daoyuan/previewer/view-model';
@@ -39,6 +40,11 @@ const workshopLocalPreviewDetailRequestSchema =
     }),
     z.object({
       ...detailRequestMetadataShape,
+      kind: z.literal('restore-changes'),
+      target: localPreviewRestoreChangesSchema.shape.target,
+    }),
+    z.object({
+      ...detailRequestMetadataShape,
       kind: z.literal('package-entry-content'),
       ...localPreviewPackageContentEntrySelectionSchemaV1.shape,
     }),
@@ -68,6 +74,10 @@ const workshopLocalPreviewDetailResponseSchema =
         z.object({
           kind: z.literal('replacement-body'),
           detail: localPreviewReplacementBodySchema,
+        }),
+        z.object({
+          kind: z.literal('restore-changes'),
+          detail: localPreviewRestoreChangesSchema,
         }),
         z.object({
           kind: z.literal('package-entry-content'),

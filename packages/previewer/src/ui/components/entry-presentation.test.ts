@@ -25,6 +25,7 @@ function scriptEntry(
       detailAvailable: true,
       canRestoreOriginal: false,
     },
+    originalRestore: null,
     replacement: null,
     ...overrides,
   };

@@ -281,6 +281,7 @@ export function configurationNodeDetailFixture(
           detailAvailable: false,
           canRestoreOriginal: false,
         },
+        originalRestore: null,
         replacement: null,
       };
     }),

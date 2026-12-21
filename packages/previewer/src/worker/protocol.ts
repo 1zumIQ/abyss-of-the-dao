@@ -184,8 +184,9 @@ const workshopPreviewWorkerLocalActionRequestSchema = z.union([
       operation: packageContentOperationSchema,
     }),
     // Restores entries patched in place to the content their providers
-    // expect, overwriting local edits on the next apply. Kept as an undoable
-    // intent; only a proposed target whose observed content differs counts.
+    // expect, and unpatched built-in entries to their original, overwriting
+    // local edits on the next apply. Kept as an undoable intent; only a
+    // target whose observed content differs counts.
     z.object({
       ...actionMetadataShape,
       kind: z.literal('restore-replacement-targets'),
@@ -361,7 +362,7 @@ const workshopPreviewWorkerFailureSchema = z.discriminatedUnion(
       category: z.literal('action'),
       code: workshopPreviewWorkerActionErrorCodeSchema,
       stage: z.null(),
-      reason: z.literal('preset-only-package').optional(),
+      reason: z.enum(['preset-only-package', 'original-unavailable']).optional(),
     }),
     z.object({
       ...failureCorrelationShape,

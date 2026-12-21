@@ -60,6 +60,8 @@ function createPreview(tavern: Partial<WorkshopPreviewContextValue['tavern']> = 
           nodeIds: [ids.qingyun, ids.leijie],
           edgeIds: [],
           unresolvedRelationIds: [],
+          details: [],
+          omittedDetailCount: 0,
           explanations: [],
         }],
       },
