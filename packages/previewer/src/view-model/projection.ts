@@ -16,7 +16,6 @@ import {
 } from '@daoyuan/previewer/domain/proposal';
 import {
   deepFreezeLocalPreviewValue,
-  installedCardBundles,
   type LocalPreviewActualPackageV1,
   type LocalPreviewActualStateV1,
 } from '@daoyuan/previewer/domain/actual-state';
@@ -585,7 +584,7 @@ function assembleProjection(
 function displayBundleMembership(state: LocalPreviewProposalStateV1) {
   const core = state.actual?.core;
   if (!state.actual || !core || !state.core?.installedBuiltinDlcs) return state;
-  const installed = new Set(installedCardBundles(core));
+  const installed = new Set(core.installedBuiltinDlcs);
   const selected = new Set(selectedBuiltinDlcs(state.core));
   const actual = [...installed].map((id): LocalPreviewActualPackageV1 => ({
     kind: 'package', id, packageType: 'dlc', installationOwnership: 'manual',

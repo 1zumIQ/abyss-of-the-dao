@@ -211,6 +211,18 @@ describe('diagnostic finding copy from projected relations', () => {
     expect(relationsText(projection, 'zh')).toContainEqual(expect.stringMatching(/MOD 7 v1\.0\.0.*需要核心.*~5\.10\.0.*v5\.3\.0/u));
   });
 
+  it('keeps a historical component declaration beside the core it constrains on this card', () => {
+    const projection = relationProjection([{
+      id: 'mod:daoyuan.realm_bound',
+      name: 'Realm MOD',
+      dependencies: { 'daoyuan.realm.xuantian': '^5.4.0' },
+    }]);
+    expect(relationsText(projection)).toContainEqual(expect.stringMatching(
+      /Realm MOD v1\.0\.0 requires .*Core.*\^5\.4\.0.*card component daoyuan\.realm\.xuantian.*Core/u,
+    ));
+    expect(relationsText(projection, 'zh')).toContainEqual(expect.stringMatching(/卡片组件 daoyuan\.realm\.xuantian/u));
+  });
+
   it('names independent and overlapping conflict pairs with both matching declaration directions', () => {
     const projection = relationProjection([{
       id: 'mod:daoyuan.a', name: 'MOD A',

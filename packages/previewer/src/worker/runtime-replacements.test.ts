@@ -10,7 +10,6 @@ import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replace
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopCharacterPoolSlotPatch,
-  workshopCharacterPoolSupersededReplaceStrings,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
@@ -441,7 +440,7 @@ describe('a card replaced while patches remain', () => {
   });
 });
 
-describe('legacy Workshop templates in character-pool slots', () => {
+describe('historical injection effects in character-pool slots', () => {
   const coreVersion = '5.5.7';
   const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0]!;
   const target = { packageId: 'daoyuan.core', entryId: slot.sourceEntryId } as const;
@@ -453,47 +452,41 @@ describe('legacy Workshop templates in character-pool slots', () => {
     declarations: [{ packageId: injectionId, version: coreVersion, entryId: slot.sourceEntryId }],
   } as unknown as LocalPreviewReplacementTarget;
 
-  // A captured slot body judged the way the core source compares controlled content.
-  function observe(captured: Record<string, unknown>) {
+  it('judges a slot as the core source observes the installed configuration', () => {
+    const calls: unknown[] = [];
     const core = {
-      original: () => original,
-      compare: (_entryId: string, expected: unknown) => JSON.stringify(expected) === JSON.stringify(captured) ? 'exact' : 'modified',
+      observe: (entryId: string, recorded?: unknown) => {
+        calls.push([entryId, recorded]);
+        return recorded ? 'modified' : 'exact';
+      },
     } as unknown as Parameters<typeof workshopPreviewReplacementObservations>[0]['core'];
-    return workshopPreviewReplacementObservations({
+    const key = 'daoyuan.core\u0000' + slot.sourceEntryId;
+    const observe = (before: LocalPreviewReplacementTarget | null) => workshopPreviewReplacementObservations({
       snapshot: null, core, installed: EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1, packageContent: new Map(),
-      comparisons: new Map([['daoyuan.core\u0000' + slot.sourceEntryId, { before: null, after: adopted }]]) as never,
-    }).get('daoyuan.core\u0000' + slot.sourceEntryId);
-  }
-
-  it.each([
-    ['the current template', patched],
-    ['a superseded template', { ...patched, replaceString: workshopCharacterPoolSupersededReplaceStrings(coreVersion, 0)[0]! }],
-    ['a superseded template on an early card', { ...original, replaceString: workshopCharacterPoolSupersededReplaceStrings(coreVersion, 0)[0]! }],
-  ])('reads %s the retired component left as no local edit', (_name, captured) => {
-    expect(observe(captured)).toBe('exact');
+      comparisons: new Map([[key, { before, after: adopted }]]) as never,
+    }).get(key);
+    expect(observe(null)).toBe('exact');
+    expect(observe(adopted)).toBe('modified');
+    expect(calls).toEqual([[slot.sourceEntryId, undefined], [slot.sourceEntryId, adopted]]);
   });
 
-  it('still reports a player edit of the slot', () => {
-    expect(observe({ ...original, replaceString: 'My pool' })).toBe('modified');
-  });
-
-  it('plans force-restores for legacy pool slots when injection leaves with an empty Ledger', async () => {
-    const core = {
+  function historicalCore(historical: readonly string[]) {
+    return {
       version: coreVersion,
       definitions: new Map([[slot.sourceEntryId, { kind: 'regex' as const }]]),
       original: (entryId: string) => entryId === slot.sourceEntryId ? original : null,
-      compare: (entryId: string, expected: unknown) => (
-        entryId === slot.sourceEntryId && JSON.stringify(expected) === JSON.stringify(patched) ? 'exact' as const : 'modified' as const
-      ),
+      historicalInjections: () => historical,
       history: new Map(),
     };
-    const restorePlan = await planWorkshopPreviewReplacements({
-      core,
+  }
+
+  it('restores each historical effect once injection leaves', async () => {
+    expect(await planWorkshopPreviewReplacements({
+      core: historicalCore([slot.sourceEntryId]),
       source: [],
       releases: [],
       analysis: EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
-    });
-    expect(restorePlan).toEqual({
+    })).toEqual({
       status: 'planned',
       replacements: [{
         target,
@@ -503,13 +496,22 @@ describe('legacy Workshop templates in character-pool slots', () => {
         contentSha256: await workshopReplacementContentSha256({ target, kind: 'regex', content: original }),
       }],
     });
-    // A capture whose Ledger already records built-in DLC membership never synthesizes legacy restores.
+    // A capture the core source finds no historical effect in synthesizes no restore.
     expect(await planWorkshopPreviewReplacements({
-      core,
+      core: historicalCore([]),
       source: [],
       releases: [],
       analysis: EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
-      legacyPool: false,
     })).toEqual({ status: 'planned', replacements: [] });
+  });
+
+  it('keeps a historical effect while the target still selects injection', async () => {
+    const plan = await planWorkshopPreviewReplacements({
+      core: historicalCore([slot.sourceEntryId]),
+      source: [],
+      releases: [],
+      analysis: { targets: [adopted], issues: [] },
+    });
+    expect(plan.status === 'planned' && plan.replacements.map(({ write }) => write ?? 'patch')).toEqual(['patch']);
   });
 });

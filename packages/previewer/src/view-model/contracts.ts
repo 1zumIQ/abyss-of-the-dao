@@ -322,6 +322,8 @@ const relationDeclarationSchema = z.object({
   declaredByNodeId: viewModelIdSchema,
   targetNodeId: viewModelIdSchema,
   range: relationRangeSchema,
+  /** The card components the release declared, where the card reads them as the target. */
+  declaredAs: boundedArray(ownerIdSchema, localPreviewViewModelProfileV1.graphRelationFactsPerSide, 'Declared card components').optional(),
 });
 
 const relationDeclarationsSchema = boundedArray(
