@@ -68,6 +68,10 @@ export function sanitizeWorkshopSentryEvent(
       ...(projected.field === undefined ? {} : { 'workshop.field': projected.field }),
       ...(projected.reason === undefined ? {} : { 'workshop.reason': projected.reason }),
       ...(projected.providerStatus === undefined ? {} : { 'workshop.provider_status': String(projected.providerStatus) }),
+      ...(projected.origin === undefined ? {} : { 'workshop.origin': projected.origin }),
+      ...(projected.checkpoint === undefined ? {} : { 'workshop.checkpoint': projected.checkpoint }),
+      ...(projected.hostOperation === undefined ? {} : { 'workshop.host_operation': projected.hostOperation }),
+      ...(projected.hostRelease === undefined ? {} : { 'workshop.host_release': projected.hostRelease }),
     },
     contexts: { workshop: failure, ...contexts },
   });

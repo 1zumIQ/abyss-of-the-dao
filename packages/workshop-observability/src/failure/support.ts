@@ -49,6 +49,11 @@ export type WorkshopFailureDetailsData = Readonly<{
   entryId?: string | null;
   durationMs?: number | null;
   budgetMs?: number | null;
+  /** The guard that refused a write and where its owner checked it, when it named them. */
+  origin?: string | null;
+  checkpoint?: string | null;
+  /** The host-side operation the failure came from. */
+  hostOperation?: string | null;
   /** Client profile limit that stopped the operation, when one did. */
   profileViolation?: Readonly<{
     budget: string;
@@ -98,6 +103,9 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
     actionId: input.actionId,
     facts: [
       ['Field', input.field],
+      ['Origin', input.origin],
+      ['Checkpoint', input.checkpoint],
+      ['Host operation', input.hostOperation],
       ['Package', input.packageId],
       ['Entry', input.entryId],
       ['Duration (ms)', input.durationMs],

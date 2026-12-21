@@ -78,6 +78,21 @@ const sanitizedErrorFields = z.strictObject({
   trustDomain: operationalLabelSchema.optional(),
   /** Elapsed time of the failed operation, absent from historical events. */
   durationMs: z.number().int().nonnegative().optional(),
+  /** The deadline `durationMs` ran against, when the operation had one. */
+  budgetMs: z.number().int().positive().optional(),
+  /** The guard that refused a write, and where its owner checked it. */
+  origin: operationalLabelSchema.optional(),
+  checkpoint: operationalLabelSchema.optional(),
+  /** A host-side operation the failure came from, such as a Tavern host read. */
+  hostOperation: operationalLabelSchema.optional(),
+  /** The release of the separately deployed host that reported the failure. */
+  hostRelease: operationalLabelSchema.optional(),
+  /** What is known of each submitted write, in order; at most 16 are listed. */
+  writes: z.array(z.strictObject({
+    target: operationalLabelSchema,
+    outcome: operationalLabelSchema,
+    elapsedMs: z.number().int().nonnegative().safe(),
+  })).max(16).optional(),
   providerStatus: z.number().int().min(100).max(599).optional(),
   retryable: z.boolean().optional(),
   invalidVariables: z.array(operationalLabelSchema).max(16).optional(),

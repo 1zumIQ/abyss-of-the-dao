@@ -19,6 +19,26 @@ describe('Workshop failure sanitizer', () => {
     }
   });
 
+  it('keeps a refusing guard, host facts and write outcomes only as bounded labels', () => {
+    const refusal = {
+      kind: 'WorkshopTavernFailure', reason: 'conflict-target-changed',
+      origin: 'settings-save-indeterminate', checkpoint: 'settings-admission',
+      hostOperation: 'checkSettingsWrites', hostRelease: 'scripts-2026.12.20', durationMs: 1, budgetMs: 30_000,
+      writes: [{ target: 'managed-worldbook', outcome: 'unknown', elapsedMs: 11_826 }],
+    };
+    expect(normalizeSanitizedWorkshopError(refusal)).toEqual(refusal);
+    // Tavern content in place of a label, or an unbounded write list, fails the whole projection.
+    for (const invalid of [
+      { ...refusal, origin: 'Private Character' },
+      { ...refusal, hostOperation: 'read Private Worldbook' },
+      { ...refusal, writes: [{ target: 'managed-worldbook', outcome: 'unknown', elapsedMs: 1, name: 'Private Worldbook' }] },
+      { ...refusal, writes: Array.from({ length: 17 }, () => refusal.writes[0]) },
+      { ...refusal, budgetMs: 0 },
+    ]) {
+      expect(normalizeSanitizedWorkshopError(invalid)).toBeNull();
+    }
+  });
+
   it('keeps failures distinguishable in an HTTP Tavern frame without randomUUID', () => {
     vi.stubGlobal('crypto', {
       getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
