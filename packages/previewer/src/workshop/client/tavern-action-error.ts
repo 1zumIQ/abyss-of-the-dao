@@ -14,6 +14,7 @@ import {
   WorkshopTavernSessionTerminatedError,
   isWorkshopTavernFinalReadbackDrift,
   isWorkshopTavernMutationOperation,
+  isWorkshopTavernRefusalAfterSubmission,
   workshopTavernApplyCompletion,
 } from './errors';
 
@@ -190,6 +191,7 @@ const tavernActionMessages = defineMessages({
     'reason.conflict-target-changed': 'The saved target changed after it was read',
     'reason.conflict-unclassified': 'Tavern refused the write without naming the changed check',
     'refusalNotWritten': '{reason}, so nothing was written. {recovery}',
+    'refusedAfterSubmission': 'The write was sent, but whether it took effect is unknown. {recovery}',
     'recovery.cacheDiverged': 'Save any unsaved edits or reload Tavern, then read the character again and verify the preview before applying.',
     'recovery.preview': 'Read the character again and preview before applying.',
     'recovery.verify': 'Reopen Workshop and read the character to verify before applying again.',
@@ -383,6 +385,7 @@ const tavernActionMessages = defineMessages({
     'reason.conflict-target-changed': '已保存的目标在读取后发生了变化',
     'reason.conflict-unclassified': '酒馆拒绝了写入，但未说明是哪项检查发生变化',
     'refusalNotWritten': '{reason}，未写入任何修改。{recovery}',
+    'refusedAfterSubmission': '写入已发送，但是否生效未知。{recovery}',
     'recovery.cacheDiverged': '请先保存当前修改或刷新酒馆，再重新读取当前角色，核对预览后再应用。',
     'recovery.preview': '请重新读取当前角色，核对预览后再应用。',
     'recovery.verify': '请重新打开工坊并读取当前角色，确认后再应用。',
@@ -626,13 +629,18 @@ export function presentWorkshopTavernActionError(
   // A repair's binding write unlinks, so its refusal keeps the usual guidance.
   const bindingRefused = action === 'apply' && error.diagnostic?.field === 'worldbook-bindings'
     && error.diagnostic.reason === 'conflict-target-changed';
-  const uncertain = persistence?.completion === 'unknown' || persistence?.completion === 'partial-unknown';
+  const afterSubmission = !error.partial && isWorkshopTavernRefusalAfterSubmission(error);
+  const uncertain = persistence?.completion === 'unknown' || persistence?.completion === 'partial-unknown' || afterSubmission;
   const named = conflictRecovery(error);
   const recovery = text(named ?? (cacheDiverged
     ? 'recovery.cacheDiverged'
     : bindingRefused && !conflictAttributed(error)
       ? 'recovery.bindingRefused'
       : uncertain ? 'recovery.verify' : 'recovery.preview'));
+  // A refusal while draining a submitted save's requests never reads as unwritten.
+  if (afterSubmission) {
+    return failed(text('refusedAfterSubmission', { recovery })) + formatDiagnostic(error.diagnostic, text);
+  }
   if (cacheDiverged && !error.partial) {
     return failed(text('refusalNotWritten', { reason: text('reason.conflict-cache-diverged'), recovery }))
       + formatDiagnostic({ ...error.diagnostic, reason: undefined }, text);

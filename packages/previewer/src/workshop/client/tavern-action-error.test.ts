@@ -395,6 +395,26 @@ describe('Tavern binding refusal guidance', () => {
     }
   });
 
+  it.each([
+    { locale: 'en', reload: /reload Tavern/iu, notWritten: /nothing was written|was not written/iu },
+    { locale: 'zh', reload: /刷新酒馆/u, notWritten: /未写入/u },
+  ] as const)('never calls a write refused after its submission unwritten in $locale', ({ locale, reload, notWritten }) => {
+    // The binding was read back; then a settings request it overlapped lost its response.
+    const afterReadback = new WorkshopTavernBridgeActionError('stale', false, binding, 'action_repair_receipt_01', {
+      persistence: {
+        status: 'recorded', completion: 'not-submitted', confirmedWriteCount: 0, omittedWriteCount: 0,
+        writes: [{ target: 'character-binding', outcome: 'conflict-not-applied', elapsedMs: 1 }],
+      },
+      conflict: { status: 'recorded', origin: 'settings-save-indeterminate', checkpoint: 'settings-receipt' },
+    });
+    expect(workshopTavernStateOutcome(afterReadback)).toBe('unknown');
+    for (const action of ['apply-maintenance', 'apply'] as const) {
+      const message = presentWorkshopTavernActionError(action, afterReadback, locale);
+      expect(message).toMatch(reload);
+      expect(message).not.toMatch(notWritten);
+    }
+  });
+
   it.each(['en', 'zh'] as const)('never says a competing tab saved settings in %s', (locale) => {
     // A superseded claim proves only that another tab claimed the write.
     const superseded = presentWorkshopTavernActionError('apply', new WorkshopTavernBridgeActionError('stale', false, binding, undefined, {
