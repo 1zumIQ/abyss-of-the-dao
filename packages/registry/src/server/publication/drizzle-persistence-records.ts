@@ -33,8 +33,9 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import { findPostgresError } from '@daoyuan/database/workshop/server';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import {
   RegistryPublicationPersistenceError,
@@ -135,12 +136,32 @@ function persistenceFailure(error: unknown): RegistryPublicationPersistenceError
   );
 }
 
+function isThrownPersistenceError(reason: Cause.Reason<unknown>): reason is Cause.Die {
+  return Cause.isDieReason(reason) && reason.defect instanceof RegistryPublicationPersistenceError;
+}
+
+/** A persistence error a decoder threw is the port's declared failure, as if raised. */
+function declareThrownPersistenceErrors(cause: Cause.Cause<unknown>): Cause.Cause<unknown> {
+  return Cause.fromReasons(cause.reasons.map((reason) => (
+    isThrownPersistenceError(reason) ? Cause.makeFailReason(reason.defect) : reason
+  )));
+}
+
 /**
- * Runs one persistence operation for its Promise port. A thrown or failed
- * error becomes a typed persistence error; one already typed passes through.
+ * Runs one persistence operation for its Promise port. A raised error becomes
+ * a typed persistence error, and one already typed passes through, raised or
+ * thrown. Any other defect stays a defect: the server bridge records it as
+ * one, so the publication step stops on it instead of retrying it as an
+ * infrastructure outage.
  */
 export function protect<Value>(operation: Effect.Effect<Value, unknown>): Promise<Value> {
-  return runPromise(operation.pipe(Effect.catchDefect(Effect.fail), Effect.mapError(persistenceFailure)));
+  return runServerEffect(operation.pipe(
+    Effect.catchCauseIf(
+      (cause) => cause.reasons.some(isThrownPersistenceError),
+      (cause) => Effect.failCause(declareThrownPersistenceErrors(cause)),
+    ),
+    Effect.mapError(persistenceFailure),
+  ));
 }
 
 function canonicalHash(value: unknown): string {

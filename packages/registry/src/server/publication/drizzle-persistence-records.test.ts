@@ -1,9 +1,14 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 
+import { readFailureKind } from '@daoyuan/monitoring/failure-phase';
+import { workshopRegistryPublicationBusinessPort } from '@daoyuan/publication/server/registry-publication-business-port';
 import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain/snapshot-publication';
 
-import { releasePackageRelationIds } from './drizzle-persistence-records';
+import { persistenceError, protect, releasePackageRelationIds } from './drizzle-persistence-records';
+import { RegistryPublicationPersistenceError } from './persistence';
+import { classifyRegistryPublicationFailure } from './service-failure';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.relation_locks`;
@@ -86,5 +91,40 @@ describe('Registry release relation locks', () => {
         'dlc:daoyuan.registry_alpha': '^2.0.0',
       },
     ))).toEqual(['dlc:daoyuan.registry_alpha', 'dlc:daoyuan.registry_beta']);
+  });
+});
+
+describe('the Registry publication persistence port', () => {
+  it('keeps a persistence error a decoder throws as the port\'s declared failure', async () => {
+    const invalid = persistenceError('data_integrity', 'Stored Registry publication request is invalid');
+
+    await expect(protect(Effect.sync(() => {
+      throw invalid;
+    }))).rejects.toBe(invalid);
+    expect(readFailureKind(invalid)).toBe('failure');
+  });
+
+  it('maps an unrecognized raised error to a retryable infrastructure failure with its cause', async () => {
+    const outage = new Error('Neon connection terminated');
+
+    const error = await protect(Effect.fail(outage)).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(RegistryPublicationPersistenceError);
+    expect(error).toMatchObject({ code: 'infrastructure', cause: outage });
+    expect(classifyRegistryPublicationFailure(workshopRegistryPublicationBusinessPort, error).failure)
+      .toMatchObject({ code: 'REGISTRY_PERSISTENCE_UNAVAILABLE', retryable: true });
+  });
+
+  it('leaves a defect a defect, which the step stops on instead of retrying', async () => {
+    const defect = new TypeError('Cannot read properties of undefined (reading \'status\')');
+
+    const error = await protect(Effect.sync(() => {
+      throw defect;
+    })).catch((caught: unknown) => caught);
+
+    expect(error).toBe(defect);
+    expect(readFailureKind(defect)).toBe('defect');
+    expect(classifyRegistryPublicationFailure(workshopRegistryPublicationBusinessPort, error).failure)
+      .toMatchObject({ code: 'PUBLICATION_FAILURE_CLASSIFICATION_FAILED', retryable: false });
   });
 });
