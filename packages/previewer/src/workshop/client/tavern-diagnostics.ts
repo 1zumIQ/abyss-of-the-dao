@@ -33,6 +33,7 @@ import {
   WorkshopTavernSessionTerminatedError,
   isWorkshopTavernFinalReadbackDrift,
   isWorkshopTavernMutationOperation,
+  isWorkshopTavernRefusalAfterSubmission,
   workshopTavernApplyCompletion,
 } from './errors';
 
@@ -77,7 +78,7 @@ export function workshopTavernStateOutcome(error: unknown): WorkshopTavernStateO
   }
   if (error instanceof WorkshopTavernBridgeActionError) {
     if (error.controllerCode === 'apply-outcome-unknown') return 'unknown';
-    if (!error.partial) return 'not-modified';
+    if (!error.partial) return isWorkshopTavernRefusalAfterSubmission(error) ? 'unknown' : 'not-modified';
     // The host's write completion comes first: a final readback mismatch
     // proves the saved state is not the target, not that a write took effect.
     switch (workshopTavernApplyCompletion(error)?.completion) {

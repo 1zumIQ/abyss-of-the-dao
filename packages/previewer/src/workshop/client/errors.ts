@@ -227,6 +227,17 @@ export class WorkshopTavernBridgeActionError extends Error {
 }
 
 /**
+ * Whether the host refused after the write was submitted: while it drained
+ * the settings requests of a binding save it had already read back
+ * (`settings-receipt`). The host records the write as not applied, but it
+ * may have taken effect, so it is never presented as unwritten.
+ */
+export function isWorkshopTavernRefusalAfterSubmission(error: WorkshopTavernBridgeActionError): boolean {
+  const conflict = error.evidence?.conflict;
+  return conflict?.status === 'recorded' && conflict.checkpoint === 'settings-receipt';
+}
+
+/**
  * The host's persistence completion, when a v8 host sent one that agrees
  * with the failure's own `partial` flag and, for `confirmed`, with final
  * verification having been reached; null when unavailable.
