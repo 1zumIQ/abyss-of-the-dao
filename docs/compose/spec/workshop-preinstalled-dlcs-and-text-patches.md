@@ -322,6 +322,15 @@ mixed histories. The [deployment gate](./workshop-single-core-and-entry-replacem
 and normal resolution use that same catalog. Frozen plans retain their
 original inputs. Require a fresh Preview if replay is unsupported.
 
+The shipped catalogs read a record under any reserved built-in ID by its
+availability alone. A withdrawn record is retired history: it stays out of
+external candidates and never occupies the card's built-in node, while its
+signed history can still prove what it installed. An available record
+collides with the built-in node, and the Tavern runtime rejects an Index
+that holds one. Classifying former
+official releases by environment and signed artifact identities, and
+rejecting mixed histories, are not implemented.
+
 ### Source and target selection
 
 Use the ordinary [source-target plan](./workshop-single-core-and-entry-replacement.md#changing-the-installation).
