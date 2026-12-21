@@ -1,0 +1,8 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/client/client-store.ts": 4,
+    "src/server/http/handler.ts": 5,
+    "src/server/ranking-snapshots.ts": 2,
+    "src/server/redis/repository.ts": 1
+  }
+}

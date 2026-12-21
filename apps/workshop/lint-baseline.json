@@ -2,5 +2,19 @@
   "daoyuan-effect/no-patched-time": {
     "src/app/workshop/api/assets/_lib/attachment-lock-order.integration.test.ts": 3,
     "src/platform/providers/cloudflare/database.workers.test.ts": 3
+  },
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/app/workshop/api/_lib/site-rate-limit.ts": 1,
+    "src/platform/providers/cloudflare/cleanup-consumers.ts": 1,
+    "src/platform/providers/cloudflare/image-normalizer.ts": 1,
+    "src/platform/providers/cloudflare/maintenance-request.ts": 1,
+    "src/platform/providers/cloudflare/publication-image-verifier.ts": 1,
+    "src/platform/providers/cloudflare/wiki-generation.ts": 1,
+    "src/platform/providers/cloudflare/workflow-reconciliation.ts": 2,
+    "src/platform/providers/cloudflare/workflows/wiki-generation.ts": 1,
+    "src/platform/providers/cloudflare/workflows/wiki-publication.ts": 1,
+    "src/platform/publication/workflow-start.ts": 1,
+    "src/platform/registry/entry-preview-http.ts": 1,
+    "src/platform/registry/opening-directory-http.ts": 1
   }
 }

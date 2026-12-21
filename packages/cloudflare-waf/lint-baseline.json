@@ -1,0 +1,5 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/waf-client.ts": 1
+  }
+}

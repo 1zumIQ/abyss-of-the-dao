@@ -1,0 +1,6 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/og/render.tsx": 1,
+    "src/ui/ShareButton.tsx": 1
+  }
+}

@@ -71,7 +71,7 @@ export const catalogImages = {
   cleanupDirectory: (directory) => normalizeImageCleanupDirectory(directory ?? DEFAULT_IMAGE_CLEANUP_DIRECTORY),
   readCleanupManifest: () => readImageAssetManifest(IMAGE_ASSET_CLEANUP_MANIFEST_PATH),
   cleanupClient: (context) => runPromise(portStep(() => createImageCleanupR2Client({ environment: context.environment })).pipe(
-    // Wrangler output can carry the token, so the cause is not kept.
+    // oxlint-disable-next-line daoyuan-errors/map-error-keeps-cause -- Wrangler output can carry the token.
     Effect.mapError(() => blocked(
       'Cloudflare R2 credentials are unavailable: set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, or log in with wrangler for a single account',
       { missing: ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'] },

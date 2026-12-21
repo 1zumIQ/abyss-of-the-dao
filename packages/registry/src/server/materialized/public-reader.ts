@@ -41,15 +41,22 @@ import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryKindsAt } from '@d
 
 import * as Effect from 'effect/Effect';
 
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { createMaterializedRegistryQuery, type MaterializedRegistryQuery } from './query';
 import {
   readVerifiedMaterializedReleaseDocument,
   type MaterializedReleaseDocumentByteFetcher,
+  type MaterializedReleaseDocumentFailure,
   type VerifiedMaterializedReleaseDocumentV1,
 } from './release-document';
-import type { MaterializedRegistryReader, MaterializedRegistrySnapshot } from './registry-reader';
+import {
+  declareSnapshotReadFailure,
+  type MaterializedRegistryReadError,
+  type MaterializedRegistryReader,
+  type MaterializedRegistrySnapshot,
+} from './registry-reader';
 
 type PackageInput = Readonly<{ packageId: string }>;
 type ReleaseInput = Readonly<{ packageId: string; version: string }>;
@@ -75,6 +82,11 @@ export type MaterializedRegistryPublicReader = Readonly<{
   listTargets: (
     query: RegistryTargetsQueryV1,
   ) => Promise<RegistryTargetsResponseData>;
+}>;
+
+type VerifiedRelease = Readonly<{
+  snapshot: MaterializedRegistrySnapshot;
+  verified: VerifiedMaterializedReleaseDocumentV1;
 }>;
 
 type MaterializedRegistryPublicReaderOptions = Readonly<{
@@ -203,13 +215,15 @@ function projectRelations(
 export function createMaterializedRegistryPublicReader(
   options: MaterializedRegistryPublicReaderOptions,
 ): MaterializedRegistryPublicReader {
-  const currentSnapshot = Effect.tryPromise({ try: () => options.loadSnapshot(), catch: (cause) => cause });
+  const currentSnapshot = portStep(() => options.loadSnapshot(), declareSnapshotReadFailure);
   const currentQuery = Effect.map(currentSnapshot, createMaterializedRegistryQuery);
   const releaseDocument = (snapshot: MaterializedRegistrySnapshot, packageId: string, version: string) => (
     readVerifiedMaterializedReleaseDocument(snapshot, packageId, version, options.fetchReleaseDocumentBytes)
   );
 
-  const verifiedRelease = Effect.fn('registry.materialized.public-release')(function* (input: ReleaseInput) {
+  const verifiedRelease = Effect.fn('registry.materialized.public-release')(function* (
+    input: ReleaseInput,
+  ): Effect.fn.Return<VerifiedRelease, MaterializedRegistryReadError | MaterializedReleaseDocumentFailure> {
     const snapshot = yield* currentSnapshot;
     const verified = yield* releaseDocument(snapshot, input.packageId, input.version);
     return Object.freeze({ snapshot, verified });
@@ -235,7 +249,7 @@ export function createMaterializedRegistryPublicReader(
     });
   });
 
-  // A projection or query that throws rejects the read, as its async body once did.
+  // The Index query throws its refusals, so a throw of these reads is a failure.
   const run = <A>(read: Effect.Effect<A, unknown>): Promise<A> => (
     runServerEffect(read.pipe(Effect.catchDefect(Effect.fail)))
   );
@@ -245,8 +259,8 @@ export function createMaterializedRegistryPublicReader(
   );
   const fromRelease = <A>(
     input: ReleaseInput,
-    project: (release: Effect.Success<ReturnType<typeof verifiedRelease>>) => A,
-  ): Promise<A> => run(Effect.map(verifiedRelease(input), project));
+    project: (release: VerifiedRelease) => A,
+  ): Promise<A> => runServerEffect(Effect.map(verifiedRelease(input), project));
 
   return Object.freeze({
     listPackages: (query) => fromQueryPort((current) => current.listPackages(query)),

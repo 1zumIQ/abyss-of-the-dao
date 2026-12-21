@@ -1,0 +1,6 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/server/replacement-originals.ts": 1,
+    "src/server/submission-entry-source.ts": 1
+  }
+}

@@ -110,6 +110,11 @@ export class MaterializedRegistryReadError extends Error {
   }
 }
 
+/** Declares the one failure a {@link MaterializedRegistryReader} rejects with, for a `portStep` that calls it. */
+export function declareSnapshotReadFailure(raised: unknown): MaterializedRegistryReadError | undefined {
+  return raised instanceof MaterializedRegistryReadError ? raised : undefined;
+}
+
 export type MaterializedRegistryReaderOptions = Readonly<{
   readCurrentPointer: MaterializedRegistryCurrentPointerReader;
   fetchImmutableBytes: MaterializedRegistryByteFetcher;

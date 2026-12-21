@@ -1,0 +1,5 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/workshop/bounded-read.ts": 1
+  }
+}

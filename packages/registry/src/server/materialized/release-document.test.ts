@@ -1,6 +1,12 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
-import { describe, expect, it, vi } from 'vitest';
+import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { readFailureKind } from '@daoyuan/monitoring/failure-phase';
+import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
 
 import {
   identifyReleaseDocument,
@@ -13,7 +19,10 @@ import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry
 import {
   MaterializedReleaseDocumentReadError,
   loadVerifiedMaterializedReleaseDocument,
+  readVerifiedMaterializedReleaseDocument,
   type MaterializedReleaseDocumentByteFetcher,
+  type MaterializedReleaseDocumentFailure,
+  type VerifiedMaterializedReleaseDocumentV1,
 } from './release-document';
 import type { MaterializedRegistrySnapshot } from './registry-reader';
 
@@ -281,5 +290,71 @@ describe('verified materialized ReleaseDocument reads', () => {
       fetchBytes,
     )).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
     expect(fetchBytes).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReleaseDocument read failures', () => {
+  it('refuses with tagged Registry errors that keep their class, name and code', async () => {
+    const { snapshot, bytes } = await fixture({ releaseAvailability: 'yanked' });
+    const refusal = (id: string, admission: 'listed' | 'available') => runPromise(Effect.flip(
+      readVerifiedMaterializedReleaseDocument(snapshot, id, version, async () => bytes, admission),
+    ));
+
+    const missing = await refusal('not a package id', 'listed');
+    const yanked = await refusal(packageId, 'available');
+
+    expect(missing).toBeInstanceOf(WorkshopRegistryError);
+    expect(missing).toMatchObject({
+      _tag: 'RegistryPackageNotFound', name: 'WorkshopRegistryError', code: 'PACKAGE_NOT_FOUND', message: 'package not found',
+    });
+    expect(yanked).toBeInstanceOf(WorkshopRegistryError);
+    expect(yanked).toMatchObject({
+      _tag: 'RegistryReleaseNotFound', name: 'WorkshopRegistryError', code: 'RELEASE_NOT_FOUND', message: 'release not found',
+    });
+  });
+
+  it('keeps what the fetch raised as the cause of the read failure', async () => {
+    const { snapshot } = await fixture();
+    const offline = new Error('Offline');
+    for (const fetchBytes of [
+      () => Promise.reject(offline),
+      (): Promise<Uint8Array> => { throw offline; },
+    ]) {
+      const error: unknown = await loadVerifiedMaterializedReleaseDocument(snapshot, packageId, version, fetchBytes)
+        .catch((raised: unknown) => raised);
+
+      expect(error).toBeInstanceOf(MaterializedReleaseDocumentReadError);
+      expect(error).toMatchObject({ cause: offline });
+      expect(readFailureKind(error)).toBe('failure');
+    }
+  });
+
+  it('leaves a bug a defect instead of a refusal or an outage', async () => {
+    const { snapshot, bytes } = await fixture();
+    const bug = new TypeError('evidence is broken');
+
+    await expect(loadVerifiedMaterializedReleaseDocument(
+      snapshot, packageId, version, async () => bytes, 'listed', { reuse: () => { throw bug; } },
+    )).rejects.toBe(bug);
+    expect(readFailureKind(bug)).toBe('defect');
+  });
+
+  it('makes a failure added to the read a type error in a consumer that declares what it leaves', () => {
+    class ReleaseEmbargoed extends Data.TaggedError('ReleaseEmbargoed') {}
+    type Read<E> = Effect.Effect<VerifiedMaterializedReleaseDocumentV1, E>;
+    type Consumer = Effect.Effect<VerifiedMaterializedReleaseDocumentV1 | null, MaterializedReleaseDocumentReadError>;
+    const orNull = {
+      RegistryPackageNotFound: () => Effect.succeed(null),
+      RegistryReleaseNotFound: () => Effect.succeed(null),
+    };
+    const consume = (read: Read<MaterializedReleaseDocumentFailure>): Consumer => read.pipe(Effect.catchTags(orNull));
+    const consumeAdded = (read: Read<MaterializedReleaseDocumentFailure | ReleaseEmbargoed>): Consumer => (
+      // @ts-expect-error -- the added failure is neither handled nor declared.
+      read.pipe(Effect.catchTags(orNull))
+    );
+
+    expectTypeOf(readVerifiedMaterializedReleaseDocument).returns.toEqualTypeOf<Read<MaterializedReleaseDocumentFailure>>();
+    expectTypeOf(consume).returns.toEqualTypeOf<Consumer>();
+    expectTypeOf(consumeAdded).returns.toEqualTypeOf<Consumer>();
   });
 });

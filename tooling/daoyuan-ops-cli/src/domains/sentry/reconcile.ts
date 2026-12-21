@@ -14,8 +14,9 @@ import { step } from '../../kernel/step';
 export default defineOperation(sentryReconcileContract, Effect.fn('ops-cli.sentry.reconcile')(function* (input, context) {
   const configuration = yield* step(context, 'resolve-credentials', portStep(() => (
     readSentryUploadConfiguration(context.repositoryRoot, input.target, context.environment)
-  )).pipe(Effect.mapError(() => blocked('Sentry credentials are not configured (SENTRY_AUTH_TOKEN or .env.sentry-build-plugin)', {
+  )).pipe(Effect.mapError((cause) => blocked('Sentry credentials are not configured (SENTRY_AUTH_TOKEN or .env.sentry-build-plugin)', {
     missing: ['SENTRY_AUTH_TOKEN'],
+    cause,
   }))));
   const deployedAt = new Date(input.deployedAt);
   const result = { target: input.target, version: input.version, commit: input.commit, deployedAt: deployedAt.toISOString() };

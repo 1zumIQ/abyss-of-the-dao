@@ -24,7 +24,7 @@ export default defineOperation(authCheckContract, Effect.fn('ops-cli.auth.check'
   const providers: Record<string, boolean> = {};
   for (const [name, check] of Object.entries(checks)) {
     providers[name] = yield* step(context, name, portStep(check).pipe(
-      // Provider output can echo credentials; the run log keeps the tool's own output.
+      // oxlint-disable-next-line daoyuan-errors/map-error-keeps-cause -- provider output can echo credentials; the run log keeps the tool's own output.
       Effect.mapError(() => blocked(`${name} credentials are not ready`)),
     )).pipe(Effect.as(true), Effect.catch(() => Effect.succeed(false)));
   }

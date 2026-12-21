@@ -1,0 +1,9 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/browser/dpop-adapter.ts": 2,
+    "src/browser/dpop-persistence.ts": 1,
+    "src/browser/facade.ts": 9,
+    "src/wiki/discord-oauth/callback.ts": 1,
+    "src/wiki/discord-oauth/start.ts": 1
+  }
+}

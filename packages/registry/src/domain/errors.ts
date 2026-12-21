@@ -19,3 +19,21 @@ export class WorkshopRegistryError extends Error {
     this.name = 'WorkshopRegistryError';
   }
 }
+
+/** The current Index offers no such package. Its `_tag` lets an Effect recover from it alone. */
+export class RegistryPackageNotFound extends WorkshopRegistryError {
+  readonly _tag = 'RegistryPackageNotFound' as const;
+
+  constructor(options?: ErrorOptions) {
+    super('PACKAGE_NOT_FOUND', 'package not found', options);
+  }
+}
+
+/** The package has no such release, or none this read admits. */
+export class RegistryReleaseNotFound extends WorkshopRegistryError {
+  readonly _tag = 'RegistryReleaseNotFound' as const;
+
+  constructor(options?: ErrorOptions) {
+    super('RELEASE_NOT_FOUND', 'release not found', options);
+  }
+}
