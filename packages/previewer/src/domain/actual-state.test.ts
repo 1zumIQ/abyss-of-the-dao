@@ -13,6 +13,7 @@ import {
 } from '@daoyuan/domain/registry/release-document';
 
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
+import { createLocalPreviewCoreReplacementSource } from './core-originals';
 import type { InstalledPackageRecognitionV1 } from './installed-package-recognition';
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
@@ -890,13 +891,15 @@ describe('local preview actual state', () => {
       };
       const file = snapshot();
       const [replaceString] = workshopCharacterPoolSupersededReplaceStrings(binding.coreVersion, 0);
-      const read = (runOnEdit: boolean) => createLocalPreviewActualStateV1({
-        snapshot: { ...file, projection: { ...file.projection, regexes: file.projection.regexes.map(entry => ({
+      const read = (runOnEdit: boolean) => {
+        const capture: LocalSnapshotV1 = { ...file, projection: { ...file.projection, regexes: file.projection.regexes.map(entry => ({
           ...entry, contentIdentity: { kind: 'source-record', value: { ...patchedRegex, runOnEdit, replaceString } },
-        })) } },
-        binding, recognition: { markerCount: 0, releases: [] }, closure: null,
-        verifiedOriginals: new Map([[entryId, patchedRegex]]),
-      }).core;
+        })) } };
+        return createLocalPreviewActualStateV1({
+          snapshot: capture, binding, recognition: { markerCount: 0, releases: [] }, closure: null,
+          core: createLocalPreviewCoreReplacementSource(binding, capture, new Map([[entryId, patchedRegex]])),
+        }).core;
+      };
       expect(read(false)?.installedBuiltinDlcs).toContain(dlcPackageId);
       expect(read(true)?.entries[0]?.bindingStatus).toBe('modified');
     });

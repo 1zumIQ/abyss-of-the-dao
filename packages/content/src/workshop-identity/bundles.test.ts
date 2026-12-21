@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cardBundles, cardDlcs, installedBuiltinDlcsOn, injectionId } from './bundles';
+import { cardBundles, cardDlcs, effectiveBuiltinDlcs, installedBuiltinDlcsOn, injectionId } from './bundles';
 
 // Shipped built-in DLC identities.
 const CREATOR = 'dlc:daoyuan.character_creator';
@@ -56,5 +56,26 @@ describe('installed built-in DLCs after an in-place card upgrade', () => {
   it('keeps every removal recorded on the same card', () => {
     expect(installedBuiltinDlcsOn('5.7.0', [MVU], '5.7.0')).toEqual([MVU]);
     expect(installedBuiltinDlcsOn('5.7.0', [], '5.7.0')).not.toContain(JUBAOQIANKUN);
+  });
+});
+
+describe('effective built-in DLCs of a captured card', () => {
+  const preinstalled = (version: string) => cardBundles(version).map(({ packageId }) => packageId).sort();
+
+  it('reads a recorded membership on the captured card', () => {
+    expect(effectiveBuiltinDlcs('5.7.0', { installedBuiltinDlcs: [CREATOR, MVU], coreVersion: '5.6.0' }))
+      .toEqual(installedBuiltinDlcsOn('5.7.0', [CREATOR, MVU], '5.6.0'));
+    expect(effectiveBuiltinDlcs('5.7.0', { installedBuiltinDlcs: [], coreVersion: '5.7.0' })).toEqual([]);
+  });
+
+  it('installs the preinstalled DLCs without a record, and injection only on evidence', () => {
+    expect(effectiveBuiltinDlcs('5.7.0', null)).toEqual(preinstalled('5.7.0'));
+    expect(effectiveBuiltinDlcs('5.6.0', {}, true)).toEqual([...preinstalled('5.6.0'), injectionId].sort());
+    expect(effectiveBuiltinDlcs('5.4.0', null, true)).toEqual([injectionId]);
+  });
+
+  it('records nothing for a card that offers or installs no built-in DLC', () => {
+    expect(effectiveBuiltinDlcs('5.1.0', null, true)).toBeUndefined();
+    expect(effectiveBuiltinDlcs('5.4.0', null)).toBeUndefined();
   });
 });

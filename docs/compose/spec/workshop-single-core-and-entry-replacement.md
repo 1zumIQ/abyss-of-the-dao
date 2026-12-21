@@ -46,7 +46,7 @@ release alone.
 | Historical target | Dependency | Conflict |
 | --- | --- | --- |
 | `daoyuan.regex.workshop_character_injection` | Require [Workshop Injection](#official-character-pool-dlc). | Exclude matching injection versions. |
-| Component with a proven optional owner on this card | Require that DLC. | Exclude matching versions of that DLC. |
+| Component with a proven optional owner on this card | Require that DLC when it is the only owner. | Exclude matching versions of every owner. |
 | Component retained in required core | Require `daoyuan.core`. | Reject this core if its version matches. |
 | Explicit core, DLC or Mod ID | Keep the declared dependency. | Keep the declared conflict. |
 
@@ -58,8 +58,10 @@ Use the common owner only when all members exist and agree. Groups confer
 no ownership. Keep no separate mapping table. For unknown components or
 missing members, retain the legacy fallback: dependencies constrain core and
 conflicts block that candidate with a diagnostic. When members have multiple
-owners, expand the relation to every owner on the exact card instead of
-marking the component ineligible.
+owners, a conflict names every owner on the exact card instead of marking
+the component ineligible. A dependency cannot require every alternative, so
+it constrains `daoyuan.core` with its range. The [shared interpretation](../../../packages/domain/src/resolution/historical-relations.ts)
+owns these rules for every consumer.
 
 Preserve each original range, including when several declarations converge
 on one ID. Require all dependencies and honor every matching conflict.
@@ -74,6 +76,15 @@ the entry `daoyuan.regex.开局创造人物2`. On 5.7.0 its owner is
 `dlc:daoyuan.character_creator`. A matching conflict allows the replacement
 creator and its dependents when that DLC is absent. On a card where core
 owns the entry, the conflict blocks that card.
+
+Preview and Registry details show each signed declaration beside what the
+chosen card reads it as. Without a card, they keep the general reading. The
+editor never rewrites a saved component relation on its own. It reads the
+relation on every registered card the Draft's `daoyuan.core` dependency
+admits, or on every registered card without one. It offers a one-step
+replacement only when one target states the same constraint on all of them,
+keeping the range. Otherwise it lists what the relation means there and
+leaves the edit to the author.
 
 Use the [resolver's per-card attempts](../../../packages/domain/src/resolution/pre-publication-candidate.ts)
 for eligibility and diagnostics. Recognize built-in targets without an

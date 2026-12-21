@@ -188,6 +188,7 @@ export function heavyConfigurationGraph(): LocalPreviewGraphViewModelV1 {
       targetOwnerId: `mod:${PUBLISHERS[0]!.replace(/0$/u, '9')}.archive`,
       targetKind: 'package',
       targetNodeId: `package:mod:${PUBLISHERS[0]!.replace(/0$/u, '9')}.archive`,
+      targetLabel: { kind: 'unrecognized', subject: 'package' },
       ranges: { actual: '>=0.3.0', proposed: '>=0.3.0' },
       change: 'preserved',
       verification: 'verified',

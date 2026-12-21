@@ -1,7 +1,14 @@
-import { emptyTavernSnapshot, loreEntry, tavernRegex } from '../../testing/tavern-snapshot';
+import { currentTavernSnapshot, emptyTavernSnapshot, loreEntry, tavernRegex } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
 
+import { injectionId } from '@daoyuan/content/workshop-identity';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  workshopCharacterPoolFindRegex,
+  workshopCharacterPoolReplaceString,
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   projectWorkshopTavernObservableV2ToV1,
   projectWorkshopTavernRegexObservableV1,
@@ -16,6 +23,7 @@ import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
 import {
   createLocalPreviewCoreReplacementSource,
   compareLocalPreviewCoreContent,
+  historicalInjectionCandidates,
 } from './core-originals';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
 import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
@@ -216,5 +224,101 @@ describe('local preview core replacement originals', () => {
     })).toBe('modified');
     // Content that projects to no Worldbook behavior never matches a capture.
     expect(compareLocalPreviewCoreContent(definitions[2]!, local, 0, {})).toBe('modified');
+  });
+});
+
+describe('historical character-pool injection effects', () => {
+  const coreVersion = '5.5.7';
+  const SLOT_ID = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0]!.sourceEntryId;
+  const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0]!.slot;
+  const original = tavernRegex({
+    id: '01890d57-02d8-4cc1-98a1-000000000010',
+    scriptName: 'Pool slot',
+    findRegex: `[${slot}]`,
+    replaceString: 'Card pool',
+  });
+  const current = workshopCharacterPoolReplaceString(coreVersion, 0);
+  const [superseded] = workshopCharacterPoolSupersededReplaceStrings(coreVersion, 0);
+  const reviewedFind = workshopCharacterPoolFindRegex(slot);
+
+  function poolBinding(embedded = true): LocalCardManifestBindingV1 {
+    const entry = {
+      entryId: SLOT_ID,
+      kind: 'regex',
+      defaultEnabled: true,
+      sourceBinding: { sourceType: 'regex', sourceId: original.id, sourceName: original.scriptName, contentHash: HASH },
+      ...(embedded && { tavernRegex: original }),
+    };
+    return {
+      ...binding(),
+      coreVersion,
+      manifest: { ...binding().manifest, coreVersion, entries: [entry] },
+      entries: [{ entryId: SLOT_ID, kind: 'regex', status: 'modified', sourceIndex: 0, enabled: true, diagnostics: [] }],
+    } as unknown as LocalCardManifestBindingV1;
+  }
+
+  function captured(fields: Partial<typeof original>, installation: Record<string, unknown> | null = null) {
+    return createLocalSnapshotFromWorkshopTavern({
+      ...currentTavernSnapshot(),
+      snapshotId: 'snapshot_pool_slot',
+      cardName: 'Fixture card',
+      installation,
+      regexes: [{ sourceId: 'regex_source_0', managed: null, regex: { ...original, ...fields } }],
+    } as never);
+  }
+
+  function ledger(fields: Record<string, unknown>) {
+    return {
+      installationId: '01890d57-02d8-4cc1-98a1-123456789777',
+      revision: 2,
+      registry: { trustDomain: 'preview', generation: '1', indexSha256: 'a'.repeat(64) },
+      planHash: '6'.repeat(64),
+      packages: [],
+      replacements: [],
+      ...fields,
+    };
+  }
+
+  it.each([
+    ['the current template', { findRegex: reviewedFind, replaceString: current }],
+    ['a superseded template', { findRegex: reviewedFind, replaceString: superseded! }],
+    ['a superseded template under the card\'s own find', { replaceString: superseded! }],
+  ])('reads %s no Ledger records as a historical injection effect', (_name, fields) => {
+    const source = createLocalPreviewCoreReplacementSource(poolBinding(), captured(fields))!;
+    expect(historicalInjectionCandidates(poolBinding(), captured(fields))).toEqual([SLOT_ID]);
+    expect(source.historicalInjections()).toEqual([SLOT_ID]);
+    expect(source.observe(SLOT_ID)).toBe('exact');
+  });
+
+  it('still reads a player edit of the slot as modified', () => {
+    const source = createLocalPreviewCoreReplacementSource(poolBinding(), captured({ replaceString: 'My pool' }))!;
+    expect(source.historicalInjections()).toEqual([]);
+    expect(source.observe(SLOT_ID)).toBe('modified');
+  });
+
+  it('needs the card\'s original to recognize an effect', () => {
+    const capture = captured({ findRegex: reviewedFind, replaceString: current });
+    expect(createLocalPreviewCoreReplacementSource(poolBinding(false), capture)!.historicalInjections()).toEqual([]);
+    const verified = new Map([[SLOT_ID, projectTavernOriginalToWorkshopEntryContent({ kind: 'regex', tavernRegex: original })]]);
+    expect(createLocalPreviewCoreReplacementSource(poolBinding(false), capture, verified)!.historicalInjections())
+      .toEqual([SLOT_ID]);
+  });
+
+  it.each([
+    ['records built-in membership', ledger({ installedBuiltinDlcs: [], coreVersion })],
+    ['records an external injection release', ledger({ packages: [{ packageId: injectionId, version: coreVersion }] })],
+  ])('leaves the slot to the Ledger when it %s', (_name, installation) => {
+    const fields = { findRegex: reviewedFind, replaceString: current };
+    expect(historicalInjectionCandidates(poolBinding(), { ...captured(fields), tavern: { ...captured(fields).tavern!, installation } } as never))
+      .toEqual([]);
+  });
+
+  it('accepts a reviewed template on recorded content only where injection declares it', () => {
+    const source = createLocalPreviewCoreReplacementSource(poolBinding(), captured({ replaceString: superseded! }))!;
+    const content = projectTavernOriginalToWorkshopEntryContent({ kind: 'regex', tavernRegex: original });
+    expect(source.observe(SLOT_ID, { content, ownerVersion: coreVersion, declarations: [{ packageId: injectionId }] }))
+      .toBe('exact');
+    expect(source.observe(SLOT_ID, { content, ownerVersion: coreVersion, declarations: [{ packageId: 'mod:other' }] }))
+      .toBe('modified');
   });
 });

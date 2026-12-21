@@ -1,9 +1,10 @@
-import { cardDlcs, isBuiltinDlc, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import semver from 'semver';
 
 import {
   builtinDlcNode,
   normalizeReleaseRelations,
+  reservedPackageRecord,
   DAOYUAN_CORE_ID,
   type ResolutionRelation,
 } from '@daoyuan/domain/resolution/historical-relations';
@@ -200,7 +201,7 @@ function createCardCatalogNode(coreVersion: string, packageId?: string): Catalog
 function compileCatalog(index: RegistryIndex, coreVersion: string | null): CompiledCatalog {
   const packageNodes = new Map<string, CatalogNode>();
   for (const pkg of index.packages) {
-    if (pkg.availability === 'withdrawn' && isBuiltinDlc(pkg.packageId)) continue;
+    if (reservedPackageRecord(pkg.packageId, pkg.availability === 'withdrawn') === 'retired') continue;
     packageNodes.set(pkg.packageId, createPackageCatalogNode(pkg, coreVersion));
   }
   return Object.freeze({

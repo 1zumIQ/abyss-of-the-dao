@@ -1,7 +1,7 @@
 import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
-import { DAOYUAN_CORE_ID, isBuiltinDlc, cardDlcs } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, cardDlcs } from '@daoyuan/content/workshop-identity';
 import satisfies from 'semver/functions/satisfies';
-import { builtinDlcNode, normalizeReleaseRelations, type NormalizedReleaseRelations, type ResolutionRelation } from '@daoyuan/domain/resolution/historical-relations';
+import { builtinDlcNode, normalizeReleaseRelations, reservedPackageRecord, type NormalizedReleaseRelations, type ResolutionRelation } from '@daoyuan/domain/resolution/historical-relations';
 import { replacementLoadOrder } from '@daoyuan/domain/resolution/replacement-targets';
 import { compareWorkshopEntryPatchDeclarations, workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
@@ -338,7 +338,7 @@ export function selectRegistryMemberships(
   let releaseCount = 0;
   for (const pkg of index.packages) {
     releaseCount += pkg.releases.length;
-    if ((pkg.availability !== 'withdrawn' && isBuiltinDlc(pkg.packageId))
+    if (reservedPackageRecord(pkg.packageId, pkg.availability === 'withdrawn') === 'colliding'
       || packageIds.has(pkg.packageId) || releaseCount > REGISTRY_INDEX_MAX_RELEASES) failRegistry();
     packageIds.add(pkg.packageId);
     const versions = new Set<string>();
