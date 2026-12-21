@@ -185,6 +185,20 @@ it.each([
   })).toThrow();
 });
 
+it('checks dependencies and conflicts between external releases on a named card', () => {
+  const peer = { ...release, packageId: 'dlc:daoyuan.peer' };
+  const check = (dependencies: Record<string, string>, conflicts = {}) => selectRegistryMemberships({
+    schemaVersion: 7, cardManifests: [], openingDirectory: {},
+    packages: [release, peer].map(({ packageId, version }) => ({
+      packageId, availability: 'withdrawn' as const,
+      releases: [{ version, ...(packageId === release.packageId && { dependencies, conflicts }) }],
+    })),
+  }, new Set(), { coreVersion: '5.7.1', installedBuiltinDlcs: [], packages: [target(), target({ release: peer })], replacements: [] });
+  expect(check({ [peer.packageId]: '^1.0.0' }).memberships.size).toBe(0);
+  expect(() => check({ [peer.packageId]: '^2.0.0' })).toThrow();
+  expect(() => check({}, { [peer.packageId]: '*' })).toThrow();
+});
+
 it('orders retained providers through the selected card DLC node', () => {
   const builtin = builtinDlcs[0]!;
   const providers = ['dlc:daoyuan.a_first', 'dlc:daoyuan.b_second'].map(packageId => ({ ...release, packageId }));

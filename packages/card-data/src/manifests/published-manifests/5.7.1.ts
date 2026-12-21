@@ -9,8 +9,156 @@ const manifest: unknown = applyManifestDelta(base, {
     "formalName": "《道渊》v5.7.1",
     "contentHash": "sha256:f741ee785e84b1c6da3a0c11b95425aaa19f6989d26e7252da7ddf6708d9d4c4"
   },
-  "$del": [
-    "preinstalledDlcs"
+  "preinstalledDlcs": [
+    {
+      "packageId": "dlc:daoyuan.jubaoqiankun",
+      "displayName": "聚宝乾坤",
+      "memberEntryIds": [
+        "daoyuan.worldbook.势力详情_万宝楼",
+        "daoyuan.character.万金柝",
+        "daoyuan.character.万璇玑",
+        "daoyuan.character.小翠",
+        "daoyuan.worldbook.势力详情_黑金阁",
+        "daoyuan.character.金玉满",
+        "daoyuan.character.百铃",
+        "daoyuan.character.谭茜"
+      ]
+    },
+    {
+      "packageId": "dlc:daoyuan.taohuazhuozhuo",
+      "displayName": "桃花灼灼",
+      "memberEntryIds": [
+        "daoyuan.worldbook.势力详情_桃花宗",
+        "daoyuan.character.桃幽",
+        "daoyuan.character.颜小落",
+        "daoyuan.character.桃夭诺"
+      ]
+    },
+    {
+      "packageId": "dlc:daoyuan.xingluowanxiang",
+      "displayName": "星罗万象",
+      "memberEntryIds": [
+        "daoyuan.worldbook.势力详细_星道宗",
+        "daoyuan.worldbook.详细人物_星宿",
+        "daoyuan.worldbook.详细人物_凤灵儿",
+        "daoyuan.worldbook.详细人物_公孙清"
+      ]
+    },
+    {
+      "packageId": "dlc:daoyuan.zhutianguren",
+      "displayName": "诸天故人",
+      "memberEntryIds": [
+        "daoyuan.worldbook.详细人物_韩立",
+        "daoyuan.worldbook.详细人物_南宫婉",
+        "daoyuan.worldbook.详细人物_王林",
+        "daoyuan.worldbook.详细人物_红蝶",
+        "daoyuan.worldbook.详细人物_白小纯",
+        "daoyuan.worldbook.详细人物_候小妹",
+        "daoyuan.worldbook.详细人物_古月方源",
+        "daoyuan.worldbook.详细人物_宋文",
+        "daoyuan.worldbook.人物详情_苏辰",
+        "daoyuan.worldbook.详细人物_宫银叶"
+      ]
+    },
+    {
+      "packageId": "dlc:daoyuan.jiewaixinke",
+      "displayName": "界外新客",
+      "memberEntryIds": [
+        "daoyuan.worldbook.详细人物_红莲",
+        "daoyuan.worldbook.人物详情_辟易川",
+        "daoyuan.worldbook.人物详情_黑姬结灯",
+        "daoyuan.worldbook.人物详情_九歌",
+        "daoyuan.worldbook.人物详情_显宝",
+        "daoyuan.worldbook.人物详情_卡斯蒂利亚_哈布斯堡",
+        "daoyuan.worldbook.人物详情_君姝",
+        "daoyuan.worldbook.人物详情_姬觅弥",
+        "daoyuan.worldbook.人物详情_李铭",
+        "daoyuan.worldbook.人物详情_云初未来",
+        "daoyuan.worldbook.人物详情_白玖",
+        "daoyuan.worldbook.妖族人物_白噗噜",
+        "daoyuan.worldbook.人物详情_天铭虚"
+      ]
+    },
+    {
+      "packageId": "dlc:daoyuan.zhongshengbaixiang",
+      "displayName": "众生百相",
+      "memberEntryIds": [
+        "daoyuan.worldbook.人物详情_欧阳灵",
+        "daoyuan.worldbook.人物详情_晏青",
+        "daoyuan.worldbook.人物详情_小d",
+        "daoyuan.worldbook.人物详情_白祈昼",
+        "daoyuan.worldbook.人物详情_璃宫花火",
+        "daoyuan.worldbook.人物详情_叶焚渊",
+        "daoyuan.worldbook.人物详情_海伊",
+        "daoyuan.worldbook.人物详情_柳舞蝶",
+        "daoyuan.worldbook.人物详情_白疏影",
+        "daoyuan.worldbook.人物详情_李溯",
+        "daoyuan.worldbook.人物详情_樊月汐",
+        "daoyuan.worldbook.人物详情_代安池",
+        "daoyuan.worldbook.人物详情_苏慕渊",
+        "daoyuan.worldbook.人物详情_燕重微",
+        "daoyuan.worldbook.人物详情_林素铃",
+        "daoyuan.worldbook.人物详情_苏清漪",
+        "daoyuan.worldbook.人物详情_姜梦",
+        "daoyuan.worldbook.人物详情_白倾颜",
+        "daoyuan.worldbook.人物详情_顾清清",
+        "daoyuan.worldbook.妖族人物_萝敏",
+        "daoyuan.worldbook.人物详情_尹熙雯",
+        "daoyuan.worldbook.人物详情_岚清影",
+        "daoyuan.worldbook.人物详情_岚德",
+        "daoyuan.worldbook.人物详情_残无心",
+        "daoyuan.worldbook.人物详情_毋忘",
+        "daoyuan.worldbook.人物详情_祈",
+        "daoyuan.worldbook.人物详情_龙清宛",
+        "daoyuan.worldbook.人物详情_夜魅魇",
+        "daoyuan.worldbook.人物详情_古娜扎",
+        "daoyuan.worldbook.人物详情_苏灵素",
+        "daoyuan.worldbook.人物详情_文十七",
+        "daoyuan.worldbook.详细人物_南可熙",
+        "daoyuan.worldbook.人物详情_李未晞",
+        "daoyuan.worldbook.人物详情_檀虹羽",
+        "daoyuan.worldbook.人物详情_紫澪",
+        "daoyuan.worldbook.人物详情_艾瑟莉雅"
+      ]
+    },
+    {
+      "packageId": "dlc:daoyuan.zhanxianmeng",
+      "displayName": "斩仙盟",
+      "memberEntryIds": [
+        "daoyuan.worldbook.势力详情_斩仙盟",
+        "daoyuan.worldbook.人物详情_叶云娇",
+        "daoyuan.worldbook.人物详情_苏半夏",
+        "daoyuan.worldbook.人物详情_洛挽心"
+      ]
+    },
+    {
+      "packageId": "dlc:daoyuan.character_creator",
+      "displayName": "开局创造人物2",
+      "memberEntryIds": [
+        "daoyuan.regex.开局创造人物2"
+      ]
+    },
+    {
+      "packageId": "dlc:daoyuan.mvu_statusbar",
+      "displayName": "MVU状态栏",
+      "memberEntryIds": [
+        "daoyuan.regex.mvu_statusbar"
+      ]
+    },
+    {
+      "packageId": "dlc:daoyuan.chiyu_statusbar",
+      "displayName": "【吃鱼】道渊状态栏 V2.0.1",
+      "memberEntryIds": [
+        "daoyuan.regex.吃鱼_mvu状态栏_v1_9_5"
+      ]
+    },
+    {
+      "packageId": "dlc:daoyuan.qiyue_statusbar",
+      "displayName": "【123321】MVU状态栏 · 绮月三景",
+      "memberEntryIds": [
+        "daoyuan.regex.绮月三景"
+      ]
+    }
   ],
   "entries": {
     "daoyuan.worldbook.npc人物生成规则": {

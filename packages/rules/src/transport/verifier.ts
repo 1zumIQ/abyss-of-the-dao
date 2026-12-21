@@ -15,6 +15,8 @@ import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
 import {
   workshopTavernApplyPlanSchemaV3,
+  workshopTavernEvidenceReleaseKeyV1,
+  workshopTavernPlanReleaseKeyV1,
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernArtifactTransfersSchemaV1,
   workshopTavernHistoricalDocumentsSchema,
@@ -339,9 +341,10 @@ export function createWorkshopDymodTransportVerifier(
       }, stage);
       const decoded = decodeIndex(registrySnapshot.indexBytes, descriptor.indexSha256, ownership === 'transfer');
       const { index } = decoded;
-      const selections = createPlanSelections(plan);
+      const historyKeys = new Set(historicalDocuments.map(releaseKey));
+      const selections = createPlanSelections(plan, historyKeys);
       const { memberships, history } = selectRegistryMemberships(
-        index, selections, plan.target, new Set(historicalDocuments.map(releaseKey)),
+        index, selections, plan.target, historyKeys,
       );
       if (history.size !== historicalDocuments.length) throw workshopDymodVerificationFailure();
       yield* requireRules(registryMembershipRuleset, { memberships, evidence: plan.evidence }, stage);
@@ -383,19 +386,30 @@ export function createWorkshopDymodTransportVerifier(
         const key = releaseKey(release);
         if (baseReleases.has(key)) historicalEntries.set(key, entries);
       }
+      const removalSources = new Map<string, WorkshopDymodVerifiedReleaseMaterial>();
       for (const item of historicalDocuments) {
         const key = releaseKey(item);
-        const { release, releaseDocumentByteLength } = history.get(key)!;
-        if (!baseReleases.has(key) || item.bytes.byteLength !== releaseDocumentByteLength) throw workshopDymodVerificationFailure();
+        const { release, releaseDocumentByteLength, yanked } = history.get(key)!;
+        const selection = selections.get(key)!;
+        const evidenceKey = workshopTavernEvidenceReleaseKeyV1(release);
+        const removing = yanked && selection.source && !selection.target
+          && workshopTavernPlanReleaseKeyV1(selection.source.release) === evidenceKey;
+        if ((!baseReleases.has(key) && !removing) || item.bytes.byteLength !== releaseDocumentByteLength) throw workshopDymodVerificationFailure();
         const bytes = ownership === 'transfer' ? takeBytes(item.bytes) : Uint8Array.from(item.bytes);
         if (!(yield* matchesReleaseDocumentBytes(bytes, release))) throw workshopDymodVerificationFailure();
         const document = yield* verifiedDocument(release, bytes);
         releaseOwnedBytes(bytes);
-        historicalEntries.set(key, verifiedReleaseEntries(document));
+        if (removing) {
+          const inventory = createVerifiedReleaseInventory(document);
+          yield* requireRules(planInventoryRuleset, { selection, contentVersion: document.contentVersion, ...inventory });
+          removalSources.set(evidenceKey, { release, package: document.package, ...inventory });
+        }
+        if (baseReleases.has(key)) historicalEntries.set(key, verifiedReleaseEntries(document));
       }
       return Object.freeze({
         ...(cardManifest && { cardManifest }),
         historicalCard,
+        ...(removalSources.size && { removalSources }),
         ...(historicalEntries.size && { historicalEntries }),
         registry: createVerifiedRegistryAuthority(descriptor, plan.evidence, memberships),
         materials: Object.freeze(materials),

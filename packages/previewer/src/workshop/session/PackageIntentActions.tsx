@@ -13,7 +13,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 import {
   useWorkshopPreviewPackage,
 } from './WorkshopPreviewSession';
-import { availablePackageUpdateVersion } from '@daoyuan/previewer/view-model/package-update';
 import { useToast } from '@daoyuan/ui/toast';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Notice } from '@daoyuan/ui/notice';
@@ -160,11 +159,7 @@ export function DirectoryPackageIntentStatus({
   const planned = selection.actual !== selection.proposed || switching;
   const failed = command.state.status === 'failed';
   // The same rule that offers the card's Update action, so the pill and the button never disagree.
-  const updatable = !failed && !selection.unsupportedCard && !planned && availablePackageUpdateVersion({
-    actualVersion: selection.actualVersion,
-    proposedVersion: selection.proposedVersion,
-    latestAvailableVersion: item.latestRelease.version,
-  }) !== null;
+  const updatable = !failed && !selection.unsupportedCard && !planned && model.primary?.icon === 'update';
   const Icon = failed || selection.unsupportedCard ? CircleAlert
     : planned ? Clock3 : updatable ? ArrowUpCircle : CircleCheck;
   const shortText = failed ? t("action_failed") : selection.unsupportedCard ? t("unsupported")
@@ -448,7 +443,7 @@ export function DirectoryPackageIntentAction({
 
 /** Package hero actions: primary action or retry, secondary action, and status row. */
 export function ExactReleaseIntentActions({
-  packageId,
+  latest, packageId,
   version,
   availability,
   interactive,
@@ -456,12 +451,13 @@ export function ExactReleaseIntentActions({
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';
+  latest?: boolean;
   interactive: boolean;
 }>) {
   const t = useTranslations(packageInstallMessages);
   const { locale } = useLocale();
   const { command, selection } = useWorkshopPreviewPackage(packageId);
-  const model = presentReleasePackageInstall(selection, { version, availability }, locale);
+  const model = presentReleasePackageInstall(selection, { version, availability, latest }, locale);
   const { pending, intentDisabled, primary, primaryDisabled } =
     packageInstallControls(model, command.state, interactive, selection.unsupportedCard, locale);
 

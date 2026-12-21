@@ -393,6 +393,7 @@ function overlayReleaseAvailability(
     return { ...previous, packages };
   }
 
+  if (isCardOwner(mutation.packageId)) fail('release-package-record-mismatch');
   const document = parseRegistryReleaseLocatorPathnameV1(
     release.releaseDocument.pathname,
   );
@@ -427,6 +428,7 @@ function overlayPackageTargetState(
   mutation: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV5,
 ): RegistryIndex {
   const targetPackage = mutation.package;
+  if (targetPackage.availability === 'available' && isCardOwner(targetPackage.packageId)) fail('release-package-record-mismatch');
   const packageIndex = previous.packages.findIndex(
     (pkg) => pkg.packageId === targetPackage.packageId,
   );

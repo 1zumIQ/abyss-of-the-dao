@@ -1,4 +1,4 @@
-import { injectionForCard, injectionId, BUNDLE_CORE_VERSION, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { injectionForCard, injectionId, hasFullBuiltinDlcs, isCardOwner } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
 import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
@@ -485,7 +485,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     }
   }
   assertCharacterPoolSlots(pool, card, replacements);
-  if (pool && card?.coreVersion === BUNDLE_CORE_VERSION && coreCapture) {
+  if (pool && card && hasFullBuiltinDlcs(card.coreVersion) && coreCapture) {
     checkEffectiveInjection(pool, card, coreCapture, replacements, coreTargets);
   }
   return Object.freeze({

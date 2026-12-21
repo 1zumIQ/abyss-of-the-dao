@@ -1,4 +1,4 @@
-import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
+import { directoryControllersFor, type workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
 import {
   lowestWorkshopEntryContentVersion,
   type WorkshopEntryContentVersion,
@@ -23,7 +23,7 @@ type InjectionTarget = Readonly<{
 
 export type WorkshopCharacterPoolDlcReplacement = InjectionTarget & (
   | Readonly<{ type: 'regex'; patch: readonly WorkshopEntryPatchOperation[] }>
-  | Readonly<{ type: 'worldbook'; textPatch: typeof workshopDirectoryController.controllers[number]['textPatch'] }>
+  | Readonly<{ type: 'worldbook'; textPatch: typeof workshopDirectoryController.controllers[number]['textPatch'] & { baseVersion: WorkshopCharacterPoolDlcCoreVersion } }>
 );
 
 /** The content of one release of `dlc:daoyuan.workshop_character_pool`. */
@@ -70,15 +70,13 @@ export function buildWorkshopCharacterPoolDlcRelease(coreVersion: string): Works
       patch: Object.freeze(entry.patch.map((operation) => Object.freeze(operation))),
     });
   });
-  if (coreVersion === workshopDirectoryController.version) {
-    for (const { entryId, textPatch } of workshopDirectoryController.controllers) {
-      entries.push({
-        type: 'worldbook',
-        operation: 'replace',
-        target: { packageId: DAOYUAN_CORE_ID, entryId },
-        textPatch,
-      });
-    }
+  for (const { entryId, textPatch } of directoryControllersFor(coreVersion)) {
+    entries.push({
+      type: 'worldbook',
+      operation: 'replace',
+      target: { packageId: DAOYUAN_CORE_ID, entryId },
+      textPatch: { ...textPatch, baseVersion: coreVersion },
+    });
   }
   const release = {
     packageId: dlcPackageId,

@@ -1,4 +1,5 @@
 import { cardDlcs, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { releaseSupportsCoreVersion } from '@daoyuan/previewer/domain';
 import { installedCardBundles } from '@daoyuan/previewer/domain/actual-state';
 import { pinnedRegistryLookupV1, releaseSelection } from '@daoyuan/previewer/domain/pinned-registry';
 import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
@@ -235,6 +236,10 @@ function resolvePackageIntentAction(
   });
   if (!available) throw new PackageSelectionError();
   if (!installable) throw new PresetOnlyPackageSelectionError();
+  // A migration skips incompatible additions before solving the remaining batch.
+  const version = context.binding?.status === 'exact' ? context.binding.coreVersion : null;
+  if (selected && version && !pkg.releases.some(release =>
+    release.availability === 'available' && releaseSupportsCoreVersion(release, version))) throw new PackageSelectionError();
   const current = selected?.has(packageId) ?? context.proposalState?.packages.some(
     ({ id }) => id === packageId,
   );

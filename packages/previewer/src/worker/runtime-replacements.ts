@@ -1,12 +1,10 @@
-import { injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { injectionForCard, injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { directoryUids } from '@daoyuan/card-data/bundles';
 import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-  isWorkshopCharacterPoolLegacyBody,
-  workshopCharacterPoolFindRegex,
   workshopCharacterPoolLegacyReplaceStrings,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { isWorkshopReplacementEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
@@ -21,7 +19,7 @@ import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
-import type { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
+import { matchesLegacyPoolSlot, type createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
 import { capturedInstallationIndex } from '@daoyuan/previewer/domain/installed-package-recognition';
 import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
@@ -294,36 +292,14 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
     declarations.some(({ packageId }) => packageId === injectionId)
   ));
   const compare = input.core?.compare;
-  if (input.legacyPool !== false && !injectionSelected && input.core && compare) {
+  if (input.legacyPool !== false && !injectionSelected && input.core && compare && injectionForCard(input.core.version)) {
     const pendingKeys = new Set(pending.map(({ target }) => localPreviewReplacementTargetKey(target)));
-    for (const { target } of injectionReplacements(input.core.version)) {
-      const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(
-        member => member.sourceEntryId === target.entryId,
-      );
-      const original = input.core.original(target.entryId);
-      const originalObject = original && typeof original === 'object' && !Array.isArray(original)
-        ? original as Record<string, unknown> : null;
-      if (slot < 0 || originalObject === null) continue;
-      const originalFindRegex = typeof originalObject.findRegex === 'string' ? originalObject.findRegex : undefined;
-      const candidates = workshopCharacterPoolLegacyReplaceStrings(input.core.version, slot).flatMap(replaceString => (
-        [originalFindRegex, workshopCharacterPoolFindRegex(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slot]!.slot)]
-          .filter((findRegex): findRegex is string => findRegex !== undefined)
-          .map(findRegex => ({ ...originalObject, findRegex, replaceString }))
-      ));
-      const legacy = candidates.find(candidate => (
-        isWorkshopCharacterPoolLegacyBody(input.core!.version, slot, candidate, originalFindRegex)
-          && compare(target.entryId, candidate) === 'exact'
-      ));
-      const key = localPreviewReplacementTargetKey({ packageId: DAOYUAN_CORE_ID, entryId: target.entryId });
-      if (legacy && !pendingKeys.has(key)) {
-        pending.push({
-          target: { packageId: DAOYUAN_CORE_ID, entryId: target.entryId },
-          kind: 'regex',
-          declarations: [],
-          write: 'restore',
-          content: original,
-        });
-        pendingKeys.add(key);
+    for (const [slot, { sourceEntryId: entryId }] of WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.entries()) {
+      const target = { packageId: DAOYUAN_CORE_ID, entryId };
+      if (pendingKeys.has(localPreviewReplacementTargetKey(target))) continue;
+      const original = input.core.original(entryId);
+      if (matchesLegacyPoolSlot(input.core.version, slot, original, candidate => compare(entryId, candidate) === 'exact')) {
+        pending.push({ target, kind: 'regex', declarations: [], write: 'restore', content: original });
       }
     }
   }
@@ -375,8 +351,16 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
 }>): Promise<WorkshopPreviewReplacementView> {
   const { core, installed, restores } = input.replacements;
   const { previous, proposal, snapshot, binding, evidenceClosure } = input;
-  const effectiveRestores = (observed: LocalPreviewReplacementPreview['observed']) =>
-    new Set([...restores].filter(key => canRestoreObservedContent(observed.get(key))));
+  const effectiveRestores = (observed: LocalPreviewReplacementPreview['observed'], plan: ReplacementPlan) => {
+    const keys = new Set([...restores].filter(key => canRestoreObservedContent(observed.get(key))));
+    // Legacy pool removals are physical restores without a recorded provider to compare.
+    if (plan.status === 'planned') {
+      for (const item of plan.replacements) {
+        if (item.write === 'restore') keys.add(localPreviewReplacementTargetKey(item.target));
+      }
+    }
+    return keys;
+  };
   const before = previous?.proposalState?.packages;
   if (binding?.status === 'exact' && previous?.binding === binding
     && previous.snapshot === snapshot && previous.evidenceClosure === evidenceClosure
@@ -387,7 +371,7 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
     && previous.replacementView) {
     const view = previous.replacementView;
     if (previous.replacements.restores === restores) return view;
-    const nextRestores = effectiveRestores(view.observed);
+    const nextRestores = effectiveRestores(view.observed, view.plan);
     // A directory restore can change which body passes the injection check.
     const recheck = view.proposed?.targets.some(({ target }) => {
       if (target.packageId !== DAOYUAN_CORE_ID) return false;
@@ -422,5 +406,5 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
         legacyPool: snapshot?.tavern?.installation?.installedBuiltinDlcs === undefined,
       })
     : emptyPlan;
-  return { proposed, comparisons, observed, restores: effectiveRestores(observed), plan };
+  return { proposed, comparisons, observed, restores: effectiveRestores(observed, plan), plan };
 }

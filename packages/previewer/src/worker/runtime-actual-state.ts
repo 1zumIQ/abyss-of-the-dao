@@ -195,7 +195,7 @@ export function workshopPreviewEvidenceSelections(
     );
   }
   for (const release of session.recognition?.releases ?? []) {
-    if (release.status !== 'available') continue;
+    if (release.status !== 'available' && release.status !== 'yanked') continue;
     selections.set(
       localPreviewPackageContentKeyV1(release.packageId, release.version),
       Object.freeze({ packageId: release.packageId, version: release.version }),

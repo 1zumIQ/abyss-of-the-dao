@@ -304,13 +304,14 @@ function shouldReconcileAfterImport(
   state: WorkshopPreviewWorkerViewState,
 ): boolean {
   if (state.card?.status === 'unsupported-card') return false;
-  // An empty selection still changes the native directories and character pools.
-  if (state.card?.bundleControls) return true;
-  return (
-    state.projection.capabilities.repair
-    && state.projection.graph.verdict.status === 'verdict'
-  )
-    || state.projection.packages.some(({ intent }) => intent !== null);
+  const packages = state.projection.packages;
+  if (packages.some(pkg => pkg.intent !== null)) return true;
+  // Repair can change installed versions and disable native switches. Let the player request it.
+  const bundles = state.card?.bundleControls?.bundles;
+  if (packages.some(pkg => pkg.actual && !bundles?.some(bundle => bundle.packageId === pkg.packageId))) return false;
+  // Even a card with no external packages may need a pool or directory proposal.
+  return !!state.card?.bundleControls
+    || (state.projection.capabilities.repair && state.projection.graph.verdict.status === 'verdict');
 }
 
 function cardReadFailure(

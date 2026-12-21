@@ -44,9 +44,10 @@ describe('CardManifest schema version per registration', () => {
     }
   });
 
-  it.each(['5.4.2', '5.6.0', BUNDLE_CORE_VERSION])('binds the runtime projection of %s to the verified manifest and rejects overlapping ownership', async (coreVersion) => {
-    const { card, cardManifestHash } = await loadPublishedCardCoreSnapshot(coreVersion);
+  it.each(['5.4.2', '5.6.0', ...CARD_MANIFEST_CORE_VERSIONS.slice(CARD_MANIFEST_CORE_VERSIONS.indexOf(BUNDLE_CORE_VERSION))])('binds the runtime projection of %s to the verified manifest and rejects overlapping ownership', async (coreVersion) => {
+    const { card, cardManifestHash, published } = await loadPublishedCardCoreSnapshot(coreVersion);
     const bundles = builtinDlcsForManifest(card.coreVersion, cardManifestHash);
+    if (published.schemaVersion === 2) expect(bundles).toHaveLength(11);
     const [first, second] = card.preinstalledDlcs!;
     expect(bundles.map(({ packageId, displayName, memberEntryIds }) => ({ packageId, displayName, memberEntryIds })))
       .toEqual(card.preinstalledDlcs);

@@ -98,7 +98,8 @@ function projectionWithPackageIntents(
  * a dependency on the character-injection component, now the character-pool
  * DLC) leaves the unchecked proposal invalid until the resolver reconciles it.
  */
-function projectionAdmittingRepair(): WorkshopPreviewWorkerViewState['projection'] {
+function projectionAdmittingRepair(installed = false): WorkshopPreviewWorkerViewState['projection'] {
+  const release = { version: '1.0.0', artifactSha256: 'a'.repeat(64), availability: 'available' as const };
   const actual = Object.freeze({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
@@ -115,7 +116,10 @@ function projectionAdmittingRepair(): WorkshopPreviewWorkerViewState['projection
       entryGroups: Object.freeze([]),
       diagnostics: Object.freeze([]),
     }),
-    packages: Object.freeze([]),
+    packages: installed ? [{
+      kind: 'package' as const, id: 'dlc:daoyuan.installed', packageType: 'dlc' as const,
+      installationOwnership: 'manual' as const, selectedRelease: release, observedReleases: [release], entries: [], diagnostics: [],
+    }] : [],
     diagnostics: Object.freeze([]),
   }) satisfies LocalPreviewActualStateV1;
   const projection = createLocalPreviewProjectionV1({
@@ -722,6 +726,24 @@ describe('Workshop preview client session', () => {
     await vi.waitFor(() => expect(fake.requests[4]?.kind).toBe('repair'));
     fake.emit(responseFor(fake.requests[4]!, reset));
     await expect(imported).resolves.toEqual(reset);
+  });
+
+  it('leaves a conflicting installed release and its native DLC switches for explicit repair', async () => {
+    const { fake, session } = await startSession();
+    const state = viewState({
+      card: { status: 'exact', coreVersion: '5.6.0', bundleControls: {
+        directoryChanged: false, directDirectory: false,
+        bundles: [{ packageId: 'dlc:daoyuan.mvu_statusbar', displayName: 'MVU', installed: true, entries: [] }],
+      } },
+      projection: projectionAdmittingRepair(true),
+    });
+    const imported = session.importCardBytes(new Uint8Array([1]));
+    await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
+    fake.emit(responseFor(fake.requests[1]!, state));
+    await answerEmptyHydrationPlan(fake, 2);
+    fake.emit(responseFor(fake.requests[3]!, state));
+    await expect(imported).resolves.toEqual(state);
+    expect(fake.requests.map(request => request.kind)).not.toContain('repair');
   });
 
   it('does not run the automatic check after importing an unsupported card', async () => {

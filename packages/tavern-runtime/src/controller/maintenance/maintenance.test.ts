@@ -1,4 +1,5 @@
 import { loadVerifiedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
+import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 import { builtinDlcs, cardBuiltinRegexes } from '@daoyuan/content/workshop-identity';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -359,7 +360,7 @@ async function connect(adapter: WorkshopTavernAdapter) {
 it('offers reviewed primary switches without a manual installation and keeps unreadable sources optional', async () => {
   const adapter = new MaintenanceAdapter();
   const scan = await runPromise(adapter.scanInstallations());
-  adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7' });
+  adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7.1' });
   adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [
     { characterId: 'bob.png', primary: 'Bob', coreVersion: '5.6.0' },
     { characterId: 'carol.png', primary: 'Missing', coreVersion: '5.6.0' },
@@ -405,6 +406,9 @@ it('resets a current-card Workshop book without a Ledger or Registry manifest', 
 it('resets a current-card Workshop book with a damaged Ledger', async () => {
   const adapter = new MaintenanceAdapter();
   adapter.books.set(names.a, [binding(ids.a, 'alice.png'), { ...ledger(ids.a), extra: undefined } as never]);
+  const read = adapter.readWorldbook.bind(adapter);
+  adapter.readWorldbook = (name, options) => options?.fingerprintOnly
+    ? read(name, options) : Effect.fail(new Error('Unrepresentable Workshop entry'));
   adapter.bindings = { primary: null, additional: [names.a] };
   const harness = await connect(adapter);
   const current = await harness.inspect('action_damaged_ledger_inspect');
@@ -442,7 +446,7 @@ it('prepares and applies the independent all-character factory reset', async () 
 it.each(['5.4.2', '5.5.0', '5.6.0'] as const)('carries all configured bundles through the migration bridge using real %s titles', async (coreVersion) => {
   const adapter = new MaintenanceAdapter();
   const scan = await runPromise(adapter.scanInstallations());
-  adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7' });
+  adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7.1' });
   adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [
     { characterId: 'bob.png', primary: 'Bob', coreVersion },
   ] });
@@ -458,7 +462,7 @@ it.each(['5.4.2', '5.5.0', '5.6.0'] as const)('carries all configured bundles th
   const expected = source.card.entries.flatMap(({ entryId, sourceBinding }) =>
     members.has(entryId) && sourceBinding.sourceType === 'worldbook'
       ? [{ entryId, enabled: sourceBinding.sourceId % 2 === 0 }] : []);
-  expect(inspection.switchSources?.[0]?.label).toBe(`${coreVersion} (1)`);
+  expect(inspection.switchSources?.[0]?.label).toBe(`${getCardManifestRegistration(coreVersion)!.formalName} (1)`);
   expect(inspection.switchSources?.[0]?.switches).toHaveLength(expected.length);
   expect(inspection.switchSources?.[0]?.switches).toEqual(expect.arrayContaining(expected));
 });
@@ -466,7 +470,7 @@ it.each(['5.4.2', '5.5.0', '5.6.0'] as const)('carries all configured bundles th
 it.each(['5.4.2', '5.6.0'] as const)('carries the %s Regex DLC switches matched by ID and script name', async (coreVersion) => {
   const adapter = new MaintenanceAdapter();
   const scan = await runPromise(adapter.scanInstallations());
-  adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7' });
+  adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.5' });
   const [creator, mvu, chiyu] = ['daoyuan.regex.开局创造人物2', 'daoyuan.regex.mvu_statusbar', 'daoyuan.regex.吃鱼_mvu状态栏_v1_9_5']
     .map(entryId => cardBuiltinRegexes(coreVersion).get(entryId)!);
   adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [{
@@ -478,7 +482,7 @@ it.each(['5.4.2', '5.6.0'] as const)('carries the %s Regex DLC switches matched 
     ],
   }] });
   const inspection = await (await connect(adapter)).inspect();
-  expect(inspection.switchSources).toEqual([expect.objectContaining({ label: `${coreVersion} (1)`, switches: [
+  expect(inspection.switchSources).toEqual([expect.objectContaining({ label: `${getCardManifestRegistration(coreVersion)!.formalName} (1)`, switches: [
     { entryId: 'daoyuan.regex.开局创造人物2', enabled: false },
     { entryId: 'daoyuan.regex.mvu_statusbar', enabled: false },
   ] })]);

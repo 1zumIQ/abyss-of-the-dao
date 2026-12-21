@@ -120,6 +120,7 @@ export type WorkshopPreviewPackageStoreSnapshot = Readonly<{
 
 type WorkshopPreviewPackageStore = Readonly<{
   subscribe(listener: () => void): () => void;
+  getCoreVersion(): string | null;
   getPackageSelections(): ReadonlyMap<string, WorkshopPreviewPackageSelection>;
   subscribePackage(packageId: string, listener: () => void): () => void;
   getPackageSnapshot(packageId: string): WorkshopPreviewPackageStoreSnapshot;

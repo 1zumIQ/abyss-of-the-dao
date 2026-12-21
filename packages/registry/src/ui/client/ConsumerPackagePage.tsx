@@ -69,6 +69,7 @@ export function ConsumerPackagePage({
     />
   ) : (
     <ExactReleaseAction
+      latest
       packageId={release.packageId}
       version={release.version}
       availability={release.availability}

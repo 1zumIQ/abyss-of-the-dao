@@ -1,5 +1,5 @@
-import { BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
-import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
+import { cardBundles } from '@daoyuan/content/workshop-identity';
+import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import { publishedCardManifestSchema } from '@daoyuan/domain/card-manifest';
 import { readMigrationSources } from './maintenance/migration';
 import { collectTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
@@ -87,7 +87,6 @@ import {
   type ResetRepairPlan,
 } from './maintenance/reset-plan';
 import {
-  persistResetPlan,
   verifyResetResult,
   WorkshopTavernResetVerificationError,
 } from './maintenance/reset-apply';
@@ -1208,7 +1207,7 @@ export class WorkshopTavernController {
         field: 'plan',
       };
       const evidence = verifiedEvidenceLookup(verification);
-      const source = materializeApplySource(capture, plan, evidence);
+      const source = materializeApplySource(capture, plan, evidence, verification.removalSources);
       // Every replacement is re-derived from verified material before the
       // target is materialized, so a refusal precedes any write.
       failureDiagnostic = { stage: 'target-materialization', field: 'replacements' };
@@ -1799,7 +1798,8 @@ export class WorkshopTavernController {
         return yield* Effect.fail(new WorkshopTavernHostError('character-changed', 'Workshop Tavern session character changed'));
       }
       const readControls = installationControlReader(scan.characterId);
-      const migration = inspect && scan.cardName === getCardManifestRegistration(BUNDLE_CORE_VERSION)?.formalName;
+      const target = inspect && registeredCardByName(scan.cardName);
+      const migration = !!target && cardBundles(target.coreVersion).length > 0;
       const links: WorkshopTavernCharacterLinks = capabilities.characterLinks
         ? yield* thrownAsFailure(reader.describeCharacterLinks(otherClaimantIds(scan, readControls), migration)).pipe(
             Effect.catch((error) => Effect.succeed({
@@ -1837,7 +1837,7 @@ export class WorkshopTavernController {
       for (const name of namesToRead) {
         const book = yield* (includeAllWorldbooks
           // Reset skips one unreadable recognized book and continues with the bounded set.
-          ? reader.readWorldbook(name, { fingerprintOnly: false }).pipe(Effect.catch(() => Effect.succeed(null)))
+          ? reader.readWorldbook(name, { fingerprintOnly: name !== scan.bindings.primary || scan.workshopWorldbookNames.includes(name) }).pipe(Effect.catch(() => Effect.succeed(null)))
           : reader.readWorldbook(name, { fingerprintOnly: true }));
         if (book !== null) books.set(name, book);
       }
@@ -2082,7 +2082,7 @@ export class WorkshopTavernController {
       if (!this.#isActionCurrent(actionEpoch)) return yield* invalidated();
       this.#activeApplyMutating = true;
       this.#emit(emit, { type: 'apply-state', actionId: message.actionId, state: 'mutating' });
-      yield* persistResetPlan({
+      yield* persistMaintenancePlan({
         adapter: this.#adapter,
         plan,
         preflight,

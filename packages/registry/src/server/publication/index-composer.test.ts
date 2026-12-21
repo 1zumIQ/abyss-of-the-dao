@@ -550,6 +550,16 @@ describe('Registry Index publication composer v1', () => {
     })).rejects.toMatchObject({ reason: 'release-package-record-mismatch' });
   });
 
+  it('refuses to restore an external release over the built-in injection', async () => {
+    const pool = dlcPackage();
+    const original = { ...pool, packageId: injectionId, releases: [...pool.releases] };
+    const base = await previousBase([original]);
+    await expect(composeMutation(base, {
+      kind: 'package_restored', packageRecordId: secondRecordId, availabilityRevision: 2, availabilityUpdatedAt,
+      package: currentIndexPackage(original),
+    })).rejects.toMatchObject({ reason: 'release-package-record-mismatch' });
+  });
+
   it('rejects a bootstrap with missing manifests or malformed package history', async () => {
     const v51 = await loadPublishedCardManifest('5.1.0');
 

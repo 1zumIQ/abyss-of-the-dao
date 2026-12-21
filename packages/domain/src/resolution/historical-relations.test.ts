@@ -18,6 +18,15 @@ const CHIYU_STATUSBAR = 'dlc:daoyuan.chiyu_statusbar';
 const QIYUE_STATUSBAR = 'dlc:daoyuan.qiyue_statusbar';
 
 describe('historical relation interpretation', () => {
+  it('retains the range of a complete historical group spanning core and DLCs', () => {
+    const result = normalizeReleaseRelations({
+      dependencies: {}, conflicts: { 'daoyuan.worldbook.core': '<5.7.0' },
+    }, { coreVersion: '5.7.1' });
+    expect(result.ineligibleComponentIds).toEqual([]);
+    expect(result.conflicts).toContainEqual({ targetId: CORE, range: '<5.7.0' });
+    expect(result.conflicts.some(item => item.targetId.startsWith('dlc:'))).toBe(true);
+  });
+
   it('maps a creator to its optional owner on every card that offers it', () => {
     for (const coreVersion of ['5.4.2', '5.6.0', '5.7.0']) {
       expect(normalizeReleaseRelations({
@@ -37,6 +46,7 @@ describe('historical relation interpretation', () => {
     ['5.4.2', [MVU_STATUSBAR, CHIYU_STATUSBAR]],
     ['5.6.0', [MVU_STATUSBAR, CHIYU_STATUSBAR]],
     ['5.7.0', [MVU_STATUSBAR, CHIYU_STATUSBAR, QIYUE_STATUSBAR]],
+    ['5.7.1', [MVU_STATUSBAR, CHIYU_STATUSBAR, QIYUE_STATUSBAR]],
   ])('conflicts with every status bar of %s and depends on its core', (coreVersion, statusbars) => {
     const projected = normalizeReleaseRelations({
       dependencies: { 'daoyuan.regex.core.mvu.statusbar': '>=5.4.0' },

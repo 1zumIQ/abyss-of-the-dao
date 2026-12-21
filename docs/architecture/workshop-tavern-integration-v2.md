@@ -13,7 +13,10 @@ Capture includes exact current card/main book/managed book/Regex/installed repla
 One strict plan (V3) describes source/target physical package inventories, built-in Regex/main-book/script switches, each replacement target's declarations with its merged `contentSha256` and `reconcile`/`restore` write, and preserve-current/restore-signed content intent. Each side groups declarations once by target. The source records the Ledger's owner version. The target uses the selected release version for package entries and states `coreVersion` once for built-ins. The host regroups declarations by provider to verify the signed inventory, including patch-only releases. No physical UID/Regex ID/raw body/display metadata in wire. Root evidence is unique signed release closure; prepare separately carries same pinned descriptor+Index raw canonical proof bytes. Scripts independently verifies trust-root/signature/freshness/hash/membership/RD/.dymod. Signed proof never becomes a durable ledger or plan-hash field. Orphan marked Regex can enter source only when complete observable uniquely equals signed material.
 
 Frame v3 can also carry `historicalDocuments` for signed text edits whose
-package owner body changed. Verify canonical ReleaseDocument bytes against
+package owner body changed and for removing a yanked release whose captured
+markers need proof. For removal, verify the source inventory in signed order
+and require the exact release to be absent from the target. Only source
+matching sees that inventory. It cannot supply a target body or a provider. Verify canonical ReleaseDocument bytes against
 the descriptor-bound Index's package, version, length, hash and artifact
 identity. Reuse already verified source or target material when available.
 Core history comes from separately pinned card originals. History is transient

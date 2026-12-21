@@ -5,6 +5,8 @@ import type {
 
 export type WorkshopPreviewPackageSelection = Omit<LocalPreviewPackageSelectionViewModelV1, 'packageId'> & Readonly<{
   unsupportedCard: boolean;
+  /** Undefined outside an exact card. Null means the graph found no compatible update. */
+  availableUpdateVersion?: string | null;
 }>;
 
 const EMPTY_PACKAGE_SELECTION: WorkshopPreviewPackageSelection = Object.freeze({
@@ -34,9 +36,10 @@ export function emptyWorkshopPreviewPackageSelection(
 export function createWorkshopPreviewPackageSelection(
   selection: LocalPreviewPackageSelectionViewModelV1,
   unsupportedCard: boolean,
+  availableUpdateVersion?: string | null,
 ): WorkshopPreviewPackageSelection {
   const { packageId: _packageId, ...state } = selection;
-  return Object.freeze({ ...state, unsupportedCard });
+  return Object.freeze({ ...state, unsupportedCard, availableUpdateVersion });
 }
 
 export function equalWorkshopPreviewPackageSelection(
@@ -44,6 +47,7 @@ export function equalWorkshopPreviewPackageSelection(
   right: WorkshopPreviewPackageSelection,
 ): boolean {
   return left.actualVersion === right.actualVersion
+    && left.availableUpdateVersion === right.availableUpdateVersion
     && left.proposedVersion === right.proposedVersion
     && left.actual === right.actual
     && left.proposed === right.proposed

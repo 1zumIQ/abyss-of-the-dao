@@ -1,10 +1,10 @@
 import type { WorkshopTavernResetSummaryV1, WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
-import { parseWorkshopManagedEntryMarkerV1 } from '@daoyuan/domain/tavern';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { workshopWorldbookTitle, parseWorkshopManagedEntryMarkerV1 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 import * as Effect from 'effect/Effect';
 
 import type {
-  WorkshopTavernCharacterBindings,
   WorkshopTavernCharacterRegexCapture,
   WorkshopTavernCharacterScriptCapture,
   WorkshopTavernWorldbookProjection,
@@ -14,7 +14,7 @@ import { thrownAsFailure } from '../../shared/host-effect';
 import { domainHash, sha256Hex } from '../support';
 import { writtenCoreRecord, type CoreReplacementRecord } from '../kinds';
 import type { WorkshopTavernPinnedCard } from '../bundle-bindings';
-import { cleanupReferences, maintenanceFactsDigest, type MaintenanceRead } from './repair-plan';
+import { cleanupReferences, maintenanceFactsDigest, type MaintenanceRead, type MaintenanceRepairPlan } from './repair-plan';
 
 const RESET_PLAN_HASH_DOMAIN = 'daoyuan.workshop.tavern.current-character-reset.v1';
 const utf8Encoder = new TextEncoder();
@@ -28,17 +28,11 @@ type CoreWorldbookRestore = Readonly<{
 
 export type ResetRead = Readonly<MaintenanceRead & {
   primary?: WorkshopTavernWorldbookProjection;
-  regexes?: WorkshopTavernCharacterRegexCapture;
-  scripts?: WorkshopTavernCharacterScriptCapture | null;
 }>;
 
-export type ResetRepairPlan = Readonly<{
-  characterId: string;
-  bindings: WorkshopTavernCharacterBindings;
-  targetBindings: WorkshopTavernCharacterBindings;
-  deletes: readonly string[];
-  regexRemovals: readonly Readonly<{ expected: WorkshopTavernObservedRegexV1 }>[];
-  scriptRemovals: readonly string[];
+export type ResetRepairPlan = Pick<MaintenanceRepairPlan,
+  'characterId' | 'bindings' | 'targetBindings' | 'deletes' | 'regexRemovals' | 'scriptRemovals' | 'factsDigest' | 'planHash'
+> & Readonly<{
   coreWorldbooks: readonly CoreWorldbookRestore[];
   coreRegexUpdates: readonly Readonly<{
     expected: WorkshopTavernObservedRegexV1;
@@ -49,8 +43,6 @@ export type ResetRepairPlan = Readonly<{
   expectedScripts: readonly unknown[];
   manifestIdentity: string | null;
   summary: WorkshopTavernResetSummaryV1;
-  factsDigest: string;
-  planHash: string;
 }>;
 
 function currentWorldbookEntry(
@@ -59,12 +51,7 @@ function currentWorldbookEntry(
   sourceName: string,
 ): import('../../domain').WorkshopTavernHostWorldbookEntry | null {
   const entry = primary?.entries.find((candidate) => candidate.uid === sourceId);
-  return entry && candidateTitle(entry.name) === sourceName ? entry : null;
-}
-
-function candidateTitle(name: string): string {
-  const newline = name.indexOf('\n');
-  return newline === -1 ? name : name.slice(0, newline);
+  return entry && workshopWorldbookTitle(entry.name) === sourceName ? entry : null;
 }
 
 function currentRegex(
@@ -147,7 +134,7 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
       ? null
       : read.view.observation.scan.bindings.primary,
     additional: read.view.observation.scan.bindings.additional.filter((name) => !linksToRemove.has(name)),
-  } satisfies WorkshopTavernCharacterBindings;
+  } satisfies ResetRepairPlan['targetBindings'];
 
   const cleanup = cleanupReferences(read, deleted);
   const retained = cleanup.retainedIds;
@@ -179,6 +166,7 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
         if (current && content !== undefined && read.primary) {
           const record: CoreReplacementRecord = { kind: 'worldbook', worldbookName: read.primary.name, entry: current };
           const written = (writtenCoreRecord(record, content) as Extract<CoreReplacementRecord, { kind: 'worldbook' }>).entry;
+          if (canonicalJsonEquals(written, current)) continue;
           const existing = coreWorldbooks.find((item) => item.name === read.primary!.name);
           const entries = (existing?.entries ?? read.primary.entries)
             .map((entry) => entry.uid === current.uid ? written : entry);
@@ -194,7 +182,7 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
         if (current && content !== undefined) {
           const record: CoreReplacementRecord = { kind: 'regex', regex: current };
           const written = (writtenCoreRecord(record, content) as Extract<CoreReplacementRecord, { kind: 'regex' }>).regex;
-          if (!regexIds.has(current.id)) coreRegexUpdates.push({ expected: current, regex: written });
+          if (!regexIds.has(current.id) && !canonicalJsonEquals(written, current)) coreRegexUpdates.push({ expected: current, regex: written });
         }
       } else if (definition.sourceBinding.sourceType === 'script' && definition.kind === 'script') {
         const current = currentScript(read.scripts, definition.sourceBinding.sourceId, definition.sourceBinding.sourceName);
@@ -202,7 +190,7 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
         if (current && content !== undefined) {
           const record: CoreReplacementRecord = { kind: 'script', script: current };
           const written = (writtenCoreRecord(record, content) as Extract<CoreReplacementRecord, { kind: 'script' }>).script;
-          if (!cleanup.scriptIds.has(current.id)) coreScriptUpdates.push({ expected: current, script: written });
+          if (!cleanup.scriptIds.has(current.id) && !canonicalJsonEquals(written, current)) coreScriptUpdates.push({ expected: current, script: written });
         }
       }
     }
@@ -228,7 +216,8 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
     coreScripts: coreScriptUpdates.length,
     exclusiveRegexes: regexRemovals.length,
     exclusiveScripts: scriptRemovals.length,
-    coreRestoreAvailable: card !== null,
+    coreRestoreAvailable: card !== null && (!card.entries.some(entry => entry.sourceBinding.sourceType === 'worldbook')
+      || (read.primary !== undefined && !deleted.has(read.primary.name))),
   } satisfies WorkshopTavernResetSummaryV1;
   return Object.freeze({
     characterId: read.view.observation.scan.characterId,
