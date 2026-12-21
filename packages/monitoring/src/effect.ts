@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type * as Cause from 'effect/Cause';
+import * as Cause from 'effect/Cause';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -44,6 +44,22 @@ export function runServerEffect<A, E>(
   options: ServerEffectOptions = {},
 ): Promise<A> {
   return runPromise(effect, { ...options, recordFailures: recordServerFailures });
+}
+
+/**
+ * For a boundary that settles every failure inside Effect, such as a step that
+ * classifies it as retryable or terminal: a defect becomes a failure of the
+ * same value, after its kind and the run's other failures are recorded as
+ * `runServerEffect` records them. A classifier can then still tell a defect
+ * from a declared failure with `readFailureKind`, and the reporter keeps the
+ * other failures as `related`. A Cause without a defect passes through.
+ */
+export function failWithRecordedDefects<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, unknown, R> {
+  return Effect.catchCauseIf(self, Cause.hasDies, (cause) => Effect.suspend(() => {
+    const report = causeReport(cause);
+    recordServerFailures(report);
+    return Effect.fail(report.primary?.error);
+  }));
 }
 
 function recordPhase(cause: Cause.Cause<unknown>, phase: string, durationMs: number): void {
