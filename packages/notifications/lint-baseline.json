@@ -1,0 +1,12 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/administration/server/handlers.ts": 1,
+    "src/administration/ui/administration-page.tsx": 2,
+    "src/administration/ui/message-list.tsx": 1,
+    "src/administration/ui/notification-form.tsx": 2,
+    "src/administration/ui/sender-list.tsx": 2,
+    "src/ui/notification-store.ts": 1,
+    "src/ui/notification-views.tsx": 3,
+    "src/worker/index.ts": 1
+  }
+}

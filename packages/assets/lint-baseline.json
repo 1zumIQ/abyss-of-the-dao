@@ -1,0 +1,6 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/server/entry-content-operations.ts": 6,
+    "src/server/normalization-operations.ts": 2
+  }
+}

@@ -386,6 +386,49 @@ function debuggerRatchet(allowed: number) {
   });
 }
 
+const effectModule = "import * as Effect from 'effect/Effect';\n";
+
+tester.run('no-defect-as-failure', native(errorRules['no-defect-as-failure']), {
+  valid: [
+    // Converting the refusals it recognizes leaves a bug a defect.
+    `${effectModule}step.pipe(Effect.catchDefect((defect) => defect instanceof Refused ? Effect.fail(defect) : Effect.die(defect)));`,
+    `${effectModule}step.pipe(Effect.catchDefect((defect) => Effect.fail(new Crashed({ cause: defect }))));`,
+    `${effectModule}step.pipe(Effect.catch(Effect.fail));`,
+    'other.catchDefect(other.fail);',
+  ].map((code) => ({ code, options: noBaseline })),
+  invalid: [
+    `${effectModule}step.pipe(Effect.catchDefect(Effect.fail));`,
+    `${effectModule}Effect.catchDefect(step, Effect.fail);`,
+    `${effectModule}step.pipe(Effect.catchDefect((defect) => Effect.fail(defect)));`,
+    `${effectModule}step.pipe(Effect.catchDefect((defect) => { return Effect.fail(defect); }));`,
+    `${effectModule}const read = Effect.fn('read')(function* () { yield* step; }, Effect.catchDefect(Effect.fail));`,
+  ].map((code) => ({ code, options: noBaseline, errors: [{ messageId: 'defectAsFailure' }] })),
+});
+
+tester.run('map-error-keeps-cause', native(errorRules['map-error-keeps-cause']), {
+  valid: [
+    '(cause) => new ReadFailed({ cause })',
+    '(error) => error instanceof ReadFailed ? error : new ReadFailed({ cause: error })',
+    '(error) => new ReadFailed({ code: error.code, cause: error })',
+    '(error) => new ReadFailed({ cause: error.cause })',
+    '({ cause }) => new ReadFailed({ cause })',
+    '(error) => { report(error); return failed; }',
+    // A named mapper is checked where it is defined, by review.
+    'asReadFailed',
+  ].map((mapper) => ({ code: `${effectModule}step.pipe(Effect.mapError(${mapper}));` })),
+  invalid: [
+    '() => new ReadFailed()',
+    '(_error) => new ReadFailed()',
+    '(error) => new ReadFailed(error.message)',
+    '(error) => error instanceof Gone ? new Missing() : new ReadFailed({ code: error.code })',
+    '(error) => new ReadFailed({ error: true })',
+    '({ message }) => new ReadFailed(message)',
+  ].map((mapper) => ({
+    code: `${effectModule}step.pipe(Effect.mapError(${mapper}));`,
+    errors: [{ messageId: 'dropsCause' }],
+  })),
+});
+
 describe('a ratchet rule', () => {
   const stale = (count: number) => ({
     messageId: 'staleBaseline',

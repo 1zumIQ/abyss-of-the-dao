@@ -2,5 +2,16 @@
   "daoyuan-effect/no-patched-time": {
     "src/app/testing/integration/public-json-cache.test.ts": 1,
     "tooling/build/vinext/response-store-transport.test.ts": 1
+  },
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/app/composition/WikiScrollbarCompatibility.tsx": 1,
+    "src/features/gallery/gallery-data.ts": 1,
+    "src/features/rankings/rankings-board.ts": 1,
+    "src/platform/applause/runtime.ts": 1,
+    "src/platform/catalog/dataset-search.ts": 2,
+    "src/platform/catalog/page-refresh.ts": 1,
+    "src/platform/providers/cloudflare/catalog-pointer/index.ts": 2,
+    "src/platform/providers/cloudflare/image-optimization.ts": 2,
+    "src/shared/catalog/http.ts": 3
   }
 }

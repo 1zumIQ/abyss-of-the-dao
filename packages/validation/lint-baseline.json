@@ -1,0 +1,12 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/resolution/server/drizzle-trusted-package-catalog.ts": 1,
+    "src/resolution/server/published-catalog.ts": 1,
+    "src/server/catalog.ts": 1,
+    "src/server/drizzle-catalog.ts": 2,
+    "src/server/request-service.ts": 1,
+    "src/server/runner.ts": 2,
+    "src/server/service.ts": 1,
+    "src/workflow/orchestration.ts": 1
+  }
+}

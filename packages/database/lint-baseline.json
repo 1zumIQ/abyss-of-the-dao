@@ -1,0 +1,6 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/workshop/cleanup-outbox/publisher.ts": 1,
+    "src/workshop/cleanup-outbox/reconciliation.ts": 1
+  }
+}

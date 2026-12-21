@@ -1,0 +1,6 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/cloudflare.ts": 1,
+    "src/retention.ts": 1
+  }
+}

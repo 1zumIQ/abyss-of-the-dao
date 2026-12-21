@@ -19,6 +19,7 @@ const ratchetRules = [
   'daoyuan-effect/no-promise-plumbing',
   'daoyuan-effect/no-timer-seam',
   'daoyuan-effect/no-try-await',
+  'daoyuan-errors/no-defect-as-failure',
   'daoyuan-errors/no-silent-swallow',
 ] as const;
 

@@ -1,0 +1,6 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "run-development.ts": 1,
+    "run-workshop-vinext-auth-preview.ts": 1
+  }
+}
