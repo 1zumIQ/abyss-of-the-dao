@@ -259,6 +259,8 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
   let heldSaves: Promise<void> | null = null;
   const awaitingHeldSave: (() => void)[] = [];
   const server = {
+    beforeEdit: null as (() => Promise<void>) | null,
+    failEdit: false,
     /** Set to make the next merge respond 500, or answer 200 without storing. */
     nextMerge: 'store' as 'store' | 'http-error' | 'ignore',
     /** Runs after a merge is stored, before its response returns. */
@@ -291,18 +293,15 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
       card.data.extensions.tavern_helper = value;
       card.json_data = JSON.stringify({ data: card.data });
       editor.field.value = card.json_data;
-      // The loaded card already holds the value while the request is in flight.
+      const body = new FormData();
+      body.set('avatar_url', keyedByAvatar ? card.avatar : `${card.name}.png`);
+      body.set('extensions', JSON.stringify(card.data.extensions));
+      // A save held here has already serialized the loaded card but is not yet observable.
       if (heldSaves !== null) {
         for (const resolve of awaitingHeldSave.splice(0)) resolve();
         await heldSaves;
       }
-      // `/api/characters/edit` stores the posted extensions of the loaded card.
-      const file = keyedByAvatar ? card.avatar : `${card.name}.png`;
-      const previous = stored.get(file);
-      stored.set(file, {
-        ...(previous ?? { name: card.name, avatar: file }),
-        data: { ...previous?.data, extensions: persisted(card.data.extensions) },
-      });
+      await window.fetch('/api/characters/edit', { method: 'POST', body });
     })();
     pendingSaves.add(save);
     void save.finally(() => pendingSaves.delete(save));
@@ -348,6 +347,18 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
   };
 
   const fetch = vi.fn(async (pathname: string, request: RequestInit) => {
+    if (pathname === '/api/characters/edit' && request.body instanceof FormData) {
+      if (server.beforeEdit) await server.beforeEdit();
+      if (server.failEdit) return { ok: false, status: 500 };
+      const file = z.string().parse(request.body.get('avatar_url'));
+      const previous = stored.get(file);
+      const extensions = JSON.parse(z.string().parse(request.body.get('extensions'))) as CharacterCard['data']['extensions'];
+      stored.set(file, {
+        ...(previous ?? { name: characters[characterId]!.name, avatar: file }),
+        data: { ...previous?.data, extensions },
+      });
+      return { ok: true, status: 200 };
+    }
     if (typeof request.body !== 'string') throw new TypeError('SillyTavern requests carry JSON text');
     const body = JSON.parse(request.body) as Record<string, unknown>;
     if (pathname === '/api/characters/get') {

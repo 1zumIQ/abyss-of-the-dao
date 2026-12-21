@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { loadNativeFixture, verifyNativeFixture, type NativeFixture } from './install-fixture';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { build } from 'esbuild';
@@ -31,19 +31,11 @@ type Tavern = Window & {
   owner: Owner;
   older: Promise<unknown>;
 };
-const fixtureSchema = z.object({
-  kind: z.literal('daoyuan-opening-isolated-tavern'), instanceId: z.uuid(),
-  url: z.string().regex(/^http:\/\/127\.0\.0\.1:\d+$/u),
-});
-let fixture: z.infer<typeof fixtureSchema>;
+let fixture: NativeFixture;
 let bundle: string;
 test.beforeAll(async ({ request }) => {
-  const manifest = process.env.OPENING_TAVERN_FIXTURE;
-  if (!manifest) throw new Error('Set OPENING_TAVERN_FIXTURE to an isolated Tavern fixture manifest.');
-  fixture = fixtureSchema.parse(JSON.parse(await readFile(manifest, 'utf8')));
-  expect(await (await request.get(fixture.url + '/opening-e2e/identity.json')).json()).toEqual({
-    kind: fixture.kind, instanceId: fixture.instanceId,
-  });
+  fixture = await loadNativeFixture();
+  await verifyNativeFixture(request, fixture);
   bundle = (await build({ stdin: { contents: [
     "export { createWorkshopTavernOwnerBridge } from './src/entrypoint/owner-bridge';",
     "import { createSillyTavernWorkshopAdapter } from './src/adapters';",

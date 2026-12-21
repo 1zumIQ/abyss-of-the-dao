@@ -1,4 +1,4 @@
-export { builtinInstallationIssue, matchesBuiltinBinding, matchesCardReplacement } from './installation';
+export { cardEntryReplacementVariants, builtinInstallationIssue, matchesBuiltinBinding, matchesCardReplacement } from './installation';
 export {
   CARD_SOURCE_TYPES,
   CARD_COMPONENT_DESCRIPTION_MAX_LENGTH,

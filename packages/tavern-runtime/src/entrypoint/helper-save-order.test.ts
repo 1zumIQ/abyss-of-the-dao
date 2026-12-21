@@ -123,16 +123,107 @@ describe('Workshop Tavern character writes and Tavern Helper saves', () => {
     expect(stored().tavern_helper).toEqual({ scripts: [{ ...script, data: { mood: 'cheerful' } }], variables: { affection: 3 } });
   });
 
-  it('accepts a Helper save that reached storage before the Regex write', async () => {
+  it('keeps a Helper startup save that posts the old Regexes during the native reload', async () => {
     const { host, writeRegex, stored } = ownerOn();
-    // Helper's save reaches storage after the owner admitted the write, before its merge.
+    const refresh = host.context.getOneCharacter.getMockImplementation()!;
+    host.context.getOneCharacter.mockImplementationOnce(async avatar => {
+      host.helper.replaceCharacterVariables({ affection: 7 });
+      await host.helper.settle();
+      await refresh(avatar);
+    });
+
+    await writeRegex();
+    expect(stored().regex_scripts).toEqual([expect.objectContaining({ id: regexId })]);
+    expect(stored().tavern_helper).toMatchObject({ variables: { affection: 7 } });
+    expect(host.context.characters[0]!.data.extensions).toEqual(stored());
+  });
+
+  it('does not replay a Regex merge over a different local Regex saved with Helper data', async () => {
+    const { host, writeRegex, stored } = ownerOn();
+    const local = { id: regexId, scriptName: 'Player edit' };
+    host.server.afterMerge = () => {
+      host.context.characters[0]!.data.extensions.regex_scripts = [local];
+      host.helper.replaceCharacterVariables({ affection: 7 });
+    };
+
+    await expect(writeRegex()).rejects.toMatchObject({ diagnostic: { reason: 'readback-mismatch' } });
+    await host.helper.settle();
+    expect(host.merges).toHaveLength(1);
+    expect(stored().regex_scripts).toEqual([local]);
+    expect(stored().tavern_helper).toMatchObject({ variables: { affection: 7 } });
+  });
+
+  it('keeps the player edit submitted while the recovery merge is in flight', async () => {
+    const { host, writeRegex, stored } = ownerOn();
+    const local = { id: regexId, scriptName: 'Player edit' };
+    host.server.afterMerge = () => {
+      host.server.afterMerge = null;
+      host.helper.replaceCharacterVariables({ affection: 7 });
+    };
+    const { fetch } = host.window;
+    let merges = 0;
+    host.window.fetch = async (...args) => {
+      if (args[0] === '/api/characters/merge-attributes' && ++merges === 2) {
+        host.context.characters[0]!.data.extensions.regex_scripts = [local];
+        host.helper.replaceCharacterVariables({ affection: 8 });
+        await Promise.resolve();
+      }
+      return fetch(...args);
+    };
+
+    await expect(writeRegex()).rejects.toMatchObject({ diagnostic: { reason: 'readback-mismatch' } });
+    await host.helper.settle();
+    expect(stored().regex_scripts).toEqual([local]);
+    expect(stored().tavern_helper).toMatchObject({ variables: { affection: 8 } });
+  });
+
+  it('blocks admission when a later edit restores the loaded value while an older request is held', async () => {
+    const { host, writeRegex, stored } = ownerOn();
+    let notify!: () => void;
+    let release!: () => void;
+    const started = new Promise<void>(resolve => { notify = resolve; });
+    const held = new Promise<void>(resolve => { release = resolve; });
+    host.server.beforeEdit = () => {
+      host.server.beforeEdit = null;
+      notify();
+      return held;
+    };
+    host.helper.replaceCharacterVariables({ affection: 5 });
+    await started;
+    host.helper.replaceCharacterVariables({ affection: 3 });
+    await Promise.resolve();
+
+    try {
+      await expect(writeRegex()).rejects.toMatchObject(refusedBeforeSubmission);
+      expect(host.merges).toHaveLength(0);
+    } finally {
+      release();
+      await host.helper.settle();
+    }
+    await writeRegex();
+    expect(stored().tavern_helper).toMatchObject({ variables: { affection: 3 } });
+    expect(stored().regex_scripts).toEqual([expect.objectContaining({ id: regexId })]);
+  });
+
+  it('does not retry or confirm a merge after an unconfirmed Helper save', async () => {
+    const { host, writeRegex } = ownerOn();
+    host.server.afterMerge = () => {
+      host.server.failEdit = true;
+      host.helper.replaceCharacterVariables({ affection: 7 });
+    };
+    await expect(writeRegex()).rejects.toMatchObject({ diagnostic: { reason: 'readback-mismatch' } });
+    expect(host.merges).toHaveLength(1);
+  });
+
+  it('orders a Helper edit behind a submitted Regex merge', async () => {
+    const { host, writeRegex, stored } = ownerOn();
     const { fetch } = host.window;
     let saved = false;
     host.window.fetch = (async (pathname: string, request: RequestInit) => {
       if (pathname === '/api/characters/merge-attributes' && !saved) {
         saved = true;
         host.helper.replaceScriptData(scriptId, { mood: 'cheerful' });
-        await host.helper.settle();
+        await Promise.resolve();
       }
       return fetch(pathname, request);
     }) as typeof fetch;

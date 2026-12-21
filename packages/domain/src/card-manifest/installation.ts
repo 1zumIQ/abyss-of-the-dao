@@ -1,4 +1,4 @@
-import { isCardOwner } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, isCardOwner } from '@daoyuan/content/workshop-identity';
 import { workshopWorldbookTitle, type WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import { cardEntryOwner, type CardBuiltinEntry, type CardManifestData } from './single-core';
 
@@ -8,6 +8,27 @@ type NativeBinding = Readonly<Pick<CardBuiltinEntry['sourceBinding'], 'sourceNam
   enabled: boolean;
   managed?: boolean;
 }>;
+
+/**
+ * A signed replacement has one immutable owner. Partition the supported cards
+ * before authoring it, pinning both the core and its owner to those versions.
+ */
+export function cardEntryReplacementVariants(cards: readonly CardManifestData[], entryId: string) {
+  const byOwner = new Map<string, CardManifestData['coreVersion'][]>();
+  for (const card of cards) {
+    if (!card.entries.some(entry => entry.entryId === entryId)) {
+      throw new Error(`Unknown replacement entry ${entryId} on ${card.coreVersion}`);
+    }
+    const owner = cardEntryOwner(card, entryId);
+    const versions = byOwner.get(owner) ?? [];
+    versions.push(card.coreVersion);
+    byOwner.set(owner, versions);
+  }
+  return Array.from(byOwner, ([packageId, versions]) => {
+    const range = versions.join(' || ');
+    return { target: { packageId, entryId }, versions, dependencies: { [DAOYUAN_CORE_ID]: range, [packageId]: range } };
+  });
+}
 
 /** Current and historical originals must belong to the same owner and entry kind. */
 export function matchesCardReplacement(

@@ -37,17 +37,19 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
+    "@daoyuan/previewer": "workspace:*",
+    "@daoyuan/registry": "workspace:*",
+    "@playwright/test": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
+    "esbuild": "catalog:",
     "eslint": "catalog:",
     "fake-indexeddb": "catalog:",
+    "fast-check": "catalog:",
     "jsdom": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "@playwright/test": "catalog:",
-    "esbuild": "catalog:",
-    "fast-check": "catalog:"
+    "vitest": "catalog:"
   }
 }

@@ -4321,6 +4321,12 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@daoyuan/previewer':
+        specifier: workspace:*
+        version: link:../previewer
+      '@daoyuan/registry':
+        specifier: workspace:*
+        version: link:../registry
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.61.1

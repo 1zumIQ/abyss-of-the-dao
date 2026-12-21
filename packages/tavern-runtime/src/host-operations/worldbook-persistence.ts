@@ -27,7 +27,14 @@ const conditionalSettings = Symbol('revision-bearing settings save');
 const indexChange = Symbol('settings or Worldbook index change');
 const indexWrites = new Set(['/api/worldinfo/delete', '/api/worldinfo/import', '/api/settings/restore-snapshot']);
 type SaveTarget = string | typeof allBooks | typeof conditionalSettings | typeof indexChange | null; // null denotes unversioned settings.
+type CharacterSave = Readonly<{ avatar: string; extensions: string | null }>;
+export type CharacterSaveReceipt = CharacterSave & Readonly<{ delivered: Promise<boolean> }>;
+type CharacterSaveListener = (receipt: CharacterSaveReceipt) => void;
 type NativeSaveObservation = Readonly<{
+  /** A page may still host the observer installed by an earlier Scripts build. */
+  assertCharacterIdle?(avatar: string): void;
+  beginCharacterMerge?(avatar: string): (confirmed: boolean) => void;
+  watchCharacterSaves?(listener: CharacterSaveListener): () => void;
   assertWorldbookIdle(name: string): void;
   /** Unavailable while a settings or Worldbook save can still land. */
   settingsGeneration?(): number | undefined;
@@ -37,18 +44,27 @@ type NativeSaveObservation = Readonly<{
   checkSettingsWrites(): Promise<(revisionAware: boolean) => void>;
 }>;
 
-function nativeSaveTarget(owner: Window, input: RequestInfo | URL, init?: RequestInit): SaveTarget | undefined {
+function nativeSaveTarget(owner: Window, input: RequestInfo | URL, init?: RequestInit): SaveTarget | CharacterSave | undefined {
   const request = typeof input === 'object' && 'url' in input ? input : undefined;
   if ((init?.method ?? request?.method)?.toUpperCase() !== 'POST') return;
   const href = typeof input === 'string' ? input : request?.url ?? (input as URL).href;
   // Native writers use root-relative paths. Accept equivalent same-origin URLs.
   let path = href;
-  if (path !== '/api/settings/save' && path !== '/api/worldinfo/edit' && !indexWrites.has(path)) {
+  if (path !== '/api/settings/save' && path !== '/api/worldinfo/edit' && path !== '/api/characters/edit' && !indexWrites.has(path)) {
     const base = owner.document?.baseURI;
     if (!base) return;
     const url = new URL(href, base);
     if (url.origin !== new URL(owner.location?.href ?? base).origin) return;
     path = url.pathname;
+  }
+  if (path === '/api/characters/edit') {
+    // Helper posts a FormData extension snapshot, unlike the card editor's full JSON.
+    const body = init?.body;
+    if (!body || typeof body !== 'object' || !('get' in body) || !('has' in body)) return;
+    const avatar = body.get('avatar_url');
+    const extensions = body.get('extensions');
+    if (typeof avatar === 'string') return { avatar, extensions: typeof extensions === 'string' && !body.has('json_data') ? extensions : null };
+    return;
   }
   if (indexWrites.has(path)) return indexChange;
   if (path === '/api/settings/save') {
@@ -121,6 +137,26 @@ export function observeNativeSaves(
   if (page[nativeSaves]) return page[nativeSaves];
   const compressions = observeSettingsCompression(owner, context);
   const pending = new Map<object, SaveTarget>();
+  // A whole-card save dispatched during a narrow merge must land after it.
+  // Keep the tail even if the caller's write scope expires before the response.
+  const characterWrites = new Map<string, Promise<void>>();
+  const unconfirmedCharacters = new Set<string>();
+  function beginCharacterWrite(avatar: string) {
+    let release!: () => void;
+    const tail = new Promise<void>(resolve => { release = resolve; });
+    characterWrites.set(avatar, tail);
+    return (confirmed: boolean) => {
+      if (!confirmed) unconfirmedCharacters.add(avatar);
+      if (characterWrites.get(avatar) === tail) characterWrites.delete(avatar);
+      release();
+    };
+  }
+  function assertCharacterIdle(avatar: string) {
+    if (characterWrites.has(avatar) || unconfirmedCharacters.has(avatar)) {
+      throwMutationConflict('An earlier character write is unconfirmed', 'cache-diverged');
+    }
+  }
+  const characterSaves = new Set<CharacterSaveListener>();
   const bindingSaves = new Set<(receipt: Promise<void>) => void>();
   const uncertain = new Set<SaveTarget>();
   let settingsRevision = 0;
@@ -128,10 +164,25 @@ export function observeNativeSaves(
   let saveRevision = 0;
   const original = owner.fetch;
   owner.fetch = function (this: Window, ...args: Parameters<typeof fetch>) {
-    let target: SaveTarget | undefined;
+    let target: SaveTarget | CharacterSave | undefined;
     // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Arguments no save target can be read from are not a Tavern save; the host's own fetch receives them unchanged and rejects them to its caller.
     try { target = nativeSaveTarget(owner, ...args); } catch { /* Delegate invalid fetch arguments unchanged. */ }
     if (target === undefined) return original.apply(this, args);
+    if (target !== null && typeof target === 'object') {
+      const previous = characterWrites.get(target.avatar);
+      const finish = beginCharacterWrite(target.avatar);
+      const submit = async () => original.apply(this, args);
+      const response = previous ? previous.then(submit) : submit();
+      const delivered = response.then(result => {
+        finish(result.ok || (result.status >= 400 && result.status < 500));
+        return result.ok;
+      }, () => {
+        finish(false);
+        return false;
+      });
+      for (const listener of characterSaves) listener({ ...target, delivered });
+      return response;
+    }
     saveRevision++;
     if (target === null) settingsRevision++;
     if (target === conditionalSettings) conditionalRevision++;
@@ -165,6 +216,12 @@ export function observeNativeSaves(
     }
   };
   return page[nativeSaves] = {
+    assertCharacterIdle,
+    beginCharacterMerge: beginCharacterWrite,
+    watchCharacterSaves(listener) {
+      characterSaves.add(listener);
+      return () => { characterSaves.delete(listener); };
+    },
     assertWorldbookIdle: assertIdle,
     settingsGeneration: () => pending.size || compressions.size || uncertain.size ? undefined : saveRevision,
     beginBindingSave() {

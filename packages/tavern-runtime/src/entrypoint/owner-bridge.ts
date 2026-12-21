@@ -1,3 +1,4 @@
+import type { CharacterSaveReceipt } from '../host-operations/worldbook-persistence';
 import { isHostRecord as isRecord } from '../host-operations/values';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -365,9 +366,10 @@ function mutateWorkshopCharacterScripts(
     }
     // The check above and this activation run in one task, so the store
     // that receives the collection belongs to the confirmed character.
+    // A late durable write still changes the base of the next native form save.
+    reconcileCharacterEditor(frame, loaded.character, writeState.character.chat);
     assertCanSubmit?.();
     activateCharacterScripts(frame, target, targetReport);
-    reconcileCharacterEditor(frame, loaded.character, writeState.character.chat);
   }));
 }
 
@@ -1388,6 +1390,7 @@ function admitCharacterWriteAgainstHelperSaves(
   { character, avatar }: ReturnType<typeof getCurrentCharacterRegexState>,
   persistedBefore: unknown,
 ): (persistedAfter: unknown) => void {
+  frame.observeNativeSaves().assertCharacterIdle?.(avatar);
   if (helperSavesCurrentCard(frame, character, avatar) === false) return () => undefined;
   if (!loadedHelperSettingsMatch(character, persistedBefore)) {
     throwMutationConflict('Tavern Helper has not saved its character settings yet', 'cache-diverged');
@@ -1429,12 +1432,11 @@ function mutateWorkshopCharacterRegexes(
     const mutation = parseMutation(
       characterRegexMutationSchema, input, 'Workshop character Regex mutation is invalid',
     );
-    const sessionMatches = (state: ReturnType<typeof getCurrentCharacterRegexState>) => (
+    const sessionMatches = (state: ReturnType<typeof getCurrentCharacterRegexState>, regexes = mutation.expectedRawRegexes) => (
       Object.is(state.characterId, mutation.target.sessionIndex)
       && state.avatar === mutation.target.avatar
       && samePersistedHostValue(
-        withoutHostAssignedRegexIds(state.regexes, mutation.expectedRawRegexes),
-        mutation.expectedRawRegexes,
+        withoutHostAssignedRegexIds(state.regexes, regexes), regexes,
       )
     );
     if (!sessionMatches(getCurrentCharacterRegexState(frame))) {
@@ -1459,18 +1461,60 @@ function mutateWorkshopCharacterRegexes(
     }
     // The form is reconciled after the write; without one, nothing is written.
     findCharacterEditor(frame.window);
+    const { avatar } = mutation.target;
     const assertNoHelperSaveSince = admitCharacterWriteAgainstHelperSaves(frame, writeState, persistedBefore);
-    yield* hostCall(() => frame.mergeCharacterAttributes(
-      mutation.target.avatar,
-      { extensions: { regex_scripts: target } },
-      { onSubmissionStarted },
+    // Helper can post the old Regex array while our merge or getOneCharacter is
+    // in flight. Keep its own save intact. Reapply only the narrow Regex merge
+    // after that exact extension snapshot has reached the same character.
+    const saves: CharacterSaveReceipt[] = [];
+    const stop = frame.observeNativeSaves().watchCharacterSaves?.((save) => {
+      if (save.avatar === avatar) saves.push(save);
+    });
+    if (stop) write.defer(stop);
+    const merge = () => hostCall(() => frame.mergeCharacterAttributes(
+      avatar, { extensions: { regex_scripts: target } }, { onSubmissionStarted },
     ));
-    const persistedAfter = yield* readPersistedCharacterForWrite(writes, write, frame, mutation.target.avatar);
-    if (!sameHostValue(readCharacterRegexesFromPayload(persistedAfter), target)) {
-      throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character persistence was not confirmed');
+    const refresh = (persisted: unknown) => {
+      if (!sameHostValue(readCharacterRegexesFromPayload(persisted), target)) {
+        throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character persistence was not confirmed');
+      }
+      return hostCall(() => getOneCharacter(avatar));
+    };
+    yield* merge();
+    let persisted = yield* readPersistedCharacterForWrite(writes, write, frame, avatar);
+    if (!saves.length) yield* refresh(persisted);
+    const overlap = saves[0];
+    if (overlap) {
+      const assertStable = () => {
+        if (saves.length !== 1) {
+          throw new WorkshopTavernHostError('readback-mismatch', 'Character changed again during Regex confirmation');
+        }
+      };
+      const delivered = yield* writes.read(write, 'character extension save', hostCall(() => overlap.delivered));
+      if (!delivered || !overlap.extensions) {
+        throw new WorkshopTavernHostError('readback-mismatch', 'Concurrent character save was not confirmed');
+      }
+      persisted = yield* readPersistedCharacterForWrite(writes, write, frame, avatar);
+      assertStable();
+      const latest = { extensions: JSON.parse(overlap.extensions) as unknown };
+      const stored = readCharacterRegexesFromPayload(persisted);
+      const current = getCurrentCharacterRegexState(frame);
+      if (!loadedHelperSettingsMatch(latest, persisted)
+        || !loadedHelperSettingsMatch(writeState.character, persisted)
+        || (!sessionMatches(current) && !sessionMatches(current, target))) {
+        throw new WorkshopTavernHostError('readback-mismatch', 'Concurrent character save was not confirmed');
+      }
+      if (sameHostValue(stored, expected) && !sameHostValue(stored, target)
+        && sameHostValue(readCharacterRegexesFromPayload(latest), expected)
+        && !loadedHelperSettingsMatch(latest, persistedBefore)) {
+        yield* merge();
+        persisted = yield* readPersistedCharacterForWrite(writes, write, frame, avatar);
+        assertStable();
+      }
+      yield* refresh(persisted);
+      assertStable();
     }
-    yield* hostCall(() => getOneCharacter(mutation.target.avatar));
-    assertNoHelperSaveSince(persistedAfter);
+    assertNoHelperSaveSince(persisted);
     const loaded = getCurrentCharacterRegexState(frame);
     if (
       !Object.is(loaded.characterId, mutation.target.sessionIndex)

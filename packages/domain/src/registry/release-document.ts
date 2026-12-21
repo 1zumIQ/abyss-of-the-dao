@@ -1,3 +1,4 @@
+import { dymodManifestContentVersion, type DymodManifestWire } from '@daoyuan/domain/dymod/manifest-wire';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 import {
   addReleaseEntryIssues,
@@ -331,6 +332,18 @@ export function encodeReleaseDocumentWireAt(
   const lowered = lowerDownlevelExactly(releaseDocumentDownlevelV2, document, readBackReleaseDocument);
   if (!lowered.success) throw new TypeError('ReleaseDocument v2 cannot represent this document exactly');
   return lowered.data;
+}
+
+/** A sealed build fixes both the document wire version and its entry-content tag. */
+export function encodeReleaseDocumentForManifest(
+  manifest: Exclude<DymodManifestWire, { schemaVersion: 1 }>,
+  document: Omit<ReleaseDocument, 'schemaVersion' | 'contentVersion'>,
+) {
+  return encodeReleaseDocumentWireAt(manifest.schemaVersion, {
+    ...document,
+    schemaVersion: manifest.schemaVersion === 4 ? 4 : 3,
+    contentVersion: dymodManifestContentVersion(manifest.payload),
+  });
 }
 
 export function decodeReleaseDocumentWire(input: unknown): ReleaseDocument {
