@@ -140,7 +140,7 @@ export function createWorkshopRegistryHttpHandlers(
     params: Promise<DynamicParameters>,
     schema: z.ZodType<Input>,
     acceptsQuery: (request: Request) => boolean = hasNoQueryParameters,
-  ): Effect.Effect<Input | Response> {
+  ): Effect.Effect<Input | Response, unknown> {
     if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
       return Effect.succeed(workshopRegistryHttpError('NOT_FOUND'));
     }

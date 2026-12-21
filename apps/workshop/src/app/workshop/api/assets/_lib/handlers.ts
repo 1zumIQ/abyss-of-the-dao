@@ -165,7 +165,7 @@ function isWorkshopEnabled(
 function readCommand<Command>(
   request: Request,
   schema: z.ZodType<Command>,
-): Effect.Effect<Readonly<{ ok: true; command: Command }> | Readonly<{ ok: false; response: Response }>> {
+): Effect.Effect<Readonly<{ ok: true; command: Command }> | Readonly<{ ok: false; response: Response }>, unknown> {
   if (!hasNoQueryParameters(request)) {
     return Effect.succeed({ ok: false, response: workshopAssetError('INVALID_REQUEST', 400) });
   }
