@@ -84,6 +84,7 @@ type RelationFact = Readonly<{
   targetNodeId: string | null;
   targetKind: LocalPreviewViewModelRelationTargetKindV1;
   range: string;
+  declaredAs?: readonly string[];
   presence: Exclude<LocalPreviewGraphSidePresenceV1, 'absent'>;
   satisfaction: LocalPreviewHistoricalRelationSatisfactionV1;
   verification: LocalPreviewGraphEdgeViewModelV1['verification'];
@@ -140,6 +141,7 @@ function relationFacts(
     targetNodeId: nodeIdByOwnerId.get(relation.target.id) ?? null,
     targetKind: relation.target.kind,
     range: relation.range,
+    ...(relation.declaredAs && { declaredAs: relation.declaredAs }),
     presence: relation.presence,
     satisfaction: relation.satisfaction,
     verification: relation.verification,
@@ -182,6 +184,7 @@ function relationDeclaration(
     declaredByNodeId: fact.declaredByNodeId,
     targetNodeId: fact.targetNodeId,
     range: fact.range,
+    ...(fact.declaredAs && { declaredAs: fact.declaredAs }),
   };
 }
 
@@ -255,7 +258,8 @@ function declarationsEqual(
     const other = right[index];
     return declaration.declaredByNodeId === other?.declaredByNodeId
       && declaration.targetNodeId === other.targetNodeId
-      && declaration.range === other.range;
+      && declaration.range === other.range
+      && (declaration.declaredAs ?? []).join('\u0000') === (other.declaredAs ?? []).join('\u0000');
   });
 }
 

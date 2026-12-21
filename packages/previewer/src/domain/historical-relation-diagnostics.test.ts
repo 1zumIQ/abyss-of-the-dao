@@ -356,6 +356,7 @@ describe('local preview historical relation diagnostics', () => {
         kind: 'dependency',
         target: { kind: 'core', id: CORE_ID, version: '5.2.0' },
         range: '>=5.6.0',
+        declaredAs: ['daoyuan.worldbook.core.mvu'],
         satisfaction: 'range-unsatisfied',
         diagnosticCode: 'DEPENDENCY_RANGE_UNSATISFIED',
       }),
@@ -363,15 +364,27 @@ describe('local preview historical relation diagnostics', () => {
         kind: 'dependency',
         target: { kind: 'core', id: CORE_ID, version: '5.2.0' },
         range: '^5.2.0',
+        declaredAs: ['daoyuan.realm.xuantian'],
         satisfaction: 'satisfied',
       }),
     ]);
+  });
+
+  it('counts a constraint several declarations share once, keeping the components that declared it', () => {
+    const relations = (dependencies: Record<string, string>) => analyze([{ id: RANGE_SOURCE_ID, dependencies }])
+      .proposed.relations.filter(({ target }) => target.id === CORE_ID);
+    expect(relations({ 'daoyuan.realm.xuantian': '^5.2.0', 'daoyuan.realm.immortal': '^5.2.0' }))
+      .toEqual([expect.objectContaining({ range: '^5.2.0', declaredAs: ['daoyuan.realm.immortal', 'daoyuan.realm.xuantian'] })]);
+    // A target the release names itself needs no component to explain it.
+    expect(relations({ 'daoyuan.realm.xuantian': '^5.2.0', [CORE_ID]: '^5.2.0' }))
+      .toEqual([expect.not.objectContaining({ declaredAs: expect.anything() })]);
   });
 
   it('reads a historical injection dependency as a dependency on the character-pool DLC', () => {
     const source = { id: RANGE_SOURCE_ID, dependencies: { [INJECTION_ID]: '^5.2.0' } };
     expect(analyze([source]).proposed.relations).toEqual([expect.objectContaining({
       target: { kind: 'package', id: POOL_ID, version: null },
+      declaredAs: [INJECTION_ID],
       satisfaction: 'missing',
       diagnosticCode: 'DEPENDENCY_MISSING',
     })]);

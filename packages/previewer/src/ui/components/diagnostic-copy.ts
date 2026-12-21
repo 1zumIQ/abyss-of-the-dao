@@ -70,6 +70,7 @@ function diagnosticSubject(
 function confirmedRelationDetails(
   item: LocalPreviewDiagnosticOverlayItemV1,
   graph: LocalPreviewDiagnosticGraph,
+  locale: Locale,
   t: MessageTranslator,
 ): readonly Readonly<{ id: string; text: string }>[] {
   if (
@@ -96,7 +97,7 @@ function confirmedRelationDetails(
     ));
     const texts = declarations.map((declaration) => {
       const version = nodes.get(declaration.targetNodeId)?.versions.proposed;
-      return t(edge.kind === 'conflict'
+      const text = t(edge.kind === 'conflict'
         ? 'diagnostic.relation.conflict'
         : version ? 'diagnostic.relation.dependency' : 'diagnostic.relation.missing', {
         source: versionedName(declaration.declaredByNodeId),
@@ -104,6 +105,11 @@ function confirmedRelationDetails(
         range: declaration.range,
         version: version ?? '',
       });
+      // A release published before the single core keeps its signed declaration beside this card's reading.
+      return declaration.declaredAs?.length ? `${text} ${t('diagnostic.relation.declaredAs', {
+        components: declaration.declaredAs.join(locale === 'zh' ? '、' : ', '),
+        target: name(declaration.targetNodeId),
+      })}` : text;
     });
     return texts.length > 0 ? [{ id: edge.edgeId, text: texts.join(' ') }] : [];
   });
@@ -149,7 +155,7 @@ export function localPreviewDiagnosticFindingCopy(
 ): LocalPreviewDiagnosticFindingCopy {
   const titleByNodeId = new Map(graph.nodes.map(({ nodeId, label }) => [nodeId, localPreviewNodeLabelText(label, t)] as const));
   const messageKeys = localPreviewDiagnosticItemMessageKeys(item);
-  const relations = confirmedRelationDetails(item, graph, t);
+  const relations = confirmedRelationDetails(item, graph, locale, t);
   const subject = diagnosticSubject(item, titleByNodeId, locale, t);
   return {
     category: t(localPreviewDiagnosticCategoryMessageKeys[localPreviewDiagnosticCategoriesV1[item.code]]),
