@@ -157,6 +157,7 @@ export class WorkshopPreviewProjectionMemo {
       packageContent: input.packageContent,
       closure: input.closure,
       registryIndex: input.registryIndex,
+      originals: input.replacements,
       readOnly: state.readOnly,
     });
     return this.#readNode(kind, ownerId);

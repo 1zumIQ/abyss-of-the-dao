@@ -249,7 +249,7 @@ function edgeRange(edge: LocalPreviewGraphEdgeViewModelV1): string | null {
 }
 
 type Selection =
-  | Readonly<{ kind: 'item'; id: string }>
+  | Readonly<{ kind: 'item'; id: string; entryId?: string | undefined }>
   | Readonly<{ kind: 'group'; id: string; group: ConfigurationOverviewGroupNodeV1 }>
   | Readonly<{ kind: 'missing'; id: string; missing: ConfigurationOverviewMissingNodeV1 }>;
 
@@ -562,9 +562,9 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     }))
   ), [loadNodeDetail]);
 
-  const selectItem = useCallback((nodeId: string) => {
+  const selectItem = useCallback((nodeId: string, entryId?: string) => {
     if (!nodesById.has(nodeId) && !bundles.has(nodeId)) return;
-    setSelection({ kind: 'item', id: nodeId });
+    setSelection({ kind: 'item', id: nodeId, entryId });
     setTab('details');
     setPanel(null);
     setPhoneSheet(null);
@@ -795,7 +795,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   const inspectorSelection: ConfigurationInspectorSelection = selectedBundle && selectedNodeId
     ? { kind: 'bundle', bundle: selectedBundle, node: selectedItem, title: labelOf(selectedNodeId) }
     : selectedItem
-    ? { kind: 'item', node: selectedItem }
+    ? { kind: 'item', node: selectedItem, entryId: selection?.kind === 'item' ? selection.entryId : undefined }
     : selectedGroup ? { kind: 'group', group: selectedGroup }
       : selectedMissing ? { kind: 'missing', missing: selectedMissing } : null;
   const mapSelectedId = selectedItem?.nodeId ?? selectedGroup?.id ?? selectedMissing?.id ?? null;

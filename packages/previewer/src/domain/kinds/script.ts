@@ -57,9 +57,9 @@ export const scriptPreviewerKind: PreviewerEntryKind<'script'> = {
       if (capture?.identity.kind !== 'source-record' || !isRecord(capture.identity.value)) return null;
       return builtinScriptOriginal(capture.identity.value, entry.defaultEnabled) as WorkshopEntryPatchJson;
     },
-    compare(capture, expected) {
+    comparable(capture, expected) {
       if (capture.kind !== 'source-record' || !isRecord(capture.value) || !expected || typeof expected !== 'object' || Array.isArray(expected)) return null;
-      return compareScriptContent(pickFields(capture.value, scriptFieldLabels), pickFields(expected, scriptFieldLabels));
+      return { observed: pickFields(capture.value, scriptFieldLabels), expected: pickFields(expected, scriptFieldLabels) };
     },
   },
   body: (entry) => entry.content,

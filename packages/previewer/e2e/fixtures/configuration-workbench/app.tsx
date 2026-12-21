@@ -91,6 +91,7 @@ function textPatchCore(detail: CoreDetail): CoreDetail {
     editable: true,
     canResetSwitchDefault: false,
     content: { installedStatus: 'exact', nextStatus: 'exact', changedFromInstalled: false, detailAvailable: false, canRestoreOriginal: false },
+    originalRestore: null,
     replacement: replacement && {
       target: { packageId: detail.ownerId, entryId },
       status: 'merged', change: 'preserved', providerCount: 1, providers: [], pointers: ['/worldbook/content'], conflicting: false,
@@ -115,15 +116,27 @@ function textPatchCore(detail: CoreDetail): CoreDetail {
       entry('daoyuan.worldbook.calendar', '时间与历法', 'worldbook', {
         status: 'invalid-patch', providers: [named('宗门系统', '1.0.0')], failure: 'text-alignment-limit', baseVersion: '5.1.0',
       }),
+      {
+        ...entry(RESTORED_ENTRY, '玄天界关键人物', 'worldbook', null),
+        originalRestore: { target: { packageId: detail.ownerId, entryId: RESTORED_ENTRY }, pending: true },
+      },
       entry('daoyuan.regex.output', '输出格式', 'regex', null),
     ],
   };
 }
 
 const TEXT_PATCH_ENTRY = 'daoyuan.worldbook.world';
+const RESTORED_ENTRY = 'daoyuan.worldbook.玄天界关键人物';
 const TEXT_PATCH_TAIL = ['东洲有灵脉七条。', '西漠多古修洞府。', '南疆妖族盘踞。', '北原终年飞雪。'];
 const loadEntryContent: WorkshopPreviewContextValue['localDetails']['loadEntryContent'] = async (request) => {
   if (!textPatches || !('target' in request)) return pending();
+  if (request.restore) {
+    const directory = ['<characters>', '- 白雪：寒山雪境弟子', '- 青莲：青云宗长老', '</characters>'];
+    return {
+      target: request.target,
+      changes: [{ fieldId: 'worldbook.content', before: directory.filter((_, line) => line !== 2).join('\n'), after: directory.join('\n') }],
+    };
+  }
   return {
     target: request.target,
     original: ['天地初开，灵气分为五行。', '修士以灵根入道，分练气、筑基、金丹三境。', '青云宗立于东洲，统御外门三千弟子。',

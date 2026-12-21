@@ -20,6 +20,7 @@ const workshopPreviewFailureMessages = defineMessages({
   en: {
     titled: '{title}. {description}',
     presetOnlyPackage: 'Select these presets in the opening settings; no installation is needed.',
+    originalUnavailable: 'The original of this entry could not be read and verified, so nothing was changed. Check your connection and restore it again.',
     cardInvalid: 'Import failed. Re-export the card as JSON from SillyTavern.',
     snapshotExpired: 'Preview expired. Refresh and retry.',
     sessionEnded: 'Preview ended. Refresh and retry.',
@@ -76,6 +77,7 @@ const workshopPreviewFailureMessages = defineMessages({
   zh: {
     titled: '{title}。{description}',
     presetOnlyPackage: '仅含开局预设，无需安装，请在开局创建器中选用。',
+    originalUnavailable: '无法读取并验证该条目的原版内容，未作任何改动。请检查网络后重新还原。',
     cardInvalid: '导入失败，请从酒馆重新导出 JSON 文件。',
     snapshotExpired: '预览已过期，请刷新后重试。',
     sessionEnded: '预览已结束，请刷新后重试。',

@@ -2290,6 +2290,12 @@
   line-height: 1.45;
 }
 
+.combined__field {
+  margin: 0;
+  font-size: 0.71875rem;
+  font-weight: 600;
+}
+
 .combined :global(.c-line-diff) {
   font-size: 0.78125rem;
 }

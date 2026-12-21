@@ -56,8 +56,8 @@ export interface ConfigurationDetailActions {
     action: LocalPreviewInteractionPackageContentActionV1,
   ): Promise<boolean>;
   /**
-   * Plans restoring the expected content of patched entries whose captured content differs, as an undoable
-   * adjustment that the next save writes. Their switches and the installation stay as they are.
+   * Plans restoring the expected content of patched entries, or the original of unpatched built-in ones, whose
+   * captured content differs, as an undoable adjustment that the next save writes. Their switches and the installation stay as they are.
    */
   restoreReplacementTargets(targets: readonly ConfigurationReplacementTarget[]): Promise<boolean>;
   loadNodeDetail(
@@ -70,6 +70,8 @@ export interface ConfigurationDetailActions {
 
 type ConfigurationItemDetailProps = ConfigurationDetailActions & Readonly<{
   node: LocalPreviewGraphNodeViewModelV1;
+  /** An entry to open the list at, such as the one a check names. */
+  entryId?: string | undefined;
   /** Relations, drawn between the item's actions and its entries. */
   relations: ReactNode;
   /** A phone sheet shows Relations or Entries under one segmented control, seven entries to a page. */
@@ -86,7 +88,19 @@ function entryOwner(node: Pick<LocalPreviewInteractionNodeV1, 'kind' | 'ownerId'
 }
 
 /** An entry filter: every entry, the adjusted ones, or one Entry Group's members. */
-type EntryFilter = Readonly<{ nodeId: string; adjusted: boolean; groupId: string | null; page: number }>;
+type EntryFilter = Readonly<{
+  nodeId: string;
+  adjusted: boolean;
+  groupId: string | null;
+  page: number;
+  /** Shows the page this entry is on, until the list is filtered or paged. */
+  entryId?: string;
+}>;
+
+function focusEntry(element: HTMLElement | null): void {
+  element?.scrollIntoView?.({ block: 'nearest' });
+  element?.focus({ preventScroll: true });
+}
 
 function runtimeLabel(status: LocalPreviewInteractionNodeV1['runtimeStatus']['next'], t: ReturnType<typeof useTranslations<keyof typeof localPreviewExplorerMessages.en>>) {
   if (status === 'enabled') return t('all_enabled');
@@ -270,6 +284,7 @@ export function BundleDetail({ bundle, title, mutationDisabled, checking = false
  */
 export function ConfigurationItemDetail({
   node: graphNode,
+  entryId: openedEntryId,
   relations,
   revision,
   checking = false,
@@ -283,13 +298,15 @@ export function ConfigurationItemDetail({
 }: ConfigurationItemDetailProps) {
   const t = useTranslations(configurationWorkbenchMessages);
   const sheet = variant === 'sheet';
-  const [sheetTab, setSheetTab] = useState<'relations' | 'entries'>('relations');
+  const [sheetTab, setSheetTab] = useState<'relations' | 'entries'>(openedEntryId === undefined ? 'relations' : 'entries');
   const entryPageSize = sheet ? 7 : ENTRY_PAGE_SIZE;
   const explorerT = useTranslations(localPreviewExplorerMessages);
   const requestKey = `${revision}\u0000${graphNode.nodeId}`;
   const [state, setState] = useState<DetailState>({ requestKey, status: 'loading' });
-  const [filter, setFilter] = useState<EntryFilter>({ nodeId: '', adjusted: false, groupId: null, page: 0 });
-  const [openDiff, setOpenDiff] = useState<{ nodeId: string; entryId: string; combined: boolean } | null>(null);
+  const [filter, setFilter] = useState<EntryFilter>(openedEntryId === undefined
+    ? { nodeId: '', adjusted: false, groupId: null, page: 0 }
+    : { nodeId: graphNode.nodeId, adjusted: false, groupId: null, page: 0, entryId: openedEntryId });
+  const [openDiff, setOpenDiff] = useState<{ nodeId: string; entryId: string; kind: 'content' | 'patches' | 'restore' } | null>(null);
   const { busy, feedback, run, entrySwitch } = useDetailActions(checking, applySwitchAction, () => setOpenDiff(null));
   const filterId = useId();
 
@@ -349,7 +366,9 @@ export function ConfigurationItemDetail({
     ? node.entries.filter(({ entryId }) => groupMembers.has(entryId))
     : adjustedOnly ? node.entries.filter(entryAdjusted) : node.entries;
   const pageCount = Math.max(1, Math.ceil(listed.length / entryPageSize));
-  const page = Math.min(sameNode ? filter.page : 0, pageCount - 1);
+  const openedIndex = sameNode && filter.entryId !== undefined
+    ? listed.findIndex(({ entryId }) => entryId === filter.entryId) : -1;
+  const page = Math.min(openedIndex >= 0 ? Math.floor(openedIndex / entryPageSize) : sameNode ? filter.page : 0, pageCount - 1);
   const shown = listed.slice(page * entryPageSize, (page + 1) * entryPageSize);
   const setPage = (next: number) => setFilter({ nodeId: node.nodeId, adjusted: adjustedOnly, groupId: filterGroup?.id ?? null, page: next });
   const diffEntryId = openDiff?.nodeId === node.nodeId ? openDiff.entryId : null;
@@ -667,14 +686,24 @@ export function ConfigurationItemDetail({
               const { replacement } = entry;
               const restorableEdits = replacement?.canRestore === true;
               const combined = replacement?.status === 'merged' && (entry.kind === 'worldbook' || entry.kind === 'character');
-              const bodyOpen = combined && diffEntryId === entry.entryId && openDiff?.combined === true;
+              const openKind = diffEntryId === entry.entryId ? openDiff?.kind : undefined;
+              const bodyOpen = combined && openKind === 'patches';
+              const { originalRestore } = entry;
+              // What the next save writes over the local edit: the original, with the active patches applied.
+              const restoring = originalRestore?.pending ? originalRestore.target
+                : replacement?.restorePending ? replacement.target : null;
+              const restoreOpen = restoring !== null && openKind === 'restore';
               const patchState = replacement && replacementState(replacement);
               const providers = replacement ? replacementProviders(replacement, explorerT) : [];
               const moreProviders = replacement ? replacement.providerCount - replacement.providers.length : 0;
               const note = replacement && replacementNote(replacement, { name: patchOwner, version: node.versions.next }, combined, t);
-              const diffOpen = !openDiff?.combined && diffEntryId === entry.entryId && installedVersion !== null;
+              const diffOpen = openKind === 'content' && installedVersion !== null;
               return (
-                <li className={styles.ent} key={entry.entryId}>
+                <li
+                  className={styles.ent}
+                  key={entry.entryId}
+                  {...(openedIndex >= 0 && entry.entryId === filter.entryId ? { ref: focusEntry, tabIndex: -1 } : {})}
+                >
                   <span className={styles.ent__kind}>{entryKindLabel(entry.kind, explorerT)}</span>
                   <span className={styles.ent__main}>
                     <span className={styles.ent__name} title={entry.entryId}>{name}</span>
@@ -697,7 +726,7 @@ export function ConfigurationItemDetail({
                         {note ? <span className={styles.ent__note}>{note}</span> : null}
                       </>
                     )}
-                    {entry.canResetSwitchDefault || restorable || restorableEdits || combined || entry.content.detailAvailable ? (
+                    {entry.canResetSwitchDefault || restorable || restorableEdits || originalRestore || restoring || combined || entry.content.detailAvailable ? (
                       <span className={styles.ent__acts}>
                         {entry.canResetSwitchDefault ? (
                           <button
@@ -746,10 +775,34 @@ export function ConfigurationItemDetail({
                             {t('replacement.restoreLocalEdits')}
                           </button>
                         ) : null}
+                        {originalRestore?.pending === false ? (
+                          <button
+                            disabled={disabled}
+                            onClick={() => {
+                              void run(
+                                `restore-original:${node.nodeId}:${entry.entryId}`,
+                                () => restoreReplacementTargets([originalRestore.target]),
+                                t('restore.planned'),
+                              );
+                            }}
+                            type="button"
+                          >
+                            {explorerT('restore_original')}
+                          </button>
+                        ) : null}
+                        {restoring ? (
+                          <button
+                            aria-expanded={restoreOpen}
+                            onClick={() => setOpenDiff(restoreOpen ? null : { nodeId: node.nodeId, entryId: entry.entryId, kind: 'restore' })}
+                            type="button"
+                          >
+                            {t(restoreOpen ? 'replacement.hideChanges' : 'restore.showChanges')}
+                          </button>
+                        ) : null}
                         {combined ? (
                           <button
                             aria-expanded={bodyOpen}
-                            onClick={() => setOpenDiff(bodyOpen ? null : { nodeId: node.nodeId, entryId: entry.entryId, combined: true })}
+                            onClick={() => setOpenDiff(bodyOpen ? null : { nodeId: node.nodeId, entryId: entry.entryId, kind: 'patches' })}
                             type="button"
                           >
                             {t(bodyOpen ? 'replacement.hideChanges' : 'replacement.showChanges')}
@@ -758,7 +811,7 @@ export function ConfigurationItemDetail({
                         {entry.content.detailAvailable && installedVersion !== null ? (
                           <button
                             aria-expanded={diffOpen}
-                            onClick={() => setOpenDiff(diffOpen ? null : { nodeId: node.nodeId, entryId: entry.entryId, combined: false })}
+                            onClick={() => setOpenDiff(diffOpen ? null : { nodeId: node.nodeId, entryId: entry.entryId, kind: 'content' })}
                             type="button"
                           >
                             {explorerT('view_content_changes')}
@@ -776,7 +829,21 @@ export function ConfigurationItemDetail({
                         onClose={() => setOpenDiff(null)}
                         providers={providers.map(({ name: provider, version }) => `${provider} ${version}`)}
                         target={replacement.target}
+                        note={t('replacement.changesNote')}
                         title={t('replacement.changesTitle', { owner: patchOwner, version: node.versions.next ?? '' })}
+                      />
+                    </div>
+                  ) : restoreOpen ? (
+                    <div className={styles.ent__diff}>
+                      <ConfigurationReplacementChanges
+                        key={visible.requestKey}
+                        loadDetail={loadEntryContentDetail}
+                        note={t(replacement ? 'restore.patchedNote' : 'restore.note')}
+                        onClose={() => setOpenDiff(null)}
+                        providers={[]}
+                        restore
+                        target={restoring}
+                        title={t('restore.changesTitle', { name })}
                       />
                     </div>
                   ) : diffOpen && installedVersion !== null ? (

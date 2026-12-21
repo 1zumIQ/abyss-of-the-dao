@@ -3,6 +3,7 @@
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork } from '@daoyuan/effect-kit/run';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
@@ -64,7 +65,7 @@ export type ConfigurationInspectorTab = 'details' | 'checks' | 'adjustments';
 
 export type ConfigurationInspectorSelection =
   | Readonly<{ kind: 'bundle'; bundle: LocalPreviewBundle; title: string; node: LocalPreviewGraphNodeViewModelV1 | null }>
-  | Readonly<{ kind: 'item'; node: LocalPreviewGraphNodeViewModelV1 }>
+  | Readonly<{ kind: 'item'; node: LocalPreviewGraphNodeViewModelV1; entryId?: string | undefined }>
   | Readonly<{ kind: 'group'; group: ConfigurationOverviewGroupNodeV1 }>
   | Readonly<{ kind: 'missing'; missing: ConfigurationOverviewMissingNodeV1 }>
   | null;
@@ -96,7 +97,8 @@ export interface ConfigurationInspectorProps extends DetailProps {
   dependentsOf(nodeId: string): readonly string[];
   requirementsOf(nodeId: string): readonly string[];
   conflictsOf(nodeId: string): readonly string[];
-  onSelectItem(nodeId: string): void;
+  /** Selects an item; with an entry, its details open at that entry. */
+  onSelectItem(nodeId: string, entryId?: string): void;
   onOpenGroupList(groupId: string): void;
   /** The group whose members the map draws, if any; Draw members on a group toggles it. */
   drawnGroupId?: string | null;
@@ -571,6 +573,16 @@ export function ConfigurationChecksPane({
       {t(sheet ? 'checks.focusMap' : 'checks.focus')}
     </Button>
   ));
+  // A check that names a built-in entry opens it, where its original can be restored.
+  const coreId = graph.nodes.find(({ kind }) => kind === 'core')?.nodeId;
+  const openEntry = ({ details }: (typeof blocked)[number]) => {
+    const entry = details.find((detail) => detail.kind === 'replacement' && isCardOwner(detail.packageId));
+    return entry?.kind !== 'replacement' || coreId === undefined ? [] : [(
+      <Button key="entry" onClick={() => onSelectItem(coreId, entry.entryId)} size="sm" type="button" variant="outline">
+        {t('checks.openEntry')}
+      </Button>
+    )];
+  };
   // Cancelling a pending installation comes first, as the gentler fix; removing what is installed follows.
   const fixes = (key: string, nodeIds: readonly string[]) => [...nodeIds].sort((left, right) => (
     Number(nodes.get(right)?.membership.actual === false) - Number(nodes.get(left)?.membership.actual === false)
@@ -711,7 +723,7 @@ export function ConfigurationChecksPane({
               </>
             ) : (
               <FindingBody copy={copy} impact={impact} paragraph={sheet} />
-            ), fixes(item.code, item.nodeIds));
+            ), [...openEntry(item), ...fixes(item.code, item.nodeIds)]);
           })}
           {unnamed.map((node) => {
             const code = node.diagnosticCodes[0];
@@ -922,6 +934,7 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
             key={node.nodeId}
             loadEntryContentDetail={props.loadEntryContentDetail}
             loadNodeDetail={props.loadNodeDetail}
+            entryId={selection.entryId}
             node={node}
             restoreReplacementTargets={props.restoreReplacementTargets}
             relations={relations}

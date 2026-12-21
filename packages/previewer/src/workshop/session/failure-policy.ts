@@ -61,6 +61,7 @@ type WorkshopPreviewUiErrorCode =
   | 'artifact-download-expired'
   | 'browser-unsupported'
   | 'preset-only-package'
+  | 'original-unavailable'
   | 'card-invalid'
   | 'registry-unavailable'
   | 'snapshot-expired'
@@ -144,6 +145,13 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
     category: 'action',
     message: text('presetOnlyPackage'),
     retryable: false,
+    stage: null,
+  }),
+  originalUnavailable: Object.freeze({
+    code: 'original-unavailable',
+    category: 'action',
+    message: text('originalUnavailable'),
+    retryable: true,
     stage: null,
   }),
   cardInvalid: Object.freeze({
@@ -338,9 +346,11 @@ function presentationForWorkerFailure(
   if (
     failure.category === 'action'
     && failure.code === 'PACKAGE_SELECTION_INVALID'
-    && failure.reason === 'preset-only-package'
+    && failure.reason
   ) {
-    return WORKSHOP_PREVIEW_UI_ERRORS.presetOnlyPackage;
+    return failure.reason === 'original-unavailable'
+      ? WORKSHOP_PREVIEW_UI_ERRORS.originalUnavailable
+      : WORKSHOP_PREVIEW_UI_ERRORS.presetOnlyPackage;
   }
   if (
     failure.category === 'action'

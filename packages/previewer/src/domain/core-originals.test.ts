@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { injectionId } from '@daoyuan/content/workshop-identity';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopCharacterPoolFindRegex,
@@ -12,6 +13,7 @@ import {
 import {
   projectWorkshopTavernObservableV2ToV1,
   projectWorkshopTavernRegexObservableV1,
+  type WorkshopTavernObservedWorldbookEntryV2,
 } from '@daoyuan/domain/tavern';
 import {
   projectTavernOriginalToWorkshopEntryContent,
@@ -75,7 +77,10 @@ const definitions: readonly CardBuiltinEntry[] = [{
   sourceBinding: { sourceType: 'worldbook', sourceId: 7, sourceName: 'Core Lore', contentHash: HASH },
 }] as unknown as readonly CardBuiltinEntry[];
 
-function snapshot(regexes = [registered, captured], lore = loreEntry()) {
+function snapshot(
+  regexes = [registered, captured],
+  lore: WorkshopTavernObservedWorldbookEntryV2 = loreEntry(),
+) {
   return createLocalSnapshotFromWorkshopTavern({
     ...emptyTavernSnapshot(),
     snapshotId: 'snapshot_core_originals',
@@ -196,6 +201,57 @@ describe('local preview core replacement originals', () => {
     const source = createLocalPreviewCoreReplacementSource(binding(), snapshot(), verified)!;
     expect(source.original(LORE_ID)).toEqual({ displayName: 'From originals document' });
     expect(source.original(REGISTERED_ID)).toMatchObject({ id: registered.id });
+  });
+
+  it('offers a restore only for an edited record that still identifies its entry', () => {
+    const modified = (lore: ReturnType<typeof loreEntry>, verified?: ReadonlyMap<string, WorkshopEntryPatchJson>) => (
+      createLocalPreviewCoreReplacementSource(binding('exact', 'modified'), snapshot(undefined, lore), verified)!.modifiedEntries()
+    );
+    const published = new Map([[LORE_ID, createLocalPreviewCoreReplacementSource(binding(), snapshot())!.original(LORE_ID)!]]);
+
+    expect(createLocalPreviewCoreReplacementSource(binding(), snapshot())!.modifiedEntries()).toEqual([]);
+    // An original nothing has read yet can still be read when the restore asks for it.
+    expect(modified(loreEntry('Core Lore', 'My lore'))).toEqual([LORE_ID]);
+    expect(modified(loreEntry('Core Lore', 'My lore'), published)).toEqual([LORE_ID]);
+    expect(modified(loreEntry('Core Lore'), published)).toEqual([]);
+    expect(modified(loreEntry('Renamed', 'My lore'), published)).toEqual([]);
+  });
+
+  it('names each controlled field a restore changes, never the switch', () => {
+    const lore = loreEntry('Core Lore', 'My lore');
+    const source = createLocalPreviewCoreReplacementSource(binding('modified', 'modified'), snapshot(
+      [registered, { ...captured, enabled: !captured.enabled, maxDepth: 9 }],
+      { ...lore, enabled: !lore.enabled, probability: 40 },
+    ))!;
+    const published = createLocalPreviewCoreReplacementSource(binding(), snapshot())!;
+
+    expect(source.changes(LORE_ID, published.original(LORE_ID)!)).toEqual([
+      { fieldId: 'worldbook.content', before: 'My lore', after: 'Published lore' },
+      {
+        fieldId: 'worldbook.extensions',
+        before: expect.stringContaining('"probability": 40'),
+        after: expect.stringContaining('"probability": 100'),
+      },
+    ]);
+    expect(source.changes(CAPTURED_ID, published.original(CAPTURED_ID)!)).toEqual([
+      { fieldId: 'regex.maxDepth', before: '9', after: 'null' },
+    ]);
+    expect(source.changes('daoyuan.regex.unknown', {})).toBeNull();
+  });
+
+  it('shows inherited group scoring that a restore turns off beside a body edit', () => {
+    const lore = { ...loreEntry('Core Lore', 'My lore'), useGroupScoring: 'same_as_global' as const };
+    const source = createLocalPreviewCoreReplacementSource(binding('exact', 'modified'), snapshot(undefined, lore))!;
+    const original = createLocalPreviewCoreReplacementSource(binding(), snapshot())!.original(LORE_ID)!;
+
+    expect(source.changes(LORE_ID, original)).toEqual([
+      { fieldId: 'worldbook.content', before: 'My lore', after: 'Published lore' },
+      {
+        fieldId: 'worldbook.extensions',
+        before: expect.stringContaining('"use_group_scoring": "same_as_global"'),
+        after: expect.stringContaining('"use_group_scoring": false'),
+      },
+    ]);
   });
 
   it('has no core source for an unsupported card', () => {

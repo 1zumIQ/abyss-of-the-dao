@@ -1142,6 +1142,7 @@ describe('local preview projection of historical releases and in-place replaceme
       comparisons: compareLocalPreviewReplacements(actual, proposed),
       observed: new Map([[`${CORE_ID}\u0000${poolTarget.entryId}`, 'exact']]),
       restores: new Set(),
+      restorable: new Set(),
       ...fields,
     };
   }

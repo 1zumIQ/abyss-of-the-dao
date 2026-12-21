@@ -14,6 +14,7 @@ import {
 import {
   LocalPreviewViewModelProfileError,
   type LocalPreviewInteractionNodeV1,
+  type LocalPreviewRestoreChanges,
   type LocalPreviewProfileViolationV1,
 } from '@daoyuan/previewer/view-model';
 import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registry/snapshot';
@@ -69,6 +70,8 @@ type WorkshopLocalPreviewDetailRequestState = Readonly<{
   reportFailure: WorkshopPreviewWorkerFailureReporter;
   /** The exact published original a proposed target's patches were merged onto, or null when unavailable. */
   replacementOriginal(target: LocalPreviewReplacementTarget): WorkshopEntryPatchJson | null;
+  /** What writing `content`, or the published original without it, over a built-in entry changes. */
+  restoreChanges(entryId: string, content?: WorkshopEntryPatchJson): LocalPreviewRestoreChanges['changes'] | null;
   interactionNode(
     request: Readonly<{
       nodeKind: LocalPreviewInteractionNodeV1['kind'];
@@ -134,6 +137,22 @@ export function respondToLocalPreviewDetailRequest(
         sessionRevision: request.sessionRevision,
         status: 'success',
         result: { kind: request.kind, detail: { target, original, body } },
+      };
+    }
+
+    if (request.kind === 'restore-changes') {
+      const { target } = request;
+      const key = localPreviewReplacementTargetKey(target);
+      const patched = state.replacements?.comparisons.get(key)?.after;
+      const changes = state.replacements?.restores.has(key) && (!patched || patched.status === 'merged')
+        ? state.restoreChanges(target.entryId, patched?.content) : null;
+      if (!changes) return fail('ENTRY_NOT_FOUND');
+      return {
+        channel: 'local-preview-detail',
+        requestId: request.requestId,
+        sessionRevision: request.sessionRevision,
+        status: 'success',
+        result: { kind: request.kind, detail: { target, changes } },
       };
     }
 

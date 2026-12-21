@@ -302,6 +302,22 @@ test('a text-patched Core entry shows its outcome, its packages and its changes 
   }
 });
 
+test('a planned restore of an unpatched Core entry shows what it changes', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(`${fixture.origin}/?textpatch=1`);
+  await node(page, '道源核心').click();
+  const inspector = page.getByRole('region', { name: inspectorName });
+  const name = '玄天界关键人物';
+  await inspector.getByRole('listitem').filter({ hasText: name })
+    .getByRole('button', { name: workbench('restore.showChanges') }).click();
+  const changes = inspector.getByRole('region', { name: workbench('restore.changesTitle', { name }) });
+  await expect(changes.getByRole('group', { name: 'Line changes' })).toContainText('青莲');
+  await changes.scrollIntoViewIfNeeded();
+  await page.mouse.move(800, 900);
+  await setTheme(page, 'dark');
+  await shot(page, 'restore-1600-dark');
+});
+
 async function expectDesktopBoard(page: Page, name: string) {
   await expectFlatAndStill(page);
   await expectNoPageOverflow(page);

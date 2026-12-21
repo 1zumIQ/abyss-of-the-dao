@@ -113,14 +113,10 @@ export const regexPreviewerKind: PreviewerEntryKind<'regex'> = {
   signedMarker: (definition) => ({ kind: 'regex', content: definition.content }),
   core: {
     original: builtinRegexOriginal,
-    compare(capture, expected) {
-      try {
-        const observed = capture.kind === 'source-record' ? projectWorkshopDymodRegexObservableV2(capture.value) : capture.value;
-        if (observed.kind !== 'regex') return null;
-        return compareInstalledContent(observed.content, projectWorkshopDymodRegexObservableV2(expected).content);
-      } catch {
-        return 'modified';
-      }
+    comparable(capture, expected) {
+      const observed = capture.kind === 'source-record' ? projectWorkshopDymodRegexObservableV2(capture.value) : capture.value;
+      if (observed.kind !== 'regex') return null;
+      return { observed: observed.content, expected: projectWorkshopDymodRegexObservableV2(expected).content };
     },
   },
   reusesLedgerMetadata: () => true,
