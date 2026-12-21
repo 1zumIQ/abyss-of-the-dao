@@ -464,7 +464,7 @@ not a record that the release has occurred.
    and the validation ruleset `2026-10-27.v1`
    marks earlier runs `ruleset_changed`, so authors re-run validation before
    submitting.
-4. The new runtime reads Index v1–v5
+4. Verify the released runtime. It reads Index v1–v5
    with per-release isolation of unknown entry-content versions, Manifest and ReleaseDocument
    v1–v3, frame v1/v2 and Ledger v1–v3. It checks each plan package's tag
    against its signed ReleaseDocument, writes Ledger v2 unless the inventory
@@ -497,8 +497,8 @@ Rollback constraints:
   values, and earlier Workshop code ignores them.
 - Rolling Workshop back below this release makes every Draft, slice,
   Submission, validation snapshot, plan, build, release and publication source
-  written since step 2 unreadable to it (fail closed, never rewritten), and
-  after step 4 its Registry readers reject Index v5. Roll forward instead once
+  written since step 3 unreadable to it (fail closed, never rewritten), and
+  after step 5 its Registry readers reject Index v5. Roll forward instead once
   authoring has resumed.
 - For scriptless installations the new runtime writes Ledger v2, which the
   earlier runtime reads. Rolling Scripts back still risks rejecting published
