@@ -138,6 +138,11 @@ silently.
 
   Keep an existing error class when callers or wire codes depend on it; give
   it a `_tag` so `Effect.catchTag` can select it.
+- **An outcome is a value; an exception to it is a failure.** When every caller
+  must branch on a result (a validation report, a conflict with the current
+  state, `null` for a release the Registry does not offer), return it in a
+  success union, which cannot be skipped. When most callers stop there and only
+  some recover (an unavailable store, a refused lookup), fail with it.
 - **Keep the cause.** A mapping wraps: `Effect.mapError((cause) => new
   ReadFailed({ reason: 'lease-expired', cause }))`. It names the specific
   check or reason that failed. It never replaces a typed failure with a
@@ -159,6 +164,26 @@ silently.
   is correct. Prefer logging it at the level it deserves.
 - **Wrap foreign code once.** `Effect.tryPromise({ try, catch })` at the call
   to a platform or library API, with `catch` producing the tagged error.
+- **Declare what a port fails with.** `portStep(call, declare)` from
+  `@daoyuan/effect-kit/ports` types a Promise port's failure. `declare`
+  receives the value as raised and returns the failure it stands for, or
+  `undefined` for one it does not recognize, which stays a defect:
+
+  ```ts
+  portStep(() => store.get(key), (cause) => new StoreUnavailable({ cause }));
+  portStep(() => loadSnapshot(), (raised) => (
+    raised instanceof SnapshotReadError ? raised : undefined
+  ));
+  ```
+
+  `declareFailures(step, declare)` does the same for any other step whose
+  failure is `unknown`, such as a transaction or an `Effect.try`. Call
+  `portStep` without `declare` only where nothing can be said about the
+  failure, and never cast its type.
+- **Do not turn defects into failures.** `Effect.catchDefect(Effect.fail)` makes
+  a bug look like a refusal to every recovery and retry after it. Raise the
+  refusal with `yield* Effect.fail(…)`, or enter the helper that throws it
+  through `Effect.try` or `portStep`. Lint counts the sites left.
 - **Interruption is not a failure.** Do not report it, and do not convert it
   into one.
 
@@ -171,6 +196,30 @@ raises only the defects, for work whose joiners handle its declared failures. Th
 `@daoyuan/effect-kit/defect` import nothing, so a reporter in an Effect-free
 entry can use them. The [failure reporting contract](../decisions/2026-12-08-failure-reporting-contract.md)
 still decides IDs, tags and what is sent.
+
+### Error types of a capability
+
+A capability's exported operations declare their error union, and an Effect
+that calls one declares the failures it leaves. A failure added to the union is
+then a type error in every consumer until it is handled or declared. The
+Registry's ReleaseDocument read is the model:
+`MaterializedReleaseDocumentFailure` in
+`packages/registry/src/server/materialized/release-document.ts`, recovered with
+`Effect.catchTags` in Workshop's `readWorkshopReleaseDocument`.
+
+Its refusals are subclasses of an error class callers already match by
+`instanceof` and `code`, with a `_tag` added for `catchTags`. An error nothing
+dispatches on keeps its class without one, because the tag also names the
+failure in reports.
+
+Lint cannot see an inferred type, so review checks these in a change to an
+exported operation:
+
+- `Effect.Error<ReturnType<typeof operation>>` is a union of errors, not
+  `unknown`. One `portStep` without `declare` makes the whole union `unknown`.
+- Each member is one some caller can act on. The rest are defects.
+- A consumer's return type is written out, not inferred, so it states what the
+  consumer leaves.
 
 ## React
 
