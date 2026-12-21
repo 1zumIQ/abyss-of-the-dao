@@ -1,4 +1,5 @@
 import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
+import { collectTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
 import * as Effect from 'effect/Effect';
 
 import type {
@@ -13,7 +14,7 @@ import type { MaintenanceRead, MaintenanceRepairPlan } from './repair-plan';
 /** Console/Sentry-only: the final durable inspection does not show the planned result. */
 export class WorkshopTavernMaintenanceVerificationError extends TypeError {
   constructor(
-    readonly check: 'character' | 'bindings' | 'detached' | 'deleted' | 'postcondition',
+    readonly check: 'character' | 'bindings' | 'detached' | 'deleted' | 'postcondition' | 'extensions' | 'preserved' | 'core',
     options?: ErrorOptions,
   ) {
     super(`Installation maintenance verification failed: ${check}`, options);
@@ -22,7 +23,7 @@ export class WorkshopTavernMaintenanceVerificationError extends TypeError {
 }
 
 /** The same primary link and the same additional links in the same order. */
-function sameBindings(a: WorkshopTavernCharacterBindings, b: WorkshopTavernCharacterBindings): boolean {
+export function sameBindings(a: WorkshopTavernCharacterBindings, b: WorkshopTavernCharacterBindings): boolean {
   return a.primary === b.primary
     && a.additional.length === b.additional.length
     && a.additional.every((name, index) => b.additional[index] === name);
@@ -41,22 +42,23 @@ export const persistMaintenancePlan = Effect.fn('tavern.maintenance.persist')(fu
   stage: (diagnostic: WorkshopTavernFailureDiagnostic) => void;
 }>): Effect.fn.Return<void, unknown> {
   const { adapter, plan, preflight, write, stage } = input;
+  const { regexes, scripts } = preflight;
   if (plan.regexRemovals.length > 0) {
-    if (!preflight.regexes) throw new TypeError('Maintenance preflight did not capture character Regexes');
+    if (!regexes) throw new TypeError('Maintenance preflight did not capture character Regexes');
     stage({ stage: 'apply-write', field: 'regexes' });
     yield* write('character-regexes', (assertCanSubmit) => adapter.mutateCharacterRegexes({
-      capture: preflight.regexes!,
-      removals: plan.regexRemovals,
+      capture: regexes,
+      removals: plan.regexRemovals.map((expected) => ({ expected })),
       updates: [],
-      managedOrderIds: preflight.regexes!.regexes.map(({ id }) => id),
+      managedOrderIds: [],
     }, assertCanSubmit));
   }
   if (plan.scriptRemovals.length > 0) {
-    if (!preflight.scripts) throw new TypeError('Maintenance preflight did not capture character Scripts');
+    if (!scripts) throw new TypeError('Maintenance preflight did not capture character Scripts');
     stage({ stage: 'apply-write', field: 'character-scripts' });
     yield* write('character-scripts', (assertCanSubmit) => adapter.mutateCharacterScripts({
-      target: preflight.scripts!.target,
-      expectedRawTrees: preflight.scripts!.rawTrees,
+      target: scripts.target,
+      expectedRawTrees: scripts.rawTrees,
       removals: plan.scriptRemovals,
       updates: [],
     }, assertCanSubmit));
@@ -100,15 +102,10 @@ export function verifyMaintenanceResult(
   const { scan } = final.view.observation;
   if (scan.characterId !== plan.characterId) throw new WorkshopTavernMaintenanceVerificationError('character');
   const names = new Set(scan.workshopWorldbookNames);
-  if (plan.regexRemovals.length > 0) {
-    if (!final.regexes) throw new WorkshopTavernMaintenanceVerificationError('postcondition');
-    const remaining = new Set(final.regexes?.regexes.map(({ id }) => id) ?? []);
-    if (plan.regexRemovals.some(({ expected }) => remaining.has(expected.id))) throw new WorkshopTavernMaintenanceVerificationError('postcondition');
-  }
-  if (plan.scriptRemovals.length > 0) {
-    if (!final.scripts) throw new WorkshopTavernMaintenanceVerificationError('postcondition');
-    const remaining = new Set(final.scripts?.trees.flatMap(tree => tree.kind === 'script' ? [tree.script.id] : []) ?? []);
-    if (plan.scriptRemovals.some(id => remaining.has(id))) throw new WorkshopTavernMaintenanceVerificationError('postcondition');
+  const regexIds = new Set(final.regexes?.byId.keys());
+  const scriptIds = new Set(final.scripts ? collectTavernHelperScriptIdsV1(final.scripts.rawTrees) : []);
+  if (plan.regexRemovals.some(({ id }) => regexIds.has(id)) || plan.scriptRemovals.some((id) => scriptIds.has(id))) {
+    throw new WorkshopTavernMaintenanceVerificationError('extensions');
   }
   if (plan.deletes.some((name) => names.has(name))) {
     throw new WorkshopTavernMaintenanceVerificationError('deleted');

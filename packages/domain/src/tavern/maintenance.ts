@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
+
 /**
  * Installation maintenance vocabulary: inspecting every Workshop managed
  * Worldbook and repairing the current card's ownership. `contracts.ts`
@@ -138,6 +140,27 @@ export const workshopTavernMaintenanceSummarySchemaV1 = z.strictObject({
   delete: repairCountSchema,
 });
 
+const resetCountSchema = z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.entries);
+
+/**
+ * What a prepared current-card reset writes, shown before its high-risk
+ * confirmation. `core*` count Card Manifest originals restored in place;
+ * `regexes` and `scripts` count recognized Workshop extensions removed;
+ * `replacements` counts the in-place replacement records of the readable
+ * Ledgers being removed. `coreRestore` is false when no registered Card
+ * Manifest could be pinned, so reset removes artifacts only.
+ */
+export const workshopTavernResetSummarySchemaV1 = z.strictObject({
+  worldbooks: resetCountSchema,
+  coreWorldbookEntries: resetCountSchema,
+  coreRegexes: resetCountSchema,
+  coreScripts: resetCountSchema,
+  regexes: resetCountSchema,
+  scripts: resetCountSchema,
+  replacements: resetCountSchema,
+  coreRestore: z.boolean(),
+});
+
 export type WorkshopTavernInstallationStatusV1 = z.infer<typeof workshopTavernInstallationStatusSchemaV1>;
 export type WorkshopTavernInstallationReasonV1 = z.infer<typeof workshopTavernInstallationReasonSchemaV1>;
 export type WorkshopTavernInstallationRecordActionV1 = z.infer<
@@ -149,3 +172,4 @@ export type WorkshopTavernMaintenanceRepairOperationV1 = z.infer<
 >;
 export type WorkshopTavernMaintenanceRepairV1 = z.infer<typeof workshopTavernMaintenanceRepairSchemaV1>;
 export type WorkshopTavernMaintenanceSummaryV1 = z.infer<typeof workshopTavernMaintenanceSummarySchemaV1>;
+export type WorkshopTavernResetSummaryV1 = z.infer<typeof workshopTavernResetSummarySchemaV1>;

@@ -1,6 +1,7 @@
 import { BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
 import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 import { readMigrationSources } from './maintenance/migration';
+import { publishedCardManifestSchema } from '@daoyuan/domain/card-manifest';
 import { collectTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
 import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
@@ -59,11 +60,12 @@ import {
 import { workshopTavernFailureReporter } from '../runtime/console-diagnostics';
 import { hostCall, thrownAsFailure } from '../shared/host-effect';
 
-import { applyHash, failureEvidenceRegexIds } from './support';
+import { applyHash, failureEvidenceRegexIds, targetMaterializationFailure } from './support';
 import { createApplyWriter } from './apply-writer';
 import { classifyInstallations, installationControlReader, otherClaimantIds } from './maintenance/classify';
 import {
   WorkshopTavernMaintenanceRejection,
+  requireMaintenanceInspection,
   resolveMaintenanceRepairs,
   type MaintenanceHandleTable,
 } from './maintenance/handles';
@@ -80,6 +82,14 @@ import {
   persistMaintenancePlan,
   verifyMaintenanceResult,
 } from './maintenance/repair-apply';
+import {
+  isResetWorldbook,
+  persistMaintenanceReset,
+  planMaintenanceReset,
+  resetPreflightMatches,
+  verifyMaintenanceReset,
+  type MaintenanceResetPlan,
+} from './maintenance/reset';
 import {
   admitExternalRegexScope,
   admitWorkshopTavernSnapshotSize,
@@ -116,6 +126,7 @@ import {
   regexMutationChangesState,
   scriptMutationChangesState,
   preflightMatches,
+  WorkshopTavernApplyReadbackMismatchError,
   assertFinalReadbackMatchesTarget,
   type PreparedPlan,
   type PreparedRecord,
@@ -135,7 +146,7 @@ import {
 type BusinessAction = Extract<WorkshopTavernFrameMessage, {
   type:
     | 'capture-snapshot' | 'prepare-apply' | 'apply-prepared'
-    | 'inspect-installations' | 'prepare-maintenance' | 'apply-maintenance';
+    | 'inspect-installations' | 'prepare-maintenance' | 'prepare-reset' | 'apply-maintenance';
 }>;
 
 const actionOperations = {
@@ -144,6 +155,7 @@ const actionOperations = {
   'apply-prepared': 'prepared apply',
   'inspect-installations': 'installation inspection',
   'prepare-maintenance': 'maintenance preparation',
+  'prepare-reset': 'reset preparation',
   'apply-maintenance': 'prepared maintenance',
 } as const satisfies Record<BusinessAction['type'], string>;
 
@@ -152,11 +164,26 @@ function isMutationAction(type: WorkshopTavernFrameMessage['type']): type is 'ap
   return type === 'apply-prepared' || type === 'apply-maintenance';
 }
 
+/**
+ * What one maintenance read covers besides every book's controls: books read
+ * for their raw fingerprint, the card's primary Worldbook with its entries,
+ * and the character's Regex and Script collections.
+ */
+type MaintenanceReadOptions = Readonly<{
+  touched?: readonly string[];
+  primary?: boolean;
+  extensions?: boolean;
+  inspect?: boolean;
+}>;
+
+/** A prepared repair or reset, and the read its preflight must repeat exactly. */
 type PreparedMaintenance = Readonly<{
   previewId: string;
-  plan: MaintenanceRepairPlan;
-  touchedWorldbooks: readonly string[];
-}>;
+  read: MaintenanceReadOptions;
+} & (
+  | Readonly<{ kind: 'repair'; plan: MaintenanceRepairPlan }>
+  | Readonly<{ kind: 'reset'; plan: MaintenanceResetPlan }>
+)>;
 
 /** How far one mutation got when it failed: its writes and the step it was in. */
 type MutationProgress = Readonly<{
@@ -620,6 +647,7 @@ export class WorkshopTavernController {
       case 'apply-prepared':
       case 'inspect-installations':
       case 'prepare-maintenance':
+      case 'prepare-reset':
       case 'apply-maintenance':
         yield* this.#runAction(message, emit, actionEpoch);
         return;
@@ -654,6 +682,8 @@ export class WorkshopTavernController {
             return this.#inspectInstallations(scope, message, emit, actionEpoch);
           case 'prepare-maintenance':
             return this.#prepareMaintenance(scope, message, emit, actionEpoch);
+          case 'prepare-reset':
+            return this.#prepareReset(scope, message, emit, actionEpoch);
           case 'apply-maintenance':
             return this.#applyMaintenance(scope, message, emit, actionEpoch);
         }
@@ -1117,6 +1147,9 @@ export class WorkshopTavernController {
       }
       const { plan } = message;
       failureDiagnostic = { stage: 'plan-validation', field: 'plan' };
+      if (plan.retire && this.#adapter.installationMaintenance?.deleteWorldbook !== true) {
+        targetMaterializationFailure('worldbook', 'host-capability-unavailable', 'The host cannot delete a Workshop worldbook');
+      }
       const verificationPlan = planForVerification(capture, plan);
       failureDiagnostic = {
         stage: 'artifact-verification',
@@ -1303,6 +1336,7 @@ export class WorkshopTavernController {
       return;
     }
     const { characterId, installationId, snapshot: { snapshotId: sourceSnapshotId } } = pending.capture;
+    const retiredWorldbook = pending.plan.retire ? pending.target.managedName : null;
     const ledger = capturedLedgerEvidence(pending.capture);
     const report = {
       scope: {
@@ -1496,9 +1530,39 @@ export class WorkshopTavernController {
       return finalCapture;
     });
 
+    // A retiring plan deletes the installation only once its empty target is
+    // verified, so the Ledger outlives every restore and removal it records.
+    const retire = (verified: FullCapture, name: string) => Effect.gen({ self: this }, function* () {
+      const { bindings } = verified.state;
+      if (bindings.additional.includes(name)) {
+        yield* writeMutation('worldbook-bindings', 'character-binding', (assertCanSubmit) => this.#adapter.rebindCurrentCharacter(
+          characterId, bindings, { ...bindings, additional: bindings.additional.filter((linked) => linked !== name) }, assertCanSubmit,
+        ));
+      }
+      failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
+      const book = yield* this.#withReadScope(action, 'durable', (reader) => reader.readWorldbook(name, { fingerprintOnly: true }));
+      yield* writeMutation('worldbook', 'worldbook-deletion', (assertCanSubmit) => this.#adapter.deleteWorldbook(name, book, assertCanSubmit));
+      failureDiagnostic = { stage: 'apply-final-verification', field: 'snapshot' };
+      const retired = yield* this.#readFinal(
+        action, { operation: 'retired capture', field: 'snapshot' }, actionEpoch, writes, (scope) => this.#captureCurrent(scope),
+      );
+      if (retired.managedWorldbook !== null || retired.state.worldbookNames.includes(name)) {
+        return yield* Effect.fail(new WorkshopTavernApplyReadbackMismatchError(
+          'managed-worldbook', 'readback-mismatch', 'The retired Workshop worldbook still exists',
+        ));
+      }
+      if (retired.state.bindings.additional.includes(name)) {
+        return yield* Effect.fail(new WorkshopTavernApplyReadbackMismatchError(
+          'bindings', 'readback-mismatch', 'The character still links the retired Workshop worldbook',
+        ));
+      }
+      return retired;
+    });
+
     const applied = settle(Effect.gen({ self: this }, function* () {
-      const finalCapture = yield* verify;
-      if (!finalCapture) return;
+      const verified = yield* verify;
+      if (!verified) return;
+      const finalCapture = retiredWorldbook === null ? verified : yield* retire(verified, retiredWorldbook);
       const { encode, bytes } = encodeAdmittedWorkshopTavernSnapshot(finalCapture.snapshot, finalCapture.byteLength);
       // The complete durable comparison confirms the submitted Worldbook writes.
       writer.confirmSubmitted();
@@ -1692,14 +1756,12 @@ export class WorkshopTavernController {
 
   /**
    * One durable maintenance read: every Workshop book's controls, other
-   * cards' links when the owner can describe them, and the whole `touched`
-   * books. A failed link read only narrows coverage to the current card.
+   * cards' links when the owner can describe them, and what `options` adds.
+   * A failed link read only narrows coverage to the current card.
    */
   #readInstallations(
     scope: HostOperationScope,
-    touched: readonly string[] = [],
-    inspect = false,
-    includeExtensions = false,
+    { touched = [], primary = false, extensions: includeExtensions = false, inspect = false }: MaintenanceReadOptions = {},
   ): Effect.Effect<MaintenanceRead & { projected?: ReturnType<typeof projectInstallationInspection> }, unknown> {
     const capabilities = this.#adapter.installationMaintenance;
     if (capabilities === null) return Effect.fail(maintenanceUnavailable());
@@ -1731,6 +1793,9 @@ export class WorkshopTavernController {
       // Repairs compare only the raw book, so a book with entries the content
       // model cannot represent is still repairable.
       for (const name of touched) books.set(name, yield* reader.readWorldbook(name, { fingerprintOnly: true }));
+      // A core restore rewrites entries of a book Workshop does not manage.
+      const primaryName = primary ? scan.bindings.primary : null;
+      if (primaryName !== null) books.set(primaryName, yield* reader.readWorldbook(primaryName, { skipUnusableEntries: true }));
       const view = classifyInstallations({
         scan,
         readControls,
@@ -1797,7 +1862,7 @@ export class WorkshopTavernController {
         this.#emitFailure(emit, message.actionId, this.#endStale(action), false);
         return;
       }
-      const read = yield* this.#readInstallations(action, [], true);
+      const read = yield* this.#readInstallations(action, { inspect: true });
       if (!this.#isActionCurrent(actionEpoch)) {
         this.#emitFailure(emit, message.actionId, this.#endStale(action), false);
         return;
@@ -1819,16 +1884,20 @@ export class WorkshopTavernController {
       if (this.#adapter.installationMaintenance === null) return yield* Effect.fail(maintenanceUnavailable());
       this.#preparedMaintenance = null;
       const repairs = resolveMaintenanceRepairs(this.#maintenanceHandles, message.inspectionId, message.repairs);
-      const touchedWorldbooks = maintenanceTouchedWorldbooks(repairs);
-      const requiresExtensions = repairs.some(({ op, record }) => op === 'delete' && record.ledger?.packages.some(pkg => pkg.entries.some(entry => entry.kind === 'regex' || entry.kind === 'script')));
-      const read = yield* this.#readInstallations(action, touchedWorldbooks, false, requiresExtensions);
+      const readOptions = {
+        touched: maintenanceTouchedWorldbooks(repairs),
+        extensions: repairs.some(({ op, record }) => op === 'delete' && record.ledger?.packages.some(
+          pkg => pkg.entries.some(entry => entry.kind === 'regex' || entry.kind === 'script'),
+        )),
+      };
+      const read = yield* this.#readInstallations(action, readOptions);
       const plan = yield* planMaintenanceRepairs(read, repairs);
       if (!this.#isActionCurrent(actionEpoch)) {
         this.#emitFailure(emit, message.actionId, this.#endStale(action), false);
         return;
       }
       const previewId = this.#createOpaqueId();
-      this.#preparedMaintenance = { previewId, plan, touchedWorldbooks };
+      this.#preparedMaintenance = { kind: 'repair', previewId, plan, read: readOptions };
       this.#emit(emit, {
         type: 'maintenance-prepared',
         actionId: message.actionId,
@@ -1841,7 +1910,61 @@ export class WorkshopTavernController {
   }
 
   /**
-   * Applies a prepared repair like a prepared apply: one writer, a fresh
+   * Prepares a reset of the current card from the inspection it names. The
+   * books it may delete are read whole in the same durable read as the
+   * extension collections and, when the page sent a Card Manifest, the
+   * primary Worldbook. The manifest restores originals only once the
+   * registered card source pins it to this card; otherwise the reset removes
+   * Workshop artifacts alone. It never resolves packages or reads Registry
+   * releases.
+   */
+  #prepareReset(
+    action: HostOperationScope,
+    message: Extract<WorkshopTavernFrameMessage, { type: 'prepare-reset' }>,
+    emit: Emit,
+    actionEpoch: number,
+  ): Effect.Effect<void> {
+    return this.#maintenanceAction(action, emit, message.actionId, actionEpoch, Effect.gen({ self: this }, function* () {
+      if (this.#adapter.installationMaintenance === null) return yield* Effect.fail(maintenanceUnavailable());
+      this.#preparedMaintenance = null;
+      const table = requireMaintenanceInspection(this.#maintenanceHandles, message.inspectionId);
+      const touched = [...table.records.values()].filter(isResetWorldbook).map(({ worldbookName }) => worldbookName);
+      const cardManifest = message.cardManifest === undefined
+        ? undefined
+        : publishedCardManifestSchema.safeParse(message.cardManifest);
+      if (cardManifest?.success === false) {
+        return yield* Effect.fail(new WorkshopTavernMaintenanceRejection('input-invalid', {
+          stage: 'installation-maintenance', field: 'repair-selection', reason: 'repair-unsupported',
+        }, 'The reset Card Manifest is invalid', { cause: cardManifest.error }));
+      }
+      const readOptions = { touched, extensions: true, primary: cardManifest !== undefined };
+      const read = yield* this.#readInstallations(action, readOptions);
+      const { scan } = read.view.observation;
+      const card = cardManifest === undefined || this.#coreCardSource === null
+        ? null
+        : yield* this.#coreCardSource.resolve({ cardName: scan.cardName, targetIds: 'all', cardManifest: cardManifest.data });
+      const plan = yield* planMaintenanceReset(
+        read, new Set(touched), card, this.#adapter.rewritesWorldbookEntries === true,
+      );
+      if (!this.#isActionCurrent(actionEpoch)) {
+        this.#emitFailure(emit, message.actionId, this.#endStale(action), false);
+        return;
+      }
+      const previewId = this.#createOpaqueId();
+      this.#preparedMaintenance = { kind: 'reset', previewId, plan, read: readOptions };
+      this.#emit(emit, {
+        type: 'reset-prepared',
+        actionId: message.actionId,
+        inspectionId: message.inspectionId,
+        previewId,
+        planHash: plan.planHash,
+        summary: plan.summary,
+      });
+    }).pipe(Effect.withSpan('tavern.controller.prepare-reset')));
+  }
+
+  /**
+   * Applies a prepared repair or reset like a prepared apply: one writer, a fresh
    * durable preflight that must equal the prepared facts before any write, a
    * fence before every write, partial apply after any successful write, and
    * a final durable inspection that must show the planned result.
@@ -1867,7 +1990,6 @@ export class WorkshopTavernController {
       this.#emitFailure(emit, message.actionId, 'stale', false);
       return;
     }
-    const { plan } = prepared;
     // Every handle and prepared plan predates this mutation.
     this.#clearMaintenance();
     this.#prepared = null;
@@ -1883,9 +2005,12 @@ export class WorkshopTavernController {
     };
     const invalidated = () => Effect.fail(new TypeError('Controller session was invalidated'));
     const repaired = settle(Effect.gen({ self: this }, function* () {
-      const preflight = yield* this.#readInstallations(action, prepared.touchedWorldbooks, false, plan.regexRemovals.length > 0 || plan.scriptRemovals.length > 0);
+      const preflight = yield* this.#readInstallations(action, prepared.read);
       if (!this.#isActionCurrent(actionEpoch)) return yield* invalidated();
-      if ((yield* maintenanceFactsDigest(preflight, plan.deletes.length > 0)) !== plan.factsDigest) {
+      const current = prepared.kind === 'repair'
+        ? (yield* maintenanceFactsDigest(preflight, prepared.plan.deletes.length > 0)) === prepared.plan.factsDigest
+        : yield* resetPreflightMatches(prepared.plan, preflight);
+      if (!current) {
         finish({
           kind: 'failure',
           code: 'stale',
@@ -1895,11 +2020,13 @@ export class WorkshopTavernController {
         });
         return;
       }
+      const rewritten = prepared.kind === 'repair' ? prepared.plan.detaches
+        : prepared.plan.primaryWorldbook === null ? [] : [prepared.plan.primaryWorldbook];
       yield* this.#checkWorldbookCaches(
         action,
         [
-          ...plan.detaches.map((name) => ({ name, expected: preflight.books.get(name) ?? null })),
-          ...plan.deletes.map((name) => ({ name, expected: preflight.books.get(name) ?? null, ifAvailable: true })),
+          ...rewritten.map((name) => ({ name, expected: preflight.books.get(name) ?? null })),
+          ...prepared.plan.deletes.map((name) => ({ name, expected: preflight.books.get(name) ?? null, ifAvailable: true })),
         ],
         (diagnostic) => { failureDiagnostic = diagnostic; },
       );
@@ -1908,13 +2035,15 @@ export class WorkshopTavernController {
       this.#emit(emit, { type: 'apply-state', actionId: message.actionId, state: 'mutating' });
       // The card's ownership changes; a later apply must capture it again.
       this.#capture = null;
-      yield* persistMaintenancePlan({
+      const persist = {
         adapter: this.#adapter,
-        plan,
         preflight,
         write: writer.write,
-        stage: (diagnostic) => { failureDiagnostic = diagnostic; },
-      });
+        stage: (diagnostic: WorkshopTavernFailureDiagnostic) => { failureDiagnostic = diagnostic; },
+      };
+      yield* prepared.kind === 'repair'
+        ? persistMaintenancePlan({ ...persist, plan: prepared.plan })
+        : persistMaintenanceReset({ ...persist, plan: prepared.plan });
 
       this.#emit(emit, { type: 'apply-state', actionId: message.actionId, state: 'verifying' });
       failureDiagnostic = { stage: 'apply-final-verification', field: 'inspection' };
@@ -1924,15 +2053,18 @@ export class WorkshopTavernController {
         { operation: 'final inspection', field: 'inspection' },
         actionEpoch,
         writer.state.writes,
-        // Detached books are read whole: the persisted book is the verification.
-        (scope) => this.#readInstallations(scope, plan.detaches, false, plan.regexRemovals.length > 0 || plan.scriptRemovals.length > 0),
+        // Detached books and restored entries are read again: the persisted book is the verification.
+        (scope) => this.#readInstallations(scope, prepared.kind === 'repair'
+          ? { touched: prepared.plan.detaches, extensions: prepared.read.extensions }
+          : { primary: prepared.plan.primaryWorldbook !== null, extensions: true }),
       ).pipe(Effect.tapError(() => Effect.sync(() => { finalCaptureFailed = true; })));
       if (!this.#isActionCurrent(actionEpoch)) {
         return yield* Effect.fail(new WorkshopTavernFinalSessionInvalidatedError(
           this.#pendingSessionInvalidation ?? 'session-closed',
         ));
       }
-      verifyMaintenanceResult(plan, final);
+      if (prepared.kind === 'repair') verifyMaintenanceResult(prepared.plan, final);
+      else verifyMaintenanceReset(prepared.plan, final);
       writer.confirmSubmitted();
       const { inspection, table } = projectInstallationInspection(final.view, this.#createOpaqueId);
       this.#maintenanceHandles = table;

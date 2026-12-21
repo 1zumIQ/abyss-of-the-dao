@@ -6,6 +6,7 @@ import {
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
   workshopTavernApplyPlanSchemaV3,
+  workshopTavernApplyTargetInstallsNothingV3,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernPlanReleaseV1,
@@ -89,6 +90,7 @@ import {
 import {
   workshopTavernApplyPlanWorkerResponseSchema,
   type WorkshopTavernApplyPlanWorkerResponse,
+  type WorkshopTavernApplyWorkerRequest,
 } from './tavern-apply-protocol';
 
 type TavernPlanBaseInput = Readonly<{
@@ -1485,9 +1487,13 @@ export function createWorkshopTavernApplyPlanDraft(
 
 const applyPlanResponseFieldsSchema = workshopTavernApplyPlanWorkerResponseSchema.omit({ plan: true });
 
-/** Each response owns its buffers so a transfer cannot detach cached evidence. */
+/**
+ * Each response owns its buffers so a transfer cannot detach cached evidence.
+ * A request that deletes the installation retires a plan whose target
+ * installs nothing; any other target stays an ordinary save.
+ */
 export function createWorkshopTavernApplyPlanResponse(
-  request: Pick<WorkshopTavernApplyPlanWorkerResponse, 'requestId' | 'sessionRevision'>,
+  request: Pick<WorkshopTavernApplyWorkerRequest, 'requestId' | 'sessionRevision' | 'retire'>,
   draft: TavernLogicalApplyPlan,
 ): WorkshopTavernApplyPlanWorkerResponse {
   const releaseDocuments = draft.releaseDocuments.map(({ release, hydrated }) => ({
@@ -1505,6 +1511,8 @@ export function createWorkshopTavernApplyPlanResponse(
         packageId: item.packageId, version: item.version, bytes: item.canonicalBytes,
       })) }),
     })),
-    plan: draft.plan,
+    plan: request.retire && workshopTavernApplyTargetInstallsNothingV3(draft.plan.target)
+      ? { ...draft.plan, retire: true }
+      : draft.plan,
   };
 }

@@ -41,12 +41,11 @@ export class WorkshopTavernMaintenanceRejection extends TypeError {
   }
 }
 
-/** Resolves each requested repair to the record the inspection offered it on. */
-export function resolveMaintenanceRepairs(
+/** The session's latest inspection, when the request names it; any other is expired. */
+export function requireMaintenanceInspection(
   table: MaintenanceHandleTable | null,
   inspectionId: string,
-  repairs: readonly WorkshopTavernMaintenanceRepairV1[],
-): readonly ResolvedMaintenanceRepair[] {
+): MaintenanceHandleTable {
   if (table === null || table.inspectionId !== inspectionId) {
     throw new WorkshopTavernMaintenanceRejection('stale', {
       stage: 'installation-maintenance',
@@ -54,8 +53,18 @@ export function resolveMaintenanceRepairs(
       reason: 'inspection-expired',
     }, 'Workshop installation inspection expired');
   }
+  return table;
+}
+
+/** Resolves each requested repair to the record the inspection offered it on. */
+export function resolveMaintenanceRepairs(
+  table: MaintenanceHandleTable | null,
+  inspectionId: string,
+  repairs: readonly WorkshopTavernMaintenanceRepairV1[],
+): readonly ResolvedMaintenanceRepair[] {
+  const { records } = requireMaintenanceInspection(table, inspectionId);
   return repairs.map(({ op, handle }) => {
-    const record = table.records.get(handle);
+    const record = records.get(handle);
     if (record === undefined || !record.actions.includes(op)) {
       throw new WorkshopTavernMaintenanceRejection('input-invalid', {
         stage: 'installation-maintenance',
