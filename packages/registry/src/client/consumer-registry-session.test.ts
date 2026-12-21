@@ -64,6 +64,16 @@ describe('WorkshopConsumerRegistrySession', () => {
     expect(console.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), failure);
   });
 
+  it('reads a card manifest from the pinned Index and answers null for a card it does not list', async () => {
+    const load = vi.fn(async () => acceptance());
+    const session = createWorkshopConsumerRegistrySession({
+      createSnapshotClient: () => ({ load }),
+      now: () => createdAt + 1,
+    });
+    await expect(session.cardManifest('5.7.0')).resolves.toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
   it('eagerly pins one verified handle without loading Preview content', async () => {
     let now = createdAt + 1;
     const fixed = acceptance();
