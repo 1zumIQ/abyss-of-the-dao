@@ -214,4 +214,24 @@ describe('restored Wiki account confirmation', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
     expect(screen.queryByText(authMessage('sessionTimeout'))).not.toBeInTheDocument();
   });
+
+  it('leaves nothing rejected when the provider goes away during a sign-out', async () => {
+    renderAuth();
+    await act(async () => { await test.advance(0); });
+    await act(async () => {
+      for (const resolve of reads) resolve(sessionResponse());
+      await test.advance(0);
+    });
+    const requests = vi.mocked(fetch).mockImplementation(() => new Promise<Response>(() => {}));
+    requests.mockClear();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+      await test.advance(0);
+    });
+    expect(requests).toHaveBeenCalled();
+
+    // Disposal interrupts the sign-out. Vitest fails the run on an unhandled rejection.
+    cleanup();
+    await test.dispose();
+  });
 });
