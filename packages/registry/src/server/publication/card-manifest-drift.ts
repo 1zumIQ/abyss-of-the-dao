@@ -7,8 +7,7 @@ import {
   normalizeCardManifest,
 } from '@daoyuan/domain/card-manifest';
 import semver from 'semver';
-import { injectionId } from '@daoyuan/content/versioning/cards';
-import { DAOYUAN_CORE_ID, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import type {
   RegistryIndex,
@@ -24,7 +23,12 @@ import {
   type TrustedCardManifestV1,
   type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
-import { isHistoricalCardComponentId, normalizeReleaseRelations, type ResolutionRelation } from '@daoyuan/domain/resolution/historical-relations';
+import {
+  directCardRelations,
+  isHistoricalCardComponentId,
+  normalizeReleaseRelations,
+  reservedPackageRecord,
+} from '@daoyuan/domain/resolution/historical-relations';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
@@ -69,7 +73,9 @@ const projectTrustedCardManifest = Effect.fn('registry.publication.project-trust
 });
 
 function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV2[] {
-  return index.packages.filter((pkg) => !(pkg.packageId === injectionId && pkg.availability === 'withdrawn')).map((pkg): TrustedPackageV2 => {
+  return index.packages.filter((pkg) => (
+    reservedPackageRecord(pkg.packageId, pkg.availability === 'withdrawn') !== 'retired'
+  )).map((pkg): TrustedPackageV2 => {
     const type = pkg.availability === 'available'
       ? pkg.type
       : workshopPackageTypeOf(pkg.packageId);
@@ -121,12 +127,13 @@ function blockedOnEverySupportedCard(
   if (!Object.keys(conflicts).length) return false;
   let supported = false;
   for (const card of cards) {
-    const projected = normalizeReleaseRelations({ dependencies: candidate.dependencies, conflicts }, card);
-    const matchesCore = ({ targetId, range }: ResolutionRelation) =>
-      targetId === DAOYUAN_CORE_ID && semver.satisfies(card.coreVersion, range);
-    if (projected.dependencies.some(dep => dep.targetId === DAOYUAN_CORE_ID && !matchesCore(dep))) continue;
+    const direct = directCardRelations(
+      normalizeReleaseRelations({ dependencies: candidate.dependencies, conflicts }, card),
+      card.coreVersion,
+    );
+    if (!direct.coreSupported) continue;
     supported = true;
-    if (!projected.ineligibleComponentIds.length && !projected.conflicts.some(matchesCore)) return false;
+    if (!direct.blocked) return false;
   }
   return supported;
 }
