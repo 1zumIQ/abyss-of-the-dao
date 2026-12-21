@@ -368,6 +368,8 @@ function createHarness(options: Readonly<{
   corruptOpeningDirectoryReadback?: boolean;
   /** The first directory readback stalls mid-body; later reads are exact. */
   interruptFirstOpeningDirectoryReadback?: boolean;
+  /** The first directory PUT fails as a raw R2 binding error, before anything is stored. */
+  rejectFirstOpeningDirectoryPut?: boolean;
   changeSourceDuringUpload?: boolean;
   onArtifactRead?: () => void;
   readReleaseHistory?: () => RegistryReleasePackageProjectionRead['releases'];
@@ -803,6 +805,7 @@ function createHarness(options: Readonly<{
     for (const [pathname, bytes] of catalog.documents) seedPublicObject(pathname, bytes);
   }
   let interruptDirectoryReadback = options.interruptFirstOpeningDirectoryReadback ?? false;
+  let rejectDirectoryPut = options.rejectFirstOpeningDirectoryPut ?? false;
   const publicStore = {
     ...store,
     get: async (pathname: Parameters<typeof store.get>[0]) => {
@@ -822,6 +825,11 @@ function createHarness(options: Readonly<{
       return result;
     },
     put: async (input: Parameters<typeof store.put>[0]) => {
+      if (rejectDirectoryPut && input.pathname.includes('/opening-directories/')) {
+        rejectDirectoryPut = false;
+        // R2 names the code only in its message; the error carries no retry flag.
+        throw new Error('put: We encountered an internal error. Please try again. (10001)');
+      }
       const result = await store.put(input);
       if (options.changeSourceDuringUpload && input.pathname.endsWith('/release-document.json')) {
         finalization = { ...finalization, submissionContent: { ...finalization.submissionContent, hash: '0'.repeat(64) } };
@@ -1097,6 +1105,19 @@ describe('Workshop Registry publication orchestration', () => {
       (error: unknown) => error,
     );
     expect(harness.service.classifyFailure('publish', interrupted).failure).toMatchObject({ retryable: true });
+    expect(harness.getRequest()?.status).not.toBe('failed');
+    await expect(harness.service.publishRequest(registryRequestId)).resolves.toMatchObject({ status: 'succeeded' });
+  });
+
+  it('redelivers a directory PUT the provider lost and publishes on the identical retry', async () => {
+    const harness = createHarness({ rejectFirstOpeningDirectoryPut: true });
+    const { registryRequestId } = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+
+    const lost = await harness.service.publishRequest(registryRequestId).then(
+      () => { throw new Error('Expected the lost PUT to fail the step'); },
+      (error: unknown) => error,
+    );
+    expect(harness.service.classifyFailure('publish', lost).failure).toMatchObject({ retryable: true });
     expect(harness.getRequest()?.status).not.toBe('failed');
     await expect(harness.service.publishRequest(registryRequestId)).resolves.toMatchObject({ status: 'succeeded' });
   });
