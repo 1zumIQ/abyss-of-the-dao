@@ -53,3 +53,17 @@ export function causeReport<E>(cause: Cause.Cause<E>): CauseReport {
   const [primary, ...others] = [...failures, ...defects];
   return { kind: primary?.kind ?? 'interrupted', primary, others };
 }
+
+/**
+ * Every failure of a report, primary first, each raised value once: what a
+ * boundary that reports them all raises, so a value two branches share is
+ * not reported twice.
+ */
+export function distinctFailures(report: CauseReport): readonly CauseFailure[] {
+  const seen = new Set<unknown>();
+  return [report.primary, ...report.others].filter((failure): failure is CauseFailure => {
+    if (failure === undefined || seen.has(failure.error)) return false;
+    seen.add(failure.error);
+    return true;
+  });
+}

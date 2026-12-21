@@ -232,7 +232,9 @@ const writeAndVerify = Effect.fn('publication.write-and-verify')(function* <Acce
       const message = store.access === 'private'
         ? 'Private publication Blob write failed before the object became visible'
         : 'Publication Blob write failed before the object became visible';
-      throw new Error(message, { cause: writeFailure });
+      // A lost write is the storage provider's failure, which a retry may
+      // settle, so it stays declared rather than becoming a defect.
+      return yield* Effect.fail(new Error(message, { cause: writeFailure }));
     }
     if (existing === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
   }

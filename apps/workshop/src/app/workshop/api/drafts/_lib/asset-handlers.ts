@@ -49,7 +49,6 @@ import {
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
 
 const draftAssetParametersSchema = z.strictObject({
   draftId: workshopDraftIdSchema,
@@ -127,7 +126,9 @@ export function createWorkshopDraftAssetHttpHandlers(
       respond: (result: Result) => Response;
     }>,
   ): Promise<Response> {
-    return runPromise(Effect.gen(function* () {
+    // The gates answer inside the route, so a framework params rejection is
+    // projected and reported like any other failure of the request.
+    return respondWorkshopRoute('authoring', Effect.gen(function* () {
       const unavailable = disabled();
       if (unavailable) return unavailable;
       const denied = assertMutationBoundary(request, spec.operation);
@@ -137,28 +138,26 @@ export function createWorkshopDraftAssetHttpHandlers(
       if (!hasNoQueryParameters(request)) {
         return workshopDraftAssetError('INVALID_REQUEST', 400);
       }
-      return yield* portStep(() => respondWorkshopRoute('authoring', Effect.gen(function* () {
-        const body = yield* parseWorkshopJson(request, spec.bodySchema).pipe(withFailurePhase('request_decode'));
-        if (!body.ok) return workshopDraftAssetError(body.code, body.status);
-        const command = runFailurePhaseSync('request_decode', () => assembleCommand(
-          spec.commandSchema, body.value, parameters,
-        ));
-        const result = yield* portStep(() => mutateWorkshopDraftAsset(
-          dependencies.requestIdentity,
-          request,
-          command,
-          spec.toPath(command),
-          spec.invoke,
-          dependencies.environment,
-        ));
-        return spec.respond(result);
-      }), {
+      const body = yield* parseWorkshopJson(request, spec.bodySchema).pipe(withFailurePhase('request_decode'));
+      if (!body.ok) return workshopDraftAssetError(body.code, body.status);
+      const command = runFailurePhaseSync('request_decode', () => assembleCommand(
+        spec.commandSchema, body.value, parameters,
+      ));
+      const result = yield* portStep(() => mutateWorkshopDraftAsset(
+        dependencies.requestIdentity,
         request,
-        subsystem: 'authoring',
-        operation: spec.operation,
-        project: projectWorkshopDraftAssetError,
-      }));
-    }));
+        command,
+        spec.toPath(command),
+        spec.invoke,
+        dependencies.environment,
+      ));
+      return spec.respond(result);
+    }), {
+      request,
+      subsystem: 'authoring',
+      operation: spec.operation,
+      project: projectWorkshopDraftAssetError,
+    });
   }
 
   function deleted(mutation: DeletedDraftAssetMutation): Response {

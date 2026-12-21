@@ -283,16 +283,20 @@ describe('Workshop draft asset HTTP handlers', () => {
     expect(operations.renameWorkshopDraftAsset).not.toHaveBeenCalled();
   });
 
-  it('answers rejected route params with a private 404 that hides their failure', async () => {
+  it('reports rejected route params and answers a private 503 that hides their failure', async () => {
+    const reports = collectFailureReports();
     const response = await handlersFor().renameAsset(
       requestWith('PATCH', renameCommand),
       Promise.reject(new Error('private routing detail')),
     );
 
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(503);
     expectPrivateNoStore(response);
     await expect(response.text()).resolves.not.toContain('private routing detail');
     expect(operations.renameWorkshopDraftAsset).not.toHaveBeenCalled();
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({ operation: 'rename_draft_asset' });
+    expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
   });
 
   it('strips additive body fields from the rename command', async () => {

@@ -1,4 +1,5 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { decodeCanonicalBase64Url, encodeBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -72,28 +73,33 @@ export const registryTargetsCursorCodec = createSingleVersionEnvelopeCodec({
   dataSchema: registryTargetsCursorDataSchemaV1,
 });
 
-function sha256(value: string): Effect.Effect<string, unknown> {
-  return Effect.tryPromise({ try: () => digestSha256Hex(utf8Encoder.encode(value)), catch: (cause) => cause });
+/**
+ * The platform could not digest a query for its cursor fingerprint. This is an
+ * outage of the Registry, not the client's cursor: it answers as the Registry
+ * being unavailable, with the platform's failure as `cause`.
+ */
+export class RegistryCursorDigestFailed extends Data.TaggedError('RegistryCursorDigestFailed')<{
+  readonly cause: unknown;
+}> {}
+
+function sha256(value: string): Effect.Effect<string, RegistryCursorDigestFailed> {
+  return Effect.tryPromise({
+    try: () => digestSha256Hex(utf8Encoder.encode(value)),
+    catch: (cause) => new RegistryCursorDigestFailed({ cause }),
+  });
 }
 
 /**
- * Makes anything a cursor operation raises, thrown or failed, the cursor's
- * own error: a registry error stays as it is, the rest becomes `code` with
- * the original as its cause.
+ * Reads what a client sent as a cursor: its Base64URL, UTF-8, JSON and
+ * envelope. Anything that cannot be read is that client's invalid cursor, with
+ * the reason as `cause`; the server's own steps around it are not.
  */
-function cursorFailure(code: 'INVALID_CURSOR', message: string, keep: (error: WorkshopRegistryError) => boolean) {
-  return <A, E>(self: Effect.Effect<A, E>): Effect.Effect<A, WorkshopRegistryError> => self.pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.mapError((error) => (
-      error instanceof WorkshopRegistryError && keep(error)
-        ? error
-        : new WorkshopRegistryError(code, message, { cause: error })
-    )),
-  );
+function readClientCursor<A>(read: () => A, message: string): Effect.Effect<A, WorkshopRegistryError> {
+  return Effect.try({
+    try: read,
+    catch: (cause) => new WorkshopRegistryError('INVALID_CURSOR', message, { cause }),
+  });
 }
-
-const anyRegistryError = () => true;
-const queryMismatch = (error: WorkshopRegistryError) => error.code === 'CURSOR_QUERY_MISMATCH';
 
 function encodeCursorEnvelope(envelope: unknown): string {
   const encoded = encodeBase64Url(utf8Encoder.encode(requireCanonicalJson(envelope)));
@@ -122,9 +128,14 @@ function decodeCursorEnvelope(value: string): unknown {
 // and its digest, independently of the position carried in each cursor.
 let lastListScope: { scope: PackageListCursorScopeInputV1; fingerprint: string } | undefined;
 
+/**
+ * The fingerprint of a package-list query, which binds its cursors to it. The
+ * query is the route's validated input, so a scope that does not parse is a
+ * defect.
+ */
 export const fingerprintPackageListQuery = Effect.fn('registry.cursor.fingerprint-package-list')(function* (
   input: PackageListCursorScopeInputV1,
-): Effect.fn.Return<string, unknown> {
+): Effect.fn.Return<string, RegistryCursorDigestFailed> {
   const scope = packageListCursorScopeSchemaV1.parse(input);
   if (lastListScope && lastListScope.scope.query === scope.query && lastListScope.scope.type === scope.type
     && lastListScope.scope.tag === scope.tag && lastListScope.scope.publisherId === scope.publisherId) {
@@ -139,25 +150,34 @@ export const fingerprintPackageListQuery = Effect.fn('registry.cursor.fingerprin
   }));
   lastListScope = { scope, fingerprint };
   return fingerprint;
-}, Effect.catchDefect(Effect.fail));
+});
 
+/** Mints the next page's cursor. The server encodes its own position, so a failure here is never the client's. */
 export const encodePackageListCursor = Effect.fn('registry.cursor.encode-package-list')(function* (
   position: PackageListCursorPositionV1,
   query: PackageListCursorScopeInputV1,
-): Effect.fn.Return<string, unknown> {
+): Effect.fn.Return<string, RegistryCursorDigestFailed> {
   const parsedPosition = packageListCursorPositionSchemaV1.parse(position);
   const envelope = packageListCursorCodec.encode({
     ...parsedPosition,
     queryFingerprint: yield* fingerprintPackageListQuery(query),
   });
   return encodeCursorEnvelope(envelope);
-}, cursorFailure('INVALID_CURSOR', 'The registry cursor could not be encoded', anyRegistryError));
+});
 
+/**
+ * Reads a client's package-list cursor: one it cannot read is `INVALID_CURSOR`
+ * and one minted for another query is `CURSOR_QUERY_MISMATCH`; the server's
+ * own failures keep their kind.
+ */
 export const decodePackageListCursor = Effect.fn('registry.cursor.decode-package-list')(function* (
   value: string,
   query: PackageListCursorScopeInputV1,
-): Effect.fn.Return<PackageListCursorPositionV1, unknown> {
-  const decoded = packageListCursorCodec.decode(decodeCursorEnvelope(value)).data;
+): Effect.fn.Return<PackageListCursorPositionV1, WorkshopRegistryError | RegistryCursorDigestFailed> {
+  const decoded = yield* readClientCursor(
+    () => packageListCursorCodec.decode(decodeCursorEnvelope(value)).data,
+    'The registry cursor is invalid',
+  );
   const expectedFingerprint = yield* fingerprintPackageListQuery(query);
   if (decoded.queryFingerprint !== expectedFingerprint) {
     return yield* Effect.fail(new WorkshopRegistryError(
@@ -169,34 +189,40 @@ export const decodePackageListCursor = Effect.fn('registry.cursor.decode-package
     latestPublishedAt: decoded.latestPublishedAt,
     packageId: decoded.packageId,
   });
-}, cursorFailure('INVALID_CURSOR', 'The registry cursor is invalid', queryMismatch));
+});
 
+/** The fingerprint of a target search, which binds its cursors to it. */
 export const fingerprintRegistryTargetsQuery = Effect.fn('registry.cursor.fingerprint-targets')(function* (
   input: RegistryTargetsCursorScopeInputV1,
-): Effect.fn.Return<string, unknown> {
+): Effect.fn.Return<string, RegistryCursorDigestFailed> {
   const scope = registryTargetsCursorScopeSchemaV1.parse(input);
   return yield* sha256(requireCanonicalJson({
     schemaVersion: RegistryTargetsCursorSchemaVersion,
     query: scope.query,
   }));
-}, Effect.catchDefect(Effect.fail));
+});
 
+/** Mints the next target page's cursor; a failure here is never the client's. */
 export const encodeRegistryTargetsCursor = Effect.fn('registry.cursor.encode-targets')(function* (
   position: RegistryTargetsCursorPositionV1,
   query: RegistryTargetsCursorScopeInputV1,
-): Effect.fn.Return<string, unknown> {
+): Effect.fn.Return<string, RegistryCursorDigestFailed> {
   const parsedPosition = registryTargetsCursorPositionSchemaV1.parse(position);
   return encodeCursorEnvelope(registryTargetsCursorCodec.encode({
     ...parsedPosition,
     queryFingerprint: yield* fingerprintRegistryTargetsQuery(query),
   }));
-}, cursorFailure('INVALID_CURSOR', 'The registry target cursor could not be encoded', anyRegistryError));
+});
 
+/** Reads a client's target cursor, as `decodePackageListCursor` reads a package-list cursor. */
 export const decodeRegistryTargetsCursor = Effect.fn('registry.cursor.decode-targets')(function* (
   value: string,
   query: RegistryTargetsCursorScopeInputV1,
-): Effect.fn.Return<RegistryTargetsCursorPositionV1, unknown> {
-  const decoded = registryTargetsCursorCodec.decode(decodeCursorEnvelope(value)).data;
+): Effect.fn.Return<RegistryTargetsCursorPositionV1, WorkshopRegistryError | RegistryCursorDigestFailed> {
+  const decoded = yield* readClientCursor(
+    () => registryTargetsCursorCodec.decode(decodeCursorEnvelope(value)).data,
+    'The registry target cursor is invalid',
+  );
   const expectedFingerprint = yield* fingerprintRegistryTargetsQuery(query);
   if (decoded.queryFingerprint !== expectedFingerprint) {
     return yield* Effect.fail(new WorkshopRegistryError(
@@ -207,7 +233,7 @@ export const decodeRegistryTargetsCursor = Effect.fn('registry.cursor.decode-tar
   return registryTargetsCursorPositionSchemaV1.parse({
     targetId: decoded.targetId,
   });
-}, cursorFailure('INVALID_CURSOR', 'The registry target cursor is invalid', queryMismatch));
+});
 
 type PackageListCursorPositionV1 = z.infer<
   typeof packageListCursorPositionSchemaV1

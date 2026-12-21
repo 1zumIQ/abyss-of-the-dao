@@ -8,6 +8,8 @@ import { workshopRegistryPublicCacheTag, type RegistryPublicCacheScope } from '@
 import {
   WorkshopRegistryError,
 } from '@daoyuan/registry/domain/errors';
+import { RegistryCursorDigestFailed } from '@daoyuan/registry/domain';
+import { readFailureKind } from '@daoyuan/monitoring/failure-phase';
 import {
   registryReleaseReadmeRawApiPath,
 } from '@daoyuan/registry/domain/routes';
@@ -366,6 +368,21 @@ describe('Workshop Registry HTTP handlers', () => {
     ));
     expect(response.status).toBe(status);
     expect(JSON.stringify(await response.json())).not.toContain('private database detail');
+  });
+
+  it('answers a cursor digest outage as unavailable, not as the client\'s invalid cursor', async () => {
+    const outage = new RegistryCursorDigestFailed({ cause: new DOMException('private provider detail', 'OperationError') });
+    const handlers = createWorkshopRegistryHttpHandlers({
+      environment,
+      getRequestService: () => serviceWith({ listPackages: async () => { throw outage; } }),
+    });
+
+    const response = await handlers.listPackages(request('/workshop/api/registry/packages?cursor=eyJ9'));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ data: { code: 'SERVICE_UNAVAILABLE' } });
+    expect(capturedWorkshopFailures()).toMatchObject([{ error: outage, failure: { level: 'error', httpStatus: 503 } }]);
+    expect(readFailureKind(outage)).toBe('failure');
   });
 
   it('fails corrupt, future, or cross-identity projections closed as unavailable', async () => {

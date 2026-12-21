@@ -12,9 +12,8 @@ import * as Scope from 'effect/Scope';
 import type { z } from 'zod';
 
 import { listen } from '@daoyuan/effect-kit/dom';
-import type { CauseReport } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { fork, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { fork, raiseDefects, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   NOTIFICATION_AUTH_CLOSE_CODE,
   NOTIFICATION_ERROR_HTTP_STATUS,
@@ -87,10 +86,10 @@ export class NotificationTicketSource {
   readonly read: Effect.Effect<string | null, NotificationTicketUnavailable> = Effect.suspend(() => {
     const cached = this.cached;
     if (cached && cached.at > this.now() - TICKET_REUSE_MS) return Effect.succeed(cached.ticket);
-    // Readers handle the request's failure; only a defect is left for the kit to report.
+    // Readers handle the request's failure; only its defects are left for the kit to report.
     this.pending ??= fork(this.fetchTicket.pipe(Effect.ensuring(Effect.sync(() => { this.pending = null; }))), {
       runner: this.runner,
-      onFailure: reportDefectsOnly,
+      onFailure: raiseDefects,
     });
     return Fiber.join(this.pending);
   });
@@ -127,14 +126,6 @@ export class NotificationTicketSource {
     if (ticket !== null) this.cached = { ticket, at: yield* Clock.currentTimeMillis };
     return ticket;
   }).pipe(Effect.withSpan('notifications.ticket'));
-}
-
-/** Background work whose expected failures its joiners handle: only a defect is raised. */
-function reportDefectsOnly(report: CauseReport): void {
-  if (report.kind !== 'defect') return;
-  const defect = report.primary?.error;
-  if (typeof globalThis.reportError === 'function') globalThis.reportError(defect);
-  else queueMicrotask(() => { throw defect; });
 }
 
 type ChannelEvents<Frame> = Readonly<{

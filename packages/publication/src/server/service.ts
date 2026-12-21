@@ -64,7 +64,7 @@ import type {
 } from './persistence';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { runServerEffect } from '@daoyuan/monitoring/effect';
 import { awaitPort, withLent } from '@daoyuan/effect-kit/ports';
 import {
   verifyPublicationBuildIdentities,
@@ -237,16 +237,19 @@ export function createWorkshopPublicationStepService<Transaction>(
     );
   });
 
+  // Each step leaves Effect through the server bridge, which records whether
+  // its failure was declared, so `classifyFailure` stops on a defect instead
+  // of retrying it.
   const stepService = Object.freeze<WorkshopPublicationWorkflowStepService>({
     registerAndClaimAttempt(rawAddress) {
-      return runPromise(Effect.gen(function* () {
+      return runServerEffect(Effect.gen(function* () {
         const address = publicationExecutionFenceSchemaV1.parse(rawAddress);
         return yield* runPersistenceOperation((transaction) => awaitPort(persistence.claimAttempt(transaction, address)));
       }));
     },
 
     listUnverifiedAssetObjectIds(rawFence) {
-      return runPromise(Effect.gen(function* () {
+      return runServerEffect(Effect.gen(function* () {
         const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
         // Images an earlier release of this package already stored are settled
         // here, in the same transaction, so they need no asset step at all.
@@ -259,7 +262,7 @@ export function createWorkshopPublicationStepService<Transaction>(
     },
 
     publishAsset(rawFence, rawObjectId) {
-      return runPromise(Effect.gen(function* () {
+      return runServerEffect(Effect.gen(function* () {
         const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
         const objectId = publicationObjectIdSchema.parse(rawObjectId);
         yield* publishAssetObject(fence, objectId);
@@ -268,7 +271,7 @@ export function createWorkshopPublicationStepService<Transaction>(
     },
 
     buildAndPublishArtifact(rawFence) {
-      return runPromise(Effect.gen(function* () {
+      return runServerEffect(Effect.gen(function* () {
         const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
         const existing = yield* runPersistenceOperation(
           (transaction) => awaitPort(persistence.readSealedBuild(transaction, fence)),
@@ -443,7 +446,7 @@ export function createWorkshopPublicationStepService<Transaction>(
     },
 
     recordExecutionFailure(record) {
-      return runPromise(Effect.gen(function* () {
+      return runServerEffect(Effect.gen(function* () {
         const parsed = publicationWorkflowFailureRecordSchema.parse(record);
         yield* runPersistenceOperation(
           (transaction) => awaitPort(persistence.recordFailure(transaction, {

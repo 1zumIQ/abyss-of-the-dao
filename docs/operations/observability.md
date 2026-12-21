@@ -74,13 +74,17 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   innermost Effect span is the stage (`readFailureStage`), and the outermost the
   operation of a shared server record.
   Workshop route handlers run their cores through `respondWorkshopRoute` or
-  `runWorkshopRoute` (`src/app/workshop/api/_lib/http-effect.ts`): a failure the
-  area's projection answers with a client status, or an upstream outage or
-  timeout behind its 503, is reported under its original error with
-  `failureKind: failure`. Other errors are defects. Each route step keeps the
-  area's response and `X-DaoYuan-Failure-Id` even when requests share a rejected
-  Promise. The core's `<owner>.<operation>` span names the stage when the owner
-  recorded none.
+  `runWorkshopRoute` (`src/app/workshop/api/_lib/http-effect.ts`). The Cause
+  decides the kind, whatever status the area's projection answers: a defect
+  (`Effect.die`, a throw inside Effect) stays `failureKind: defect`, and a
+  raised error is `failure` when it is declared: an HTTP rejection, an upstream
+  outage or timeout, a tagged error, or an error with an owner `code` that is
+  not a driver or runtime code. A raised built-in error without one is a
+  defect. Interruption is answered with the projection's response for an
+  `AbortError` and is not reported. Each route step keeps the area's response
+  and `X-DaoYuan-Failure-Id` even when requests share a rejected Promise, and
+  the run's other failures stay in `exception.related`. The core's
+  `<owner>.<operation>` span names the stage when the owner recorded none.
   A span stage is the Workshop record's `stage` field and `daoyuan.stage`
   only: an owner-recorded phase alone enters `errorProjection.phase` and the
   Sentry fingerprint, so migrating code under a span regroups no issue.

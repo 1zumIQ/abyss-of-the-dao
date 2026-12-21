@@ -1,3 +1,5 @@
+import * as Cause from 'effect/Cause';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 
@@ -10,17 +12,20 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { respondWorkshopRoute, workshopRouteStep, type WorkshopRouteProjection } from './http-effect';
 
 class AreaError extends Error {
-  constructor(readonly code: 'PACKAGE_NOT_FOUND' | 'REVISION_CONFLICT') {
+  constructor(readonly code: 'PACKAGE_NOT_FOUND' | 'REVISION_CONFLICT' | 'CATALOG_UNAVAILABLE') {
     super(code);
     this.name = 'AreaError';
   }
 }
 
-const statuses = { PACKAGE_NOT_FOUND: 404, REVISION_CONFLICT: 409, SERVICE_UNAVAILABLE: 503 } as const;
+class CatalogPaused extends Data.TaggedError('CatalogPaused') {}
+
+const statuses = { PACKAGE_NOT_FOUND: 404, REVISION_CONFLICT: 409, CATALOG_UNAVAILABLE: 503, SERVICE_UNAVAILABLE: 503 } as const;
 
 /** An area projection in the shape the Workshop areas use: known codes keep their status, the rest are 503. */
 const project: WorkshopRouteProjection = (error) => {
-  const code = error instanceof AreaError ? error.code : 'SERVICE_UNAVAILABLE';
+  const code = error instanceof AreaError ? error.code
+    : error instanceof CatalogPaused ? 'CATALOG_UNAVAILABLE' : 'SERVICE_UNAVAILABLE';
   const response = Response.json({ schemaVersion: 1, data: { code } }, { status: statuses[code] });
   return { response, status: response.status, code };
 };
@@ -185,6 +190,95 @@ describe('Workshop route Effect boundary', () => {
 
     expect(response.status).toBe(404);
     expect(projections).toBe(1);
+  });
+
+  it('keeps a defect a defect when its area answers it with a client status', async () => {
+    const defect = new AreaError('PACKAGE_NOT_FOUND');
+
+    const response = await respondWorkshopRoute('example', Effect.die(defect), {
+      request, subsystem: 'registry', operation: 'read_example', project,
+    });
+
+    expect(response.status).toBe(404);
+    expect(capturedWorkshopFailures()).toMatchObject([{ error: defect, failure: { httpStatus: 404 } }]);
+    expect(readFailureKind(defect)).toBe('defect');
+  });
+
+  it.each([
+    ['a domain error', () => new AreaError('CATALOG_UNAVAILABLE')],
+    ['a tagged error', () => new CatalogPaused()],
+  ])('keeps %s declared when its area answers it with 503', async (_label, makeFailure) => {
+    const failure = makeFailure();
+
+    const response = await respondWorkshopRoute('example', Effect.fail(failure), {
+      request, subsystem: 'registry', operation: 'read_example', project,
+    });
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ schemaVersion: 1, data: { code: 'CATALOG_UNAVAILABLE' } });
+    expect(capturedWorkshopFailures()).toMatchObject([{ error: failure, failure: { level: 'error', httpStatus: 503 } }]);
+    expect(readFailureKind(failure)).toBe('failure');
+  });
+
+  it('answers an interruption with the area response and reports nothing', async () => {
+    let projections = 0;
+    const counting: WorkshopRouteProjection = (error) => { projections += 1; return project(error); };
+
+    const response = await respondWorkshopRoute('example', Effect.interrupt, {
+      request, subsystem: 'registry', operation: 'read_example', project: counting,
+    });
+
+    expect(response.status).toBe(503);
+    expect(readFailureIdHeader(response.headers)).toBeNull();
+    expect(capturedWorkshopFailures()).toEqual([]);
+    expect(projections).toBe(1);
+  });
+
+  it('reports a declared failure once with a defect raised beside it', async () => {
+    const failure = new AreaError('REVISION_CONFLICT');
+    const cleanup = new TypeError('release failed');
+
+    const response = await respondWorkshopRoute('example', Effect.failCause(Cause.combine(Cause.fail(failure), Cause.die(cleanup))), {
+      request, subsystem: 'registry', operation: 'read_example', project,
+    });
+
+    expect(response.status).toBe(409);
+    expect(capturedWorkshopFailures()).toMatchObject([{ error: failure }]);
+    expect(readFailureKind(failure)).toBe('failure');
+    expect(readFailureKind(cleanup)).toBe('defect');
+    expect(serializeFailure(failure)).toMatchObject({ related: [{ name: 'TypeError', message: 'release failed' }] });
+  });
+
+  it('reports a failure and its finalizer defect together, as the Cause gives them', async () => {
+    const failure = new AreaError('REVISION_CONFLICT');
+    const cleanup = new TypeError('release failed');
+    // A finalizer that dies makes the whole Cause defects; the failure keeps its place as the primary.
+    const read = Effect.fail(failure).pipe(Effect.ensuring(Effect.die(cleanup)));
+
+    const response = await respondWorkshopRoute('example', read, { request, subsystem: 'registry', operation: 'read_example', project });
+
+    expect(response.status).toBe(409);
+    expect(capturedWorkshopFailures()).toMatchObject([{ error: failure }]);
+    expect(readFailureKind(failure)).toBe('defect');
+    expect(serializeFailure(failure)).toMatchObject({ related: [{ name: 'TypeError', message: 'release failed' }] });
+  });
+
+  it('keeps what failed beside a stage projection that passes through', async () => {
+    let projections = 0;
+    const counting: WorkshopRouteProjection = (error) => { projections += 1; return project(error); };
+    const failure = new AreaError('PACKAGE_NOT_FOUND');
+    const cleanup = new TypeError('release failed');
+    const inner = workshopRouteStep(() => Promise.reject(failure), counting).pipe(Effect.ensuring(Effect.die(cleanup)));
+
+    const response = await respondWorkshopRoute('example', inner, {
+      request, subsystem: 'registry', operation: 'read_example', project: counting,
+    });
+
+    expect(response.status).toBe(404);
+    expect(projections).toBe(1);
+    expect(capturedWorkshopFailures()).toMatchObject([{ error: failure }]);
+    expect(readFailureKind(failure)).toBe('failure');
+    expect(serializeFailure(failure)).toMatchObject({ related: [{ name: 'TypeError', message: 'release failed' }] });
   });
 
   it('answers a rejection that carries its response without reporting it', async () => {
