@@ -13,6 +13,7 @@ import {
 import {
   projectWorkshopTavernObservableV2ToV1,
   projectWorkshopTavernRegexObservableV1,
+  type WorkshopTavernObservedWorldbookEntryV2,
 } from '@daoyuan/domain/tavern';
 import {
   projectTavernOriginalToWorkshopEntryContent,
@@ -76,7 +77,10 @@ const definitions: readonly CardBuiltinEntry[] = [{
   sourceBinding: { sourceType: 'worldbook', sourceId: 7, sourceName: 'Core Lore', contentHash: HASH },
 }] as unknown as readonly CardBuiltinEntry[];
 
-function snapshot(regexes = [registered, captured], lore = loreEntry()) {
+function snapshot(
+  regexes = [registered, captured],
+  lore: WorkshopTavernObservedWorldbookEntryV2 = loreEntry(),
+) {
   return createLocalSnapshotFromWorkshopTavern({
     ...emptyTavernSnapshot(),
     snapshotId: 'snapshot_core_originals',
@@ -233,6 +237,21 @@ describe('local preview core replacement originals', () => {
       { fieldId: 'regex.maxDepth', before: '9', after: 'null' },
     ]);
     expect(source.changes('daoyuan.regex.unknown', {})).toBeNull();
+  });
+
+  it('shows inherited group scoring that a restore turns off beside a body edit', () => {
+    const lore = { ...loreEntry('Core Lore', 'My lore'), useGroupScoring: 'same_as_global' as const };
+    const source = createLocalPreviewCoreReplacementSource(binding('exact', 'modified'), snapshot(undefined, lore))!;
+    const original = createLocalPreviewCoreReplacementSource(binding(), snapshot())!.original(LORE_ID)!;
+
+    expect(source.changes(LORE_ID, original)).toEqual([
+      { fieldId: 'worldbook.content', before: 'My lore', after: 'Published lore' },
+      {
+        fieldId: 'worldbook.extensions',
+        before: expect.stringContaining('"use_group_scoring": "same_as_global"'),
+        after: expect.stringContaining('"use_group_scoring": false'),
+      },
+    ]);
   });
 
   it('has no core source for an unsupported card', () => {

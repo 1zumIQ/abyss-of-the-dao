@@ -185,7 +185,15 @@ const fieldPreviewSchemaV1 = z.discriminatedUnion('status', [
   z.object({ status: z.literal('unavailable') }),
 ]);
 
-export const packageContentFieldIdSchema = z.enum(packageContentFieldIds);
+const packageContentFieldIdSchema = z.enum(packageContentFieldIds);
+
+/** One controlled field a restore changes, as text a line diff can show. */
+export const localPreviewContentChangeSchema = z.object({
+  fieldId: packageContentFieldIdSchema,
+  before: z.string(),
+  after: z.string(),
+});
+export type LocalPreviewContentChange = z.infer<typeof localPreviewContentChangeSchema>;
 
 const packageContentFieldDetailSchemaV1 = z.object({
   fieldId: packageContentFieldIdSchema,
