@@ -4,11 +4,20 @@ import {
   createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
+import type {
+  workshopRegistryObjects,
+  workshopRegistryPublicationRequests,
+  workshopRegistrySnapshots,
+} from '@daoyuan/database/workshop/schema';
+import type * as inputs from './persistence-inputs';
 
 import type { RegistryAvailablePackageReleaseV6 } from '@daoyuan/domain/registry/snapshot';
 import type { RegistrySnapshotDescriptorWireV1 } from '@daoyuan/domain/registry/authority';
 import type {
   RegistrySnapshotPublicationSourceReadData,
+  RegistryReleasePublishedMutationV5,
+  RegistryReleasePublishedPackageV2,
 } from '@daoyuan/registry/domain/snapshot-publication';
 
 const RegistryPublicationFailureSchemaVersion = 1 as const;
@@ -39,28 +48,12 @@ type RegistryPublicationFailureDataV1 = z.infer<
   typeof registryPublicationFailureDataSchemaV1
 >;
 
-export type RegistryPublicationEnvironment = 'preview' | 'production';
-export type RegistryPublicationRequestKind =
-  | 'release_published'
-  | 'package_withdrawn'
-  | 'package_restored'
-  | 'release_yanked'
-  | 'release_restored'
-  | 'publisher_profile_changed'
-  | 'card_manifests_changed'
-  | 'snapshot_renewal';
-type RegistryPublicationRequestStatus =
-  | 'pending'
-  | 'running'
-  | 'failed'
-  | 'succeeded';
-type RegistryPublicationObjectKind = 'index' | 'release_document' | 'opening_directory';
-type RegistryPublicationObjectStatus = 'planned' | 'written' | 'verified';
-type RegistryPublicationSnapshotStatus =
-  | 'building'
-  | 'ready'
-  | 'published'
-  | 'failed';
+export type RegistryPublicationEnvironment = z.output<typeof inputs.environmentSchema>;
+export type RegistryPublicationRequestKind = RegistrySnapshotPublicationSourceReadData['kind'];
+type RegistryPublicationRequestStatus = typeof workshopRegistryPublicationRequests.$inferSelect.status;
+type RegistryPublicationObjectKind = typeof workshopRegistryObjects.$inferSelect.kind;
+type RegistryPublicationObjectStatus = typeof workshopRegistryObjects.$inferSelect.status;
+type RegistryPublicationSnapshotStatus = typeof workshopRegistrySnapshots.$inferSelect.status;
 
 type RegistryPublicationPersistenceErrorCode =
   | 'invalid_input'
@@ -178,30 +171,7 @@ export type RegistryPublicationHeadRead = Readonly<{
   updatedAt: string;
 }>;
 
-export type PrepareRegistryPublicationRequestInput = Readonly<{
-  /** Candidate UUIDv7 used only when no idempotent request exists yet. */
-  requestId: string;
-  environment: RegistryPublicationEnvironment;
-  trustDomain: RegistryPublicationEnvironment;
-  idempotencyKey: string;
-  sourceChangedAt: string;
-  sourceEnvelope: unknown;
-  /**
-   * Optional owner-side CAS for maintenance producers. `null` means that no
-   * durable head may exist; a hash requires that exact finalized descriptor.
-   */
-  expectedHeadDescriptorHash?: string | null;
-  /** Required only for release availability mutations. */
-  packageRecordId?: string | null;
-  /**
-   * Frozen public package ID -> immutable package record ID for every package
-   * relation in a release publication. This is transaction-only lock input;
-   * the immutable source envelope remains the durable public fact.
-   */
-  relatedPackageRecords?: Readonly<Record<string, string>>;
-  /** Candidate UUIDv7 for a release_published ReleaseDocument ledger. */
-  releaseDocumentObjectId?: string | null;
-}>;
+export type PrepareRegistryPublicationRequestInput = ReadonlyData<z.input<typeof inputs.prepareInputSchema>>;
 
 export type PrepareRegistryPublicationRequestResult = Readonly<{
   changed: boolean;
@@ -209,11 +179,7 @@ export type PrepareRegistryPublicationRequestResult = Readonly<{
   releaseDocumentObject: RegistryPublicationObjectRead | null;
 }>;
 
-export type LockNonterminalRegistryReleaseRequestInput = Readonly<{
-  environment: RegistryPublicationEnvironment;
-  trustDomain: RegistryPublicationEnvironment;
-  releasePublicationId: string;
-}>;
+export type LockNonterminalRegistryReleaseRequestInput = ReadonlyData<z.input<typeof inputs.nonterminalReleaseReadInputSchema>>;
 
 export type LockNonterminalRegistryReleaseRequestResult =
   | Readonly<{ status: 'none' }>
@@ -232,16 +198,7 @@ export type LockNonterminalRegistryReleaseRequestResult =
       requestIds: readonly string[];
     }>;
 
-export type PlanRegistryIndexSnapshotInput = Readonly<{
-  requestId: string;
-  /** Candidate UUIDv7, ignored on exact content-addressed replay. */
-  indexObjectId: string;
-  /** Candidate UUIDv7, ignored when this request already owns a snapshot. */
-  snapshotId: string;
-  indexSha256: string;
-  indexByteLength: number;
-  openingDirectory?: Readonly<{ objectId: string; pathname: string; sha256: string; byteLength: number }> | null;
-}>;
+export type PlanRegistryIndexSnapshotInput = ReadonlyData<z.input<typeof inputs.planInputSchema>>;
 
 export type PlanRegistryIndexSnapshotResult = Readonly<{
   changed: boolean;
@@ -252,28 +209,13 @@ export type PlanRegistryIndexSnapshotResult = Readonly<{
   snapshot: RegistryPublicationSnapshotRead;
 }>;
 
-export type RecordRegistryObjectWrittenInput = Readonly<{
-  requestId: string;
-  objectId: string;
-  url: string;
-  etag: string;
-}>;
+export type RecordRegistryObjectWrittenInput = ReadonlyData<z.input<typeof inputs.writtenInputSchema>>;
 
-export type RecordRegistryObjectVerifiedInput = Readonly<{
-  requestId: string;
-  objectId: string;
-}>;
+export type RecordRegistryObjectVerifiedInput = ReadonlyData<z.input<typeof inputs.verifiedInputSchema>>;
 
-export type RecordRegistrySnapshotReadyInput = Readonly<{
-  requestId: string;
-  snapshotId: string;
-  descriptorEnvelope: unknown;
-}>;
+export type RecordRegistrySnapshotReadyInput = ReadonlyData<z.input<typeof inputs.snapshotReadyInputSchema>>;
 
-export type RecordRegistryPreCasFailureInput = Readonly<{
-  requestId: string;
-  failureEnvelope: unknown;
-}>;
+export type RecordRegistryPreCasFailureInput = ReadonlyData<z.input<typeof inputs.failureInputSchema>>;
 
 export type RegistryPostCasReconciliationState = Readonly<{
   state: 'ready_for_finalize' | 'already_finalized';
@@ -285,48 +227,31 @@ export type RegistryPostCasReconciliationState = Readonly<{
   releaseDocumentObject: RegistryPublicationObjectRead | null;
 }>;
 
-export type RegistryReleasePackageProjectionRead =
-  | Readonly<{
-    packageRecordId: string;
-    packageId: string;
-    type: 'dlc';
-    publisher: null;
-    releases: readonly RegistryAvailablePackageReleaseV6[];
-    availability: 'available' | 'withdrawn';
-    availabilityRevision: number;
-    availabilityUpdatedAt: string;
-    publisherAuthority: Readonly<{ type: 'dlc'; publisher: null }>;
-  }>
-  | Readonly<{
-    packageRecordId: string;
-    packageId: string;
-    type: 'mod';
-    publisher: Readonly<{
-      publisherId: string;
-      currentDisplayName: string;
-      /** Discord CDN URL generated from a verified author session. */
-      currentAvatarUrl: string | null;
-    }>;
-    releases: readonly RegistryAvailablePackageReleaseV6[];
-    availability: 'available' | 'withdrawn';
-    availabilityRevision: number;
-    availabilityUpdatedAt: string;
-    publisherAuthority: Readonly<{
-      type: 'mod';
-      publisher: Readonly<{
-        publisherId: string;
-        publicProjectionRevision: number;
-        publicProjectionChangedAt: string;
-      }>;
-    }>;
-  }>;
-
-type ConsumerCacheRequestBase = Readonly<{
-  requestId: string;
-  environment: RegistryPublicationEnvironment;
-  trustDomain: RegistryPublicationEnvironment;
-  status: RegistryPublicationRequestStatus;
+export type RegistryReleasePackageAuthorityBase = Readonly<{
+  package: RegistryReleasePublishedPackageV2;
+  releases: readonly RegistryAvailablePackageReleaseV6[];
+  availability: 'available' | 'withdrawn';
+  availabilityRevision: number;
+  availabilityUpdatedAt: string;
+  publisherAuthority: RegistryReleasePublishedMutationV5['publisherAuthority'];
 }>;
+
+/** Flatten the package only after checking that its authority has the same type. */
+export type RegistryReleasePackageProjectionRead = {
+  [Type in RegistryReleasePublishedPackageV2['type']]:
+    Omit<RegistryReleasePackageAuthorityBase, 'package' | 'publisherAuthority'>
+    & Extract<RegistryReleasePublishedPackageV2, { type: Type }>
+    & { readonly publisherAuthority: Extract<RegistryReleasePackageAuthorityBase['publisherAuthority'], { type: Type }> }
+}[RegistryReleasePublishedPackageV2['type']];
+
+type ConsumerCacheRequestBase = Pick<RegistryPublicationRequestRead, 'requestId' | 'environment' | 'trustDomain' | 'status'> & Readonly<{
+  /** False only when the request's snapshot pins the same directory object as the snapshot it succeeded. */
+  openingDirectoryChanged: boolean;
+  /** False only when the request's snapshot recorded that no MOD publisher's name or avatar changed. */
+  publisherProjectionChanged: boolean;
+}>;
+export type RegistryConsumerCachePackagesInput = ReadonlyData<z.input<typeof inputs.packagesInputSchema>>;
+export type RegistryWithdrawalReservationInput = Readonly<z.input<typeof inputs.packageWithdrawalReservationInputSchema>>;
 
 /**
  * The scope facts of one request: its kind and the identities its kind names.
@@ -356,12 +281,7 @@ export type RegistryConsumerCachePackageRead = Readonly<{
   versions: readonly string[];
 }>;
 
-export type FinalizeRegistryPostCasInput = Readonly<{
-  requestId: string;
-  snapshotId: string;
-  /** Strong provider ETag returned by the committed current-pointer write. */
-  currentEtag: string;
-}>;
+export type FinalizeRegistryPostCasInput = ReadonlyData<z.input<typeof inputs.finalizePostCasInputSchema>>;
 
 export type FinalizeRegistryPostCasResult = Readonly<{
   changed: boolean;
@@ -425,10 +345,7 @@ export interface RegistryPublicationPersistence<Transaction> {
   ): Promise<RegistryPublicationRequestRead | null>;
   readRequestByIdempotencyKey(
     transaction: Transaction,
-    input: Readonly<{
-      environment: RegistryPublicationEnvironment;
-      idempotencyKey: string;
-    }>,
+    input: Readonly<z.input<typeof inputs.idempotencyReadInputSchema>>,
   ): Promise<RegistryPublicationRequestRead | null>;
   readHead(
     transaction: Transaction,
@@ -496,11 +413,7 @@ export interface RegistryPublicationPersistence<Transaction> {
    */
   lockPackageWithdrawalReservation(
     transaction: Transaction,
-    input: Readonly<{
-      packageRecordId: string;
-      environment: RegistryPublicationEnvironment;
-      trustDomain: RegistryPublicationEnvironment;
-    }>,
+    input: RegistryWithdrawalReservationInput,
   ): Promise<RegistryPackageWithdrawalReservationRead>;
   hasPublishedReleases(transaction: Transaction): Promise<boolean>;
   /**
@@ -519,11 +432,7 @@ export interface RegistryPublicationPersistence<Transaction> {
    */
   readConsumerCachePackages(
     transaction: Transaction,
-    input: Readonly<{
-      environment: RegistryPublicationEnvironment;
-      packageRecordIds: readonly string[];
-      publisherIds: readonly string[];
-    }>,
+    input: RegistryConsumerCachePackagesInput,
   ): Promise<readonly RegistryConsumerCachePackageRead[]>;
   /**
    * Advances snapshot/head/request facts after the exact descriptor is proven

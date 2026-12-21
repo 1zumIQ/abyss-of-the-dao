@@ -10,7 +10,8 @@ import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 
 import { describe, expect, it } from 'vitest';
 
-import { decodeReleaseDocumentWire } from '@daoyuan/domain/registry/release-document';
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import { decodeReleaseDocumentWire, type ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
   releaseDocumentMatchesEntryQuery,
   consumerReleaseContentSchemaV1,
@@ -25,6 +26,8 @@ import {
   projectConsumerReleaseStyleDetailPage,
   projectConsumerReleaseStylePage,
   ReleaseDocumentPresentationError,
+  measureConsumerReleaseTextSource,
+  type ConsumerReleaseTextSourceReader,
 } from './release-document-presentation';
 import { assertReleaseDocumentMatchesIndexReleaseV1, registryAvailablePackageSchemaV1, registryAvailablePackageSchemaV2 } from '@daoyuan/domain/registry/snapshot';
 
@@ -41,6 +44,29 @@ const assetId = (ordinal: number) => (
   `asset_018f0000-0000-7000-8000-${String(ordinal).padStart(12, '0')}`
 );
 const assetSha = (ordinal: number) => ordinal.toString(16).padStart(64, '0');
+
+const regexContent = {
+  id: '00000000-0000-4000-8000-000000000001',
+  scriptName: 'Presentation release',
+  disabled: false,
+  runOnEdit: false,
+  findRegex: 'presentation',
+  trimStrings: [],
+  replaceString: 'bounded',
+  placement: [1],
+  substituteRegex: 0,
+  minDepth: null,
+  maxDepth: null,
+  markdownOnly: false,
+  promptOnly: false,
+};
+
+/** A verified entry that adds a physical entry; a replacement has no body. */
+function addedEntry(document: ReleaseDocument, id: string) {
+  const entry = document.entries[id];
+  if (!entry || isWorkshopReplacementEntry(entry)) throw new TypeError(`Expected an added entry ${id}`);
+  return entry;
+}
 
 function fixture(availability: 'available' | 'yanked' = 'available') {
   const entryIds = Array.from({ length: 81 }, (_, index) => entryId(index + 10));
@@ -89,25 +115,7 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
     conflicts: {},
     entries: Object.fromEntries(entryIds.map((currentEntryId) => [
       currentEntryId,
-      {
-        type: 'regex',
-        defaultEnabled: true,
-        content: {
-          id: '00000000-0000-4000-8000-000000000001',
-          scriptName: 'Presentation release',
-          disabled: false,
-          runOnEdit: false,
-          findRegex: 'presentation',
-          trimStrings: [],
-          replaceString: 'bounded',
-          placement: [1],
-          substituteRegex: 0,
-          minDepth: null,
-          maxDepth: null,
-          markdownOnly: false,
-          promptOnly: false,
-        },
-      },
+      { type: 'regex', defaultEnabled: true, content: regexContent },
     ])),
     ordering: {
       worldbookOrder: [],
@@ -129,8 +137,9 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
     publisher: null,
     releases: [commonRelease],
   });
-  // Spread into derived documents, which then carry later kinds and orderings.
-  return { document: { ...document, contentVersion: 2 as const }, workshopPackage };
+  // Read at the current entry-content version, so derived documents may carry
+  // operations, later kinds and orderings.
+  return { document: { ...document, contentVersion: 4 as const }, workshopPackage };
 }
 
 function collectKeys(input: unknown, keys = new Set<string>()): Set<string> {
@@ -216,7 +225,7 @@ describe('consumer ReleaseDocument presentation', () => {
       ...current.document,
       entries: {
         ...current.document.entries,
-        [scriptEntryId]: { type: 'script' as const, defaultEnabled: false, content: scriptContent },
+        [scriptEntryId]: { type: 'script' as const, operation: 'add' as const, defaultEnabled: false, content: scriptContent },
       },
       ordering: { ...current.document.ordering, scriptOrder: [scriptEntryId] },
     };
@@ -229,10 +238,10 @@ describe('consumer ReleaseDocument presentation', () => {
     expect(overview.entries).toMatchObject({ totalCount: 82, truncated: true });
     expect(projectConsumerReleaseEntryPage(packageId, version, scripted, 80).items).toEqual([
       {
-        entryId: entryId(90), kind: 'regex', ordinal: 80, defaultEnabled: true, label: 'Presentation release',
+        entryId: entryId(90), kind: 'regex', operation: 'add', ordinal: 80, defaultEnabled: true, label: 'Presentation release',
       },
       {
-        entryId: scriptEntryId, kind: 'script', ordinal: 0, defaultEnabled: false, label: 'Round counter',
+        entryId: scriptEntryId, kind: 'script', operation: 'add', ordinal: 0, defaultEnabled: false, label: 'Round counter',
       },
     ]);
 
@@ -253,6 +262,7 @@ describe('consumer ReleaseDocument presentation', () => {
     expect(detail).toMatchObject({
       entryId: scriptEntryId,
       kind: 'script',
+      operation: 'add',
       page: { offset: 0, nextOffset: null },
     });
     expect(JSON.parse(detail.page.source)).toEqual(scriptContent);
@@ -262,7 +272,7 @@ describe('consumer ReleaseDocument presentation', () => {
     const current = fixture();
     const id = entryId(1);
     const document = decodeReleaseDocumentWire({ ...current.document,
-      entries: { [id]: { type: 'character', defaultEnabled: true, content: {
+      entries: { [id]: { type: 'character', operation: 'add', defaultEnabled: true, content: {
         displayName: '隐月', worldbook: worldbookContent(11, 'Invisible injected body'), images: [],
       } } },
       ordering: { ...current.document.ordering, worldbookOrder: [id], regexOrder: [] },
@@ -294,6 +304,7 @@ describe('consumer ReleaseDocument presentation', () => {
       entries: {
         [worldbookEntryId]: {
           type: 'worldbook',
+          operation: 'add',
           defaultEnabled: true,
           content: {
             displayName: worldbookLabel,
@@ -303,6 +314,7 @@ describe('consumer ReleaseDocument presentation', () => {
         },
         [regexEntryId]: {
           type: 'regex',
+          operation: 'add',
           defaultEnabled: true,
           content: {
             id: '00000000-0000-4000-8000-000000000001',
@@ -375,7 +387,7 @@ describe('consumer ReleaseDocument presentation', () => {
         [regexEntryId]: {
           ...document.entries[regexEntryId],
           content: {
-            ...document.entries[regexEntryId].content,
+            ...regexContent,
             scriptName: '界'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH + 1),
           },
         },
@@ -441,7 +453,7 @@ describe('consumer ReleaseDocument presentation', () => {
         [entryId(10)]: {
           ...current.document.entries[entryId(10)],
           content: {
-            ...current.document.entries[entryId(10)]!.content,
+            ...regexContent,
             replaceString: '界'.repeat(30_000),
           },
         },
@@ -544,6 +556,7 @@ describe('consumer ReleaseDocument presentation', () => {
       entries: {
         [worldbookEntryId]: {
           type: 'worldbook',
+          operation: 'add',
           defaultEnabled: true,
           content: {
             displayName: '完整世界书',
@@ -558,6 +571,7 @@ describe('consumer ReleaseDocument presentation', () => {
         },
         [characterEntryId]: {
           type: 'character',
+          operation: 'add',
           defaultEnabled: true,
           content: {
             displayName: '完整角色',
@@ -571,6 +585,7 @@ describe('consumer ReleaseDocument presentation', () => {
         },
         [regexEntryId]: {
           type: 'regex',
+          operation: 'add',
           defaultEnabled: true,
           content: {
             id: '00000000-0000-4000-8000-000000000001',
@@ -590,6 +605,7 @@ describe('consumer ReleaseDocument presentation', () => {
         },
         [oversizedWorldbookEntryId]: {
           type: 'worldbook',
+          operation: 'add',
           defaultEnabled: true,
           content: {
             displayName: '超长世界书',
@@ -627,8 +643,8 @@ describe('consumer ReleaseDocument presentation', () => {
         packageId,
         version,
         entryId: selectedEntryId,
-        entryType: document.entries[selectedEntryId]?.type,
-        document: document.entries[selectedEntryId]?.content,
+        entryType: addedEntry(document, selectedEntryId).type,
+        document: addedEntry(document, selectedEntryId).content,
       });
       if (selectedEntryId === characterEntryId) {
         expect(decodedAsset.document.images).toEqual([
@@ -692,7 +708,7 @@ describe('consumer ReleaseDocument presentation', () => {
         offset = detail.page.nextOffset;
       }
       expect(source).toMatch(/^\{\n {2}"/u);
-      expect(JSON.parse(source)).toEqual(document.entries[selectedEntryId]?.content);
+      expect(JSON.parse(source)).toEqual(addedEntry(document, selectedEntryId).content);
       decodedSources.set(selectedEntryId, JSON.parse(source));
       pageCounts.set(selectedEntryId, pages);
     }
@@ -826,6 +842,250 @@ describe('consumer ReleaseDocument presentation', () => {
   });
 });
 
+describe('selected source pages', () => {
+  const body = '中a😃'.repeat(20_000);
+  const worldbookId = entryId(1);
+  const regexId = entryId(10);
+  const replacementId = entryId(200);
+  const smallWorldbookId = entryId(2);
+  const stylePath = 'assets/large.css';
+  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_character_injection' };
+
+  function sourceDocument() {
+    const current = fixture();
+    return decodeReleaseDocumentWire({
+      ...current.document,
+      entries: {
+        ...current.document.entries,
+        [worldbookId]: { type: 'worldbook', operation: 'add', defaultEnabled: true, content: { displayName: 'Large', worldbook: worldbookContent(1, body), images: [] } },
+        [smallWorldbookId]: { type: 'worldbook', operation: 'add', defaultEnabled: true, content: { displayName: 'Small', worldbook: worldbookContent(2, 'short'), images: [] } },
+        [regexId]: { type: 'regex', operation: 'add', defaultEnabled: true, content: { ...regexContent, replaceString: body } },
+        [replacementId]: { type: 'regex', operation: 'replace', target, patch: [{ op: 'replace', path: '/findRegex', value: body }] },
+      },
+      ordering: { ...current.document.ordering, worldbookOrder: [worldbookId, smallWorldbookId], styleOrder: [stylePath] },
+      styles: { [stylePath]: `:root {\n  --body: "${body}";\n}` },
+    });
+  }
+
+  /** Keeps every selection it formatted, counting the formats. */
+  function retainingReader() {
+    const sources = new Map<string, ReturnType<typeof measureConsumerReleaseTextSource>>();
+    const formats: string[] = [];
+    const read: ConsumerReleaseTextSourceReader = (selection, format) => {
+      const held = sources.get(selection);
+      if (held) return held;
+      formats.push(selection);
+      const text = measureConsumerReleaseTextSource(format());
+      sources.set(selection, text);
+      return text;
+    };
+    return { read, formats };
+  }
+
+  type PageCursor = Readonly<{ offset: number; source: string; totalLength: number; totalByteLength: number; nextOffset: number | null }>;
+
+  function traverse(projectPage: (offset: number) => PageCursor) {
+    const pages: PageCursor[] = [];
+    for (let offset: number | null = 0; offset !== null; offset = pages.at(-1)!.nextOffset) pages.push(projectPage(offset));
+    return pages;
+  }
+
+  it('cuts every page of an addition, replacement or style from one formatted source', () => {
+    const document = sourceDocument();
+    const images = indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document));
+    const entryPage = (id: string, read?: ConsumerReleaseTextSourceReader) => (offset: number) => {
+      const detail = projectConsumerReleaseEntryDetailPage(images, packageId, version, document, id, offset, undefined, read);
+      if (detail.presentation !== 'source') throw new TypeError('Expected a source page');
+      return detail.page;
+    };
+    const stylePage = (read?: ConsumerReleaseTextSourceReader) => (offset: number) => (
+      projectConsumerReleaseStyleDetailPage(packageId, version, document, stylePath, offset, read).page
+    );
+    const regexEntry = addedEntry(document, regexId);
+    const worldbookEntry = addedEntry(document, worldbookId);
+    const expectedSources = new Map([
+      [worldbookId, JSON.stringify(worldbookEntry.content, null, 2)],
+      [regexId, JSON.stringify(regexEntry.content, null, 2)],
+      [replacementId, JSON.stringify({ target, patch: [{ op: 'replace', path: '/findRegex', value: body }] }, null, 2)],
+    ]);
+    const reader = retainingReader();
+    const cases = [
+      ...[...expectedSources].map(([id, source]) => ({ source, every: entryPage(id), retained: entryPage(id, reader.read) })),
+      { source: document.styles[stylePath]!, every: stylePage(), retained: stylePage(reader.read) },
+    ];
+    for (const { source, every, retained } of cases) {
+      const pages = traverse(retained);
+      expect(pages.length).toBeGreaterThan(2);
+      expect(pages).toEqual(traverse(every));
+      expect(pages.map((page) => page.source).join('')).toBe(source);
+      for (const page of pages) {
+        expect(page).toMatchObject({ totalLength: source.length, totalByteLength: new TextEncoder().encode(source).byteLength });
+        expect(new TextEncoder().encode(page.source).byteLength).toBeLessThanOrEqual(64 * 1024);
+      }
+      // Revisiting an earlier page reads the same retained source.
+      expect(retained(pages[1]!.offset)).toEqual(pages[1]);
+      // A cursor inside a surrogate pair is refused either way.
+      const split = source.indexOf('😃') + 1;
+      expect(() => retained(split)).toThrow(ReleaseDocumentPresentationError);
+      expect(() => retained(source.length + 1)).toThrow(ReleaseDocumentPresentationError);
+    }
+    // One format per selection; entries and styles never share a selection.
+    expect(reader.formats).toEqual([
+      `entry\u0000${worldbookId}`, `entry\u0000${regexId}`, `entry\u0000${replacementId}`, `style\u0000${stylePath}`,
+    ]);
+  });
+
+  it('keeps the modal presentation of a bounded entity with any source reader', () => {
+    const document = sourceDocument();
+    const images = indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document));
+    const reader = retainingReader();
+    expect(projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 0, undefined, reader.read))
+      .toEqual(projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 0));
+    expect(projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 0, undefined, reader.read))
+      .toMatchObject({ presentation: 'modal' });
+    expect(() => projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 1, undefined, reader.read))
+      .toThrow(ReleaseDocumentPresentationError);
+  });
+});
+
+describe('entry replacement presentation', () => {
+  const coreTarget = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_character_injection' };
+  const packageTarget = { packageId: 'dlc:daoyuan.dependency_00', entryId: entryId(500) };
+  const regexPatch = [{ op: 'replace', path: '/findRegex', value: 'patched-find-body' }];
+  const characterPatch = [
+    { op: 'test', path: '/worldbook/enabled', value: true },
+    { op: 'replace', path: '/worldbook/content', value: 'Patched hidden body' },
+  ];
+  const additionId = entryId(1);
+  // Listed out of binary order to show that the inventory sorts them.
+  const regexReplacementId = entryId(30);
+  const characterReplacementId = entryId(20);
+
+  function replacingDocument(additions: boolean) {
+    const current = fixture();
+    return decodeReleaseDocumentWire({
+      ...current.document,
+      entries: {
+        ...(additions ? {
+          [additionId]: { type: 'regex', operation: 'add', defaultEnabled: false, content: { ...regexContent, disabled: true } },
+        } : {}),
+        [regexReplacementId]: { type: 'regex', operation: 'replace', target: coreTarget, patch: regexPatch },
+        [characterReplacementId]: { type: 'character', operation: 'replace', target: packageTarget, patch: characterPatch },
+      },
+      ordering: { ...current.document.ordering, worldbookOrder: [], regexOrder: additions ? [additionId] : [] },
+    });
+  }
+
+  const replacementItems = [
+    {
+      entryId: characterReplacementId,
+      kind: 'character',
+      operation: 'replace',
+      target: packageTarget,
+      label: packageTarget.entryId,
+    },
+    {
+      entryId: regexReplacementId,
+      kind: 'regex',
+      operation: 'replace',
+      target: coreTarget,
+      label: coreTarget.entryId,
+    },
+  ];
+
+  it('lists replacements after the additions by entry ID, named by their target, without a switch or slot', () => {
+    const document = replacingDocument(true);
+    const [release] = fixture().workshopPackage.releases;
+    const overview = projectConsumerReleaseContent(projectOrderedReleaseAssets(contentBaseUrl, document), release, document);
+    const additionItem = {
+      entryId: additionId, kind: 'regex', operation: 'add', ordinal: 0, defaultEnabled: false, label: 'Presentation release',
+    };
+
+    expect(overview.entries).toEqual({ items: [additionItem, ...replacementItems], totalCount: 3, truncated: false });
+    for (const item of overview.entries.items.slice(1)) {
+      expect(item).not.toHaveProperty('ordinal');
+      expect(item).not.toHaveProperty('defaultEnabled');
+    }
+    expect(projectConsumerReleaseEntryPage(packageId, version, document, 1)).toEqual({
+      packageId, version, offset: 1, items: replacementItems, totalCount: 3, nextOffset: null,
+    });
+  });
+
+  it('continues from the last addition through a replacement split across pages', () => {
+    const document = replacingDocument(true);
+    const ids = Array.from({ length: 79 }, (_, index) => entryId(index + 100));
+    const mixed = decodeReleaseDocumentWire({
+      ...document,
+      entries: {
+        ...Object.fromEntries(ids.map(id => [id, document.entries[additionId]])),
+        ...Object.fromEntries(Object.entries(document.entries).filter(([id]) => id !== additionId)),
+      },
+      ordering: { ...document.ordering, regexOrder: ids },
+    });
+    const first = projectConsumerReleaseEntryPage(packageId, version, mixed, 0);
+    expect(first.items.slice(-2)).toEqual([
+      expect.objectContaining({ entryId: ids.at(-1), ordinal: 78 }), replacementItems[0],
+    ]);
+    expect(projectConsumerReleaseEntryPage(packageId, version, mixed, first.nextOffset!))
+      .toMatchObject({ items: [replacementItems[1]], totalCount: 81, nextOffset: null });
+  });
+
+  it('presents a patch-only release as a non-empty inventory', () => {
+    const document = replacingDocument(false);
+    const [release] = fixture().workshopPackage.releases;
+
+    expect(projectConsumerReleaseContent(projectOrderedReleaseAssets(contentBaseUrl, document), release, document).entries).toEqual({
+      items: replacementItems, totalCount: 2, truncated: false,
+    });
+    expect(projectConsumerReleaseEntryPage(packageId, version, document, 0)).toMatchObject({
+      items: replacementItems, totalCount: 2, nextOffset: null,
+    });
+  });
+
+  it('details a replacement as its target and ordered patch source, never as a ModalAsset', () => {
+    const document = replacingDocument(false);
+    for (const [selectedId, target, patch] of [
+      [characterReplacementId, packageTarget, characterPatch],
+      [regexReplacementId, coreTarget, regexPatch],
+    ] as const) {
+      const detail = projectConsumerReleaseEntryDetailPage(indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document)), packageId, version, document, selectedId, 0);
+      if (detail.presentation !== 'source' || detail.operation !== 'replace') {
+        throw new TypeError('Expected a replacement source page');
+      }
+      expect(detail).toMatchObject({ entryId: selectedId, target, page: { offset: 0, nextOffset: null } });
+      expect(detail.page.source).toMatch(/^\{\n {2}"target"/u);
+      expect(JSON.parse(detail.page.source)).toEqual({ target, patch });
+    }
+  });
+
+  it('matches a replacement by its target IDs, never by its own ID or patch body', () => {
+    const document = replacingDocument(false);
+
+    for (const query of ['WORKSHOP_CHARACTER_INJECTION', 'daoyuan.core', 'dependency_00', entryId(500)]) {
+      expect(releaseDocumentMatchesEntryQuery(document, query)).toBe(true);
+    }
+    for (const query of [characterReplacementId, 'patched-find-body', 'Patched hidden body', '/worldbook/content']) {
+      expect(releaseDocumentMatchesEntryQuery(document, query)).toBe(false);
+    }
+  });
+
+  it('rejects an addition listed after a replacement and replacements out of entry ID order', () => {
+    const document = replacingDocument(true);
+    const [release] = fixture().workshopPackage.releases;
+    const projection = projectConsumerReleaseContent(projectOrderedReleaseAssets(contentBaseUrl, document), release, document);
+    const [addition, first, second] = projection.entries.items;
+
+    expect(zodIssues(() => consumerReleaseContentSchemaV1.parse({
+      ...projection,
+      entries: { ...projection.entries, items: [first, addition, second] },
+    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['entries', 'items', 1, 'ordinal'] })]);
+    expect(zodIssues(() => consumerReleaseContentSchemaV1.parse({
+      ...projection,
+      entries: { ...projection.entries, items: [addition, second, first] },
+    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['entries', 'items', 2, 'entryId'] })]);
+  });
+});
+
 describe('opening preset consumer projection', () => {
   it('preserves preset order, defers bodies, and distinguishes colliding runtime IDs', () => {
     const { document, workshopPackage } = fixture();
@@ -898,9 +1158,8 @@ describe('legal release inventories and opening search', () => {
     for (const query of [' GOLDEN opening ', '魏青', '浅金短发', '执金卫', '合体', '锐金', '金察诀', '潜伏追踪', '圆满', '破案', '月下', '京城', '妞妞', '林中']) {
       expect(releaseDocumentMatchesEntryQuery(document, query)).toBe(true);
     }
-    const runtime = document.entries[sharedId];
-    expect(runtime.type).toBe('regex');
-    if (runtime.type === 'regex') expect(releaseDocumentMatchesEntryQuery(document, runtime.content.scriptName)).toBe(true);
+    expect(document.entries[sharedId]).toMatchObject({ type: 'regex', operation: 'add' });
+    expect(releaseDocumentMatchesEntryQuery(document, regexContent.scriptName)).toBe(true);
     for (const query of [sharedId, 'protagonist', 'complete', 'hard', 'generated', '83', '不存在', ' ']) {
       expect(releaseDocumentMatchesEntryQuery(document, query)).toBe(false);
     }

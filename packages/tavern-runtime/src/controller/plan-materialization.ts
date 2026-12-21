@@ -1,19 +1,23 @@
+import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import {
   selectWorkshopTavernInventoryEntries,
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
   parseWorkshopManagedEntryMarkerV1,
   workshopTavernPlanReleaseKeyV1,
+  workshopTavernVerificationPlan,
   workshopTavernEvidenceReleaseKeyV1,
-  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernApplyPlan,
   type WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/domain/tavern';
-import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import { findReplacementMismatch, missingReplacementProvider } from '@daoyuan/domain/entry-patch';
+import { isWorkshopEntityEntryKind, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type {
   WorkshopDymodVerifiedReleaseMaterial,
   WorkshopDymodVerifiedTransport,
 } from '@daoyuan/rules/transport/verifier';
+import type { WorkshopTavernInstallationLedger } from '../domain';
 
 import {
   inspectWorkshopTavernEntryIdentity,
@@ -30,6 +34,7 @@ import {
   type ResolvedWorldbookEntry,
   type ResolvedRegexEntry,
   type ResolvedScriptEntry,
+  type PackageTargetReplacement,
   type MaterializedSourceRegexEntry,
   type MaterializedSourceScriptEntry,
   type MaterializedApplySource,
@@ -40,38 +45,59 @@ import {
   type CaptureRecord,
 } from './inventory';
 import {
+  replacementFailure,
   tavernRuntimeEntryKind,
   type SourceMaterialization,
   type TargetMaterialization,
 } from './kinds';
 
-export function assertPlanClosure(
+export function planForVerification(
   prepared: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV2,
-): void {
+  plan: WorkshopTavernApplyPlan,
+): WorkshopTavernApplyPlan {
   if (plan.snapshotId !== prepared.snapshot.snapshotId || prepared.blocked) {
     throw new TypeError('Plan is stale or local ownership is ambiguous');
   }
+  if (!canonicalJsonEquals(builtinMembership(prepared.managedWorldbook?.ledger), builtinMembership(plan.source))) {
+    throw new TypeError('Plan source does not match installed built-in DLCs');
+  }
+  return workshopTavernVerificationPlan(plan, prepared.inventory?.releases, registeredCardByName(prepared.state.cardName)?.coreVersion);
 }
 
-/** The transport verifier bound each material to this plan, including both hashes and entry order. */
-export function verifiedEvidenceLookup(
-  verification: WorkshopDymodVerifiedTransport,
-): ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial> {
+/** Built-in DLC membership, its automatic members and the card it was recorded on, as the Ledger keeps them. */
+export function builtinMembership(
+  value: Pick<WorkshopTavernApplyPlan['source'], 'installedBuiltinDlcs' | 'automaticBuiltinDlcs' | 'coreVersion'> | undefined,
+) {
+  return value?.installedBuiltinDlcs ? {
+    installedBuiltinDlcs: value.installedBuiltinDlcs,
+    ...(value.automaticBuiltinDlcs?.length && { automaticBuiltinDlcs: value.automaticBuiltinDlcs }),
+    ...(value.coreVersion && { coreVersion: value.coreVersion }),
+  } : null;
+}
+
+export type VerifiedEvidence = ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>;
+
+/** The transport verifier bound each material to the plan, including both hashes and entry order. */
+export function verifiedEvidenceLookup(verification: WorkshopDymodVerifiedTransport): VerifiedEvidence {
   return new Map(verification.materials.map(material => [
     workshopTavernEvidenceReleaseKeyV1(material.release), material,
   ]));
 }
 
-function componentSelectionIdentity(
-  selection: WorkshopTavernApplyPlanV2['source']['componentSelection'],
-) {
-  return selection === null
-    ? null
-    : {
-        coreVersion: selection.coreVersion,
-        selectedComponentIds: [...selection.selectedComponentIds],
-      };
+/** Compare unique targets by identity, preserving the signed declaration order within each. */
+function assertSourceReplacements(capture: CaptureRecord, plan: WorkshopTavernApplyPlan) {
+  const recorded = capture.managedWorldbook?.ledger.replacements ?? [];
+  const mismatch = findReplacementMismatch(recorded, plan.source.replacements);
+  if (mismatch) {
+    return replacementFailure('replacement-content-mismatch', 'Plan source replacements do not match the captured ledger',
+      mismatch.target, { contributors: mismatch.declarations });
+  }
+  const missing = missingReplacementProvider(recorded, plan.source.installedBuiltinDlcs, plan.source.packages,
+    release => isWorkshopTavernPlanReleaseExactV1(capture.inventory?.releases.get(release.packageId), release));
+  if (missing) {
+    return replacementFailure('replacement-content-mismatch', 'Plan source omits an installed replacement provider',
+      missing.record.target, { contributors: [missing.ref] });
+  }
 }
 
 function planIdentity(
@@ -92,15 +118,11 @@ function planIdentity(
 
 export function materializeApplySource(
   capture: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV2,
-  evidence: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>,
+  plan: WorkshopTavernApplyPlan,
+  evidence: VerifiedEvidence,
+  removalSources?: VerifiedEvidence,
 ): MaterializedApplySource {
-  if (!canonicalJsonEquals(
-    componentSelectionIdentity(capture.managedWorldbook?.componentSelection ?? null),
-    componentSelectionIdentity(plan.source.componentSelection),
-  )) {
-    throw new TypeError('Plan source component selection is stale');
-  }
+  assertSourceReplacements(capture, plan);
   const currentPackages = capture.inventory?.releases;
   const packages: MaterializedApplySource['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
@@ -121,9 +143,10 @@ export function materializeApplySource(
   };
 
   for (const pkg of plan.source.packages) {
-    const material = evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release));
+    const releaseKey = workshopTavernPlanReleaseKeyV1(pkg.release);
+    const material = evidence.get(releaseKey) ?? removalSources?.get(releaseKey);
     // A source may cover only some signed entries after a partial installation.
-    const signedEntries = material && new Map(material.entries.map(entry => [entry.entryId, entry]));
+    const signedEntries = material && workshopEntriesById(material.entries);
     const installed = currentPackages?.get(pkg.release.packageId);
     if (isWorkshopTavernPlanReleaseExactV1(installed, pkg.release)) {
       // The source describes captured physical entries, so it may be a subset
@@ -213,7 +236,7 @@ export function materializeApplySource(
 
 export function assertWorldbookSourceCoverage(
   capture: CaptureRecord,
-  targetPackages: WorkshopTavernApplyPlanV2['target']['packages'],
+  targetPackages: WorkshopTavernApplyPlan['target']['packages'],
   worldbookEntries: readonly ResolvedWorldbookEntry[],
 ): void {
   // Identity metadata proves an installed entry only in the managed Worldbook,
@@ -268,11 +291,15 @@ export function assertWorldbookSourceCoverage(
 
 export function materializeApplyTarget(
   capture: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV2,
+  plan: WorkshopTavernApplyPlan,
   source: MaterializedApplySource,
-  evidence: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>,
+  evidence: VerifiedEvidence,
   createRegexId: () => string,
   createScriptId: () => string,
+  replacements: Readonly<{
+    packageTargets: ReadonlyMap<string, PackageTargetReplacement>;
+    records: WorkshopTavernInstallationLedger['replacements'];
+  }>,
 ): MaterializedApplyTarget {
   const sourcePackages = new Map(source.packages.map((pkg) => (
     [workshopTavernPlanReleaseKeyV1(pkg), pkg] as const
@@ -341,6 +368,9 @@ export function materializeApplyTarget(
       if (
         !isWorkshopTavernPlanReleaseExactV1(installed, pkg.release)
         || !isWorkshopTavernEntryInventoryExactV1(pkg.entries, installed.entries)
+        // Every target provider needs signed evidence. An unverified retained
+        // release cannot silently drop its recorded declarations.
+        || plan.source.replacements.some(item => item.declarations.some(d => d.packageId === pkg.release.packageId))
       ) {
         throw new TypeError('Unverified target does not match the captured ledger');
       }
@@ -357,13 +387,15 @@ export function materializeApplyTarget(
       if (!material && entry.body.mode === 'restore-signed') throw new TypeError('Signed target body is unavailable');
       if (!sourcePackage && entry.body.mode === 'preserve-current') throw new TypeError('Preserved target release is absent from source');
       const signed = material?.entries[index];
+      const sourceKey = entryKey(pkg.release.packageId, entry.entryId);
       inventory.push(tavernRuntimeEntryKind(entry.kind).target(context, {
         pkg,
         material,
         packageDisplayName,
         entry,
         identity: planIdentity(pkg.release, entry),
-        sourceKey: entryKey(pkg.release.packageId, entry.entryId),
+        sourceKey,
+        replacement: replacements.packageTargets.get(sourceKey),
         sourceInventoryEntry: sourceInventory.get(entry.entryId),
         signed,
       }));
@@ -427,10 +459,14 @@ export function materializeApplyTarget(
     }
   }
 
+  // Package-only recovery leaves the recorded native selection untouched.
+  const membership = builtinMembership(plan.target.installedBuiltinDlcs ? plan.target : plan.source);
   return Object.freeze({
+    ...membership,
     managedName: capture.managedWorldbook?.name
       ?? workshopTavernWorldbookName(capture.installationId),
     packages,
+    replacements: replacements.records,
     worldbookEntries: Object.freeze(worldbookEntries),
     regexes: Object.freeze(regexes),
     regexIds: desiredRegexIds,

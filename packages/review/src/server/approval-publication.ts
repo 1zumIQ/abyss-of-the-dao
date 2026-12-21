@@ -1,30 +1,17 @@
 import 'server-only';
 
 import {
-  frozenPublicationPlanDataSchemaV4,
+  frozenPublicationPlanDataSchemaV5,
+  type ApprovalCatalogReferenceV1,
   type FrozenPublicationPlan,
-  type PublicationBuildProfile,
+  type PublicationPlanSelection,
   type PublicationSourceLineageV1,
 } from '@daoyuan/publication/domain/build-plan';
-import {
-  type PublicationEnvironment,
-  type PublicationPublicStoreIdentity,
-} from '@daoyuan/publication/domain/shared';
-import type { FrozenWorkshopValidationCatalog } from '@daoyuan/validation/server/catalog';
-
-export type WorkshopApprovalPublicationPlanSelection = Readonly<{
-  environment: PublicationEnvironment;
-  trustDomain: PublicationEnvironment;
-  activeKeyId: string;
-  publicStoreIdentity: PublicationPublicStoreIdentity;
-  publicOrigin: string;
-  buildProfile: PublicationBuildProfile;
-}>;
 
 type CreateWorkshopApprovalPublicationPlanInput = Readonly<{
   plannedReleaseId: string;
   sourceLineage: PublicationSourceLineageV1;
-  approvalCatalog: FrozenWorkshopValidationCatalog['envelope'];
+  approvalCatalogReference: ApprovalCatalogReferenceV1;
   approvalCatalogHash: string;
   frozenAt: string;
 }>;
@@ -41,11 +28,11 @@ export type WorkshopApprovalPublicationPlanFactory = Readonly<{
  * deployment configuration rotates later.
  */
 export function createWorkshopApprovalPublicationPlanFactory(
-  selection: WorkshopApprovalPublicationPlanSelection,
+  selection: PublicationPlanSelection,
 ): WorkshopApprovalPublicationPlanFactory {
   return Object.freeze({
     createPlan(input) {
-      return frozenPublicationPlanDataSchemaV4.parse({
+      return frozenPublicationPlanDataSchemaV5.parse({
         configuration: 'configured',
         plannedReleaseId: input.plannedReleaseId,
         sourceLineage: input.sourceLineage,
@@ -55,7 +42,7 @@ export function createWorkshopApprovalPublicationPlanFactory(
         buildProfile: selection.buildProfile,
         publicStoreIdentity: selection.publicStoreIdentity,
         publicOrigin: selection.publicOrigin,
-        approvalCatalog: input.approvalCatalog,
+        approvalCatalogReference: input.approvalCatalogReference,
         approvalCatalogHash: input.approvalCatalogHash,
         frozenAt: input.frozenAt,
       });

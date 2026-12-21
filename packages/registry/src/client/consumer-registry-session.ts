@@ -1,3 +1,4 @@
+import type { ConsumerReleaseContentViewV1 } from '@daoyuan/registry/domain/release-document-presentation';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { rememberSnapshotFailureUpload } from './snapshot-failure-upload';
 
@@ -34,7 +35,6 @@ import {
   type WorkshopConsumerRegistrySessionSnapshot,
   type WorkshopConsumerReleaseContentClient,
   type WorkshopConsumerReleaseContentRequestOptions,
-  type WorkshopConsumerReleaseContentViewV1,
 } from './consumer-contracts';
 import type {
   WorkshopConsumerReleaseContentSessionOptions,
@@ -53,6 +53,9 @@ import {
   WorkshopRegistrySnapshotUnavailableError,
 } from '@daoyuan/domain/registry/consumer-failure';
 import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
+import { selectedRegistryCardManifest } from '@daoyuan/domain/registry/card-manifest';
+
+type PublishedCardManifest = NonNullable<ReturnType<typeof selectedRegistryCardManifest>>;
 
 const MAXIMUM_EXPIRY_TIMER_DELAY_MILLISECONDS = 2_147_483_647;
 
@@ -229,6 +232,14 @@ implements WorkshopConsumerRegistrySessionPort {
     );
   }));
 
+  /**
+   * One card's manifest from the pinned Index, or null when the Index lists
+   * none for that core version. Its reader pins it to the card it registers.
+   */
+  readonly cardManifest = (coreVersion: string): Promise<PublishedCardManifest | null> => this.#run(
+    this.#ensureLoaded().pipe(Effect.map(({ handle }) => selectedRegistryCardManifest(handle.index, coreVersion) ?? null)),
+  );
+
   #run<A, E>(effect: Effect.Effect<A, E>): Promise<A> {
     return runPromise(effect, { runner: this.#runner });
   }
@@ -394,7 +405,7 @@ implements WorkshopConsumerRegistrySessionPort {
   #queryReleaseContent(
     packageId: string,
     version: string,
-    view: WorkshopConsumerReleaseContentViewV1,
+    view: ConsumerReleaseContentViewV1,
     options: WorkshopConsumerReleaseContentRequestOptions = {},
   ) {
     return Effect.suspend(() => {
@@ -583,6 +594,20 @@ export function createWorkshopConsumerRegistrySession(
   options: WorkshopConsumerRegistrySessionOptions,
 ): WorkshopConsumerRegistrySession {
   return new WorkshopConsumerRegistrySession(options);
+}
+
+/**
+ * Reads one card's manifest from the pinned Registry Index outside a
+ * Registry boundary, such as the Settings dialog preparing a reset. The
+ * session lives for this read only.
+ */
+export function readWorkshopRegistryCardManifest(coreVersion: string): Promise<PublishedCardManifest | null> {
+  const session = createBrowserWorkshopConsumerRegistrySession();
+  return runPromise(Effect.acquireUseRelease(
+    Effect.sync(() => session.connect()),
+    () => Effect.tryPromise({ try: () => session.cardManifest(coreVersion), catch: (cause) => cause }),
+    (disconnect) => Effect.sync(disconnect),
+  ));
 }
 
 export function createBrowserWorkshopConsumerRegistrySession():

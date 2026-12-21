@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { z } from 'zod';
 
+import { outcomeFields } from '../../kernel/envelope';
 import type { OperationContext } from '@daoyuan/cli/operation';
 import * as Effect from 'effect/Effect';
 
@@ -15,12 +16,8 @@ import * as Effect from 'effect/Effect';
  */
 const envelopeSchema = z.looseObject({
   command: z.string(),
-  status: z.enum(['passed', 'failed', 'blocked', 'manual_required']),
+  ...outcomeFields,
   runId: z.string().optional(),
-  durationMs: z.number().optional(),
-  failedStep: z.string().optional(),
-  reason: z.string().optional(),
-  debugCommand: z.string().optional(),
   missing: z.array(z.string()).optional(),
   outcomePath: z.string().optional(),
   artifactPath: z.string().optional(),

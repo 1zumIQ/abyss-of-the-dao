@@ -1,12 +1,21 @@
-import { WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
+import { injectionId, WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 /**
- * Reviewed relation between the legacy character-pool Regex entries and the
- * Workshop-generated runtime entries. This module intentionally has no codec
- * dependencies so generated browser projections can reuse the same authority.
+ * Reviewed relation between the card's eight character-pool Regex entries and
+ * the Workshop bodies the official character-pool DLC gives them. This module
+ * intentionally has no codec dependencies so generated browser projections can
+ * reuse the same authority.
+ *
+ * `dlcPackageId` is the one official package that delivers Workshop
+ * character-pool injection: each of its releases requires one exact core
+ * version and patches the eight `sourceEntryId` Regex in place. `componentIds`
+ * and `generatedEntryId` are the identities of the two card components that
+ * shipped before it. They remain only to read history: historical relations,
+ * shipped CardManifests and the plans and Ledgers of earlier runtimes.
  */
 export const WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT = Object.freeze({
   coreVersions: WORKSHOP_CHARACTER_POOL_CORE_VERSIONS,
+  dlcPackageId: injectionId,
   componentIds: Object.freeze({
     legacy: 'daoyuan.regex.legacy_character_injection',
     workshop: 'daoyuan.regex.workshop_character_injection',
@@ -62,6 +71,18 @@ export const WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT = Object.freeze({
     }),
   ] as const),
 } as const);
+
+type Members = typeof WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members;
+type SlotValues<Slots extends readonly unknown[], Value> = { readonly [I in keyof Slots]: Value };
+export type CharacterPoolSlots<Value> = SlotValues<Members, Value>;
+export type WorkshopLegacyCharacterPools = CharacterPoolSlots<readonly string[]>;
+
+/** Array.map preserves the contract's slot order and length, which TypeScript otherwise widens. */
+export function mapCharacterPoolSlots<Value>(
+  project: (member: Members[number], slot: number) => Value,
+): CharacterPoolSlots<Value> {
+  return Object.freeze(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(project)) as CharacterPoolSlots<Value>;
+}
 
 function slotPlaceholder(slotIndex: number): string {
   const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slotIndex];
@@ -120,6 +141,32 @@ export function workshopCharacterPoolSupersededReplaceStrings(
   ];
 }
 
+/** Replace strings accepted as the reviewed current or historical pool template. */
+export function workshopCharacterPoolLegacyReplaceStrings(
+  ownerVersion: string,
+  slotIndex: number,
+): readonly string[] {
+  return [
+    workshopCharacterPoolReplaceString(ownerVersion, slotIndex),
+    ...workshopCharacterPoolSupersededReplaceStrings(ownerVersion, slotIndex),
+  ];
+}
+
+/** Whether a Regex body is a reviewed current or historical pool template. */
+export function isWorkshopCharacterPoolLegacyBody(
+  coreVersion: string,
+  slotIndex: number,
+  body: unknown,
+  originalFindRegex?: string,
+): boolean {
+  if (typeof body !== 'object' || body === null || !('findRegex' in body) || !('replaceString' in body)) return false;
+  const findRegex = body.findRegex;
+  const replaceString = body.replaceString;
+  return typeof findRegex === 'string' && typeof replaceString === 'string'
+    && (findRegex === workshopCharacterPoolFindRegex(slotPlaceholder(slotIndex)) || findRegex === originalFindRegex)
+    && workshopCharacterPoolLegacyReplaceStrings(coreVersion, slotIndex).includes(replaceString);
+}
+
 /**
  * The current reviewed form of an installed generated character-pool Regex
  * whose replacement is one of the slot's superseded templates, or null when it
@@ -144,4 +191,47 @@ export function upgradeWorkshopCharacterPoolSupersededRegex<
         findRegex: workshopCharacterPoolFindRegex(slot),
         replaceString: workshopCharacterPoolReplaceString(coreVersion, slotIndex),
       };
+}
+
+/**
+ * The patch one release of the character-pool DLC declares for one slot, for
+ * the exact core version that release requires. It changes only the find
+ * expression and the replacement of the slot's source Regex; the host ID,
+ * script name, placement and switch stay the card's.
+ */
+export function workshopCharacterPoolSlotPatch(
+  coreVersion: string,
+  slotIndex: number,
+): readonly [
+  Readonly<{ op: 'replace'; path: '/findRegex'; value: string }>,
+  Readonly<{ op: 'replace'; path: '/replaceString'; value: string }>,
+] {
+  return Object.freeze([
+    Object.freeze({
+      op: 'replace' as const,
+      path: '/findRegex' as const,
+      value: workshopCharacterPoolFindRegex(slotPlaceholder(slotIndex)),
+    }),
+    Object.freeze({
+      op: 'replace' as const,
+      path: '/replaceString' as const,
+      value: workshopCharacterPoolReplaceString(coreVersion, slotIndex),
+    }),
+  ]);
+}
+
+/**
+ * Whether a Regex body is the reviewed Workshop body of one slot for one core
+ * version: the template the runtime recognizes its enabled slots by. The
+ * merged result of each of the eight targets must be this before it is
+ * written, whatever other patches the slot also received.
+ */
+export function isWorkshopCharacterPoolSlotBody(
+  coreVersion: string,
+  slotIndex: number,
+  body: unknown,
+): boolean {
+  return typeof body === 'object' && body !== null && 'findRegex' in body && 'replaceString' in body
+    && body.findRegex === workshopCharacterPoolFindRegex(slotPlaceholder(slotIndex))
+    && body.replaceString === workshopCharacterPoolReplaceString(coreVersion, slotIndex);
 }

@@ -1,10 +1,12 @@
 import 'server-only';
 
-import type { CharacterNavigationEntry } from '@daoyuan/content/character/domain';
+import { characterNavigationEntry } from '@daoyuan/content/character/domain';
+import { loreIndexEntry } from '@daoyuan/content/lore/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { DatasetIndex } from '@daoyuan/data/artifacts';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 
+import { resolveCharacterAvailability } from '@/shared/catalog/character-availability';
 import { projectManagedImagesToAssetOrigin } from '../../../shared/catalog/image-origin';
 import {
   modalCharacterAssetCodec,
@@ -58,45 +60,6 @@ export function requireModalVersionIndex(
   return index;
 }
 
-function findModalCharacterIndexEntry(index: DatasetIndex, name: string) {
-  return index.characters.find((character) => (
-    character.name === name || character.aliases.includes(name)
-  ));
-}
-
-/**
- * The canonical name of a character name or alias and the versions where it
- * names that character. Versions are joined by the character's permanent ID,
- * the one identity builtin characters share across Datasets; a version that
- * gives the name or alias to a different character is not one of them.
- */
-export function resolveModalCharacterAvailability(indexes: ModalCatalogIndexes, name: string) {
-  const matches = Array.from(indexes).flatMap(([version, index]) => {
-    const entry = findModalCharacterIndexEntry(index, name);
-    return entry ? [{ version, entry }] : [];
-  });
-  const canonical = (matches.find(({ entry }) => entry.name === name) ?? matches[0])?.entry;
-  if (!canonical) return null;
-  const same = matches.filter(({ entry }) => entry.id === canonical.id);
-  const latest = same.at(-1);
-
-  return {
-    canonicalName: canonical.name,
-    versions: same.map(({ version }) => version),
-    /**
-     * The aliases the latest version that has the character routes to it,
-     * as its alias map (createVersionAliases) has them: no alias that names
-     * another character, in the generated manifest's sorted order.
-     */
-    aliases: latest ? versionAliasesOf(indexes.get(latest.version)!, latest.entry) : [],
-  };
-}
-
-function versionAliasesOf(index: DatasetIndex, entry: ModalAliasSource): string[] {
-  const canonicalNames = new Set(index.characters.map((character) => character.name));
-  return [...new Set(entry.aliases.filter((alias) => !canonicalNames.has(alias)))].sort();
-}
-
 type ModalAliasSource = Pick<DatasetIndex['characters'][number], 'aliases' | 'name'>;
 
 export function createVersionAliases(
@@ -128,7 +91,7 @@ export function projectModalCharacterAsset(
 ): Promise<WikiCatalogProjectionResource<ModalCharacterAssetData>> {
   return runPromise(Effect.gen(function* () {
     const file = yield* portStep(() => source.loadDatasetCharacter(version, characterId));
-    const availability = resolveModalCharacterAvailability(indexes, canonicalName);
+    const availability = resolveCharacterAvailability(indexes, canonicalName, characterId);
     if (!availability || !availability.versions.includes(version)) {
       return yield* Effect.fail(new Error(`Missing modal character availability for ${canonicalName}`));
     }
@@ -158,17 +121,8 @@ export function projectModalLinksAsset(
 
     return createWikiCatalogProjectionResource(modalLinksAssetCodec, {
       sourceVersion: version,
-      charactersForNavigation: index.characters.map<CharacterNavigationEntry>((entry) => ({
-        id: entry.id,
-        name: entry.name,
-        aliases: [...entry.aliases],
-      })),
-      loreEntriesForLinks: loreIndex.entries.map((entry) => ({
-        id: entry.id,
-        category: entry.category,
-        title: entry.title,
-        keys: [...entry.keys],
-      })),
+      charactersForNavigation: index.characters.map(characterNavigationEntry),
+      loreEntriesForLinks: loreIndex.entries.map(loreIndexEntry),
     });
   }));
 }

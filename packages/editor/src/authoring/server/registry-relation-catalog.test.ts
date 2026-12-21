@@ -1,8 +1,5 @@
+import { builtinDlcDefinitions } from '@daoyuan/content/workshop-identity';
 import { describe, expect, it, vi } from 'vitest';
-
-import type {
-  WorkshopRegistryCardCatalogLoader,
-} from '@daoyuan/registry/server/card-catalog';
 
 import {
   createWorkshopAuthoringRegistryRelationCatalog,
@@ -13,64 +10,48 @@ const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const availablePackageId = `mod:${publisherId}.available`;
 const missingPackageId = `mod:${publisherId}.missing`;
 
-function createCardCatalogLoader(
-  componentIds: readonly string[] = ['daoyuan.core'],
+function createLookup(
+  available: (packageIds: readonly string[]) => readonly string[] = () => [],
 ) {
-  return vi.fn<WorkshopRegistryCardCatalogLoader>(async () => [{
-    cardManifestHash: `sha256:${'a'.repeat(64)}`,
-    manifest: {
-      components: componentIds.map((id) => ({ id })),
-    },
-  }] as never);
+  return vi.fn<WorkshopAuthoringRegistryRelationLookup<void>['readAvailableTargetPackageIds']>(
+    async (_transaction, packageIds) => available(packageIds),
+  );
 }
 
 describe('Workshop authoring trusted relation catalog', () => {
-  it('accepts an empty relation set without loading either catalog', async () => {
-    const readAvailableTargetPackageIds = vi.fn<
-      WorkshopAuthoringRegistryRelationLookup<void>['readAvailableTargetPackageIds']
-    >(async () => []);
-    const loadCardCatalog = createCardCatalogLoader();
-    const catalog = createWorkshopAuthoringRegistryRelationCatalog<void>(
-      { readAvailableTargetPackageIds },
-      loadCardCatalog,
-    );
+  it('accepts an empty relation set without a database query', async () => {
+    const readAvailableTargetPackageIds = createLookup();
+    const catalog = createWorkshopAuthoringRegistryRelationCatalog<void>({ readAvailableTargetPackageIds });
 
     await expect(catalog.areAvailableTargets(undefined, [])).resolves.toBe(true);
-    expect(loadCardCatalog).not.toHaveBeenCalled();
     expect(readAvailableTargetPackageIds).not.toHaveBeenCalled();
   });
 
-  it('resolves CardManifest component targets locally without a database query', async () => {
-    const readAvailableTargetPackageIds = vi.fn<
-      WorkshopAuthoringRegistryRelationLookup<void>['readAvailableTargetPackageIds']
-    >(async () => []);
-    const loadCardCatalog = createCardCatalogLoader([
-      'daoyuan.core',
-      'daoyuan.extension',
-    ]);
-    const catalog = createWorkshopAuthoringRegistryRelationCatalog<void>(
-      { readAvailableTargetPackageIds },
-      loadCardCatalog,
-    );
+  it('accepts the core and its built-in DLCs without a package row', async () => {
+    const readAvailableTargetPackageIds = createLookup();
+    const catalog = createWorkshopAuthoringRegistryRelationCatalog<void>({ readAvailableTargetPackageIds });
 
-    await expect(catalog.areAvailableTargets(
-      undefined,
-      ['daoyuan.extension', 'daoyuan.core', 'daoyuan.core'],
-    )).resolves.toBe(true);
-    expect(loadCardCatalog).toHaveBeenCalledOnce();
+    await expect(catalog.areAvailableTargets(undefined, ['daoyuan.core', builtinDlcDefinitions[0]!.packageId])).resolves.toBe(true);
     expect(readAvailableTargetPackageIds).not.toHaveBeenCalled();
   });
 
-  it('queries only sorted, deduplicated non-Card targets and fails closed for a miss', async () => {
-    const readAvailableTargetPackageIds = vi.fn<
-      WorkshopAuthoringRegistryRelationLookup<void>['readAvailableTargetPackageIds']
-    >(async (_transaction, packageIds) => packageIds.filter(
+  it.each([
+    'daoyuan.regex.workshop_character_injection',
+    'daoyuan.worldbook.core.mvu',
+    'daoyuan.realm.xuantian',
+  ])('rejects the card component %s as a new relation target', async (componentId) => {
+    const readAvailableTargetPackageIds = createLookup((packageIds) => packageIds);
+    const catalog = createWorkshopAuthoringRegistryRelationCatalog<void>({ readAvailableTargetPackageIds });
+
+    await expect(catalog.areAvailableTargets(undefined, ['daoyuan.core', componentId])).resolves.toBe(false);
+    expect(readAvailableTargetPackageIds).not.toHaveBeenCalled();
+  });
+
+  it('queries only sorted, deduplicated package targets and fails closed for a miss', async () => {
+    const readAvailableTargetPackageIds = createLookup((packageIds) => packageIds.filter(
       (packageId) => packageId !== missingPackageId,
     ));
-    const catalog = createWorkshopAuthoringRegistryRelationCatalog<void>(
-      { readAvailableTargetPackageIds },
-      createCardCatalogLoader(),
-    );
+    const catalog = createWorkshopAuthoringRegistryRelationCatalog<void>({ readAvailableTargetPackageIds });
 
     await expect(catalog.areAvailableTargets(
       undefined,
@@ -89,14 +70,10 @@ describe('Workshop authoring trusted relation catalog', () => {
     ]);
   });
 
-  it('accepts mixed CardManifest and published package targets when all exist', async () => {
-    const readAvailableTargetPackageIds = vi.fn<
-      WorkshopAuthoringRegistryRelationLookup<void>['readAvailableTargetPackageIds']
-    >(async (_transaction, packageIds) => packageIds);
-    const catalog = createWorkshopAuthoringRegistryRelationCatalog<void>(
-      { readAvailableTargetPackageIds },
-      createCardCatalogLoader(),
-    );
+  it('accepts daoyuan.core and published package targets when all exist', async () => {
+    const catalog = createWorkshopAuthoringRegistryRelationCatalog<void>({
+      readAvailableTargetPackageIds: createLookup((packageIds) => packageIds),
+    });
 
     await expect(catalog.areAvailableTargets(
       undefined,

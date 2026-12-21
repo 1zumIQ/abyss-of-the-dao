@@ -5,36 +5,19 @@ import {
   listWorkshopPublicationCleanupQuerySchemaV1,
   listWorkshopScriptReviewReportCleanupQuerySchemaV1,
   listWorkshopUploadCleanupQuerySchemaV1,
-  type ListWorkshopPrivateObjectCleanupQueryV1,
-  type ListWorkshopPublicationCleanupQueryV1,
-  type ListWorkshopScriptReviewReportCleanupQueryV1,
-  type ListWorkshopUploadCleanupQueryV1,
 } from '@daoyuan/workshop-administration/domain';
-
-type SearchParams = Readonly<Record<string, string | string[] | undefined>>;
-
-export type CleanupAdministrationQueries = Readonly<{
-  uploads: ListWorkshopUploadCleanupQueryV1;
-  privateObjects: ListWorkshopPrivateObjectCleanupQueryV1;
-  publications: ListWorkshopPublicationCleanupQueryV1;
-  scriptReviewReports: ListWorkshopScriptReviewReportCleanupQueryV1;
-}>;
-
-function single(params: SearchParams, key: string): string | undefined | null {
-  const value = params[key];
-  return Array.isArray(value) ? null : value;
-}
+import { readWorkshopQuery, type WorkshopSearchParams } from '@/app/workshop/_lib/query';
 
 /** One section's query: both cursor parts or neither. */
 function parseSection<Query>(
-  params: SearchParams,
+  values: ReadonlyMap<string, string>,
   prefix: string,
   idField: string,
   schema: z.ZodType<Query>,
 ): Query | null {
-  const plannedAt = single(params, `${prefix}CursorPlannedAt`);
-  const id = single(params, `${prefix}CursorId`);
-  if (plannedAt === null || id === null || (plannedAt === undefined) !== (id === undefined)) {
+  const plannedAt = values.get(`${prefix}CursorPlannedAt`);
+  const id = values.get(`${prefix}CursorId`);
+  if ((plannedAt === undefined) !== (id === undefined)) {
     return null;
   }
   const parsed = schema.safeParse({
@@ -45,9 +28,9 @@ function parseSection<Query>(
 }
 
 export function parseCleanupAdministrationQueries(
-  params: SearchParams,
-): CleanupAdministrationQueries | null {
-  const allowed = new Set([
+  params: WorkshopSearchParams,
+) {
+  const values = readWorkshopQuery(params, [
     'uploadCursorPlannedAt',
     'uploadCursorId',
     'privateObjectCursorPlannedAt',
@@ -57,27 +40,27 @@ export function parseCleanupAdministrationQueries(
     'scriptReviewReportCursorPlannedAt',
     'scriptReviewReportCursorId',
   ]);
-  if (!Object.keys(params).every((key) => allowed.has(key))) return null;
+  if (!values) return null;
   const uploads = parseSection(
-    params,
+    values,
     'upload',
     'uploadIntentId',
     listWorkshopUploadCleanupQuerySchemaV1,
   );
   const privateObjects = parseSection(
-    params,
+    values,
     'privateObject',
     'privateObjectId',
     listWorkshopPrivateObjectCleanupQuerySchemaV1,
   );
   const publications = parseSection(
-    params,
+    values,
     'publication',
     'cleanupBatchId',
     listWorkshopPublicationCleanupQuerySchemaV1,
   );
   const scriptReviewReports = parseSection(
-    params,
+    values,
     'scriptReviewReport',
     'packageRecordId',
     listWorkshopScriptReviewReportCleanupQuerySchemaV1,

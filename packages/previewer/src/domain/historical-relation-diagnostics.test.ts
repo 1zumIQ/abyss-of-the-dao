@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
+
 import {
   analyzeLocalPreviewHistoricalRelationsV1,
   type LocalPreviewHistoricalRelationAnalysisV1,
@@ -20,6 +22,8 @@ const CONFLICT_SOURCE_ID = 'dlc:daoyuan.conflict_source';
 const CONFLICT_TARGET_ID = 'dlc:daoyuan.conflict_target';
 const CYCLE_A_ID = 'dlc:daoyuan.cycle_a';
 const CYCLE_B_ID = 'dlc:daoyuan.cycle_b';
+const POOL_ID = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId;
+const INJECTION_ID = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
 
 type PackageFixture = Readonly<{
   id: string;
@@ -94,14 +98,6 @@ function proposalState(
   packages: readonly PackageFixture[],
   cardContext: LocalPreviewActualStateV1['cardContext'] = 'exact',
 ): LocalPreviewProposalStateV1 {
-  const components = cardContext === 'exact' ? [{
-    kind: 'component' as const,
-    id: CORE_ID,
-    version: '5.2.0',
-    required: true,
-    entries: [],
-    diagnostics: [],
-  }] : [];
   const actual: LocalPreviewActualStateV1 = {
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
@@ -110,15 +106,14 @@ function proposalState(
     coreVersion: cardContext === 'exact' ? '5.2.0' : null,
     cardManifestHash: cardContext === 'exact' ? `sha256:${'f'.repeat(64)}` : null,
     closureStatus: 'complete',
-    availableComponents: cardContext === 'exact' ? [{
-      kind: 'component' as const,
+    core: cardContext === 'exact' ? {
+      kind: 'core',
       id: CORE_ID,
       version: '5.2.0',
-      required: true,
-      addressable: true,
       entries: [],
-    }] : [],
-    components,
+      entryGroups: [],
+      diagnostics: [],
+    } : null,
     packages: packages.map(actualPackage),
     diagnostics: cardContext === 'exact' ? [] : [{
       code: 'CARD_MANIFEST_NAME_MISMATCH',
@@ -127,17 +122,10 @@ function proposalState(
   };
   return deepFreezeLocalPreviewValue({
     actual,
-    components: components.map((component) => ({
-      kind: component.kind,
-      id: component.id,
-      version: component.version,
-      required: component.required,
-      entries: [],
-    })),
+    core: cardContext === 'exact' ? { kind: 'core', id: CORE_ID, version: '5.2.0', entries: [] } : null,
     packages: packages.map(proposedPackage),
     hardPins: [],
     hardExclusions: [],
-    componentExclusions: [],
     resolution: {
       status: 'unchecked',
       diagnosticCodes: [],
@@ -194,7 +182,7 @@ function analyze(
 }
 
 describe('local preview historical relation diagnostics', () => {
-  it('treats a required zero-member core as an active relation target', () => {
+  it('treats the core as an active relation target even without built-in entries', () => {
     const result = analyze([{
       id: RANGE_SOURCE_ID,
       dependencies: { [CORE_ID]: '^5.2.0' },
@@ -355,5 +343,70 @@ describe('local preview historical relation diagnostics', () => {
     ]);
     expect(result.proposed.relations.map(({ satisfaction }) => satisfaction))
       .toEqual(expect.arrayContaining(['conflicting', 'missing', 'unverified']));
+  });
+
+  it('reads a historical card-component dependency as a constraint on the core', () => {
+    const result = analyze([{
+      id: RANGE_SOURCE_ID,
+      dependencies: { 'daoyuan.realm.xuantian': '^5.2.0', 'daoyuan.worldbook.core.mvu': '>=5.6.0' },
+    }]);
+
+    expect(result.proposed.relations).toEqual([
+      expect.objectContaining({
+        kind: 'dependency',
+        target: { kind: 'core', id: CORE_ID, version: '5.2.0' },
+        range: '>=5.6.0',
+        satisfaction: 'range-unsatisfied',
+        diagnosticCode: 'DEPENDENCY_RANGE_UNSATISFIED',
+      }),
+      expect.objectContaining({
+        kind: 'dependency',
+        target: { kind: 'core', id: CORE_ID, version: '5.2.0' },
+        range: '^5.2.0',
+        satisfaction: 'satisfied',
+      }),
+    ]);
+  });
+
+  it('reads a historical injection dependency as a dependency on the character-pool DLC', () => {
+    const source = { id: RANGE_SOURCE_ID, dependencies: { [INJECTION_ID]: '^5.2.0' } };
+    expect(analyze([source]).proposed.relations).toEqual([expect.objectContaining({
+      target: { kind: 'package', id: POOL_ID, version: null },
+      satisfaction: 'missing',
+      diagnosticCode: 'DEPENDENCY_MISSING',
+    })]);
+    const withPool = analyze([source, { id: POOL_ID, version: '5.2.0', dependencies: { [CORE_ID]: '5.2.0' } }]);
+    expect(withPool.proposed.diagnosticCodes).toEqual([]);
+    expect(withPool.proposed.relations).toContainEqual(expect.objectContaining({
+      declaredBy: expect.objectContaining({ id: RANGE_SOURCE_ID }),
+      target: { kind: 'package', id: POOL_ID, version: '5.2.0' },
+      satisfaction: 'satisfied',
+    }));
+  });
+
+  it('names an installed release that conflicts with an unknown component as ineligible', () => {
+    const result = analyze([{
+      id: CONFLICT_SOURCE_ID,
+      conflicts: { ['daoyuan.unknown.injection']: '<5.4.0' },
+    }, {
+      id: 'dlc:daoyuan.untrusted_ineligible',
+      availability: 'artifact-mismatch',
+      conflicts: { ['daoyuan.unknown.injection']: '*' },
+    }]);
+
+    expect(result.proposed.diagnosticCodes).toEqual(['RELEASE_INELIGIBLE']);
+    expect(result.proposed.relations).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'conflict',
+        declaredBy: { kind: 'package', id: CONFLICT_SOURCE_ID, version: '1.0.0' },
+        target: { kind: 'component', id: 'daoyuan.unknown.injection', version: null },
+        range: '<5.4.0',
+        satisfaction: 'ineligible',
+        diagnosticCode: 'RELEASE_INELIGIBLE',
+      }),
+    ]));
+    // Never a conflict with the core.
+    expect(result.proposed.relations.filter(({ target }) => target.id === CORE_ID)
+      .every(({ kind }) => kind === 'dependency')).toBe(true);
   });
 });

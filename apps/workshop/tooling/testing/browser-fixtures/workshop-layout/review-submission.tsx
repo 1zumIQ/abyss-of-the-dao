@@ -165,11 +165,13 @@ export function ReviewSubmissionFixture() {
             conflicts: [],
           }} variant="flat" />
           <ResolutionEvidence evidence={{
-            resolverVersion: 1,
+            resolverVersion: 2,
             resolvable: true,
             compatibleCoreVersions: ['5.4.2'],
             attemptCount: 7,
             failedAttemptCount: 6,
+            ineligibleReleases: [],
+            ineligibleReleaseCount: 0,
           }} variant="flat" />
         </>
       )}
@@ -287,11 +289,11 @@ const feedbackStylePath = 'assets/theme.css';
 const feedbackRelationId = 'dlc:daoyuan.core';
 const feedbackReadme = '## Feedback README\n\nThe submitted content remains available after following review feedback.';
 
-const feedbackEntries: ReviewEntrySummaryTransport[] = (longEntries
+const feedbackEntries: Extract<ReviewEntrySummaryTransport, Readonly<{ operation: 'add' }>>[] = (longEntries
   ? ['势力背景', 'ACharacterNameWithoutAnySpaces'.repeat(3)]
   : ['Feedback entry']).map((label, position) => ({
   entryId: position === 0 ? feedbackEntryId : `entry_01a0932e-4a71-7618-a59c-f9d787d7638${position}`,
-  type: position === 0 ? 'worldbook' : 'character', label, position,
+  type: position === 0 ? 'worldbook' : 'character', operation: 'add', label, position,
   enabled: position === 0, excludeRecursion: longEntries ? true : null,
   preventRecursion: longEntries ? false : null, recursionWarning: false,
 }));
@@ -332,8 +334,8 @@ const feedbackDetail: ReviewSubmissionDetailTransport = {
   },
   diff,
   resolution: {
-    resolverVersion: 1, resolvable: true, compatibleCoreVersions: ['5.4.2'],
-    attemptCount: 1, failedAttemptCount: 0,
+    resolverVersion: 2, resolvable: true, compatibleCoreVersions: ['5.4.2'],
+    attemptCount: 1, failedAttemptCount: 0, ineligibleReleases: [], ineligibleReleaseCount: 0,
   },
   summary: 'A rejected submission with precise feedback across content sections.',
   tags: [],

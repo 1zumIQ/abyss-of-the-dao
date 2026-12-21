@@ -243,7 +243,7 @@ export type ScriptReviewComment = z.infer<typeof scriptReviewCommentSchema>;
  * failed, so no routing took place.
  */
 export type ScriptReviewAgentRouting =
-  | Readonly<{ kind: 'bypassed'; bypassScore: number; threshold: number; reason: string }>
+  | Readonly<Extract<ScriptReviewReportDataV1['agent'], { kind: 'bypassed' }>>
   | Readonly<{ kind: 'unclassified'; threshold: number }>
   | Readonly<{ kind: 'pre_agent_incomplete' | 'score_within_threshold'; bypassScore: number; threshold: number }>;
 

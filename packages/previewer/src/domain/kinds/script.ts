@@ -1,23 +1,17 @@
-import type { ScriptEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
-import { observeTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
+import type { WorkshopControlledBody } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { builtinScriptOriginal, omitTavernHelperScriptRuntimeStateV1, workshopScriptContent } from '@daoyuan/domain/tavern/helper-script';
 import { hasIncompleteCharacterScriptObservationV1 } from '@daoyuan/previewer/domain/local-snapshot';
 
+import { isRecord } from '@daoyuan/previewer/domain/bounded-json';
 import type { PreviewerEntryKind } from './behavior';
+import { compareInstalledContent } from '@daoyuan/previewer/domain/installed-content';
 import { contentFields, pickFields } from './fields';
 
 /**
  * Every authored script field is release content. A script has no marker, so
  * unlike a worldbook comment or Regex scriptName its name is content too.
  */
-const scriptControlledKeys = [
-  'name',
-  'content',
-  'info',
-  'button',
-  'data',
-  'export_with',
-] as const satisfies readonly (keyof ScriptEntryV1)[];
-
 const scriptFieldLabels = Object.freeze({
   name: "Name",
   content: "Script code",
@@ -25,7 +19,11 @@ const scriptFieldLabels = Object.freeze({
   button: "Buttons",
   data: "Script variables",
   export_with: "Export options",
-} satisfies Readonly<Record<typeof scriptControlledKeys[number], string>>);
+} satisfies Readonly<Record<keyof WorkshopControlledBody<'script'>, string>>);
+
+function compareScriptContent(observed: unknown, expected: unknown) {
+  return compareInstalledContent(observed, expected, omitTavernHelperScriptRuntimeStateV1);
+}
 
 /**
  * A script is installed into Tavern Helper's character collection. It carries
@@ -54,21 +52,22 @@ export const scriptPreviewerKind: PreviewerEntryKind<'script'> = {
     ),
     unreadable: hasIncompleteCharacterScriptObservationV1,
   },
-  body: (entry) => entry.content,
-  controlled: (body) => pickFields(body, scriptControlledKeys),
-  /**
-   * A local script record read the way Tavern Helper loads it, so a card file
-   * and a Tavern capture of the same script normalize identically.
-   */
-  normalize(raw) {
-    const observed = observeTavernHelperScriptTreesV1([{ ...raw, type: 'script' }]);
-    const item = observed?.[0];
-    return item?.kind === 'script' ? pickFields(item.script, scriptControlledKeys) : null;
+  core: {
+    original(entry, capture) {
+      if (capture?.identity.kind !== 'source-record' || !isRecord(capture.identity.value)) return null;
+      return builtinScriptOriginal(capture.identity.value, entry.defaultEnabled) as WorkshopEntryPatchJson;
+    },
+    compare(capture, expected) {
+      if (capture.kind !== 'source-record' || !isRecord(capture.value) || !expected || typeof expected !== 'object' || Array.isArray(expected)) return null;
+      return compareScriptContent(pickFields(capture.value, scriptFieldLabels), pickFields(expected, scriptFieldLabels));
+    },
   },
-  // Script fields are compared whole: local `data` keys the release lacks are
-  // replaced on restore, so they must stay visible.
+  body: (entry) => entry.content,
+  controlled: workshopScriptContent,
+  compareContent: compareScriptContent,
+  // Detail and explicit restore retain even local data keys the release lacks.
   wholeFields: true,
   switchField: { key: 'enabled', inverted: false },
-  fields: contentFields('script', scriptControlledKeys, scriptFieldLabels),
+  fields: contentFields('script', scriptFieldLabels),
   reusesLedgerMetadata: () => true,
 };

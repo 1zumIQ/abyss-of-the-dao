@@ -1,15 +1,12 @@
+import { samePackageIntent } from '@daoyuan/previewer/domain/package-intent';
 import type {
   LocalPreviewPackageSelectionViewModelV1,
 } from '@daoyuan/previewer/view-model';
 
-export type WorkshopPreviewPackageSelection = Readonly<{
-  actualVersion: string | null;
-  proposedVersion: string | null;
-  actual: boolean;
-  proposed: boolean;
-  hardPinned: boolean;
-  intent: LocalPreviewPackageSelectionViewModelV1['intent'];
+export type WorkshopPreviewPackageSelection = Omit<LocalPreviewPackageSelectionViewModelV1, 'packageId'> & Readonly<{
   unsupportedCard: boolean;
+  /** Undefined outside an exact card. Null means the graph found no compatible update. */
+  availableUpdateVersion?: string | null;
 }>;
 
 const EMPTY_PACKAGE_SELECTION: WorkshopPreviewPackageSelection = Object.freeze({
@@ -39,16 +36,10 @@ export function emptyWorkshopPreviewPackageSelection(
 export function createWorkshopPreviewPackageSelection(
   selection: LocalPreviewPackageSelectionViewModelV1,
   unsupportedCard: boolean,
+  availableUpdateVersion?: string | null,
 ): WorkshopPreviewPackageSelection {
-  return Object.freeze({
-    actualVersion: selection.actualVersion,
-    proposedVersion: selection.proposedVersion,
-    actual: selection.actual,
-    proposed: selection.proposed,
-    hardPinned: selection.hardPinned,
-    intent: selection.intent,
-    unsupportedCard,
-  });
+  const { packageId: _packageId, ...state } = selection;
+  return Object.freeze({ ...state, unsupportedCard, availableUpdateVersion });
 }
 
 export function equalWorkshopPreviewPackageSelection(
@@ -56,12 +47,12 @@ export function equalWorkshopPreviewPackageSelection(
   right: WorkshopPreviewPackageSelection,
 ): boolean {
   return left.actualVersion === right.actualVersion
+    && left.availableUpdateVersion === right.availableUpdateVersion
     && left.proposedVersion === right.proposedVersion
     && left.actual === right.actual
     && left.proposed === right.proposed
     && left.hardPinned === right.hardPinned
     && left.unsupportedCard === right.unsupportedCard
-    && left.intent?.operation === right.intent?.operation
-    && left.intent?.version === right.intent?.version;
+    && samePackageIntent(left.intent, right.intent);
 }
 

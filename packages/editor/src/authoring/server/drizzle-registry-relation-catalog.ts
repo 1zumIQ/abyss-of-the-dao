@@ -20,13 +20,12 @@ WorkshopAuthoringRegistryRelationLookup<WorkshopDatabaseTransaction> {
   return Object.freeze({
     readAvailableTargetPackageIds(transaction, packageIds) {
       return runPromise(Effect.gen(function* () {
-        const uniquePackageIds = [...new Set(packageIds)].sort();
-        if (uniquePackageIds.length === 0) return [];
+        if (packageIds.length === 0) return [];
 
         const rows = yield* awaitPort(transaction.select({
           packageId: workshopPackages.packageId,
         }).from(workshopPackages).where(and(
-          inArray(workshopPackages.packageId, uniquePackageIds),
+          inArray(workshopPackages.packageId, packageIds),
           isNull(workshopPackages.deletedAt),
           isNotNull(workshopPackages.firstPublishedAt),
         )).orderBy(asc(workshopPackages.packageId)));

@@ -1,14 +1,4 @@
-import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
-
-import { advancedFieldMessages } from './advanced-field-messages';
-
-export type WorldbookAdvancedFieldMetadata = Readonly<{
-  controlSuffix: string;
-  meaning: string;
-  defaultValue: string;
-  validRange: string;
-}>;
-
+// Element ID suffixes of the Advanced settings, by field.
 const CONTROL_SUFFIXES = {
   "useProbability": "use-probability",
   "probability": "probability",
@@ -48,15 +38,6 @@ const CONTROL_SUFFIXES = {
 } as const;
 
 export type WorldbookAdvancedFieldKey = keyof typeof CONTROL_SUFFIXES;
-
-export function getWorldbookAdvancedFieldMetadata(field: WorldbookAdvancedFieldKey, locale: Locale = DEFAULT_LOCALE): WorldbookAdvancedFieldMetadata {
-  return {
-    controlSuffix: CONTROL_SUFFIXES[field],
-    meaning: translate(advancedFieldMessages, locale, `${field}.meaning`),
-    defaultValue: translate(advancedFieldMessages, locale, `${field}.defaultValue`),
-    validRange: translate(advancedFieldMessages, locale, `${field}.validRange`),
-  };
-}
 
 export function worldbookAdvancedControlId(idPrefix: string, field: WorldbookAdvancedFieldKey): string {
   return `${idPrefix}-${CONTROL_SUFFIXES[field]}`;

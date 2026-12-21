@@ -1,34 +1,42 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
-import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 
-import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
+import {
+  deepFreezeLocalPreviewValue, type LocalPreviewActualCoreV1, type LocalPreviewActualStateV1,
+} from '@daoyuan/previewer/domain/actual-state';
 import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
-import type { LocalPreviewResolutionRequestV1 } from '@daoyuan/previewer/domain/proposal';
-import type { RegistryCardManifestV1 } from '@daoyuan/domain/registry/snapshot';
+import {
+  automaticBuiltinDlcs, createLocalPreviewProposalStateV1, executeLocalPreviewProposalActionV1, prepareLocalPreviewProposalActionV1,
+  type LocalPreviewResolutionRequestV1,
+} from '@daoyuan/previewer/domain/proposal';
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import { createLocalPreviewResolverV1 } from './adapter';
 import {
   createJsonLocalPreviewSolverKernelV1,
   LocalPreviewSolverFailureError,
 } from './kernel';
-import { decodeLocalPreviewSolverOutputV1, type LocalPreviewSolverInputV1 } from './wire';
+import { decodeLocalPreviewSolverOutputV1 } from './wire';
 
 const CORE_ID = 'daoyuan.core';
 const A_ID = 'dlc:daoyuan.a';
 const B_ID = 'dlc:daoyuan.b';
 const C_ID = 'dlc:daoyuan.c';
-const V53_PACKAGE_ID = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79.brave_kira';
-const HASHES = {
+const POOL_ID = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId;
+const INJECTION_ID = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
+const LEGACY_ID = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
+const HASHES: Readonly<Record<string, string>> = {
   [A_ID]: 'a'.repeat(64),
   [B_ID]: 'b'.repeat(64),
   [C_ID]: 'c'.repeat(64),
-} as const;
+  [POOL_ID]: 'd'.repeat(64),
+};
 
 type ReleaseFixture = Readonly<{
   version: string;
@@ -61,18 +69,28 @@ function kernel() {
   });
 }
 
+/**
+ * A pinned Index as shipped: its CardManifests still list card components,
+ * which resolution never reads as nodes.
+ */
 function pinnedIndex(
   packages: readonly PackageFixture[],
+  coreVersions: readonly string[] = ['5.2.0'],
 ): VerifiedPinnedRegistryIndexV1 {
   const current = {
     schemaVersion: 2,
-    cardManifests: [{
-      coreVersion: '5.2.0',
+    cardManifests: coreVersions.map((coreVersion) => ({
+      coreVersion,
       components: [{
         id: CORE_ID,
         displayName: '道源核心',
         dependencies: {},
         conflicts: {},
+      }, {
+        id: LEGACY_ID,
+        displayName: 'Legacy',
+        dependencies: {},
+        conflicts: { [A_ID]: '*' },
       }],
       entries: [],
       source: {
@@ -81,14 +99,14 @@ function pinnedIndex(
         aliases: [],
         contentHash: `sha256:${'f'.repeat(64)}`,
       },
-    }],
+    })),
     packages: packages.map((pkg) => pkg.availability === 'withdrawn'
       ? {
           packageId: pkg.packageId,
           availability: 'withdrawn',
           releases: pkg.releases.map((release) => ({
             version: release.version,
-            artifact: { sha256: HASHES[pkg.packageId as keyof typeof HASHES] },
+            artifact: { sha256: HASHES[pkg.packageId] },
             dependencies: release.dependencies ?? {},
             conflicts: release.conflicts ?? {},
           })),
@@ -103,7 +121,7 @@ function pinnedIndex(
             availability: release.availability ?? 'available',
             contentVersion: 1,
             counts: {worldbookEntries: release.runtimeEntries ?? 1, characterEntries: 0, regexEntries: 0, openingPresets: release.runtimeEntries === 0 ? 1 : 0},
-            artifact: { sha256: HASHES[pkg.packageId as keyof typeof HASHES] },
+            artifact: { sha256: HASHES[pkg.packageId] },
             dependencies: release.dependencies ?? {},
             conflicts: release.conflicts ?? {},
           })),
@@ -131,38 +149,13 @@ function request(options: Readonly<{
   }>[];
   hardExclusions?: readonly string[];
   withCard?: boolean;
-  retainedComponentIds?: readonly string[];
-  implementationPreference?: Readonly<{
-    preferredComponentId: string;
-    candidateComponentIds: readonly [string, string];
-  }> | null;
+  coreVersion?: string;
 }>): LocalPreviewResolutionRequestV1 {
-  const coreVersion = options.withCard === false ? null : '5.2.0';
   return {
-    schemaVersion: 1,
     actionId: 'resolve-test',
     sessionRevision: 1,
     operation: 'reconcile',
-    coreVersion,
-    availableComponents: coreVersion === null ? [] : [{
-      componentId: CORE_ID,
-      version: coreVersion,
-    }],
-    rootComponents: coreVersion === null
-      ? []
-      : [...(options.retainedComponentIds ?? [CORE_ID])],
-    preferredComponents: [],
-    excludedComponents: [],
-    implementationPreferences: coreVersion === null
-      || options.implementationPreference == null
-      ? []
-      : [{
-          ...options.implementationPreference,
-          candidateComponentIds: [
-            ...options.implementationPreference.candidateComponentIds,
-          ],
-          version: coreVersion,
-        }],
+    coreVersion: options.withCard === false ? null : options.coreVersion ?? '5.2.0',
     packages: options.packages.map((pkg) => ({
       packageId: pkg.packageId,
       installedPreference: pkg.installedPreference ?? null,
@@ -182,54 +175,44 @@ function release(
   return { version, dependencies, conflicts };
 }
 
+/** Proposal ports over a real resolver that records each result. */
+function proposalPorts(subject: ReturnType<typeof resolver>) {
+  const solved: unknown[] = [];
+  const ports = {
+    resolver: { resolve: async (request: LocalPreviewResolutionRequestV1) => {
+      const result = await subject.resolve(request);
+      solved.push(result);
+      return result;
+    } },
+    releaseDefaults: { hydrate: async (packages: readonly Readonly<{
+      packageId: string; packageType: 'dlc' | 'mod'; version: string; artifactSha256: string;
+    }>[]) => ({ status: 'complete' as const, releases: packages.map(pkg => ({ ...pkg, entries: [] })) }) },
+  };
+  return { solved, ports };
+}
+
+/** An exact 5.2.0 card that offers injection, with its recorded membership and packages. */
+function actualCard(
+  membership: Pick<LocalPreviewActualCoreV1, 'installedBuiltinDlcs' | 'automaticBuiltinDlcs'> = {},
+  packages: LocalPreviewActualStateV1['packages'] = [],
+): LocalPreviewActualStateV1 {
+  return {
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1, regexExecution: null, scriptExecution: null,
+    cardContext: 'exact', coreVersion: '5.2.0', cardManifestHash: `sha256:${'f'.repeat(64)}`,
+    closureStatus: 'complete', packages, diagnostics: [],
+    core: { id: CORE_ID, kind: 'core', version: '5.2.0', entries: [], diagnostics: [], entryGroups: [], ...membership },
+  };
+}
+
 function resolver(packages: readonly PackageFixture[], options: Readonly<{
   isCancelled?: () => boolean;
+  coreVersions?: readonly string[];
 }> = {}) {
   return createLocalPreviewResolverV1({
-    registryIndex: pinnedIndex(packages),
+    registryIndex: pinnedIndex(packages, options.coreVersions),
     kernel: kernel(),
     isCancelled: options.isCancelled,
   });
-}
-
-async function v53Resolver(packageRelations?: Readonly<{
-  dependencies?: Readonly<Record<string, string>>;
-  conflicts?: Readonly<Record<string, string>>;
-}>) {
-  const manifest = await loadPublishedCardManifest('5.3.0');
-  const registryIndex = deepFreezeLocalPreviewValue({
-    sourceSchemaVersion: 2,
-    identity: {
-      bytes: new Uint8Array([0x7b]),
-      byteLength: 1,
-      sha256: '1'.repeat(64),
-      canonicalJson: '{}',
-    },
-    current: {
-      schemaVersion: 2,
-      cardManifests: [manifest],
-      packages: packageRelations === undefined ? [] : [{
-        packageId: V53_PACKAGE_ID,
-        type: 'mod',
-        availability: 'available',
-        publisher: null,
-        releases: [{
-          version: '1.0.0',
-          availability: 'available',
-          contentVersion: 1,
-          counts: {worldbookEntries: 1, characterEntries: 0, regexEntries: 0, openingPresets: 0},
-          artifact: { sha256: 'b'.repeat(64) },
-          dependencies: packageRelations.dependencies ?? {},
-          conflicts: packageRelations.conflicts ?? {},
-        }],
-      }],
-    },
-  }) as unknown as VerifiedPinnedRegistryIndexV1;
-  return {
-    manifest,
-    registryIndex,
-    subject: createLocalPreviewResolverV1({ registryIndex, kernel: kernel() }),
-  };
 }
 
 function resolvedKernel(
@@ -253,47 +236,6 @@ function resolvedKernel(
   };
 }
 
-function componentCandidates(
-  manifest: RegistryCardManifestV1,
-  componentIds: readonly string[],
-) {
-  const available = new Set(componentIds);
-  return manifest.components
-    .filter(({ id }) => available.has(id))
-    .map(({ id }) => ({ componentId: id, version: manifest.coreVersion }));
-}
-
-function ordinaryComponentPreferenceRequest(
-  manifest: RegistryCardManifestV1,
-  componentId: string,
-): LocalPreviewResolutionRequestV1 {
-  return {
-    schemaVersion: 1,
-    actionId: 'resolve-ordinary-preference',
-    sessionRevision: 1,
-    operation: 'reconcile',
-    coreVersion: manifest.coreVersion,
-    availableComponents: componentCandidates(manifest, [CORE_ID, componentId]),
-    rootComponents: [CORE_ID],
-    preferredComponents: [componentId],
-    excludedComponents: [],
-    implementationPreferences: [],
-    packages: [],
-    hardExclusions: [],
-  };
-}
-
-function fakeSolverMetrics(solverIterations: number, elapsedMs: number) {
-  return {
-    solverIterations,
-    decisions: solverIterations,
-    dependencyLookups: solverIterations,
-    prioritizations: solverIterations,
-    maxConflictCount: 0,
-    elapsedMs,
-  };
-}
-
 describe('local PubGrub resolver adapter', () => {
   it('excludes pure preset versions from roots and transitive runtime dependency candidates', async () => {
     const registryIndex = pinnedIndex([
@@ -308,317 +250,262 @@ describe('local PubGrub resolver adapter', () => {
     }
   });
 
-  it('keeps the preferred Legacy implementation without requiring Manifest-wide intent', async () => {
-    const { manifest, subject } = await v53Resolver();
+  it('reads a historical card-component dependency as a dependency on the core', async () => {
+    const subject = resolver([{
+      packageId: A_ID,
+      releases: [release('1.0.0', { 'daoyuan.realm.immortal': '^5.3.0' })],
+    }], { coreVersions: ['5.3.0'] });
 
-    const legacyId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
-    const workshopId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
-    await expect(subject.resolve({
-      schemaVersion: 1,
-      actionId: 'resolve-v53-components',
-      sessionRevision: 1,
-      operation: 'reconcile',
-      coreVersion: manifest.coreVersion,
-      availableComponents: componentCandidates(manifest, [
-        CORE_ID,
-        legacyId,
-        workshopId,
-      ]),
-      rootComponents: [CORE_ID],
-      preferredComponents: [],
-      excludedComponents: [],
-      implementationPreferences: [{
-        preferredComponentId: legacyId,
-        version: manifest.coreVersion,
-        candidateComponentIds: [legacyId, workshopId],
-      }],
-      packages: [],
-      hardExclusions: [],
-    })).resolves.toEqual({
+    await expect(subject.resolve(request({
+      coreVersion: '5.3.0',
+      packages: [{ packageId: A_ID }],
+    }))).resolves.toEqual({
       status: 'resolved',
-      components: [
-        { componentId: CORE_ID, version: manifest.coreVersion },
-        { componentId: legacyId, version: manifest.coreVersion },
-      ],
-      packages: [],
+      loadOrder: [CORE_ID, A_ID],
+      packages: [expect.objectContaining({ packageId: A_ID, version: '1.0.0' })],
       diagnosticCodes: [],
     });
-  });
 
-  it('selects a conflicting Regex implementation required by a package', async () => {
-    const legacyId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
-    const workshopId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
-    const { manifest, subject } = await v53Resolver({
-      dependencies: { [workshopId]: '^5.3.0' },
-    });
-
-    const result = await subject.resolve({
-      schemaVersion: 1,
-      actionId: 'install-package-with-workshop-implementation',
-      sessionRevision: 1,
-      operation: 'reconcile',
-      coreVersion: manifest.coreVersion,
-      availableComponents: componentCandidates(manifest, [
-        CORE_ID,
-        legacyId,
-        workshopId,
-      ]),
-      rootComponents: [CORE_ID],
-      preferredComponents: [],
-      excludedComponents: [],
-      implementationPreferences: [{
-        preferredComponentId: legacyId,
-        version: manifest.coreVersion,
-        candidateComponentIds: [legacyId, workshopId],
-      }],
-      packages: [{
-        packageId: V53_PACKAGE_ID,
-        installedPreference: null,
-        proposedVersion: '1.0.0',
-        hardPin: null,
-        provenance: 'user',
-      }],
-      hardExclusions: [],
-    });
-
-    expect(result).toMatchObject({
-      status: 'resolved',
-      components: expect.arrayContaining([
-        { componentId: workshopId, version: '5.3.0' },
-      ]),
-      packages: [expect.objectContaining({
-        packageId: V53_PACKAGE_ID,
-        version: '1.0.0',
-      })],
-    });
-    expect(result).not.toMatchObject({
-      components: expect.arrayContaining([
-        { componentId: legacyId, version: '5.3.0' },
-      ]),
-    });
-  });
-
-  it('falls back to Workshop when the preferred Legacy peer conflicts with the closure', async () => {
-    const legacyId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
-    const workshopId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
-    const { manifest, subject } = await v53Resolver({
-      dependencies: { [CORE_ID]: '^5.3.0' },
-      conflicts: { [legacyId]: '^5.3.0' },
-    });
-
-    await expect(subject.resolve({
-      schemaVersion: 1,
-      actionId: 'fallback-to-workshop-implementation',
-      sessionRevision: 1,
-      operation: 'reconcile',
-      coreVersion: manifest.coreVersion,
-      availableComponents: componentCandidates(manifest, [
-        CORE_ID,
-        legacyId,
-        workshopId,
-      ]),
-      rootComponents: [CORE_ID],
-      preferredComponents: [],
-      excludedComponents: [],
-      implementationPreferences: [{
-        preferredComponentId: legacyId,
-        version: manifest.coreVersion,
-        candidateComponentIds: [legacyId, workshopId],
-      }],
-      packages: [{
-        packageId: V53_PACKAGE_ID,
-        installedPreference: null,
-        proposedVersion: '1.0.0',
-        hardPin: null,
-        provenance: 'user',
-      }],
-      hardExclusions: [],
-    })).resolves.toMatchObject({
-      status: 'resolved',
-      components: expect.arrayContaining([
-        { componentId: workshopId, version: manifest.coreVersion },
-      ]),
-    });
-  });
-
-  it('drops a preferred ordinary CardComponent when a package conflicts with it', async () => {
-    const statusbarId = 'daoyuan.regex.core.mvu.statusbar';
-    const { manifest, subject } = await v53Resolver({
-      dependencies: { [CORE_ID]: '^5.3.0' },
-      conflicts: { [statusbarId]: '^5.3.0' },
-    });
-
-    const result = await subject.resolve({
-      schemaVersion: 1,
-      actionId: 'replace-built-in-statusbar',
-      sessionRevision: 1,
-      operation: 'reconcile',
-      coreVersion: manifest.coreVersion,
-      availableComponents: componentCandidates(manifest, [CORE_ID, statusbarId]),
-      rootComponents: [CORE_ID],
-      preferredComponents: [statusbarId],
-      excludedComponents: [],
-      implementationPreferences: [],
-      packages: [{
-        packageId: V53_PACKAGE_ID,
-        installedPreference: null,
-        proposedVersion: '1.0.0',
-        hardPin: null,
-        provenance: 'user',
-      }],
-      hardExclusions: [],
-    });
-
-    expect(result).toMatchObject({
-      status: 'resolved',
-      components: [{ componentId: CORE_ID, version: manifest.coreVersion }],
-      packages: [expect.objectContaining({ packageId: V53_PACKAGE_ID })],
-    });
-  });
-
-  it('shares one iteration and duration budget across component preference attempts', async () => {
-    const statusbarId = 'daoyuan.regex.core.mvu.statusbar';
-    const { manifest, registryIndex } = await v53Resolver();
-    const solverInputs: LocalPreviewSolverInputV1[] = [];
-    const subject = createLocalPreviewResolverV1({
-      registryIndex,
-      maxSolverIterations: 10,
-      maxDurationMs: 10_000,
-      kernel: {
-        async solve(input) {
-          solverInputs.push(input);
-          if (solverInputs.length === 1) {
-            return {
-              schemaVersion: 1,
-              status: 'resolved',
-              selections: [{ nodeId: CORE_ID, versionId: 1 }],
-              metrics: fakeSolverMetrics(6, 2_000),
-            };
-          }
-          return {
-            schemaVersion: 1,
-            status: 'incomplete',
-            reason: 'resource-exhausted',
-            metrics: fakeSolverMetrics(4, 1),
-          };
-        },
-        memoryByteLength: () => 0,
-      },
-    });
-
-    await expect(subject.resolve(
-      ordinaryComponentPreferenceRequest(manifest, statusbarId),
-    )).resolves.toEqual({
-      status: 'incomplete',
-      packages: [],
-      diagnosticCodes: [],
-      reason: 'resource-exhausted',
-    });
-    expect(solverInputs).toHaveLength(2);
-    expect(solverInputs[0]?.limits).toMatchObject({
-      maxSolverIterations: 10,
-    });
-    expect(solverInputs[1]?.limits.maxSolverIterations).toBe(4);
-    expect(solverInputs[1]?.limits.maxDurationMs).toBeGreaterThan(0);
-    expect(solverInputs[1]?.limits.maxDurationMs).toBeLessThanOrEqual(8_000);
-  });
-
-  it('does not start another preference solve after request cancellation', async () => {
-    const statusbarId = 'daoyuan.regex.core.mvu.statusbar';
-    const { manifest, registryIndex } = await v53Resolver();
-    let cancelled = false;
-    const solve = vi.fn(async () => {
-      cancelled = true;
-      return {
-        schemaVersion: 1 as const,
-        status: 'resolved' as const,
-        selections: [{ nodeId: CORE_ID, versionId: 1 }],
-        metrics: fakeSolverMetrics(1, 0),
-      };
-    });
-    const subject = createLocalPreviewResolverV1({
-      registryIndex,
-      isCancelled: () => cancelled,
-      kernel: {
-        solve,
-        memoryByteLength: () => 0,
-      },
-    });
-
-    await expect(subject.resolve(
-      ordinaryComponentPreferenceRequest(manifest, statusbarId),
-    )).resolves.toEqual({
-      status: 'incomplete',
-      packages: [],
-      diagnosticCodes: [],
-      reason: 'cancelled',
-    });
-    expect(solve).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not synthesize an inactive builtin dependency as a candidate', async () => {
-    const { manifest, subject } = await v53Resolver({
-      dependencies: { 'daoyuan.realm.immortal': '^5.3.0' },
-    });
-
-    await expect(subject.resolve({
-      schemaVersion: 1,
-      actionId: 'missing-builtin-dependency',
-      sessionRevision: 1,
-      operation: 'reconcile',
-      coreVersion: manifest.coreVersion,
-      availableComponents: componentCandidates(manifest, [CORE_ID]),
-      rootComponents: [CORE_ID],
-      preferredComponents: [],
-      excludedComponents: [],
-      implementationPreferences: [],
-      packages: [{
-        packageId: V53_PACKAGE_ID,
-        installedPreference: null,
-        proposedVersion: '1.0.0',
-        hardPin: null,
-        provenance: 'user',
-      }],
-      hardExclusions: [],
-    })).resolves.toMatchObject({
+    const outOfRange = await resolver([{
+      packageId: A_ID,
+      releases: [release('1.0.0', { 'daoyuan.realm.immortal': '^5.4.0' })],
+    }], { coreVersions: ['5.3.0'] }).resolveDetailed(request({
+      coreVersion: '5.3.0',
+      packages: [{ packageId: A_ID }],
+    }));
+    expect(outOfRange.result).toMatchObject({
       status: 'unsatisfiable',
-      packages: [],
       diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
     });
+    expect(outOfRange.reasons).toContainEqual(expect.objectContaining({
+      kind: 'dependency',
+      sourceNodeId: A_ID,
+      targetNodeId: CORE_ID,
+      ranges: ['^5.4.0'],
+    }));
   });
 
-  it('selects an addressable all-off CardComponent required by a package', async () => {
-    const dependencyId = 'daoyuan.realm.immortal';
-    const { manifest, subject } = await v53Resolver({
-      dependencies: { [dependencyId]: '^5.3.0' },
-    });
+  it('selects the character-pool DLC for a historical injection dependency', async () => {
+    const result = await resolver([{
+      packageId: A_ID,
+      releases: [release('1.0.0', { [INJECTION_ID]: '^5.2.0' })],
+    }, {
+      packageId: POOL_ID,
+      availability: 'withdrawn',
+      releases: [release('5.2.0')],
+    }]).resolve(request({ packages: [{ packageId: A_ID }] }));
 
-    await expect(subject.resolve({
-      schemaVersion: 1,
-      actionId: 'install-package-with-addressable-component',
-      sessionRevision: 1,
-      operation: 'reconcile',
-      coreVersion: manifest.coreVersion,
-      availableComponents: componentCandidates(manifest, [CORE_ID, dependencyId]),
-      rootComponents: [CORE_ID],
-      preferredComponents: [],
-      excludedComponents: [],
-      implementationPreferences: [],
-      packages: [{
-        packageId: V53_PACKAGE_ID,
-        installedPreference: null,
-        proposedVersion: '1.0.0',
-        hardPin: null,
-        provenance: 'user',
-      }],
-      hardExclusions: [],
-    })).resolves.toMatchObject({
+    expect(result).toEqual({
       status: 'resolved',
-      components: [
-        { componentId: CORE_ID, version: manifest.coreVersion },
-        { componentId: dependencyId, version: manifest.coreVersion },
+      loadOrder: [CORE_ID, POOL_ID, A_ID],
+      packages: [
+        expect.objectContaining({ packageId: A_ID, version: '1.0.0' }),
       ],
-      packages: [expect.objectContaining({ packageId: V53_PACKAGE_ID })],
+      diagnosticCodes: [],
+    });
+  });
+
+  it('drops the character-pool DLC a removed Mod pulled in', async () => {
+    const subject = resolver([{
+      packageId: A_ID,
+      releases: [release('1.0.0', { [INJECTION_ID]: '^5.2.0' })],
+    }]);
+    const { solved, ports } = proposalPorts(subject);
+    const start = createLocalPreviewProposalStateV1(actualCard());
+
+    const added = await executeLocalPreviewProposalActionV1(start, {
+      actionId: 'add', action: { kind: 'add-package', packageId: A_ID, packageType: 'dlc' }, ...ports,
+    });
+    expect(solved.at(-1)).toMatchObject({ status: 'resolved', loadOrder: [CORE_ID, POOL_ID, A_ID] });
+    expect(added.core?.installedBuiltinDlcs).toEqual([POOL_ID]);
+    // The apply plan records it as automatic, so a later import keeps it out of the roots.
+    expect(automaticBuiltinDlcs(added.core)).toEqual([POOL_ID]);
+
+    const removed = await executeLocalPreviewProposalActionV1(added, {
+      actionId: 'remove', action: { kind: 'remove-package', packageId: A_ID }, ...ports,
+    });
+    expect(solved.at(-1)).toMatchObject({ status: 'resolved', loadOrder: [CORE_ID] });
+    expect(removed.core?.installedBuiltinDlcs).toEqual([]);
+    expect(removed.packages).toEqual([]);
+  });
+
+  it.each([
+    ['drops an automatic', [POOL_ID], []],
+    ['keeps an explicitly selected', undefined, [POOL_ID]],
+  ])('%s character-pool DLC when a later session removes its dependent Mod', async (_, automatic, expected) => {
+    const subject = resolver([{
+      packageId: A_ID,
+      releases: [release('1.0.0', { [INJECTION_ID]: '^5.2.0' })],
+    }]);
+    const { ports } = proposalPorts(subject);
+    const observed = { version: '1.0.0', artifactSha256: 'a'.repeat(64), availability: 'available' as const };
+    const imported = createLocalPreviewProposalStateV1(actualCard({
+      installedBuiltinDlcs: [POOL_ID], ...(automatic && { automaticBuiltinDlcs: automatic }),
+    }, [{
+      kind: 'package', id: A_ID, packageType: 'dlc', installationOwnership: 'manual',
+      selectedRelease: observed, observedReleases: [observed], entries: [], diagnostics: [],
+    }]));
+
+    const removed = await executeLocalPreviewProposalActionV1(imported, {
+      actionId: 'remove', action: { kind: 'remove-package', packageId: A_ID }, ...ports,
+    });
+    expect(removed.packages).toEqual([]);
+    expect(removed.core?.installedBuiltinDlcs).toEqual(expected);
+  });
+
+  it('rejects a mismatched exact injection version', async () => {
+    const result = await resolver([{
+      packageId: A_ID,
+      releases: [release('1.0.0', { [INJECTION_ID]: '5.5.5' })],
+    }]).resolveDetailed(request({ packages: [{ packageId: A_ID }] }));
+
+    expect(result.result).toMatchObject({ status: 'unsatisfiable' });
+    expect(result.reasons).toContainEqual(expect.objectContaining({
+      kind: 'dependency', sourceNodeId: A_ID, targetNodeId: POOL_ID,
+    }));
+  });
+
+  it('solves every native selection without artifacts and respects persisted exclusions', async () => {
+    const { card, cardManifestHash } = await loadPublishedCardCoreSnapshot('5.7.0');
+    const version = card.coreVersion;
+    const bundles = card.preinstalledDlcs!;
+    const owner = bundles[0]!.packageId;
+    const index = pinnedIndex([
+      { packageId: A_ID, releases: [release('2.0.0', { [owner]: version })] },
+    ]);
+    const subject = createLocalPreviewResolverV1({
+      registryIndex: { ...index, current: { ...index.current, cardManifests: [card] } },
+      kernel: kernel(),
+    });
+    const bundleOwners = Object.fromEntries(bundles.flatMap(({ packageId, memberEntryIds }) =>
+      memberEntryIds.map(entryId => [entryId, { packageId, entryId }])));
+    const capture = (installedBuiltinDlcs: string[]) => createLocalPreviewProposalStateV1({
+      coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1, regexExecution: null, scriptExecution: null,
+      cardContext: 'exact', coreVersion: version, cardManifestHash, closureStatus: 'complete',
+      packages: [], diagnostics: [],
+      core: {
+        id: CORE_ID, kind: 'core', version, entries: [], diagnostics: [], entryGroups: [],
+        installedBuiltinDlcs, bundleOwners,
+      },
+    });
+    for (let mask = 0; mask < 2 ** bundles.length; mask++) {
+      const ids = bundles.filter((_, i) => mask & (1 << i)).map(item => item.packageId).sort();
+      const solve = await prepareLocalPreviewProposalActionV1(capture(ids), {
+        actionId: 'repair', resolver: subject, action: { kind: 'repair' },
+      });
+      expect(solve.result).toMatchObject({ status: 'resolved', packages: [], loadOrder: [CORE_ID, ...ids] });
+    }
+    const target = capture([]);
+    const add = { kind: 'add-package', packageId: A_ID, packageType: 'dlc' } as const;
+    const ordinary = await prepareLocalPreviewProposalActionV1(target, {
+      actionId: 'install', resolver: subject, action: add,
+    });
+    expect(ordinary.result).toMatchObject({
+      status: 'unsatisfiable',
+      diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_EXCLUSION_REQUIRED'],
+    });
+    const confirmed = await prepareLocalPreviewProposalActionV1(target, {
+      actionId: 'reinstall', resolver: subject,
+      action: { kind: 'package-batch', actions: [{ ...add, packageId: owner }, add] },
+    });
+    expect(confirmed.result).toMatchObject({
+      status: 'resolved', packages: [{ packageId: A_ID }], loadOrder: [CORE_ID, owner, A_ID],
+    });
+  });
+
+  it('cannot remove the character-pool DLC while a historical dependent remains', async () => {
+    const result = await resolver([{
+      packageId: A_ID,
+      releases: [release('1.0.0', { [INJECTION_ID]: '^5.2.0' })],
+    }]).resolve(request({
+      packages: [
+        { packageId: A_ID, installedPreference: '1.0.0', provenance: 'actual' },
+      ],
+      hardExclusions: [POOL_ID],
+    }));
+
+    expect(result).toMatchObject({
+      status: 'unsatisfiable',
+      diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_EXCLUSION_REQUIRED'],
+    });
+  });
+
+  it('never offers a release that conflicts with a card component as a candidate', async () => {
+    const subject = resolver([{
+      packageId: A_ID,
+      releases: [
+        release('2.0.0', { [CORE_ID]: '^5.2.0' }, { [LEGACY_ID]: '<5.4.0' }),
+        release('1.0.0'),
+      ],
+    }]);
+
+    // An unpinned solve chooses another eligible release.
+    await expect(subject.resolve(request({
+      packages: [{ packageId: A_ID }],
+    }))).resolves.toEqual({
+      status: 'resolved',
+      loadOrder: [CORE_ID, A_ID],
+      packages: [expect.objectContaining({ packageId: A_ID, version: '1.0.0' })],
+      diagnosticCodes: [],
+    });
+    // Even as an installed or proposed preference it is no option.
+    await expect(subject.resolve(request({
+      packages: [{ packageId: A_ID, installedPreference: '2.0.0', proposedVersion: '2.0.0' }],
+    }))).resolves.toMatchObject({
+      status: 'resolved',
+      packages: [{ packageId: A_ID, version: '1.0.0' }],
+    });
+  });
+
+  it('fails a pinned ineligible release and names its card components', async () => {
+    const result = await resolver([{
+      packageId: A_ID,
+      releases: [
+        release('2.0.0', { [CORE_ID]: '^5.2.0' }, {
+          ['daoyuan.unknown']: '<5.4.0',
+          'daoyuan.retired': '*',
+        }),
+        release('1.0.0'),
+      ],
+    }]).resolveDetailed(request({
+      packages: [{ packageId: A_ID, hardPin: '2.0.0' }],
+    }));
+
+    expect(result.result).toMatchObject({
+      status: 'unsatisfiable',
+      diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_PIN_UNAVAILABLE', 'RELEASE_INELIGIBLE'],
+    });
+    expect(result.reasons).toContainEqual({
+      kind: 'release-ineligible',
+      nodeId: A_ID,
+      version: '2.0.0',
+      componentIds: ['daoyuan.retired', 'daoyuan.unknown'],
+    });
+  });
+
+  it('names the ineligible releases of a package left without any candidate', async () => {
+    const result = await resolver([{
+      packageId: A_ID,
+      releases: [release('1.0.0', { [CORE_ID]: '^5.2.0' }, { ['daoyuan.unknown']: '*' })],
+    }]).resolveDetailed(request({ packages: [{ packageId: A_ID }] }));
+
+    expect(result.result).toMatchObject({
+      status: 'unsatisfiable',
+      diagnosticCodes: expect.arrayContaining(['RELEASE_INELIGIBLE']),
+    });
+    expect(result.reasons).toContainEqual(expect.objectContaining({
+      kind: 'release-ineligible', nodeId: A_ID, version: '1.0.0', componentIds: ['daoyuan.unknown'],
+    }));
+  });
+
+  it('ignores the components a shipped CardManifest lists', async () => {
+    // The fixture's Legacy component conflicts with A; it is not a node.
+    await expect(resolver([{
+      packageId: A_ID,
+      releases: [release('1.0.0')],
+    }]).resolve(request({ packages: [{ packageId: A_ID }] }))).resolves.toMatchObject({
+      status: 'resolved',
+      packages: [{ packageId: A_ID, version: '1.0.0' }],
     });
   });
 
@@ -630,7 +517,7 @@ describe('local PubGrub resolver adapter', () => {
       packages: [{ packageId: A_ID, provenance: 'solver' }],
     }))).resolves.toEqual({
       status: 'resolved',
-      components: [{ componentId: CORE_ID, version: '5.2.0' }],
+      loadOrder: [CORE_ID],
       packages: [],
       diagnosticCodes: [],
     });
@@ -657,24 +544,6 @@ describe('local PubGrub resolver adapter', () => {
     ]);
   });
 
-  it('rejects an implementation group that is not the reviewed physical pair', async () => {
-    await expect(resolver([]).resolve(request({
-      packages: [],
-      implementationPreference: {
-        preferredComponentId: 'daoyuan.regex.unreviewed_a',
-        candidateComponentIds: [
-          'daoyuan.regex.unreviewed_a',
-          'daoyuan.regex.unreviewed_b',
-        ],
-      },
-    }))).resolves.toEqual({
-      status: 'incomplete',
-      packages: [],
-      diagnosticCodes: ['RESOLUTION_RESULT_INVALID'],
-      reason: 'resolution-incomplete',
-    });
-  });
-
   it('backtracks across versions instead of returning the fixed false UNSAT', async () => {
     const result = await resolver([{
       packageId: A_ID,
@@ -694,7 +563,7 @@ describe('local PubGrub resolver adapter', () => {
 
     expect(result.result).toEqual({
       status: 'resolved',
-      components: [{ componentId: CORE_ID, version: '5.2.0' }],
+      loadOrder: [CORE_ID, C_ID, A_ID, B_ID],
       packages: [{
         packageId: C_ID,
         packageType: 'dlc',
@@ -795,7 +664,6 @@ describe('local PubGrub resolver adapter', () => {
       diagnosticCodes: ['DEPENDENCY_CONFLICT', 'DEPENDENCY_UNSATISFIABLE'],
     });
     expect(forced.reasons).toContainEqual({
-      schemaVersion: 1,
       kind: 'conflict',
       sourceNodeId: A_ID,
       sourceVersion: '2.0.0',
@@ -864,61 +732,8 @@ describe('local PubGrub resolver adapter', () => {
       diagnosticCodes: ['DEPENDENCY_CYCLE', 'DEPENDENCY_UNSATISFIABLE'],
     });
     expect(result.reasons).toContainEqual({
-      schemaVersion: 1,
       kind: 'dependency-cycle',
       nodeIds: [A_ID, B_ID],
-    });
-  });
-
-  it('keeps cycle exclusions local when selecting a preferred implementation', async () => {
-    const { legacy, workshop } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds;
-    const { manifest } = await v53Resolver();
-    const index = pinnedIndex([{
-      packageId: A_ID,
-      releases: [
-        release('2.0.0', { [CORE_ID]: '^5.3.0', [B_ID]: '*' }),
-        release('1.0.0', { [CORE_ID]: '^5.3.0' }),
-      ],
-    }, {
-      packageId: B_ID,
-      releases: [
-        release('2.0.0', { [CORE_ID]: '^5.3.0', [A_ID]: '^2.0.0' }),
-        release('1.0.0', { [CORE_ID]: '^5.3.0' }),
-      ],
-    }]);
-    const subject = createLocalPreviewResolverV1({
-      registryIndex: {
-        ...index,
-        current: {
-          ...index.current,
-          cardManifests: [{
-            ...manifest,
-            components: manifest.components.map(component => component.id === legacy
-              ? { ...component, conflicts: { ...component.conflicts, [A_ID]: '^1.0.0' } }
-              : component),
-          }],
-        },
-      },
-      kernel: kernel(),
-    });
-    const result = await subject.resolve({
-      ...request({ packages: [{ packageId: A_ID }] }),
-      coreVersion: manifest.coreVersion,
-      availableComponents: componentCandidates(manifest, [CORE_ID, legacy, workshop]),
-      implementationPreferences: [{
-        preferredComponentId: legacy,
-        candidateComponentIds: [legacy, workshop],
-        version: manifest.coreVersion,
-      }],
-    });
-
-    expect(result).toMatchObject({
-      status: 'resolved',
-      components: expect.arrayContaining([{ componentId: legacy, version: manifest.coreVersion }]),
-      packages: [
-        expect.objectContaining({ packageId: B_ID, version: '1.0.0' }),
-        expect.objectContaining({ packageId: A_ID, version: '2.0.0' }),
-      ],
     });
   });
 
@@ -992,7 +807,7 @@ describe('local PubGrub resolver adapter', () => {
     });
   });
 
-  it('does not erase a component dependency while card context is absent', async () => {
+  it('does not satisfy a core dependency while card context is absent', async () => {
     const result = await resolver([{
       packageId: A_ID,
       releases: [release('1.0.0')],
@@ -1118,7 +933,7 @@ describe('local PubGrub resolver adapter', () => {
     expect(permuted.reasons).toEqual(canonical.reasons);
   });
 
-  it('compiles the catalog once and sends only the reachable graph per action', async () => {
+  it('sends only the reachable graph per action', async () => {
     const unrelated = Array.from({ length: 200 }, (_, index) => ({
       packageId: `dlc:daoyuan.unrelated_${index.toString().padStart(3, '0')}`,
       releases: [release('1.0.0')],
@@ -1158,11 +973,5 @@ describe('local PubGrub resolver adapter', () => {
     expect((solverInputs[1] as { nodes: unknown[] }).nodes).toHaveLength(2);
     expect((solverInputs[0] as { nodes: { nodeId: string }[] }).nodes
       .map(({ nodeId }) => nodeId)).toEqual([A_ID, CORE_ID].sort());
-    expect(subject.compilationMetrics()).toEqual({
-      catalogCompilations: 1,
-      resolutions: 2,
-      catalogNodes: 202,
-      reachableNodes: 2,
-    });
   });
 });

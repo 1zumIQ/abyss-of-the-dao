@@ -24,6 +24,7 @@ import {
   type DraftCoordinatorSnapshot,
 } from '../state';
 import { useAuthoringValidation } from './AuthoringIssues';
+import { issueCountLabel } from './AuthoringIssuesDrawer';
 import { countIssuesBySection, sectionHasUnsavedChanges } from './issue-presentation';
 
 function selectUnsavedEditorSections(
@@ -108,7 +109,7 @@ export function EditorSectionNav({ draftId, groups }: EditorSectionNavProps) {
                       <span className="c-ed-nav__dirty" title={translateCopy("editorsectionnav.unsavedChanges")} aria-label={translateCopy("editorsectionnav.unsavedChanges")} />
                     ) : null}
                     {count > 0 ? (
-                      <span className="c-ed-nav__count" aria-label={translateCopy("authoringissuesdrawer.issues", { value1: String(count) })}>
+                      <span className="c-ed-nav__count" aria-label={issueCountLabel(count, locale)}>
                         {count}
                       </span>
                     ) : null}

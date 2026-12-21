@@ -1,3 +1,4 @@
+import { formatJsonPointer } from '@daoyuan/schema/json-pointer';
 import { z } from 'zod';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
@@ -21,7 +22,7 @@ import {
   requireWorkshopAuthoringEntrySize,
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
 } from './section-size';
-import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopDraftAddedEntry, WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntryResourceKind,
   regexLocalIdSchema,
@@ -98,6 +99,12 @@ export type TavernJsonImportExistingEntry = Readonly<{
 export type TavernJsonImportPreview = Readonly<{
   format: TavernJsonImportFormat | null;
   entries: readonly TavernJsonImportEntryCandidateV2[];
+  /**
+   * The JSON pointer of every source object, in file order, whether or not it
+   * converted; `entries` aligns with it whenever it is not empty. An issue
+   * belongs to the source object whose pointer is its path or a prefix of it.
+   */
+  sourcePaths: readonly string[];
   counts: Readonly<{ total: number; worldbook: number; regex: number; script: number }>;
   issues: readonly TavernJsonImportIssue[];
   canImport: boolean;
@@ -254,14 +261,8 @@ type LocatedCandidate = Readonly<{
   candidate: TavernJsonImportEntryCandidateV2;
 }>;
 
-function pointerSegment(value: string | number): string {
-  return String(workshopJsonDiagnosticPathSegment(value))
-    .replaceAll('~', '~0')
-    .replaceAll('/', '~1');
-}
-
 function pointer(path: string, ...segments: readonly (string | number)[]): string {
-  return `${path}${segments.map((segment) => `/${pointerSegment(segment)}`).join('')}`;
+  return path + formatJsonPointer(segments.map(workshopJsonDiagnosticPathSegment));
 }
 
 function issue(
@@ -330,6 +331,7 @@ function emptyPreview(issues: readonly TavernJsonImportIssue[]): TavernJsonImpor
   return Object.freeze({
     format: null,
     entries: Object.freeze([]),
+    sourcePaths: Object.freeze([]),
     counts: Object.freeze({ total: 0, worldbook: 0, regex: 0, script: 0 }),
     issues: Object.freeze([...issues]),
     canImport: false,
@@ -461,7 +463,7 @@ function appendWorldbookUnsupportedFields(
   }
 }
 
-function importedDraftEntry(candidate: TavernJsonImportEntryCandidateV2): WorkshopDraftEntry {
+function importedDraftEntry(candidate: TavernJsonImportEntryCandidateV2): WorkshopDraftAddedEntry {
   return editorEntryKind(candidate.type).importedEntry!(candidate);
 }
 
@@ -477,7 +479,10 @@ function appendCandidateIssues(
   }
   const fullEntry = importedDraftEntry(parsed.data);
   try {
-    requireWorkshopAuthoringEntrySize(fullEntry);
+    // The budget measures the body as a Regex/script resource stores it: an
+    // addition's operation is implied there, so it does not count.
+    const { operation: _operation, ...body } = fullEntry;
+    requireWorkshopAuthoringEntrySize(body);
   } catch (error) {
     if (!(error instanceof WorkshopAuthoringError) || error.code !== 'AUTHORING_SECTION_TOO_LARGE') {
       issues.add(issue('error', 'field-invalid', basePath, 'The entry cannot be represented as canonical JSON.'));
@@ -969,6 +974,7 @@ function parseScriptEntry(
   if (candidate?.type === 'script') appendEntryPublishIssues(candidate, '', issues);
   return buildPreview(
     'script-single',
+    [''],
     candidate ? [Object.freeze({ path: '', candidate })] : [],
     options,
     issues,
@@ -1138,6 +1144,7 @@ function exceedsSerializedCandidateBudget(
 
 function buildPreview(
   format: TavernJsonImportFormat,
+  sourcePaths: readonly string[],
   located: readonly LocatedCandidate[],
   options: TavernJsonImportParseOptions,
   issues: TavernJsonImportIssueCollector,
@@ -1163,6 +1170,7 @@ function buildPreview(
   return Object.freeze({
     format,
     entries: Object.freeze(hasErrors ? [] : mapped),
+    sourcePaths: Object.freeze(sourcePaths),
     counts,
     issues: previewIssues,
     canImport: !hasErrors && mapped.length > 0,
@@ -1229,12 +1237,12 @@ export function parseTavernJsonImport(
         'Top-level worldbook metadata does not create Workshop entries.',
       ));
     }
-    const located = rawEntries.flatMap(([recordKey, rawEntry]) => {
-      const basePath = pointer('/entries', recordKey);
-      const candidate = parseWorldbookEntry(rawEntry, recordKey, basePath, issues);
+    const sourcePaths = rawEntries.map(([recordKey]) => pointer('/entries', recordKey));
+    const located = rawEntries.flatMap(([recordKey, rawEntry], index) => {
+      const candidate = parseWorldbookEntry(rawEntry, recordKey, sourcePaths[index]!, issues);
       return candidate ? [candidate] : [];
     });
-    return buildPreview('worldbook', located, options, issues);
+    return buildPreview('worldbook', sourcePaths, located, options, issues);
   }
 
   if (Array.isArray(root)) {
@@ -1249,12 +1257,12 @@ export function parseTavernJsonImport(
         `The regex count exceeds the import limit of ${formatCount(WORKSHOP_LOCAL_JSON_MAX_ENTRIES)}.`,
       )]);
     }
+    const sourcePaths = root.map((_, index) => pointer('', index));
     const located = root.flatMap((rawRegex, index) => {
-      const basePath = pointer('', index);
-      const candidate = parseRegexEntry(rawRegex, basePath, issues);
+      const candidate = parseRegexEntry(rawRegex, sourcePaths[index]!, issues);
       return candidate ? [candidate] : [];
     });
-    return buildPreview('regex-batch', located, options, issues);
+    return buildPreview('regex-batch', sourcePaths, located, options, issues);
   }
 
   // One native object at a time: a script, or a folder that is refused.
@@ -1271,7 +1279,7 @@ export function parseTavernJsonImport(
     )
   ) {
     const candidate = parseRegexEntry(root, '', issues);
-    return buildPreview('regex-single', candidate ? [candidate] : [], options, issues);
+    return buildPreview('regex-single', [''], candidate ? [candidate] : [], options, issues);
   }
 
   return emptyPreview([issue(
@@ -1283,7 +1291,7 @@ export function parseTavernJsonImport(
 }
 
 export type TavernJsonImportedEntry = Readonly<{
-  entry: WorkshopDraftEntry;
+  entry: WorkshopDraftAddedEntry;
   /** The native Regex ID, kept as the entry's local ID when unused. */
   sourceId: string | null;
 }>;
@@ -1292,18 +1300,18 @@ export type TavernJsonImportedEntry = Readonly<{
  * Parses exactly one native Regex or script object with the same importer,
  * normalization and publication checks as the import preview. A resource
  * upload checks the resulting kind without parsing a second time. A collection
- * cannot be imported as a single resource, even if it contains just one entry.
+ * is allowed only for in-place editing of one entry, never for an uploaded resource.
  */
 export function parseTavernJsonImportEntry(
   text: string,
-  options: Readonly<{ scriptEditingEnabled: boolean }>,
+  options: Readonly<{ scriptEditingEnabled: boolean; allowSingleItemCollection?: boolean }>,
 ): TavernJsonImportedEntry | 'too-large' | null {
   const preview = parseTavernJsonImport(text, {
     mode: 'append',
     existingEntries: [],
     scriptEditingEnabled: options.scriptEditingEnabled,
   });
-  if (preview.format !== 'regex-single' && preview.format !== 'script-single') return null;
+  if (!options.allowSingleItemCollection && preview.format !== 'regex-single' && preview.format !== 'script-single') return null;
   if (preview.issues.some(({ code }) => code === 'entry-too-large')) return 'too-large';
   const [candidate] = preview.entries;
   if (!preview.canImport || preview.entries.length !== 1 || !candidate) {

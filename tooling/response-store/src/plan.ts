@@ -6,11 +6,12 @@ import { z } from 'zod';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { appSchema, targetSchema } from '@daoyuan/response-store-tooling/cloudflare';
-import { isVersionId, type Inventory } from '@daoyuan/response-store-tooling/retention';
+import { retentionPolicySchema, workerVersionIdSchema } from '@daoyuan/cache/response-store-policy';
+import { targetSchema } from '@daoyuan/cli/target';
+import { appSchema } from '@daoyuan/response-store-tooling/cloudflare';
+import type { Inventory } from '@daoyuan/response-store-tooling/retention';
 
 /** The reviewed plan preview writes and apply re-checks before deleting. */
-const versionIdSchema = z.string().refine(isVersionId, 'Expected a Worker version ID');
 export const retentionPlanSchema = z.strictObject({
   schemaVersion: z.literal(1),
   app: appSchema,
@@ -18,13 +19,9 @@ export const retentionPlanSchema = z.strictObject({
   worker: z.string(),
   bucket: z.string(),
   generatedAt: z.iso.datetime(),
-  policy: z.strictObject({
-    rollbackDepth: z.number().int().nonnegative(),
-    retain: z.array(versionIdSchema),
-    settleMs: z.number().int().nonnegative(),
-  }),
+  policy: retentionPolicySchema,
   inventory: z.unknown(),
-  retire: z.array(z.strictObject({ versionId: versionIdSchema, layouts: z.array(z.string()) })),
+  retire: z.array(z.strictObject({ versionId: workerVersionIdSchema, layouts: z.array(z.string()) })),
 });
 export type RetentionPlan = z.infer<typeof retentionPlanSchema>;
 

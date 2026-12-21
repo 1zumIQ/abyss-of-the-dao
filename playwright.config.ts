@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { defineConfig, devices, type Project } from '@playwright/test';
-import { retries } from './packages/config/testing/playwright';
+import { retries, trace } from './packages/config/testing/playwright';
 import {
   CATALOG_ASSET_ORIGIN_READY_PATH,
   catalogAssetOrigin,
@@ -106,7 +106,7 @@ export default defineConfig({
     baseURL,
     // Taking a DOM snapshot for every action (including 1,023 Tab presses)
     // competes with the browser. Full CI records the diagnostic retry.
-    trace: retries ? 'on-first-retry' : 'retain-on-failure',
+    trace,
   },
   globalSetup: [
     // Specs build their static fixtures through one compiler for the run.

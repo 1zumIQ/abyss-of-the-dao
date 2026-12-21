@@ -18,6 +18,7 @@ import {
   releaseEnvFiles,
   type ReleaseEnvValueResolution,
 } from '../env/release-env';
+import { createScriptReleaseId, parseScriptChannel } from './script-release-manifest';
 import { publishScriptAssets, type PublishScriptAssetsOptions } from './publish-script-assets';
 import {
   formatReleaseIntro,
@@ -40,13 +41,8 @@ export type ReleaseScriptArgs = Readonly<{
 }>;
 
 /** Release options before channel defaults, as the CLI operation passes them. */
-export type ScriptReleaseRequest = Readonly<{
-  channel: ScriptChannel;
-  canonicalOrigin?: string;
-  appOrigin?: string;
-  assetOrigin?: string;
-  allowDirty?: boolean;
-}>;
+export type ScriptReleaseRequest = Pick<ReleaseScriptArgs, 'channel'>
+  & Partial<Omit<ReleaseScriptArgs, 'channel'>>;
 
 type RunPnpmResult = {
   stdout?: string;
@@ -106,7 +102,7 @@ export function resolveWorkshopPublicSentryDsn(
 
 /** Applies channel defaults: Production origins, the CDN asset origin, and a required Preview app origin. */
 export function resolveScriptReleaseArgs(request: ScriptReleaseRequest): ReleaseScriptArgs {
-  const channel = parseChannel(request.channel);
+  const channel = parseScriptChannel(request.channel);
   const canonicalOrigin = request.canonicalOrigin ?? (channel === 'prod'
     ? DEFAULT_SCRIPT_PROD_APP_ORIGIN
     : previewOrigin());
@@ -246,7 +242,7 @@ export async function runScriptRelease(args: ReleaseScriptArgs, {
     root, args.channel === 'prod' ? 'production' : 'preview', environment,
   );
   if (sentryUpload !== undefined) sourceDirty ??= (await getGitStatus()).trim() !== '';
-  const releaseId = createReleaseId(now(), gitSha);
+  const releaseId = createScriptReleaseId(now(), gitSha);
   log(formatReleaseIntro({ channel: args.channel, releaseId }));
   log(formatReleaseTrustRoot(publicKeyRegistry.source));
   log('');
@@ -362,16 +358,4 @@ async function runPnpmStep(
   if (stderr) {
     process.stderr.write(stderr);
   }
-}
-
-function parseChannel(value: string): ScriptChannel {
-  if (value === 'prod' || value === 'preview') {
-    return value;
-  }
-  throw new Error(`Invalid channel: ${value}`);
-}
-
-function createReleaseId(date: Date, gitSha: string): string {
-  const timestamp = date.toISOString().replace(/\.\d{3}Z$/, '').replace(/[-:T]/g, '');
-  return `${timestamp}-${gitSha.slice(0, 7)}`;
 }

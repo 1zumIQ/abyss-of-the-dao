@@ -395,7 +395,7 @@ export const admitWikiGeneration = Effect.fn('wiki-authoring.admit-wiki-generati
       const kept: Record<WikiGenerationSkipReason, number> = {
         human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0,
       };
-      const skipped: { entryId: string; reason: WikiGenerationSkipReason }[] = [];
+      const skipped: WikiGenerationRunRecord['skipped'][number][] = [];
       const toWrite: string[] = [];
       for (const entry of candidates) {
         const reason = refusalOf(entry);
@@ -584,8 +584,11 @@ export type WikiGenerationLaneRuntime = Readonly<{
   >;
   readProposed(runId: string, entryIds: readonly string[]): Promise<readonly string[]>;
   propose(input: WikiGeneratedProposalInput): Promise<boolean>;
-  /** Starts one publication run. A failed start loses nothing, so it never throws. */
-  startPublication(): Promise<void>;
+  /**
+   * Starts one publication run of this package. A failed start loses
+   * nothing, so it never throws.
+   */
+  startPublication(packageId: string): Promise<void>;
   /**
    * What the lane's Agent spent, claimed for one report: `null` once its
    * Agent was released or reconciliation already reported it, so a lane's
@@ -887,7 +890,7 @@ export function runWikiGenerationLane(
       }));
       if (!input.review && unsettled.some(({ status }) => status === 'selected')) {
         yield* workflowStep(step, `${label}: publish`, POLICIES.persistence, Effect.gen(function* () {
-          yield* portStep(() => runtime.startPublication());
+          yield* portStep(() => runtime.startPublication(input.packageId));
           return null;
         }));
       }

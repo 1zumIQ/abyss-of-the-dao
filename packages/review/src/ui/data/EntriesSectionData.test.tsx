@@ -33,10 +33,13 @@ const entryIds = {
   c: 'entry_01890d57-02d8-7cc1-98a1-123456789a0c',
 };
 
-function entry(overrides: Partial<ReviewEntrySummaryTransport>): ReviewEntrySummaryTransport {
+type AddedEntrySummary = Extract<ReviewEntrySummaryTransport, { operation: 'add' }>;
+
+function entry(overrides: Partial<AddedEntrySummary>): AddedEntrySummary {
   return {
     entryId: entryIds.a,
     type: 'worldbook',
+    operation: 'add',
     label: '条目甲',
     position: 0,
     enabled: true,
@@ -54,9 +57,14 @@ const entries = [
 ];
 
 type Reply = Readonly<{ status: number; body: unknown }>;
-const page = (items: ReviewEntrySummaryTransport[], total = items.length, nextOffset: number | null = null): Reply => ({
+const page = (
+  items: ReviewEntrySummaryTransport[],
+  total = items.length,
+  nextOffset: number | null = null,
+  contentVersion = 2,
+): Reply => ({
   status: 200,
-  body: { schemaVersion: 3, data: { kind: 'entries', contentVersion: 2, items, total, nextOffset } },
+  body: { schemaVersion: 3, data: { kind: 'entries', contentVersion, items, total, nextOffset } },
 });
 
 /** Section reads as the browser sends them, answered in order; the last reply repeats. */
@@ -113,6 +121,31 @@ describe('EntriesSectionData', () => {
     renderEntries();
 
     expect(within(await entryButton(label)).getByText(badge)).toBeInTheDocument();
+  });
+
+  it('lists an in-place replacement by its target in its kind group and opens it', async () => {
+    const replacementId = 'entry_01890d57-02d8-7cc1-98a1-123456789a0d';
+    serveSections(page([
+      entries[0]!,
+      {
+        entryId: replacementId,
+        type: 'worldbook',
+        operation: 'replace',
+        target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow_field' },
+        position: 1,
+      },
+    ], 2, null, 4));
+    const onSelectSection = renderEntries();
+
+    const group = await screen.findByRole('region', { name: td('regexplacementlabels.worldbook') });
+    const row = within(group).getByRole('button', { name: (name) => name.startsWith('daoyuan.worldbook.snow_field') });
+    expect(within(row).getByText(t('entryrow.inPlaceReplacement'))).toBeInTheDocument();
+    expect(within(row).getByText('daoyuan.core')).toBeInTheDocument();
+    // A replacement has no switch of its own, so it shows no switch badge.
+    expect(within(row).queryByText(t('entryrow.disable'))).not.toBeInTheDocument();
+
+    fireEvent.click(row);
+    expect(onSelectSection).toHaveBeenCalledWith({ kind: 'entry', entryId: replacementId });
   });
 
   it('selects the entry modal on click', async () => {

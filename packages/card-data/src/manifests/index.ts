@@ -1,7 +1,9 @@
 export {
+  CardManifestComponentViewUnavailableError,
   InvalidPublishedCardManifestError,
   UnsupportedCardCoreVersionError,
   createPublishedCardManifestLoader,
+  type PublishedCardCoreSnapshot,
   type PublishedCardManifestLoader,
   type PublishedCardManifestLoaderOptions,
   type PublishedCardManifestReviewedSnapshot,
@@ -12,6 +14,8 @@ export {
 } from './loader';
 export {
   isPublishedCardCoreVersion,
+  loadPublishedCardCoreSnapshot,
+  loadVerifiedCardCoreSnapshot,
   loadPublishedCardManifest,
   loadPublishedCardManifestReviewedSnapshot,
   loadPublishedCardManifestSnapshot,

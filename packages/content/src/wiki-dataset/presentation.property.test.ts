@@ -99,10 +99,7 @@ describe('Workshop entry image labels', () => {
     );
   });
 
-  // Counterexample: themes ['a', 'a', 'a 1'] label as ['a 1', 'a 2', 'a 1'],
-  // because an authored theme can equal a generated "theme ordinal" label.
-  // The function has no production caller yet; reported rather than fixed.
-  it.fails('labels distinct images distinctly', () => {
+  it('labels distinct images distinctly', () => {
     fc.assert(
       fc.property(themesArb, (images) => {
         const labels = wikiEntryImageLabels(images);

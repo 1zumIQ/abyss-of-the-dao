@@ -7,8 +7,8 @@ import {
   PUBLISHED_VERSION_KEYS,
   TERM_INDEX_LATEST_VERSION_KEY,
   isRegisteredVersionKey,
-  type VersionKey,
 } from '@daoyuan/content/versioning';
+import { termIndexDataSchema } from '@daoyuan/content/terms/index';
 import { z } from 'zod';
 
 export const SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION = 6 as const;
@@ -22,43 +22,64 @@ const REVALIDATING_FIVE_MINUTE_LATEST_CACHE_CONTROL =
 
 export type ScriptChannel = (typeof SCRIPT_CHANNELS)[number];
 
-const safeTokenSchema = z.string()
-  .transform((value) => value.trim())
-  .pipe(z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u));
+const scriptChannelSchema = z.enum(SCRIPT_CHANNELS);
+export function parseScriptChannel(value: string | undefined): ScriptChannel {
+  const parsed = scriptChannelSchema.safeParse(value);
+  if (!parsed.success) throw new Error(`Invalid channel: ${value ?? ''}`);
+  return parsed.data;
+}
 
-const generatedAtSchema = z.string()
-  .refine((value) => Number.isFinite(Date.parse(value)), 'Expected a valid timestamp')
-  .transform((value) => new Date(value).toISOString());
+export function createScriptReleaseId(date: Date, gitSha: string): string {
+  const timestamp = date.toISOString().replace(/\.\d{3}Z$/, '').replace(/[-:T]/g, '');
+  return `${timestamp}-${gitSha.slice(0, 7)}`;
+}
 
-const originSchema = z.string()
-  .transform((value) => value.trim())
-  .pipe(
-    z.string()
-      .refine(isHttpOrigin, 'Expected an HTTP(S) origin')
-      .transform((value) => new URL(value).origin),
-  );
+export function trimScriptOrigin(origin: string): string {
+  return origin.replace(/\/+$/, '');
+}
 
-const sourceVersionSchema = z.custom<VersionKey>(
-  isRegisteredVersionKey,
-  'Expected a registered catalog version',
-);
+const safeTokenSchema = z.string().trim().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u);
+const originSchema = z.string().trim().pipe(termIndexDataSchema.shape.appOrigin);
 
 const termIndexPathSchema = z.string().refine(
   isRegisteredTermIndexPath,
   'Expected a registered term index path',
 );
 
+const widgetFiles = {
+  loader: 'daoyuan-term-widget.js',
+  loaderMin: 'daoyuan-term-widget.min.js',
+  runtime: 'daoyuan-term-widget.runtime.js',
+  runtimeMin: 'daoyuan-term-widget.runtime.min.js',
+} as const;
+const applauseFiles = {
+  applause: 'daoyuan-applause.js',
+  applauseMin: 'daoyuan-applause.min.js',
+} as const;
+const workshopFiles = {
+  workshop: 'daoyuan-workshop.js',
+  workshopMin: 'daoyuan-workshop.min.js',
+  workshopController: 'daoyuan-workshop-controller.js',
+  workshopControllerMin: 'daoyuan-workshop-controller.min.js',
+} as const;
+export const SCRIPT_BUNDLES = {
+  ...widgetFiles,
+  ...applauseFiles,
+  ...workshopFiles,
+  workshopSentry: 'daoyuan-workshop-sentry.js',
+} as const;
+
 const filesV5 = z.object({
-  loader: z.literal('daoyuan-term-widget.js'),
-  loaderMin: z.literal('daoyuan-term-widget.min.js'),
-  runtime: z.literal('daoyuan-term-widget.runtime.js'),
-  runtimeMin: z.literal('daoyuan-term-widget.runtime.min.js'),
-  applause: z.literal('daoyuan-applause.js').optional(),
-  applauseMin: z.literal('daoyuan-applause.min.js').optional(),
-  workshop: z.literal('daoyuan-workshop.js').optional(),
-  workshopMin: z.literal('daoyuan-workshop.min.js').optional(),
-  workshopController: z.literal('daoyuan-workshop-controller.js').optional(),
-  workshopControllerMin: z.literal('daoyuan-workshop-controller.min.js').optional(),
+  loader: z.literal(SCRIPT_BUNDLES.loader),
+  loaderMin: z.literal(SCRIPT_BUNDLES.loaderMin),
+  runtime: z.literal(SCRIPT_BUNDLES.runtime),
+  runtimeMin: z.literal(SCRIPT_BUNDLES.runtimeMin),
+  applause: z.literal(SCRIPT_BUNDLES.applause).optional(),
+  applauseMin: z.literal(SCRIPT_BUNDLES.applauseMin).optional(),
+  workshop: z.literal(SCRIPT_BUNDLES.workshop).optional(),
+  workshopMin: z.literal(SCRIPT_BUNDLES.workshopMin).optional(),
+  workshopController: z.literal(SCRIPT_BUNDLES.workshopController).optional(),
+  workshopControllerMin: z.literal(SCRIPT_BUNDLES.workshopControllerMin).optional(),
   termIndexLatest: z.literal('term-index/latest.json'),
   termIndexes: z.array(termIndexPathSchema).min(1),
 });
@@ -71,11 +92,11 @@ function cacheSchema<Latest extends string>(latest: Latest) {
 }
 
 const baseFields = {
-  channel: z.enum(SCRIPT_CHANNELS),
+  channel: scriptChannelSchema,
   releaseId: safeTokenSchema,
   gitSha: safeTokenSchema,
-  sourceVersion: sourceVersionSchema,
-  generatedAt: generatedAtSchema,
+  sourceVersion: termIndexDataSchema.shape.sourceVersion,
+  generatedAt: termIndexDataSchema.shape.generatedAt,
   assetOrigin: originSchema,
   appOrigin: originSchema,
   files: filesV5,
@@ -89,12 +110,13 @@ const fiveMinuteFields = {
 } as const;
 const v5Fields = { ...baseFields, cache: cacheSchema(LATEST_CACHE_CONTROL) } as const;
 
-const scriptReleaseManifestDataSchema = z.object({
+const currentManifest = z.object({
   ...v5Fields,
   files: filesV5.extend({
-    workshopSentry: z.literal('daoyuan-workshop-sentry.js').optional(),
+    workshopSentry: z.literal(SCRIPT_BUNDLES.workshopSentry).optional(),
   }),
-}).superRefine(validateScriptReleaseManifest);
+});
+const scriptReleaseManifestDataSchema = currentManifest.superRefine(validateScriptReleaseManifest);
 
 const fiveMinuteDataSchema = z.object(fiveMinuteFields)
   .superRefine(validateScriptReleaseManifest);
@@ -129,56 +151,27 @@ export const scriptReleaseManifestCodec = createVersionedEnvelopeCodec<
 });
 
 export function createScriptReleaseManifest({
-  channel,
-  releaseId,
-  gitSha,
-  generatedAt,
-  assetOrigin,
-  appOrigin,
   includeApplause = true,
   includeWorkshop = true,
   includeWorkshopSentry = includeWorkshop,
-}: {
-  channel: ScriptChannel;
-  releaseId: string;
-  gitSha: string;
-  generatedAt: string;
-  assetOrigin: string;
-  appOrigin: string;
+  ...metadata
+}: Omit<ScriptReleaseManifest, 'sourceVersion' | 'cache' | 'files'> & {
   includeApplause?: boolean;
   includeWorkshop?: boolean;
   includeWorkshopSentry?: boolean;
 }): ScriptReleaseManifest {
   return scriptReleaseManifestDataSchema.parse({
-    channel,
-    releaseId,
-    gitSha,
+    ...metadata,
     sourceVersion: TERM_INDEX_LATEST_VERSION_KEY,
-    generatedAt,
-    assetOrigin,
-    appOrigin,
     cache: {
       latest: LATEST_CACHE_CONTROL,
       release: RELEASE_CACHE_CONTROL,
     },
     files: {
-      loader: 'daoyuan-term-widget.js',
-      loaderMin: 'daoyuan-term-widget.min.js',
-      runtime: 'daoyuan-term-widget.runtime.js',
-      runtimeMin: 'daoyuan-term-widget.runtime.min.js',
-      ...(includeApplause ? {
-        applause: 'daoyuan-applause.js' as const,
-        applauseMin: 'daoyuan-applause.min.js' as const,
-      } : {}),
-      ...(includeWorkshop ? {
-        workshop: 'daoyuan-workshop.js' as const,
-        workshopMin: 'daoyuan-workshop.min.js' as const,
-        workshopController: 'daoyuan-workshop-controller.js' as const,
-        workshopControllerMin: 'daoyuan-workshop-controller.min.js' as const,
-      } : {}),
-      ...(includeWorkshopSentry ? {
-        workshopSentry: 'daoyuan-workshop-sentry.js' as const,
-      } : {}),
+      ...widgetFiles,
+      ...(includeApplause ? applauseFiles : {}),
+      ...(includeWorkshop ? workshopFiles : {}),
+      ...(includeWorkshopSentry ? { workshopSentry: SCRIPT_BUNDLES.workshopSentry } : {}),
       termIndexLatest: 'term-index/latest.json',
       termIndexes: PUBLISHED_VERSION_KEYS.map((version) => `term-index/${version}.json`),
     },
@@ -233,19 +226,7 @@ function schemaVersionLabel(value: unknown): string {
 }
 
 function validateScriptReleaseManifest(
-  manifest: {
-    sourceVersion: VersionKey;
-    files: {
-      applause?: 'daoyuan-applause.js';
-      applauseMin?: 'daoyuan-applause.min.js';
-      workshop?: 'daoyuan-workshop.js';
-      workshopMin?: 'daoyuan-workshop.min.js';
-      workshopController?: 'daoyuan-workshop-controller.js';
-      workshopControllerMin?: 'daoyuan-workshop-controller.min.js';
-      workshopSentry?: 'daoyuan-workshop-sentry.js';
-      termIndexes: string[];
-    };
-  },
+  manifest: Pick<z.output<typeof currentManifest>, 'sourceVersion' | 'files'>,
   context: z.RefinementCtx,
 ): void {
   if ((manifest.files.applause === undefined) !== (manifest.files.applauseMin === undefined)) {
@@ -302,18 +283,4 @@ function validateScriptReleaseManifest(
 function isRegisteredTermIndexPath(value: string): boolean {
   const match = /^term-index\/(v[0-9]+)\.json$/u.exec(value);
   return match !== null && isRegisteredVersionKey(match[1]);
-}
-
-function isHttpOrigin(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return (url.protocol === 'http:' || url.protocol === 'https:')
-      && url.username === ''
-      && url.password === ''
-      && url.pathname === '/'
-      && url.search === ''
-      && url.hash === '';
-  } catch {
-    return false;
-  }
 }

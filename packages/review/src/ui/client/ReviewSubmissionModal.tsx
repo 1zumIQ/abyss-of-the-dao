@@ -14,6 +14,7 @@ import { OpeningPresetDetails } from '@daoyuan/release-presentation/ui/OpeningPr
 import { ConsumerReleaseTextFragment } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseTextFragment';
 import { Badge } from '@daoyuan/ui/badge';
 import { EntryView } from '@daoyuan/review/ui/display/EntryView';
+import { ReplacementEntryView } from '@daoyuan/review/ui/display/ReplacementEntryView';
 import {
   RefreshActionButton,
 } from '@daoyuan/ui/refresh-action-button';
@@ -153,6 +154,27 @@ export function ReviewSubmissionModal({
   }
 
   const { raw } = detail;
+  // An in-place replacement has no entry of its own: it presents its target and patch.
+  if (raw.operation === 'replace') {
+    return (
+      <ModalEntryLayout
+        ariaLabel={raw.target.entryId}
+        dialogClassName="c-workshop-modal"
+        onRequestClose={onClose}
+        resetKey={`review-modal:entry:${raw.entryId}`}
+        summaryClassName="c-workshop-modal__summary"
+        summary={(
+          <ModalSummaryHead badge={reviewEntryKind(raw.type).label} title={raw.target.entryId}>
+            <div className="c-pub-entry-modal__badges">
+              <Badge variant="outline">{translateCopy("reviewsubmissionmodal.inPlaceReplacement")}</Badge>
+            </div>
+          </ModalSummaryHead>
+        )}
+      >
+        <ReplacementEntryView entry={raw} submissionId={submissionId} />
+      </ModalEntryLayout>
+    );
+  }
   const modal = reviewEntryKind(raw.type).modal({ raw, submissionId, assetPreviewById, onClose });
   if (modal !== null) return modal;
 

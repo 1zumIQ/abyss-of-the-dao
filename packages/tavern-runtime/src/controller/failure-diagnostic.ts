@@ -52,6 +52,7 @@ const readbackSlotFields = {
   'card-regexes': 'character-regex',
   'card-scripts': 'character-scripts',
   'primary-worldbooks': 'primary-worldbooks',
+  'replacement-targets': 'replacements',
   blocked: 'snapshot-blocked',
 } as const satisfies Readonly<Record<ApplyReadbackSlot, FailureField>>;
 
@@ -126,7 +127,8 @@ export type ApplyWriteTarget =
   | 'primary-worldbook'
   | 'managed-worldbook'
   | 'character-binding'
-  | 'worldbook-deletion';
+  | 'worldbook-deletion'
+  | 'global-reset';
 
 /**
  * What is known about one write: `confirmed` returned successfully,

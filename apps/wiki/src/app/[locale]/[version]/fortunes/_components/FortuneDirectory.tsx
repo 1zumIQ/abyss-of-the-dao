@@ -36,7 +36,7 @@ export function FortuneDirectory() {
         value={query}
         onValueChange={setQuery}
         onSearchIntent={preloadSearch}
-        placeholder={t('searchFortunesPlaceholder')}
+        placeholder={t(data.stats.byCategory.tiandao || data.stats.byCategory.jiuqi ? 'companionSearch' : 'searchFortunesPlaceholder')}
         className="c-fortune-directory__search"
       />
       <FortuneDirectoryList

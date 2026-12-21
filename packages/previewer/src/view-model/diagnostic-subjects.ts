@@ -1,128 +1,29 @@
-import type { CardSourceType } from '@daoyuan/domain/card-manifest';
+import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './contracts';
+import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 import type { LocalPreviewDiagnosticSubjectV1 } from '@daoyuan/previewer/domain/actual-state';
 import { matchesCardEntrySourceName } from '@daoyuan/previewer/domain/card-entry-name';
 import {
   workshopTavernApplyPlanErrorCodeV1,
   type LocalPreviewTavernApplyRejectionV1,
   type WorkshopTavernApplyPlanFailureEvidenceV1,
-  type WorkshopTavernApplyPlanFailureReasonV1,
-  type workshopTavernApplyEvidenceEntryKindsV1,
-  type workshopTavernApplyUnavailableInputsV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 
+import { workshopEntryPatchFailureLocation, type LocalPreviewReplacementAnalysis } from '@daoyuan/previewer/domain/replacements';
+import { replacementDiagnosticCode } from '@daoyuan/previewer/domain/verdict';
+
 import {
+  LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS,
   localPreviewDiagnosticDetailValueMaxLengthV1,
   localPreviewViewModelProfileV1,
 } from './profile';
 
-type OwnershipSubject = Extract<LocalPreviewDiagnosticSubjectV1, { kind: 'ownership' }>;
-type LocalPreviewOwnershipReasonV1 = OwnershipSubject['candidates'][number]['reasons'][number];
-
-const ownershipReasons: Readonly<Record<LocalPreviewOwnershipReasonV1, null>> = {
-  unbound: null,
-  'binding-count': null,
-  'ledger-count': null,
-  'invalid-binding': null,
-  'invalid-ledger': null,
-  'character-mismatch': null,
-  'installation-mismatch': null,
-  'name-mismatch': null,
-  'multiple-candidates': null,
-};
-export const localPreviewOwnershipReasonsV1 = Object.freeze(
-  Object.keys(ownershipReasons),
-) as readonly [LocalPreviewOwnershipReasonV1, ...LocalPreviewOwnershipReasonV1[]];
-
-/**
- * One locale-free evidence line. Values are bounded host text: null means the
- * host value was unreadable, and the UI supplies every surrounding word.
- */
 export type LocalPreviewDiagnosticDetailV1 =
-  | Readonly<{
-    kind: 'ownership';
-    worldbookName: string;
-    nameTruncated: boolean;
-    bound: boolean;
-    bindingCount: number;
-    validBindingCount: number;
-    ledgerCount: number;
-    validLedgerCount: number;
-    reasons: readonly LocalPreviewOwnershipReasonV1[];
-  }>
-  | Readonly<{
-    kind: 'third-party-entry';
-    name: string | null;
-    uid: number | null;
-  }>
-  | Readonly<{
-    kind: 'locator';
-    sourceType: CardSourceType;
-    name: string | null;
-    position: number;
-    id: string | null;
-  }>
-  | Readonly<{
-    kind: 'locator-expected';
-    sourceType: CardSourceType;
-    name: string;
-    id: string;
-    candidateCount: number;
-  }>
-  | Readonly<{
-    kind: 'locator-candidate';
-    expectedName: string;
-    position: number;
-    name: string | null;
-    id: string | null;
-    idMatches: boolean;
-    nameMatches: boolean;
-  }>
-  | Readonly<{ kind: 'extension'; id: string; version: string | null; versionRange: string }>
-  | Readonly<{
-    kind: 'regex-conflict';
-    characterName: string | null;
-    scope: 'global' | 'preset';
-    externalName: string | null;
-    id: string;
-  }>
-  | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>
-  | Readonly<{
-    kind: 'tavern-apply-rejection';
-    reason: WorkshopTavernApplyPlanFailureReasonV1;
-    /** The stable error code users copy when reporting the rejection. */
-    code: string;
-    packageId: string | null;
-    entryId: string | null;
-  }>
-  | Readonly<{ kind: 'tavern-apply-evidence'; fact: LocalPreviewTavernApplyEvidenceFactV1 }>;
-
-type EntryKind = (typeof workshopTavernApplyEvidenceEntryKindsV1)[number];
-
-/**
- * One bounded comparison fact behind a rejected Tavern apply check, shown in
- * the preflight overlay beside the reason. IDs are public package entry IDs or
- * opaque host IDs; at most four per fact, the rest counted.
- */
+  LocalPreviewDiagnosticOverlayViewModelV1['items'][number]['details'][number];
+type LocalPreviewReplacementDetailReasonV1 = Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>['reason'];
+type LocalPreviewDetailContributorV1 =
+  Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>['contributors'][number];
 type LocalPreviewTavernApplyEvidenceFactV1 =
-  | Readonly<{ type: 'ledger-regex'; recordedId: string | null; signedId: string | null }>
-  | Readonly<{ type: 'observed-regex'; ids: readonly (string | null)[]; omittedCount: number }>
-  | Readonly<{ type: 'entry-count'; expected: number; observed: number }>
-  | Readonly<{
-    type: 'entries';
-    difference: 'missing' | 'unexpected' | 'duplicated';
-    ids: readonly string[];
-    omittedCount: number;
-  }>
-  | Readonly<{
-    type: 'kind';
-    entries: readonly Readonly<{ entryId: string; expectedKind: EntryKind; observedKind: EntryKind }>[];
-    omittedCount: number;
-  }>
-  | Readonly<{ type: 'order' }>
-  | Readonly<{ type: 'unavailable'; inputs: readonly (typeof workshopTavernApplyUnavailableInputsV1)[number][] }>;
-
-/** At most this many IDs per overlay fact; the copied report lists more. */
-export const LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS = 4;
+  Extract<LocalPreviewDiagnosticDetailV1, { kind: 'tavern-apply-evidence' }>['fact'];
 
 function boundedFact<Value>(values: readonly Value[], omitted: number): Readonly<{
   items: Value[];
@@ -243,9 +144,145 @@ export function presentLocalPreviewDiagnosticSubjects(
           versionRange: bounded(subject.versionRange),
         });
         break;
+      case 'release-ineligible':
+        add(releaseIneligibleDetail(subject.packageId, subject.version, subject.componentIds));
+        break;
     }
   }
   return { details, omittedDetailCount };
+}
+
+function releaseIneligibleDetail(
+  packageId: string,
+  version: string,
+  componentIds: readonly string[],
+): LocalPreviewDiagnosticDetailV1 {
+  const components = boundedFact(componentIds.map((id) => bounded(id)), 0);
+  return {
+    kind: 'release-ineligible',
+    packageId: bounded(packageId),
+    version: bounded(version),
+    componentIds: Object.freeze(components.items),
+    omittedComponentCount: components.omittedCount,
+  };
+}
+
+/**
+ * The ineligible historical releases a check names, each once, as bounded
+ * details: the release and the card components it conflicts with.
+ */
+export function presentLocalPreviewIneligibleReleases(
+  releases: readonly Readonly<{ packageId: string; version: string; componentIds: readonly string[] }>[],
+): Readonly<{ details: readonly LocalPreviewDiagnosticDetailV1[]; omittedDetailCount: number }> {
+  const byRelease = new Map<string, Readonly<{ packageId: string; version: string; componentIds: Set<string> }>>();
+  for (const { packageId, version, componentIds } of releases) {
+    const key = `${packageId}\u0000${version}`;
+    const release = byRelease.get(key) ?? { packageId, version, componentIds: new Set<string>() };
+    for (const componentId of componentIds) release.componentIds.add(componentId);
+    byRelease.set(key, release);
+  }
+  const all = [...byRelease.entries()]
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([, release]) => releaseIneligibleDetail(release.packageId, release.version, [...release.componentIds].sort()));
+  const limit = localPreviewViewModelProfileV1.diagnosticDetails;
+  return {
+    details: Object.freeze(all.slice(0, limit).map((detail) => Object.freeze(detail))),
+    omittedDetailCount: Math.max(0, all.length - limit),
+  };
+}
+
+function replacementDetail(
+  reason: LocalPreviewReplacementDetailReasonV1,
+  target: Readonly<{ packageId: string; entryId: string }>,
+  ownerVersion: string | null,
+  pointer: string | null,
+  contributors: readonly LocalPreviewDetailContributorV1[],
+  location?: Pick<Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>, 'line' | 'failure' | 'baseVersion'>,
+): LocalPreviewDiagnosticDetailV1 {
+  const listed = boundedFact(contributors.map(({ packageId, version, entryId }) => Object.freeze({
+    packageId: bounded(packageId),
+    version: bounded(version),
+    entryId: bounded(entryId),
+  })), 0);
+  return Object.freeze({
+    kind: 'replacement',
+    ...location,
+    reason,
+    packageId: bounded(target.packageId),
+    entryId: bounded(target.entryId),
+    ownerVersion: bounded(ownerVersion),
+    pointer: bounded(pointer),
+    contributors: Object.freeze(listed.items),
+    omittedContributorCount: listed.omittedCount,
+  });
+}
+
+type LocalPreviewReplacementCheckCodeV1 = typeof replacementDiagnosticCode[keyof typeof replacementDiagnosticCode];
+
+/**
+ * The evidence behind each blocking replacement check of one analysis: each
+ * names the target and the exact owner version, a conflict names its JSON
+ * Pointer and every contributing package, exact version and patch entry ID.
+ */
+export function presentLocalPreviewReplacementDetails(
+  analysis: LocalPreviewReplacementAnalysis | null,
+): Readonly<Partial<Record<LocalPreviewReplacementCheckCodeV1, readonly LocalPreviewDiagnosticDetailV1[]>>> {
+  const byCode = new Map<LocalPreviewReplacementCheckCodeV1, LocalPreviewDiagnosticDetailV1[]>();
+  const add = (code: LocalPreviewReplacementCheckCodeV1, detail: LocalPreviewDiagnosticDetailV1) => {
+    const details = byCode.get(code) ?? [];
+    if (details.length < localPreviewViewModelProfileV1.diagnosticDetails) details.push(detail);
+    byCode.set(code, details);
+  };
+  for (const issue of analysis?.issues ?? []) {
+    if (issue.kind === 'target') {
+      add(replacementDiagnosticCode[issue.kind], replacementDetail(issue.reason, issue.target, issue.ownerVersion, null, [issue.declaration]));
+    } else {
+      add(replacementDiagnosticCode[issue.kind], replacementDetail(
+        'character-pool-slot',
+        { packageId: DAOYUAN_CORE_ID, entryId: issue.entryId },
+        issue.coreVersion,
+        null,
+        [],
+      ));
+    }
+  }
+  for (const target of analysis?.targets ?? []) {
+    switch (target.status) {
+      case 'merged':
+        break;
+      case 'original-unavailable':
+        add(replacementDiagnosticCode[target.status], replacementDetail(
+          'original-unavailable', target.target, target.ownerVersion, null, target.declarations,
+        ));
+        break;
+      case 'invalid-patch':
+        for (const { declaration, failure } of target.failures) {
+          const { pointer, ...location } = workshopEntryPatchFailureLocation(failure);
+          add(replacementDiagnosticCode[target.status], replacementDetail(
+            'invalid-patch',
+            target.target,
+            target.ownerVersion,
+            pointer,
+            [declaration],
+            { ...location, failure: failure.reason },
+          ));
+        }
+        break;
+      case 'conflict':
+        for (const { pointer, contributors, ...location } of target.conflicts) {
+          add(replacementDiagnosticCode[target.status], replacementDetail('conflict', target.target, target.ownerVersion, pointer, contributors, location));
+        }
+        break;
+      case 'invalid-result':
+        for (const pointer of target.invalidPointers.length > 0 ? target.invalidPointers : [null]) {
+          add(replacementDiagnosticCode[target.status], replacementDetail(
+            'invalid-result', target.target, target.ownerVersion, pointer, target.declarations,
+          ));
+        }
+        break;
+    }
+  }
+  return Object.freeze(Object.fromEntries([...byCode].map(([code, details]) => [code, Object.freeze(details)])));
 }
 
 /**

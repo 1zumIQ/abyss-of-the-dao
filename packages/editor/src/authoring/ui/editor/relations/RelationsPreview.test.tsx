@@ -9,6 +9,7 @@ import type { WorkshopDraftResolutionPreviewV1 } from '@daoyuan/editor/authoring
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
+import { TooltipProvider } from '@daoyuan/ui/tooltip';
 
 import { authoringDataKeys } from '../../data-keys';
 import { messages } from './messages';
@@ -25,6 +26,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../../api/relations', () => api);
 
 const draftId = 'fixture';
+const packageId = 'mod:example.self';
 type Preview = Pick<WorkshopDraftResolutionPreviewV1, 'revision' | 'resolvable' | 'compatibleCoreVersions' | 'attempts'>;
 
 const resolvedPreview: Preview = {
@@ -36,7 +38,11 @@ const resolvedPreview: Preview = {
     status: 'resolved',
     dependencyPath: [],
     dependencyDeclarations: [],
-    loadOrder: [{ id: 'mod:example.fixture', kind: 'package' }],
+    loadOrder: [
+      { id: 'daoyuan.core', kind: 'core' },
+      { id: 'mod:example.fixture', kind: 'package' },
+      { id: packageId, kind: 'package' },
+    ],
   }],
 };
 
@@ -58,7 +64,7 @@ function RevalidationHandle() {
 function view(revision: number | null): ReactNode {
   return (
     <>
-      <RelationsPreview draftId={draftId} revision={revision} />
+      <RelationsPreview draftId={draftId} packageId={packageId} revision={revision} />
       <RevalidationHandle />
     </>
   );
@@ -67,21 +73,22 @@ function view(revision: number | null): ReactNode {
 function renderPreview(revision: number | null) {
   const wrapper = ({ children }: Readonly<{ children: ReactNode }>) => (
     <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
-      <LocaleProvider>{children}</LocaleProvider>
+      <LocaleProvider><TooltipProvider>{children}</TooltipProvider></LocaleProvider>
     </SWRConfig>
   );
   return render(view(revision), { wrapper });
 }
 
-const coreResult = () => t('relationspreview.coreVersion', { value1: '5.2.0' });
+const coreResult = () => t('checks.compatibleCore');
 
 beforeEach(() => {
   server.responses = [resolvedPreview];
+  api.searchRegistryTargets.mockReset().mockResolvedValue([]);
   api.getDraftResolutionPreview.mockReset().mockImplementation(async () => {
     const next = server.responses.shift();
     if (next === undefined) return new Promise(() => {});
     if (next instanceof Error) throw next;
-    return { draftId, ...next };
+    return { draftId, version: { status: 'valid', value: '1.0.0' }, ...next };
   });
 });
 
@@ -105,26 +112,45 @@ describe('RelationsPreview', () => {
     expect(screen.queryByText('Private internal English resolver diagnostic')).not.toBeInTheDocument();
   });
 
+  it.each(['en', 'zh'] as const)('names the release and retired components of an ineligible release in %s', async (locale: Locale) => {
+    server.responses = [{
+      revision: 1, resolvable: false, compatibleCoreVersions: [], attempts: [{
+        coreVersion: '5.6.0', status: 'failed', issues: [{
+          code: 'RELEASE_INELIGIBLE', message: 'Private internal English resolver diagnostic',
+          decisionTrail: [], dependencyPath: [], packageId: 'mod:pub.legacy', version: '1.2.0',
+          componentIds: ['daoyuan.realm.immortal', 'daoyuan.regex.core.mvu.statusbar'],
+        }],
+      }],
+    }];
+    act(() => { setClientLocale(locale); });
+    renderPreview(1);
+
+    expect(await screen.findByText(translate(messages, locale, 'RELEASE_INELIGIBLE', {
+      packageId: 'mod:pub.legacy',
+      version: '1.2.0',
+      components: 'daoyuan.realm.immortal · daoyuan.regex.core.mvu.statusbar',
+    }))).toBeInTheDocument();
+    expect(screen.queryByText('Private internal English resolver diagnostic')).not.toBeInTheDocument();
+  });
+
   it('shows the checking state on the badge while results revalidate', async () => {
     renderPreview(1);
-    await screen.findByText(t('relationspreview.checksPassed'));
-    fireEvent.click(screen.getByText(t('resolvedattemptdetails.dependencyCheckDetails')));
+    await screen.findByText(t('checks.passed'));
 
     act(() => { void revalidate(); });
 
-    expect(screen.getByText(t('relationspreview.checking'))).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByText(t('checks.checking'))).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByText('mod:example.fixture')).toBeVisible();
   });
 
-  it('keeps the expanded details once revalidation completes', async () => {
+  it('keeps the load order once revalidation completes', async () => {
     server.responses = [resolvedPreview, resolvedPreview];
     renderPreview(1);
-    await screen.findByText(t('relationspreview.checksPassed'));
-    fireEvent.click(screen.getByText(t('resolvedattemptdetails.dependencyCheckDetails')));
+    await screen.findByText(t('checks.passed'));
 
     await act(async () => { await revalidate(); });
 
-    expect(screen.getByText(t('relationspreview.checksPassed'))).toBeInTheDocument();
+    expect(screen.getByText(t('checks.passed'))).toBeInTheDocument();
     expect(screen.getByText('mod:example.fixture')).toBeVisible();
   });
 
@@ -135,7 +161,7 @@ describe('RelationsPreview', () => {
     rendered.rerender(view(revision));
 
     expect(screen.queryByText(coreResult())).not.toBeInTheDocument();
-    expect(screen.queryByText(t('resolvedattemptdetails.dependencyCheckDetails'))).not.toBeInTheDocument();
+    expect(screen.queryByText(t('checks.loadOrder'))).not.toBeInTheDocument();
   });
 
   it('withdraws results when a recheck fails and offers a retry', async () => {
@@ -145,9 +171,9 @@ describe('RelationsPreview', () => {
 
     await act(async () => { await revalidate(); });
 
-    expect(screen.getByText(t('relationspreview.checksUnavailable'))).toBeInTheDocument();
+    expect(screen.getByText(t('checks.unavailable'))).toBeInTheDocument();
     expect(screen.queryByText(coreResult())).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: t('relationspreview.retryChecks') })).toBeEnabled();
+    expect(screen.getByRole('button', { name: t('checks.retry') })).toBeEnabled();
   });
 
   it('restores results when the retry succeeds', async () => {
@@ -156,10 +182,38 @@ describe('RelationsPreview', () => {
     await screen.findByText(coreResult());
     await act(async () => { await revalidate(); });
 
-    fireEvent.click(screen.getByRole('button', { name: t('relationspreview.retryChecks') }));
+    fireEvent.click(screen.getByRole('button', { name: t('checks.retry') }));
 
-    await waitFor(() => expect(screen.getByText(t('relationspreview.checksPassed'))).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(t('checks.passed'))).toBeInTheDocument());
     expect(screen.getByText(coreResult())).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: t('relationspreview.retryChecks') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('checks.retry') })).not.toBeInTheDocument();
+  });
+
+  it('lists the newest resolved load order with Core, declared ranges and this work', async () => {
+    server.responses = [{
+      revision: 1,
+      resolvable: true,
+      compatibleCoreVersions: ['5.2.0', '5.3.0'],
+      attempts: [5.2, 5.3].map((minor) => ({
+        coreVersion: `5.${String(minor).split('.')[1]}.0`,
+        status: 'resolved' as const,
+        dependencyPath: [],
+        dependencyDeclarations: [{ declaredById: packageId, targetId: 'mod:example.fixture', range: '^1.4.0' }],
+        loadOrder: [
+          { id: 'daoyuan.core', kind: 'core' as const },
+          { id: 'mod:example.fixture', kind: 'package' as const },
+          { id: packageId, kind: 'package' as const },
+        ],
+      })),
+    }];
+    renderPreview(1);
+
+    expect(await screen.findByText('5.2.0 – 5.3.0')).toBeInTheDocument();
+    const items = screen.getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      `1${t('target.daoyuanCore')}5.3.0`,
+      '2mod:example.fixture^1.4.0',
+      `3${t('checks.thisWork')}1.0.0`,
+    ]);
   });
 });

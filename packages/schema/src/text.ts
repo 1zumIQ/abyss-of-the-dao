@@ -52,14 +52,57 @@ export const wellFormedUnicodeTextSchema = z.string().refine(isWellFormedUnicode
   message: 'Text must be well-formed Unicode',
 });
 
-/** Well-formed text in Unicode NFC with LF line endings. */
-export const normalizedTextSchema = wellFormedUnicodeTextSchema
-  .refine((value) => isAscii(value) || value.normalize('NFC') === value, {
+// V8 hashes longer strings by length alone, so a lookup costs at most an
+// exact comparison, usually against the same string, instead of a normalization.
+const NFC_EVIDENCE_MIN_LENGTH = 16 * 1024;
+let nfcEvidence: Set<string> | undefined;
+
+function isNfc(value: string): boolean {
+  if (!nfcEvidence || value.length < NFC_EVIDENCE_MIN_LENGTH) return isAscii(value) || value.normalize('NFC') === value;
+  if (nfcEvidence.has(value)) return true;
+  const normalized = isAscii(value) || value.normalize('NFC') === value;
+  if (normalized) nfcEvidence.add(value);
+  return normalized;
+}
+
+/**
+ * Runs one synchronous operation in which an exactly equal long text, such as
+ * an unchanged body checked once per patch and again for the merged result,
+ * is normalized once. Only positive results are kept, and only until the
+ * outermost call returns.
+ */
+export function withNfcEvidence<T>(operation: () => T): T {
+  if (nfcEvidence) return operation();
+  nfcEvidence = new Set();
+  try {
+    return operation();
+  } finally {
+    nfcEvidence = undefined;
+  }
+}
+
+export const nfcTextSchema = wellFormedUnicodeTextSchema
+  .refine(isNfc, {
     message: 'Text must use NFC normalization',
-  })
+  });
+
+/** Well-formed text in Unicode NFC with LF line endings. */
+export const normalizedTextSchema = nfcTextSchema
   .refine((value) => !value.includes('\r'), {
     message: 'Text must use LF line endings',
   });
+
+/** Require the exact UTC spelling emitted by Date.toISOString, including milliseconds. */
+export function parseCanonicalIsoTimestamp(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value ? timestamp : null;
+}
+
+export const canonicalIsoTimestampSchema = z.string().refine(
+  (value) => parseCanonicalIsoTimestamp(value) !== null,
+  { message: 'Expected a canonical ISO timestamp' },
+);
 
 /** Canonical identity of one Workflow instance run, as its provider reports it. */
 export const workflowRunIdSchema = normalizedTextSchema

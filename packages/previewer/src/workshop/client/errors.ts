@@ -127,11 +127,27 @@ export type WorkshopPrivateArtifactReadStage =
   | 'artifact'
   | 'verification';
 
+/** What was wrong with a response the download received; each has its own message. */
+export type WorkshopPrivateArtifactResponseDetail =
+  | 'http' | 'response-format' | 'byte-length' | 'digest' | 'release-mismatch' | 'response-decode';
+/**
+ * `network`: the request settled without any response (fetch's network
+ * error), unlike an HTTP failure or a body interrupted after its headers.
+ * `cancelled`: the caller aborted this download; it claims no request outcome.
+ */
+type WorkshopPrivateArtifactRequestDetail = 'network' | 'cancelled';
+
+export function isWorkshopPrivateArtifactResponseDetail(
+  detail: WorkshopPrivateArtifactReadError['detail'],
+): detail is WorkshopPrivateArtifactResponseDetail {
+  return detail !== undefined && detail !== 'network' && detail !== 'cancelled';
+}
+
 type WorkshopPrivateArtifactReadErrorOptions = ErrorOptions & Readonly<{
   status?: number | null;
   failureId?: string | null;
   retryAfterMilliseconds?: number | null;
-  detail?: 'http' | 'response-format' | 'byte-length' | 'digest' | 'release-mismatch' | 'response-decode';
+  detail?: WorkshopPrivateArtifactResponseDetail | WorkshopPrivateArtifactRequestDetail;
   diagnostic?: Readonly<{
     readStage?: 'capability' | 'artifact';
     packageId?: string;
@@ -240,6 +256,8 @@ export type WorkshopTavernBridgeOperation =
   | 'cancel'
   | 'inspect'
   | 'prepare-maintenance'
+  | 'prepare-reset'
+  | 'prepare-global-reset'
   | 'apply-maintenance';
 
 /** The operations that may write to Tavern once the controller admits them. */

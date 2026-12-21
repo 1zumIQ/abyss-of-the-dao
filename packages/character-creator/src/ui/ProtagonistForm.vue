@@ -11,7 +11,7 @@ import {
 } from '@daoyuan/domain/opening/contracts';
 import type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
 import type { AtomicField } from '@daoyuan/domain/opening/directory';
-import { OPENING_NORMAL_REALMS } from '@daoyuan/rules/opening';
+import { OPENING_NORMAL_REALMS, openingModeRules } from '@daoyuan/rules/opening';
 import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import CcIcon from './CcIcon.vue';
 import ModeLedger from './ModeLedger.vue';
@@ -33,6 +33,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
 
 <template>
   <ModeLedger
+    :version="version"
     :mode="draft.mode"
     :disabled="disabled"
     @mode="emit('mode', $event)"
@@ -158,6 +159,15 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
         rows="1"
         :disabled="disabled"
         @input="input('spiritRoot', $event)"
+      />
+      <SpiritRootRoll
+        v-if="openingModeRules(draft.mode, version).batchRoots"
+        :draft="draft"
+        :version="version"
+        :disabled="disabled"
+        labelledby="cc-spiritRoot"
+        @change="(next, rolled) => emit('random', next, rolled)"
+        @error="emit('error', $event)"
       />
     </SheetCell>
     <SheetCell

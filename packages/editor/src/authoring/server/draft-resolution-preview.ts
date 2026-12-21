@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
-import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   workshopDraftIdSchema,
@@ -13,20 +12,15 @@ import {
   type WorkshopDraftResolutionPreviewVersionV1,
 } from '@daoyuan/editor/authoring/domain';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
+import { workshopCandidateEntries } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   prePublicationPackageCandidateSchemaV1,
   resolveParsedPrePublicationCandidate,
   type PrePublicationCandidateResolutionV1,
 } from '@daoyuan/domain/resolution';
-import type { ResolverIssueV1 } from '@daoyuan/domain/resolution/contracts';
-import {
-  createDrizzleWorkshopTrustedPackageCatalogReadPort,
-} from '@daoyuan/validation/resolution/server/drizzle-trusted-package-catalog';
-import {
-  createPublishedWorkshopTrustedCatalogLoader,
-} from '@daoyuan/validation/resolution/server/published-catalog';
+import type { ResolverIssue } from '@daoyuan/domain/resolution/contracts';
+import type { WorkshopValidationCatalogPort } from '@daoyuan/validation/server/catalog';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -49,10 +43,6 @@ export class WorkshopDraftResolutionPreviewError extends Error {
     markExpectedRejection(this);
   }
 }
-
-const loadTrustedCatalog = createPublishedWorkshopTrustedCatalogLoader(
-  createDrizzleWorkshopTrustedPackageCatalogReadPort(),
-);
 
 function projectDraftVersion(
   value: string,
@@ -85,20 +75,14 @@ function parseResolutionCandidate(
     version,
     dependencies: source.draft.dependencies,
     conflicts: source.draft.conflicts,
-    entries: Object.entries(source.draft.entries)
-      .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
-      .map(([entryId, entry]) => ({
-        entryId,
-        kind: entry.type,
-        defaultEnabled: workshopEntryDefaultEnabled(entry),
-      })),
+    entries: workshopCandidateEntries(source.draft.entries),
   });
 }
 
 function projectInvalidVersionIssue(
-  issue: ResolverIssueV1,
+  issue: ResolverIssue,
   candidateId: string,
-): ResolverIssueV1 {
+): ResolverIssue {
   const decisionTrail = issue.decisionTrail.filter(({ packageId }) => (
     packageId !== candidateId
   ));
@@ -134,10 +118,15 @@ function projectInvalidVersionResolution(
   };
 }
 
+/**
+ * Resolves the current Draft against the cached current catalog, which
+ * validation and review read too, instead of reading every release again.
+ */
 export function readDraftResolutionPreview(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   rawDraftId: string,
+  catalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>,
 ): Promise<WorkshopDraftResolutionPreviewV1 | null> {
   return runPromise(Effect.gen(function* () {
     const draftId = workshopDraftIdSchema.parse(rawDraftId);
@@ -162,7 +151,7 @@ export function readDraftResolutionPreview(
     }
     const rawResolution = resolveParsedPrePublicationCandidate(
       candidate,
-      (yield* awaitPort(loadTrustedCatalog(transaction))),
+      (yield* awaitPort(catalog.readCurrent(transaction))).envelope.data,
     );
     const resolution = version.status === 'valid'
       ? rawResolution

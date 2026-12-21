@@ -24,6 +24,7 @@ import {
   observeNativeSaves,
   loadWorldInfoModule,
   persistWorldbook,
+  type QueuedEditCoverage,
   type WorldbookCacheChecker,
   type WorldbookSaveOptions,
   type WorldInfoModuleLoader,
@@ -42,7 +43,7 @@ type TavernHelperFunction =
   | 'setCurrentCharLorebooks' | 'deleteWorldbook' | 'eventOn' | 'eventMakeFirst'
   | 'eventRemoveListener'
   | 'getScriptTrees' | 'replaceScriptTrees' | 'getButtonEvent' | 'getTavernHelperVersion';
-export type TavernFrameCapability = 'fetch' | TavernContextMember | TavernHelperFunction;
+export type TavernFrameCapability = 'fetch' | 'worldinfo_entries_loaded' | TavernContextMember | TavernHelperFunction;
 
 type TavernRequestOptions = Readonly<{ signal?: AbortSignal; onResponse?: TavernResponseObserver }>;
 /**
@@ -113,7 +114,7 @@ export interface TavernFrame {
   }> | undefined;
   scheduleSettingsSave(): void;
   loadWorldbookDeletion(name: string): ReturnType<typeof loadWorldbookDeletion>;
-  observeNativeSaves(): ReturnType<typeof observeNativeSaves>;
+  observeNativeSaves(coversQueuedScripts?: QueuedEditCoverage): ReturnType<typeof observeNativeSaves>;
   /** Read from the same active World Info module at submission, after any intervening saves. */
   loadCharacterBindings(): Promise<Readonly<{
     rows(): unknown;
@@ -262,6 +263,10 @@ export function connectTavernFrame(
     get ownerEvents() { return nativeTavernEvents(findSillyTavernContext(owner)) ?? events; },
     get ownerFirstEvents() { return nativeTavernEvents(findSillyTavernContext(owner), true) ?? firstEvents; },
     has: (capability: TavernFrameCapability) => {
+      if (capability === 'worldinfo_entries_loaded') {
+        const events = findSillyTavernContext(owner)?.eventTypes;
+        return isHostRecord(events) && events.WORLDINFO_ENTRIES_LOADED === capability;
+      }
       if (capability === 'fetch') return typeof Reflect.get(owner, 'fetch') === 'function';
       if (contextMembers.has(capability)) {
         const value = context()[capability];
@@ -315,7 +320,7 @@ export function connectTavernFrame(
       };
     },
     loadWorldbookDeletion: (name: string) => loadWorldbookDeletion(owner, context(), loadWorldInfo, name),
-    observeNativeSaves: () => observeNativeSaves(owner, context()),
+    observeNativeSaves: (coversQueuedScripts?: QueuedEditCoverage) => observeNativeSaves(owner, context(), coversQueuedScripts),
     loadCharacterBindings: async () => {
       const module = await loadActiveWorldInfoModule(owner, context(), loadWorldInfo);
       return {
@@ -408,9 +413,19 @@ export function connectTavernFrame(
       data: Readonly<Record<string, unknown>>,
       submit?: TavernSubmitOptions,
     ) => {
-      await postTavern(
-        owner, context(), '/api/characters/merge-attributes', { avatar, data }, undefined, submit?.onSubmissionStarted,
-      );
+      let finish: ((confirmed: boolean) => void) | undefined;
+      try {
+        await postTavern(owner, context(), '/api/characters/merge-attributes', { avatar, data }, undefined, () => {
+          const saves = observeNativeSaves(owner, context());
+          saves.assertCharacterIdle?.(avatar);
+          submit?.onSubmissionStarted?.();
+          finish = saves.beginCharacterMerge?.(avatar);
+        });
+        finish?.(true);
+      } catch (cause) {
+        finish?.(false);
+        throw cause;
+      }
     },
     fetchSettings: async (options?: TavernRequestOptions) => postTavernJson(
       owner, context(), '/api/settings/get', {}, options?.signal, options?.onResponse,

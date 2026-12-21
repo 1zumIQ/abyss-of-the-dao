@@ -5,14 +5,16 @@
  * writers never receive a capture scope. See
  * docs/compose/spec/workshop-tavern-capture-read-scope.md.
  */
+import { isHostRecord as isRecord } from '../host-operations/values';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 
-import { WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT, sameHostValue } from '@daoyuan/domain/tavern';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { runnerTimers } from '@daoyuan/effect-kit/timers';
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
 import { HostOperationEndedError, WorkshopTavernHostError } from '../host-operations/errors';
 import type {
@@ -25,13 +27,10 @@ import {
   sessionWorldbookNamesSchema,
   type PersistedWorldbookStore,
   type PersistedSettingsReader,
-  type CharacterRegexTarget,
   type CharacterWorldbookBindings,
   type WorkshopWorldbookState,
-  isRecord,
   cloneHostValue,
   getCurrentCharacterRegexState,
-  sameHostValue,
   samePersistedHostValue,
   parseCharacterWorldbookBindings,
   createPersistedWorldbookStore,
@@ -50,6 +49,7 @@ import {
   compareLoadedCharacterScripts,
   sameCharacterScriptsIgnoringRuntimeState,
 } from './owner-host';
+import type { CharacterRegexCapture, CharacterScriptCapture } from '../shared/character-bridge';
 import type { CharacterScriptSynchronization } from '../domain/character-script-synchronization';
 import { describeWorkshopCharacterLinks } from './character-links';
 import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
@@ -83,29 +83,8 @@ type SharedRead<T> = Readonly<{
   consume: Effect.Effect<T, unknown>;
   abort(reason: unknown): void;
   readonly abandoned: boolean;
-}>;
-
-type CharacterRegexCapture = Readonly<{
-  target: CharacterRegexTarget;
-  rawRegexes: readonly unknown[];
-}>;
-
-type CharacterScriptCapture = Readonly<{
-  target: CharacterRegexTarget;
-  rawTrees: readonly unknown[];
-  /** IDs Helper's global and preset collections already use. */
-  hostScriptIds: readonly string[];
-  hostScriptIdsComplete: boolean;
-  synchronized?: boolean;
-  synchronization?: CharacterScriptSynchronization;
-  helperIdentifiesCharacter?: boolean;
-  /**
-   * Whether a `{ scripts }` merge keeps Helper's other character settings:
-   * false when the field is stored as an entry list. The writer checks again.
-   */
-  containerWritable: boolean;
-  /** Present when the capture was asked to compare Helper's collection with the stored one. */
-  activeMatchesStored?: boolean;
+  /** The request succeeded: its consumers have the value, or join it at once. */
+  readonly succeeded: boolean;
 }>;
 
 function captureRawScriptTrees(frame: TavernFrame, trees: readonly unknown[]): readonly unknown[] {
@@ -177,6 +156,10 @@ function createSharedRead<T>(
   };
   return Object.freeze({
     get abandoned() { return controller.signal.aborted; },
+    get succeeded() {
+      const exit = request.pollUnsafe();
+      return exit !== undefined && Exit.isSuccess(exit);
+    },
     abort,
     consume: Effect.suspend(() => {
       leases += 1;
@@ -275,10 +258,26 @@ function readSessionWorldbookNames(frame: TavernFrame): readonly string[] | null
   return Object.freeze([...names.data]);
 }
 
+/**
+ * What a reader takes from a present book. A legacy caller states none and
+ * gets a detached raw book with every entry projected. A current adapter only
+ * serializes or validates the raw at once and keeps no reference to it, so
+ * `entries` lends it and `fingerprint` also leaves out the entry projection.
+ * The raw is the scope's own parse of the response, which no consumer
+ * modifies and SillyTavern never holds.
+ */
+type WorldbookSnapshotShape = 'legacy' | 'entries' | 'fingerprint';
+
+function readWorldbookSnapshotShape(options: unknown): WorldbookSnapshotShape {
+  if (!isRecord(options)) return 'legacy';
+  return options.shape === 'entries' || options.shape === 'fingerprint' ? options.shape : 'legacy';
+}
+
 const readWorkshopWorldbookSnapshot = Effect.fn('tavern.read-worldbook-snapshot')(function* (
   frame: TavernFrame,
   store: PersistedWorldbookStore,
   worldbookName: unknown,
+  shape: WorldbookSnapshotShape,
 ) {
   if (typeof worldbookName !== 'string') {
     throw new TypeError('Workshop Worldbook name is invalid');
@@ -287,13 +286,15 @@ const readWorkshopWorldbookSnapshot = Effect.fn('tavern.read-worldbook-snapshot'
   if (state.status === 'absent') {
     return Object.freeze({ status: 'absent' }) as WorkshopWorldbookSnapshot;
   }
-  if (!isRecord(state.raw)) {
+  if (!isRecord(state.raw) || !isRecord(state.raw.entries)) {
     throw new WorkshopTavernHostError('worldbook-response-invalid', 'SillyTavern Worldbook data is incompatible');
   }
   return Object.freeze({
     status: 'present',
-    raw: cloneHostValue(frame.window, state.raw),
-    entries: projectPersistedWorldbookEntries(frame.window, state.raw),
+    raw: shape === 'legacy' ? cloneHostValue(frame.window, state.raw) : state.raw,
+    entries: shape === 'fingerprint'
+      ? Object.freeze([])
+      : projectPersistedWorldbookEntries(frame.window, state.raw),
   }) as WorkshopWorldbookSnapshot;
 }, thrownAsFailure);
 
@@ -343,7 +344,7 @@ export function createWorkshopReadBridge(
       );
     })),
     readWorkshopWorldbookSnapshot: (name: unknown, options?: unknown) => call(options, () => (
-      readWorkshopWorldbookSnapshot(frame, store, name)
+      readWorkshopWorldbookSnapshot(frame, store, name, readWorldbookSnapshotShape(options))
     )),
     captureWorkshopCharacterRegexes: (options?: unknown) => call(options, () => {
       const session = freshness === 'session' ? captureSessionCharacterRegexes(frame) : null;
@@ -532,6 +533,20 @@ export function createWorkshopReadScope(
      * Pending requests first, so a timeout names what it was still waiting
      * for; as many as failure evidence carries, the rest counted.
      */
+    /**
+     * Ownership discovery reads every Workshop book, most of them unrelated
+     * to the current card. Once its adapter has proven one unrelated, this
+     * forgets the book's settled body so the scope stops retaining it.
+     * Consumers still waiting hold their own reference; a later reader
+     * downloads the book again. A pending or failed read stays, so a book is
+     * never downloaded twice at once and a failure stays the scope's answer.
+     */
+    releaseWorkshopWorldbook: (name: unknown) => {
+      if (typeof name !== 'string') throw new TypeError('Workshop Worldbook name is invalid');
+      for (const key of [`worldbook:${name}`, `host-worldbook:${name}`]) {
+        if (reads.get(key)?.succeeded === true) reads.delete(key);
+      }
+    },
     describeWorkshopReads: () => {
       const now = timers.now();
       const ordered = [
@@ -590,8 +605,10 @@ const captureWorkshopCharacterRegexes = Effect.fn('tavern.capture-character-rege
   }
   return Object.freeze({
     target,
-    rawRegexes: Object.freeze(cloneHostValue(frame.window, persistedRegexes)),
-  }) as CharacterRegexCapture;
+    // Parsed from this scope's own response, which no host code holds:
+    // freezing it keeps every consumer from changing it without a copy.
+    rawRegexes: deepFreeze(persistedRegexes),
+  }) satisfies CharacterRegexCapture;
 }, thrownAsFailure);
 
 /**
@@ -658,14 +675,15 @@ const captureWorkshopCharacterScripts = Effect.fn('tavern.capture-character-scri
   const identifiesCharacter = helperIdentifiesCharacter(frame, final);
   return Object.freeze({
     target: Object.freeze({ sessionIndex: initial.characterId, avatar: initial.avatar }),
-    rawTrees: captureRawScriptTrees(frame, persisted),
+    // As for Regexes, the persisted collection is this scope's own response.
+    rawTrees: deepFreeze(persisted),
     containerWritable: characterScriptTreesWritable(persistedCharacter),
     synchronized: comparison.loaded === 'compared' && comparison.differences?.length === 0,
     synchronization,
     ...(identifiesCharacter === undefined ? {} : { helperIdentifiesCharacter: identifiesCharacter }),
     ...(compareActive ? { activeMatchesStored: helperHoldsStoredScripts(frame, persisted) } : {}),
     ...readTavernHelperScopeScriptIds(frame),
-  }) as CharacterScriptCapture;
+  }) satisfies CharacterScriptCapture;
 }, thrownAsFailure);
 
 function readCharacterPrimaryWorldbookFromPayload(input: unknown): string | null {
@@ -724,6 +742,6 @@ const captureWorkshopCharacterBindings = Effect.fn('tavern.capture-character-bin
   if (!sameHostValue(persistedBindings, finalBindings)) {
     throw new WorkshopTavernHostError('character-bindings-unsynchronized', 'SillyTavern character bindings are not synchronized');
   }
-  return persistedBindings as CharacterWorldbookBindings;
+  return persistedBindings satisfies CharacterWorldbookBindings;
 }, thrownAsFailure);
 

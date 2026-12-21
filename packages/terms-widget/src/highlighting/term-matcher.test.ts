@@ -44,13 +44,13 @@ describe('createTermMatcher', () => {
         start: 0,
         end: 2,
         text: '林雪',
-        recordId: 'character:林雪',
+        primary: expect.objectContaining({ id: 'character:林雪' }),
       }),
       expect.objectContaining({
         start: 4,
         end: 6,
         text: '境界',
-        recordId: 'lore:境界体系:1',
+        primary: expect.objectContaining({ id: 'lore:境界体系:1' }),
       }),
     ]);
   });
@@ -63,7 +63,7 @@ describe('createTermMatcher', () => {
         start: 0,
         end: 4,
         text: '境界体系',
-        recordId: 'lore:境界体系:1',
+        primary: expect.objectContaining({ id: 'lore:境界体系:1' }),
       }),
     ]);
   });
@@ -132,14 +132,14 @@ describe('createTermMatcher', () => {
     expect(matcher.findMatches('雪儿遇见林雪')).toEqual([
       expect.objectContaining({
         text: '雪儿',
-        recordId: 'character:林雪',
+        primary: expect.objectContaining({ id: 'character:林雪' }),
       }),
       expect.objectContaining({
         text: '林雪',
-        recordId: 'character:林雪',
+        primary: expect.objectContaining({ id: 'character:林雪' }),
       }),
     ]);
-    expect(matcher.getRecord('character:林雪')?.terms).toEqual(['林雪', '雪儿']);
+    expect(matcher.getCandidate('character:林雪')?.terms).toEqual(['林雪', '雪儿']);
   });
 
   it('uses lower priority when the same term belongs to multiple records', () => {
@@ -166,7 +166,7 @@ describe('createTermMatcher', () => {
     expect(matcher.findMatches('同名')).toEqual([
       expect.objectContaining({
         text: '同名',
-        recordId: 'lore:高优先级:1',
+        primary: expect.objectContaining({ id: 'lore:高优先级:1' }),
       }),
     ]);
   });
@@ -195,7 +195,7 @@ describe('createTermMatcher', () => {
     expect(matcher.findMatches('同名')).toEqual([
       expect.objectContaining({
         text: '同名',
-        recordId: 'character:同名',
+        primary: expect.objectContaining({ id: 'character:同名' }),
       }),
     ]);
   });
@@ -224,14 +224,14 @@ describe('createTermMatcher', () => {
     expect(matcher.findMatches('东极青木域')).toEqual([
       expect.objectContaining({
         text: '东极青木域',
-        recordId: 'lore:地点:89',
+        primary: expect.objectContaining({ id: 'lore:地点:89' }),
       }),
     ]);
 
     expect(matcher.findMatches('苏琉璃')).toEqual([
       expect.objectContaining({
         text: '苏琉璃',
-        recordId: 'character:苏琉璃',
+        primary: expect.objectContaining({ id: 'character:苏琉璃' }),
       }),
     ]);
   });
@@ -259,8 +259,8 @@ describe('createTermMatcher', () => {
 
     const [match] = matcher.findMatches('东极青木域');
 
-    expect(match.recordId).toBe('lore:地点:89');
-    expect(match.records.map((record) => record.id)).toEqual([
+    expect(match.primary.id).toBe('lore:地点:89');
+    expect(match.candidates.map((record) => record.id)).toEqual([
       'lore:地点:89',
       'character:苏琉璃',
     ]);
@@ -291,7 +291,7 @@ describe('createTermMatcher', () => {
     expect(matcher.findMatches('冥煞玄蛇')).toEqual([
       expect.objectContaining({
         text: '冥煞玄蛇',
-        recordId: 'character:紫澪',
+        primary: expect.objectContaining({ id: 'character:紫澪' }),
       }),
     ]);
   });

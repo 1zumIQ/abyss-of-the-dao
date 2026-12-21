@@ -42,6 +42,7 @@ export {
   type WikiTakedownResult,
 } from './takedown';
 export {
+  WIKI_PUBLICATION_MAX_PACKAGES,
   wikiPublicationWorkflowInputCodec,
   type WikiPublicationOrigin,
   type WikiPublicationTask,

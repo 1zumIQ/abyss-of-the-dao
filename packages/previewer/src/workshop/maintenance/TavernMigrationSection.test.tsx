@@ -94,6 +94,7 @@ const READY: WorkshopTavernBridgeState = {
   generation: 3,
   dismissible: true,
   installationMaintenance: true,
+  installationReset: true,
 };
 
 function renderSection(
@@ -126,6 +127,21 @@ function renderSection(
         delete: repairs.filter(({ op }) => op === 'delete').length,
       },
     })),
+    prepareReset: vi.fn(async (inspectionId: string) => ({
+      inspectionId,
+      previewId: 'preview_reset_012345',
+      planHash: 'd'.repeat(64),
+      summary: {
+        worldbooks: 1,
+        worldbookNames: ['Book'],
+        coreWorldbookEntries: 0,
+        coreRegexes: 0,
+        coreScripts: 0,
+        exclusiveRegexes: 1,
+        exclusiveScripts: 0,
+        coreRestoreAvailable: true,
+      },
+    })),
     applyMaintenance: vi.fn(async (previewId: string) => ({ previewId, inspection: current })),
   };
   if (options.inspectFailure !== undefined) fake.inspectInstallations.mockRejectedValueOnce(options.inspectFailure);
@@ -147,11 +163,21 @@ function renderSection(
 // The open view is remembered for the page's life; every test starts on a fresh page.
 afterEach(() => forgetRememberedState());
 
-function openView(view: 'view.doctor' | 'view.migrate') {
+function openView(view: 'view.doctor' | 'view.migrate' | 'view.reset') {
   fireEvent.click(screen.getByRole('button', { name: startsWith(t(view)) }));
 }
 
 describe('Settings › Migration section', () => {
+  it('previews a reset for the current card and prepares its deletions', async () => {
+    const current = record('reset_012345', { actions: ['delete'] });
+    const { fake } = renderSection(inspection([current], current.handle));
+    openView('view.reset');
+    await screen.findByText(t('reset.previewTitle'));
+    fireEvent.click(screen.getByRole('button', { name: t('reset.button') }));
+    await screen.findByRole('button', { name: t('reset.confirm') });
+    expect(fake.prepareReset).toHaveBeenCalledWith('inspection_0123456789', undefined);
+  });
+
   it('asks for a script update when the host cannot maintain installations', () => {
     const { fake } = renderSection(inspection([]), { ...READY, installationMaintenance: undefined });
     expect(screen.getByText(t('unsupportedTitle'))).toBeInTheDocument();
@@ -379,6 +405,21 @@ describe('Settings › Migration section', () => {
       bridgeReleaseId: 'release-1',
       bridgeGeneration: 3,
     });
+  });
+
+  it('offers a switch-only source without requiring any manually installed package', async () => {
+    const switches = [{ entryId: 'peach', enabled: false }];
+    const { fake } = renderSection({
+      ...inspection([record('other_012345')]),
+      switchSources: [{ recordHandle: null, label: '5.6.0 (1)', switches }],
+    });
+    await screen.findByText(worldbook('other_012345'));
+    openView('view.migrate');
+    fireEvent.click(screen.getByRole('radio', { name: /5\.6\.0/u }));
+    expect(screen.getByRole('checkbox', { name: t('migrate.switches', { count: 1 }) })).toBeChecked();
+    fireEvent.click(screen.getByRole('link', { name: t('migrate.review') }));
+    expect(takeWorkshopMigrationHandoff()).toMatchObject({ switches, packages: [] });
+    expect(fake.applyMaintenance).not.toHaveBeenCalled();
   });
 
   describe('a failed check', () => {

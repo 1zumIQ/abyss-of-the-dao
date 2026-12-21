@@ -1,8 +1,9 @@
 import 'server-only';
 
 import {
-  type WorkshopRegistryCardCatalogLoader,
-} from '@daoyuan/registry/server/card-catalog';
+  isActiveRelationTargetId,
+  isExternalWorkshopPackage,
+} from '@daoyuan/domain/resolution/historical-relations';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -21,20 +22,22 @@ export type WorkshopAuthoringRegistryRelationLookup<Transaction> = Readonly<{
   ) => Promise<readonly string[]>;
 }>;
 
+/**
+ * The card supplies core and its built-in DLCs. Only external packages
+ * require a Registry lookup. A card component is no relation
+ * target. The mutation can preserve unchanged historical declarations while
+ * an author removes them one at a time.
+ */
 export function createWorkshopAuthoringRegistryRelationCatalog<Transaction>(
   lookup: WorkshopAuthoringRegistryRelationLookup<Transaction>,
-  loadCardCatalog: WorkshopRegistryCardCatalogLoader,
 ): WorkshopAuthoringRelationCatalog<Transaction> {
   return Object.freeze({
     areAvailableTargets(transaction, targetIds) {
       return runPromise(Effect.gen(function* () {
-        if (targetIds.length === 0) return true;
-        const cardCatalog = yield* awaitPort(loadCardCatalog());
-        const cardTargetIds = new Set(cardCatalog.flatMap(({ manifest }) => (
-          manifest.components.map(({ id }) => id)
-        )));
-        const packageTargetIds = [...new Set(targetIds)]
-          .filter((targetId) => !cardTargetIds.has(targetId))
+        const uniqueTargetIds = [...new Set(targetIds)];
+        if (!uniqueTargetIds.every(isActiveRelationTargetId)) return false;
+        const packageTargetIds = uniqueTargetIds
+          .filter(isExternalWorkshopPackage)
           .sort();
         if (packageTargetIds.length === 0) return true;
 

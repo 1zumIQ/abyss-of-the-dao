@@ -91,6 +91,11 @@ export function wikiSourceFixtures(testDatabase: FixtureDatabase) {
        * of its own, so by default every release changes every entry.
        */
       contentHashes?: Readonly<Record<string, string>>;
+      /**
+       * Entries the release declares as replacements of another owner's
+       * entry: no order or default switch of their own, and no Wiki document.
+       */
+      replacements?: readonly string[];
     } = {},
   ): Promise<string> {
     const releaseId = randomUUID();
@@ -113,6 +118,17 @@ export function wikiSourceFixtures(testDatabase: FixtureDatabase) {
     ]);
     const kind = options.kind ?? 'worldbook';
     const directory = kind === 'regex' ? 'regex' : `${kind}s`;
+    for (const entryId of options.replacements ?? []) {
+      await query(`
+        insert into workshop_package_release_entries (
+          release_id, package_record_id, entry_id, kind, operation, target_owner_id, target_entry_id,
+          archive_path, content_hash, byte_length
+        ) values ($1, $2, $3, $4, 'replace', 'daoyuan.core', $5, $6, $7, 1)
+      `, [
+        releaseId, packageRecordId, entryId, kind, `daoyuan.${kind}.target`,
+        `${directory}/entry_${entryId}.json`, `hash-${releaseId}-${entryId}`,
+      ]);
+    }
     for (const [ordinal, entryId] of entryIds.entries()) {
       await query(`
         insert into workshop_package_release_entries (

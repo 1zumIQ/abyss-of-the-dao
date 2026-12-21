@@ -338,6 +338,146 @@ overruns against its own target, and the table shows the candidate target. A zer
 baseline has no percentage change. Do not infer device performance from
 desktop Chromium or set a new gate from one runner.
 
+## Layered performance benchmarks
+
+The benchmark is split into three layers so a browser regression is not
+mistaken for a Worker or database regression.
+
+| Layer | CPU | Elapsed time | Memory |
+| --- | --- | --- | --- |
+| Browser | Chromium `TaskDuration` on the renderer main thread | Existing interaction timings and probe elapsed time | JavaScript heap peak, page total memory when supported, DOM/document/listener peaks, and Long Task totals |
+| Worker | `process.cpuUsage()` around the local Worker-compatible profile | Profile wall time | Node RSS after each measured batch, which is a local Worker-process proxy |
+| Production PostgreSQL | Client CPU time | `EXPLAIN (ANALYZE, BUFFERS)` wall and execution time | Client RSS. PostgreSQL backend peak memory and per-query CPU are reported as unavailable unless the database supplies a separate approved telemetry source |
+
+The Worker and PostgreSQL profiles are read-only. The Worker profile uses the
+existing synthetic registry workload. Run it with
+
+```bash
+DAOYUAN_BENCHMARK_NODE=current \
+  pnpm --filter @daoyuan/workshop profile:registry-download-cpu
+```
+
+For a PostgreSQL workload, put one `SELECT`, `WITH`, or `VALUES` statement in a
+file and provide three data nodes. The Production URL is refused unless the
+explicit read-only guard is set.
+
+```bash
+export DAOYUAN_BENCHMARK_SQL_FILE=/absolute/path/to/query.sql
+export DAOYUAN_BENCHMARK_PRODUCTION_DATABASE_URL='postgresql://…'
+export DAOYUAN_BENCHMARK_HISTORICAL_DATABASE_URL='postgresql://local-snapshot…'
+export DAOYUAN_BENCHMARK_CURRENT_DATABASE_URL='postgresql://local-snapshot…'
+export DAOYUAN_BENCHMARK_ALLOW_PRODUCTION_READ=true
+pnpm --filter @daoyuan/workshop profile:postgres-layers > .daoyuan/benchmarks/postgres.json
+```
+
+The PostgreSQL runner starts a `READ ONLY` transaction, rejects multiple
+statements and write-leading statements, runs warmups, and then records at
+least three samples per node. Its output includes the query plan and buffer
+counts. The reported CPU and RSS are the client-side measurements. `EXPLAIN`
+does not expose PostgreSQL's per-query CPU or peak backend memory, so those
+fields remain `null` instead of being presented as database measurements.
+
+Native Tavern installation profiling uses the same browser probe around the
+first mixed installation. It records the renderer CPU time, JS heap peak,
+page total memory when Chromium exposes `measureUserAgentSpecificMemory`, DOM
+and document peaks, event-listener peaks, and Long Tasks. A browser that does
+not expose the page total memory API keeps `totalMemorySupported` false and
+does not treat JS heap as the whole client process.
+
+Artifact downloads keep the desktop window at 16 MiB and four concurrent
+requests. A client that reports four GiB or less through `navigator.deviceMemory`
+uses an 8 MiB window and two concurrent requests to reduce installation memory
+pressure while retaining the normal desktop throughput.
+
+### Three comparable data nodes
+
+Use one immutable snapshot for the two local nodes and keep the live
+Production node read-only.
+
+1. Capture the current Production database with `pg_dump --format=custom
+   --no-owner --no-acl` into a local, access-controlled path. Do not commit the
+   dump or put its URL in a report.
+2. Restore that dump into a local PostgreSQL instance for the historical
+   commit and current working tree. Record the exact dump checksum and commit
+   SHA in the benchmark metadata.
+3. Check out the historical commit in a separate worktree and start its Worker
+   against the restored snapshot. Start the current Worker against the same
+   snapshot. Keep the live Production URL as the third node for read-only
+   PostgreSQL comparison.
+
+The browser report already records the code revisions and keeps raw samples in
+`.daoyuan/benchmarks/`. When the same browser workload is served by the three
+nodes, retain the node name and snapshot checksum alongside each report. Do
+not compare a live Production dataset with a different local fixture without
+calling out the data-size difference.
+
+### Tavern install benchmark
+
+The #1308 browser install benchmark (`pnpm benchmark:install`) measures the
+first signed mixed installation. Generate a [signed script fixture](../../packages/tavern-runtime/e2e/README.md#native-script-installation)
+once for both revisions. Append `--heavy` to the generator command for three
+4.5-million-character scripts in the initial installation. Pass the
+[fixture create flags](../../apps/scripts/e2e/character-creator/README.md)
+after `--`. Each run starts a fresh isolated Tavern and Chromium and stops
+its own Tavern even if an assertion fails. For one diagnostic run only,
+set `OPENING_TAVERN_FIXTURE` and use `--runs 1` without create flags.
+
+```bash
+SCRIPT_INSTALL_FIXTURE=/absolute/path/to/script-install-fixture.json \
+pnpm benchmark:install --node current --runs 6 -- \
+  --dependencies /absolute/path/to/SillyTavern/node_modules
+```
+
+Use `--with-card-regexes` before `--` to include the original scoped Regexes
+of the registered opening card used by the test. Compare the same data and
+options across revisions. Trace recording is disabled for the benchmark.
+Use the ordinary native suite to investigate timing-sensitive failures with
+tracing enabled. Each sample under `.daoyuan/benchmarks/` records the commit,
+data label, browser version, stage timestamps, renderer task time, sampled JS
+heap, Long Tasks and renderer RSS where `ps` is available.
+
+Page time spans initial capture to decoded result. Preview and handoff
+include Worker import, local signed Registry and ReleaseDocument reads,
+resolution, plan creation and delivery to the controller. The outer operation
+also includes test transport and probe shutdown. The benchmark excludes remote
+download, Workshop UI and completion of the scheduled chat refresh. Do not
+add memory peaks across stages.
+
+### Tavern Save benchmark at production scale
+
+`pnpm benchmark:tavern-save` measures the #1308 Save path over the host data
+of the heaviest observed users, not over unit-test fixtures. A deterministic
+generator in `packages/tavern-runtime/testing/performance/large-host.ts` builds 1,500
+global and 200 preset Regexes with replacement bodies up to 600 KB, 150
+character Regexes, 12 Tavern Helper script bundles, a 6,000-entry primary
+Worldbook and a pretty-printed settings response that carries the same global
+Regexes and Helper scripts. The text mixes CJK, markup, quotes, backslashes and
+newlines, so escaping and UTF-8 widths match real hosts.
+
+Each run starts a fresh Node process with `--expose-gc` and drives the real
+controller, owner bridge and adapter over the Tavern Helper host fixture
+through these phases: settings read, capture, install prepare, install apply,
+Worker snapshot decode, recapture, toggle prepare and toggle apply. For each
+phase it records wall time, process CPU, peak RSS rise from a 1 ms sampler
+thread, heap at the end of the phase and heap retained after two forced
+collections.
+
+```bash
+pnpm benchmark:tavern-save --node current --runs 6
+pnpm benchmark:tavern-save --scale small --runs 1
+pnpm benchmark:tavern-save --runs 1 --profile capture,install-apply
+```
+
+The runner writes `run-N.json` per process, `environment.json` with the commit,
+dirty flag, machine, Node version, scale, seed and data sizes, and a
+`summary.md` table of median [min–max] values to
+`.daoyuan/benchmarks/tavern-save-<time>-<node>-<scale>/`. `--profile` adds a
+`node:inspector` CPU profile per named phase next to the run file. The `small`
+scale only checks that the harness still runs; its numbers say nothing about
+#1308. To compare revisions, run the same command from each checkout on the
+same machine. The benchmark has no thresholds and is not part of CI, because
+its numbers depend on the machine.
+
 ## Scheduled cache maintenance
 
 [Cache maintenance](../../.github/workflows/cache-maintenance.yml) runs daily

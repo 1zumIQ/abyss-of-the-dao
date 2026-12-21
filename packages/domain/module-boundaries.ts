@@ -7,7 +7,7 @@ export default {
     // content-diff computation are server operations.
     runtimeKind: (key) => key.startsWith('./resource-references')
       || key === './dymod/archive' || key === './dymod/compiler' || key === './dymod/signing'
-      || key === './content-diff/computation'
+      || key === './content-diff/computation' || key === './content-diff/computation/release-baseline'
       ? 'server'
       : 'browser-safe',
     toId: 'capability-directory',
@@ -71,7 +71,6 @@ export default {
       'crypto.sha256',
       'domain.dymod',
       'domain.entry-content',
-      'domain.entry-content.facts',
       'domain.mod-content',
       'domain.normalized-image',
       'domain.opening',
@@ -89,6 +88,7 @@ export default {
     'domain.assets': ['domain.mod-content', 'domain.dymod', 'domain.entry-content.resource', 'domain.normalized-image'],
     'domain.content-diff': ['domain.entry-content', 'domain.mod-content', 'domain.dymod'],
     'domain.content-diff.computation': [
+      'domain.entry-patch',
       'schema.canonical-json',
       'domain.content-diff',
       'domain.dymod',
@@ -99,10 +99,18 @@ export default {
       'domain.opening',
       'domain.submission',
       'schema.canonical-json-identity',
+      'schema.json-pointer',
       'schema.text',
     ],
-    'domain.entry-content': ['domain.mod-content'],
-    'domain.entry-content.facts': ['content.wiki-dataset'],
+    'domain.entry-content': ['content.images', 'domain.entry-patch', 'domain.mod-content', 'schema.json-pointer', 'schema.text'],
+    // JSON Patch and signed text edits share one evaluation and merge.
+    'domain.entry-patch': ['content.workshop-identity', 'crypto.sha256', 'domain.mod-content', 'schema.canonical-json', 'schema.json-pointer', 'schema.text'],
+    'domain.entry-content.facts': [
+      'content.wiki-dataset',
+      'domain.entry-content',
+      'domain.entry-content.resource',
+      'domain.entry-patch',
+    ],
     'domain.entry-content.draft-content': ['content.images', 'domain.mod-content', 'domain.dymod', 'schema.text'],
     'domain.entry-content.resource': ['domain.entry-content', 'domain.mod-content'],
     'domain.entry-content.kind-content': [
@@ -118,14 +126,13 @@ export default {
       'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',
-      'domain.normalized-image',
       'domain.opening',
-      'schema.base64',
       'schema.text',
       'schema.versioned-envelope',
     ],
     'domain.resolution': [
       'domain.entry-content',
+      'domain.entry-patch',
       'domain.mod-content',
       'content.versioning',
       'content.workshop-identity',
@@ -142,6 +149,7 @@ export default {
       'domain.mod-content',
     ],
     'domain.submission': [
+      'domain.entry-patch',
       'schema.deep-freeze',
       'content.workshop-identity',
       'domain.assets',
@@ -161,8 +169,9 @@ export default {
       'effect-kit.ports',
       'effect-kit.run',
     ],
-    'domain.submission.kinds': ['domain.entry-content'],
+    'domain.submission.kinds': ['domain.entry-content', 'domain.entry-content.facts'],
     'domain.card-manifest': [
+      'content.workshop-identity',
       'crypto.sha256',
       'domain.tavern',
       'domain.entry-content',
@@ -172,7 +181,7 @@ export default {
     'domain.entry-index': [
       'schema.deep-freeze',
       'domain.dymod',
-      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.mod-content',
       'schema.text',
       'schema.versioned-envelope',
@@ -188,6 +197,9 @@ export default {
     ],
     'domain.opening': ['domain.dymod', 'schema.text', 'schema.versioned-envelope', 'domain.mod-content'],
     'domain.tavern': [
+      'content.character.registry',
+      'domain.registry-limits',
+      'crypto.sha256',
       'embed.protocol',
       'content.images',
       'content.versioning',
@@ -196,11 +208,13 @@ export default {
       'domain.entry-content',
       'domain.registry',
       'schema.canonical-json',
+      'schema.text',
       'schema.versioned-envelope',
     ],
     'domain.dymod.archive': ['domain.dymod', 'effect-kit.ports', 'effect-kit.run'],
     'domain.dymod.compiler': [
       'domain.assets',
+      'domain.entry-patch',
       'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',

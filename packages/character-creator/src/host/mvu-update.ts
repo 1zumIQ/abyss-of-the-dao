@@ -1,6 +1,7 @@
+import { openingFortunes } from '../opening-fortunes';
 import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot } from '@daoyuan/rules/opening';
+import { getOpeningEffectiveSpiritRoot } from '@daoyuan/rules/opening';
 import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { readAbortReason } from '@daoyuan/tavern-runtime/host-operations';
 import { jsonObjectSchema, openingMvuResultSchema } from '../persistence/contracts';
@@ -25,7 +26,7 @@ const read = (data: JsonObject, path: string[]): JsonValue | undefined =>
  * Same paths only. Native MVU Zod validates copies; no live message is changed
  * here. An ended opening stops before its next field's validation.
  */
-export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, validate: ValidateOpeningMvu, signal: AbortSignal) {
+export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, validate: ValidateOpeningMvu, signal: AbortSignal, coreVersion?: string) {
   const variables = jsonObjectSchema.parse(input);
   const parsed = jsonObjectSchema.safeParse(variables.stat_data);
   if (!parsed.success) throw new CreatorError('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.');
@@ -39,10 +40,13 @@ export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, val
     const key = path.at(-1)!;
     if (!parent || (!newEntry && !Object.hasOwn(parent, key))) { skip(path, 'The current variables do not contain this field'); return; }
     const old = read(statData, path);
-    if (old !== undefined && (typeof old !== typeof value || Array.isArray(old) !== Array.isArray(value)
+    const nullableCounter = old === null && key === '剩余次数' && value === 1;
+    if (old !== undefined && !nullableCounter && (typeof old !== typeof value || Array.isArray(old) !== Array.isArray(value)
       || (old === null) !== (value === null))) { skip(path, 'The current field type does not match'); return; }
     if (old !== undefined && equal(old, value)) return;
-    const candidate = jsonObjectSchema.parse({ ...variables, stat_data: statData });
+    // Native validation mutates its candidate, so each field gets an isolated
+    // copy. The tree was decoded as JSON once; copying it needs no new decode.
+    const candidate: JsonObject = structuredClone({ ...variables, stat_data: statData });
     // Lodash bracket paths escape quotes and backslashes, leaving controls literal.
     const commandPath = path.map((part) => `["${part.replace(/\\/gu, '\\\\').replace(/"/gu, '\\"')}"]`).join('');
     const commands: OpeningMvuCommand[] = [{ type: 'set', full_match: `Opening settings ${path.join('.')}`,
@@ -60,12 +64,11 @@ export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, val
     set(path, result);
   }
 
+  /** `statData` is this preparation's own copy, so an accepted value is set in place. */
   function set(path: string[], value: JsonValue) {
-    let parent = statData;
-    for (const key of path.slice(0, -1)) {
-      const child = jsonObjectSchema.parse(parent[key]);
-      parent[key] = child; parent = child;
-    }
+    const parent = path.slice(0, -1).reduce<JsonObject | undefined>((data, key) => data && object(data[key]), statData);
+    // `apply` found this parent before validating; nothing else changes it meanwhile.
+    if (!parent) throw new TypeError(`The MVU field parent ${path.slice(0, -1).join('.')} is not an object.`);
     Object.defineProperty(parent, path.at(-1)!, { value, enumerable: true, writable: true, configurable: true });
   }
 
@@ -90,8 +93,14 @@ export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, val
       描述: technique.description, 类型: technique.type, 境界: technique.realm, 熟练度: technique.proficiency,
     });
   }
-  for (const fortune of getOpeningEffectiveFortunes(draft)) {
-    await entry(['主角', '气运', fortune.name], { 效果: fortune.description });
+  for (const fortune of openingFortunes(draft, coreVersion)) {
+    const path = ['主角', '气运', fortune.name];
+    await entry(path, { 效果: fortune.description });
+    // The base 5.7 ZOD script omits this field. Preserve its one-use prose in all hosts.
+    const counter = [...path, '剩余次数'];
+    if (fortune.remaining !== undefined && read(statData, counter) !== undefined) {
+      await apply(counter, fortune.remaining);
+    }
   }
   for (const companion of draft.companions) {
     await entry(['道侣', companion.name], {

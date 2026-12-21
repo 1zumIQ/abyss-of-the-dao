@@ -5,7 +5,6 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
 import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   daoyuanWikiLegalVersionSchema,
@@ -13,38 +12,18 @@ import {
 } from '@daoyuan/auth/contracts';
 import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import type { RedisStore } from '@daoyuan/redis/server';
-import type {
-  ExternalEmbedAttemptCompletion,
-  ExternalEmbedAttemptRepository,
-  ExternalEmbedAttemptState,
+import {
+  completionSchema,
+  secretDigestSchema,
+  externalEmbedAttemptStateSchema,
+  type ExternalEmbedAttemptCompletion,
+  type ExternalEmbedAttemptRepository,
+  type ExternalEmbedAttemptState,
 } from '../external-attempt-repository';
 
 const EXTERNAL_ATTEMPT_REDIS_DEADLINE_MS = 2_000;
 const EXTERNAL_EMBED_ATTEMPT_SCHEMA_VERSION = 2 as const;
 
-const secretDigestSchema = z.string().regex(/^[a-f0-9]{64}$/u);
-const completionSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), sessionToken: z.string().min(1).max(4_096) }),
-  z.strictObject({ ok: z.literal(false), error: z.enum(['cancelled', 'failed']) }),
-]);
-const externalEmbedAttemptStateSchema = z.discriminatedUnion('status', [
-  z.strictObject({
-    status: z.literal('created'),
-    secretDigest: secretDigestSchema,
-    legalVersion: daoyuanWikiLegalVersionSchema,
-  }),
-  z.strictObject({
-    status: z.literal('started'),
-    secretDigest: secretDigestSchema,
-    legalVersion: daoyuanWikiLegalVersionSchema,
-  }),
-  z.strictObject({
-    status: z.literal('completed'),
-    secretDigest: secretDigestSchema,
-    legalVersion: daoyuanWikiLegalVersionSchema,
-    result: completionSchema,
-  }),
-]);
 const externalEmbedAttemptStateCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: EXTERNAL_EMBED_ATTEMPT_SCHEMA_VERSION,
   dataSchema: externalEmbedAttemptStateSchema,

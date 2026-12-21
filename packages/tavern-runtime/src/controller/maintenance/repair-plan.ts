@@ -1,11 +1,14 @@
+import { isHostRecord as isRecord } from '../../host-operations/values';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import type { WorkshopTavernMaintenanceSummaryV1 } from '@daoyuan/domain/tavern';
+import type { WorkshopTavernMaintenanceSummaryV1, WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
 import * as Effect from 'effect/Effect';
 
 import type {
   WorkshopTavernCharacterBindings,
   WorkshopTavernInstallationScanBook,
   WorkshopTavernWorldbookProjection,
+  WorkshopTavernCharacterRegexCapture,
+  WorkshopTavernCharacterScriptCapture,
 } from '../../adapters';
 import { withoutBindingEntries } from '../../domain';
 import { thrownAsFailure } from '../../shared/host-effect';
@@ -21,6 +24,8 @@ const utf8Encoder = new TextEncoder();
 export type MaintenanceRead = Readonly<{
   view: InstallationMaintenanceView;
   books: ReadonlyMap<string, WorkshopTavernWorldbookProjection>;
+  regexes?: WorkshopTavernCharacterRegexCapture;
+  scripts?: WorkshopTavernCharacterScriptCapture | null;
 }>;
 
 /**
@@ -38,6 +43,8 @@ export type MaintenanceRepairPlan = Readonly<{
   /** Each detached book's expected raw fingerprint: the prepared book without its Binding. */
   detachedFingerprints: ReadonlyMap<string, string>;
   deletes: readonly string[];
+  regexRemovals: readonly Readonly<{ expected: WorkshopTavernObservedRegexV1 }>[];
+  scriptRemovals: readonly string[];
   /** Whether the final state must meet the current card's ownership postcondition. */
   touchesCurrentCard: boolean;
   summary: WorkshopTavernMaintenanceSummaryV1;
@@ -77,14 +84,10 @@ export function maintenanceFactsDigest(
   })));
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** The canonical raw a detach must persist: everything the book stored but its Binding. */
 function detachedFingerprint(read: MaintenanceRead, name: string): string {
   const book = read.books.get(name);
-  if (book === undefined) throw new TypeError('Maintenance read did not read a detached Worldbook');
+  if (book?.rawFingerprint === undefined) throw new TypeError('Maintenance read did not read a detached Worldbook');
   const raw: unknown = JSON.parse(book.rawFingerprint);
   if (!isRecord(raw) || !isRecord(raw.entries)) {
     throw new TypeError('Detached Worldbook raw content is invalid');
@@ -96,6 +99,34 @@ function withoutBinding(book: WorkshopTavernInstallationScanBook): WorkshopTaver
   return book.status === 'read'
     ? { ...book, controls: book.controls.filter(({ kind }) => kind !== 'binding') }
     : book;
+}
+
+export function cleanupReferences(read: MaintenanceRead, deleted: ReadonlySet<string>): Readonly<{
+  regexIds: ReadonlySet<string>;
+  scriptIds: ReadonlySet<string>;
+  retainedIds: ReadonlySet<string>;
+}> {
+  const removed = new Set<string>();
+  const retained = new Set<string>();
+  for (const record of read.view.records) {
+    const target = deleted.has(record.worldbookName) ? removed : retained;
+    for (const pkg of record.ledger?.packages ?? []) {
+      for (const entry of pkg.entries) {
+        if (entry.kind === 'regex' || entry.kind === 'script') {
+          target.add(entry.kind + ':' + (entry.kind === 'regex' ? entry.regexId : entry.scriptId));
+        }
+      }
+    }
+  }
+  const regexIds = new Set<string>();
+  const scriptIds = new Set<string>();
+  for (const value of removed) {
+    if (retained.has(value)) continue;
+    const [kind, id] = value.split(':', 2);
+    if (kind === 'regex' && id) regexIds.add(id);
+    if (kind === 'script' && id) scriptIds.add(id);
+  }
+  return { regexIds, scriptIds, retainedIds: retained };
 }
 
 /**
@@ -134,6 +165,22 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
   const touchesCurrentCard = names.bind.length + names.unbind.length + names.detach.length > 0
     || names.delete.some((name) => linked.has(name));
   const deleted = new Set(names.delete);
+  const cleanup = cleanupReferences(read, deleted);
+  if (cleanup.regexIds.size > 0 && !read.regexes) {
+    return yield* Effect.fail(new WorkshopTavernMaintenanceRejection('host-incompatible', {
+      stage: 'installation-maintenance', field: 'regexes', reason: 'host-capability-unavailable',
+    }, 'Workshop character Regexes could not be captured for cleanup'));
+  }
+  if (cleanup.scriptIds.size > 0 && !read.scripts) {
+    return yield* Effect.fail(new WorkshopTavernMaintenanceRejection('host-incompatible', {
+      stage: 'installation-maintenance', field: 'character-scripts', reason: 'host-capability-unavailable',
+    }, 'Workshop character scripts could not be captured for cleanup'));
+  }
+  const regexRemovals = [...cleanup.regexIds].flatMap((id) => {
+    const observed = read.regexes?.byId.get(id);
+    return observed ? [{ expected: observed.regex }] : [];
+  });
+  const scriptRemovals = read.scripts?.trees.flatMap((tree) => tree.kind === 'script' && cleanup.scriptIds.has(tree.script.id) ? [tree.script.id] : []) ?? [];
   const detached = new Set(names.detach);
   if (touchesCurrentCard && !inspectCurrentCardOwnership({
     characterId: scan.characterId,
@@ -156,6 +203,8 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
     targetBindings,
     detaches: names.detach,
     deletes: names.delete,
+    regexRemovals: regexRemovals.map(({ expected }) => expected.id),
+    scriptRemovals,
     factsDigest,
   });
   return Object.freeze({
@@ -165,6 +214,8 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
     detaches: Object.freeze(names.detach),
     detachedFingerprints: new Map(names.detach.map((name) => [name, detachedFingerprint(read, name)])),
     deletes: Object.freeze(names.delete),
+    regexRemovals: Object.freeze(regexRemovals),
+    scriptRemovals: Object.freeze(scriptRemovals),
     touchesCurrentCard,
     summary: {
       bind: names.bind.length,

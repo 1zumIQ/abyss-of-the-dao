@@ -20,6 +20,7 @@ import {
 import {
   AGENT_CONVERSATION_TURN_BUDGETS,
   agentBudgetExhaustion,
+  agentConversationLimitsSchema,
   type AgentConversationBudget,
 } from '@daoyuan/agent-runtime/conversation';
 import { createAgentModel } from '@daoyuan/agent-runtime/model';
@@ -68,9 +69,7 @@ const CONVERSATION_BUDGET_KEY = 'conversation-budget';
  * an attempt prepared before budgets existed; a record that does not decode is
  * a spent budget, never an unbounded one.
  */
-const conversationBudgetRecordSchema = z.object({
-  modelSteps: z.number().int().positive(),
-  tokens: z.number().int().positive(),
+const conversationBudgetRecordSchema = agentConversationLimitsSchema.extend({
   /** Input and output tokens of the attempt's usage record when the conversation opened. */
   startTokens: z.number().int().nonnegative(),
   /** Model requests the conversation's turns have started, finished or not. */

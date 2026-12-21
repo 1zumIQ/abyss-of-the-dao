@@ -1,0 +1,17 @@
+import { acceptWorkshopRegistrySnapshotBytesValue } from '@daoyuan/registry/client/snapshot-bytes';
+import { attachWorkshopPreviewWorker, type WorkshopPreviewWorkerHost } from '@daoyuan/previewer/worker/runtime';
+import { createDirectBrowserLocalPreviewSolverKernelV1 } from '@daoyuan/previewer/worker/direct-wasm-resolver-kernel';
+import { capturedCreatorOriginals, previewInputSchema } from '@daoyuan/tavern-runtime/testing/install-input';
+
+export function startInstallPreview(wasmModuleUrl: string) {
+  self.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
+    const input = previewInputSchema.parse(data);
+    const originals = input && capturedCreatorOriginals(input.target, () => input.original);
+    attachWorkshopPreviewWorker(self as unknown as WorkshopPreviewWorkerHost, {
+      resolverKernel: createDirectBrowserLocalPreviewSolverKernelV1({ wasmModuleUrl }),
+      readCoreOriginals: async card => originals ? originals.load(card) : new Map(),
+      reportFailure(error) { console.error(error); return null; },
+      acceptRegistrySnapshotBytes: acceptWorkshopRegistrySnapshotBytesValue,
+    });
+  }, { once: true });
+}

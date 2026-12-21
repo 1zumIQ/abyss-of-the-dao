@@ -88,15 +88,29 @@ A complete opening requires a mode and protagonist name. A partial combination s
 
 ### MOD dependencies
 
-**Content containing a character entry (`character`) must depend on `daoyuan.regex.workshop_character_injection`.** This component connects MOD characters to Tavern's Workshop character pool. Protagonist information supplied only in an opening preset is not a content character entry and does not require that dependency on its own.
+Every MOD depends on the card core `daoyuan.core`, which owns all of the card's built-in entries. The card has no optional components: built-in entries are switched on or off individually, never selected as groups.
 
-Verify published works, components and versions with `daoyuan.workshop.search_registry_targets`, then manage dependencies with `daoyuan.workshop.manage_dependencies`:
+**A character entry that takes part in beauty rankings or automatic encounters, or a replacement that turns that on for its target, requires a direct dependency on the official DLC `dlc:daoyuan.workshop_character_pool`.** A missing participation switch counts as taking part. That DLC connects MOD characters to Tavern's Workshop character pool by patching the card's eight pool Regex in place. Protagonist information supplied only in an opening preset is not a content character entry and does not require that dependency on its own.
 
-- `set`: add or change one dependency's compatibility range. For a v5.3 character MOD, use `^5.3.0` after verifying the component version.
+Verify published works and versions with `daoyuan.workshop.search_registry_targets`, then manage dependencies with `daoyuan.workshop.manage_dependencies`:
+
+- `set`: add or change one dependency's compatibility range. For a v5.3 character MOD, use `^5.3.0` for both `daoyuan.core` and the character-pool DLC after verifying that a DLC release exists for that card version.
 - `remove`: remove one dependency.
 - `preview`: check compatibility of saved dependencies and conflicts.
 
 Each addition, removal or change affects only its target dependency, preserving other dependencies and all conflicts. Read current dependencies/conflicts through `inspect_draft`'s `relations`.
+
+### Changing an existing entry
+
+To change a built-in card entry or another package's entry, replace it in place instead of copying it:
+
+1. List candidates with `daoyuan.workshop.inspect_draft` `view=replacement_targets` for the owner (`daoyuan.core` or the package) and its exact version.
+2. Create the change with `daoyuan.workshop.manage_entries` `create_replacement`, passing either the edited entry content or an explicit JSON Patch. Revise it later with `update_replacement`.
+3. Check the result with `inspect_draft` `view=replacement`, which shows the original, the patch and the edited result or why it fails.
+
+Use the CardManifest for each supported card version to find the owner. The 70 Worldbook and 9 Character entries moved into built-in DLCs in 5.7.0 belong to `daoyuan.core` on 5.4.2 through 5.6.0. From 5.7.0, use the DLC whose `memberEntryIds` contains the entry ID. Entry groups do not establish ownership. Declare a direct dependency on that owner and use its exact package ID in the replacement target. Publish separate compatible versions when ownership changes across your supported range.
+
+Identifying fields (names, Worldbook comments, Regex and script names) stay fixed. New images must come from this Draft's own assets. Several MODs may change the same entry: changes to different fields combine, while different values for the same field block installation.
 
 ## Validate and deliver
 

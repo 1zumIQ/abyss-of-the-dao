@@ -1,14 +1,17 @@
 'use client';
 
+import type { WorkshopTavernMigrationPackages, WorkshopTavernInstallationInspectionV1 } from '@daoyuan/domain/tavern';
+
 /**
  * A copy migration handed from the Settings dialog to Local Preview. It
- * carries only the source's manually installed packages and the bridge
+ * carries manual packages, any requested native switches and the bridge
  * session it was decided in: Local Preview reads the current card again and
  * adds the packages there, so nothing of the old installation is written.
  */
 export type WorkshopMigrationHandoff = Readonly<{
   sourceLabel: string;
-  packages: readonly Readonly<{ packageId: string; displayName: string }>[];
+  switches?: NonNullable<WorkshopTavernInstallationInspectionV1['switchSources']>[number]['switches'];
+  packages: WorkshopTavernMigrationPackages;
   bridgeReleaseId: string;
   bridgeGeneration: number;
 }>;

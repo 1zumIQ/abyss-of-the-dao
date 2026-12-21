@@ -34,15 +34,27 @@ const wikiTakedownEntrySchema = z.object({
 export type WikiTakedownEntry = z.infer<typeof wikiTakedownEntrySchema>;
 
 /**
+ * The most packages a publish run names. A change that touches more asks for
+ * a run that reads every package.
+ */
+export const WIKI_PUBLICATION_MAX_PACKAGES = 32;
+
+/**
  * Input of the publication Workflow: the run's task. A publish run carries no
- * selection, a retention run nothing, a takedown run the entry whose retained
- * bytes it deletes. Queued instances outlive a deployment, so this is a
- * persisted lineage.
+ * selection, only, when its requester knows them, the packages whose
+ * selections it may have changed; without them, as in runs queued before
+ * they existed, the run reads every package. A retention run carries nothing,
+ * a takedown run the entry whose retained bytes it deletes. Queued instances
+ * outlive a deployment, so this is a persisted lineage.
  */
 export const wikiPublicationWorkflowInputCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: 1,
   dataSchema: z.discriminatedUnion('task', [
-    z.object({ task: z.literal('publish'), origin: wikiPublicationOriginSchema }),
+    z.object({
+      task: z.literal('publish'),
+      origin: wikiPublicationOriginSchema,
+      packageIds: z.array(packageIdSchemaV1).min(1).max(WIKI_PUBLICATION_MAX_PACKAGES).optional(),
+    }),
     z.object({ task: z.literal('retain') }),
     z.object({ task: z.literal('takedown'), entry: wikiTakedownEntrySchema }),
   ]),

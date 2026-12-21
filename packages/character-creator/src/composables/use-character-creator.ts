@@ -57,6 +57,8 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
     }
     recoveryAction.value = 'continue';
     if (!record) return;
+    // A save this frame verified needs no read to say so, even after a draft conflict.
+    if (host.savedPending()) { recoveryAction.value = 'clean-up'; return; }
     if (record.firstText === null && isCreatorFailure(status.value) && status.value.outcome === 'opening-awaiting-generation') {
       recoveryAction.value = 'generate';
       return;
@@ -84,7 +86,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   const conflict = shallowRef<{ result: OpeningApplyResult; propose: Proposal; label: ChangeLabel } | null>(null);
   const skipped = shallowRef<OpeningApplyResult['skipped']>([]);
   const issues = computed(() => [
-    ...validateOpeningStart(draft.value),
+    ...validateOpeningStart(draft.value, host.target?.coreVersion ?? DEFAULT_OPENING_CORE_VERSION),
     ...validateOpeningRandomState(host.target?.coreVersion ?? DEFAULT_OPENING_CORE_VERSION, draft.value),
   ]);
   const canEdit = computed(() => !busy.value && !pending.value && !targetChanged.value);
@@ -188,9 +190,12 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       else if (action === 'resume') await host.resume();
       else await host.retryWithNewWorldbook();
       pending.value = host.pending();
-      // Keep the host's refresh guidance when the saved opening could not be reloaded.
-      const refresh = statusKey() === 'Opening saved. Refresh chat to see the first turn.';
-      if (!externalChange.value && !targetChanged.value && !refresh) status.value = { key: 'Opening completed. You can continue the story.' };
+      // Keep the host's guidance for a saved opening that still needs the player:
+      // a chat to refresh, or a local recovery record to clean up.
+      const key = statusKey();
+      const guidance = key === 'Opening saved. Refresh chat to see the first turn.'
+        || key === 'Opening saved. This browser kept its local recovery record. Clean it up below, then refresh the chat.';
+      if (!externalChange.value && !targetChanged.value && !guidance) status.value = { key: 'Opening completed. You can continue the story.' };
     } catch (error) {
       pending.value = host.pending();
       if (!externalChange.value && !targetChanged.value) {

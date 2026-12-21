@@ -20,6 +20,8 @@ import {
   type PackageDownloadCountsDataV1,
 } from '@daoyuan/registry/domain';
 
+import { registryVisibleRelease } from '@daoyuan/domain/registry/snapshot';
+
 import type {
   ArtifactDownloadCountAuthority,
 } from './artifact-download-metrics';
@@ -90,7 +92,7 @@ function projectSnapshot(
     if (workshopPackage.availability !== 'available') continue;
     const downloadCount = counts.counts.get(workshopPackage.packageId) ?? 0;
     visiblePackageCounts[workshopPackage.packageId] = downloadCount;
-    if (workshopPackage.releases.some(({ availability }) => availability === 'available')) {
+    if (registryVisibleRelease(workshopPackage) !== null) {
       rankedPackageIds.push(workshopPackage.packageId);
     }
   }

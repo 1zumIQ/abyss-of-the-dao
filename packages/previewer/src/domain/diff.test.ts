@@ -6,6 +6,7 @@ import {
 } from './actual-state';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
 import { createLocalPreviewDiffV1 } from './diff';
+import { compareLocalPreviewReplacements, type LocalPreviewReplacementAnalysis } from './replacements';
 import {
   createLocalPreviewProposalStateV1,
   executeLocalPreviewProposalActionV1,
@@ -17,6 +18,7 @@ const DEPENDENCY_ID = 'dlc:daoyuan.aaa_dependency';
 const ENTRY_A = 'entry_01890d57-02d8-7cc1-98a1-123456789aba';
 const ENTRY_B = 'entry_01890d57-02d8-7cc1-98a1-123456789abb';
 const ENTRY_C = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+const CORE_ENTRY = 'daoyuan.regex.character_pool_1';
 
 function actual(): LocalPreviewActualStateV1 {
   return deepFreezeLocalPreviewValue({
@@ -27,22 +29,22 @@ function actual(): LocalPreviewActualStateV1 {
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'f'.repeat(64)}`,
     closureStatus: 'complete',
-    availableComponents: [{
-      kind: 'component',
+    core: {
+      kind: 'core',
       id: 'daoyuan.core',
       version: '5.2.0',
-      required: true,
-      addressable: true,
-      entries: [],
-    }],
-    components: [{
-      kind: 'component',
-      id: 'daoyuan.core',
-      version: '5.2.0',
-      required: true,
-      entries: [],
+      entries: [{
+        entryId: CORE_ENTRY,
+        kind: 'regex',
+        enabled: true,
+        effectiveEnabled: null,
+        defaultEnabled: false,
+        bindingStatus: 'exact',
+        diagnostics: [],
+      }],
+      entryGroups: [],
       diagnostics: [],
-    }],
+    },
     packages: [{
       kind: 'package',
       id: PACKAGE_ID,
@@ -136,7 +138,6 @@ describe('local preview unified diff', () => {
         resolver: {
           resolve: async () => ({
             status: 'resolved',
-            components: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
             packages: [target, dependency].map(({ entries: _entries, ...selection }) => (
               selection
             )),
@@ -147,6 +148,7 @@ describe('local preview unified diff', () => {
           hydrate: async () => ({
             status: 'complete',
             releases: [target, dependency],
+            coreDefaults: [],
           }),
         },
       },
@@ -154,7 +156,7 @@ describe('local preview unified diff', () => {
     const diff = createLocalPreviewDiffV1(state);
 
     expect(diff.nodes.map(({ kind, id }) => `${kind}:${id}`)).toEqual([
-      'component:daoyuan.core',
+      'core:daoyuan.core',
       `package:${DEPENDENCY_ID}`,
       `package:${PACKAGE_ID}`,
     ]);
@@ -195,7 +197,6 @@ describe('local preview unified diff', () => {
             packages: [],
             diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
             reasons: [{
-              schemaVersion: 1,
               kind: 'no-versions',
               nodeId: PACKAGE_ID,
               allowedVersions: [],
@@ -203,7 +204,7 @@ describe('local preview unified diff', () => {
           }),
         },
         releaseDefaults: {
-          hydrate: async () => ({ status: 'complete', releases: [] }),
+          hydrate: async () => ({ status: 'complete', releases: [], coreDefaults: [] }),
         },
       },
     );
@@ -214,6 +215,80 @@ describe('local preview unified diff', () => {
       hardExcluded: true,
       beforeVersion: '1.0.0',
       afterVersion: null,
+    });
+  });
+
+  describe('in-place replacements', () => {
+    function replacementChanges(
+      actual: LocalPreviewReplacementAnalysis | null,
+      proposed: LocalPreviewReplacementAnalysis | null,
+    ) {
+      return { comparisons: compareLocalPreviewReplacements(actual, proposed), restores: new Set<string>() };
+    }
+
+    function analysis(
+      targets: ReadonlyArray<Readonly<{ packageId: string; entryId: string; expected: unknown; status?: string }>>,
+    ): LocalPreviewReplacementAnalysis {
+      return {
+        targets: targets.map(({ packageId, entryId, expected, status }) => ({
+          target: { packageId, entryId },
+          kind: 'regex',
+          ownerVersion: '1.0.0',
+          declarations: [],
+          status: status ?? 'merged',
+          expected,
+          changes: [],
+        })),
+        issues: [],
+      } as unknown as LocalPreviewReplacementAnalysis;
+    }
+
+    it('marks a built-in entry whose expected content changes, keeping its switch and owner', () => {
+      const state = createLocalPreviewProposalStateV1(actual());
+      const diff = createLocalPreviewDiffV1(state, replacementChanges(
+        null,
+        analysis([{ packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: { findRegex: 'patched' } }]),
+      ));
+
+      expect(diff.nodes.find(({ kind }) => kind === 'core')).toMatchObject({
+        change: 'unchanged',
+        entries: [{ entryId: CORE_ENTRY, change: 'content-changed', beforeEnabled: true, afterEnabled: true }],
+      });
+      expect(diff.summary.changedEntries).toBe(1);
+    });
+
+    it('marks a package entry that loses its last patch and ignores identical expected content', () => {
+      const state = createLocalPreviewProposalStateV1(actual());
+      const patched = analysis([
+        { packageId: PACKAGE_ID, entryId: ENTRY_A, expected: { a: 1, b: 2 } },
+        { packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: { findRegex: 'patched' } },
+      ]);
+      const diff = createLocalPreviewDiffV1(state, replacementChanges(
+        patched,
+        // Same content in another member order is no change; ENTRY_A is restored.
+        analysis([{ packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: { findRegex: 'patched' } }]),
+      ));
+
+      expect(diff.nodes.find(({ id }) => id === PACKAGE_ID)?.entries).toEqual([
+        expect.objectContaining({ entryId: ENTRY_A, change: 'content-changed' }),
+        expect.objectContaining({ entryId: ENTRY_B, change: 'unchanged' }),
+      ]);
+      expect(diff.nodes.find(({ kind }) => kind === 'core')?.entries).toEqual([
+        expect.objectContaining({ entryId: CORE_ENTRY, change: 'unchanged' }),
+      ]);
+      expect(createLocalPreviewDiffV1(state, replacementChanges(
+        analysis([{ packageId: PACKAGE_ID, entryId: ENTRY_A, expected: { a: 1, b: 2 } }]),
+        analysis([{ packageId: PACKAGE_ID, entryId: ENTRY_A, expected: { b: 2, a: 1 } }]),
+      )).summary.changedEntries).toBe(0);
+    });
+
+    it('treats a target that cannot be merged as changed content', () => {
+      const state = createLocalPreviewProposalStateV1(actual());
+      const diff = createLocalPreviewDiffV1(state, replacementChanges(
+        analysis([{ packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: { findRegex: 'patched' } }]),
+        analysis([{ packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: null, status: 'conflict' }]),
+      ));
+      expect(diff.nodes.find(({ kind }) => kind === 'core')?.entries[0]).toMatchObject({ change: 'content-changed' });
     });
   });
 });

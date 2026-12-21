@@ -13,8 +13,7 @@ import {
 } from '@daoyuan/redis/testing';
 import { ApplauseStorageError, RedisApplauseRepository } from './repository';
 import { APPLAUSE_WRITE_BUDGET_FIELDS as budget } from './scripts/contracts';
-import { APPLAUSE_QUOTA_SCRIPT } from './scripts/quota';
-import { APPLAUSE_WRITE_SCRIPT } from './scripts/write';
+import { APPLAUSE_QUOTA_SCRIPT_SOURCE, APPLAUSE_WRITE_SCRIPT_SOURCE } from './scripts/generated/script-sources';
 import { createApplauseStorageKeyspace } from './storage-keys';
 import { createAccountDayState } from './testing/account-day-state';
 
@@ -257,8 +256,8 @@ describeRedisProvider('DAOYUAN_TEST_APPLAUSE_REDIS', 'Upstash applause repositor
     const evalCommand = vi.spyOn(redis, 'eval');
     const suffix = `\n-- provider-cache-${randomUUID()}`;
     const store = repository(kind === 'write'
-      ? { writeScript: APPLAUSE_WRITE_SCRIPT + suffix }
-      : { quotaScript: APPLAUSE_QUOTA_SCRIPT + suffix });
+      ? { writeScript: APPLAUSE_WRITE_SCRIPT_SOURCE + suffix }
+      : { quotaScript: APPLAUSE_QUOTA_SCRIPT_SOURCE + suffix });
     if (kind === 'write') {
       await expect(store.apply(increments, periods, 'account')).resolves.toMatchObject({ kind: 'applied' });
       await expect(store.apply(increments, periods, 'account')).resolves.toMatchObject({ kind: 'applied' });

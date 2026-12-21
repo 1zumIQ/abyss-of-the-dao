@@ -1,13 +1,19 @@
+import { workshopWorldbookTitle } from '@daoyuan/domain/tavern';
+import { workshopScriptContent } from '@daoyuan/domain/tavern/helper-script';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import type { CoreReplacementRecord } from './core';
+import { controlledEntityEntry, writtenCoreEntity } from './entity';
 import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
 import { characterTavernRuntimeKind } from './character';
-import { regexTavernRuntimeKind } from './regex';
-import { scriptTavernRuntimeKind } from './script';
+import { controlledRegex, regexTavernRuntimeKind, writtenCoreRegex } from './regex';
+import { scriptTavernRuntimeKind, writtenCoreScript } from './script';
 import { worldbookTavernRuntimeKind } from './worldbook';
 
 export { ledgerWorldbookEntry } from './entity';
 export { ledgerRegexEntry } from './regex';
 export { ledgerScriptEntry } from './script';
 export type {
+  TavernRuntimeKind,
   SourceMaterialization,
   TargetMaterialization,
 } from './behavior';
@@ -27,4 +33,23 @@ export function tavernRuntimeEntryKind<Kind extends TavernRuntimeKind>(
 ): TavernRuntimeEntryKind<Kind> {
   const kinds: TavernRuntimeEntryKinds = TAVERN_RUNTIME_ENTRY_KINDS;
   return kinds[kind];
+}
+
+export { replacementFailure, type CoreCapture, type CoreReplacementRecord } from './core';
+
+/** Content controlled by a replacement, independent of switch changes. */
+export function controlledCoreRecord(record: CoreReplacementRecord): unknown {
+  switch (record.kind) {
+    case 'script': return workshopScriptContent(record.script);
+    case 'regex': return controlledRegex(record.regex);
+    case 'worldbook': return { title: workshopWorldbookTitle(record.entry.name), content: controlledEntityEntry(record.entry) };
+  }
+}
+
+export function writtenCoreRecord(record: CoreReplacementRecord, content: WorkshopEntryPatchJson): CoreReplacementRecord {
+  switch (record.kind) {
+    case 'script': return { kind: 'script', script: writtenCoreScript(record.script, content) };
+    case 'regex': return { kind: 'regex', regex: writtenCoreRegex(record.regex, content) };
+    case 'worldbook': return writtenCoreEntity(record, content);
+  }
 }

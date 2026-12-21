@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import { wikiEntryDocumentCodec, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { readWikiEntryRevisionDocument } from '@daoyuan/wiki-authoring/publication';
 import {
@@ -75,7 +75,7 @@ import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
 import { deriveReleaseImageOg } from '#workshop/provider/release-image-og';
 import {
   readPublishedWikiEntryRevision,
-  requestWikiPublication,
+  requestWikiEditorPublication,
   type WikiPublicationStart,
 } from '#workshop/provider/wiki-publication';
 
@@ -122,7 +122,8 @@ export type WikiEntryEditorHandlerDependencies = Readonly<{
   /** Completes a release's entity images and derives the OG objects one batch reaches. */
   prepareImages: (release: Release, signal: AbortSignal) => Promise<WikiReleaseImagePreparation>;
   /** Requests one publication run. It never rejects: a start that fails is reported by its owner. */
-  requestPublication: () => Promise<WikiPublicationStart>;
+  /** Asks for a publish run of the packages these entries belong to. */
+  requestPublication: (entryIds: readonly string[]) => Promise<WikiPublicationStart>;
   /** The document revision the public catalog shows for the entry; undefined when it cannot be known. */
   readPublishedRevision: (
     entry: Readonly<{ packageId: string; entryId: string }>,
@@ -170,7 +171,8 @@ function releaseEntryId(entryId: string): string {
 
 function releaseEntry(release: Release | null, entryId: string) {
   const entry = release?.document.entries[releaseEntryId(entryId)];
-  return entry !== undefined && isWorkshopEntityEntry(entry) ? entry : null;
+  // A replacement patches another owner's entry; only added entries are Wiki subjects.
+  return entry !== undefined && isWorkshopEntityEntry(entry) && !isWorkshopReplacementEntry(entry) ? entry : null;
 }
 
 function conflictResponse(): Response {
@@ -441,7 +443,7 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
           if (outcome.status === 'conflict') return conflictResponse();
           if (outcome.status === 'rejected') return workshopPublisherAdminHttpError('INVALID_REQUEST');
 
-          const publication = (yield* portStep(() => dependencies.requestPublication())) === 'started' ? 'started' : 'not_started';
+          const publication = (yield* portStep(() => dependencies.requestPublication([parameters.entryId]))) === 'started' ? 'started' : 'not_started';
           return workshopBrowserJsonResponse(wikiEntryRevisionMutationResponseSchema, {
             schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
             data: { revisionId: outcome.revision.revisionId, publication },
@@ -483,6 +485,6 @@ export const wikiEntryEditorHttpHandlers = createWikiEntryEditorHttpHandlers({
     derive: deriveReleaseImageOg,
     signal,
   }),
-  requestPublication: () => requestWikiPublication('editor'),
+  requestPublication: requestWikiEditorPublication,
   readPublishedRevision: readPublishedWikiEntryRevision,
 });

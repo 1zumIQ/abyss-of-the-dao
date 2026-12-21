@@ -3,7 +3,6 @@ import 'server-only';
 import {
   convertDraftEntry,
   createDraftEntry,
-  createdDraftEntrySchemaV1,
   deleteDraftEntries,
   disableDraftEntryRecursion,
   importDraftEntries,
@@ -21,6 +20,11 @@ import {
   type UpdateDraftEntryCommand,
   type UpdateDraftEntryMetadataCommandV3,
 } from '@daoyuan/editor/domain/entry-mutations';
+import {
+  createDraftReplacement,
+  updateDraftReplacement,
+  type DraftReplacementOriginal,
+} from '@daoyuan/editor/domain/entry-replacements';
 import {
   updateDraftOpeningPresets,
   type UpdateDraftOpeningPresetsCommandV2,
@@ -40,7 +44,7 @@ import {
 import {
   WorkshopAuthoringError,
   type SavedAuthoringDraft,
-  type WorkshopAuthoringErrorCode,
+  workshopAuthoringErrorCodeSchema,
 } from '@daoyuan/editor/domain/contracts';
 import {
   requireWorkshopAuthoringOpeningPresetsWriteSize,
@@ -48,6 +52,8 @@ import {
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
 } from '@daoyuan/editor/domain/section-size';
+import type { PreparedPatch } from '@daoyuan/assets/server/persistence';
+import { isResourceReplacement } from '@daoyuan/domain/entry-content/resource';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
@@ -59,7 +65,6 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { workshopAuthoringDrafts } from '@daoyuan/database/workshop/schema';
 import {
   isAuthenticWorkshopImageError,
-  type WorkshopImageErrorCode,
 } from '@daoyuan/domain/assets';
 import type { EntryContentCreateAttachmentV1 } from '@daoyuan/domain/assets/entry-content';
 import {
@@ -252,23 +257,76 @@ function entryIdentities(options: WorkshopSectionMutationOptions) {
   });
 }
 
+type EntryMutationOptions = WorkshopSectionMutationOptions & Readonly<{
+  original?: DraftReplacementOriginal;
+  patchResource?: PreparedPatch & { scriptAuthoringEnabled: boolean };
+}>;
+
+const savePatchResource = Effect.fn('editor.save-patch-resource')(function* (
+  actor: WorkshopActor,
+  transaction: WorkshopDatabaseTransaction,
+  data: Extract<CreateDraftEntryCommand['data'] | UpdateDraftEntryCommand['data'], { ownerVersion: string }>,
+  options: EntryMutationOptions,
+): Effect.fn.Return<MutatedAuthoringDraft<Pick<CreatedDraftEntry, 'entryId'>>, unknown> {
+  const { draftId, expectedRevision, entry } = data;
+  const patchResource = options.patchResource;
+  if (!patchResource) throw new WorkshopAuthoringError('ENTRY_CONTENT_RESOURCE_REQUIRED', 'Missing prepared patch');
+  const { uploadIntentId, environment } = patchResource;
+  const outcome = yield* applyPreparedEntryContentUploads(transaction, {
+    actor, draftId, expectedRevision, environment, patchResource,
+    uploadIntentIds: uploadIntentId ? [uploadIntentId] : [],
+    attachmentFingerprint: entryContentAttachmentFingerprint({ draftId, expectedRevision, uploadIntentId }),
+    attachedAt: new Date(),
+    scriptAuthoringEnabled: patchResource.scriptAuthoringEnabled,
+    requiredPrivateUsageProfileIds: [actor.profileId],
+  }, () => Effect.succeed(null), (current, [upload]) => {
+    if (!upload || upload.type !== entry.type) throw new WorkshopAuthoringError('UPLOAD_INTENT_STATE_CONFLICT', 'Patch kind mismatch');
+    const reference = { type: upload.type, operation: entry.operation, target: entry.target, source: upload.source };
+    const { draft, entryId } = 'entryId' in data
+      ? { draft: updateDraftReplacement(current, data.entryId, reference), entryId: data.entryId }
+      : createDraftReplacement(current, reference, entryIdentities(options));
+    return {
+      draft, changedSlices: entrySlices([entryId]),
+      identityDelta: 'entryId' in data ? EMPTY_IDENTITY_DELTA : { ...EMPTY_IDENTITY_DELTA, createdEntryIds: [entryId] },
+      attachments: uploadIntentId ? [{ uploadIntentId, entryId }] : [],
+      result: { entryId },
+    };
+  }, options.profile).pipe(Effect.catchDefect(Effect.fail), Effect.mapError(asAuthoringAttachmentFailure));
+  if (outcome.kind === 'replay') return outcome.value;
+  return unwrapWorkshopAuthoringPersistenceResult(outcome.value);
+});
+
+function requireOriginal(options: EntryMutationOptions): DraftReplacementOriginal {
+  if (options.original === undefined) {
+    throw new WorkshopAuthoringError('REPLACEMENT_ORIGINAL_UNAVAILABLE', 'A replacement requires its exact original');
+  }
+  return options.original;
+}
+
 export function createWorkshopDraftEntry(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: CreateDraftEntryCommand,
-  options: WorkshopSectionMutationOptions = {},
+  options: EntryMutationOptions = {},
 ): Promise<CreatedDraftEntry> {
   return runPromise(Effect.gen(function* () {
     requireWorkshopCapability(actor, 'edit_owned_mod');
+    if ('ownerVersion' in command.data && isResourceReplacement(command.data.entry)) {
+      const mutation = yield* savePatchResource(actor, transaction, command.data, options);
+      return { ...mutation.savedDraft, ...mutation.result };
+    }
     const mutation = yield* mutate(transaction, {
       actor,
       draftId: command.data.draftId,
       expectedRevision: command.data.expectedRevision,
       reduce: (currentDraft) => {
-        const created = createDraftEntry(currentDraft, command.data, entryIdentities(options));
+        const identities = entryIdentities(options);
+        const created = 'ownerVersion' in command.data
+          ? createDraftReplacement(currentDraft, { ...command.data.entry, original: requireOriginal(options) }, identities)
+          : createDraftEntry(currentDraft, command.data, identities);
         return {
           draft: created.draft,
-          changedSlices: entrySlices([created.entryId], true),
+          changedSlices: entrySlices([created.entryId], !('ownerVersion' in command.data)),
           identityDelta: {
             ...EMPTY_IDENTITY_DELTA,
             createdEntryIds: [created.entryId],
@@ -277,7 +335,7 @@ export function createWorkshopDraftEntry(
         };
       },
     }, options.profile);
-    return createdDraftEntrySchemaV1.parse({ ...mutation.savedDraft, ...mutation.result });
+    return { ...mutation.savedDraft, ...mutation.result };
   }));
 }
 
@@ -316,18 +374,12 @@ export type WorkshopDraftImportOptions = WorkshopSectionMutationOptions & Readon
 }>;
 
 /** Upload refusals as the authoring contract reports them. */
-const ENTRY_CONTENT_ATTACHMENT_FAILURES = Object.freeze({
-  UPLOAD_INTENT_NOT_FOUND: 'UPLOAD_INTENT_NOT_FOUND',
-  UPLOAD_INTENT_EXPIRED: 'UPLOAD_INTENT_EXPIRED',
-  UPLOAD_INTENT_STATE_CONFLICT: 'UPLOAD_INTENT_STATE_CONFLICT',
-  PRIVATE_IMAGE_NOT_AVAILABLE: 'UPLOAD_INTENT_STATE_CONFLICT',
-  SCRIPT_AUTHORING_UNAVAILABLE: 'SCRIPT_AUTHORING_UNAVAILABLE',
-} satisfies Partial<Record<WorkshopImageErrorCode, WorkshopAuthoringErrorCode>>);
-
-function asAuthoringAttachmentFailure(error: unknown): unknown {
+export function asAuthoringAttachmentFailure(error: unknown): unknown {
   if (!isAuthenticWorkshopImageError(error)) return error;
-  const code = ENTRY_CONTENT_ATTACHMENT_FAILURES[error.code as keyof typeof ENTRY_CONTENT_ATTACHMENT_FAILURES];
-  return code === undefined ? error : new WorkshopAuthoringError(code, error.message, { cause: error });
+  const code = workshopAuthoringErrorCodeSchema.safeParse(
+    error.code === 'PRIVATE_IMAGE_NOT_AVAILABLE' ? 'UPLOAD_INTENT_STATE_CONFLICT' : error.code,
+  );
+  return code.success ? new WorkshopAuthoringError(code.data, error.message, { cause: error }) : error;
 }
 
 /**
@@ -398,8 +450,8 @@ export function importWorkshopDraftEntries(
         const { name, enabled, localId } = attachments[index]!;
         return { type: upload.type, metadata: { name, enabled, localId }, source: upload.source };
       }), identities);
-      const attached = uploads.map((upload, index) => ({
-        uploadIntentId: upload.uploadIntentId,
+      const attached = attachments.map(({ uploadIntentId }, index) => ({
+        uploadIntentId,
         entryId: entryIds[index]!,
       }));
       const createdEntryIds = [...imported.createdEntryIds, ...attached.map(({ entryId }) => entryId)];
@@ -453,14 +505,19 @@ export function updateWorkshopDraftEntry(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: UpdateDraftEntryCommand,
-  options: WorkshopSectionMutationOptions = {},
+  options: EntryMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   return runPromise(Effect.gen(function* () {
     requireWorkshopCapability(actor, 'edit_owned_mod');
-    requireWorkshopAuthoringEntrySize(command.data.entry);
-    return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
-      draft: updateDraftEntry(currentDraft, command.data.entryId, command.data.entry),
-      changedSlices: entrySlices([command.data.entryId]),
+    const data = command.data;
+    if ('ownerVersion' in data && isResourceReplacement(data.entry)) {
+      return (yield* savePatchResource(actor, transaction, data, options)).savedDraft;
+    }
+    return yield* saveDraftChange(actor, transaction, data, options, (currentDraft) => ({
+      draft: 'ownerVersion' in data
+        ? updateDraftReplacement(currentDraft, data.entryId, { ...data.entry, original: requireOriginal(options) })
+        : updateDraftEntry(currentDraft, data.entryId, data.entry),
+      changedSlices: entrySlices([data.entryId]),
     }));
   }));
 }

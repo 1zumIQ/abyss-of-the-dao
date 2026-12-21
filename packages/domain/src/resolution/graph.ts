@@ -1,9 +1,11 @@
 import { alg, Graph } from '@dagrejs/graphlib';
-import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
-const CORE_COMPONENT_ID = 'daoyuan.core';
+/** The fixed card root, or a package of one type. A card has no other node. */
+export type ResolutionNodeKind = 'core' | WorkshopPackageType;
 
-export type ResolutionNodeKind = 'component' | WorkshopPackageType;
+/** One constraint a node places on another; several may name the same node. */
+export type SelectedResolutionRelation = Readonly<{ targetId: string; range: string }>;
 
 /**
  * A node whose exact version has already been selected by the resolver.
@@ -13,8 +15,8 @@ export type SelectedResolutionNode = Readonly<{
   id: string;
   kind: ResolutionNodeKind;
   version: string;
-  dependencies: Readonly<Record<string, string>>;
-  conflicts: Readonly<Record<string, string>>;
+  dependencies: readonly SelectedResolutionRelation[];
+  conflicts: readonly SelectedResolutionRelation[];
 }>;
 
 /** The author-facing `dependent depends on dependency` declaration. */
@@ -48,7 +50,7 @@ type SelectedDependencyGraphAnalysis = Readonly<{
 type DependencyGraph = Graph<never, SelectedResolutionNode, SelectedDependencyDeclaration>;
 
 const NODE_KIND_ORDER: Readonly<Record<ResolutionNodeKind, number>> = {
-  component: 0,
+  core: 0,
   dlc: 1,
   mod: 2,
 };
@@ -89,7 +91,7 @@ function compareEncodedText(left: string, right: string): number {
   return leftBytes.length - rightBytes.length;
 }
 
-/** Stable ready-node policy: CardComponent, DLC, MOD, then binary full ID. */
+/** Stable ready-node policy: the core, DLC, MOD, then binary full ID. */
 export function compareSelectedResolutionNodes(
   left: SelectedResolutionNode,
   right: SelectedResolutionNode,
@@ -164,17 +166,23 @@ function createDependencyGraph(nodes: readonly SelectedResolutionNode[]): {
   const declarations: SelectedDependencyDeclaration[] = [];
   const missingDependencies: MissingSelectedDependency[] = [];
   for (const node of nodes) {
-    for (const [dependencyId, range] of Object.entries(node.dependencies)) {
-      const declaration = createDependencyDeclaration(node, dependencyId, range);
+    // Several constraints may name one dependency. They share one edge, which
+    // carries the first of them in declaration order.
+    const sorted = [...node.dependencies]
+      .map(({ targetId, range }) => createDependencyDeclaration(node, targetId, range))
+      .sort(compareDeclarations);
+    for (const declaration of sorted) {
       declarations.push(declaration);
 
-      if (!graph.hasNode(dependencyId)) {
+      if (!graph.hasNode(declaration.dependencyId)) {
         missingDependencies.push({ declaration });
         continue;
       }
 
       // A depends on B is represented as B -> A so prerequisites load first.
-      graph.setEdge(dependencyId, node.id, declaration);
+      if (!graph.hasEdge(declaration.dependencyId, node.id)) {
+        graph.setEdge(declaration.dependencyId, node.id, declaration);
+      }
     }
   }
 
@@ -307,7 +315,7 @@ function createStableLoadOrder(graph: DependencyGraph): readonly string[] {
  */
 export function analyzeSelectedDependencyGraph(
   nodes: readonly SelectedResolutionNode[],
-  coreId = CORE_COMPONENT_ID,
+  coreId = DAOYUAN_CORE_ID,
 ): SelectedDependencyGraphAnalysis {
   const { graph, declarations, missingDependencies } = createDependencyGraph(nodes);
   const cycles = findCyclicComponents(graph);
@@ -329,7 +337,7 @@ export function analyzeSelectedDependencyGraph(
 export function findSelectedDependencyPathToCore(
   nodes: readonly SelectedResolutionNode[],
   dependentId: string,
-  coreId = CORE_COMPONENT_ID,
+  coreId = DAOYUAN_CORE_ID,
 ): readonly SelectedDependencyDeclaration[] | null {
   const { graph, missingDependencies } = createDependencyGraph(nodes);
   if (

@@ -29,37 +29,18 @@ export type WorkshopPreviewPackageIntentCommandState = Readonly<{
   successToken: number;
 }>;
 
-export type WorkshopPreviewDirectSwitchAction = Parameters<
-  WorkshopPreviewSession['applyDirectSwitch']
->[0];
-
-export type WorkshopPreviewSelectComponent = Parameters<
-  WorkshopPreviewSession['selectComponent']
->[0];
-
-export type WorkshopPreviewPackageContentAction = Parameters<
-  WorkshopPreviewSession['applyPackageContent']
->[2];
-
 export type WorkshopPreviewActions = Readonly<{
   activateTavernBridge(): Promise<void>;
   start(): Promise<boolean>;
   importCardFile(file: WorkshopPreviewCardFile): Promise<boolean>;
   captureTavernSnapshot(): Promise<boolean>;
-  setPackageIntent(
-    packageId: string,
-    intent: WorkshopPreviewPackageIntent,
-  ): Promise<boolean>;
-  selectComponent(componentId: WorkshopPreviewSelectComponent): Promise<boolean>;
+  setPackageIntent(...args: Parameters<WorkshopPreviewSession['setPackageIntent']>): Promise<boolean>;
   repair(): Promise<WorkshopPreviewRepairOutcome>;
   undo(): Promise<boolean>;
   resetChanges(): Promise<boolean>;
-  applyDirectSwitch(action: WorkshopPreviewDirectSwitchAction): Promise<boolean>;
-  applyPackageContent(
-    packageId: string,
-    version: string,
-    operation: WorkshopPreviewPackageContentAction,
-  ): Promise<boolean>;
+  applyDirectSwitch(...args: Parameters<WorkshopPreviewSession['applyDirectSwitch']>): Promise<boolean>;
+  applyPackageContent(...args: Parameters<WorkshopPreviewSession['applyPackageContent']>): Promise<boolean>;
+  restoreReplacementTargets(...args: Parameters<WorkshopPreviewSession['restoreReplacementTargets']>): Promise<boolean>;
   prepareTavernApply(): Promise<WorkshopTavernPreparedApplyV1 | null>;
   applyTavernPrepared(previewId: string): Promise<boolean>;
   cancelTavernPrepared(): Promise<void>;
@@ -139,6 +120,7 @@ export type WorkshopPreviewPackageStoreSnapshot = Readonly<{
 
 type WorkshopPreviewPackageStore = Readonly<{
   subscribe(listener: () => void): () => void;
+  getCoreVersion(): string | null;
   getPackageSelections(): ReadonlyMap<string, WorkshopPreviewPackageSelection>;
   subscribePackage(packageId: string, listener: () => void): () => void;
   getPackageSnapshot(packageId: string): WorkshopPreviewPackageStoreSnapshot;
@@ -156,6 +138,8 @@ export type WorkshopPreviewMigrationOutcome =
   | Readonly<{
       status: 'completed';
       added: readonly string[];
+      switchPreview?: boolean;
+      dependencyConflict?: boolean;
       failed: readonly string[];
       failure?: WorkshopPreviewUiError;
     }>

@@ -1,3 +1,5 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import type { LocalPreviewDiagnosticOverlayViewModelV1, LocalPreviewGraphViewModelV1 } from './contracts';
 import {
   localPreviewVerdictDiagnosticEffectV1,
   type LocalPreviewNoVerdictReason,
@@ -10,7 +12,6 @@ import {
   locatorDiagnosticTitleVariant,
   presentLocalPreviewDiagnosticSubjects,
   type LocalPreviewDiagnosticDetailV1,
-  type LocalPreviewLocatorTitleVariantV1,
 } from './diagnostic-subjects';
 
 export type {
@@ -19,7 +20,6 @@ export type {
 } from './diagnostic-subjects';
 import type { LocalPreviewResolutionExplanationV1 } from './resolution-explanations';
 import {
-  compareViewModelText,
   freezeLocalPreviewViewModel,
   uniqueSortedViewModelText,
 } from './shared';
@@ -32,80 +32,8 @@ export type LocalPreviewDiagnosticEvidenceV1 = Readonly<{
   explanations: readonly LocalPreviewResolutionExplanationV1[];
 }>;
 
-export type LocalPreviewDiagnosticOverlayItemV1 = Readonly<{
-  code: LocalPreviewVerdictDiagnosticCode;
-  severity: 'warning' | 'blocked';
-  /** Narrows the locator title; the UI translates every diagnostic from its code. */
-  titleVariant?: LocalPreviewLocatorTitleVariantV1;
-  nodeIds: readonly string[];
-  edgeIds: readonly string[];
-  unresolvedRelationIds: readonly string[];
-  explanations: readonly LocalPreviewResolutionExplanationV1[];
-  details?: readonly LocalPreviewDiagnosticDetailV1[];
-  omittedDetailCount?: number;
-}>;
-
-export type LocalPreviewDiagnosticOverlayViewModelV1 = Readonly<{
-  state:
-    | 'clear'
-    | 'checking'
-    | 'no-verdict'
-    | 'warning'
-    | 'blocked'
-    | 'conflict';
-  ariaLive: 'polite';
-  items: readonly LocalPreviewDiagnosticOverlayItemV1[];
-  minimumConflict: Readonly<{
-    explicit: boolean;
-    nodeIds: readonly string[];
-    edgeIds: readonly string[];
-    unresolvedRelationIds: readonly string[];
-  }> | null;
-  highlightedNodeIds: readonly string[];
-  highlightedEdgeIds: readonly string[];
-  highlightedUnresolvedRelationIds: readonly string[];
-}>;
-
-/**
- * Minimal graph read model consumed by diagnostics. Keeping this structural
- * port here prevents the overlay and full graph projector from depending on
- * each other's implementation modules.
- */
-type LocalPreviewDiagnosticGraphV1 = Readonly<{
-  nodes: readonly Readonly<{
-    nodeId: string;
-    diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
-    membership: Readonly<{
-      proposed: boolean;
-    }>;
-    availability: Readonly<{
-      proposed: string | null;
-    }>;
-  }>[];
-  edges: readonly Readonly<{
-    edgeId: string;
-    kind: 'dependency' | 'conflict';
-    sourceNodeId: string;
-    targetNodeId: string;
-    attention: 'none' | 'warning' | 'blocked' | 'conflict';
-    declarations: Readonly<{
-      proposed: readonly unknown[];
-    }>;
-    satisfaction: Readonly<{
-      proposed: 'absent' | 'satisfied' | 'unsatisfied'
-        | 'conflicting' | 'unverified';
-    }>;
-  }>[];
-  unresolvedRelations: readonly Readonly<{
-    relationId: string;
-    kind: 'dependency' | 'conflict';
-    declaredByNodeId: string;
-    attention: 'none' | 'warning' | 'blocked' | 'conflict';
-    ranges: Readonly<{
-      proposed: string | null;
-    }>;
-  }>[];
-}>;
+export type LocalPreviewDiagnosticOverlayItemV1 = LocalPreviewDiagnosticOverlayViewModelV1['items'][number];
+type LocalPreviewDiagnosticGraphV1 = Pick<LocalPreviewGraphViewModelV1, 'nodes' | 'edges' | 'unresolvedRelations'>;
 
 type LocalPreviewDiagnosticOverlayInputV1 = Readonly<{
   graph: LocalPreviewDiagnosticGraphV1;
@@ -135,9 +63,6 @@ export const localPreviewDiagnosticCategoriesV1 = {
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: 'matching',
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: 'matching',
   CARD_MANIFEST_ENTRY_ENABLED_INVALID: 'matching',
-  CARD_COMPONENT_SELECTION_INVALID: 'content',
-  CARD_COMPONENT_SELECTED_UNAVAILABLE: 'content',
-  CARD_COMPONENT_SELECTION_RESET: 'content',
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: 'content',
   PACKAGE_RELEASE_ARTIFACT_MISMATCH: 'content',
   PACKAGE_RELEASE_PACKAGE_CONTRADICTION: 'content',
@@ -150,6 +75,7 @@ export const localPreviewDiagnosticCategoriesV1 = {
   PACKAGE_RELEASE_ENTRY_KIND_MISMATCH: 'matching',
   PACKAGE_RELEASE_ENTRY_ENABLED_INVALID: 'matching',
   PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED: 'coverage',
+  PACKAGE_RELEASE_INELIGIBLE: 'relation',
   TAVERN_HOST_INCOMPATIBLE: 'environment',
   TAVERN_INSTALLATION_DRIFT: 'content',
   TAVERN_UNMANAGED_WORLDBOOK_ENTRIES: 'content',
@@ -181,6 +107,7 @@ export const localPreviewDiagnosticCategoriesV1 = {
   DEPENDENCY_CYCLE: 'relation',
   HARD_EXCLUSION_REQUIRED: 'relation',
   HARD_PIN_UNAVAILABLE: 'relation',
+  RELEASE_INELIGIBLE: 'relation',
   RESOLUTION_RESULT_INVALID: 'coverage',
   DEPENDENCY_MISSING: 'relation',
   DEPENDENCY_RANGE_UNSATISFIED: 'relation',
@@ -193,6 +120,12 @@ export const localPreviewDiagnosticCategoriesV1 = {
   EXTERNAL_SCOPE_UNVERIFIED: 'coverage',
   TAVERN_APPLY_SOURCE_UNVERIFIED: 'coverage',
   TAVERN_APPLY_PLAN_INVALID: 'matching',
+  REPLACEMENT_TARGET_INVALID: 'content',
+  REPLACEMENT_ORIGINAL_UNAVAILABLE: 'content',
+  REPLACEMENT_PATCH_INVALID: 'content',
+  REPLACEMENT_CONFLICT: 'content',
+  REPLACEMENT_RESULT_INVALID: 'content',
+  CHARACTER_POOL_SLOT_INVALID: 'content',
 } as const satisfies Readonly<Record<
   LocalPreviewVerdictDiagnosticCode,
   LocalPreviewDiagnosticCategoryV1
@@ -415,7 +348,7 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     };
   }).sort((left, right) => (
     Number(right.severity === 'blocked') - Number(left.severity === 'blocked')
-    || compareViewModelText(left.code, right.code)
+    || compareUtf16CodeUnits(left.code, right.code)
   ));
   const conflictReferences = explicitConflict ?? derived;
   const hasConflict = derived.edgeIds.length > 0
@@ -441,5 +374,5 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     highlightedNodeIds,
     highlightedEdgeIds,
     highlightedUnresolvedRelationIds,
-  }) as LocalPreviewDiagnosticOverlayViewModelV1;
+  });
 }

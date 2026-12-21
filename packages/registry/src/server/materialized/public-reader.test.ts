@@ -406,9 +406,81 @@ describe('materialized Registry public reader', () => {
       version: '1.0.0',
       contentVersion: dymodTestContentVersion,
       entries: [
-        { entryId, kind: 'regex', ordinal: 0, defaultEnabled: true },
-        { entryId: scriptEntryId, kind: 'script', ordinal: 0, defaultEnabled: false },
+        { entryId, kind: 'regex', operation: 'add', ordinal: 0, defaultEnabled: true },
+        { entryId: scriptEntryId, kind: 'script', operation: 'add', ordinal: 0, defaultEnabled: false },
       ],
+    });
+  });
+
+  it('lists replacements after additions and marks a release that conflicts with a card component', async () => {
+    const current = await fixture();
+    const replacementId = 'entry_018f0000-0000-7000-8000-00000000000a';
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.status_bar' };
+    const patch = [{ op: 'replace', path: '/findRegex', value: 'status' }];
+    const base = document('1.0.0', 'Patches');
+    const patchDocument = releaseDocumentWireSchemaV3.parse({
+      ...base,
+      schemaVersion: 3,
+      contentVersion: 4,
+      dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0', 'daoyuan.realm.xuantian': '^5.5.0' },
+      conflicts: { 'daoyuan.realm.immortal': '<5.4.0' },
+      entries: {
+        [entryId]: { ...base.entries[entryId], operation: 'add' },
+        [replacementId]: { type: 'regex', operation: 'replace', target, patch },
+      },
+      openingPresets: {},
+      ordering: {
+        worldbookOrder: [], regexOrder: [entryId], styleOrder: [], openingPresetOrder: [], scriptOrder: [],
+      },
+    });
+    const identity = await identifyReleaseDocument(patchDocument);
+    const index: RegistryIndex = {
+      ...current.snapshot.index,
+      packages: current.snapshot.index.packages.map((workshopPackage) => workshopPackage.availability === 'withdrawn' ? workshopPackage : ({
+        ...workshopPackage,
+        releases: workshopPackage.releases.map((release) => release.version !== '1.0.0'
+          ? release
+          : {
+              ...release,
+              displayName: patchDocument.package.displayName,
+              summary: patchDocument.summary,
+              dependencies: patchDocument.dependencies,
+              conflicts: patchDocument.conflicts,
+              counts: { ...release.counts, dependencies: 2, conflicts: 1, regexEntries: 2 },
+              releaseDocument: {
+                pathname: `packages/${packageRecordId}/releases/1.0.0/release-document.json`,
+                sha256: identity.sha256,
+                byteLength: identity.byteLength,
+                mediaType: 'application/json' as const,
+              },
+            }),
+      })),
+    };
+    current.bytesByUrl.set(
+      `${contentBaseUrl}packages/${packageRecordId}/releases/1.0.0/release-document.json`,
+      identity.bytes,
+    );
+    const registry = reader({ ...current.snapshot, index }, fetchFrom(current.bytesByUrl));
+    await expect(registry.getExactRelease({ packageId, version: '1.0.0' })).resolves.toMatchObject({
+      contentCounts: { regex: 2 },
+      ineligibleComponentIds: ['daoyuan.realm.immortal'],
+    });
+    await expect(registry.getReleaseEntries({ packageId, version: '1.0.0' })).resolves.toEqual({
+      packageId,
+      version: '1.0.0',
+      contentVersion: dymodTestContentVersion,
+      entries: [
+        { entryId, kind: 'regex', operation: 'add', ordinal: 0, defaultEnabled: true },
+        { entryId: replacementId, kind: 'regex', operation: 'replace', target },
+      ],
+    });
+    await expect(registry.getReleaseRelations({ packageId, version: '1.0.0' })).resolves.toMatchObject({
+      dependencies: [
+        { targetId: 'daoyuan.core', range: '>=5.2.0 <6.0.0', interpretedTargetId: null },
+        { targetId: 'daoyuan.realm.xuantian', range: '^5.5.0', interpretedTargetId: 'daoyuan.core' },
+      ],
+      conflicts: [{ targetId: 'daoyuan.realm.immortal', range: '<5.4.0', interpretedTargetId: null }],
+      ineligibleComponentIds: ['daoyuan.realm.immortal'],
     });
   });
 

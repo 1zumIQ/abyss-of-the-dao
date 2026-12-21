@@ -271,7 +271,10 @@ test('an HTTP host accepts the Registry and identifies Tavern snapshots in a rea
   });
 
   for (const snapshotId of ['snapshot_minimal', 'snapshot_matched']) {
-    expect(cardState(http, snapshotId), snapshotId).toEqual({ status: 'exact', coreVersion: '5.2.0' });
+    expect(cardState(http, snapshotId), snapshotId).toMatchObject({
+      status: 'exact', coreVersion: '5.2.0',
+      bundleControls: { bundles: [{ packageId: 'dlc:daoyuan.workshop_character_pool', installed: false }] },
+    });
     expect(cardState(http, snapshotId), snapshotId).toEqual(cardState(https, snapshotId));
   }
 });

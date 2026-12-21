@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
+
 import * as Effect from 'effect/Effect';
 
 import { WorkshopImageError } from '@daoyuan/domain/assets';
@@ -16,10 +18,7 @@ import { workshopAssetCallWithin } from './deadline';
 
 import {
   deferCommittedCleanupOutbox,
-  type WorkshopCleanupOutboxDeferrer,
-  type WorkshopImageClock,
-  type WorkshopImageIdGenerator,
-  type WorkshopImageTransactionRunner,
+  type AssetMutationOptions,
 } from './operation-primitives';
 import type {
   PrivateImageGcFailure,
@@ -36,14 +35,11 @@ export type WorkshopImageAssetMaintenanceOperations = Readonly<{
   runGcCleanup: (privateObjectId: string) => Promise<WorkshopImageCleanupResult>;
 }>;
 
-type CreateWorkshopImageAssetMaintenanceOptions<Transaction> = Readonly<{
+type CreateWorkshopImageAssetMaintenanceOptions<Transaction> = AssetMutationOptions & Readonly<{
   persistence: WorkshopImageMaintenancePersistence<Transaction>;
   privateStore: WorkshopBlobStorePort<'private'>;
   environment: 'preview' | 'production';
-  runTransaction: WorkshopImageTransactionRunner<Transaction>;
-  deferCleanupOutbox?: WorkshopCleanupOutboxDeferrer;
-  generateId?: WorkshopImageIdGenerator;
-  now?: WorkshopImageClock;
+  runTransaction: WorkshopTransactionRunner<Transaction>;
   /** Runs the deletion check's deadline; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
 }>;

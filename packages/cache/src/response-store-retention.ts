@@ -7,7 +7,7 @@ import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { z } from 'zod';
 
-import { CACHE_ROOT, classifyPrefixes, DEFAULT_SETTLE_MS, isVersionId } from '@daoyuan/cache/response-store-policy';
+import { CACHE_ROOT, cacheVersionPrefix, classifyPrefixes, DEFAULT_SETTLE_MS, isVersionId, type WorkerVersion } from '@daoyuan/cache/response-store-policy';
 import { deploymentSource } from '@daoyuan/cache/response-store-source';
 
 type Env = {
@@ -68,7 +68,7 @@ function inventory(env: Env, input: z.infer<typeof reader>) {
     for (const { id } of versions) {
       if (!isVersionId(id)) continue;
       if (stored.has(env.CACHE_METADATA.idFromName(id + ':r2-v2').toString())) {
-        prefixes.add(CACHE_ROOT + id + '/');
+        prefixes.add(cacheVersionPrefix(id));
         metadata.add(id);
       }
     }
@@ -80,14 +80,13 @@ function inventory(env: Env, input: z.infer<typeof reader>) {
 
   // Re-check the deployment inside the retried step. The discovery result can predate a rollback.
   const removePage = promiseFunction(Effect.fn('cache.remove-page')(function* (
-    { id, metadata, createdOn }: { id: string; metadata: boolean; createdOn: string },
+    { id, metadata, createdOn }: WorkerVersion & { metadata: boolean },
     attempt: number,
   ) {
-    const prefix = CACHE_ROOT + id + '/';
+    const prefix = cacheVersionPrefix(id);
     const page = yield* portStep(() => env.CACHE_BODIES.list({ prefix, limit: 1000 }));
     const deployments = yield* portStep(source.deployments);
-    const current = deployments[0];
-    if (!current || deployments.some(d => !d.versionIds.every(isVersionId))) throw new Error('Invalid deployment');
+    if (!deployments.length || deployments.some(d => !d.versionIds.every(isVersionId))) throw new Error('Invalid deployment');
     const [state] = classifyPrefixes({
       prefixes: [prefix], deployments, policy, now: yield* Clock.currentTimeMillis,
       versions: [{ id, createdOn }],

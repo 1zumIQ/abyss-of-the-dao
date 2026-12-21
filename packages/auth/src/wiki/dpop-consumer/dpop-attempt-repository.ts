@@ -1,25 +1,25 @@
 import 'server-only';
 
-import type {
-  BoundDpopAttemptEnvelope,
-} from '@daoyuan/auth/contracts';
+import { z } from 'zod';
+import { boundDpopAttemptCodec, dpopCompactJwtSchema, type BoundDpopAttemptEnvelope } from '@daoyuan/auth/contracts';
 
-export type DpopAttemptCompletion =
-  | { ok: true; grant: string }
-  | { ok: false; error: 'cancelled' | 'failed' };
+export const secretDigestSchema = z.string().regex(/^[a-f0-9]{64}$/u);
+export const completionSchema = z.discriminatedUnion('ok', [
+  z.strictObject({ ok: z.literal(true), grant: dpopCompactJwtSchema }),
+  z.strictObject({ ok: z.literal(false), error: z.enum(['cancelled', 'failed']) }),
+]);
+const fields = {
+  attempt: boundDpopAttemptCodec.currentSchema,
+  secretDigest: secretDigestSchema,
+};
+export const dpopAttemptStateSchema = z.discriminatedUnion('status', [
+  z.strictObject({ status: z.literal('created'), ...fields }),
+  z.strictObject({ status: z.literal('started'), ...fields }),
+  z.strictObject({ status: z.literal('completed'), ...fields, result: completionSchema }),
+]);
 
-export type DpopAttemptState =
-  | {
-      status: 'created' | 'started';
-      attempt: BoundDpopAttemptEnvelope;
-      secretDigest: string;
-    }
-  | {
-      status: 'completed';
-      attempt: BoundDpopAttemptEnvelope;
-      secretDigest: string;
-      result: DpopAttemptCompletion;
-    };
+export type DpopAttemptCompletion = z.output<typeof completionSchema>;
+export type DpopAttemptState = z.output<typeof dpopAttemptStateSchema>;
 
 export interface DpopAttemptRepository {
   create(

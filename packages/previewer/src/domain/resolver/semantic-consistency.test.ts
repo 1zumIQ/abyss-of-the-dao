@@ -83,22 +83,10 @@ async function registryIndex(vector: SolverSemanticVector) {
   return verifyRegistryIndexCanonicalBytes(new TextEncoder().encode(requireCanonicalJson(encodeRegistryIndexWire(index))));
 }
 
-function previewRequest({ request, catalog }: SolverSemanticVector) {
-  const manifest = catalog.cardManifests.find(value => value.coreVersion === request.coreVersion)!;
+function previewRequest({ request }: SolverSemanticVector) {
   return localPreviewResolutionRequestSchemaV1.parse({
-    schemaVersion: 1, actionId: 'semantic-consistency', sessionRevision: 1, operation: 'reconcile',
+    actionId: 'semantic-consistency', sessionRevision: 1, operation: 'reconcile',
     coreVersion: request.coreVersion,
-    availableComponents: manifest.components.map(component => ({
-      componentId: component.id, version: manifest.coreVersion,
-    })),
-    rootComponents: [
-      ...manifest.components.filter(component => component.required).map(component => component.id),
-      ...request.retainedComponentIds,
-    ],
-    preferredComponents: [], excludedComponents: [],
-    implementationPreferences: request.replaceableComponentPreferences.map(preference => ({
-      ...preference, version: request.coreVersion,
-    })),
     packages: request.packages.map(pkg => {
       if (pkg.selection.kind === 'retain-exact') {
         throw new Error('Historical retain-exact admission is not a Previewer solve preference');

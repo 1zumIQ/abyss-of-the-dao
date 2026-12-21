@@ -247,7 +247,7 @@ describe('Script Review classification stage', () => {
   it.each(['findings', 'initial data'])('leaves classification to the Agent when the last script\'s %s alone exceed the budget', async (field) => {
     // 310,000 characters, but 930,000 UTF-8 bytes.
     const payload = '道'.repeat(310_000);
-    const large = {
+    const large: ScriptReviewSubject['scripts'][number] = {
       ...subject.scripts[0]!, entryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac32099',
       content: '// small',
       data: field === 'initial data' ? { payload } : {},

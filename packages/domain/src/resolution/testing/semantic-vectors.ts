@@ -1,7 +1,8 @@
+import { registeredCardHash } from '@daoyuan/content/workshop-identity';
 import {
-  resolverRequestDataSchemaV1,
+  resolverRequestDataSchema,
   trustedCatalogSnapshotDataSchemaV2,
-  type ResolverRequestDataV1,
+  type ResolverRequest,
   type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV2,
   type TrustedPackageReleaseV2,
@@ -14,16 +15,23 @@ import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern
  * Every release is runtime-bearing. Historical retain-exact admission and
  * Previewer's soft installed-version preferences are different scenarios, so
  * these vectors use solve/pin roots and compare validity rather than preference.
+ *
+ * The card is one core. `frozenComponents` adds the components a catalog
+ * frozen before the single core still lists beside it: both implementations
+ * must read past them, because only the core and packages are nodes.
  */
 export type SolverSemanticVector = Readonly<{
   name: string;
-  request: ResolverRequestDataV1;
+  request: ResolverRequest;
   catalog: TrustedCatalogSnapshotDataV2;
   satisfiable: boolean;
 }>;
 
 const CORE = 'daoyuan.core';
-const OPTIONAL = 'daoyuan.optional';
+const REALM = 'daoyuan.realm.xuantian';
+const MVU = 'daoyuan.worldbook.core.mvu';
+const { workshop: INJECTION } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds;
+const POOL_DLC = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId;
 const A = 'dlc:daoyuan.alpha';
 const B = 'dlc:daoyuan.beta';
 const C = 'dlc:daoyuan.gamma';
@@ -53,20 +61,16 @@ function vector(
   packages: TrustedPackageV2[],
   options: Readonly<{
     satisfiable?: boolean;
-    roots?: ResolverRequestDataV1['packages'];
+    roots?: ResolverRequest['packages'];
     excludedPackageIds?: string[];
-    retainedComponentIds?: string[];
-    replaceableComponentPreferences?: ResolverRequestDataV1['replaceableComponentPreferences'];
-    components?: TrustedCardManifestV1['components'];
+    frozenComponents?: TrustedCardManifestV1['components'];
   }> = {},
 ): SolverSemanticVector {
   return {
     name,
     satisfiable: options.satisfiable ?? true,
-    request: resolverRequestDataSchemaV1.parse({
+    request: resolverRequestDataSchema.parse({
       coreVersion: '5.2.0',
-      retainedComponentIds: options.retainedComponentIds ?? [],
-      replaceableComponentPreferences: options.replaceableComponentPreferences ?? [],
       packages: options.roots ?? [{ id: A, selection: { kind: 'solve' } }],
       candidateSelections: [],
       excludedPackageIds: options.excludedPackageIds ?? [],
@@ -74,27 +78,19 @@ function vector(
     catalog: trustedCatalogSnapshotDataSchemaV2.parse({
       cardManifests: [{
         coreVersion: '5.2.0',
-        cardManifestHash: `sha256:${HASH}`,
+        cardManifestHash: registeredCardHash('5.2.0')!,
         components: [{
           id: CORE, required: true, dependencies: {}, conflicts: {}, entries: [],
-        }, ...(options.components ?? [])],
+        }, ...(options.frozenComponents ?? [])],
       }],
       packages,
     }),
   };
 }
 
-const optionalComponent: TrustedCardManifestV1['components'][number] = {
-  id: OPTIONAL, required: false, dependencies: { [CORE]: '^5.2.0' }, conflicts: {}, entries: [],
-};
-const pin = (version: string): ResolverRequestDataV1['packages'] => [{
+const pin = (version: string): ResolverRequest['packages'] => [{
   id: A, selection: { kind: 'pin', version, artifactSha256: HASH },
 }];
-const { legacy, workshop } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds;
-const implementationComponents: TrustedCardManifestV1['components'] = [legacy, workshop].map(id => ({
-  id, required: false, dependencies: { [CORE]: '^5.2.0' },
-  conflicts: { [id === legacy ? workshop : legacy]: '^5.2.0' }, entries: [],
-}));
 
 export const solverSemanticVectors: readonly SolverSemanticVector[] = [
   vector('the core alone is a valid configuration', [], { roots: [] }),
@@ -145,15 +141,51 @@ export const solverSemanticVectors: readonly SolverSemanticVector[] = [
   vector('a conflict does not install an otherwise unused package', [
     pkg(A, release('1.0.0', { [CORE]: '^5.2.0' }, { [B]: '*' })), pkg(B, release('1.0.0')),
   ]),
-  vector('an optional component can enter through a package dependency', [
-    pkg(A, release('1.0.0', { [OPTIONAL]: '^5.2.0' })),
-  ], { components: [optionalComponent] }),
-  vector('an explicitly retained component is a hard root', [], {
-    roots: [], components: [optionalComponent], retainedComponentIds: [OPTIONAL],
+  vector('components of a catalog frozen before the single core are not nodes', [
+    pkg(A, release('1.0.0')),
+  ], {
+    frozenComponents: [{
+      id: REALM, required: false, dependencies: { [B]: '*' }, conflicts: { [A]: '*' }, entries: [],
+    }],
   }),
-  vector('a retained component conflict cannot be discarded', [
-    pkg(A, release('1.0.0', { [CORE]: '^5.2.0' }, { [OPTIONAL]: '*' })),
-  ], { components: [optionalComponent], retainedComponentIds: [OPTIONAL], satisfiable: false }),
+  vector('a historical component dependency requires the core to satisfy its range', [
+    pkg(A, release('1.0.0', { [REALM]: '^5.2.0' })),
+  ]),
+  vector('every historical component constraint must hold on the core', [
+    pkg(A, release('1.0.0', { [REALM]: '^5.2.0', [MVU]: '>=5.6.0' })),
+  ], { satisfiable: false }),
+  vector('an explicit core dependency is kept beside a historical one', [
+    pkg(A, release('1.0.0', { [CORE]: '^6.0.0', [REALM]: '^5.2.0' })),
+  ], { satisfiable: false }),
+  vector('a historical injection dependency requires the character-pool DLC', [
+    pkg(A, release('1.0.0', { [INJECTION]: '^5.2.0' })),
+  ]),
+  vector('a mismatched exact injection requirement fails', [
+    pkg(A, release('1.0.0', { [INJECTION]: '5.6.0' })),
+  ], { satisfiable: false }),
+  vector('an excluded built-in cannot satisfy a transitive injection dependency', [
+    pkg(A, release('1.0.0', { [B]: '*' })),
+    pkg(B, release('1.0.0', { [INJECTION]: '^5.2.0' })),
+  ], { excludedPackageIds: [POOL_DLC], satisfiable: false }),
+  vector('a release that conflicts with a card component is not a solve candidate', [
+    pkg(A, release('2.0.0', { [CORE]: '^5.2.0' }, { [REALM]: '<5.4.0' }), release('1.0.0')),
+  ]),
+  vector('a pinned release that conflicts with a card component fails', [
+    pkg(A, release('2.0.0', { [CORE]: '^5.2.0' }, { [REALM]: '<5.4.0' }), release('1.0.0')),
+  ], { roots: pin('2.0.0'), satisfiable: false }),
+  vector('a nonmatching core-owned component conflict permits installation', [
+    pkg(A, release('1.0.0', { [CORE]: '^5.2.0' }, { [REALM]: '<5.0.0' })),
+  ]),
+  vector('a core conflict in range is unsatisfiable', [
+    pkg(A, release('1.0.0', { [B]: '*' })),
+    pkg(B, release('1.0.0', { [C]: '*' }, { [CORE]: '^5.2.0' })),
+    pkg(C, release('1.0.0')),
+  ], { satisfiable: false }),
+  vector('a core conflict out of range keeps its release eligible', [
+    pkg(A, release('1.0.0', { [B]: '*' })),
+    pkg(B, release('1.0.0', { [C]: '*' }, { [CORE]: '<5.0.0' })),
+    pkg(C, release('1.0.0')),
+  ]),
   vector('a required core version outside the declared range is unsatisfiable', [
     pkg(A, release('1.0.0', { [CORE]: '^6.0.0' })),
   ], { satisfiable: false }),
@@ -169,10 +201,4 @@ export const solverSemanticVectors: readonly SolverSemanticVector[] = [
     pkg(A, release('2.0.0', { [CORE]: '^5.2.0', [B]: '*' })),
     pkg(B, release('2.0.0', { [CORE]: '^5.2.0', [A]: '^2.0.0' }), release('1.0.0')),
   ], { roots: pin('2.0.0') }),
-  vector('a replaceable component preference yields to a compatible implementation', [
-    pkg(A, release('1.0.0', { [CORE]: '^5.2.0' }, { [legacy]: '^5.2.0' })),
-  ], {
-    components: implementationComponents,
-    replaceableComponentPreferences: [{ preferredComponentId: legacy, candidateComponentIds: [legacy, workshop] }],
-  }),
 ];

@@ -4,8 +4,9 @@ import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import {
   decodeWorkshopTavernSnapshotBytes,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  workshopTavernApplyPlanSchemaV2,
-  type WorkshopTavernApplyPlanV2,
+  workshopTavernApplyPlanSchemaV3,
+  type WorkshopTavernInstallationOwnership,
+  type WorkshopTavernApplyPlan,
   type WorkshopTavernPlanReleaseV1,
   type WorkshopTavernReleaseIdentityV1,
   type WorkshopTavernArtifactTransferV1,
@@ -15,6 +16,7 @@ import {
 } from '@daoyuan/domain/tavern';
 import {
   type WorkshopDymodVerifiedReleaseEntry,
+  type WorkshopDymodVerifiedReleaseReplacement,
   type WorkshopDymodVerifiedRegistryRelease,
   type WorkshopDymodVerifiedTransport,
 } from '@daoyuan/rules/transport/verifier';
@@ -109,6 +111,7 @@ function signedEntryKey(
 }
 
 const signedEntryFixtures = new Map<string, WorkshopDymodVerifiedReleaseEntry>();
+const signedPatchFixtures = new Map<string, WorkshopDymodVerifiedReleaseReplacement>();
 
 export function registerSignedEntry(
   release: WorkshopTavernPlanReleaseV1,
@@ -118,8 +121,16 @@ export function registerSignedEntry(
   signedEntryFixtures.set(signedEntryKey(release, releaseEntryId), fixture);
 }
 
+/** A signed `replace` entry of a release: its target and ordered patch. */
+export function registerSignedPatch(
+  release: WorkshopTavernPlanReleaseV1,
+  fixture: WorkshopDymodVerifiedReleaseReplacement,
+): void {
+  signedPatchFixtures.set(signedEntryKey(release, fixture.entryId), fixture);
+}
+
 export function verifiedTransportFor(
-  selectedPlan: WorkshopTavernApplyPlanV2,
+  selectedPlan: WorkshopTavernApplyPlan,
   artifacts: readonly WorkshopTavernArtifactTransferV1[],
 ): WorkshopDymodVerifiedTransport {
   const releases: readonly WorkshopDymodVerifiedRegistryRelease[] =
@@ -166,6 +177,16 @@ export function verifiedTransportFor(
         }
         return fixture;
       }),
+      replacements: (selectedPlan.target.packages.some(pkg => pkg === selected) ? selectedPlan.target : selectedPlan.source)
+        .replacements.flatMap(({ declarations, kind }) => declarations.filter(d =>
+          d.packageId === selected.release.packageId && d.version === selected.release.version)
+          .map(d => ({ entryId: d.entryId, kind }))).map((patch) => {
+        const fixture = signedPatchFixtures.get(signedEntryKey(selected.release, patch.entryId));
+        if (!fixture || fixture.kind !== patch.kind) {
+          throw new TypeError('Signed patch fixture is unavailable');
+        }
+        return fixture;
+      }),
     };
   });
   return {
@@ -192,6 +213,7 @@ const recordFailure: HostFailureReporter = (report) => { failureReports.push(rep
 export function resetControllerFixtures() {
   failureReports.length = 0;
   signedEntryFixtures.clear();
+  signedPatchFixtures.clear();
   capturedSnapshots.clear();
 }
 
@@ -208,11 +230,12 @@ export function createHarness(
     createScriptId?: () => string;
     /** The clock of the controller's host deadlines; tests that move it pass virtual timers. */
     timers?: ControllerOptions['timers'];
+    coreCardSource?: ControllerOptions['coreCardSource'];
   }> = {},
 ) {
   let nextId = 0;
   const verify = vi.fn(async (input: Readonly<{
-    plan: WorkshopTavernApplyPlanV2;
+    plan: WorkshopTavernApplyPlan;
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
     artifacts: readonly WorkshopTavernArtifactTransferV1[];
   }>): Promise<WorkshopDymodVerifiedTransport> => (
@@ -252,6 +275,7 @@ export function createHarness(
     createInstallationId: () => installationId,
     createRegexId: options.createRegexId,
     createScriptId: options.createScriptId,
+    coreCardSource: options.coreCardSource,
     now: options.now,
     timers: options.timers,
     onApplySucceeded: (state) => fromAsync(async () => {
@@ -275,25 +299,26 @@ export function applyPreparedMessage(previewId: string, actionId: string) {
   return { ...frameBase(), type: 'apply-prepared', actionId, previewId } as const;
 }
 
+/**
+ * Drops what only tests keep between actions: emitted messages, runtime
+ * refresh records and captured snapshots. With `actionId`, it first
+ * acknowledges that result as the page does after the transfer, so the
+ * controller releases the replay tree and keeps the action identity. The
+ * caller keeps whatever its next plan is built from.
+ */
+export function releaseTestHistory(harness: ReturnType<typeof createHarness>, actionId?: string): void {
+  if (actionId !== undefined) harness.controller.acknowledgeResult(actionId);
+  harness.emitted.length = 0;
+  harness.runtimeRefreshes.length = 0;
+  capturedSnapshots.clear();
+}
+
 export function capturedSnapshot(snapshotId: string) {
   const snapshot = capturedSnapshots.get(snapshotId);
   if (snapshot === undefined) {
     throw new TypeError('Expected captured snapshot fixture');
   }
   return snapshot;
-}
-
-export function capturedComponentSelection(
-  snapshot: ReturnType<typeof decodeWorkshopTavernSnapshotBytes>,
-) {
-  const selection = snapshot.componentSelection;
-  return selection === null
-    ? null
-    : {
-        coreVersion: selection.coreVersion,
-        cardManifestHash: selection.cardManifestHash,
-        selectedComponentIds: [...selection.selectedComponentIds],
-      };
 }
 
 type CurrentPlanInput = Readonly<{
@@ -303,19 +328,28 @@ type CurrentPlanInput = Readonly<{
 
 /**
  * Fixture plans that name no entry-content version read at the lowest
- * version their kinds need, as a canonical writer tags them.
+ * version their kinds need, as a canonical writer tags them. A package
+ * without patches declares none, and a side without replacements or card
+ * scripts has none.
  */
-export function currentPlan(input: object): WorkshopTavernApplyPlanV2 {
+export function currentPlan(input: object): WorkshopTavernApplyPlan {
   const plan = input as CurrentPlanInput;
-  const tag = <Package extends Readonly<{ entries: readonly Readonly<{ kind: WorkshopEntryKind }>[] }>>(pkg: Package) => (
-    'contentVersion' in pkg
-      ? pkg
-      : { ...pkg, contentVersion: lowestWorkshopEntryContentVersion(pkg.entries.map(({ kind }) => ({ type: kind }))) }
-  );
-  return workshopTavernApplyPlanSchemaV2.parse({
+  const tag = <Package extends Readonly<{ entries: readonly Readonly<{ kind: WorkshopEntryKind }>[] }>>(pkg: Package) => {
+    return 'contentVersion' in pkg ? pkg : {
+      ...pkg,
+      contentVersion: lowestWorkshopEntryContentVersion(pkg.entries.map(({ kind }) => ({ type: kind }))),
+    };
+  };
+  const side = (state: CurrentPlanInput['source']) => ({
+    cardScripts: [],
+    replacements: [],
+    ...state,
+    packages: state.packages.map(tag),
+  });
+  return workshopTavernApplyPlanSchemaV3.parse({
     ...plan,
-    source: { ...plan.source, packages: plan.source.packages.map(tag) },
-    target: { ...plan.target, packages: plan.target.packages.map(tag) },
+    source: side(plan.source),
+    target: side(plan.target),
   });
 }
 
@@ -344,7 +378,10 @@ export function capturedSourcePackages(
         enabled,
       }];
     });
-    return entries.length === 0 ? [] : [{
+    const provides = snapshot.installation?.replacements.some(({ declarations }) => declarations
+      .some(d => d.packageId === pkg.packageId && d.version === pkg.version));
+    return entries.length === 0 && !provides && pkg.entries.length > 0 ? [] : [{
+      ...(provides && { contentVersion: 4 }),
       release: {
         packageId: pkg.packageId,
         version: pkg.version,
@@ -356,6 +393,26 @@ export function capturedSourcePackages(
   }) ?? [];
 }
 
+/** The replacements the captured Ledger records, as a plan source states them. */
+export function capturedSourceReplacements(
+  snapshot: ReturnType<typeof decodeWorkshopTavernSnapshotBytes>,
+) {
+  return (snapshot.installation?.replacements ?? []).map(({ target, kind, ownerVersion, declarations }) => ({
+    target, kind, ownerVersion, declarations,
+  }));
+}
+
+/** The plan source restates the Ledger's membership and the card it was recorded on. */
+export function recordedMembership(
+  snapshot: Readonly<{ installation?: Readonly<{ installedBuiltinDlcs?: readonly string[]; coreVersion?: string }> | null }>,
+) {
+  const installation = snapshot.installation;
+  return installation?.installedBuiltinDlcs ? {
+    installedBuiltinDlcs: [...installation.installedBuiltinDlcs],
+    ...(installation.coreVersion && { coreVersion: installation.coreVersion }),
+  } : {};
+}
+
 export function fixtureRelease(version: string, sha256: string, documentSha256: string): WorkshopTavernReleaseIdentityV1 {
   return {
     packageId, version, releaseDocumentSha256: documentSha256,
@@ -365,22 +422,19 @@ export function fixtureRelease(version: string, sha256: string, documentSha256: 
 
 export function buildPackagePlan(
   snapshot: ReturnType<typeof capturedSnapshot>,
-  evidence: WorkshopTavernApplyPlanV2['evidence'],
-  targetPackages: Omit<WorkshopTavernApplyPlanV2['target']['packages'][number], 'contentVersion'>[],
+  evidence: WorkshopTavernApplyPlan['evidence'],
+  targetPackages: Omit<WorkshopTavernApplyPlan['target']['packages'][number], 'contentVersion'>[],
   sourcePackages = capturedSourcePackages(snapshot),
 ) {
-  const selection = capturedComponentSelection(snapshot);
   return currentPlan({
     kind: 'source-target', snapshotId: snapshot.snapshotId,
     registry: { trustDomain: 'preview', generation: '1', indexSha256 },
     evidence,
-    source: { componentSelection: selection, packages: sourcePackages, cardRegexes: [], primaryWorldbooks: [] },
-    target: {
-      componentSelection: selection ?? {
-        coreVersion: '5.3.0', cardManifestHash: `sha256:${'c'.repeat(64)}`, selectedComponentIds: [],
-      },
-      packages: targetPackages, cardRegexes: [], primaryWorldbooks: [],
+    source: {
+      packages: sourcePackages, cardRegexes: [], primaryWorldbooks: [],
+      replacements: capturedSourceReplacements(snapshot),
     },
+    target: { packages: targetPackages, cardRegexes: [], primaryWorldbooks: [] },
   });
 }
 
@@ -402,12 +456,12 @@ export function plan(
     documentSha256?: string;
     enabled?: boolean;
     installed?: boolean;
-    installationOwnership?: 'manual' | 'automatic';
+    installationOwnership?: WorkshopTavernInstallationOwnership;
     bodyMode?: 'preserve-current' | 'restore-signed';
     entryKind?: 'worldbook' | 'character';
     entryIds?: readonly string[];
   }> = {},
-): WorkshopTavernApplyPlanV2 {
+): WorkshopTavernApplyPlan {
   const snapshot = capturedSnapshot(snapshotId);
   const selectedRelease = fixtureRelease(version, sha256, documentSha256);
   const selectedPlan = buildPackagePlan(
@@ -443,7 +497,7 @@ export function plan(
 }
 
 export function artifactTransfer(
-  selectedPlan: WorkshopTavernApplyPlanV2,
+  selectedPlan: WorkshopTavernApplyPlan,
 ): WorkshopTavernArtifactTransferV1 {
   const release = selectedPlan.evidence[0];
   if (release === undefined) throw new TypeError('Expected plan evidence');
@@ -458,7 +512,7 @@ export function characterPlan(
   snapshotId: string,
   displayName = '林雪',
   bodyMode: 'preserve-current' | 'restore-signed' = 'restore-signed',
-): WorkshopTavernApplyPlanV2 {
+): WorkshopTavernApplyPlan {
   const selectedPlan = plan(snapshotId, {
     entryKind: 'character',
     bodyMode,
@@ -497,12 +551,12 @@ export async function capture(harness: ReturnType<typeof createHarness>) {
 export function removalPlan(
   snapshotId: string,
   removePackageIds: readonly string[],
-  registry: WorkshopTavernApplyPlanV2['registry'] = {
+  registry: WorkshopTavernApplyPlan['registry'] = {
     trustDomain: 'preview',
     generation: '1',
     indexSha256,
   },
-): WorkshopTavernApplyPlanV2 {
+): WorkshopTavernApplyPlan {
   const snapshot = capturedSnapshot(snapshotId);
   const sourcePackages = capturedSourcePackages(snapshot);
   const ownershipByPackageId = new Map(
@@ -511,20 +565,18 @@ export function removalPlan(
     )) ?? [],
   );
   const removals = new Set(removePackageIds);
-  const sourceSelection = capturedComponentSelection(snapshot);
   return currentPlan({
     kind: 'source-target',
     snapshotId,
     registry,
     evidence: [],
     source: {
-      componentSelection: sourceSelection,
       packages: sourcePackages,
       cardRegexes: [],
       primaryWorldbooks: [],
+      replacements: capturedSourceReplacements(snapshot),
     },
     target: {
-      componentSelection: sourceSelection,
       packages: sourcePackages
         .filter(({ release }) => !removals.has(release.packageId))
         .map((pkg) => ({
@@ -544,7 +596,7 @@ export function removalPlan(
 
 export async function prepare(
   harness: ReturnType<typeof createHarness>,
-  selectedPlan: WorkshopTavernApplyPlanV2,
+  selectedPlan: WorkshopTavernApplyPlan,
   artifacts: readonly WorkshopTavernArtifactTransferV1[] =
     selectedPlan.evidence.length === 0
       ? []
@@ -574,7 +626,7 @@ export async function prepare(
 
 export async function apply(
   harness: ReturnType<typeof createHarness>,
-  selectedPlan: WorkshopTavernApplyPlanV2,
+  selectedPlan: WorkshopTavernApplyPlan,
   actionId: string,
   artifacts?: readonly WorkshopTavernArtifactTransferV1[],
 ) {
@@ -639,13 +691,13 @@ export function scriptPlan(
     worldbook?: boolean;
     regex?: boolean;
   }> = {},
-): WorkshopTavernApplyPlanV2 {
+): WorkshopTavernApplyPlan {
   const snapshot = capturedSnapshot(snapshotId);
   const selectedRelease = fixtureRelease(version, sha256, documentSha256);
   const restoresSigned = worldbook || regex || scripts.some(
     ({ bodyMode = 'restore-signed' }) => bodyMode === 'restore-signed',
   );
-  const entries: WorkshopTavernApplyPlanV2['target']['packages'][number]['entries'] = [];
+  const entries: WorkshopTavernApplyPlan['target']['packages'][number]['entries'] = [];
   if (worldbook) entries.push({ entryId, kind: 'worldbook', enabled: true, body: { mode: 'restore-signed' } });
   if (regex) entries.push({ entryId: managedRegexEntryIds[0], kind: 'regex', enabled: true, body: { mode: 'restore-signed' } });
   for (const { index, enabled = true, bodyMode = 'restore-signed' } of scripts) {

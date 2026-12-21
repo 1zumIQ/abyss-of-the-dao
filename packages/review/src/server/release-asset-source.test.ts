@@ -15,7 +15,7 @@ import {
 import {
   projectReviewReleaseAssetStorageSource,
 } from './release-asset-source';
-import { createReviewTestSnapshot, reviewTestIds } from './test-fixtures';
+import { createReviewTestSnapshot, reviewTestIds } from './__fixtures__/review';
 
 const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac37801';
 const releasePublicationId = '019b1022-8a8e-7a86-96e8-3d458ac37803';

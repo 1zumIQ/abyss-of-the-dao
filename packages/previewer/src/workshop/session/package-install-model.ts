@@ -1,3 +1,4 @@
+import { samePackageIntent } from '@daoyuan/previewer/domain/package-intent';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { packageInstallMessages } from './package-install-messages';
 import type { WorkshopPreviewPackageIntentCommandState } from './WorkshopPreviewContexts';
@@ -148,14 +149,6 @@ function undoUninstall(locale: Locale): PackageInstallPrimaryAction {
   };
 }
 
-function packageIntentKey(
-  intent: WorkshopPreviewPackageIntent,
-): string {
-  return intent.operation === 'pin'
-    ? `pin:${intent.version}`
-    : intent.operation;
-}
-
 /**
  * If retry replaces a different natural primary intent, retain that intent as a secondary action, such as
  * automatic version selection.
@@ -169,7 +162,7 @@ export function retryAlternates(
     retryIntent === null
     || natural === null
     || natural.intent === null
-    || packageIntentKey(natural.intent) === packageIntentKey(retryIntent)
+    || samePackageIntent(natural.intent, retryIntent)
   ) return [];
   return [{
     label: natural.label,
@@ -179,16 +172,18 @@ export function retryAlternates(
   }];
 }
 
+export function directoryUpdateVersion(selection: ConsumerPackageSelection, latestAvailableVersion: string | null) {
+  return selection.availableUpdateVersion === undefined
+    ? availablePackageUpdateVersion({ ...selection, latestAvailableVersion })
+    : selection.availableUpdateVersion;
+}
+
 export function presentDirectoryPackageInstall(
   selection: ConsumerPackageSelection,
   latestAvailableVersion: string | null = null,
   locale: Locale = DEFAULT_LOCALE,
 ): PackageInstallViewModel {
-  const updateVersion = availablePackageUpdateVersion({
-    actualVersion: selection.actualVersion,
-    proposedVersion: selection.proposedVersion,
-    latestAvailableVersion,
-  });
+  const updateVersion = directoryUpdateVersion(selection, latestAvailableVersion);
   const statusText = [
     describePackageInstallState(selection, locale),
     ...(updateVersion ? [translate(packageInstallMessages, locale, 'update_available_vvalue', { value1: updateVersion })] : []),
@@ -264,10 +259,14 @@ export function presentReleasePackageInstall(
   context: Readonly<{
     version: string;
     availability: 'available' | 'yanked';
+    latest?: boolean;
   }>,
   locale: Locale = DEFAULT_LOCALE,
 ): PackageInstallViewModel {
   const statusText = describePackageInstallState(selection, locale);
+  // The package landing page follows the graph. An exact-version page keeps its explicit pin.
+  const update = context.latest && selection.actual && selection.proposedVersion === selection.actualVersion
+    ? selection.availableUpdateVersion : undefined;
   const selected = selection.proposed && selection.proposedVersion === context.version;
   const installed = selection.actual && selection.actualVersion === context.version;
   const removing = selection.intent?.operation === 'remove';
@@ -275,7 +274,12 @@ export function presentReleasePackageInstall(
 
   let primary: PackageInstallPrimaryAction | null = retainingInstalledRelease ? undoUninstall(locale) : null;
   if (!retainingInstalledRelease && context.availability === 'available') {
-    if (selection.hardPinned && selected) {
+    if (update) {
+      primary = {
+        label: translate(packageInstallMessages, locale, 'update_to_version', { version: update }),
+        icon: 'update', intent: { operation: 'pin', version: update }, disabled: false,
+      };
+    } else if (selection.hardPinned && selected) {
       primary = unpin(selection, locale);
     } else if (selected) {
       primary = {
@@ -286,7 +290,7 @@ export function presentReleasePackageInstall(
         intent: null,
         disabled: true,
       };
-    } else {
+    } else if (update !== null) {
       primary = {
         label: selection.actual || selection.proposed
           ? translate(packageInstallMessages, locale, 'switch_version')

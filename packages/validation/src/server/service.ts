@@ -20,9 +20,6 @@ import {
 import {
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
-import {
-  type ValidationSnapshotDataV3,
-} from '@daoyuan/domain/submission/validation-snapshot';
 import * as Clock from 'effect/Clock';
 import { v7 as uuidV7 } from 'uuid';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
@@ -39,7 +36,12 @@ import type {
   PersistedValidationRunRead,
   WorkshopValidationPersistence,
 } from './persistence';
-import { runValidationRuleset, type ValidationRunnerFailureDiagnostics } from './runner';
+import type { WorkshopValidationRuleInput } from '@daoyuan/rules/submission';
+import {
+  runValidationRuleset,
+  type ValidationReplacementOriginalSource,
+  type ValidationRunnerFailureDiagnostics,
+} from './runner';
 import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
 import * as Effect from 'effect/Effect';
 import { awaitPort, portStep, withLent } from '@daoyuan/effect-kit/ports';
@@ -183,9 +185,11 @@ export type CreateWorkshopValidationRequestOperationsOptions<Transaction> = Read
 
 type CreateWorkshopValidationServiceOptions<Transaction> =
   CreateWorkshopValidationRequestOperationsOptions<Transaction> & Readonly<{
-  registry: Ruleset<ValidationSnapshotDataV3, ValidationRuleFindingV1>;
+  registry: Ruleset<WorkshopValidationRuleInput, ValidationRuleFindingV1>;
   /** A resolver over one package's private Regex/script resources, per run. */
   createEntryContentResolver: (packageRecordId: string) => EntryContentResolver;
+  /** Supplies the originals that replacements patch; see `ValidationReplacementOriginalSource`. */
+  replacementOriginals?: ValidationReplacementOriginalSource;
   /** The clock for execution deadlines and rule budgets; tests pass a virtual one. */
   runner?: EffectRunner;
 }>;
@@ -258,6 +262,7 @@ export function createWorkshopValidationService<Transaction>(
               legacySnapshot: active.legacySnapshot,
               registry: options.registry,
               entryContent: options.createEntryContentResolver(active.snapshot.packageRecordId),
+              ...(options.replacementOriginals === undefined ? {} : { replacementOriginals: options.replacementOriginals }),
             }, {
               aggregateDeadlineAt: active.deadlineAt,
               onFailure: (error, projection) => { observed.failure = { error, projection }; },

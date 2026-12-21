@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/rules/entry';
 
 import { activeWorkshopValidationRuleset } from './index';
-import { characterInjectionDependencyRule } from './rules';
+import { entryReplacementRule } from './rules';
 
 /**
  * The ordered `ruleId@ruleVersion:severity` list each ruleset ID runs. Validation
@@ -60,6 +60,52 @@ const RULE_LISTS_BY_RULESET_VERSION: Readonly<Record<string, readonly string[]>>
     'archive.payload-limits@1:error',
     'resources.unused-assets@1:warning',
   ],
+  // Single core and entry replacement: the character-pool DLC rule replaces
+  // the injection-component rule, and replacements join every content rule.
+  '2026-12-15.v1': [
+    'submission.schema@4:error',
+    'entry.replacement@1:error',
+    'character.name@1:error',
+    'character.authoring@1:error',
+    'character.pool-dlc-dependency@1:error',
+    'tavern.installability@1:error',
+    'script.code@1:warning',
+    'package.identity-semver@1:error',
+    'relations.graph@4:error',
+    'resources.references@3:error',
+    'archive.submission-closure@4:error',
+    'archive.payload-limits@2:error',
+    'resources.unused-assets@2:warning',
+  ],
+  '2026-12-18.v1': [
+    'submission.schema@5:error',
+    'entry.replacement@2:error',
+    'character.name@1:error',
+    'character.authoring@1:error',
+    'character.pool-dlc-dependency@1:error',
+    'tavern.installability@1:error',
+    'script.code@1:warning',
+    'package.identity-semver@1:error',
+    'relations.graph@4:error',
+    'resources.references@3:error',
+    'archive.submission-closure@4:error',
+    'archive.payload-limits@2:error',
+    'resources.unused-assets@2:warning',
+  ],
+  '2026-12-19.v1': [
+    'submission.schema@5:error',
+    'entry.replacement@2:error',
+    'character.name@1:error',
+    'character.authoring@1:error',
+    'tavern.installability@1:error',
+    'script.code@1:warning',
+    'package.identity-semver@1:error',
+    'relations.graph@4:error',
+    'resources.references@3:error',
+    'archive.submission-closure@4:error',
+    'archive.payload-limits@2:error',
+    'resources.unused-assets@2:warning',
+  ],
 };
 
 describe('active Workshop submission ruleset', () => {
@@ -70,10 +116,9 @@ describe('active Workshop submission ruleset', () => {
   });
 
   it('shares entry rule definitions with authoring validation', () => {
-    expect(activeWorkshopValidationRuleset.rules[1].definition).toBe(characterNameRule);
-    expect(activeWorkshopValidationRuleset.rules[2].definition).toBe(characterAuthoringRule);
-    expect(activeWorkshopValidationRuleset.rules[3].definition)
-      .toBe(characterInjectionDependencyRule);
+    expect(activeWorkshopValidationRuleset.rules[1].definition).toBe(entryReplacementRule);
+    expect(activeWorkshopValidationRuleset.rules[2].definition).toBe(characterNameRule);
+    expect(activeWorkshopValidationRuleset.rules[3].definition).toBe(characterAuthoringRule);
     expect(activeWorkshopValidationRuleset.rules[4].definition)
       .toBe(authoringTavernInstallabilityBinding.rule);
     expect(activeWorkshopValidationRuleset.rules[5].definition).toBe(scriptCodeRule);

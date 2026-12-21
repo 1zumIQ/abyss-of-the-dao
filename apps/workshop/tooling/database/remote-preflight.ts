@@ -1,69 +1,48 @@
-import { Pool, type PoolClient } from 'pg';
 import { z } from 'zod';
 
-import type { loadWorkshopPostgresConfiguration } from './drizzle-config';
+import type { Target } from '@daoyuan/cli/target';
+import type { WorkshopPostgresConfiguration } from './drizzle-config';
 import {
   assertWorkshopMigrationTargetSafe,
+  postgresDecimalSchema,
   workshopMigrationJournalSql,
   workshopTargetIdentitySchema,
   workshopTargetIdentitySql,
 } from '@daoyuan/database/tooling/workshop/migration-plumbing';
-import { withPostgresPoolClient } from '@daoyuan/database/tooling/workshop/postgres-pool-session';
+import type { WorkshopMigrationSession } from '@daoyuan/database/tooling/workshop/safe-migration-runner';
+import { providerProjectIdSchema, readWorkshopDatabaseEvidence, type WorkshopDatabaseProbe } from './admin-session';
 import {
   formatWorkshopRebaselineFailure,
   projectWorkshopRebaselineError,
 } from './rebaseline-errors';
 
-export type WorkshopRemoteDatabaseTarget = 'preview' | 'production';
-
-type WorkshopRemoteDatabaseQueryResult = Readonly<{
-  rows: readonly unknown[];
-}>;
-
-export type WorkshopRemoteDatabasePreflightSession = Readonly<{
-  query: (
-    text: string,
-    values?: readonly unknown[],
-  ) => Promise<WorkshopRemoteDatabaseQueryResult>;
-}>;
-
-const decimalSchema = z.string().regex(/^(0|[1-9][0-9]*)$/u);
-const databaseIdentifierSchema = workshopTargetIdentitySchema.shape
-  .currentDatabase;
-const providerProjectIdSchema = z.string()
-  .min(1)
-  .max(255)
-  .regex(/^[A-Za-z0-9_-]+$/u).nullable();
+const databaseIdentifierSchema = workshopTargetIdentitySchema.shape.currentDatabase;
 const tableNameSchema = z.string().regex(/^workshop_[a-z0-9_]+$/u);
-
-const identityRowSchema = workshopTargetIdentitySchema;
 
 const stateRowSchema = z.object({
   journalExists: z.boolean(),
-  workshopTableCount: decimalSchema,
-  workshopObjectCount: decimalSchema,
+  workshopTableCount: postgresDecimalSchema,
+  workshopObjectCount: postgresDecimalSchema,
 }).strict();
 
 const journalRowSchema = z.object({
-  id: decimalSchema,
+  id: postgresDecimalSchema,
   hash: z.string().regex(/^[0-9a-f]{64}$/u),
-  createdAt: decimalSchema,
+  createdAt: postgresDecimalSchema,
 }).strict();
 
 const tableRowSchema = z.object({ tableName: tableNameSchema }).strict();
-const countRowSchema = z.object({ count: decimalSchema }).strict();
+const countRowSchema = z.object({ count: postgresDecimalSchema }).strict();
 const statusRowSchema = z.object({
   status: z.string().min(1).max(64),
-  count: decimalSchema,
+  count: postgresDecimalSchema,
 }).strict();
 const activityRowSchema = z.object({
-  otherClientConnections: decimalSchema,
-  nonIdleClientConnections: decimalSchema,
-  openTransactions: decimalSchema,
-  unobservableClientConnections: decimalSchema,
+  otherClientConnections: postgresDecimalSchema,
+  nonIdleClientConnections: postgresDecimalSchema,
+  openTransactions: postgresDecimalSchema,
+  unobservableClientConnections: postgresDecimalSchema,
 }).strict();
-
-const identitySql = workshopTargetIdentitySql;
 
 const stateSql = `
 SELECT
@@ -104,8 +83,6 @@ SELECT
   ) AS "workshopObjectCount"
 `;
 
-const journalSql = workshopMigrationJournalSql;
-
 const tableCatalogSql = `
 SELECT relation.relname AS "tableName"
 FROM pg_catalog.pg_class AS relation
@@ -141,7 +118,7 @@ const statusTables = Object.freeze([
 
 function parseSingleRow<Schema extends z.ZodType>(
   schema: Schema,
-  result: WorkshopRemoteDatabaseQueryResult,
+  result: Readonly<{ rows: readonly unknown[] }>,
 ): z.output<Schema> {
   if (result.rows.length !== 1) {
     throw new Error('WORKSHOP_REMOTE_PREFLIGHT_INVALID_RESULT');
@@ -153,54 +130,8 @@ function quoteCatalogIdentifier(identifier: string): string {
   return `"${tableNameSchema.parse(identifier)}"`;
 }
 
-export type WorkshopRemoteDatabasePreflightEvidence = Readonly<{
-  schemaVersion: 2;
-  data: Readonly<{
-    target: WorkshopRemoteDatabaseTarget;
-    providerProjectId: string | null;
-    roleName: string;
-    observedAt: string;
-    databaseName: string;
-    serverVersion: string;
-    serverVersionNum: string;
-    currentSchema: string;
-    journal: Readonly<{
-      exists: boolean;
-      entryCount: number;
-      waterline: Readonly<{
-        id: string;
-        hash: string;
-        createdAt: string;
-      }> | null;
-    }>;
-    catalog: Readonly<{
-      workshopTableCount: number;
-      workshopObjectCount: number;
-      publicAclEntryCount: number;
-      defaultAclEntryCount: number;
-    }>;
-    privileges: Readonly<{
-      publicUsage: boolean;
-      publicCreate: boolean;
-      databaseCreate: boolean;
-      currentRoleOwnsDatabase: boolean;
-    }>;
-    activity: Readonly<{
-      otherClientConnections: number;
-      nonIdleClientConnections: number;
-      openTransactions: number;
-      unobservableClientConnections: number;
-    }>;
-    rowCounts: readonly Readonly<{ table: string; count: string }>[];
-    statusCounts: readonly Readonly<{
-      table: string;
-      statuses: readonly Readonly<{ status: string; count: string }>[];
-    }>[];
-  }>;
-}>;
-
 function safeCount(value: string): number {
-  const count = Number(decimalSchema.parse(value));
+  const count = Number(value);
   if (!Number.isSafeInteger(count)) {
     throw new Error('WORKSHOP_REMOTE_PREFLIGHT_INVALID_RESULT');
   }
@@ -208,20 +139,17 @@ function safeCount(value: string): number {
 }
 
 export async function readWorkshopRemoteDatabasePreflight(
-  session: WorkshopRemoteDatabasePreflightSession,
-  input: Readonly<{
-    target: WorkshopRemoteDatabaseTarget;
-    expectedDatabaseName: string;
-    providerProjectId?: string | null;
-    requiredAccess?: 'read-only' | 'read-write';
-    expectedRole?: string;
-  }>,
-): Promise<WorkshopRemoteDatabasePreflightEvidence> {
+  session: WorkshopMigrationSession,
+  input: WorkshopDatabaseProbe,
+) {
   const expectedDatabaseName = databaseIdentifierSchema.parse(
     input.expectedDatabaseName,
   );
   const providerProjectId = providerProjectIdSchema.parse(input.providerProjectId ?? null);
-  const identity = parseSingleRow(identityRowSchema, await session.query(identitySql));
+  const identity = parseSingleRow(
+    workshopTargetIdentitySchema,
+    await session.query(workshopTargetIdentitySql),
+  );
   const state = parseSingleRow(stateRowSchema, await session.query(stateSql));
 
   try {
@@ -238,7 +166,7 @@ export async function readWorkshopRemoteDatabasePreflight(
   }
 
   const journalRows = state.journalExists
-    ? (await session.query(journalSql)).rows.map((row) => journalRowSchema.parse(row))
+    ? (await session.query(workshopMigrationJournalSql)).rows.map((row) => journalRowSchema.parse(row))
     : [];
   const tableRows = (await session.query(tableCatalogSql)).rows
     .map((row) => tableRowSchema.parse(row));
@@ -280,7 +208,7 @@ export async function readWorkshopRemoteDatabasePreflight(
   const waterline = journalRows.at(-1);
 
   return Object.freeze({
-    schemaVersion: 2,
+    schemaVersion: 2 as const,
     data: Object.freeze({
       target: input.target,
       providerProjectId,
@@ -293,13 +221,7 @@ export async function readWorkshopRemoteDatabasePreflight(
       journal: Object.freeze({
         exists: state.journalExists,
         entryCount: journalRows.length,
-        waterline: waterline === undefined
-          ? null
-          : Object.freeze({
-              id: waterline.id,
-              hash: waterline.hash,
-              createdAt: waterline.createdAt,
-            }),
+        waterline: waterline === undefined ? null : Object.freeze(waterline),
       }),
       catalog: Object.freeze({
         workshopTableCount: tableRows.length,
@@ -325,53 +247,11 @@ export async function readWorkshopRemoteDatabasePreflight(
   });
 }
 
-function adaptPoolClient(
-  client: PoolClient,
-): WorkshopRemoteDatabasePreflightSession {
-  return Object.freeze({
-    query: async (text, values) => {
-      const result = await client.query(
-        text,
-        values === undefined ? undefined : [...values],
-      );
-      return Object.freeze({ rows: result.rows as readonly unknown[] });
-    },
-  });
-}
-
-type WorkshopRemoteDatabaseConnection = ReturnType<typeof loadWorkshopPostgresConfiguration>;
-
-/** Reads preflight evidence in one read-only transaction. */
-export async function runWorkshopRemoteDatabasePreflight(
-  target: WorkshopRemoteDatabaseTarget,
-  connection: WorkshopRemoteDatabaseConnection,
+export function runWorkshopRemoteDatabasePreflight(
+  target: Target,
+  connection: WorkshopPostgresConfiguration,
 ) {
-  const pool = new Pool({
-    connectionString: connection.connectionString,
-    max: 1,
-    connectionTimeoutMillis: 15_000,
-    idleTimeoutMillis: 5_000,
-    query_timeout: 30_000,
-    statement_timeout: 30_000,
-    lock_timeout: 5_000,
-    idle_in_transaction_session_timeout: 30_000,
-    application_name: `daoyuan-workshop-preflight-${target}`,
-  });
-  return withPostgresPoolClient(
-    pool,
-    async (client: PoolClient) => {
-      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      const result = await readWorkshopRemoteDatabasePreflight(adaptPoolClient(client), {
-        target,
-        expectedDatabaseName: connection.identity.database,
-        expectedRole: connection.identity.role,
-        providerProjectId: connection.providerProjectId,
-        requiredAccess: 'read-only',
-      });
-      await client.query('COMMIT');
-      return { ...result, data: { ...result.data, connectionTarget: connection.identity } };
-    },
-  );
+  return readWorkshopDatabaseEvidence('preflight', target, connection, readWorkshopRemoteDatabasePreflight);
 }
 
 /** A failure description that never quotes driver messages, SQL values or hosts. */

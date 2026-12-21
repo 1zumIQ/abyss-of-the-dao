@@ -3,6 +3,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 /** Messages for the always-mounted preview panel; lazily loaded leaves extend this catalog with their own. */
 export const localPreviewMessages = defineMessages({
   en: {
+    'injection.name': 'Workshop Injection',
     checks_passed: "Checks passed",
     action_required: "Action required",
     installed: "Installed",
@@ -45,7 +46,7 @@ export const localPreviewMessages = defineMessages({
     'overlay.checking.title': 'Checking',
     'overlay.checking.description': 'Results update automatically.',
     'overlay.pending-card-context.title': 'Select a character card',
-    'overlay.pending-card-context.description': 'Select one to check extensions and components.',
+    'overlay.pending-card-context.description': 'Select one to check its core and extensions.',
     'overlay.unsupported-card.title': 'Cannot check compatibility',
     'overlay.unsupported-card.description': 'Recognized content is still viewable.',
     'overlay.package-release-not-in-snapshot.title': 'Installed version not found',
@@ -113,10 +114,12 @@ export const localPreviewMessages = defineMessages({
     'diagnostic.detail.tavernApplyReason.source-entry-switch-unavailable': 'The on/off state of an extension entry could not be read',
     'diagnostic.detail.tavernApplyReason.target-scripts-unsupported': 'This Tavern host lacks the character-script support needed to install; check Tavern Helper and Workshop compatibility, reload Tavern, and read the character again',
     'diagnostic.detail.tavernApplyReason.target-scripts-unreadable': "The character's scripts could not be read; review the script notices and read the character again",
+    'diagnostic.detail.tavernApplyReason.replacement-plan-invalid': 'An in-place replacement could not be merged, restored or verified',
     'diagnostic.detail.tavernApplyReason.unrecorded-regex-evidence-missing': 'A Regex sits at a different ID than its installation record, and the signed release to restore it was not loaded',
     'diagnostic.detail.tavernApplyReason.unrecorded-regex-not-signed': 'A Regex sits at a different ID than its installation record and cannot replace it: its name or content differs from the signed release, it is not unique, or another entry records it',
   },
   zh: {
+    'injection.name': '创意工坊注入',
     checks_passed: "检查通过",
     action_required: "需要处理",
     installed: "已安装",
@@ -159,7 +162,7 @@ export const localPreviewMessages = defineMessages({
     'overlay.checking.title': '正在检查',
     'overlay.checking.description': '结果会自动更新。',
     'overlay.pending-card-context.title': '选择角色卡',
-    'overlay.pending-card-context.description': '选择后可检查扩展和组件。',
+    'overlay.pending-card-context.description': '选择后可检查核心和扩展。',
     'overlay.unsupported-card.title': '暂无法检查兼容性',
     'overlay.unsupported-card.description': '仍可查看已识别内容。',
     'overlay.package-release-not-in-snapshot.title': '未找到已安装版本',
@@ -227,6 +230,7 @@ export const localPreviewMessages = defineMessages({
     'diagnostic.detail.tavernApplyReason.source-entry-switch-unavailable': '无法读取某个扩展条目的开关状态',
     'diagnostic.detail.tavernApplyReason.target-scripts-unsupported': '宿主不支持安装所需的角色脚本，请检查 Tavern Helper 与工坊的兼容性，重新加载 Tavern 后再读取角色',
     'diagnostic.detail.tavernApplyReason.target-scripts-unreadable': '无法读取角色脚本，请查看相关提示后重新读取角色',
+    'diagnostic.detail.tavernApplyReason.replacement-plan-invalid': '某项原位替换无法合并、恢复或核实',
     'diagnostic.detail.tavernApplyReason.unrecorded-regex-evidence-missing': '某个 Regex 的 ID 与安装记录不同，且未能载入恢复所需的签名发布',
     'diagnostic.detail.tavernApplyReason.unrecorded-regex-not-signed': '某个 Regex 的 ID 与安装记录不同，且无法替代该记录：名称或内容与签名发布不一致、不唯一，或已被其他条目记录',
   },

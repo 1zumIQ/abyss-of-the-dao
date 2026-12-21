@@ -73,10 +73,7 @@ describe('Lore route segments', () => {
     );
   });
 
-  // Counterexample: the title '' (a Lore record admits it) gives the slug `0-`,
-  // which parses as no entry, so the page its own link names answers 404.
-  // No generated builtin Lore record has an empty title today; reported rather than changed.
-  it.fails('reads back an entry with an empty title', () => {
+  it('reads back an entry with an empty title', () => {
     const entry = { id: 0, category: LORE_CATEGORIES[0], title: '' };
     expect(parseLoreEntrySlug(lastSegment(loreEntryPath(version, entry)))).toEqual({ id: 0, title: '' });
   });

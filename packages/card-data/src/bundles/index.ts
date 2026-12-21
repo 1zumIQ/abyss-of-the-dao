@@ -1,0 +1,67 @@
+import type { WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
+import { cardBundles } from '@daoyuan/content/workshop-identity';
+import { directoryLabel, matchesDirectoryName } from '../card-source/directory';
+import { directoryRows } from './generated';
+
+export { bundleUid, cardBundles, builtinDlcs } from '@daoyuan/content/workshop-identity';
+export { directoryUids, migrationTitlesByCoreVersion } from './generated';
+
+/** Require each original label exactly once in the effective, possibly edited body. */
+export function compileDirectory(kind: WorkshopDirectory, body: string) {
+  const lines = body.split('\n');
+  const rows = directoryRows[kind];
+  const rules = new Map<number, number[]>();
+  const found = new Set<number>();
+  for (const [index, line] of lines.entries()) {
+    const label = directoryLabel(line);
+    if (!label) continue;
+    for (const [name, uid] of rows) {
+      if (!matchesDirectoryName(label, name)) continue;
+      if (found.has(uid) || rules.has(index)) return null;
+      rules.set(index, [uid]);
+      found.add(uid);
+    }
+  }
+  if (found.size !== rows.length) return null;
+
+  // A heading disappears only when all nonblank content below it is controlled.
+  // Include nested sections, stopping at the next heading of equal or higher rank.
+  for (const [index, line] of lines.entries()) {
+    const depth = /^\s*(#+)/u.exec(line)?.[1]?.length;
+    if (!depth) continue;
+    const members: number[] = [];
+    for (let i = index + 1; i < lines.length; i++) {
+      const text = lines[i]!.trim();
+      if (!text) continue;
+      const childDepth = /^#+/u.exec(text)?.[0].length;
+      if (childDepth && childDepth <= depth) break;
+      if (childDepth) continue;
+      const row = rules.get(i);
+      if (!row) {
+        members.length = 0;
+        break;
+      }
+      members.push(...row);
+    }
+    if (members.length) rules.set(index, members);
+  }
+
+  const segments: { text: string; any?: number[] }[] = [];
+  let cursor = 0;
+  for (const [i, any] of [...rules].sort(([a], [b]) => a - b)) {
+    if (cursor < i) segments.push({ text: lines.slice(cursor, i).join('\n') });
+    segments.push({ text: lines[i]!, any });
+    cursor = i + 1;
+  }
+  if (cursor < lines.length) segments.push({ text: lines.slice(cursor).join('\n') });
+  return (enabled: ReadonlySet<number> | ReadonlyMap<number, unknown>) => segments
+    .filter(({ any }) => !any || any.some(uid => enabled.has(uid)))
+    .map(({ text }) => text).join('\n');
+}
+
+const listed = new Set<number>(Object.values(directoryRows).flat().map(([, uid]) => uid));
+
+export function directoryChanged(version: string, installed: ReadonlySet<string>, enabled: ReadonlySet<number>) {
+  return cardBundles(version).some(bundle => bundle.uids.some(uid =>
+    listed.has(uid) && (!installed.has(bundle.packageId) || !enabled.has(uid))));
+}

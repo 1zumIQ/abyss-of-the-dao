@@ -116,9 +116,15 @@ function prewritePlanningRead(
 /** Plan v1 froze compiler profile v1 and catalog v1 over SubmissionContent v1 or v2. */
 function legacyFixture(version: 1 | 2) {
   const input = fixture();
-  const { openingPresets, ordering, ...source } = input.submissionContent.data;
+  const { openingPresets, ordering, entries: currentEntries, ...current } = input.submissionContent.data;
   const { openingPresetOrder, scriptOrder, ...historicalOrdering } = ordering;
   void scriptOrder;
+  // Historical content predates entry operations: every entry is an addition.
+  const entries = Object.fromEntries(Object.entries(currentEntries).map(([entryId, entry]) => {
+    const { operation: _operation, ...addition } = entry as Readonly<Record<string, unknown>>;
+    return [entryId, addition];
+  }));
+  const source = { ...current, entries };
   const envelope = version === 1
     ? { schemaVersion: 1 as const, data: submissionContentDataSchemaV1.parse({ ...source, ordering: historicalOrdering }) }
     : {
@@ -275,7 +281,7 @@ describe('publication artifact builder', () => {
     const buildPlan = verifiedBuildPlan({ ...input.buildPlan.data, buildProfile });
     const built = await runPromise(buildPublicationArtifact({ ...input, buildPlan }));
     expect(built.manifest.schemaVersion).toBe(manifestVersion);
-    expect(buildPlan.envelope.schemaVersion).toBe(4);
+    expect(buildPlan.envelope.schemaVersion).toBe(5);
   });
 
   it('publishes profile v4 images at their package-shared key and signs Manifest v4', async () => {
@@ -369,6 +375,7 @@ describe('publication artifact builder', () => {
       entries: {
         [entryId]: {
           type: 'worldbook' as const,
+          operation: 'add' as const,
           content: {
             displayName: 'Dense entry',
             worldbook: {
@@ -479,11 +486,13 @@ describe('publication artifact builder', () => {
         additiveData: { capability: 'future-content-reader' },
       },
     };
+    const embeddedCatalog = input.buildPlan.data.approvalCatalog;
+    if (embeddedCatalog === undefined) throw new Error('Expected an embedded approval catalog');
     const approvalCatalog = {
-      ...input.buildPlan.data.approvalCatalog,
+      ...embeddedCatalog,
       additiveRoot: 'future-catalog-root',
       data: {
-        ...input.buildPlan.data.approvalCatalog.data,
+        ...embeddedCatalog.data,
         additiveData: { capability: 'future-catalog-reader' },
       },
     };

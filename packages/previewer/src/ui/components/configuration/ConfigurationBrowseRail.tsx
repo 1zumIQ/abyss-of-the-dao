@@ -17,7 +17,6 @@ import {
   Layers,
   Layers3,
   Package,
-  Puzzle,
   Regex,
   Search,
   SlidersHorizontal,
@@ -47,7 +46,6 @@ const CATEGORY_ICONS: Readonly<Record<ConfigurationCategoryIdV1, LucideIcon>> = 
   core: Layers,
   dlc: Gift,
   mod: Package,
-  component: Puzzle,
   publisher: Users,
   requirement: Layers3,
 };

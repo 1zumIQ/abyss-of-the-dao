@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
+
 import * as Effect from 'effect/Effect';
 
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
@@ -26,7 +28,6 @@ import {
   type WorkshopEntryResourceKind,
   type WorkshopEntryResourceMetadata,
 } from '@daoyuan/domain/entry-content/resource';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   buildPrivateEntryContentBlobPathname,
   type WorkshopBlobStorePort,
@@ -48,12 +49,12 @@ import {
   deferCommittedCleanupOutbox,
   imagePersistenceStep,
   runCommittedImageMutation,
-  type WorkshopCleanupOutboxDeferrer,
-  type WorkshopImageClock,
+  type AssetRequestOptions,
   type WorkshopImageIdGenerator,
-  type WorkshopImageTransactionRunner,
 } from './operation-primitives';
 import type {
+  BeginEntryContentUploadRecord,
+  PreparedPatch,
   AttachEntryContentRecord,
   EntryContentClaim,
   PersistedAttachedEntryContent,
@@ -68,10 +69,10 @@ export type WorkshopPreparedEntryContent = Readonly<{
   seed: WorkshopEntryResourceMetadata;
 }>;
 
-type IdentifiedEntryContent = WorkshopPreparedEntryContent & EntryContentObjectIdentity;
+type PreparedResource = Pick<WorkshopPreparedEntryContent, 'canonicalBytes' | 'contentVersion'>;
 
-function identifyEntryContent(prepared: WorkshopPreparedEntryContent): IdentifiedEntryContent {
-  return Object.freeze({ ...prepared, ...identifyEntryContentBytes(prepared.canonicalBytes) });
+function identifyEntryContent<Resource extends PreparedResource>(resource: Resource) {
+  return Object.freeze({ ...resource, ...identifyEntryContentBytes(resource.canonicalBytes) });
 }
 
 /**
@@ -109,26 +110,22 @@ export type WorkshopEntryContentOperations = Readonly<{
   ) => Promise<AttachedEntryContentV1>;
 }>;
 
-type CreateWorkshopEntryContentOperationsOptions<Transaction> = Readonly<{
+type CreateWorkshopEntryContentOperationsOptions<Transaction> = AssetRequestOptions<Transaction> & Readonly<{
   persistence: WorkshopEntryContentPersistence<Transaction>;
   /** Editor applies the ready upload in the mutation actor's transaction. */
   applyPreparedContent: (
     transaction: Transaction,
     record: AttachEntryContentRecord,
   ) => Promise<WorkshopImagePersistenceResult<PersistedAttachedEntryContent>>;
-  requestIdentity: WorkshopRequestIdentity<Transaction>;
   blobPlatform: Readonly<{
     environment: 'preview' | 'production';
     privateStore: WorkshopBlobStorePort<'private'>;
   }>;
-  runTransaction: WorkshopImageTransactionRunner<Transaction>;
+  runTransaction: WorkshopTransactionRunner<Transaction>;
   prepareEntryContent: WorkshopEntryContentPreparer;
   /** The Editor script availability; script resources are refused while it is closed. */
   isScriptAuthoringEnabled: () => Promise<boolean>;
-  deferCleanupOutbox?: WorkshopCleanupOutboxDeferrer;
-  generateId?: WorkshopImageIdGenerator;
   generateRegexId?: WorkshopImageIdGenerator;
-  now?: WorkshopImageClock;
   /** Runs each operation and its upload deadline; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
 }>;
@@ -148,6 +145,116 @@ function isConcurrentIntentSettlement(error: unknown): boolean {
     && ['UPLOAD_INTENT_STATE_CONFLICT', 'UPLOAD_INTENT_NOT_FOUND'].includes(error.code);
 }
 
+type EntryStoreOptions<Transaction> = Pick<CreateWorkshopEntryContentOperationsOptions<Transaction>,
+  'persistence' | 'blobPlatform' | 'runTransaction' | 'deferCleanupOutbox' | 'generateId' | 'now'>;
+
+function entryContentStore<Transaction>(options: EntryStoreOptions<Transaction>) {
+  const { persistence, blobPlatform, runTransaction, deferCleanupOutbox, generateId = uuidV7, now = () => new Date() } = options;
+  const { environment } = blobPlatform;
+
+  function reservation(data: BeginEntryContentUploadCommandV1['data']) {
+    const createdAt = now();
+    return Object.freeze({
+      environment,
+      draftId: data.draftId,
+      clientRequestId: data.clientRequestId,
+      resourceKind: data.resourceKind,
+      declaredByteLength: data.declaredByteLength,
+      uploadIntentId: generateId(),
+      privateObjectId: generateId(),
+      createdAt,
+      uploadDeadlineAt: new Date(createdAt.getTime() + WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS),
+      expiryOutboxId: generateId(),
+    });
+  }
+
+  function failClaim(claim: EntryContentClaim, error: unknown): Effect.Effect<void, unknown> {
+    const failureCode = isAuthenticWorkshopImageError(error) ? error.code : 'UPLOAD_INTENT_STATE_CONFLICT';
+    return imagePersistenceStep(() => runTransaction((transaction) => persistence.failContent(transaction, {
+      claim,
+      failureCode,
+      failedAt: now(),
+      gcOutboxId: generateId(),
+    }))).pipe(
+      Effect.map((failed) => deferCommittedCleanupOutbox(failed.gcOutboxId, deferCleanupOutbox)),
+      Effect.catchDefect(Effect.fail),
+      // Another request already settled the intent; its own outcome stands.
+      Effect.catchIf(isConcurrentIntentSettlement, () => Effect.void),
+    );
+  }
+
+  const storeObject = Effect.fn('assets.store-entry-content-object')(function* (
+    claim: EntryContentClaim,
+    prepared: PreparedResource & EntryContentObjectIdentity,
+    signal?: AbortSignal,
+  ) {
+    const pathname = buildPrivateEntryContentBlobPathname({
+      packageRecordId: claim.packageRecordId,
+      sha256: prepared.sha256,
+    });
+    const resolved = yield* imagePersistenceStep(() => runTransaction((transaction) => persistence.resolveContent(transaction, {
+      claim,
+      prepared,
+      pathname,
+      resolvedAt: now(),
+      gcOutboxId: generateId(),
+    })));
+    if (resolved.kind === 'deleting') {
+      // The client retries; settling the deletion now lets its retry store the bytes again.
+      deferCommittedCleanupOutbox(resolved.gcOutboxId, deferCleanupOutbox);
+      return yield* Effect.fail(new WorkshopImageError('PRIVATE_RESOURCE_BUSY', 'An equal private resource is still being deleted'));
+    }
+    if (resolved.kind === 'reused') return true;
+    signal?.throwIfAborted();
+    const written = yield* putEntryContentObject(blobPlatform.privateStore, {
+      pathname,
+      canonicalBytes: prepared.canonicalBytes,
+      sha256: prepared.sha256,
+      ...(signal && { signal }),
+    });
+    yield* imagePersistenceStep(() => runTransaction((transaction) => persistence.finalizeContent(transaction, {
+      claim,
+      blobUrl: written.blobUrl,
+      etag: written.etag,
+      completedAt: now(),
+    })));
+    return false;
+  });
+
+  return { reservation, failClaim, storeObject };
+}
+
+/** Server-prepared resources reserve and claim together, before writing private bytes. */
+export function preparePatchUpload<Transaction>(
+  options: EntryStoreOptions<Transaction>,
+  input: Pick<BeginEntryContentUploadRecord, 'actor' | 'draftId' | 'resourceKind'> & PreparedResource,
+): Promise<PreparedPatch> {
+  return runPromise(Effect.gen(function* () {
+    const { reservation, failClaim, storeObject } = entryContentStore(options);
+    const { actor, draftId, resourceKind, canonicalBytes, contentVersion } = input;
+    const prepared = identifyEntryContent({ canonicalBytes, contentVersion });
+    if (prepared.byteLength > WORKSHOP_ENTRY_CONTENT_MAX_BYTES) {
+      throw new WorkshopImageError('ENTRY_CONTENT_SIZE_EXCEEDED', 'Entry content exceeds the resource limit');
+    }
+    const record = reservation({
+      draftId, resourceKind, declaredByteLength: prepared.byteLength, clientRequestId: (options.generateId ?? uuidV7)(),
+    });
+    const { uploadIntentId, environment } = record;
+    const identity = { environment, resourceKind, blobId: prepared.blobId, sha256: prepared.sha256, contentVersion };
+    const pending = yield* portStep(() => options.runTransaction(transaction => runPromise(
+      imagePersistenceStep(() => options.persistence.claimPatch(transaction, { ...record, actor, sha256: prepared.sha256 })),
+    )));
+    if (!pending) return { ...identity, uploadIntentId: null };
+    const { claim, expiryOutboxId } = pending;
+    deferCommittedCleanupOutbox(expiryOutboxId, options.deferCleanupOutbox);
+    yield* storeObject(claim, prepared).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch(error => failClaim(claim, error).pipe(Effect.andThen(Effect.fail(error)))),
+    );
+    return { ...identity, uploadIntentId };
+  }));
+}
+
 /**
  * Regex/script resources on the image upload lifecycle: an intent reserves the
  * declared bytes, the body is read before its deadline, prepared by the
@@ -162,7 +269,6 @@ export function createWorkshopEntryContentOperations<Transaction>(
     applyPreparedContent,
     requestIdentity,
     blobPlatform,
-    runTransaction,
     prepareEntryContent,
     isScriptAuthoringEnabled,
     deferCleanupOutbox,
@@ -172,6 +278,7 @@ export function createWorkshopEntryContentOperations<Transaction>(
     runner = liveRunner,
   } = options;
   const environment = blobPlatform.environment;
+  const { reservation, failClaim, storeObject } = entryContentStore(options);
 
   const requireKindAvailable = Effect.fn('assets.require-entry-content-kind')(function* (
     kind: WorkshopEntryResourceKind,
@@ -248,78 +355,13 @@ export function createWorkshopEntryContentOperations<Transaction>(
     );
   }
 
-  function failClaim(claim: EntryContentClaim, error: unknown): Effect.Effect<void, unknown> {
-    const failureCode = isAuthenticWorkshopImageError(error) ? error.code : 'UPLOAD_INTENT_STATE_CONFLICT';
-    return imagePersistenceStep(() => runTransaction((transaction) => persistence.failContent(transaction, {
-      claim,
-      failureCode,
-      failedAt: now(),
-      gcOutboxId: generateId(),
-    }))).pipe(
-      Effect.map((failed) => deferCommittedCleanupOutbox(failed.gcOutboxId, deferCleanupOutbox)),
-      Effect.catchDefect(Effect.fail),
-      // Another request already settled the intent; its own outcome stands.
-      Effect.catchIf(isConcurrentIntentSettlement, () => Effect.void),
-    );
-  }
-
-  const storeObject = Effect.fn('assets.store-entry-content-object')(function* (
-    claim: EntryContentClaim,
-    prepared: IdentifiedEntryContent,
-    signal: AbortSignal,
-  ) {
-    const pathname = buildPrivateEntryContentBlobPathname({
-      packageRecordId: claim.packageRecordId,
-      sha256: prepared.sha256,
-    });
-    const resolved = yield* imagePersistenceStep(() => runTransaction((transaction) => persistence.resolveContent(transaction, {
-      claim,
-      prepared,
-      pathname,
-      resolvedAt: now(),
-      gcOutboxId: generateId(),
-    })));
-    if (resolved.kind === 'deleting') {
-      // The client retries; settling the deletion now lets its retry store the bytes again.
-      deferCommittedCleanupOutbox(resolved.gcOutboxId, deferCleanupOutbox);
-      return yield* Effect.fail(new WorkshopImageError('PRIVATE_RESOURCE_BUSY', 'An equal private resource is still being deleted'));
-    }
-    if (resolved.kind === 'reused') return true;
-    signal.throwIfAborted();
-    const written = yield* putEntryContentObject(blobPlatform.privateStore, {
-      pathname,
-      canonicalBytes: prepared.canonicalBytes,
-      sha256: prepared.sha256,
-      signal,
-    });
-    yield* imagePersistenceStep(() => runTransaction((transaction) => persistence.finalizeContent(transaction, {
-      claim,
-      blobUrl: written.blobUrl,
-      etag: written.etag,
-      completedAt: now(),
-    })));
-    return false;
-  });
-
   const beginUpload = Effect.fn('assets.begin-entry-content-upload')(function* (
     request: Request,
     command: BeginEntryContentUploadCommandV1,
     requestEnvironment?: Readonly<Record<string, string | undefined>>,
   ) {
     yield* requireKindAvailable(command.data.resourceKind);
-    const createdAt = now();
-    const record = Object.freeze({
-      environment,
-      draftId: command.data.draftId,
-      clientRequestId: command.data.clientRequestId,
-      resourceKind: command.data.resourceKind,
-      declaredByteLength: command.data.declaredByteLength,
-      uploadIntentId: generateId(),
-      privateObjectId: generateId(),
-      createdAt,
-      uploadDeadlineAt: new Date(createdAt.getTime() + WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS),
-      expiryOutboxId: generateId(),
-    });
+    const record = reservation(command.data);
     const reserved = yield* runCommittedImageMutation(
       requestIdentity,
       request,

@@ -1,6 +1,9 @@
 /* This file is generated from reviewed character-pool Regex sources. */
 /* Run the card-data CardManifest generator; do not edit this projection. */
 
+import type { WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools } from '@daoyuan/domain/card-manifest';
+export type { WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools, WorkshopCharacterPoolSlot } from '@daoyuan/domain/card-manifest';
+
 export const WORKSHOP_CHARACTER_POOL_SLOTS = Object.freeze([
   "RANDOM_NPC",
   "RANDOM_NPC_HIGH",
@@ -11,13 +14,6 @@ export const WORKSHOP_CHARACTER_POOL_SLOTS = Object.freeze([
   "RANDOM_XUAN",
   "RANDOM_XIAN"
 ] as const);
-
-export type WorkshopCharacterPoolSlot = typeof WORKSHOP_CHARACTER_POOL_SLOTS[number];
-export type WorkshopCharacterPoolCoreVersion = keyof typeof WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION;
-export type WorkshopLegacyCharacterPools = readonly [
-  readonly string[], readonly string[], readonly string[], readonly string[],
-  readonly string[], readonly string[], readonly string[], readonly string[],
-];
 
 function freezeSlot(slot: readonly string[]): readonly string[] {
   return Object.freeze(slot);
@@ -1253,7 +1249,9 @@ export const WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION = Object.freeze({
   '5.5.6': pools4,
   '5.5.7': pools5,
   '5.6.0': pools5,
-});
+  '5.7.0': pools5,
+  '5.7.1': pools5,
+} satisfies Record<WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools>);
 
 export function getWorkshopLegacyCharacterPools(
   coreVersion: string,

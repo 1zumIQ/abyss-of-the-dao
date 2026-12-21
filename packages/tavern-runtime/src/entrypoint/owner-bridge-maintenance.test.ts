@@ -1,3 +1,5 @@
+import { cardBuiltinRegexes } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it, vi } from 'vitest';
@@ -68,6 +70,23 @@ function tavernPage(input: Readonly<{
 }
 
 describe('Workshop owner bridge installation maintenance', () => {
+  it('prepares and applies global reset across persisted characters and Workshop books', async () => {
+    const name = `${prefix}global`;
+    const page = tavernPage({
+      characters: [],
+      roster: [],
+      worldbooks: { [name]: { entries: {} } },
+    });
+    const prepare = page.bridge.prepareWorkshopGlobalReset as () => Promise<{
+      planHash: string;
+      summary: { characters: number; worldbooks: number; regexes: number };
+    }>;
+    const prepared = await prepare();
+    expect(prepared.summary).toMatchObject({ characters: 0, worldbooks: 1, regexes: 0 });
+    await (page.bridge.applyWorkshopGlobalReset as (hash: string) => Promise<void>)(prepared.planHash);
+    expect(page.worldbooks.has(name)).toBe(false);
+  });
+
   it('describes every card\'s saved Workshop links and the requested cards', async () => {
     const { bridge } = tavernPage({
       charLore: [
@@ -104,6 +123,41 @@ describe('Workshop owner bridge installation maintenance', () => {
       cards: [{ characterKey: 'bob', worldbookNames: [`${prefix}b`] }],
     });
     expect(page.host.requestPaths().filter((path) => path === '/api/settings/get')).toHaveLength(1);
+  });
+
+  it('finds switch-only sources from durable primary links only for migration', async () => {
+    const page = tavernPage({
+      characters: [
+        { avatar: 'source.png', name: '《道渊》v5.6', shallow: true },
+        { avatar: 'other.png', name: 'Other', data: { extensions: { world: 'Private' } } },
+      ],
+      persistedCharacters: {
+        'source.png': { name: '《道渊》v5.6', data: { extensions: { world: 'Source' } } },
+      },
+    });
+    const reader = createSillyTavernWorkshopAdapter(page.bridge).createReadScope({ freshness: 'durable' });
+    expect((await runPromise(reader.describeCharacterLinks([]))).migrationCards).toBeUndefined();
+    expect((await runPromise(reader.describeCharacterLinks([], true))).migrationCards)
+      .toEqual([{ characterId: 'source.png', primary: 'Source', coreVersion: '5.6.0' }]);
+  });
+
+  it('carries only the source card\'s own built-in DLC Regex switches', async () => {
+    const [id, scriptName] = cardBuiltinRegexes('5.6.0').get('daoyuan.regex.mvu_statusbar')!;
+    const [creatorId] = cardBuiltinRegexes('5.6.0').get('daoyuan.regex.开局创造人物2')!;
+    const page = tavernPage({
+      characters: [{ avatar: 'source.png', name: '《道渊》v5.6', shallow: true }],
+      persistedCharacters: {
+        'source.png': { name: '《道渊》v5.6', data: { extensions: { world: 'Source', regex_scripts: [
+          { id, scriptName, disabled: true },
+          // A renamed built-in Regex is no longer the reviewed one.
+          { id: creatorId, scriptName: 'x'.repeat(WORKSHOP_TAVERN_READ_LIMITS.name + 1), disabled: false },
+          { id: '123e4567-e89b-42d3-a456-426614174000', scriptName: 'Player Regex', disabled: false },
+        ] } } },
+      },
+    });
+    const reader = createSillyTavernWorkshopAdapter(page.bridge).createReadScope({ freshness: 'durable' });
+    expect((await runPromise(reader.describeCharacterLinks([], true))).migrationCards)
+      .toEqual([{ characterId: 'source.png', primary: 'Source', coreVersion: '5.6.0', regexes: [{ id, scriptName, enabled: false }] }]);
   });
 
   it('completes shallow card links with one read per incomplete card in the scope', async () => {

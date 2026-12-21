@@ -13,11 +13,12 @@ async function renderPreview(page: Page, split: boolean, long = false) {
   await expect(page.getByLabel(previewLabel, { exact: true })).toBeVisible();
 }
 
-for (const { name, width, height, split } of [
-  { name: 'desktop split', width: 1280, height: 900, split: true },
-  { name: 'mobile preview', width: 390, height: 844, split: false },
+// On desktop the README panel fills the viewport; on a phone the preview follows its content.
+for (const { name, width, height, split, grows } of [
+  { name: 'desktop split', width: 1280, height: 900, split: true, grows: true },
+  { name: 'mobile preview', width: 390, height: 844, split: false, grows: false },
 ]) {
-  test(`Markdown content stays together when the ${name} panel grows`, async ({ page }) => {
+  test(`Markdown content stays together when the ${name} viewport grows`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await renderPreview(page, split);
     const preview = page.getByLabel(previewLabel, { exact: true });
@@ -35,7 +36,8 @@ for (const { name, width, height, split } of [
 
     const after = await textPositions();
     const tallerPanel = await preview.boundingBox();
-    expect(tallerPanel!.height).toBeGreaterThan(originalPanel!.height);
+    if (grows) expect(tallerPanel!.height).toBeGreaterThan(originalPanel!.height);
+    else expect(tallerPanel!.height).toBeCloseTo(originalPanel!.height);
     for (const [index, top] of before.entries()) {
       expect(Math.abs(after[index] - top)).toBeLessThan(1);
     }

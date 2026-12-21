@@ -49,6 +49,11 @@ export const packageListCursorCodec = createSingleVersionEnvelopeCodec({
   dataSchema: packageListCursorDataSchemaV1,
 });
 
+/**
+ * A position is a binary target-ID key, not a target. A cursor minted while
+ * card components were targets still continues in order after its key, so
+ * the cursor needs no new version for the single core.
+ */
 const registryTargetsCursorPositionSchemaV1 = z.strictObject({
   targetId: resolutionNodeIdSchemaV1,
 });

@@ -1,0 +1,10 @@
+{
+  "packageId": "dlc:daoyuan.zhanxianmeng",
+  "displayName": "斩仙盟",
+  "memberEntryIds": [
+    "daoyuan.worldbook.势力详情_斩仙盟",
+    "daoyuan.worldbook.人物详情_叶云娇",
+    "daoyuan.worldbook.人物详情_苏半夏",
+    "daoyuan.worldbook.人物详情_洛挽心"
+  ]
+}

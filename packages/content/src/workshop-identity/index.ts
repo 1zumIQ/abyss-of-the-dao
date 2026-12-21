@@ -10,6 +10,7 @@
  * objects, which need SemVer and Zod, are in `./release-object-pathname`.
  */
 
+import { isBuiltinDlc } from './bundles';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
 
 /**
@@ -17,6 +18,7 @@ import { ZONE_PATHS } from '@daoyuan/content/zones';
  * grammar below: versioned schemas read this list, so another type would be
  * a new grammar and new schema versions, not an edit here.
  */
+export const DAOYUAN_CORE_ID = 'daoyuan.core' as const;
 export const WORKSHOP_PACKAGE_TYPES = Object.freeze(['mod', 'dlc'] as const);
 export type WorkshopPackageType = typeof WORKSHOP_PACKAGE_TYPES[number];
 
@@ -27,6 +29,11 @@ export type WorkshopPackageType = typeof WORKSHOP_PACKAGE_TYPES[number];
  */
 export function workshopPackageTypeOf(value: string): WorkshopPackageType | undefined {
   return WORKSHOP_PACKAGE_TYPES.find((type) => value.startsWith(`${type}:`));
+}
+
+/** One physical or declared entry within an owner, independent of release version. */
+export function workshopEntryKey(target: Readonly<{ packageId: string; entryId: string }>): string {
+  return `${target.packageId}\u0000${target.entryId}`;
 }
 
 const PACKAGE_LOCAL_NAME = '[a-z][a-z0-9]*(?:_[a-z0-9]+)*';
@@ -218,3 +225,13 @@ export const WORKSHOP_OPENING_PRESETS_EMBED_PATH = `${WORKSHOP_EMBED_ROOT}/openi
 /** The paths a Workshop embed reports when its content is missing or failed to render. */
 export const WORKSHOP_EMBED_NOT_FOUND_PATH = `${WORKSHOP_EMBED_ROOT}/not-found` as const;
 export const WORKSHOP_EMBED_ERROR_PATH = `${WORKSHOP_EMBED_ROOT}/error` as const;
+
+export function isCardOwner(packageId: string): boolean {
+  return packageId === DAOYUAN_CORE_ID || isBuiltinDlc(packageId);
+}
+
+export {
+  registeredCardHash, historicalOwners, injectionId, injectionForCard, cardDlcs, installedBuiltinDlcsOn, builtinDlcDefinitions, builtinDlcsForManifest, isBuiltinDlc,
+  bundleOwnerByEntryId, bundleUid, cardBundles, cardBuiltinRegexes, builtinDlcs,
+  BUILTIN_DLC_CORE_VERSIONS, BUNDLE_CORE_VERSION, hasFullBuiltinDlcs, builtinDlcOffers,
+} from './bundles';

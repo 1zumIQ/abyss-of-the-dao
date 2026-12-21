@@ -1,5 +1,12 @@
 # Workshop Card Components
 
+> This page describes the component model before the
+> [single-core decision](../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md).
+> The [card core](./workshop-card-core.md) page describes the current
+> implementation. Shipped CardManifest v1 bytes, signed component relations,
+> component selection sidecars and Tavern plans described here remain
+> readable history; the active model no longer writes or resolves them.
+
 CardComponent is a reviewed functional unit, not one source record or a broad technical container. Each built-in entry has one owner; stable entryId is independent of ownership. Only daoyuan.core is required installation root; every nonroot resolution node connects to it through SemVer dependency. Source/default facts come from exact registered CardManifest; runtime actual values come from LocalSnapshot.
 
 ## Model and selection

@@ -1,0 +1,121 @@
+import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
+import 'server-only';
+
+import {
+  workshopReplacementTargetListSchemaV1,
+  type WorkshopReplacementOriginalQueryV1,
+  type WorkshopReplacementOriginalV1,
+  type WorkshopReplacementTargetListV1,
+  type WorkshopReplacementTargetsQueryV1,
+} from '@daoyuan/editor/authoring/domain';
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
+import type { DraftReplacementOriginal } from '@daoyuan/editor/domain/entry-replacements';
+import type { WorkshopEntryPatchJson, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
+import { requireWorkshopCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+
+/** Why an exact original cannot be read. */
+export type WorkshopReplacementOriginalUnavailableReason =
+  /** The owner has no available release or card version of that exact version. */
+  | 'owner-version-unavailable'
+  /** The owner version has no entry of that ID. */
+  | 'target-missing'
+  /** The entry is itself a replacement of another owner's entry, which no replacement may target. */
+  | 'target-is-replacement'
+  | 'content-invalid';
+
+export type WorkshopReplacementOriginalRead =
+  | Readonly<{ status: 'available'; kind: WorkshopEntryKind; content: WorkshopEntryPatchJson }>
+  | Readonly<{ status: 'unavailable'; reason: WorkshopReplacementOriginalUnavailableReason }>;
+
+export type WorkshopReplacementTargetsRead =
+  | Readonly<{
+    status: 'available';
+    /** The additions of the owner version, in the owner's order. */
+    entries: readonly Readonly<{ entryId: string; kind: WorkshopEntryKind; label: string }>[];
+  }>
+  | Readonly<{ status: 'unavailable'; reason: 'owner-version-unavailable' }>;
+
+/**
+ * The narrow read port for replacement originals, which the App composition
+ * implements: built-in entries from the registered card source originals of
+ * the exact card version (`daoyuan.core`), package entries from the verified
+ * ReleaseDocument of the exact owner release. Content is normalized Entry
+ * Content of the entry's kind in its published form (images with their
+ * published URLs). Both reads are of public content, so they need no Draft.
+ */
+export type WorkshopReplacementOriginalReader = Readonly<{
+  read(
+    input: Readonly<{ target: WorkshopEntryPatchTarget; ownerVersion: string }>,
+  ): Promise<WorkshopReplacementOriginalRead>;
+  listTargets(
+    input: Readonly<{ ownerId: string; ownerVersion: string }>,
+  ): Promise<WorkshopReplacementTargetsRead>;
+}>;
+
+/** A reader for compositions that have not connected originals: every read is unavailable. */
+export const unavailableWorkshopReplacementOriginalReader: WorkshopReplacementOriginalReader = Object.freeze({
+  read: () => Promise.resolve({ status: 'unavailable', reason: 'owner-version-unavailable' } as const),
+  listTargets: () => Promise.resolve({ status: 'unavailable', reason: 'owner-version-unavailable' } as const),
+});
+
+function unavailable(reason: string, target: Readonly<{ packageId: string; entryId?: string }>, ownerVersion: string): never {
+  throw new WorkshopAuthoringError(
+    'REPLACEMENT_ORIGINAL_UNAVAILABLE',
+    'The replaced entry is unavailable at the requested owner version',
+    {
+      check: {
+        reason: `replacement_${reason.replaceAll('-', '_')}`,
+        expected: {},
+        observed: { ownerId: target.packageId, entryId: target.entryId ?? null, ownerVersion },
+      },
+    },
+  );
+}
+
+/** The reader verifies the source. The editor transport is decoded at the browser boundary. */
+export function readReplacementOriginal(
+  reader: WorkshopReplacementOriginalReader,
+  target: WorkshopEntryPatchTarget,
+  ownerVersion: string,
+): Promise<WorkshopReplacementOriginalV1 & DraftReplacementOriginal> {
+  return runPromise(Effect.gen(function* () {
+    const read = yield* awaitPort(reader.read({ target, ownerVersion }));
+    if (read.status === 'unavailable') return unavailable(read.reason, target, ownerVersion);
+    return { target, ownerVersion, kind: read.kind, content: read.content };
+  }));
+}
+
+/** GET of one exact original for the replacement editor. */
+export function readWorkshopReplacementOriginal(
+  actor: WorkshopActor,
+  query: WorkshopReplacementOriginalQueryV1,
+  reader: WorkshopReplacementOriginalReader,
+): Promise<WorkshopReplacementOriginalV1> {
+  requireWorkshopCapability(actor, 'edit_owned_mod');
+  return readReplacementOriginal(
+    reader,
+    { packageId: query.packageId, entryId: query.entryId },
+    query.ownerVersion,
+  );
+}
+
+/** GET of the entries one exact owner version offers as replacement targets. */
+export function listWorkshopReplacementTargets(
+  actor: WorkshopActor,
+  query: WorkshopReplacementTargetsQueryV1,
+  reader: WorkshopReplacementOriginalReader,
+): Promise<WorkshopReplacementTargetListV1> {
+  requireWorkshopCapability(actor, 'edit_owned_mod');
+  return runPromise(Effect.gen(function* () {
+    const read = yield* awaitPort(reader.listTargets(query));
+    if (read.status === 'unavailable') return unavailable(read.reason, { packageId: query.ownerId }, query.ownerVersion);
+    return workshopReplacementTargetListSchemaV1.parse({
+      ownerId: query.ownerId,
+      ownerVersion: query.ownerVersion,
+      entries: read.entries,
+    });
+  }));
+}

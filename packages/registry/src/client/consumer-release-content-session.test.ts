@@ -9,12 +9,14 @@ import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/bro
 import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   decodeRegistryIndexWire,
+  registryReleaseRuntimeEntryCount,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { contentBaseUrl, createdAt, expiresAt, snapshotHandle } from '../../testing/snapshot-handle';
 import {
   decodeReleaseDocumentWire,
+  encodeReleaseDocumentWireAt,
   identifyReleaseDocument,
   releaseDocumentWireSchemaV1,
 } from '@daoyuan/domain/registry/release-document';
@@ -36,6 +38,19 @@ import type {
 vi.mock('@daoyuan/workshop-observability/browser-reporter', () => ({
   reportWorkshopClientFailure: vi.fn(),
 }));
+
+// Counts the sources the session formats and measures for selected entries and styles.
+const sourceFormats = vi.hoisted(() => ({ count: 0 }));
+vi.mock('@daoyuan/registry/domain/release-document-presentation', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@daoyuan/registry/domain/release-document-presentation')>();
+  return {
+    ...original,
+    measureConsumerReleaseTextSource: (source: string) => {
+      sourceFormats.count += 1;
+      return original.measureConsumerReleaseTextSource(source);
+    },
+  };
+});
 
 beforeEach(() => vi.mocked(reportWorkshopClientFailure).mockClear());
 
@@ -873,8 +888,8 @@ it('reads opening details from the verified cached release without confusing run
     [sharedId]: { displayName: '狐族开局', scope: 'partial', values: { protagonist: { race: '狐族' } } },
   };
   document.ordering.openingPresetOrder = [sharedId];
-  // The read model carries every current ordering, so it identifies as a current-version document.
-  const identity = await identifyReleaseDocument({ ...document, contentVersion: 2 });
+  // Presets need entry-content 2; the signed document states no entry operations.
+  const identity = await identifyReleaseDocument(encodeReleaseDocumentWireAt(3, { ...document, contentVersion: 2 }));
   const pinned = handleWithReleaseLocator(fixture, identity.sha256, identity.byteLength);
   const handle = { ...pinned, index: { ...pinned.index, packages: pinned.index.packages.map((pkg) => (
     pkg.availability === 'withdrawn' ? pkg : { ...pkg, releases: pkg.releases.map((item) => ({ ...item, counts: { ...item.counts, openingPresets: 1 } })) }
@@ -890,6 +905,49 @@ it('reads opening details from the verified cached release without confusing run
       projection: { presentation: 'source', kind: 'regex' },
     });
     expect(fetchDocument).toHaveBeenCalledTimes(1);
+  } finally { session.dispose(); }
+});
+
+it('loads a release that only changes existing entries as installable runtime content', async () => {
+  const fixture = await registryFixture(1);
+  const release = fixture.releases[0];
+  const original = decodeReleaseDocumentWire(JSON.parse(new TextDecoder().decode(release.bytes)));
+  const replacementId = entryId(9);
+  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_character_injection' };
+  const patch = [{ op: 'replace' as const, path: '/findRegex', value: 'patched-find-body' }];
+  // The one Regex entry becomes a change to a core entry: no addition is left.
+  const document = {
+    ...original,
+    contentVersion: 4 as const,
+    entries: { [replacementId]: { type: 'regex' as const, operation: 'replace' as const, target, patch } },
+    ordering: { ...original.ordering, regexOrder: [] },
+  };
+  const identity = await identifyReleaseDocument(encodeReleaseDocumentWireAt(3, document));
+  const handle = handleWithReleaseLocator(fixture, identity.sha256, identity.byteLength);
+  const [indexPackage] = handle.index.packages;
+  if (indexPackage?.availability !== 'available') throw new TypeError('Expected an available package');
+  // Index counts restate both operations, so the release is still a runtime candidate.
+  expect(indexPackage.releases[0]!.counts.regexEntries).toBe(1);
+  expect(registryReleaseRuntimeEntryCount(indexPackage.releases[0]!.counts)).toBe(1);
+
+  const session = createWorkshopConsumerReleaseContentSession({
+    handle,
+    fetch: vi.fn<WorkshopConsumerReleaseDocumentFetch>(async () => exactJsonResponse(identity.bytes)),
+    now: () => createdAt + 1,
+  });
+  try {
+    await expect(session.open(release.packageId, version)).resolves.toMatchObject({
+      entries: {
+        items: [{ entryId: replacementId, kind: 'regex', operation: 'replace', target, label: target.entryId }],
+        totalCount: 1,
+        truncated: false,
+      },
+    });
+    await expect(session.query(release.packageId, version, { kind: 'entry-detail', entryId: replacementId, offset: 0 }))
+      .resolves.toMatchObject({ projection: { presentation: 'source', operation: 'replace', target } });
+    const signal = new AbortController().signal;
+    await expect(session.matchesEntries(release.packageId, version, 'character_injection', signal)).resolves.toBe(true);
+    await expect(session.matchesEntries(release.packageId, version, 'patched-find-body', signal)).resolves.toBe(false);
   } finally { session.dispose(); }
 });
 
@@ -912,5 +970,97 @@ describe('search completion and cache eviction', () => {
     try {
       expect(await Promise.all(fixture.releases.map(release => session.matchesEntries(release.packageId, version, 'CONSUMER', new AbortController().signal)))).toEqual(Array(6).fill(true));
     } finally { digestSpy.mockRestore(); session.dispose(); }
+  });
+});
+
+describe('selected source paging', () => {
+  const sharedId = entryId(1);
+  const body = (release: number) => `release ${release} ${'中a😃'.repeat(20_000)}`;
+
+  /** Six releases; the first two give the same entry ID different large sources. */
+  async function largeSourceFixture() {
+    const fixture = await registryFixture(6);
+    const sources = new Map<string, string>();
+    const locators = new Map<string, Readonly<{ sha256: string; byteLength: number; bytes: Uint8Array }>>();
+    for (const [index, release] of fixture.releases.slice(0, 2).entries()) {
+      const original = decodeReleaseDocumentWire(JSON.parse(new TextDecoder().decode(release.bytes)));
+      const [entry] = Object.values(original.entries);
+      if (!entry || entry.type !== 'regex' || !('content' in entry)) throw new TypeError('Expected a Regex addition');
+      const content = { ...entry.content, replaceString: body(index) };
+      const document = { ...original, entries: { [sharedId]: { ...entry, content } }, ordering: { ...original.ordering, regexOrder: [sharedId] } };
+      const identity = await identifyReleaseDocument(encodeReleaseDocumentWireAt(3, document));
+      sources.set(release.packageId, JSON.stringify(content, null, 2));
+      locators.set(release.packageId, identity);
+    }
+    const handle: WorkshopRegistrySnapshotHandle = Object.freeze({
+      ...fixture.handle,
+      index: {
+        ...fixture.handle.index,
+        packages: fixture.handle.index.packages.map((workshopPackage) => {
+          const locator = locators.get(workshopPackage.packageId);
+          if (!locator || workshopPackage.availability === 'withdrawn') return workshopPackage;
+          return { ...workshopPackage, releases: workshopPackage.releases.map((release) => ({
+            ...release, releaseDocument: { ...release.releaseDocument, sha256: locator.sha256, byteLength: locator.byteLength },
+          })) };
+        }),
+      },
+    });
+    const releases = fixture.releases.map((release) => ({ ...release, bytes: locators.get(release.packageId)?.bytes ?? release.bytes }));
+    const session = createWorkshopConsumerReleaseContentSession({
+      handle, fetch: fixtureFetch({ handle, releases }), now: () => createdAt + 1,
+    });
+    return { session, releases, sources };
+  }
+
+  async function sourcePage(
+    session: ReturnType<typeof createWorkshopConsumerReleaseContentSession>,
+    packageId: string,
+    offset: number,
+  ) {
+    const result = await session.query(packageId, version, { kind: 'entry-detail', entryId: sharedId, offset });
+    if (result.kind !== 'entry-detail' || result.projection.presentation !== 'source') throw new TypeError('Expected a source page');
+    return result.projection.page;
+  }
+
+  it('formats one selected source once while paging forward and back', async () => {
+    const { session, releases, sources } = await largeSourceFixture();
+    try {
+      const [first] = releases;
+      await session.open(first!.packageId, version);
+      sourceFormats.count = 0;
+      const pages = [];
+      for (let offset: number | null = 0; offset !== null; offset = pages.at(-1)!.nextOffset) {
+        pages.push(await sourcePage(session, first!.packageId, offset));
+      }
+      expect(pages.length).toBeGreaterThan(2);
+      expect(pages.map((page) => page.source).join('')).toBe(sources.get(first!.packageId));
+      await expect(sourcePage(session, first!.packageId, pages[1]!.offset)).resolves.toEqual(pages[1]);
+      expect(sourceFormats.count).toBe(1);
+    } finally { session.dispose(); }
+  });
+
+  it('never reuses a source across releases with equal entry IDs or after eviction', async () => {
+    const { session, releases, sources } = await largeSourceFixture();
+    try {
+      const [first, second] = releases;
+      await session.open(first!.packageId, version);
+      await session.open(second!.packageId, version);
+      sourceFormats.count = 0;
+      const firstPage = await sourcePage(session, first!.packageId, 0);
+      const secondPage = await sourcePage(session, second!.packageId, 0);
+      expect(sources.get(first!.packageId)!.startsWith(firstPage.source)).toBe(true);
+      expect(sources.get(second!.packageId)!.startsWith(secondPage.source)).toBe(true);
+      expect(firstPage.source).not.toBe(secondPage.source);
+      // Selecting the first release again formats it again: only one source is kept.
+      await expect(sourcePage(session, first!.packageId, 0)).resolves.toEqual(firstPage);
+      expect(sourceFormats.count).toBe(3);
+
+      // The four-document LRU evicts the first release with its source.
+      for (const release of releases.slice(2)) await session.open(release.packageId, version);
+      await expect(sourcePage(session, first!.packageId, 0)).rejects.toMatchObject({ workerCode: 'CONTENT_NOT_LOADED' });
+      await session.open(first!.packageId, version);
+      await expect(sourcePage(session, first!.packageId, 0)).resolves.toEqual(firstPage);
+      expect(sourceFormats.count).toBe(4);
+    } finally { session.dispose(); }
   });
 });

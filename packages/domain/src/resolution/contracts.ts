@@ -1,14 +1,15 @@
 import {
-  DAOYUAN_CORE_COMPONENT_ID,
+  type CardManifestData,
+  cardEntryOwner,
   cardComponentIdSchema,
   builtinEntryIdSchema,
 } from '@daoyuan/domain/card-manifest';
+import { workshopEntryPatchTargetSchema } from '@daoyuan/domain/entry-patch';
 import {
   cardCoreVersionSchema,
 } from '@daoyuan/content/versioning/card-identity';
 import {
   createEnvelopeSchema,
-  createCurrentVersionedEnvelopeCodec,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -26,20 +27,25 @@ import {
   packageVersionSchema,
   semverRangeSchema,
 } from '@daoyuan/domain/mod-content/manifest';
-import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, builtinDlcsForManifest, DAOYUAN_CORE_ID, isBuiltinDlc, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntryContentVersionHasOperations,
   workshopEntryKindSchemaAt,
   installableWorkshopEntryKindSchemaAt,
   workshopEntryContentVersionSchema,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
 
-export const ResolverRequestSchemaVersion = 1 as const;
 const TrustedCatalogSnapshotSchemaVersion = 2 as const;
-export const ResolverResponseSchemaVersion = 1 as const;
-export const ResolverVersion = 1 as const;
+/**
+ * The resolution semantics a response was computed with. Version 2 resolves
+ * the card as one core: historical component relations are interpreted, a
+ * release that conflicts with a card component is ineligible, and no
+ * component is a node.
+ */
+export const ResolverVersion = 2 as const;
 
 const unique = <Value>(
   values: readonly Value[],
@@ -52,11 +58,6 @@ const unique = <Value>(
     context.addIssue({ code: 'custom', message });
   }
 };
-
-export const selectableCardComponentIdSchemaV1 = cardComponentIdSchema.refine(
-  (componentId) => componentId !== DAOYUAN_CORE_COMPONENT_ID,
-  { message: 'daoyuan.core cannot be selected explicitly' },
-);
 
 const cardManifestHashSchemaV1 = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 export const resolutionNodeIdSchemaV1 = z.union([
@@ -122,45 +123,13 @@ const candidatePackageSelectionSchemaV1 = z.object({
   selection: packageSelectionRequestSchemaV1,
 });
 
-const replaceableComponentPreferenceSchemaV1 = z.object({
-  preferredComponentId: selectableCardComponentIdSchemaV1,
-  candidateComponentIds: z.array(selectableCardComponentIdSchemaV1)
-    .min(2)
-    .superRefine((ids, context) => {
-      unique(ids, (id) => id, context, 'Replaceable candidate CardComponent IDs must be unique');
-    }),
-}).superRefine((preference, context) => {
-  if (!preference.candidateComponentIds.includes(preference.preferredComponentId)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['preferredComponentId'],
-      message: 'The preferred CardComponent must belong to its replaceable candidate group',
-    });
-  }
-});
-
-export const resolverRequestDataSchemaV1 = z.object({
+/**
+ * One resolution: the exact core the registered card fixes, the packages to
+ * install and how each is selected. The card contributes no other choice:
+ * `daoyuan.core` is always the root, and only it and packages are nodes.
+ */
+export const resolverRequestDataSchema = z.object({
   coreVersion: cardCoreVersionSchema,
-  retainedComponentIds: z.array(selectableCardComponentIdSchemaV1)
-    .superRefine((ids, context) => {
-      unique(ids, (id) => id, context, 'Retained CardComponent IDs must be unique');
-    }),
-  replaceableComponentPreferences: z.array(replaceableComponentPreferenceSchemaV1)
-    .superRefine((preferences, context) => {
-      unique(
-        preferences,
-        ({ preferredComponentId }) => preferredComponentId,
-        context,
-        'Preferred CardComponent IDs must be unique',
-      );
-      const candidates = preferences.flatMap(({ candidateComponentIds }) => candidateComponentIds);
-      unique(
-        candidates,
-        (id) => id,
-        context,
-        'A CardComponent may belong to only one replaceable candidate group',
-      );
-    }),
   packages: z.array(requestedPackageSchemaV1).superRefine((packages, context) => {
     unique(packages, ({ id }) => id, context, 'Requested package IDs must be unique');
   }),
@@ -178,20 +147,6 @@ export const resolverRequestDataSchemaV1 = z.object({
       unique(ids, (id) => id, context, 'Excluded package IDs must be unique');
     }),
 }).superRefine((request, context) => {
-  const retainedComponentIds = new Set(request.retainedComponentIds);
-  for (const [groupIndex, preference] of request.replaceableComponentPreferences.entries()) {
-    for (const candidateComponentId of preference.candidateComponentIds) {
-      if (retainedComponentIds.has(candidateComponentId)) {
-        context.addIssue({
-          code: 'custom',
-          path: ['replaceableComponentPreferences', groupIndex, 'candidateComponentIds'],
-          message: 'Replaceable CardComponents cannot also be retained hard roots',
-        });
-        break;
-      }
-    }
-  }
-
   const rootPackageIds = new Set(request.packages.map(({ id }) => id));
   const candidateSelectionIds = new Set(request.candidateSelections.map(({ id }) => id));
   for (const [index, { id }] of request.candidateSelections.entries()) {
@@ -222,24 +177,38 @@ export const resolverRequestDataSchemaV1 = z.object({
   }
 });
 
-export const resolverRequestCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: ResolverRequestSchemaVersion,
-  dataSchema: resolverRequestDataSchemaV1,
-});
-
 const builtinEntryDefinitionSchemaV1 = z.object({
   entryId: builtinEntryIdSchemaV1,
   kind: managedEntryKindSchemaV1,
   defaultEnabled: z.boolean(),
 });
 
-/** Release entry definitions whose kinds belong to one entry-content version. */
+/**
+ * Release entry definitions whose kinds belong to one entry-content version.
+ * From the first version with operations an entry states its own: an
+ * addition restates its default switch, a replacement names its target.
+ */
+function packageEntrySchemaAt(version: WorkshopEntryContentVersion) {
+  const identity = z.object({ entryId: entryIdSchema, kind: workshopEntryKindSchemaAt(version) });
+  const addition = identity.extend({ defaultEnabled: z.boolean() });
+  return workshopEntryContentVersionHasOperations(version)
+    ? z.discriminatedUnion('operation', [
+        addition.extend({ operation: z.literal('add') }),
+        identity.extend({ operation: z.literal('replace'), target: workshopEntryPatchTargetSchema }),
+      ])
+    : addition;
+}
+
+type PackageEntry = z.output<ReturnType<typeof packageEntrySchemaAt>>;
+
+/** An addition of a version without operations has no operation tag. */
+export type TrustedPackageEntryDefinition =
+  | Readonly<Extract<PackageEntry, { defaultEnabled: boolean }> & { operation?: 'add' }>
+  | Readonly<Extract<PackageEntry, { operation: 'replace' }>>;
+
 function packageEntryDefinitionsSchemaAt(version: WorkshopEntryContentVersion) {
-  return z.array(z.object({
-    entryId: entryIdSchema,
-    kind: workshopEntryKindSchemaAt(version),
-    defaultEnabled: z.boolean(),
-  })).superRefine((entries, context) => {
+  const entry: z.ZodType<TrustedPackageEntryDefinition> = packageEntrySchemaAt(version);
+  return z.array(entry).superRefine((entries, context) => {
     unique(entries, ({ entryId }) => entryId, context, 'Release entry IDs must be unique');
   });
 }
@@ -450,6 +419,18 @@ export const trustedPackageSchemaV2 = z.discriminatedUnion('availability', [
   createUnavailableTrustedPackageSchema(trustedPackageReleaseSchemaV2),
 ]);
 
+/**
+ * A catalog's package list. A reader that parsed each package on its own
+ * passes a schema that keeps those values, so only the list rule runs again.
+ */
+export function trustedCatalogPackageListSchema<
+  PackageSchema extends z.ZodType<{ id: string }>,
+>(packageSchema: PackageSchema) {
+  return z.array(packageSchema).superRefine((packages, context) => {
+    unique(packages, ({ id }) => id, context, 'Catalog package IDs must be unique');
+  });
+}
+
 function createTrustedCatalogSnapshotDataSchema<
   PackageSchema extends z.ZodType<{ id: string }>,
 >(packageSchema: PackageSchema, manifestSchema: z.ZodType<z.infer<typeof trustedCardManifestSchemaV1>> = trustedCardManifestSchemaV1) {
@@ -459,9 +440,7 @@ function createTrustedCatalogSnapshotDataSchema<
         unique(manifests, ({ coreVersion }) => coreVersion, context, 'Core versions must be unique');
         unique(manifests, ({ cardManifestHash }) => cardManifestHash, context, 'CardManifest hashes must be unique');
       }),
-    packages: z.array(packageSchema).superRefine((packages, context) => {
-      unique(packages, ({ id }) => id, context, 'Catalog package IDs must be unique');
-    }),
+    packages: trustedCatalogPackageListSchema(packageSchema),
   });
 }
 
@@ -514,13 +493,13 @@ export const trustedCatalogSnapshotCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => migrateTrustedCatalogSnapshotV1(persisted.data),
 });
 
-export const resolverIssueCodeSchemaV1 = z.enum([
+export const resolverIssueCodeSchema = z.enum([
   'CORE_VERSION_UNSUPPORTED',
   'REQUESTED_PACKAGE_UNAVAILABLE',
   'PINNED_RELEASE_UNAVAILABLE',
   'RETAINED_RELEASE_UNAVAILABLE',
+  'RELEASE_INELIGIBLE',
   'PACKAGE_EXCLUDED',
-  'REPLACEABLE_COMPONENT_GROUP_INVALID',
   'DEPENDENCY_TARGET_UNAVAILABLE',
   'DEPENDENCY_RANGE_UNSATISFIED',
   'NO_COMPATIBLE_RELEASE',
@@ -543,7 +522,7 @@ const resolverIssueBaseShape = {
   dependencyPath: z.array(dependencyDeclarationSchemaV1),
 } as const;
 
-export const resolverIssueSchemaV1 = z.discriminatedUnion('code', [
+export const resolverIssueSchema = z.discriminatedUnion('code', [
   z.object({
     ...resolverIssueBaseShape,
     code: z.literal('CORE_VERSION_UNSUPPORTED'),
@@ -577,10 +556,14 @@ export const resolverIssueSchemaV1 = z.discriminatedUnion('code', [
     packageId: packageIdSchemaV1,
     declaration: dependencyDeclarationSchemaV1,
   }),
+  // A historical release that conflicts with a card component cannot be
+  // installed. The issue names the exact release and every such component.
   z.object({
     ...resolverIssueBaseShape,
-    code: z.literal('REPLACEABLE_COMPONENT_GROUP_INVALID'),
-    componentIds: z.array(selectableCardComponentIdSchemaV1).min(2),
+    code: z.literal('RELEASE_INELIGIBLE'),
+    packageId: packageIdSchemaV1,
+    version: packageVersionSchema,
+    componentIds: z.array(cardComponentIdSchema).min(1),
   }),
   z.object({
     ...resolverIssueBaseShape,
@@ -618,9 +601,9 @@ export const resolverIssueSchemaV1 = z.discriminatedUnion('code', [
   }),
 ]);
 
-export const componentNodeRefSchemaV1 = z.object({
-  kind: z.literal('component'),
-  id: cardComponentIdSchema,
+export const coreNodeRefSchema = z.object({
+  kind: z.literal('core'),
+  id: z.literal('daoyuan.core'),
 });
 
 export const packageNodeRefSchemaV1 = z.object({
@@ -628,8 +611,8 @@ export const packageNodeRefSchemaV1 = z.object({
   id: packageIdSchemaV1,
 });
 
-const selectedNodeRefSchemaV1 = z.discriminatedUnion('kind', [
-  componentNodeRefSchemaV1,
+const selectedNodeRefSchema = z.discriminatedUnion('kind', [
+  coreNodeRefSchema,
   packageNodeRefSchemaV1,
 ]);
 
@@ -641,20 +624,14 @@ const selectedPackageReasonSchemaV1 = z.discriminatedUnion('kind', [
     kind: z.literal('constrained'),
     rejectedHigherCandidates: z.array(z.object({
       version: packageVersionSchema,
-      issues: z.array(resolverIssueSchemaV1).min(1),
+      issues: z.array(resolverIssueSchema).min(1),
     })).min(1).superRefine((candidates, context) => {
       unique(candidates, ({ version }) => version, context, 'Rejected candidate versions must be unique');
     }),
   }),
 ]);
 
-const resolvedComponentSchemaV1 = z.object({
-  id: cardComponentIdSchema,
-  required: z.boolean(),
-  effectiveVersion: packageVersionSchema,
-});
-
-const resolvedPackageSchemaV1 = z.object({
+const resolvedExternalPackageSchema = z.object({
   id: packageIdSchemaV1,
   type: packageTypeSchemaV1,
   version: packageVersionSchema,
@@ -663,7 +640,16 @@ const resolvedPackageSchemaV1 = z.object({
     unique(ids, (id) => id, context, 'Resolved package Blob IDs must be unique');
   }),
   selection: selectedPackageReasonSchemaV1,
-}).superRefine(validatePackageType);
+});
+
+const resolvedPackageSchemaV1 = z.union([
+  resolvedExternalPackageSchema.superRefine(validatePackageType),
+  resolvedExternalPackageSchema.pick({ version: true, selection: true }).extend({
+    id: packageIdSchemaV1.refine(isBuiltinDlc),
+    type: z.literal('dlc'),
+    builtin: z.literal(true),
+  }),
+]);
 
 const resolvedCoreSchemaV1 = z.object({
   id: z.literal('daoyuan.core'),
@@ -673,55 +659,26 @@ const resolvedCoreSchemaV1 = z.object({
 
 const failedCoreSchemaV1 = resolvedCoreSchemaV1.omit({ id: true });
 
-export const resolvedResponseDataSchemaV1 = z.object({
+/**
+ * A resolved configuration: the core, every selected package and one load
+ * order over exactly those nodes. Core compatibility establishes the card
+ * version; it promises neither an active script nor a feature selection,
+ * because native switches are outside resolution.
+ */
+export const resolvedResponseDataSchema = z.object({
   status: z.literal('resolved'),
   resolverVersion: z.literal(ResolverVersion),
   core: resolvedCoreSchemaV1,
-  components: z.array(resolvedComponentSchemaV1).superRefine((components, context) => {
-    unique(components, ({ id }) => id, context, 'Resolved CardComponent IDs must be unique');
-  }),
   packages: z.array(resolvedPackageSchemaV1).superRefine((packages, context) => {
     unique(packages, ({ id }) => id, context, 'Resolved package IDs must be unique');
   }),
-  loadOrder: z.array(selectedNodeRefSchemaV1).superRefine((nodes, context) => {
+  loadOrder: z.array(selectedNodeRefSchema).superRefine((nodes, context) => {
     unique(nodes, ({ kind, id }) => `${kind}:${id}`, context, 'Load-order nodes must be unique');
   }),
 }).superRefine((response, context) => {
-  const componentById = new Map(response.components.map((component) => (
-    [component.id, component]
-  )));
-  const selectedPackageIds = new Set(response.packages.map(({ id }) => id));
-
-  const coreComponent = componentById.get('daoyuan.core');
-  if (!coreComponent) {
-    context.addIssue({
-      code: 'custom',
-      path: ['components'],
-      message: 'Resolved CardComponents must contain daoyuan.core',
-    });
-  } else {
-    if (!coreComponent.required) {
-      context.addIssue({
-        code: 'custom',
-        path: ['components', response.components.indexOf(coreComponent), 'required'],
-        message: 'The resolved daoyuan.core component must be required',
-      });
-    }
-  }
-
-  for (const [index, component] of response.components.entries()) {
-    if (component.effectiveVersion !== response.core.version) {
-      context.addIssue({
-        code: 'custom',
-        path: ['components', index, 'effectiveVersion'],
-        message: 'Resolved CardComponent versions must match the resolved core version',
-      });
-    }
-  }
-
   const selectedNodeKeys = new Set([
-    ...response.components.map(({ id }) => `component:${id}`),
-    ...[...selectedPackageIds].map((id) => `package:${id}`),
+    `core:${response.core.id}`,
+    ...response.packages.map(({ id }) => `package:${id}`),
   ]);
   const loadOrderKeys = new Set(response.loadOrder.map(({ kind, id }) => `${kind}:${id}`));
   for (const [index, { kind, id }] of response.loadOrder.entries()) {
@@ -745,30 +702,75 @@ export const resolvedResponseDataSchemaV1 = z.object({
   }
 });
 
-const failedResponseDataSchemaV1 = z.object({
+const failedResponseDataSchema = z.object({
   status: z.literal('failed'),
   resolverVersion: z.literal(ResolverVersion),
   core: failedCoreSchemaV1.optional(),
-  issues: z.array(resolverIssueSchemaV1).min(1),
+  issues: z.array(resolverIssueSchema).min(1),
 });
 
-export const resolverResponseDataSchemaV1 = z.discriminatedUnion('status', [
-  resolvedResponseDataSchemaV1,
-  failedResponseDataSchemaV1,
+export const resolverResponseDataSchema = z.discriminatedUnion('status', [
+  resolvedResponseDataSchema,
+  failedResponseDataSchema,
 ]);
 
-export const resolverResponseCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: ResolverResponseSchemaVersion,
-  dataSchema: resolverResponseDataSchemaV1,
-});
-
-export type ResolverRequestDataV1 = z.infer<typeof resolverRequestDataSchemaV1>;
+// The request and response are one in-process call's arguments and result:
+// the solver and its callers always come from one build, so they carry no
+// Envelope or schema version. The catalog is frozen into ValidationSnapshots
+// and BuildPlans and keeps its versioned codec.
+export type ResolverRequest = z.infer<typeof resolverRequestDataSchema>;
 export type TrustedCatalogSnapshotDataV2 = z.infer<typeof trustedCatalogSnapshotDataSchemaV2>;
 export type TrustedCardManifestV1 = z.infer<typeof trustedCardManifestSchemaV1>;
 export type TrustedPackageV2 = z.infer<typeof trustedPackageSchemaV2>;
 export type TrustedPackageReleaseV2 = z.infer<typeof trustedPackageReleaseSchemaV2>;
-export type ResolverIssueV1 = z.infer<typeof resolverIssueSchemaV1>;
-export type SelectedNodeRefV1 = z.infer<typeof selectedNodeRefSchemaV1>;
-export type ResolverResponseDataV1 = z.infer<typeof resolverResponseDataSchemaV1>;
-export type ResolvedResponseDataV1 = z.infer<typeof resolvedResponseDataSchemaV1>;
-export type FailedResponseDataV1 = z.infer<typeof failedResponseDataSchemaV1>;
+export type ResolverIssue = z.infer<typeof resolverIssueSchema>;
+export type SelectedNodeRef = z.infer<typeof selectedNodeRefSchema>;
+export type ResolverResponse = z.infer<typeof resolverResponseDataSchema>;
+export type ResolvedResponse = z.infer<typeof resolvedResponseDataSchema>;
+export type FailedResponse = z.infer<typeof failedResponseDataSchema>;
+
+type TrustedCardEntry = TrustedCardManifestV1['components'][number]['entries'][number];
+
+/** An owner may be referenced only on cards which actually offer it. */
+export function trustedCardOwnerIds(card: Pick<TrustedCardManifestV1, 'coreVersion' | 'cardManifestHash'>) {
+  builtinDlcsForManifest(card.coreVersion, card.cardManifestHash);
+  return [DAOYUAN_CORE_ID, ...cardDlcs(card.coreVersion).map(dlc => dlc.packageId)];
+}
+
+/** Frozen catalogs retain all physical entries. Only the pinned card defines ownership. */
+export function trustedCardOwnerEntries(manifest: TrustedCardManifestV1, ownerId: string): readonly TrustedCardEntry[] {
+  const card = { preinstalledDlcs: builtinDlcsForManifest(manifest.coreVersion, manifest.cardManifestHash) };
+  return manifest.components.flatMap(({ entries }) =>
+    entries.filter(({ entryId }) => cardEntryOwner(card, entryId) === ownerId));
+}
+
+/** A single card inventory keeps the existing frozen catalog shape. */
+export function trustedCardManifestOfCore(card: Readonly<{
+  coreVersion: TrustedCardManifestV1['coreVersion'];
+  cardManifestHash: string;
+  contentVersion?: WorkshopEntryContentVersion;
+  entries: readonly TrustedCardEntry[];
+}>): TrustedCardManifestV1 {
+  return trustedCardManifestSchemaV1.parse({
+    coreVersion: card.coreVersion,
+    cardManifestHash: card.cardManifestHash,
+    ...(card.contentVersion === undefined ? {} : { contentVersion: card.contentVersion }),
+    components: [{
+      id: 'daoyuan.core',
+      required: true,
+      dependencies: {},
+      conflicts: {},
+      entries: card.entries,
+    }],
+  });
+}
+
+/** Project the verified distribution for both validation and publication. */
+export function trustedCardManifestFromDistribution(card: CardManifestData, cardManifestHash: string) {
+  return trustedCardManifestOfCore({
+    coreVersion: card.coreVersion,
+    cardManifestHash,
+    ...(card.contentVersion === undefined ? {} : { contentVersion: card.contentVersion }),
+    entries: card.entries.map(({ entryId, kind, defaultEnabled }) => ({ entryId, kind, defaultEnabled })),
+  });
+}

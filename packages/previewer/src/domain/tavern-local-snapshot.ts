@@ -8,6 +8,7 @@ import {
   workshopTavernUnusableRegexSchemaV1,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernObservedWorldbookEntryV2,
+  type WorkshopTavernSnapshot,
   type WorkshopTavernSnapshotV4,
 } from '@daoyuan/domain/tavern';
 
@@ -21,7 +22,6 @@ import type {
   LocalWorldbookProjectionV1,
 } from './local-snapshot';
 import {
-  capturedHostPositionsV1,
   projectLocalCharacterScriptsV1,
   resolveLocalRegexEffectiveEnabledV1,
 } from './local-snapshot';
@@ -122,7 +122,7 @@ export function createLocalSnapshotFromWorkshopTavern(
  * clone on the memory-sensitive Tavern ingress path.
  */
 export function createLocalSnapshotFromVerifiedWorkshopTavern(
-  snapshot: WorkshopTavernSnapshotV4,
+  snapshot: WorkshopTavernSnapshot,
   transferredBytes: number,
 ): LocalSnapshotV1 {
   const localEntries = countWorkshopTavernSnapshotRecords(snapshot);
@@ -143,16 +143,10 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
   // Each external collection in host order, its unusable items included.
   const externalRegexes = Object.freeze((['global', 'preset'] as const).flatMap((scope) => {
     const collection = scope === 'global' ? 'globalRegexes' : 'presetRegexes';
-    const captured = snapshot.externalRegexes.filter((external) => external.scope === scope);
-    const positions = capturedHostPositionsV1(captured.length, snapshot.unusableItems, collection);
     return [
-      ...captured.map(({ regex }, index) => ({
-        position: positions[index]!, id: regex.id, name: regex.scriptName, enabled: regex.enabled,
-      })),
+      ...snapshot.externalRegexes.filter((locator) => locator.scope === scope),
       ...snapshot.unusableItems.flatMap((item) => (
-        item.scope !== 'primaryWorldbook' && item.scope === collection
-          ? [{ position: item.position, id: item.id, name: item.name, enabled: item.enabled }]
-          : []
+        item.scope !== 'primaryWorldbook' && item.scope === collection ? [item] : []
       )),
     ]
       .sort((left, right) => left.position - right.position)
@@ -195,9 +189,6 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
       installation: snapshot.installation === null
         ? null
         : deepFreeze(snapshot.installation),
-      componentSelection: snapshot.componentSelection === null
-        ? null
-        : deepFreeze(snapshot.componentSelection),
       diagnostics: deepFreeze(snapshot.diagnostics),
       unusableItems: deepFreeze(snapshot.unusableItems),
       worldbookSources: Object.freeze(snapshot.worldbookEntries.map((entry) => (

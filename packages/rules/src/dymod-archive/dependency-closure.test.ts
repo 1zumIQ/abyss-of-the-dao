@@ -78,21 +78,34 @@ describe('Dymod dependency and conflict target closure', () => {
     expect(sign).not.toHaveBeenCalled();
   });
 
-  it('rejects a CardComponent ID absent from every trusted CardManifest', async () => {
+  it.each([
+    ['a dependency on the character-injection component', {
+      dependencies: { 'daoyuan.regex.workshop_character_injection': '^5.2.0' },
+      conflicts: {},
+    }],
+    ['a dependency on another card component', {
+      dependencies: { 'daoyuan.core': '^5.2.0', 'daoyuan.realm.xuantian': '^5.2.0' },
+      conflicts: {},
+    }],
+    ['a conflict on a card component', {
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+      conflicts: { 'daoyuan.桃花灼灼': '^5.2.0' },
+    }],
+  ] as const)('keeps the signed history of %s absent from the single-core catalog', async (_case, relations) => {
+    // Shipped releases may name card components; the catalog of one core no
+    // longer lists them, and installation reads them through the historical
+    // relation mapping rather than the archive closure rejecting them.
     const fixture = createDymodTestBuild();
-    const sign = vi.fn(fixture.options.manifestSigner.sign);
 
     await expect(buildDymodArchive({
       ...fixture.input,
       manifestPayloadSource: {
         ...fixture.input.manifestPayloadSource,
-        conflicts: { 'daoyuan.桃花灼灼': '^5.2.0' },
+        ...relations,
       },
-    }, {
-      ...fixture.options,
-      manifestSigner: { keyId: dymodTestSigningKeyId, sign },
-    })).rejects.toMatchObject({ code: 'DEPENDENCY_CLOSURE_INVALID' });
-    expect(sign).not.toHaveBeenCalled();
+    }, fixture.options)).resolves.toMatchObject({
+      manifest: { payload: relations },
+    });
   });
 
   it('accepts an unselected conflict target with a trusted package identity', async () => {

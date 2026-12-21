@@ -1,10 +1,13 @@
+import { build as bundle } from 'esbuild';
 import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import {
   access,
   mkdtemp,
+  readdir,
   readFile,
   rm,
+  stat,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -177,8 +180,13 @@ const WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN =
   /(?:^|\/)_next\/static\/workers\/[a-f0-9]{8}-[A-Za-z0-9_-]+\.js$/u;
 const DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN =
   /new\s+Worker\s*\(\s*(["'`])([^"'`]+)\1/gu;
+// Vite marks a nested Worker's URL with a `@vite-ignore` comment.
 const BASED_WORKER_CONSTRUCTOR_URL_PATTERN =
-  /new\s+Worker\s*\(\s*new\s+URL\s*\(\s*(["'`])([^"'`]+)\1\s*,\s*(["'`])([^"'`]+)\3\s*\)/gu;
+  /new\s+Worker\s*\(\s*new\s+URL\s*\(\s*(?:\/\*[^*]*\*\/\s*)?(["'`])([^"'`]+)\1\s*,\s*([^)]+)\)/gu;
+// Vite can stringify import.meta.url with an empty string before resolving the hashed path;
+// inside a Worker it resolves against the Worker's own location instead.
+// A literal origin or file URL would instead bind the Worker to the build machine or another site.
+const MODULE_URL_BASE_PATTERN = /^(?:(["'`])\1\s*\+\s*)?(?:import\.meta\.url|self\.location\.href)$/u;
 
 type CloudflareBrowserBuildConfiguration = Readonly<{
   buildConfigurationSha256: string;
@@ -461,49 +469,8 @@ async function assertCloudflarePreviewWorkerArtifact(
     'Cloudflare Workshop Preview Worker artifact is invalid',
     'Cloudflare Workshop Preview Worker artifact is unavailable',
   );
-  const workerUrls = closure.chunks.flatMap((chunk) => [
-    ...[...chunk.matchAll(DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
-      (match) => ({ base: null, url: match[2]! }),
-    ),
-    ...[...chunk.matchAll(BASED_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
-      (match) => ({ base: match[4]!, url: match[2]! }),
-    ),
-  ]).filter(({ url }) => URL.canParse(
-    url,
-    'https://workshop-artifact.invalid/',
-  ) && WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(new URL(
-    url,
-    'https://workshop-artifact.invalid/',
-  ).pathname));
-  if (workerUrls.length !== 1 || workerUrls[0]!.base !== null) {
-    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
-  }
-
-  const workerUrl = workerUrls[0]!.url;
-  if (!workerUrl.startsWith('/') || workerUrl.startsWith('//')) {
-    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
-  }
-  let resolvedWorkerUrl: URL;
-  try {
-    resolvedWorkerUrl = new URL(
-      workerUrl,
-      'https://workshop-artifact.invalid/workshop/configurations',
-    );
-  } catch (error) {
-    throw new Error(
-      'Cloudflare Workshop Preview Worker artifact is invalid',
-      { cause: error },
-    );
-  }
-  if (
-    !['http:', 'https:'].includes(resolvedWorkerUrl.protocol)
-    || resolvedWorkerUrl.origin !== 'https://workshop-artifact.invalid'
-    || resolvedWorkerUrl.search !== ''
-    || resolvedWorkerUrl.hash !== ''
-    || !WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(resolvedWorkerUrl.pathname)
-  ) {
-    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
-  }
+  const worker = soleWorkerReference(closure.chunks, 'page');
+  const resolvedWorkerUrl = worker.resolved;
   const workerAsset = resolvedWorkerUrl.pathname.slice(1);
   const declaredWorkerAssets = [...new Set(closure.entries.flatMap(
     (entry) => (entry.assets ?? []).filter(
@@ -533,7 +500,70 @@ async function assertCloudflarePreviewWorkerArtifact(
       { cause: error },
     );
   }
+  await assertNestedResolverWorker(clientRoot, workerAssetPath, workerAsset);
   return resolvedWorkerUrl.pathname;
+}
+
+type WorkerReference = Readonly<{ base: string | null; url: string; resolved: URL }>;
+
+/**
+ * The one hashed same-origin Worker a script constructs. A Worker realm must
+ * resolve the path against its own location first: Chrome for Android has
+ * rejected a bare root-relative path in a nested `new Worker` (#1288).
+ */
+function soleWorkerReference(
+  scripts: readonly string[],
+  realm: 'page' | 'worker',
+): WorkerReference {
+  const site = 'https://workshop-artifact.invalid';
+  const references = scripts.flatMap((script) => [
+    ...[...script.matchAll(DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
+      (match) => ({ base: null, url: match[2]! }),
+    ),
+    ...[...script.matchAll(BASED_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
+      (match) => ({ base: match[3]!.trim(), url: match[2]! }),
+    ),
+  ]).flatMap(({ base, url }) => {
+    const resolved = URL.parse(url, site);
+    return resolved && WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(resolved.pathname)
+      ? [{ base, url, resolved }]
+      : [];
+  });
+  const reference = references[0];
+  if (
+    !reference || references.length !== 1
+    || (reference.base === null ? realm === 'worker' : !MODULE_URL_BASE_PATTERN.test(reference.base))
+    || reference.resolved.origin !== site
+    || reference.resolved.pathname !== reference.url
+  ) {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
+  }
+  return reference;
+}
+
+async function assertNestedResolverWorker(
+  clientRoot: string,
+  previewWorkerPath: string,
+  previewWorkerAsset: string,
+): Promise<void> {
+  let previewWorker: string;
+  try {
+    previewWorker = await readFile(previewWorkerPath, 'utf8');
+  } catch (error) {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is unavailable', { cause: error });
+  }
+  const resolverAsset = soleWorkerReference([previewWorker], 'worker').resolved.pathname.slice(1);
+  if (resolverAsset === previewWorkerAsset) {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
+  }
+  try {
+    await access(
+      assertArtifactPath(clientRoot, clientRoot, resolverAsset, 'Preview resolver Worker asset'),
+      constants.R_OK,
+    );
+  } catch (error) {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is unavailable', { cause: error });
+  }
 }
 
 async function readCloudflareClientManifest(clientRoot: string): Promise<ViteClientManifest> {
@@ -769,6 +799,35 @@ async function runCloudflareWorkspaceBuild(
   );
 }
 
+// The builder removes this manifest before compilation and writes it last.
+async function candidateBuild(projectRoot: string) {
+  const file = await stat(artifactManifestPath(projectRoot), { bigint: true });
+  return `${file.ino}:${file.mtimeNs}`;
+}
+
+/** Runs the Registry gate once and refuses a build that changed since `candidate` was fingerprinted. */
+async function checkRegistry(
+  context: WorkshopDeploymentContext,
+  target: WorkshopDeploymentTarget,
+  variables: Readonly<Record<string, string | undefined>>,
+  candidate: string,
+) {
+  const config = readCloudflareBrowserBuildConfiguration(variables);
+  await context.runCommand(process.execPath, ['dist/registry-gate.mjs', target], {
+    cwd: context.projectRoot,
+    environment: {
+      ...context.environment,
+      DAOYUAN_ENVIRONMENT: target,
+      PUBLIC_SITE_ORIGIN: variables.PUBLIC_SITE_ORIGIN,
+      NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY: config.publicKeyRegistryJson,
+      NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_CONTENT_BASE_URL: config.contentBaseUrl,
+    },
+  });
+  if (await candidateBuild(context.projectRoot) !== candidate) {
+    throw new Error('Workshop build changed after deployment checks');
+  }
+}
+
 async function publishCloudflareArtifact(
   context: WorkshopDeploymentContext,
   target: WorkshopDeploymentTarget,
@@ -782,6 +841,7 @@ async function publishCloudflareArtifact(
   const buildConfigurationSha256 = cloudflareBrowserBuildConfigurationSha256(
     input.runtimeVariables,
   );
+  const candidate = await candidateBuild(context.projectRoot);
   await assertWorkshopDeploymentManifest(
     artifactManifestPath(context.projectRoot),
     'cloudflare',
@@ -830,6 +890,7 @@ async function publishCloudflareArtifact(
           await runWrangler(['whoami', '--json', '--account', input.accountId]);
         }
         if (target === 'production') {
+          if (!dryRun) await checkRegistry({ ...context, environment }, target, input.runtimeVariables, candidate);
           await runWrangler(cloudflareDirectDeployArguments(context.projectRoot, configPath, dryRun));
           return;
         }
@@ -845,6 +906,7 @@ async function publishCloudflareArtifact(
         if (!dryRun) {
           const version = uploadedPreviewVersion(await readFile(uploadOutput, 'utf8'), generatedConfig.name);
           console.log(`Uploaded Workshop Preview version ${version}. Promoting to 100% traffic.`);
+          await checkRegistry({ ...context, environment }, target, input.runtimeVariables, candidate);
           await runWrangler(['versions', 'deploy', `${version}@100%`, '--yes', ...configArgs]);
           console.log(`Workshop Preview version ${version} promoted. Applying triggers.`);
         }
@@ -864,6 +926,7 @@ export async function publishCloudflareWorkersBuildArtifact(
   const buildConfigurationSha256 = cloudflareBrowserBuildConfigurationSha256(
     context.environment,
   );
+  const candidate = await candidateBuild(context.projectRoot);
   await assertWorkshopDeploymentManifest(
     artifactManifestPath(context.projectRoot),
     'cloudflare',
@@ -896,20 +959,23 @@ export async function publishCloudflareWorkersBuildArtifact(
         apiToken: context.environment.CLOUDFLARE_API_TOKEN,
         target,
       }),
-      () => context.runCommand(
-        resolve(context.projectRoot, 'node_modules/.bin/wrangler'),
-        cloudflareWorkersDeployArguments(context.projectRoot, action),
-        {
-          cwd: context.projectRoot,
-          environment: Object.assign({ ...context.environment }, {
-            CLOUDFLARE_ENV: '',
-            CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
-            CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
-            WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
-            ...(action === 'deploy' ? output.environment : {}),
-          }),
-        },
-      ),
+      async () => {
+        if (action === 'deploy') await checkRegistry(context, target, context.environment, candidate);
+        await context.runCommand(
+          resolve(context.projectRoot, 'node_modules/.bin/wrangler'),
+          cloudflareWorkersDeployArguments(context.projectRoot, action),
+          {
+            cwd: context.projectRoot,
+            environment: Object.assign({ ...context.environment }, {
+              CLOUDFLARE_ENV: '',
+              CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+              CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+              WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
+              ...(action === 'deploy' ? output.environment : {}),
+            }),
+          },
+        );
+      },
       async () => {
         try {
           const version = parseCloudflareDeployedVersion(await output.read());
@@ -928,6 +994,17 @@ export async function publishCloudflareWorkersBuildArtifact(
     );
   } finally {
     await output.dispose();
+  }
+}
+
+// Keep full source context in Sentry, but stay below Workers' 15 MiB compressed map limit.
+async function omitEmbeddedWorkerSources(serverRoot: string): Promise<void> {
+  for (const entry of await readdir(serverRoot, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.map')) continue;
+    const path = join(entry.parentPath, entry.name);
+    const map = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+    delete map.sourcesContent;
+    await writeFile(path, JSON.stringify(map));
   }
 }
 
@@ -1010,6 +1087,17 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
           environment.NEXT_PUBLIC_SENTRY_DSN,
         ) !== null);
       }
+      await omitEmbeddedWorkerSources(join(context.projectRoot, 'dist/server'));
+      // Keep the proof code and Card Data with the Worker even when publish
+      // runs later from another checkout.
+      await bundle({
+        absWorkingDir: context.projectRoot,
+        entryPoints: ['tooling/build/registry-gate.ts'],
+        outfile: 'dist/registry-gate.mjs',
+        bundle: true, platform: 'node', format: 'esm', conditions: ['react-server'],
+        mainFields: ['module', 'main'],
+        banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+      });
       await writeWorkshopDeploymentManifest(
         manifest,
         'cloudflare',

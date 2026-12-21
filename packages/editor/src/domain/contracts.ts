@@ -1,6 +1,7 @@
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { z } from 'zod';
 
+import { privateResourceErrors } from '@daoyuan/domain/assets';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 
@@ -12,30 +13,37 @@ export const workshopDraftLocatorSchema = z.strictObject({ draftId: workshopDraf
 export type WorkshopDraftLocator = z.infer<typeof workshopDraftLocatorSchema>;
 
 /** The entry a `/drafts/[draftId]/entries/[entryId]` route addresses. */
-export const workshopDraftEntryLocatorSchema = z.strictObject({
-  draftId: workshopDraftIdSchema,
+export const workshopDraftEntryLocatorSchema = workshopDraftLocatorSchema.extend({
   entryId: entryIdSchema,
 });
 
 /** The style a `/drafts/[draftId]/styles/[styleName]` route addresses, as its package path. */
-export const workshopDraftStyleLocatorSchema = z.strictObject({
-  draftId: workshopDraftIdSchema,
+export const workshopDraftStyleLocatorSchema = workshopDraftLocatorSchema.extend({
   styleName: z.string().regex(/^[a-z][a-z0-9_-]*\.css$/u),
 }).transform(({ draftId, styleName }) => ({
   draftId,
   path: draftStylePathSchemaV1.parse(`assets/${styleName}`),
 }));
 
-export const savedAuthoringDraftSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
+export const draftRevisionShape = {
+  ...workshopDraftLocatorSchema.shape,
   revision: z.number().int().nonnegative().safe(),
+} as const;
+
+export const draftMutationBodySchemaV1 = z.object({ expectedRevision: draftRevisionShape.revision });
+export const draftMutationAddressSchemaV1 = draftMutationBodySchemaV1.extend(workshopDraftLocatorSchema.shape);
+
+export const savedAuthoringDraftSchemaV1 = z.object({
+  ...draftRevisionShape,
   changed: z.boolean(),
   payloadBytes: z.number().int().nonnegative().safe(),
 });
 
 export type SavedAuthoringDraft = z.infer<typeof savedAuthoringDraftSchemaV1>;
 
+const resourceErrorCodes = Object.keys(privateResourceErrors) as (keyof typeof privateResourceErrors)[];
 export const workshopAuthoringErrorCodeSchema = z.enum([
+  ...resourceErrorCodes,
   'DRAFT_NOT_FOUND',
   'DRAFT_NOT_EDITABLE',
   'DRAFT_REVISION_CONFLICT',
@@ -50,6 +58,9 @@ export const workshopAuthoringErrorCodeSchema = z.enum([
   'UPLOAD_INTENT_EXPIRED',
   'UPLOAD_INTENT_STATE_CONFLICT',
   'RELATION_TARGET_UNAVAILABLE',
+  'REPLACEMENT_ORIGINAL_UNAVAILABLE',
+  'REPLACEMENT_TARGET_INVALID',
+  'REPLACEMENT_PATCH_INVALID',
   'STYLE_NOT_FOUND',
   'STYLE_PATH_CONFLICT',
   'STYLE_ORDER_INVALID',
@@ -72,6 +83,7 @@ export type WorkshopAuthoringErrorCode = z.infer<typeof workshopAuthoringErrorCo
 
 /** The HTTP status and public message each authoring failure is answered with. */
 export const workshopAuthoringErrorPresentation = {
+  ...privateResourceErrors,
   DRAFT_NOT_FOUND: { status: 404, message: 'The requested Workshop draft does not exist' },
   DRAFT_NOT_EDITABLE: { status: 409, message: 'The requested Workshop draft is not editable' },
   DRAFT_REVISION_CONFLICT: { status: 409, message: 'The Workshop draft revision is stale' },
@@ -86,6 +98,9 @@ export const workshopAuthoringErrorPresentation = {
   UPLOAD_INTENT_EXPIRED: { status: 410, message: 'The entry-content upload has expired' },
   UPLOAD_INTENT_STATE_CONFLICT: { status: 409, message: 'The entry-content upload is not ready to attach' },
   RELATION_TARGET_UNAVAILABLE: { status: 422, message: 'A requested Workshop relation target is unavailable' },
+  REPLACEMENT_ORIGINAL_UNAVAILABLE: { status: 422, message: 'The replaced entry is unavailable at the requested owner version' },
+  REPLACEMENT_TARGET_INVALID: { status: 422, message: 'The replacement target is not an entry of the requested type' },
+  REPLACEMENT_PATCH_INVALID: { status: 422, message: 'The replacement patch does not apply to the original entry' },
   STYLE_NOT_FOUND: { status: 404, message: 'The requested Workshop style does not exist' },
   STYLE_PATH_CONFLICT: { status: 409, message: 'The requested Workshop style path is already in use' },
   STYLE_ORDER_INVALID: { status: 422, message: 'The Workshop style ordering is invalid' },
@@ -123,10 +138,12 @@ export type WorkshopAuthoringCheck = Readonly<{
 // Some public conflicts also hide integrity failures, such as a generated identity collision
 // or an unavailable private image reported as an upload state conflict.
 const expectedAuthoringRejections = new Set<WorkshopAuthoringErrorCode>([
+  ...resourceErrorCodes,
   'DRAFT_NOT_FOUND', 'DRAFT_NOT_EDITABLE', 'DRAFT_REVISION_CONFLICT',
   'ENTRY_NOT_FOUND', 'ENTRY_CONVERSION_INVALID', 'ENTRY_ORDER_INVALID', 'ENTRY_CONTENT_RESOURCE_REQUIRED',
   'SCRIPT_AUTHORING_UNAVAILABLE', 'UPLOAD_INTENT_NOT_FOUND', 'UPLOAD_INTENT_EXPIRED',
-  'RELATION_TARGET_UNAVAILABLE', 'STYLE_NOT_FOUND', 'STYLE_PATH_CONFLICT', 'STYLE_ORDER_INVALID',
+  'RELATION_TARGET_UNAVAILABLE', 'REPLACEMENT_ORIGINAL_UNAVAILABLE', 'REPLACEMENT_TARGET_INVALID',
+  'REPLACEMENT_PATCH_INVALID', 'STYLE_NOT_FOUND', 'STYLE_PATH_CONFLICT', 'STYLE_ORDER_INVALID',
   'ASSET_NOT_FOUND', 'ASSET_PATH_CONFLICT', 'ASSET_REFERENCE_PARSE_FAILED', 'AUTHORING_SECTION_TOO_LARGE',
   'MUTABLE_DRAFT_QUOTA_EXCEEDED', 'PACKAGE_NOT_FOUND', 'PACKAGE_RELEASE_NOT_FOUND', 'PACKAGE_WORKFLOW_ACTIVE',
   'PACKAGE_ALREADY_PUBLISHED', 'PACKAGE_SLUG_CONFLICT', 'CREATE_REQUEST_CONFLICT',

@@ -1,18 +1,17 @@
-import { z } from 'zod';
 import semver from 'semver';
 
 import { VERSION_DEFINITIONS } from '@daoyuan/content/versioning/cards';
 import {
   cardCoreVersionSchema,
-  cardSourceNameSchema,
+  seriesKeySchema,
+  versionDefinitionsBaseSchema,
+  type VersionDefinitions,
 } from '@daoyuan/content/versioning/card-identity';
-
-const seriesKeySchema = z.string().regex(/^v\d+$/u);
 
 /** One owner for Wiki registration and publication-policy invariants. */
 export function validateWikiVersionPolicy(
-  registry: readonly Readonly<{ key: string; label: string; coreVersion: string }>[],
-  policy: Readonly<{ published: readonly string[]; default: string; termIndexLatest: string }>,
+  registry: VersionDefinitions['catalog'],
+  policy: VersionDefinitions['catalogPolicy'],
 ): string[] {
   const errors: string[] = [];
   const keys = registry.map(({ key }) => key);
@@ -25,21 +24,22 @@ export function validateWikiVersionPolicy(
     errors.push(`Registry core version is duplicated: ${coreVersion}`)
   ));
 
-  for (const registration of registry) {
-    if (!/^v\d+$/u.test(registration.key)) {
+  const validVersions = registry.map((registration) => {
+    if (!seriesKeySchema.safeParse(registration.key).success) {
       errors.push(`Registry key is invalid: ${registration.key}`);
     }
-    if (!cardCoreVersionSchema.safeParse(registration.coreVersion).success) {
+    const valid = cardCoreVersionSchema.safeParse(registration.coreVersion).success;
+    if (!valid) {
       errors.push(`Registry core version is invalid: ${registration.coreVersion}`);
     }
-  }
+    return valid;
+  });
 
   for (let index = 1; index < registry.length; index += 1) {
     const previous = registry[index - 1]!;
     const current = registry[index]!;
     if (
-      cardCoreVersionSchema.safeParse(previous.coreVersion).success
-      && cardCoreVersionSchema.safeParse(current.coreVersion).success
+      validVersions[index - 1] && validVersions[index]
       && semver.compare(previous.coreVersion, current.coreVersion) >= 0
     ) {
       errors.push(`Registry must be ordered old-to-new: ${previous.key} precedes ${current.key}`);
@@ -47,7 +47,7 @@ export function validateWikiVersionPolicy(
   }
 
   const registered = new Set(keys);
-  const published = [...policy.published];
+  const { published } = policy;
   collectDuplicates(published).forEach((key) => errors.push(`Policy published key is duplicated: ${key}`));
 
   let previousRegistryIndex = -1;
@@ -84,35 +84,7 @@ export function collectDuplicates(values: readonly string[]): string[] {
   return [...duplicates];
 }
 
-
-/** Local authoring configuration; never a persisted or publicly served wire format. */
-export const versionDefinitionsSchema = z.object({
-  catalog: z.array(z.object({
-    key: seriesKeySchema,
-    label: z.string().min(1),
-    coreVersion: cardCoreVersionSchema,
-  })).min(1),
-  catalogPolicy: z.object({
-    published: z.array(seriesKeySchema).min(1),
-    default: seriesKeySchema,
-    termIndexLatest: seriesKeySchema,
-  }),
-  cards: z.array(z.object({
-    coreVersion: cardCoreVersionSchema,
-    catalogVersion: seriesKeySchema,
-    formalName: cardSourceNameSchema,
-    aliases: z.array(cardSourceNameSchema),
-    manifest: z.union([
-      z.literal(false),
-      z.object({
-        componentProfile: z.enum(['base', 'treasure', 'expanded']),
-        inheritsFrom: cardCoreVersionSchema.optional(),
-      }),
-    ]),
-    characterPools: z.boolean(),
-    opening: z.boolean(),
-  })).min(1),
-}).superRefine((definitions, context) => {
+export const versionDefinitionsSchema = versionDefinitionsBaseSchema.superRefine((definitions, context) => {
   const issue = (message: string) => context.addIssue({ code: 'custom', message });
   const seriesByKey = new Map(definitions.catalog.map((series) => [series.key, series]));
   const cardsByCore = new Map(definitions.cards.map((card) => [card.coreVersion, card]));
@@ -155,8 +127,6 @@ export const versionDefinitionsSchema = z.object({
       }
     }
   }
-
-
 });
 
 export function assertVersionDefinitionsValid(): void {

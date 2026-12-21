@@ -1,11 +1,11 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
 
 import { WorkshopReviewError } from '@daoyuan/review/domain';
 import {
-  readWorkshopBlobWithinLimit,
-  sameWorkshopBlobEtag,
+  matchesWorkshopBlobMetadata,
+  readVerifiedWorkshopBlob,
+  streamVerifiedBlob,
   type WorkshopBlobReadPlatformPort,
 } from '@daoyuan/blob/workshop';
 import * as Effect from 'effect/Effect';
@@ -16,26 +16,6 @@ import type { ReviewAssetPreviewPort } from './persistence';
 
 function integrityFailure(message: string): WorkshopReviewError {
   return new WorkshopReviewError('REVIEW_DATA_INTEGRITY_FAILED', message);
-}
-
-/** Streams views over the one verified buffer without another full-byte copy. */
-function streamVerifiedBytes(
-  bytes: Uint8Array,
-): ReadableStream<Uint8Array> {
-  const chunkSize = 64 * 1024;
-  let offset = 0;
-
-  return new ReadableStream<Uint8Array>({
-    pull(controller) {
-      if (offset >= bytes.byteLength) {
-        controller.close();
-        return;
-      }
-      const nextOffset = Math.min(offset + chunkSize, bytes.byteLength);
-      controller.enqueue(bytes.subarray(offset, nextOffset));
-      offset = nextOffset;
-    },
-  }, { highWaterMark: 0 });
 }
 
 /**
@@ -69,10 +49,7 @@ export function createWorkshopReviewAssetPreviewPort(
           );
         }
         if (
-          blob.metadata.pathname !== source.pathname
-          || blob.metadata.contentType !== source.mimeType
-          || blob.metadata.size !== source.byteLength
-          || !sameWorkshopBlobEtag(blob.metadata.etag, source.etag)
+          !matchesWorkshopBlobMetadata(blob.metadata, source)
           || (source.access === 'public' && (
             blob.metadata.url !== source.url
             || blob.metadata.downloadUrl !== source.downloadUrl
@@ -84,14 +61,14 @@ export function createWorkshopReviewAssetPreviewPort(
             'The Workshop review asset metadata is inconsistent',
           );
         }
-        const bytes = yield* awaitPort(readWorkshopBlobWithinLimit(blob, source.byteLength));
-        if (createHash('sha256').update(bytes).digest('hex') !== source.sha256) {
+        const bytes = yield* readVerifiedWorkshopBlob(blob, source);
+        if (!bytes) {
           throw integrityFailure(
             'The Workshop review asset bytes do not match their frozen identity',
           );
         }
         return Object.freeze({
-          stream: streamVerifiedBytes(bytes),
+          stream: streamVerifiedBlob(bytes),
           metadata: Object.freeze({
             size: source.byteLength,
             contentType: source.mimeType,

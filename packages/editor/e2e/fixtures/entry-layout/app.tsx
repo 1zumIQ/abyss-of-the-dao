@@ -19,8 +19,19 @@ import '@daoyuan/editor/authoring/ui/editor/basic/basic.css';
 import './fixture.css';
 
 declare const __ENTRY_LAYOUT_FIXTURE_MODE__: EntryLayoutFixtureMode;
-const { draftId, models, initialList, editor } = createEntryLayoutReadModels(__ENTRY_LAYOUT_FIXTURE_MODE__);
+const { draftId, models, initialList, editor: unpublishedEditor } = createEntryLayoutReadModels(__ENTRY_LAYOUT_FIXTURE_MODE__);
 const params = new URLSearchParams(window.location.search);
+// `?published` gives the package a published release, so Basic info offers version bumps after it.
+const editor = params.has('published')
+  ? {
+      ...unpublishedEditor,
+      latestRelease: {
+        releaseId: '019f7920-0000-7000-8000-000000000200',
+        version: '1.1.0',
+        publishedAt: '2026-09-01T00:00:00Z',
+      },
+    } as typeof unpublishedEditor
+  : unpublishedEditor;
 const showBasic = window.location.pathname.endsWith('/basic');
 const initialEntry = params.has('list') ? null : models[0]!;
 const router = createFixtureAppRouter('entry-layout-fixture');

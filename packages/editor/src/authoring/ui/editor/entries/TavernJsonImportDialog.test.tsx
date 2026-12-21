@@ -7,24 +7,33 @@ import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
-import { uiMessages } from '@daoyuan/ui/messages';
-import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 
 import { messages } from './messages';
 import { TavernJsonImportDialog, type TavernJsonImportDialogProps } from './TavernJsonImportDialog';
 
+// CodeMirror does not run in jsdom; a textarea stands in with the same value contract.
+vi.mock('@daoyuan/ui/text-code-editor', () => ({
+  TextCodeEditor: ({ value, onChange, disabled, id, 'aria-label': label }: {
+    value: string;
+    onChange: (value: string) => void;
+    disabled?: boolean;
+    id?: string;
+    'aria-label'?: string;
+  }) => (
+    <textarea id={id} aria-label={label} value={value} disabled={disabled} onChange={(event) => onChange(event.currentTarget.value)} />
+  ),
+}));
+
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
-const tUi = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
-  translate(uiMessages, 'en', key, parameters);
-// The Workshop shell catalog owns ConfirmDialog's default cancel label.
-const confirmDialogCancel = translate(workshopShellMessages, 'en', 'confirmdialog.cancel');
-const pasteJson = () => screen.getByRole('textbox', { name: t('tavernjsonimportsession.pasteTavernJson') });
-const fileInput = () => screen.getByLabelText(t('tavernjsonimportsession.selectTavernJsonFile'));
+const pasteSource = () => fireEvent.click(screen.getByRole('button', { name: t('tavernimport.sourcePaste') }));
+const pasteJson = () => screen.getByRole('textbox', { name: t('tavernjsonimportsession.pasteJsonExportedFromSillytavern') });
+const fileInput = () => screen.getByLabelText(t('tavernimport.sourceFile'), { selector: 'input' });
 const previewButton = () => screen.getByRole('button', { name: t('tavernjsonimportsession.previewConversionResults') });
 const appendButton = (count: number) => screen.getByRole('button', {
-  name: t('tavernjsonimportsession.appendEntries', { value1: count }),
+  name: t('tavernimport.confirmAppend', { value1: count }),
 });
+const sourceHint = () => document.getElementById('tavern-json-import-source-hint');
 
 function jsonFile(source: string, name: string): File {
   const file = new File([source], name, { type: 'application/json' });
@@ -38,6 +47,24 @@ function unreadableFile(): File {
   const file = new File(['invalid bytes'], 'invalid.json', { type: 'application/json' });
   Object.defineProperty(file, 'arrayBuffer', { value: async () => { throw new Error('read failed'); } });
   return file;
+}
+
+function pendingFile(source: string, name: string): Readonly<{ file: File; finish: () => Promise<void> }> {
+  let finishFileRead!: (value: ArrayBuffer) => void;
+  const file = new File([source], name, { type: 'application/json' });
+  Object.defineProperty(file, 'arrayBuffer', {
+    value: () => new Promise<ArrayBuffer>((resolve) => {
+      finishFileRead = resolve;
+    }),
+  });
+  return {
+    file,
+    finish: async () => {
+      await act(async () => {
+        finishFileRead(new TextEncoder().encode(source).buffer);
+      });
+    },
+  };
 }
 
 const existingEntries = [
@@ -76,6 +103,7 @@ describe('TavernJsonImportDialog', () => {
     const { unmount } = render(<LocaleProvider initialLocale="en"><TavernJsonImportDialog
       existingEntries={[]} importing={false} open scriptEditingEnabled onImport={vi.fn(async () => [])} onOpenChange={vi.fn()}
     /></LocaleProvider>);
+    pasteSource();
     fireEvent.change(pasteJson(), { target: { value: JSON.stringify({
       type: 'script', enabled: true, name: '作者脚本', content: "import('https://example.test/repo@main/panel.js')",
       info: '', button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
@@ -88,24 +116,35 @@ describe('TavernJsonImportDialog', () => {
     expect(screen.getByText(located('zh'))).toBeInTheDocument();
     expect(screen.queryByText(located('en'))).not.toBeInTheDocument();
     expect(screen.getByRole('button', {
-      name: translate(messages, 'zh', 'tavernjsonimportsession.appendEntries', { value1: 1 }),
+      name: translate(messages, 'zh', 'tavernimport.confirmAppend', { value1: 1 }),
     })).toBeEnabled();
     unmount();
     setClientLocale('en');
   });
 
+  it('starts on the file source and previews pasted JSON only from the paste source', () => {
+    renderDialog();
+
+    expect(screen.getByText(t('tavernimport.stepSource'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: new RegExp(t('tavernimport.dropTitle'), 'u') })).toBeEnabled();
+    expect(previewButton()).toBeDisabled();
+    pasteSource();
+    expect(previewButton()).toBeDisabled();
+    fireEvent.change(pasteJson(), { target: { value: '{}' } });
+    expect(previewButton()).toBeEnabled();
+  });
+
   it('associates unreadable file feedback with the file input', async () => {
     const user = userEvent.setup();
     renderDialog();
-    const fileFeedback = { label: t('tavernjsonimportsession.tavernJsonFile'), tone: tUi('error') };
 
     await user.upload(fileInput(), unreadableFile());
 
     expect(fileInput()).toHaveAttribute('aria-invalid', 'true');
-    expect(fileInput()).toHaveAccessibleDescription();
-    await user.click(screen.getByRole('button', { name: tUi('viewFeedback', fileFeedback) }));
-    expect(screen.getByRole('dialog', { name: tUi('feedbackDetails', fileFeedback) }))
-      .toHaveTextContent(t('tavernjsonimportsession.theSelectedJsonFileCouldNotBeReadAs'));
+    expect(fileInput()).toHaveAccessibleDescription(expect.stringContaining(
+      t('tavernjsonimportsession.theSelectedJsonFileCouldNotBeReadAs'),
+    ));
+    expect(screen.getByRole('alert')).toHaveTextContent('invalid.json');
   });
 
   it('recovers from an unreadable file when valid JSON is pasted', async () => {
@@ -113,9 +152,11 @@ describe('TavernJsonImportDialog', () => {
     renderDialog();
     await user.upload(fileInput(), unreadableFile());
 
+    pasteSource();
     fireEvent.change(pasteJson(), { target: { value: '{}' } });
 
     expect(fileInput()).not.toHaveAttribute('aria-invalid', 'true');
+    expect(sourceHint()).toHaveTextContent(t('tavernimport.nothingChanges'));
     expect(previewButton()).toBeEnabled();
   });
 
@@ -124,83 +165,95 @@ describe('TavernJsonImportDialog', () => {
       entries: {
         7: {
           uid: 7,
+          key: ['北冥', '雪原'],
           comment: 'North',
           content: 'Snow lore',
+          useGroupScoring: false,
           extra: { provider: 'third-party' },
         },
+        8: { uid: 8, key: ['天机阁'], comment: 'Pavilion', content: 'Records', useGroupScoring: false },
       },
     });
 
-    it('fills the shared source from the file', async () => {
-      const user = userEvent.setup();
-      renderDialog();
-      const file = jsonFile(source, 'north.json');
-
-      await user.upload(fileInput(), file);
-
-      expect(pasteJson()).toHaveValue(source);
-      expect(screen.getByRole('status')).toHaveTextContent('north.json');
-      expect((fileInput() as HTMLInputElement).files?.[0]).toBe(file);
-    });
-
-    it('previews the file without importing it', async () => {
+    it('reviews every entry with how it converts, without importing', async () => {
       const user = userEvent.setup();
       const { onImport } = renderDialog();
+
       await user.upload(fileInput(), jsonFile(source, 'north.json'));
 
-      await user.click(previewButton());
-
-      expect(screen.getByText(t('formatCopy.completeWorldbook'))).toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent('/entries/7/extra');
+      expect(await screen.findByText(t('tavernimport.stepReview'))).toBeInTheDocument();
+      expect(screen.getByText('north.json')).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(t('tavernimport.formatWorldbook'), 'u'))).toBeInTheDocument();
+      const north = screen.getByText('North').closest('li')!;
+      expect(north).toHaveTextContent(`${t('tavernimport.typeWorldbook')} · 北冥、雪原`);
+      expect(within(north).getByText(t('tavernimport.statusConverted'))).toBeInTheDocument();
+      const pavilion = screen.getByText('Pavilion').closest('li')!;
+      expect(within(pavilion).getByText(t('tavernimport.statusReady'))).toBeInTheDocument();
+      expect(screen.getByText(t('tavernimport.appendText', { value1: 2, value2: existingEntries.length }))).toBeInTheDocument();
       expect(onImport).not.toHaveBeenCalled();
     });
 
-    it('appends the previewed entries after confirmation', async () => {
+    it('filters the review by conversion status', async () => {
+      const user = userEvent.setup();
+      renderDialog();
+      await user.upload(fileInput(), jsonFile(source, 'north.json'));
+      const filters = await screen.findByRole('group', { name: t('tavernimport.show') });
+
+      await user.click(within(filters).getByRole('button', { name: `${t('tavernimport.statusReady')}1` }));
+
+      expect(screen.getByText('Pavilion')).toBeInTheDocument();
+      expect(screen.queryByText('North')).not.toBeInTheDocument();
+    });
+
+    it('appends the reviewed entries', async () => {
       const user = userEvent.setup();
       const { onImport } = renderDialog();
       await user.upload(fileInput(), jsonFile(source, 'north.json'));
-      await user.click(previewButton());
 
-      await user.click(appendButton(1));
+      await user.click(await screen.findByRole('button', { name: t('tavernimport.confirmAppend', { value1: 2 }) }));
 
       await waitFor(() => expect(onImport).toHaveBeenCalledWith(expect.objectContaining({
         mode: 'append',
-        entries: [expect.objectContaining({ type: 'worldbook', sourceId: 7 })],
+        entries: [
+          expect.objectContaining({ type: 'worldbook', sourceId: 7 }),
+          expect.objectContaining({ type: 'worldbook', sourceId: 8 }),
+        ],
       })));
+    });
+
+    it('goes back to the source to change the file', async () => {
+      const user = userEvent.setup();
+      renderDialog();
+      await user.upload(fileInput(), jsonFile(source, 'north.json'));
+
+      await user.click(await screen.findByRole('button', { name: t('tavernjsonimportsession.changeFile') }));
+
+      expect(screen.getByText(t('tavernimport.stepSource'))).toBeInTheDocument();
     });
   });
 
   it('keeps newer pasted content when an earlier file read finishes late', async () => {
     const user = userEvent.setup();
     const { onImport } = renderDialog();
-    let finishFileRead!: (value: ArrayBuffer) => void;
-    const staleSource = JSON.stringify({
+    const stale = pendingFile(JSON.stringify({
       id: '123e4567-e89b-42d3-a456-426614174001',
       scriptName: 'Stale file',
       findRegex: 'stale',
       placement: [2],
-    });
+    }), 'stale.json');
     const pastedSource = JSON.stringify({
       id: '123e4567-e89b-42d3-a456-426614174002',
       scriptName: 'Pasted value',
       findRegex: 'current',
       placement: [2],
     });
-    const file = new File([staleSource], 'stale.json', { type: 'application/json' });
-    Object.defineProperty(file, 'arrayBuffer', {
-      value: () => new Promise<ArrayBuffer>((resolve) => {
-        finishFileRead = resolve;
-      }),
-    });
 
-    await user.upload(fileInput(), file);
-    fireEvent.change(pasteJson(), {
-      target: { value: pastedSource },
-    });
-    await act(async () => {
-      finishFileRead(new TextEncoder().encode(staleSource).buffer);
-    });
+    await user.upload(fileInput(), stale.file);
+    pasteSource();
+    fireEvent.change(pasteJson(), { target: { value: pastedSource } });
+    await stale.finish();
 
+    expect(screen.getByText(t('tavernimport.stepSource'))).toBeInTheDocument();
     await user.click(previewButton());
     await user.click(appendButton(1));
 
@@ -215,90 +268,60 @@ describe('TavernJsonImportDialog', () => {
     }));
   });
 
-  describe('while a replacement file is read', () => {
-    const sourceA = JSON.stringify({
-      id: '123e4567-e89b-42d3-a456-426614174003',
-      scriptName: 'Source A',
-      findRegex: 'a',
-      placement: [2],
-    });
-    const sourceB = JSON.stringify({
-      id: '123e4567-e89b-42d3-a456-426614174004',
-      scriptName: 'Source B',
-      findRegex: 'b',
-      placement: [2],
-    });
+  it('reviews only the replacement file once its read finishes', async () => {
+    const user = userEvent.setup();
+    const { onImport } = renderDialog();
+    pasteSource();
+    fireEvent.change(pasteJson(), { target: { value: JSON.stringify({
+      id: '123e4567-e89b-42d3-a456-426614174003', scriptName: 'Source A', findRegex: 'a', placement: [2],
+    }) } });
+    fireEvent.click(screen.getByRole('button', { name: t('tavernimport.sourceFile') }));
+    const replacement = pendingFile(JSON.stringify({
+      id: '123e4567-e89b-42d3-a456-426614174004', scriptName: 'Source B', findRegex: 'b', placement: [2],
+    }), 'b.json');
 
-    async function startReplacementRead(user: ReturnType<typeof userEvent.setup>) {
-      let finishFileRead!: (value: ArrayBuffer) => void;
-      const file = new File([sourceB], 'b.json', { type: 'application/json' });
-      Object.defineProperty(file, 'arrayBuffer', {
-        value: () => new Promise<ArrayBuffer>((resolve) => {
-          finishFileRead = resolve;
-        }),
-      });
-      fireEvent.change(pasteJson(), { target: { value: sourceA } });
-      await user.upload(fileInput(), file);
-      return async () => {
-        await act(async () => {
-          finishFileRead(new TextEncoder().encode(sourceB).buffer);
-        });
-      };
-    }
+    await user.upload(fileInput(), replacement.file);
+    expect(previewButton()).toBeDisabled();
+    await replacement.finish();
+    await user.click(appendButton(1));
 
-    it('does not preview the previous source', async () => {
-      const user = userEvent.setup();
-      renderDialog();
-      await startReplacementRead(user);
-
-      expect(previewButton()).toBeDisabled();
-    });
-
-    it('imports only the replacement once its read finishes', async () => {
-      const user = userEvent.setup();
-      const { onImport } = renderDialog();
-      const finishRead = await startReplacementRead(user);
-
-      await finishRead();
-      await user.click(previewButton());
-      await user.click(appendButton(1));
-
-      await waitFor(() => expect(onImport).toHaveBeenCalledExactlyOnceWith({
-        mode: 'append',
-        entries: [expect.objectContaining({
-          sourceId: '123e4567-e89b-42d3-a456-426614174004',
-          content: expect.objectContaining({ scriptName: 'Source B' }),
-        })],
-        onProgress: expect.any(Function),
-      }));
-    });
+    await waitFor(() => expect(onImport).toHaveBeenCalledExactlyOnceWith({
+      mode: 'append',
+      entries: [expect.objectContaining({
+        sourceId: '123e4567-e89b-42d3-a456-426614174004',
+        content: expect.objectContaining({ scriptName: 'Source B' }),
+      })],
+      onProgress: expect.any(Function),
+    }));
   });
 
   describe('with a JSON syntax error', () => {
     function previewInvalidJson() {
       const handlers = renderDialog();
+      pasteSource();
       fireEvent.change(pasteJson(), { target: { value: '{\n  "entries": {' } });
       fireEvent.click(previewButton());
       return handlers;
     }
 
-    it('shows the located error without offering an import', () => {
+    it('marks the file not imported with the located error and offers no import', () => {
       previewInvalidJson();
 
-      expect(screen.getByRole('alert')).toHaveTextContent(presentFindingCode({
+      const row = screen.getByText(t('tavernimport.wholeFile')).closest('li')!;
+      expect(row).toHaveTextContent(presentFindingCode({
         code: 'json-syntax',
         textRange: { start: { line: 2, column: 15 } },
       }, 'en'));
-      expect(screen.queryByRole('button', {
-        name: new RegExp(`^${t('tavernjsonimportsession.append')}`, 'u'),
-      })).not.toBeInTheDocument();
+      expect(within(row).getByText(t('tavernimport.statusNotImported'))).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(t('tavernimport.blockedText'));
+      expect(screen.getByRole('button', { name: t('tavernimport.confirmAppend', { value1: 0 }) })).toBeDisabled();
     });
 
-    it('closes without a write when cancelled', async () => {
+    it('closes without a write', async () => {
       const user = userEvent.setup();
       const { onImport, onOpenChange } = previewInvalidJson();
 
-      await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.cancelImport') }));
+      await user.click(screen.getByRole('button', { name: t('tavernimport.close') }));
 
       expect(onImport).not.toHaveBeenCalled();
       expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -312,6 +335,7 @@ describe('TavernJsonImportDialog', () => {
       { length: 125 },
       (_, index) => [`unknown${index}`, true],
     ));
+    pasteSource();
     fireEvent.change(pasteJson(), {
       target: {
         value: JSON.stringify({
@@ -325,16 +349,17 @@ describe('TavernJsonImportDialog', () => {
 
     await user.click(previewButton());
 
-    const warningSummary = screen.getByRole('status', { name: t('tavernjsonimportsession.conversionsToCheck') });
-    expect(warningSummary).toHaveTextContent(presentFindingCode({
+    const row = screen.getByText('Many fields').closest('li')!;
+    expect(row).toHaveTextContent(presentFindingCode({
       code: 'issues-omitted-warnings',
       parameters: { value1: 26 },
     }, 'en'));
-    expect(within(warningSummary).getAllByRole('listitem').length).toBeLessThanOrEqual(101);
+    expect(row.querySelectorAll('.c-tavern-import__note').length).toBeLessThanOrEqual(101);
   });
 
   describe('replacing existing entries', () => {
-    async function openReplacementConfirmation(user: ReturnType<typeof userEvent.setup>) {
+    async function reviewReplacement(user: ReturnType<typeof userEvent.setup>) {
+      pasteSource();
       fireEvent.change(pasteJson(), {
         target: {
           value: JSON.stringify({
@@ -345,48 +370,53 @@ describe('TavernJsonImportDialog', () => {
           }),
         },
       });
-      await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.replace') }));
       await user.click(previewButton());
-      await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.continueReplacement') }));
-      return screen.getByRole('dialog', { name: t('replaceExistingEntries2') });
+      await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.replace') }));
     }
 
-    it('states how many entries a confirmed replacement removes', async () => {
+    it('states how many entries the replacement removes and writes', async () => {
       const user = userEvent.setup();
       renderDialog();
 
-      const confirmation = await openReplacementConfirmation(user);
+      await reviewReplacement(user);
 
-      expect(confirmation).toHaveTextContent(t(
-        'tavernjsonimportsession.thisRemovesExistingEntriesAndAddsImportedEntriesOther',
-        { value1: existingEntries.length, value2: 1 },
-      ));
+      expect(screen.getByText(t('tavernimport.replaceText', { value1: 1, value2: existingEntries.length }))).toBeInTheDocument();
     });
 
-    it('writes nothing when the second confirmation is cancelled', async () => {
+    it('replaces with the reviewed entries', async () => {
       const user = userEvent.setup();
       const { onImport } = renderDialog();
-      const confirmation = await openReplacementConfirmation(user);
+      await reviewReplacement(user);
 
-      await user.click(within(confirmation).getByRole('button', { name: confirmDialogCancel }));
-
-      expect(onImport).not.toHaveBeenCalled();
-    });
-
-    it('replaces only after the second confirmation', async () => {
-      const user = userEvent.setup();
-      const { onImport } = renderDialog();
-      const confirmation = await openReplacementConfirmation(user);
-
-      await user.click(within(confirmation).getByRole('button', {
-        name: t('tavernjsonimportsession.confirmReplacement'),
-      }));
+      await user.click(screen.getByRole('button', { name: t('tavernimport.confirmReplace', { value1: 1 }) }));
 
       await waitFor(() => expect(onImport).toHaveBeenCalledWith(expect.objectContaining({
         mode: 'replace',
         entries: [expect.objectContaining({ type: 'regex' })],
       })));
     });
+  });
+
+  it('shows progress while importing', async () => {
+    const user = userEvent.setup();
+    let finish!: () => void;
+    renderDialog({
+      onImport: ({ onProgress }) => new Promise((resolve) => {
+        onProgress(1, 2);
+        finish = () => resolve([]);
+      }),
+    });
+    pasteSource();
+    fireEvent.change(pasteJson(), { target: { value: JSON.stringify([
+      { id: '123e4567-e89b-42d3-a456-426614174006', scriptName: 'First', findRegex: 'a', placement: [2] },
+      { id: '123e4567-e89b-42d3-a456-426614174007', scriptName: 'Second', findRegex: 'b', placement: [2] },
+    ]) } });
+    await user.click(previewButton());
+
+    await user.click(appendButton(2));
+
+    expect(await screen.findByText(t('tavernimport.importingProgress', { value1: 1, value2: 2 }))).toBeInTheDocument();
+    await act(async () => { finish(); });
   });
 
   describe('when an import leaves entries behind', () => {
@@ -408,7 +438,8 @@ describe('TavernJsonImportDialog', () => {
           return [{ candidate: failed, error: new Error('upload failed') }];
         })
         .mockResolvedValueOnce([]);
-      renderDialog({ onImport });
+      const { onOpenChange } = renderDialog({ onImport });
+      pasteSource();
       fireEvent.change(pasteJson(), {
         target: {
           value: JSON.stringify([
@@ -419,7 +450,7 @@ describe('TavernJsonImportDialog', () => {
       });
       await user.click(previewButton());
       await user.click(appendButton(2));
-      return onImport;
+      return { onImport, onOpenChange };
     }
 
     it('lists the entries the import could not create and offers no way back to editing', async () => {
@@ -427,12 +458,23 @@ describe('TavernJsonImportDialog', () => {
       await importWithOneFailure(user);
 
       expect(await screen.findByRole('alert', { name: notImported })).toHaveTextContent('Second');
+      expect(screen.getByText(t('tavernimport.doneTitle', { value1: 1 }))).toBeInTheDocument();
+      expect(screen.getByText(t('tavernimport.doneNotImported', { value1: 1 }))).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: t('tavernjsonimportsession.returnToEdit') })).not.toBeInTheDocument();
+    });
+
+    it('closes to the entries', async () => {
+      const user = userEvent.setup();
+      const { onOpenChange } = await importWithOneFailure(user);
+
+      await user.click(await screen.findByRole('button', { name: t('tavernimport.showEntries') }));
+
+      expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
     it('retries only the failed entries, appended', async () => {
       const user = userEvent.setup();
-      const onImport = await importWithOneFailure(user);
+      const { onImport } = await importWithOneFailure(user);
       await screen.findByRole('alert', { name: notImported });
 
       await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.retryFailedEntries') }));

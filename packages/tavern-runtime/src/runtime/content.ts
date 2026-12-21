@@ -1,15 +1,23 @@
-import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
-import { digestSha256 } from '@daoyuan/crypto/sha256';
-import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
-import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import {
-  getWorkshopLegacyCharacterPools,
+  mapCharacterPoolSlots,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  type CharacterPoolSlots,
   type WorkshopLegacyCharacterPools,
-} from '@daoyuan/card-data/character-pools';
+} from '@daoyuan/domain/tavern/character-regex-contract';
+import {
+  characterPoolCandidates,
+  distinctCharacterNames,
+  eligibleBuiltinForSlot,
+  eligibleForSlot,
+  matchCharacterPoolSlots,
+  type PoolCharacter,
+} from '@daoyuan/domain/tavern/character-pool';
+import { digestSha256 } from '@daoyuan/crypto/sha256';
+import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
 import {
   IMAGE_INDEX_SCHEMA_VERSION,
   imageIndexSchemaV2,
-  imageNameSchema,
+  type ImageEntityV2,
   type ImageIndexV2,
   type ImageV2,
 } from '@daoyuan/content/images';
@@ -18,7 +26,7 @@ import {
   type WorkshopEntryIndexEntryV1,
   type WorkshopEntryIndexEnvelopeV1,
 } from '@daoyuan/domain/entry-index';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -35,16 +43,7 @@ export type RuntimeCharacterSeed = Readonly<{
   turn: number;
 }>;
 
-export type LegacyCharacterSelection = readonly [
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-];
+export type LegacyCharacterSelection = CharacterPoolSlots<string>;
 
 /** The runtime's character API for Tavern scripts; a selection settles `null` when none can be made. */
 export type WorkshopCharacters = Readonly<{
@@ -58,19 +57,17 @@ export type WorkshopCharacterSelection = Readonly<{
   randLegacy(seed: RuntimeCharacterSeed): Effect.Effect<LegacyCharacterSelection | null>;
 }>;
 
-export type WorkshopRuntimeEntity = Readonly<{
-  packageId: string;
-  packageDisplayName: string;
-  version: string;
-  entryId: string;
-  kind: WorkshopEntityEntryKind;
-  displayName: string;
-  injection?: Partial<Record<typeof WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[number]['pool'], boolean>>;
-  primaryKeys: readonly string[];
+export type WorkshopRuntimeEntity = WorkshopEntryIndexEntryV1 & Pick<PoolCharacter, 'injection'> & Readonly<{
   worldbookName: string;
   uid: number;
   images: readonly ImageV2[];
 }>;
+
+type ImageSource = Pick<WorkshopRuntimeEntity, 'kind' | 'displayName' | 'images'>;
+export type BuiltinCharacter = Pick<WorkshopRuntimeEntity, 'primaryKeys' | 'injection'> & Readonly<{
+  replacementImages?: ImageSource;
+}>;
+type Builtins = ReadonlyMap<number, BuiltinCharacter>;
 
 export type WorkshopCharacterEntry = Pick<WorkshopRuntimeEntity, 'displayName' | 'worldbookName' | 'uid'>;
 
@@ -88,8 +85,7 @@ export type WorkshopContentRuntime = Readonly<{
   replaceContent(
     entities: readonly WorkshopRuntimeEntity[],
     workshopOrigin: string,
-    enabledBuiltinEntryUids: readonly number[],
-    builtinPrimaryKeys?: ReadonlyMap<number, readonly string[]>,
+    builtins?: Builtins,
   ): WorkshopContentSnapshot;
   /**
    * What World Info must see to activate the entries of selected candidates:
@@ -120,107 +116,48 @@ function validSeed(input: unknown): input is RuntimeCharacterSeed {
     && Number(seed.turn) >= 0;
 }
 
-function normalizedDisplayNames(input: readonly string[]): readonly string[] {
-  const valid = input.flatMap((value) => {
-    const parsed = imageNameSchema.safeParse(value);
-    return parsed.success ? [parsed.data] : [];
-  });
-  return Object.freeze([...new Set(valid)].sort((left, right) => (
-    left < right ? -1 : left > right ? 1 : 0
-  )));
-}
-
 function createImageIndex(
-  runtimeEntities: readonly WorkshopRuntimeEntity[],
+  runtimeEntities: readonly ImageSource[],
 ): ImageIndexV2 | null {
-  const normalizedEntities = runtimeEntities.map((entity) => {
-    const type: 'character' | 'sect' = entity.kind === 'character'
-      ? 'character'
-      : 'sect';
-    return {
-      displayName: imageNameSchema.parse(entity.displayName),
-      images: entity.images,
-      type,
-    };
-  });
-  const entityTypesByName = new Map<string, 'character' | 'sect'>();
-  for (const entity of normalizedEntities) {
-    const existingType = entityTypesByName.get(entity.displayName);
-    if (existingType !== undefined && existingType !== entity.type) {
-      throw new TypeError('Workshop image entity type is ambiguous');
-    }
-    entityTypesByName.set(entity.displayName, entity.type);
-  }
-
-  const entitiesByName = new Map<string, Readonly<{
-    type: 'character' | 'sect';
+  const groups = new Map<string, {
+    type: ImageEntityV2['type'];
     images: ImageV2[];
-    signatures: Set<string>;
-  }>>();
-  for (const entity of normalizedEntities) {
-    if (entity.images.length === 0) continue;
-    const existing = entitiesByName.get(entity.displayName);
-    const current = existing ?? {
-      type: entity.type,
-      images: [],
-      signatures: new Set<string>(),
-    };
-    for (const image of entity.images) {
-      const signature = canonicalizeJson(image);
-      if (!current.signatures.has(signature)) {
-        current.signatures.add(signature);
-        const tags = [...image.tags];
-        Object.freeze(tags);
-        const frozenImage: ImageV2 = {
-          ...image,
-          tags,
-        };
-        Object.freeze(frozenImage);
-        current.images.push(frozenImage);
-      }
+    seen: Set<string>;
+  }>();
+  for (const { kind, displayName, images } of runtimeEntities) {
+    const type = kind === 'character' ? 'character' : 'sect';
+    const group = groups.get(displayName) ?? { type, images: [], seen: new Set<string>() };
+    // A namesake without images still makes a name ambiguous across kinds.
+    if (group.type !== type) throw new TypeError('Workshop image entity type is ambiguous');
+    for (const image of images) {
+      const key = canonicalizeJson(image);
+      if (group.seen.has(key)) continue;
+      group.seen.add(key);
+      group.images.push(image);
     }
-    entitiesByName.set(entity.displayName, current);
+    groups.set(displayName, group);
   }
-  if (entitiesByName.size === 0) return null;
 
-  const entities = Object.freeze(Object.fromEntries(
-    [...entitiesByName].map(([displayName, entity]) => [
-      displayName,
-      Object.freeze({
-        type: entity.type,
-        images: Object.freeze(entity.images),
-      }),
-    ]),
-  ));
-  const index = {
+  const populated = [...groups].flatMap(([name, { type, images }]) => images.length ? [[name, { type, images }] as const] : []);
+  if (!populated.length) return null;
+  const index = imageIndexSchemaV2.parse({
     schemaVersion: IMAGE_INDEX_SCHEMA_VERSION,
-    data: Object.freeze({ entities }),
-  };
-  imageIndexSchemaV2.parse(index);
-  return Object.freeze(index) as ImageIndexV2;
+    data: { entities: Object.fromEntries(populated) },
+  });
+  // The codec owns a copy of every image and freezes the tuples.
+  for (const entity of Object.values(index.data.entities)) {
+    for (const image of entity.images) {
+      Object.freeze(image.tags);
+      Object.freeze(image);
+    }
+    Object.freeze(entity);
+  }
+  Object.freeze(index.data.entities);
+  Object.freeze(index.data);
+  return Object.freeze(index);
 }
 
 const poolSlots = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members;
-
-function eligibleForSlot(entry: WorkshopRuntimeEntity, slot: number): boolean {
-  return entry.injection?.[poolSlots[slot]!.pool] !== false;
-}
-
-function candidateSlots(
-  pools: WorkshopLegacyCharacterPools,
-  installed: readonly WorkshopRuntimeEntity[],
-  enabledBuiltins: ReadonlySet<string>,
-): readonly (readonly string[])[] {
-  return Object.freeze(pools.map((pool, slot) => normalizedDisplayNames([
-    ...pool.filter((name) => (
-      // 5.2 shipped this pair as one literal choice; both entries must be enabled.
-      name === '柳青螭,顾清清'
-        ? enabledBuiltins.has('柳青螭') && enabledBuiltins.has('顾清清')
-        : enabledBuiltins.has(name)
-    )),
-    ...installed.filter((entry) => eligibleForSlot(entry, slot)).map((entry) => entry.displayName),
-  ])));
-}
 
 // A key written as /pattern/flags is matched, not read; no text stands for it.
 const REGEX_KEY = /^\/.+\/[a-z]*$/u;
@@ -236,28 +173,6 @@ function activatingKey(name: string, keys: readonly string[]): readonly string[]
     .map((key) => key.trim())
     .filter((key) => key !== '' && !REGEX_KEY.test(key));
   return literal.length === 0 || literal.includes(name) ? [] : [literal[0]!];
-}
-
-function builtinKeysByDisplayName(
-  enabledBuiltinEntryUids: readonly number[],
-  builtinPrimaryKeys: ReadonlyMap<number, readonly string[]>,
-): ReadonlyMap<string, readonly string[]> {
-  const keys = new Map<string, string[]>();
-  const add = (displayName: string, entryKeys: readonly string[]): void => {
-    const name = imageNameSchema.safeParse(displayName);
-    if (!name.success) return;
-    let known = keys.get(name.data);
-    if (known === undefined) {
-      known = [];
-      keys.set(name.data, known);
-    }
-    known.push(...activatingKey(name.data, entryKeys));
-  };
-  for (const uid of enabledBuiltinEntryUids) {
-    const character = getApplauseCharacterById(uid);
-    if (character) add(character.name, builtinPrimaryKeys.get(uid) ?? []);
-  }
-  return keys;
 }
 
 function digest(value: string): Effect.Effect<Uint8Array, unknown> {
@@ -290,63 +205,20 @@ function orderedCandidates(
 }
 
 function uniqueLegacySelection(
-  candidatesBySlot: readonly (readonly string[])[],
+  candidatesBySlot: WorkshopLegacyCharacterPools,
   seedBytes: Uint8Array,
-): readonly [
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-] | null {
-  if (candidatesBySlot.length !== 8) return null;
+): LegacyCharacterSelection | null {
   if (candidatesBySlot.every((candidates) => candidates.length === 0)) return null;
   const view = new DataView(
     seedBytes.buffer,
     seedBytes.byteOffset,
     seedBytes.byteLength,
   );
-  const ordered = candidatesBySlot.map((candidates, slot) => (
-    orderedCandidates(candidates, view.getUint32((slot % 8) * 4, false))
+  const ordered = mapCharacterPoolSlots((_, slot) => (
+    orderedCandidates(candidatesBySlot[slot]!, view.getUint32(slot * Uint32Array.BYTES_PER_ELEMENT, false))
   ));
-  const slotOrder = Array.from({ length: 8 }, (_, index) => index).sort(
-    (left, right) => ordered[left].length - ordered[right].length
-      || left - right,
-  );
-  const ownerByCandidate = new Map<string, number>();
-  const selectedBySlot = Array<string | undefined>(8).fill(undefined);
-
-  const assign = (slot: number, visited: Set<string>): boolean => {
-    for (const candidate of ordered[slot]) {
-      if (visited.has(candidate)) continue;
-      visited.add(candidate);
-      const owner = ownerByCandidate.get(candidate);
-      if (owner !== undefined && !assign(owner, visited)) continue;
-      ownerByCandidate.set(candidate, slot);
-      selectedBySlot[slot] = candidate;
-      return true;
-    }
-    return false;
-  };
-
-  // A failed augmenting path leaves earlier matches intact. Other slots
-  // can still be filled with distinct names from their own candidate pools.
-  for (const slot of slotOrder) {
-    assign(slot, new Set());
-  }
-  return Object.freeze(selectedBySlot.map((name, slot) => name ?? `[${poolSlots[slot]!.slot}]`)) as readonly [
-    string,
-    string,
-    string,
-    string,
-    string,
-    string,
-    string,
-    string,
-  ];
+  const selectedBySlot = matchCharacterPoolSlots(ordered);
+  return mapCharacterPoolSlots(({ slot }, index) => selectedBySlot[index] ?? `[${slot}]`);
 }
 
 /** One computation per key: later callers wait for the first one's value. */
@@ -372,35 +244,8 @@ function cacheResult<Value>(
   });
 }
 
-function compareEntryIdentity(
-  left: WorkshopEntryIndexEntryV1,
-  right: WorkshopEntryIndexEntryV1,
-): number {
-  return left.packageId < right.packageId ? -1
-    : left.packageId > right.packageId ? 1
-      : left.version < right.version ? -1
-        : left.version > right.version ? 1
-          : left.entryId < right.entryId ? -1
-            : left.entryId > right.entryId ? 1
-              : 0;
-}
-
-function projectEntryIndexEntries(
-  runtimeEntities: readonly WorkshopRuntimeEntity[],
-): readonly WorkshopEntryIndexEntryV1[] {
-  return Object.freeze(runtimeEntities.map((entity) => Object.freeze({
-    packageId: entity.packageId,
-    packageDisplayName: entity.packageDisplayName,
-    version: entity.version,
-    entryId: entity.entryId,
-    kind: entity.kind,
-    displayName: entity.displayName,
-    primaryKeys: entity.primaryKeys,
-  })).sort(compareEntryIdentity));
-}
-
 function imageSnapshot(
-  runtimeEntities: readonly WorkshopRuntimeEntity[],
+  runtimeEntities: readonly ImageSource[],
 ): WorkshopImageSnapshot {
   try {
     const value = createImageIndex(runtimeEntities);
@@ -414,36 +259,27 @@ function imageSnapshot(
 
 export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   let installed: readonly WorkshopRuntimeEntity[] = [];
-  let enabledBuiltins: ReadonlySet<string> = new Set();
-  let builtinScanKeys: ReadonlyMap<string, readonly string[]> = new Map();
+  let builtins: Builtins = new Map();
   // Each core's candidate slots with their JSON text, which every seed signature embeds.
   const slotsByCore = new Map<string, Readonly<{
-    slots: readonly (readonly string[])[];
+    slots: WorkshopLegacyCharacterPools;
     json: string;
   }>>();
-  let entryRevision = 0;
-  let entryCache: Readonly<{
-    signature: string;
-    value: WorkshopEntryIndexEnvelopeV1;
-  }> | null = null;
-  let projectionCache: Readonly<{
-    signature: string;
-    value: WorkshopContentSnapshot;
-  }> | null = null;
+  let previous: WorkshopContentSnapshot | undefined;
   const randomCache = new Map<string, Deferred.Deferred<string | null, unknown>>();
   const legacyCache = new Map<string, Deferred.Deferred<ReturnType<
     typeof uniqueLegacySelection
   >, unknown>>();
 
   const snapshot = (seed: RuntimeCharacterSeed): Readonly<{
-    slots: readonly (readonly string[])[];
+    slots: WorkshopLegacyCharacterPools;
     signature: string;
   }> | null => {
     let core = slotsByCore.get(seed.coreVersion);
     if (!core) {
       const pools = getWorkshopLegacyCharacterPools(seed.coreVersion);
       if (!pools) return null;
-      const slots = candidateSlots(pools, installed, enabledBuiltins);
+      const slots = characterPoolCandidates(pools, builtins, installed);
       core = Object.freeze({ slots, json: JSON.stringify(slots) });
       slotsByCore.set(seed.coreVersion, core);
     }
@@ -486,7 +322,7 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
       randomCache,
       `rand\u0000${current.signature}`,
       Effect.suspend(() => {
-        const candidates = normalizedDisplayNames(current.slots.flat());
+        const candidates = distinctCharacterNames(current.slots.flat());
         if (candidates.length === 0) return Effect.succeed(null);
         return digest(`daoyuan.workshop.characters.rand.v1\u0000${current.signature}`).pipe(
           Effect.map((seedBytes) => {
@@ -511,15 +347,10 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
 
   const replaceCandidates = (
     nextInstalled: readonly WorkshopRuntimeEntity[],
-    nextBuiltinUids: readonly number[],
-    nextBuiltinScanKeys: ReadonlyMap<string, readonly string[]>,
+    nextBuiltins: Builtins = new Map(),
   ): void => {
     installed = nextInstalled;
-    builtinScanKeys = nextBuiltinScanKeys;
-    enabledBuiltins = new Set(nextBuiltinUids.flatMap((uid) => {
-      const character = getApplauseCharacterById(uid);
-      return character ? [character.name] : [];
-    }));
+    builtins = nextBuiltins;
     slotsByCore.clear();
     randomCache.clear();
     legacyCache.clear();
@@ -532,10 +363,10 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
       return [...new Set(slotIndexes.flatMap((slot) => {
         const name = names[slot]!;
         if (name === `[${poolSlots[slot]!.slot}]`) return [];
-        const builtinKeys = builtinPools?.[slot]?.includes(name) ? builtinScanKeys.get(name) : undefined;
+        const builtin = builtinPools?.[slot]?.includes(name) ? eligibleBuiltinForSlot(builtins, name, slot) : undefined;
         const modKeys = installed.filter((entry) => entry.displayName === name && eligibleForSlot(entry, slot))
           .flatMap((entry) => activatingKey(name, entry.primaryKeys));
-        return [name, ...(builtinKeys ?? []), ...modKeys];
+        return [name, ...(builtin ? activatingKey(name, builtin.primaryKeys) : []), ...modKeys];
       }))];
     },
     characterEntries(names: readonly string[]): readonly WorkshopCharacterEntry[] {
@@ -546,52 +377,27 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     replaceContent(
       runtimeEntities: readonly WorkshopRuntimeEntity[],
       workshopOrigin: string,
-      nextBuiltinUids: readonly number[],
-      nextBuiltinKeys: ReadonlyMap<number, readonly string[]> = new Map(),
+      nextBuiltins?: Builtins,
     ): WorkshopContentSnapshot {
-      replaceCandidates(runtimeEntities.filter(({ kind }) => kind === 'character'), nextBuiltinUids, builtinKeysByDisplayName(
-        nextBuiltinUids,
-        nextBuiltinKeys,
-      ));
-      const projectionSignature = canonicalizeJson({
+      replaceCandidates(runtimeEntities.filter(({ kind }) => kind === 'character'), nextBuiltins);
+      // Pool flags, UIDs and Worldbook names affect selection only. Compare the public outputs.
+      const next = createWorkshopEntryIndexV1({
+        revision: (previous?.entries.data.revision ?? 0) + 1,
         workshopOrigin,
-        entities: runtimeEntities,
+        entries: runtimeEntities,
       });
-      if (projectionCache?.signature === projectionSignature) {
-        return projectionCache.value;
-      }
-
-      const indexEntries = projectEntryIndexEntries(runtimeEntities);
-      const entrySignature = canonicalizeJson({ workshopOrigin, entries: indexEntries });
-      let entries = entryCache?.signature === entrySignature
-        ? entryCache.value
-        : null;
-      if (entries === null) {
-        const nextRevision = entryRevision + 1;
-        entries = createWorkshopEntryIndexV1({
-          revision: nextRevision,
-          workshopOrigin,
-          entries: indexEntries,
-        });
-        entryRevision = nextRevision;
-        entryCache = Object.freeze({
-          signature: entrySignature,
-          value: entries,
-        });
-      }
-
-      const value = Object.freeze({
-        entries,
-        images: imageSnapshot(runtimeEntities),
-      });
-      projectionCache = Object.freeze({
-        signature: projectionSignature,
-        value,
-      });
-      return value;
+      const images = imageSnapshot([
+        ...runtimeEntities,
+        ...Array.from(builtins.values()).flatMap(entry => entry.replacementImages ?? []),
+      ]);
+      const entries = previous?.entries.data.workshopOrigin === workshopOrigin
+        && canonicalJsonEquals(previous.entries.data.entries, next.data.entries) ? previous.entries : next;
+      if (previous?.entries === entries && canonicalJsonEquals(previous.images, images)) return previous;
+      previous = Object.freeze({ entries, images });
+      return previous;
     },
     clear(): void {
-      replaceCandidates([], [], new Map());
+      replaceCandidates([]);
     },
   });
 }

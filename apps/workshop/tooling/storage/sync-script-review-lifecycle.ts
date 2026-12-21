@@ -6,7 +6,7 @@ import {
   scriptReviewArtifactsLifecycleRule,
   type LifecycleRule,
 } from './private-bucket-lifecycle';
-import { WORKSHOP_PRIVATE_BUCKET_NAMES } from './sync-private-bucket-cors';
+import { WORKSHOP_PRIVATE_BUCKET_NAMES } from './private-bucket-names';
 
 const API_BASE_URL = 'https://api.cloudflare.com/client/v4';
 const REQUEST_TIMEOUT_MS = 30_000;

@@ -4,8 +4,8 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import {
   listReviewDecisionsQuerySchemaV1,
   listReviewQueueQuerySchemaV1,
-  reviewSubmissionEntryRawTransportSchemaV2,
-  reviewSubmissionSectionQuerySchemaV2,
+  reviewSubmissionEntryRawTransportSchemaV3,
+  reviewSubmissionSectionTransportSchemaV3,
   WorkshopReviewError,
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
@@ -18,6 +18,7 @@ import {
   type SubmissionRejectionReadModelV1,
 } from '@daoyuan/review/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import {
   ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
@@ -31,7 +32,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import { createDrizzleWorkshopContentDiffBaselinePort } from './drizzle-baseline';
+import { readReleaseDiffBaseline } from '@daoyuan/validation/server/release-baseline';
 
 import {
   resolveSubmissionPublicationCandidate,
@@ -41,6 +42,10 @@ import {
   readNativeSubmissionEntries,
   type ReviewEntryContentResolverFactory,
 } from './submission-entry-source';
+import {
+  readReviewReplacementEffect,
+  type ReviewReplacementOriginalReader,
+} from './replacement-originals';
 import type {
   ReviewBaselinePort,
   ReviewSubmissionAccessRead,
@@ -99,7 +104,11 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
   ) => Promise<string | null>;
-  /** Authorizes the raw read; the returned read runs after the transaction, since it may fetch resources. */
+  /**
+   * Authorizes the raw read; the returned read runs after the transaction,
+   * since it may fetch resources or, for an in-place replacement, its target's
+   * original.
+   */
   openSubmissionEntry: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -139,6 +148,8 @@ type CreateWorkshopReviewReadOperationsOptions<Transaction> = Readonly<{
   catalog: WorkshopValidationCatalogPort<Transaction>;
   currentRulesetVersion: string;
   entryContent: ReviewEntryContentResolverFactory;
+  /** Reads the originals in-place replacements patch; without it every original reads as unavailable. */
+  replacementOriginals?: ReviewReplacementOriginalReader;
 }>;
 
 const readDiffContent = Effect.fn('review.read-diff-content')(function* <Transaction>(
@@ -262,7 +273,9 @@ export function createWorkshopReviewReadOperations<Transaction>(
         try {
           resolutionEvidence = resolveSubmissionPublicationCandidate(
             submission.content,
-            trustedCatalogSnapshotCodec.decode(submission.validationSnapshot.trustedCatalog).data,
+            submission.validationSnapshot.trustedCatalog.schemaVersion === 2
+              ? submission.validationSnapshot.trustedCatalog.data
+              : trustedCatalogSnapshotCodec.decode(submission.validationSnapshot.trustedCatalog).data,
           );
         } catch (cause) {
           throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
@@ -303,9 +316,8 @@ export function createWorkshopReviewReadOperations<Transaction>(
     },
 
     // A section reads and verifies only the source it serves.
-    getSubmissionSection(actor, transaction, submissionId, rawQuery) {
+    getSubmissionSection(actor, transaction, submissionId, query) {
       return runPromise(Effect.gen(function* () {
-        const query = reviewSubmissionSectionQuerySchemaV2.parse(rawQuery);
         if (isReviewContentSectionQuery(query)) {
           return projectReviewContentSectionTransport(
             (yield* readVisibleContent(actor, transaction, submissionId)).contentEnvelope,
@@ -328,7 +340,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
             )))),
             query.offset,
           );
-      }));
+      }).pipe(Effect.map(section => reviewSubmissionSectionTransportSchemaV3.parse(section))));
     },
 
     getSubmissionReadme(actor, transaction, submissionId) {
@@ -345,15 +357,24 @@ export function createWorkshopReviewReadOperations<Transaction>(
         if (!entry) {
           throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review entry not found');
         }
-        // The explicit raw read returns the native body; summaries and section
-        // previews stay reference-only and never read resources.
         return () => runPromise(Effect.gen(function* () {
           const native = (yield* readNativeSubmissionEntries(submission, [entryId], options.entryContent))[entryId]!;
-          return reviewSubmissionEntryRawTransportSchemaV2.parse({
+          if (isWorkshopReplacementEntry(native)) {
+            return {
+              contentVersion: content.contentVersion,
+              entryId,
+              ...native,
+              effect: yield* readReviewReplacementEffect({
+                submissionId: submission.queueItem.submissionId,
+                entry: native,
+              }, options.replacementOriginals),
+            } as const;
+          }
+          return reviewSubmissionEntryRawTransportSchemaV3.parse({
             contentVersion: content.contentVersion,
             entryId,
-            type: native.type,
-            content: native.content,
+            ...native,
+            operation: 'add',
           });
         }));
       }));
@@ -388,9 +409,8 @@ export function createWorkshopReviewReadOperations<Transaction>(
         const submission = unwrapReviewPersistence((yield* awaitPort(
           options.persistence.readSubmissionContent(transaction, access),
         )));
-        return projectReviewDiffTransport(
-          createReviewDiff((yield* readDiffContent(transaction, submission, options.baseline))),
-        );
+        const sides = yield* readDiffContent(transaction, submission, options.baseline);
+        return projectReviewDiffTransport(createReviewDiff(sides), sides);
       }));
     },
 
@@ -423,13 +443,22 @@ export function createDrizzleWorkshopReviewReadOperations(
   options: Readonly<{
     catalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
     entryContent: ReviewEntryContentResolverFactory;
+    /** The app's reader of replacement originals; see `ReviewReplacementOriginalReader`. */
+    replacementOriginals?: ReviewReplacementOriginalReader;
   }>,
 ): WorkshopReviewReadOperations<WorkshopDatabaseTransaction> {
   return createWorkshopReviewReadOperations<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopReviewReadPersistence(),
-    baseline: createDrizzleWorkshopContentDiffBaselinePort(),
+    baseline: { readBaseline: (transaction, address) => runPromise(readReleaseDiffBaseline(transaction, address)) },
     catalog: options.catalog,
     currentRulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
     entryContent: options.entryContent,
+    ...(options.replacementOriginals === undefined ? {} : { replacementOriginals: options.replacementOriginals }),
   });
 }
+
+export type {
+  ReviewReplacementOriginal,
+  ReviewReplacementOriginalReader,
+  ReviewReplacementOriginalRequest,
+} from './replacement-originals';

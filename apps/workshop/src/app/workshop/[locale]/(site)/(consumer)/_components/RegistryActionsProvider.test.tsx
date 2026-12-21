@@ -67,6 +67,7 @@ const mockedNavigation = vi.hoisted(() => ({
 vi.mock('@daoyuan/previewer/workshop/session/WorkshopPreviewSession', () => ({
   useWorkshopPreviewPackageStore: () => ({
     subscribe: () => () => undefined,
+    getCoreVersion: () => null,
     getPackageSelections: () => mockedPreview.packages,
   }),
   useWorkshopPreviewPackage: (packageId: string) => ({
@@ -195,8 +196,9 @@ const exactRelease = {
   },
   relationCounts: { dependencies: 1, conflicts: 0 },
   relations: {
-    dependencies: [{ targetId: 'daoyuan.core', range: '>=5.2.0 <6.0.0' }],
+    dependencies: [{ targetId: 'daoyuan.core', range: '>=5.2.0 <6.0.0', interpretedTargetId: null }],
     conflicts: [],
+    ineligibleComponentIds: [],
     totalCount: 1,
     truncated: false,
   },
@@ -243,7 +245,7 @@ const emptyReleaseContent: ConsumerReleaseContentV1 = {
   entries: { items: [], totalCount: 0, truncated: false },
   assets: { items: [], totalCount: 0, truncated: false },
   styles: { items: [], totalCount: 0, truncated: false },
-  relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
+  relations: { dependencies: [], conflicts: [], ineligibleComponentIds: [], totalCount: 0, truncated: false },
 };
 
 describe('consumer Registry pages bound to preview actions', () => {

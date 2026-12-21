@@ -1,3 +1,4 @@
+import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import 'server-only';
 
 import { z } from 'zod';
@@ -20,13 +21,20 @@ import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-tex
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryKindSchemaAt,
+  type WorkshopReleasedReplacementEntry,
   workshopEntryOrderGroupSchemaAt,
 } from '@daoyuan/domain/entry-content';
-import { workshopEntryOrderGroup, workshopReleaseInventoryEntryIds } from '@daoyuan/domain/entry-content/facts';
+import {
+  isWorkshopReplacementEntry,
+  workshopEntryOrderGroup,
+  workshopReviewEntryIds,
+} from '@daoyuan/domain/entry-content/facts';
 import {
   isWorkshopEntryResourceReference,
   workshopEntryResourceDiffContent,
   type WorkshopEntryResourceReference,
+  type PatchReference,
+  type StoredResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
 import {
   submissionContentDataSchema,
@@ -43,6 +51,11 @@ const reviewDiffRelationProjectionSchemaV1 = z.strictObject({
 const reviewDiffEntryProjectionSchemaV1 = z.strictObject({
   entryId: entryIdSchema,
   type: workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+  /**
+   * Absent for an addition. A replacement compares by its target and edits,
+   * including the signed text baseline and hunks.
+   */
+  operation: z.literal('replace').optional(),
   content: z.json(),
   orderGroup: workshopEntryOrderGroupSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   order: z.number().int().nonnegative().safe(),
@@ -97,14 +110,21 @@ function projectRelations(
     }));
 }
 
+export function reviewReplacementContent(entry: WorkshopReleasedReplacementEntry | PatchReference) {
+  return isWorkshopEntryResourceReference(entry)
+    ? { target: entry.target, blobId: entry.source.blobId }
+    : workshopReplacementDocument(entry);
+}
+
 /** Structural content shared by immutable submissions and authoring Drafts. */
 export type ReviewDiffContentSource = Readonly<{
   dependencies: Readonly<Record<string, string>>;
   conflicts: Readonly<Record<string, string>>;
   entries: Readonly<Record<string, Readonly<{
     type: ReviewDiffEntryProjectionV1['type'];
+    operation?: 'add';
     content: ReviewDiffEntryProjectionV1['content'];
-  }> | WorkshopEntryResourceReference>>;
+  }> | WorkshopReleasedReplacementEntry | StoredResourceReference>>;
   assets: Readonly<Record<string, Readonly<{ label: string; path: string; blobId: string }>>>;
   readme: string | null;
   styles: Readonly<Record<string, string>>;
@@ -130,10 +150,20 @@ export function projectContentForReviewDiff(
       ...projectRelations(content.dependencies, 'dependency'),
       ...projectRelations(content.conflicts, 'conflict'),
     ],
-    entries: workshopReleaseInventoryEntryIds(content.ordering).map((entryId, order) => {
+    entries: workshopReviewEntryIds(content).map((entryId, order) => {
       const entry = content.entries[entryId];
       if (!entry) {
         throw new TypeError(`Content ordering references missing entry ${entryId}`);
+      }
+      if (isWorkshopReplacementEntry(entry)) {
+        return {
+          entryId,
+          type: entry.type,
+          operation: 'replace' as const,
+          content: reviewReplacementContent(entry),
+          orderGroup: workshopEntryOrderGroup(entry.type),
+          order,
+        };
       }
       return {
         entryId,

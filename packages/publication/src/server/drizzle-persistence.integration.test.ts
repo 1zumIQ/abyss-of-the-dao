@@ -1,3 +1,4 @@
+import { builtinDlcDefinitions, BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import { z } from 'zod';
@@ -6,6 +7,7 @@ import { eq, sql } from 'drizzle-orm';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
   PUBLICATION_BUILD_PROFILE_V3,
+  publicationBuildPlanCodec,
   publicationBuildPlanEnvelopeSchemaV1,
 } from '@daoyuan/publication/domain/build-plan';
 import {
@@ -44,6 +46,7 @@ import {
   createDrizzleWorkshopPublicationPersistence,
 } from '@daoyuan/publication/server/drizzle-persistence';
 import {
+  decodePersistedPublicationBuildPlan,
   publicationCanonicalIdentity,
 } from '@daoyuan/publication/server/canonical';
 import {
@@ -61,6 +64,13 @@ import {
 import { createPublicationAdministrationReads } from '@daoyuan/publication/server/administration-read';
 import { registerWorkshopPublicationManualRetry } from '@daoyuan/publication/server/manual-retry';
 import { PublicationObjectStorageError } from '@daoyuan/publication/server/object-storage';
+import {
+  approvalCatalogOf,
+  approvalCatalogReference,
+  storeApprovalCardManifests,
+  type ApprovalCardManifestRecord,
+} from '@daoyuan/publication/server/approval-catalog';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { createWorkshopPublicationReconciliationService } from './workflow-reconciliation';
 import type {
   WorkshopDatabase,
@@ -99,6 +109,7 @@ import {
   seedPackageRelationPublication,
   relationTargetPackageId,
   actor,
+  entryId,
   regexEntryId,
   submissionEnvelope,
   sourceLineage,
@@ -582,6 +593,14 @@ async function readBuildHash(): Promise<string> {
 sharePublicationDatabaseAcrossFile();
 beforeEach(openPublicationDatabase);
 afterEach(closePublicationDatabase);
+
+/** Entries as content written before entry operations stated them: additions without the field. */
+function withoutEntryOperations(entries: Readonly<Record<string, object>>): Record<string, object> {
+  return Object.fromEntries(Object.entries(entries).map(([entryId, entry]) => {
+    const { operation: _operation, ...addition } = entry as Readonly<Record<string, unknown>>;
+    return [entryId, addition];
+  }));
+}
 
 describe('Drizzle Publication persistence', () => {
   it.each([
@@ -1515,6 +1534,94 @@ describe('Drizzle Publication persistence', () => {
     });
   });
 
+  it('stores each materialized release entry as an addition with its slot and no target', async () => {
+    const record = await lockedFinalizationRecord();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
+    await inTransaction(async (transaction) => unwrapPublicationPersistenceResult(
+      await persistence.finalizeReleasePostCas(transaction, record, async () => null),
+    ));
+    const rows = await testDatabase.database.query<Record<string, unknown>>(`
+      select operation, target_owner_id, target_entry_id, order_group, ordinal, default_enabled
+      from workshop_package_release_entries
+    `);
+    expect(rows.rows.length).toBeGreaterThan(0);
+    for (const row of rows.rows) {
+      expect(row).toMatchObject({ operation: 'add', target_owner_id: null, target_entry_id: null });
+      expect(row.order_group).not.toBeNull();
+      expect(row.ordinal).not.toBeNull();
+      expect(row.default_enabled).not.toBeNull();
+    }
+  });
+
+  it('projects a replacement with its target and no slot or switch', async () => {
+    const { finalization, publishedAt } = await lockedFinalizationRecord();
+    const read = structuredClone(finalization);
+    const manifest = read.build.data.signedManifest.manifest;
+    const content = read.submissionContent.data;
+    if (manifest.schemaVersion < 3 || !('contentVersion' in manifest.payload)) throw new Error('Expected a tagged manifest');
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow_mountain' };
+    const indexed = manifest.payload.entries[entryId]!;
+    Object.assign(manifest.payload, {
+      contentVersion: 4,
+      // Entry-content 4 index entries state their operation.
+      entries: {
+        ...Object.fromEntries(Object.entries(manifest.payload.entries).map(([id, entry]) => [id, { ...entry, operation: 'add' }])),
+        [entryId]: { type: indexed.type, operation: 'replace', path: indexed.path },
+      },
+      ordering: { ...manifest.payload.ordering, worldbookOrder: [] },
+    });
+    Object.assign(content, {
+      entries: {
+        ...content.entries,
+        [entryId]: { type: 'worldbook', operation: 'replace', target, patch: [{ op: 'replace', path: '/worldbook/content', value: 'Snow.' }] },
+      },
+      ordering: { ...content.ordering, worldbookOrder: [] },
+    });
+    // The release records the build envelope, which carries the same manifest.
+    Object.assign((read.build.envelope as { data: typeof read.build.data }).data.signedManifest.manifest.payload, manifest.payload);
+    const release = projectPackageRelease(read, publishedAt);
+    expect(release.entries.find((entry) => entry.entryId === entryId)).toEqual({
+      entryId,
+      kind: 'worldbook',
+      operation: 'replace',
+      target,
+      archivePath: indexed.path,
+      contentHash: expect.any(String),
+      byteLength: expect.any(Number),
+    });
+    // Replacements sort after every addition.
+    expect(release.entries.at(-1)?.entryId).toBe(entryId);
+    expect(release.entries.filter(({ operation }) => operation === 'add').length).toBe(release.entries.length - 1);
+  });
+
+  it('projects a built-in dependency without a Workshop package record', async () => {
+    const { finalization, publishedAt } = await lockedFinalizationRecord();
+    const read = structuredClone(finalization);
+    const targetId = builtinDlcDefinitions[0]!.packageId;
+    const dependencies = { [targetId]: BUNDLE_CORE_VERSION };
+    read.build.data.signedManifest.manifest.payload.dependencies = dependencies;
+    (read.build.envelope as { data: typeof read.build.data }).data.signedManifest.manifest.payload.dependencies = dependencies;
+    Object.assign(read.submissionContent.data, { dependencies });
+    expect(projectPackageRelease(read, publishedAt).relations).toEqual([{
+      relationKind: 'dependency', targetKind: 'component', targetId,
+      versionRange: BUNDLE_CORE_VERSION, targetPackageRecordId: null,
+    }]);
+  });
+
+  it('refuses a new release that names a card component other than the core', async () => {
+    const { finalization, publishedAt } = await lockedFinalizationRecord();
+    expect(projectPackageRelease(finalization, publishedAt).relations).toContainEqual(
+      expect.objectContaining({ targetKind: 'component', targetId: 'daoyuan.core' }),
+    );
+    const read = structuredClone(finalization);
+    const payload = read.build.data.signedManifest.manifest.payload;
+    payload.dependencies = { ...payload.dependencies, 'daoyuan.realm.xuantian': '^5.2.0' };
+    (read.build.envelope as { data: typeof read.build.data }).data.signedManifest.manifest.payload.dependencies = payload.dependencies;
+    expect(() => projectPackageRelease(read, publishedAt)).toThrow(
+      expect.objectContaining({ code: 'PUBLICATION_RELEASE_PROJECTION_INVALID' }),
+    );
+  });
+
   it('finalizes a frozen package relation after its target is withdrawn', async () => {
     await seedPackageRelationPublication();
     const services = createStepService(registryWithoutHandoff);
@@ -1823,7 +1930,7 @@ describe('Drizzle Publication persistence', () => {
     // keeps the inline-content kinds.
     const legacyContent = {
       ...scriptlessContent,
-      entries: Object.fromEntries(Object.entries(entries).filter(([, entry]) => !('source' in entry))),
+      entries: withoutEntryOperations(Object.fromEntries(Object.entries(entries).filter(([, entry]) => !('source' in entry)))),
     };
     const historicalOrdering = { ...legacyOrdering, regexOrder: [] };
     const content = version === 1
@@ -2031,6 +2138,103 @@ describe('Drizzle Publication persistence', () => {
     await expect(inTransaction((transaction) => (
       persistence.readSealedBuild(transaction, fence)
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+  });
+});
+
+describe('approval catalogs that name their CardManifests', () => {
+  /**
+   * Rewrites the stored plan as Plan v5 with `reference` (by default, the
+   * stored catalog's own) and stores `cardManifests` (by default, its rows).
+   */
+  async function referenceStoredPlan(options: Readonly<{
+    reference?: (split: ReturnType<typeof approvalCatalogReference>) => ReturnType<typeof approvalCatalogReference>;
+    cardManifests?: readonly ApprovalCardManifestRecord[];
+  }> = {}) {
+    const { rows: [stored] } = await testDatabase.database.query<{ input_envelope: unknown; input_hash: string }>(`
+      select input_envelope, input_hash from workshop_release_publications
+      where release_publication_id = $1
+    `, [ids.publication]);
+    if (!stored) throw new Error('The publication fixture has no stored plan');
+    const plan = decodePersistedPublicationBuildPlan(stored.input_envelope, stored.input_hash).data;
+    const catalog = approvalCatalogOf(plan, []);
+    const split = (options.reference ?? ((value) => value))(approvalCatalogReference(catalog));
+    const { approvalCatalog: _embedded, ...planData } = plan as typeof plan & { approvalCatalog?: unknown };
+    const envelope = publicationBuildPlanCodec.encode({
+      ...planData,
+      approvalCatalogReference: split.reference,
+      approvalCatalogHash: split.approvalCatalogHash,
+    });
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_release_publications set input_envelope = $2::jsonb, input_hash = $3
+        where release_publication_id = $1
+      `, [ids.publication, JSON.stringify(envelope), canonicalHash(envelope)]);
+    });
+    await inTransaction((transaction) => runPromise(
+      storeApprovalCardManifests(transaction, options.cardManifests ?? split.cardManifests),
+    ));
+    return { catalog, envelope };
+  }
+
+  const readPlanning = async () => {
+    const fence = initialPublicationAddress();
+    await createStepService(registryWithoutHandoff).registerAndClaimAttempt(fence);
+    return inTransaction((transaction) => (
+      createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readPlanning(transaction, fence)
+    ));
+  };
+
+  it('builds from the materialized catalog and seals Build v6 without the CardManifests', async () => {
+    const { catalog, envelope } = await referenceStoredPlan();
+    expect(envelope.schemaVersion).toBe(5);
+
+    const fence = await sealFinalizablePublication();
+    const planning = await inTransaction((transaction) => (
+      createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readPlanning(transaction, fence)
+    ));
+    const { rows: [sealed] } = await testDatabase.database.query<{ build_envelope: { schemaVersion: number } }>(
+      'select build_envelope from workshop_publication_builds',
+    );
+
+    expect(planning).toMatchObject({ ok: true, value: { trustedCatalog: catalog } });
+    expect(sealed?.build_envelope.schemaVersion).toBe(6);
+    expect(JSON.stringify(sealed?.build_envelope)).not.toContain('"cardManifests"');
+  });
+
+  it.each([
+    ['names a CardManifest that is not stored', () => ({
+      reference: (split: ReturnType<typeof approvalCatalogReference>) => ({
+        ...split,
+        reference: { ...split.reference, cardManifestHashes: ['e'.repeat(64)] },
+      }),
+      cardManifests: [],
+    })],
+    ['names a stored CardManifest that does not match its hash', () => {
+      const manifestHash = 'f'.repeat(64);
+      return {
+        reference: (split: ReturnType<typeof approvalCatalogReference>) => ({
+          ...split,
+          reference: { ...split.reference, cardManifestHashes: [manifestHash] },
+        }),
+        cardManifests: [{ manifestHash, manifestEnvelope: { schemaVersion: 1, data: {} } }],
+      };
+    }],
+  ])('fails planning closed when the plan %s', async (_case, options) => {
+    await referenceStoredPlan(options());
+
+    await expect(readPlanning()).resolves.toMatchObject({
+      ok: false, code: 'data_integrity', cause: { name: 'ApprovalCatalogIntegrityError' },
+    });
+  });
+
+  it.each([
+    ['update', "update workshop_approval_card_manifests set manifest_envelope = '{}'::jsonb"],
+    ['delete', 'delete from workshop_approval_card_manifests'],
+  ])('refuses to %s a stored CardManifest', async (_case, statement) => {
+    await referenceStoredPlan();
+
+    await expect(testDatabase.database.query(statement))
+      .rejects.toThrow('Workshop approval CardManifests are immutable');
   });
 });
 
@@ -2265,16 +2469,18 @@ describe('Publication finalization reads', () => {
     const fence = await sealFinalizablePublication();
     const unmarked = await readFinalizationValue(fence);
     const stored = unmarked.submissionContent.data.entries[regexEntryId];
-    if (stored === undefined || !('source' in stored) || stored.source.kind !== 'draft_private') {
+    if (stored === undefined || stored.operation !== 'add' || !('source' in stored) || stored.source.kind !== 'draft_private') {
       throw new Error('Expected a draft-private Regex reference fixture');
     }
-    // The backfilled v3 form: only the moved body is a marker naming its resource.
+    // The backfilled v3 form: only the moved body is a marker naming its
+    // resource. Shipped v3 content predates entry operations.
     const markedEnvelope = {
       schemaVersion: 3,
       data: {
         ...submissionEnvelope.data,
+        contentVersion: 3,
         entries: {
-          ...submissionEnvelope.data.entries,
+          ...withoutEntryOperations(submissionEnvelope.data.entries),
           [regexEntryId]: {
             type: 'regex',
             content: legacyEntryContentMarker(stored.source, {

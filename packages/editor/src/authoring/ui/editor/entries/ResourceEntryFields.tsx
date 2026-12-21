@@ -3,11 +3,11 @@ import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { FeedbackHint } from '@daoyuan/ui/feedback';
-import { Field, FieldLabel } from '@daoyuan/ui/field';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 import { Input } from '@daoyuan/ui/input';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
-import { Check, RefreshCw } from 'lucide-react';
+import { Check, ChevronRight, RefreshCw } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
 
 import type { WorkshopEntryResourceReference } from '@daoyuan/domain/entry-content/resource';
@@ -26,6 +26,7 @@ import { entryContentNativeJson, type EntryContentImportCandidate } from '../../
 import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import { messages } from './messages';
 import { entryTypeLabel } from './kinds';
+import { FieldLabel, Section, Tip, TipText } from './kinds/field-ui';
 
 type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en> | { finding: FindingPresentation };
 
@@ -93,12 +94,7 @@ export function ResourceEntryFields({
       }
       setReplacing(true);
       yield* Effect.gen(function* () {
-        const decoded = yield* Effect.result(portStep(() => file.arrayBuffer()).pipe(
-          Effect.flatMap((buffer) => Effect.try({
-            try: () => new TextDecoder('utf-8', { fatal: true }).decode(buffer),
-            catch: (cause) => cause,
-          })),
-        ));
+        const decoded = yield* Effect.result(readEntryFile(file));
         if (Result.isFailure(decoded)) {
           setReplaceMessage({ messageKey: "resourceentry.replaceFileUnreadable" });
           return;
@@ -126,31 +122,54 @@ export function ResourceEntryFields({
     }));
   }
 
+  const titleId = `${idPrefix}-resource`;
   return (
-    <div className="c-entries-entity">
-      <Field>
-        <FieldLabel htmlFor={`${idPrefix}-name`}>{translateCopy("resourceentry.name")}</FieldLabel>
-        <Input
-          id={`${idPrefix}-name`}
-          value={entry.name}
-          {...codePointLimit(editorEntryKind(entry.type).labelMaxLength)}
-          disabled={!editable}
-          onChange={(event) => update({ ...entry, name: event.currentTarget.value })}
-        />
-      </Field>
-      <SettingsToggleRow
-        id={`${idPrefix}-enabled`}
-        label={translateCopy("resourceentry.enabledByDefault")}
-        checked={entry.enabled}
-        disabled={!editable}
-        onCheckedChange={(enabled) => update({ ...entry, enabled })}
-      />
+    <>
+      <Section title={translateCopy('fields.resourceEntry')}>
+        <div className="c-grid-2">
+          <div className="c-field">
+            <FieldLabel label={translateCopy('resourceentry.name')} htmlFor={`${idPrefix}-name`} />
+            <Input
+              id={`${idPrefix}-name`}
+              value={entry.name}
+              title={entry.name || undefined}
+              {...codePointLimit(editorEntryKind(entry.type).labelMaxLength)}
+              disabled={!editable}
+              onChange={(event) => update({ ...entry, name: event.currentTarget.value })}
+            />
+          </div>
+        </div>
+      </Section>
+      <Section title={translateCopy('fields.resourceBehavior')}>
+        <div className="c-switches" data-cells="1">
+          <Tip
+            content={(
+              <TipText title={translateCopy('resourceentry.enabledByDefault')}>
+                <span>{translateCopy('fields.resourceEnabledTip')}</span>
+              </TipText>
+            )}
+          >
+            <div className="c-switch-cell">
+              <SettingsToggleRow
+                id={`${idPrefix}-enabled`}
+                label={translateCopy('resourceentry.enabledByDefault')}
+                checked={entry.enabled}
+                disabled={!editable}
+                onCheckedChange={(enabled) => update({ ...entry, enabled })}
+              />
+            </div>
+          </Tip>
+        </div>
+      </Section>
 
-      <section className="c-panel c-entries-resource" aria-labelledby={`${idPrefix}-resource`} aria-busy={replacing}>
-        <div className="c-entries-resource__head">
-          <h4 id={`${idPrefix}-resource`}>{translateCopy("resourceentry.resource")}</h4>
-          <div className="c-entries-resource__actions">
-            <label htmlFor={`${idPrefix}-replace`} className="sr-only">{translateCopy("resourceentry.replaceResource")}</label>
+      <section className="c-sec c-entries-resource" aria-labelledby={titleId} aria-busy={replacing}>
+        <div className="c-sec__head">
+          <h4 id={titleId}>{translateCopy('resourceentry.resource')}</h4>
+          <HelpHint label={translateCopy('resourceentry.resource')} size="compact">
+            {translateCopy('resourceentry.replaceHelp', { value1: kindLabel })}
+          </HelpHint>
+          <div className="c-sec__aside c-entries-resource__actions">
+            <label htmlFor={`${idPrefix}-replace`} className="sr-only">{translateCopy('resourceentry.replaceResource')}</label>
             <input
               ref={fileInputRef}
               id={`${idPrefix}-replace`}
@@ -160,54 +179,56 @@ export function ResourceEntryFields({
               disabled={!editable || replacing}
               onChange={(event) => void replaceFromFile(event)}
             />
+            {renderedReplaceMessage ? <FeedbackHint
+              label={translateCopy('resourceentry.replaceResource')}
+              message={renderedReplaceMessage}
+            >
+              {replaceFailureDetails ? <FailureDetails {...replaceFailureDetails} /> : null}
+            </FeedbackHint> : null}
             <Button
               type="button"
               size="sm"
               variant="outline"
               disabled={!editable || replacing}
-              aria-describedby={`${idPrefix}-replace-help`}
               onClick={() => fileInputRef.current?.click()}
             >
               {replacing ? <LoadingIcon /> : <RefreshCw aria-hidden="true" />}
-              {replacing ? translateCopy("resourceentry.replacing") : translateCopy("resourceentry.chooseReplacementFile")}
+              {replacing ? translateCopy('resourceentry.replacing') : translateCopy('resourceentry.chooseReplacementFile')}
             </Button>
-            {renderedReplaceMessage ? <FeedbackHint
-              label={translateCopy("resourceentry.replaceResource")}
-              message={renderedReplaceMessage}
-            >
-              {replaceFailureDetails ? <FailureDetails {...replaceFailureDetails} /> : null}
-            </FeedbackHint> : null}
           </div>
         </div>
-        <dl className="c-entries-resource__facts">
-          <div>
-            <dt>{translateCopy("resourceentry.source")}</dt>
+        <dl className="c-entries-resource__facts c-grid-4">
+          <div className="c-field">
+            <dt className="c-label">{translateCopy('resourceentry.source')}</dt>
             <dd>{entry.source.kind === 'inherited_release'
-              ? translateCopy("resourceentry.inheritedFromRelease")
-              : translateCopy("resourceentry.uploadedForThisDraft")}</dd>
+              ? translateCopy('resourceentry.inheritedFromRelease')
+              : translateCopy('resourceentry.uploadedForThisDraft')}</dd>
           </div>
-          <div>
-            <dt>{translateCopy("resourceentry.contentHash")}</dt>
-            <dd><code className="c-mono" title={entry.source.blobId}>{shortBlobId(entry.source.blobId)}</code></dd>
+          <div className="c-field">
+            <dt className="c-label">{translateCopy('resourceentry.contentHash')}</dt>
+            <dd>
+              <Tip content={<code>{entry.source.blobId}</code>}>
+                <code className="c-mono" tabIndex={0}>{shortBlobId(entry.source.blobId)}</code>
+              </Tip>
+            </dd>
           </div>
-          <div>
-            <dt>{translateCopy("resourceentry.size")}</dt>
-            <dd>{translateCopy("resourceentry.sizeKib", {
+          <div className="c-field">
+            <dt className="c-label">{translateCopy('resourceentry.size')}</dt>
+            <dd>{translateCopy('resourceentry.sizeKib', {
               value1: (entry.source.byteLength / KIB).toLocaleString(locale, { maximumFractionDigits: 1 }),
             })}</dd>
           </div>
         </dl>
-        <p className="c-entries-resource__help" id={`${idPrefix}-replace-help`}>{translateCopy("resourceentry.replaceHelp", { value1: kindLabel })}</p>
         {replaceOutcome !== null ? (
           <p className="c-entries-resource__result c-feedback-text" data-tone="success" role="status">
             <Check aria-hidden="true" />
-            <span>{replaceOutcome === 'unchanged' ? translateCopy("resourceentry.unchanged") : translateCopy("resourceentry.replaced")}</span>
+            <span>{replaceOutcome === 'unchanged' ? translateCopy('resourceentry.unchanged') : translateCopy('resourceentry.replaced')}</span>
           </p>
         ) : null}
       </section>
 
       <EntrySourceView key={entry.source.blobId} draftId={draftId} entryId={entryId} />
-    </div>
+    </>
   );
 }
 
@@ -221,6 +242,7 @@ function EntrySourceView({ draftId, entryId }: Readonly<{ draftId: string; entry
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const [source, setSource] = useState<SourceState>({ state: 'idle' });
+  const [open, setOpen] = useState(false);
 
   function fetchSource(): void {
     setSource({ state: 'loading' });
@@ -233,23 +255,41 @@ function EntrySourceView({ draftId, entryId }: Readonly<{ draftId: string; entry
   }
 
   return (
-    <details
-      className="c-disclosure c-disclosure--boxed c-entries-json"
-      onToggle={(event) => {
-        if (event.currentTarget.open && source.state === 'idle') fetchSource();
-      }}
-    >
-      <summary>{translateCopy("resourceentry.viewSource")}</summary>
-      {source.state === 'loading' ? <p role="status">{translateCopy("resourceentry.loadingSource")}</p> : null}
-      {source.state === 'failed' ? (
-        <div role="alert">
-          <p>{presentAuthoringFailureNotice({ error: source.error, fallbackKey: "resourceentry.sourceUnavailable" }, messages, locale)}</p>
-          <Button type="button" size="sm" variant="outline" onClick={fetchSource}>
-            {translateCopy("resourceentry.retryLoadingSource")}
-          </Button>
+    <section className="c-sec c-sec--advanced">
+      <details
+        className="c-advanced c-entries-json"
+        onToggle={(event) => {
+          const opened = event.currentTarget.open;
+          setOpen(opened);
+          if (opened && source.state === 'idle') fetchSource();
+        }}
+      >
+        <summary className="c-ed-disclosure" data-state={open ? 'open' : 'closed'}>
+          <ChevronRight aria-hidden="true" />
+          <b>{translateCopy('resourceentry.viewSource')}</b>
+        </summary>
+        <div className="c-advanced__body">
+          {source.state === 'loading' ? <p className="c-hint" role="status">{translateCopy('resourceentry.loadingSource')}</p> : null}
+          {source.state === 'failed' ? (
+            <div role="alert">
+              <p>{presentAuthoringFailureNotice({ error: source.error, fallbackKey: 'resourceentry.sourceUnavailable' }, messages, locale)}</p>
+              <Button type="button" size="sm" variant="outline" onClick={fetchSource}>
+                {translateCopy('resourceentry.retryLoadingSource')}
+              </Button>
+            </div>
+          ) : null}
+          {source.state === 'loaded' ? <pre className="c-mono">{source.json}</pre> : null}
         </div>
-      ) : null}
-      {source.state === 'loaded' ? <pre className="c-mono">{source.json}</pre> : null}
-    </details>
+      </details>
+    </section>
+  );
+}
+
+export function readEntryFile(file: File) {
+  return portStep(() => file.arrayBuffer()).pipe(
+    Effect.flatMap(buffer => Effect.try({
+      try: () => new TextDecoder('utf-8', { fatal: true }).decode(buffer),
+      catch: cause => cause,
+    })),
   );
 }

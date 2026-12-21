@@ -2,13 +2,22 @@ import { describe, expect, it } from 'vitest';
 
 import {
   exactReleasePageRoute,
+  interpretedReleaseTarget,
   formatPublishedDateCompact,
   packagePageRoute,
   publisherInitial,
+  replacementTargetOwnerLabel,
   workshopDirectoryPath,
 } from './presentation';
 
 describe('Workshop Registry presentation projections', () => {
+  it('names only the status bars a historical conflict excludes on the active card', () => {
+    const relation = { targetId: 'daoyuan.regex.core.mvu.statusbar', interpretedTargetId: null, range: '*' };
+    expect(interpretedReleaseTarget('conflict', relation)).toBeNull();
+    expect(interpretedReleaseTarget('conflict', relation, '5.6.0')).not.toContain('qiyue_statusbar');
+    expect(interpretedReleaseTarget('conflict', relation, '5.7.1')).toContain('dlc:daoyuan.qiyue_statusbar');
+  });
+
   it('builds canonical, encoded public routes without leaking raw package IDs', () => {
     const publisherId = `pub_v1_${'a'.repeat(32)}`;
     const packageId = `mod:${publisherId}.snow`;
@@ -26,6 +35,12 @@ describe('Workshop Registry presentation projections', () => {
       '/workshop?query=%E9%9B%AA+%E6%99%AF&type=mod&tag=character',
     );
     expect(workshopDirectoryPath({ query: null, type: 'all', tag: null })).toBe('/workshop');
+  });
+
+  it('names a replacement target owner by the core ID or a package local name', () => {
+    expect(replacementTargetOwnerLabel('daoyuan.core')).toBe('daoyuan.core');
+    expect(replacementTargetOwnerLabel('dlc:daoyuan.workshop_character_pool')).toBe('workshop_character_pool');
+    expect(replacementTargetOwnerLabel(`mod:pub_v1_${'a'.repeat(32)}.snow`)).toBe('snow');
   });
 
   it('takes the publisher initial from the trimmed display name', () => {

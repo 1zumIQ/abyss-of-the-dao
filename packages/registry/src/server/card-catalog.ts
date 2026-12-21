@@ -1,43 +1,42 @@
 import 'server-only';
 
 import {
-  loadPublishedCardManifestReviewedSnapshot,
-  loadPublishedCardManifestSnapshot,
-  type PublishedCardManifestReviewedSnapshot,
-  type PublishedCardManifestSnapshot,
+  loadPublishedCardCoreSnapshot,
+  loadVerifiedCardCoreSnapshot,
+  type PublishedCardCoreSnapshot,
 } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 export type WorkshopRegistryCardCatalogLoader = () => Promise<
-  readonly PublishedCardManifestSnapshot[]
+  readonly PublishedCardCoreSnapshot[]
 >;
 
 type PublishedWorkshopRegistryCardCatalogSources = Readonly<{
   coreVersions: readonly string[];
-  loadSnapshot(coreVersion: string): Promise<PublishedCardManifestSnapshot>;
+  loadSnapshot(coreVersion: string): Promise<PublishedCardCoreSnapshot>;
   loadReviewedSnapshot(
     coreVersion: string,
-  ): Promise<PublishedCardManifestReviewedSnapshot>;
+  ): Promise<PublishedCardCoreSnapshot>;
 }>;
 
 /** Keeps the strict and deferred-integrity paths independently lazy. */
 export function createPublishedWorkshopRegistryCardCatalogLoaders(
   sources: PublishedWorkshopRegistryCardCatalogSources,
 ) {
-  let fullCatalog: Promise<readonly PublishedCardManifestSnapshot[]> | undefined;
+  let fullCatalog: Promise<readonly PublishedCardCoreSnapshot[]> | undefined;
   let reviewedCatalog: Promise<
-    readonly PublishedCardManifestReviewedSnapshot[]
+    readonly PublishedCardCoreSnapshot[]
   > | undefined;
 
   return Object.freeze({
-    loadCardCatalog: (): Promise<readonly PublishedCardManifestSnapshot[]> => {
+    loadCardCatalog: (): Promise<readonly PublishedCardCoreSnapshot[]> => {
       fullCatalog ??= Promise.all(
         sources.coreVersions.map((coreVersion) => sources.loadSnapshot(coreVersion)),
       );
       return fullCatalog;
     },
     loadReviewedCardCatalog: (): Promise<
-      readonly PublishedCardManifestReviewedSnapshot[]
+      readonly PublishedCardCoreSnapshot[]
     > => {
       reviewedCatalog ??= Promise.all(
         sources.coreVersions.map((coreVersion) => (
@@ -51,8 +50,8 @@ export function createPublishedWorkshopRegistryCardCatalogLoaders(
 
 const publishedCatalogLoaders = createPublishedWorkshopRegistryCardCatalogLoaders({
   coreVersions: CARD_MANIFEST_CORE_VERSIONS,
-  loadSnapshot: loadPublishedCardManifestSnapshot,
-  loadReviewedSnapshot: loadPublishedCardManifestReviewedSnapshot,
+  loadSnapshot: loadVerifiedCardCoreSnapshot,
+  loadReviewedSnapshot: loadPublishedCardCoreSnapshot,
 });
 
 /** Loads the reviewed, Git-owned CardManifest catalog without database fallbacks. */
@@ -65,7 +64,7 @@ export const loadPublishedWorkshopRegistryCardCatalog: WorkshopRegistryCardCatal
  * fixed Registry Index before deciding whether a complete graph proof exists.
  */
 export const loadPublishedWorkshopRegistryReviewedCardCatalog = (
-  (): Promise<readonly PublishedCardManifestReviewedSnapshot[]> => (
+  (): Promise<readonly PublishedCardCoreSnapshot[]> => (
     publishedCatalogLoaders.loadReviewedCardCatalog()
   )
 );

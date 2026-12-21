@@ -1,13 +1,12 @@
 import 'server-only';
 
+import { parseReleaseGovernanceQuery } from '@/app/workshop/_lib/governance-query';
+
 import { z } from 'zod';
 
 import {
-  listWorkshopPackageReleaseGovernanceQuerySchemaV1,
   workshopModerationPackageRecordIdSchema,
-  workshopPackageReleaseGovernanceCursorSchemaV1,
   workshopPackageReleaseGovernanceResponseCodec,
-  WorkshopPackageReleaseGovernanceSchemaVersion,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import {
   readWorkshopPackageReleases,
@@ -26,7 +25,6 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { createWorkshopModerationReader } from './reader';
 import {
   openWorkshopModerationRequest,
-  readWorkshopModerationQuery,
   respondWorkshopModerationRoute,
   workshopModerationHttpError,
   workshopModerationJsonResponse,
@@ -38,43 +36,6 @@ type DynamicParameters = Readonly<Record<string, string>>;
 const packageParametersSchema = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
 });
-const LIMIT_PATTERN = /^(?:[1-9]|[1-4]\d|50)$/u;
-const QUERY_KEYS: ReadonlySet<string> = new Set([
-  'schemaVersion',
-  'cursorPublishedAt',
-  'cursorReleaseId',
-  'limit',
-]);
-
-export function parseReleaseGovernanceQuery(request: Request) {
-  const values = readWorkshopModerationQuery(request, QUERY_KEYS);
-  if (!values) return null;
-  const schemaVersion = values.get('schemaVersion');
-  if (
-    schemaVersion !== undefined
-    && schemaVersion !== String(WorkshopPackageReleaseGovernanceSchemaVersion)
-  ) {
-    return null;
-  }
-  const hasCursorTime = values.has('cursorPublishedAt');
-  const hasCursorId = values.has('cursorReleaseId');
-  if (hasCursorTime !== hasCursorId) return null;
-  const cursor = hasCursorTime
-    ? workshopPackageReleaseGovernanceCursorSchemaV1.safeParse({
-        publishedAt: values.get('cursorPublishedAt'),
-        releaseId: values.get('cursorReleaseId'),
-      })
-    : null;
-  if (cursor && !cursor.success) return null;
-  const limit = values.get('limit');
-  if (limit !== undefined && !LIMIT_PATTERN.test(limit)) return null;
-  const parsed = listWorkshopPackageReleaseGovernanceQuerySchemaV1.safeParse({
-    ...(cursor ? { cursor: cursor.data } : {}),
-    ...(limit === undefined ? {} : { limit: Number(limit) }),
-  });
-  return parsed.success ? parsed.data : null;
-}
-
 export function createReleaseGovernanceHandlers(
   dependencies: WorkshopModerationHandlerDependencies,
 ) {

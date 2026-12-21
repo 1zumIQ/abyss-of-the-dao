@@ -1,10 +1,11 @@
-import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { releaseSupportsCoreVersion } from '@daoyuan/previewer/domain';
+import { installedCardBundles } from '@daoyuan/previewer/domain/actual-state';
+import { pinnedRegistryLookupV1, releaseSelection } from '@daoyuan/previewer/domain/pinned-registry';
 import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
-import type { LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
+import type { PackageIntentCommand } from '@daoyuan/previewer/domain/package-intent';
+import type { EvaluatedProposal } from '@daoyuan/previewer/domain/character-pool';
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
-import type { InstalledPackageRecognitionV1 } from '@daoyuan/previewer/domain/installed-package-recognition';
-import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
   applyLocalPreviewPackageContentOperationV1,
   localPreviewPackageContentKeyV1,
@@ -13,32 +14,34 @@ import {
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import {
-  applyLocalPreviewDirectSwitchActionV1,
-  commitPreparedLocalPreviewProposalActionV1,
-  createLocalPreviewProposalStateV1,
-  discardLastLocalPreviewProposalUndoFrameV1,
+  commitLocalPreviewProposal,
+  evaluateLocalPreviewSelection,
   localPreviewProposalVisibleStateEqualV1,
   type LocalPreviewDirectSwitchActionV1,
   type LocalPreviewPackageBatchMemberV1,
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewReleaseDefaultsResultV1,
-  type LocalPreviewResolvedPackageSelectionV1,
   type PreparedLocalPreviewProposalActionV1,
 } from '@daoyuan/previewer/domain/proposal';
 import {
   hydratedReleaseDocumentClosuresEquivalentV1,
-  hydratedReleaseLookup,
   previewReleaseEntries,
   type HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
+import {
+  analyzeLocalPreviewReplacements,
+  localPreviewReplacementEffectiveDefaults,
+  localPreviewReplacementTargetKey,
+  type LocalPreviewReplacementAnalysis,
+} from '@daoyuan/previewer/domain/replacements';
 
 import type {
   WorkshopPreviewPackageIntentDirection,
   WorkshopPreviewWorkerRequest,
 } from './protocol';
 import type {
-  WorkshopPreviewProposalUndo,
+  WorkshopPreviewWorkerActionCheckpoint,
   WorkshopPreviewWorkerUndo,
 } from './runtime-action-checkpoint';
 import {
@@ -49,6 +52,7 @@ import {
   PackageSelectionError,
   PresetOnlyPackageSelectionError,
 } from './runtime-errors';
+import { workshopPreviewReplacementReleases, type WorkshopPreviewReplacementSession } from './runtime-replacements';
 import type { WorkshopPreviewPackageIntentCoordinator } from './runtime-package-intents';
 import {
   requireWorkshopPreviewRegistry,
@@ -63,27 +67,33 @@ type PackageIntentsRequest = Extract<WorkshopPreviewWorkerRequest, {
   kind: 'set-package-intents';
 }>;
 
-type PackageIntentMember = Readonly<{
-  packageId: string;
-  intent: PackageIntentRequest['intent'];
+export type ProposalOutcome = Readonly<{
+  kind: 'state';
+  analysis?: LocalPreviewReplacementAnalysis;
+  packageIntentDirection?: WorkshopPreviewPackageIntentDirection | null;
 }>;
 
-export type PendingProposalCommit = Readonly<{
-  prepared: PreparedLocalPreviewProposalActionV1;
-  // A batch commits several intents at once and reports no single direction.
+export type ProposalCandidate = EvaluatedProposal & Readonly<{
+  switchAction?: LocalPreviewDirectSwitchActionV1;
+}>;
+
+export type ProposalAction = Pick<PreparedLocalPreviewProposalActionV1, 'before' | 'actionId'> & Readonly<{
+  // A batch commits its accepted intents together.
   mutation: Readonly<{
     kind: 'intents';
-    intents: readonly PackageIntentMember[];
+    intents: readonly PackageIntentCommand[];
     direction: WorkshopPreviewPackageIntentDirection | null;
   }> | Readonly<{ kind: 'proposal' }>;
-  undo: WorkshopPreviewProposalUndo;
+}>;
+
+export type PendingProposalCommit = PreparedLocalPreviewProposalActionV1 & ProposalAction & Readonly<{
+  fallback?: ProposalCandidate;
 }>;
 
 /** What a set-package-intent reads, and the overlay it can commit directly. */
 type WorkshopPreviewPackageIntentContext = Readonly<{
   registry: WorkshopPreviewRegistryState | null;
   binding: LocalCardManifestBindingV1 | null;
-  actualState: LocalPreviewActualStateV1 | null;
   proposalState: LocalPreviewProposalStateV1 | null;
   actualReleases: ReadonlyMap<string, string>;
   packageIntents: WorkshopPreviewPackageIntentCoordinator;
@@ -95,10 +105,7 @@ type WorkshopPreviewPackageIntentContext = Readonly<{
  * the runtime still has to execute for it.
  */
 type WorkshopPreviewPackageIntentStep =
-  | Readonly<{
-    kind: 'state';
-    packageIntentDirection?: WorkshopPreviewPackageIntentDirection;
-  }>
+  | ProposalOutcome
   | Readonly<{
     kind: 'proposal';
     action: LocalPreviewProposalActionV1;
@@ -132,9 +139,7 @@ export function executeWorkshopPreviewPackageIntent(
     action: resolved,
     mutation: Object.freeze({
       kind: 'intents',
-      intents: Object.freeze([
-        Object.freeze({ packageId: request.packageId, intent: request.intent }),
-      ]),
+      intents: [request],
       direction: resolved.kind === 'remove-package' ? 'uninstall' : 'install',
     }),
   };
@@ -153,9 +158,9 @@ export function executeWorkshopPreviewPackageIntents(
   if (context.binding?.status === 'unsupported-card') {
     throw new PackageSelectionError();
   }
-  const selected = new Set((context.proposalState ?? context.actualState)?.packages.map(({ id }) => id));
+  const selected = new Set(context.proposalState?.packages.map(({ id }) => id));
   const actions: LocalPreviewPackageBatchMemberV1[] = [];
-  const intents: PackageIntentMember[] = [];
+  const intents: PackageIntentCommand[] = [];
   for (const member of request.intents) {
     let resolved: ReturnType<typeof resolvePackageIntentAction>;
     try {
@@ -185,15 +190,24 @@ export function executeWorkshopPreviewPackageIntents(
  * when it already matches the committed intent.
  */
 function resolvePackageIntentAction(
-  { packageId, intent }: PackageIntentMember,
+  { packageId, intent }: PackageIntentCommand,
   context: WorkshopPreviewPackageIntentContext,
   selected?: ReadonlySet<string>,
 ): LocalPreviewPackageBatchMemberV1 | null {
   const registry = requireWorkshopPreviewRegistry(context.registry);
   const lookup = pinnedRegistryLookupV1(registry.index.current);
+  if (context.packageIntents.matches(packageId, intent)) return null;
+  const core = context.proposalState?.actual?.core;
+  if (context.binding?.status === 'exact'
+    && cardDlcs(context.binding.coreVersion).some(dlc => dlc.packageId === packageId)) {
+    if (intent.operation === 'pin') throw new PackageSelectionError();
+    const install = intent.operation === 'clear'
+      ? core && installedCardBundles(core).includes(packageId)
+      : intent.operation === 'add-unlocked';
+    return install ? { kind: 'add-package', packageId, packageType: 'dlc' } : { kind: 'remove-package', packageId };
+  }
   const pkg = lookup.registryPackage(packageId);
   if (!pkg) throw new PackageSelectionError();
-  if (context.packageIntents.matches(packageId, intent)) return null;
   if (intent.operation === 'remove') return { kind: 'remove-package', packageId };
   if (intent.operation === 'clear') {
     if (context.packageIntents.current.get(packageId)?.operation === 'remove') {
@@ -211,7 +225,7 @@ function resolvePackageIntentAction(
     if (!registryReleaseRuntimeEntryCount(release.counts)) throw new PresetOnlyPackageSelectionError();
     return {
       kind: 'pin-package',
-      selection: { packageId, packageType: pkg.type, version: release.version, artifactSha256: release.artifact.sha256 },
+      selection: releaseSelection(pkg, release),
     };
   }
   let available = false;
@@ -222,142 +236,111 @@ function resolvePackageIntentAction(
   });
   if (!available) throw new PackageSelectionError();
   if (!installable) throw new PresetOnlyPackageSelectionError();
-  const current = selected?.has(packageId) ?? (context.proposalState ?? context.actualState)?.packages.some(
+  // A migration skips incompatible additions before solving the remaining batch.
+  const version = context.binding?.status === 'exact' ? context.binding.coreVersion : null;
+  if (selected && version && !pkg.releases.some(release =>
+    release.availability === 'available' && releaseSupportsCoreVersion(release, version))) throw new PackageSelectionError();
+  const current = selected?.has(packageId) ?? context.proposalState?.packages.some(
     ({ id }) => id === packageId,
   );
   return current ? { kind: 'unlock-package', packageId } : { kind: 'add-package', packageId, packageType: pkg.type };
 }
 
-/** Captures what undoing a prepared proposal action restores. */
-export function createWorkshopPreviewPendingProposalCommit(
-  prepared: PreparedLocalPreviewProposalActionV1,
-  mutation: PendingProposalCommit['mutation'],
-  session: Readonly<{
-    evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
-    packageContent: ReadonlyMap<string, LocalPreviewPackageContentStateV1>;
-    packageIntents: WorkshopPreviewPackageIntentCoordinator;
-  }>,
-): PendingProposalCommit {
-  const intents = mutation.kind === 'intents'
-    ? Object.freeze(mutation.intents.map(({ packageId }) => (
-        session.packageIntents.captureUndo(packageId)
-      )))
-    : Object.freeze([]);
-  return Object.freeze({
-    prepared,
-    mutation,
-    undo: Object.freeze({
-      kind: 'proposal' as const,
-      previousEvidenceClosure: session.evidenceClosure,
-      previousPackageContent: Object.freeze([...session.packageContent]),
-      intents,
-    }),
-  });
-}
-
-function releaseDefaultsForClosure(
-  selections: readonly LocalPreviewResolvedPackageSelectionV1[],
-  closure: HydratedReleaseDocumentClosureV1,
-): LocalPreviewReleaseDefaultsResultV1 {
-  if (closure.status !== 'complete') {
-    return {
-      status: 'incomplete',
-      releases: [],
-      reason: 'resolution-incomplete',
-    };
-  }
-  const documents = hydratedReleaseLookup(closure);
-  const releases = selections.map((selection) => {
-    const release = documents.get(localPreviewPackageContentKeyV1(
-      selection.packageId,
-      selection.version,
-    ));
-    if (!release) throw new PackageSelectionError();
-    return {
-      packageId: release.document.package.id,
-      packageType: release.document.package.type,
-      version: release.document.package.version,
-      artifactSha256: release.document.artifact.sha256,
-      entries: previewReleaseEntries(release.document).installable.map(
-        ([entryId, entry]) => ({
-          entryId,
-          kind: entry.type,
-          defaultEnabled: entry.defaultEnabled,
-        }),
-      ),
-    };
-  });
-  return { status: 'complete', releases };
-}
-
 /**
- * Commits a prepared proposal action with its hydrated target evidence.
- * Returns the proposal and evidence closure the runtime stores; the package
- * content, intent overlay and undo stack are updated in place.
+ * The selected releases' physical entries with their effective defaults: a
+ * release adds only its additions (a replacement owns no entry or switch), and
+ * an entry's default is its published one unless a selected patch changes it.
+ * The same override map supplies the core defaults.
  */
-export function commitWorkshopPreviewProposalAction(
-  pending: PendingProposalCommit,
-  hydratedTargetEvidence: HydratedReleaseDocumentClosureV1 | null,
-  session: Readonly<{
-    snapshot: LocalSnapshotV1 | null;
-    recognition: InstalledPackageRecognitionV1 | null;
-    evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
-    actualReleases: ReadonlyMap<string, string>;
-  }>,
-  target: Readonly<{
-    packageContent: Map<string, LocalPreviewPackageContentStateV1>;
-    packageIntents: WorkshopPreviewPackageIntentCoordinator;
-    undo: WorkshopPreviewWorkerUndo[];
-  }>,
-): Readonly<{
-  proposalState: LocalPreviewProposalStateV1;
-  evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
-}> {
-  const releaseDefaults = pending.prepared.result.status === 'resolved'
-    ? hydratedTargetEvidence === null
-      ? null
-      : releaseDefaultsForClosure(
-          pending.prepared.result.packages,
-          hydratedTargetEvidence,
-        )
-    : null;
-  let proposalState = commitPreparedLocalPreviewProposalActionV1(
-    pending.prepared,
-    releaseDefaults,
-  );
-  const evidenceClosure = composeWorkshopPreviewEvidenceClosure(
-    hydratedTargetEvidence,
-    pending.prepared.result.packages,
-    session,
-  );
-  if (pending.mutation.kind === 'intents') {
-    for (const { packageId, intent } of pending.mutation.intents) target.packageIntents.commit(packageId, intent);
+function releaseDefaultsForClosure(
+  result: Extract<PendingProposalCommit['result'], { status: 'resolved' }>,
+  installedBuiltinDlcs: readonly string[] | undefined,
+  closure: HydratedReleaseDocumentClosureV1,
+  core: WorkshopPreviewReplacementSession['core'],
+  installed: LocalPreviewReplacementAnalysis | null,
+  restores: ReadonlySet<string> | undefined,
+): { hydrated: LocalPreviewReleaseDefaultsResultV1; analysis?: LocalPreviewReplacementAnalysis } {
+  if (closure.status !== 'complete') {
+    return { hydrated: { status: 'incomplete', releases: [], reason: 'resolution-incomplete' } };
   }
-  addWorkshopPreviewPhysicalPackageContent(target.packageContent, {
-    snapshot: session.snapshot,
-    recognition: session.recognition,
-    evidenceClosure,
+  const selections = result.packages;
+  const selected = workshopPreviewReplacementReleases(closure, selections);
+  if (!selected) throw new PackageSelectionError();
+  const analysis = analyzeLocalPreviewReplacements({
+    core,
+    installedBuiltinDlcs, resolvedOrder: result.loadOrder,
+    releases: selected, closure, installed, restores,
   });
-  for (const pkg of proposalState.packages) synchronizePackageContent(target.packageContent, pkg);
-  // Undo stacks record only commits that changed visible state: a
-  // deterministic re-solve (e.g. repair reproducing the same result from
-  // unchanged inputs) is not recorded, so idle clicks cannot pollute the
-  // undo count. The domain frame is discarded in lockstep with skipping the
-  // Worker frame so both stacks stay aligned.
-  if (localPreviewProposalVisibleStateEqualV1(
-    pending.prepared.before,
-    proposalState,
-  ) && hydratedReleaseDocumentClosuresEquivalentV1(
-    evidenceClosure,
-    pending.undo.previousEvidenceClosure,
-  )) {
-    proposalState = discardLastLocalPreviewProposalUndoFrameV1(
-      proposalState,
-    );
-  } else {
-    target.undo.push(pending.undo);
+  const effective = localPreviewReplacementEffectiveDefaults(analysis);
+  const releases = selections.map((selection, index) => ({
+    ...selection,
+    entries: previewReleaseEntries(selected[index]!.document).installable.map(
+      ([entryId, entry]) => ({
+        entryId,
+        kind: entry.type,
+        defaultEnabled: effective.get(localPreviewReplacementTargetKey({
+          packageId: selection.packageId,
+          entryId,
+        })) ?? entry.defaultEnabled,
+      }),
+    ),
+  }));
+  return { hydrated: { status: 'complete', releases, defaults: effective }, analysis };
+}
+
+export function evaluateProposal(
+  prepared: PendingProposalCommit,
+  closure: HydratedReleaseDocumentClosureV1 | null,
+  core: WorkshopPreviewReplacementSession['core'],
+  installed: LocalPreviewReplacementAnalysis | null,
+  restores?: ReadonlySet<string>,
+): ProposalCandidate {
+  const evaluated = closure && prepared.result.status === 'resolved'
+    ? releaseDefaultsForClosure(prepared.result, prepared.direct.core?.installedBuiltinDlcs, closure, core, installed, restores)
+    : null;
+  return {
+    snapshot: evaluateLocalPreviewSelection(prepared, evaluated?.hydrated ?? null),
+    analysis: evaluated?.analysis, closure, core,
+  };
+}
+
+/** Commit exactly one chosen result. Switches without a package change keep their small undo record. */
+export function commitWorkshopPreviewProposalAction(
+  { before, actionId, mutation }: ProposalAction,
+  candidate: ProposalCandidate,
+  previous: WorkshopPreviewWorkerActionCheckpoint,
+  target: Pick<WorkshopPreviewPackageIntentContext, 'packageIntents' | 'undo'> & {
+    packageContent: Map<string, LocalPreviewPackageContentStateV1>;
+  },
+) {
+  const { snapshot, switchAction } = candidate;
+  if (switchAction) {
+    const owner = 'owner' in switchAction ? switchAction.owner : 'target' in switchAction ? switchAction.target : null;
+    const pkg = owner?.kind === 'package' ? snapshot.packages.find(({ id }) => id === owner.id) : undefined;
+    target.undo.push({ kind: 'switch', previous: pkg ? synchronizePackageContent(target.packageContent, pkg) : null });
+    return { proposalState: commitLocalPreviewProposal(before, actionId, snapshot), evidenceClosure: previous.evidenceClosure };
   }
-  return { proposalState, evidenceClosure };
+
+  const evidenceClosure = composeWorkshopPreviewEvidenceClosure(candidate.closure, previous);
+  const changed = mutation.kind === 'intents' || !localPreviewProposalVisibleStateEqualV1(before, snapshot)
+    || !hydratedReleaseDocumentClosuresEquivalentV1(evidenceClosure, previous.evidenceClosure);
+  if (changed) {
+    const intents = mutation.kind === 'intents' ? mutation.intents : [];
+    target.undo.push({
+      kind: 'proposal',
+      previousEvidenceClosure: previous.evidenceClosure,
+      previousCore: previous.replacements.core,
+      previousPackageContent: previous.packageContent,
+      intents: intents.map(({ packageId }) => target.packageIntents.captureUndo(packageId)),
+    });
+    for (const { packageId, intent } of intents) target.packageIntents.commit(packageId, intent);
+    addWorkshopPreviewPhysicalPackageContent(target.packageContent, {
+      snapshot: previous.snapshot, recognition: previous.recognition, evidenceClosure,
+      installedReplacements: previous.replacements.installed,
+    });
+    for (const pkg of snapshot.packages) synchronizePackageContent(target.packageContent, pkg);
+  }
+  return { proposalState: commitLocalPreviewProposal(before, actionId, snapshot, changed), evidenceClosure };
 }
 
 function synchronizePackageContent(
@@ -372,35 +355,6 @@ function synchronizePackageContent(
   if (next === previous) return null;
   packageContent.set(key, next);
   return [key, previous];
-}
-
-/** Applies a direct switch and returns the proposal the runtime stores. */
-export function applyWorkshopPreviewDirectSwitch(
-  actionId: string,
-  action: LocalPreviewDirectSwitchActionV1,
-  session: Readonly<{
-    actualState: LocalPreviewActualStateV1 | null;
-    proposalState: LocalPreviewProposalStateV1 | null;
-  }>,
-  target: Readonly<{
-    packageContent: Map<string, LocalPreviewPackageContentStateV1>;
-    undo: WorkshopPreviewWorkerUndo[];
-  }>,
-): LocalPreviewProposalStateV1 {
-  const proposal = session.proposalState ?? createLocalPreviewProposalStateV1(
-    session.actualState,
-  );
-  const proposalState = applyLocalPreviewDirectSwitchActionV1(proposal, {
-    actionId,
-    action,
-  });
-  const owner = 'owner' in action ? action.owner : action.target;
-  const pkg = owner.kind === 'package' ? proposalState.packages.find(({ id }) => id === owner.id) : undefined;
-  target.undo.push({
-    kind: 'switch',
-    previous: pkg ? synchronizePackageContent(target.packageContent, pkg) : null,
-  });
-  return proposalState;
 }
 
 export function applyWorkshopPreviewPackageContent(

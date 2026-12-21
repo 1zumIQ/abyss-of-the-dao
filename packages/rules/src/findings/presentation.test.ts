@@ -24,9 +24,32 @@ describe('deterministic finding presentation', () => {
     ['asset_unused', /unused image/iu, /未使用图片/u],
     ['version_not_newer', /higher/iu, /高于/u],
     ['entry_recursion_activation_enabled', /Disable recursive activation/u, /关闭递归激活/u],
+    ['character_pool_dlc_dependency_required', /Character Pool DLC.*direct dependency/u, /角色池 DLC.*直接依赖/u],
+    ['relation_target_card_component', /daoyuan\.core.*Character Pool DLC/u, /daoyuan\.core.*角色池 DLC/u],
+    ['replacement_conflict', /change this field differently/u, /修改不同/u],
   ] as const)('presents known code %s in both languages', (code, en, zh) => {
     expect(presentFindingCode(code, 'en')).toMatch(en);
     expect(presentFindingCode(code, 'zh')).toMatch(zh);
+  });
+
+  it.each([
+    'replacement_self_target',
+    'replacement_owner_dependency_missing',
+    'replacement_script_target_invalid',
+    'replacement_owner_unavailable',
+    'replacement_target_missing',
+    'replacement_target_kind_mismatch',
+    'replacement_target_is_replacement',
+    'replacement_original_unavailable',
+    'replacement_patch_operation_failed',
+    'replacement_identity_changed',
+    'replacement_content_invalid',
+    'replacement_conflict',
+    'replacement_merged_content_invalid',
+  ])('presents replacement finding %s in both languages', (code) => {
+    for (const locale of ['en', 'zh'] as const) {
+      expect(presentFindingCode(code, locale)).not.toBe(presentFindingCode(undefined, locale));
+    }
   });
 
   it.each(['script_static_import_unsupported', 'script_reexport_unsupported', 'script_dynamic_import_unsupported'])('keeps mutable reference guidance for %s', (code) => {

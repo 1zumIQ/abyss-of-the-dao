@@ -47,6 +47,7 @@ import {
 } from '../domain';
 import {
   createWorkshopContentRuntime,
+  type BuiltinCharacter,
   type WorkshopRuntimeEntity,
 } from './content';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
@@ -103,8 +104,7 @@ function runtimeContent(entities: readonly WorkshopRuntimeEntity[]) {
   return {
     binding: { characterId: 'character.png', primary: 'Primary', additional: ['Managed'] },
     entities,
-    enabledBuiltinEntryUids,
-    builtinPrimaryKeys: new Map<number, readonly string[]>(),
+    builtins: new Map<number, BuiltinCharacter>(enabledBuiltinEntryUids.map(uid => [uid, { primaryKeys: [] }])),
     worldbookNames: ['Primary', 'Managed'],
   };
 }
@@ -351,6 +351,7 @@ function capturedRuntimeState(character: WorkshopRuntimeEntity): CapturedWorksho
       entries: [{ entryId: character.entryId, kind: 'character',
         displayName: character.displayName, images: [...character.images] }],
     }],
+    replacements: [],
   });
   const entity = { ...binding, uid: 3, name: character.displayName, enabled: true,
     strategy: { ...binding.strategy, keys: [...character.primaryKeys] },
@@ -873,6 +874,78 @@ describe('Workshop Tavern parent host', () => {
       expect(decoding?.error).not.toHaveProperty('input');
     },
   );
+
+  it('refuses an earlier page\'s plan that changes a Card Regex body as unsupported, before any read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const getCurrentCharacterId = vi.fn(() => 'character.png');
+    installBridge({ getCurrentCharacterId });
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const { childPort, offer } = await connectOpenModal();
+    getCurrentCharacterId.mockClear();
+    const replies: WorkshopTavernHostMessage[] = [];
+    childPort.addEventListener('message', (event) => {
+      replies.push(workshopTavernHostMessageCodec.decode((event as MessageEvent<unknown>).data).data);
+    });
+    const content = {
+      findRegex: '/\\[RANDOM_NPC\\]/u',
+      replaceString: 'legacy body',
+      trimStrings: [],
+      source: { userInput: true, aiOutput: true, slashCommand: false, worldInfo: true, reasoning: false },
+      destination: { display: true, prompt: true },
+      runOnEdit: false,
+      substituteRegex: 0,
+      minDepth: null,
+      maxDepth: null,
+    };
+    const { members, componentIds } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+    const sourceStates = members.map((member, index) => ({
+      sourceId: `source_regex_012345678${index}`,
+      entryId: member.sourceEntryId,
+      componentId: componentIds.legacy,
+      sourceIdentity: { id: `123e4567-e89b-42d3-a456-42661417401${index}`, scriptName: `Random pool ${index}` },
+      enabled: true,
+      content: { ...content, findRegex: `/\\[${member.slot}\\]/u` },
+    }));
+    const registry = { trustDomain: 'preview', generation: '1', indexSha256: 'c'.repeat(64) } as const;
+    // A frame v2 page switching the character pool to the Workshop implementation.
+    childPort.postMessage({
+      schemaVersion: 2,
+      data: {
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        type: 'prepare-apply',
+        actionId: 'action_unsupported_plan_0001',
+        plan: {
+          kind: 'source-target', snapshotId: 'snapshot_0123456789', registry, evidence: [],
+          source: { componentSelection: null, packages: [], cardRegexes: sourceStates, primaryWorldbooks: [] },
+          target: {
+            componentSelection: null, packages: [], primaryWorldbooks: [],
+            cardRegexes: sourceStates.map((state, index) => ({
+              ...state,
+              componentId: componentIds.workshop,
+              entryId: members[index]!.generatedEntryId,
+              content: { ...state.content, replaceString: workshopCharacterPoolReplaceString('5.3.0', index) },
+            })),
+          },
+        },
+        registrySnapshot: { descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]) },
+        artifacts: [],
+      },
+    });
+
+    const failure = await vi.waitUntil(() => replies.find((reply) => reply.type === 'failure'));
+    expect(failure).toMatchObject({
+      actionId: 'action_unsupported_plan_0001',
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: { stage: 'plan-validation', field: 'plan', reason: 'plan-unsupported' },
+    });
+    expect(getCurrentCharacterId).not.toHaveBeenCalled();
+    // The connection stays usable: only that action was refused.
+    expect(screen.queryByText('frame-message-invalid')).toBeNull();
+  });
 
   it('accepts consent only from the current iframe, exact origin, and current connection', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -2268,7 +2341,7 @@ describe('Workshop Tavern parent host', () => {
     const builtinNames = before!.filter((name) => name !== character.displayName);
     expect(reader).toHaveBeenCalledOnce();
 
-    content = { ...runtimeContent([]), enabledBuiltinEntryUids: [] };
+    content = { ...runtimeContent([]), builtins: new Map() };
     saved('Unrelated');
     await expect(runtime.characters.randLegacy(installedSeed)).resolves.toEqual(before);
     expect(reader).toHaveBeenCalledOnce();
@@ -2350,6 +2423,34 @@ describe('Workshop Tavern parent host', () => {
     expect(reader).toHaveBeenCalledTimes(2);
   });
 
+  it('isolates only injected primary-book directory rows during the scan and keeps the originals readable', async () => {
+    const content = runtimeContent([]);
+    const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
+      .mockReturnValue(Effect.succeed({ ...content, directories: { factions: 'one faction', characters: '', immortalCharacters: '玖柒' } }));
+    const host = createOwnerHost();
+    host.context.eventTypes = { WORLDINFO_ENTRIES_LOADED: 'worldinfo_entries_loaded' };
+    const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule);
+    Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    const faction = Object.freeze({ world: 'Primary', uid: 24, comment: '玄天界主要势力与组织', disable: false });
+    const characters = Object.freeze({ world: 'Primary', uid: 36, comment: '玄天界关键人物\r\nLocal note', disable: false });
+    const immortal = Object.freeze({ world: 'Primary', uid: 5, comment: '仙界关键人物', disable: false });
+    const foreign = { ...faction, world: 'Other' };
+    const controller = { ...faction, uid: 93 };
+    const lore = { characterLore: [characters, foreign, controller], globalLore: [faction, immortal] };
+    await host.events.emit('worldinfo_entries_loaded', lore);
+    expect(lore.characterLore).toEqual([{ ...characters, disable: true }, foreign, controller]);
+    expect(lore.globalLore).toEqual([{ ...faction, disable: true }, { ...immortal, disable: true }]);
+    expect(await runtime.directories?.immortalCharacters()).toBe('玖柒');
+    expect(await runtime.directories?.characters()).toBe('');
+    reader.mockReturnValue(Effect.succeed(content));
+    await host.events.emit('worldinfo_updated', 'Managed');
+    const standalone = { characterLore: [characters, faction] };
+    await host.events.emit('worldinfo_entries_loaded', standalone);
+    expect(standalone.characterLore).toEqual([characters, faction]);
+    expect(await runtime.directories?.characters()).toBeNull();
+  });
+
   it('scans authored keys and retains confirmed names across content refresh', async () => {
     const keyOf = (name: string) => `${name}之键`;
     const character = {
@@ -2358,9 +2459,9 @@ describe('Workshop Tavern parent host', () => {
     };
     let content = {
       ...runtimeContent([character]),
-      builtinPrimaryKeys: new Map<number, readonly string[]>(enabledBuiltinEntryUids.flatMap((uid) => {
+      builtins: new Map<number, BuiltinCharacter>(enabledBuiltinEntryUids.flatMap((uid) => {
         const builtin = getApplauseCharacterById(uid);
-        return builtin ? [[uid, [keyOf(builtin.name)]] as const] : [];
+        return builtin ? [[uid, { primaryKeys: [keyOf(builtin.name)] }] as const] : [];
       })),
     };
     vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
@@ -3399,7 +3500,7 @@ describe('Workshop Tavern parent host', () => {
     const referenceRuntime = createWorkshopContentRuntime();
     referenceRuntime.replaceContent([
       staleCharacter,
-    ], window.location.origin, enabledBuiltinEntryUids);
+    ], window.location.origin, runtimeContent([]).builtins);
     const staleSeed = await findInstalledLegacySeed(
       {
         rand: (seed) => runPromise(referenceRuntime.characters.rand(seed)),

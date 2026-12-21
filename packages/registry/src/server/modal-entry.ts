@@ -2,9 +2,9 @@ import 'server-only';
 
 import { projectMaterializedArtifactAdmission } from './materialized/artifact';
 import { assertRegistrySnapshotDescriptorFreshAtV1 } from '@daoyuan/domain/registry/snapshot';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 
-import { decodeWorkshopPreviewRouteParams, type WorkshopModalEntryRouteParams } from '@daoyuan/registry/domain/preview-route';
+import type { WorkshopPreviewEntryIdentity } from '@daoyuan/registry/domain/preview-route';
 import {
   type WorkshopModalAssetEnvelopeV4,
 } from '@daoyuan/domain/modal-asset';
@@ -35,7 +35,7 @@ type WorkshopModalEntryProjection = Readonly<{
 
 export type WorkshopModalEntryDependencies = Readonly<{
   loadSnapshot: () => Promise<MaterializedRegistrySnapshot>;
-  getRuntime: () => Pick<WorkshopMaterializedRegistryRuntime, 'fetchReleaseDocumentBytes'>;
+  getRuntime: () => Pick<WorkshopMaterializedRegistryRuntime, 'fetchReleaseDocumentBytes' | 'releaseDocuments'>;
   loadVerified: typeof loadVerifiedMaterializedReleaseDocument;
   now?: () => number;
 }>;
@@ -45,13 +45,15 @@ const isMissingRelease = (error: unknown): error is WorkshopRegistryError => (
   && (error.code === 'PACKAGE_NOT_FOUND' || error.code === 'RELEASE_NOT_FOUND')
 );
 
+/**
+ * Each lookup loads the current snapshot and checks its freshness and the
+ * release's admission; only the verified ReleaseDocument of that exact
+ * snapshot and release is reused across lookups.
+ */
 const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
-  params: WorkshopModalEntryRouteParams,
+  identities: WorkshopPreviewEntryIdentity,
   dependencies: WorkshopModalEntryDependencies,
 ): Effect.fn.Return<WorkshopModalEntryProjection | null, unknown> {
-  const identities = decodeWorkshopPreviewRouteParams(params);
-  if (!identities) return null;
-
   return yield* Effect.gen(function* () {
     const snapshot = yield* portStep(() => dependencies.loadSnapshot());
     const now = dependencies.now ?? Date.now;
@@ -63,11 +65,13 @@ const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
       identities.packageId,
       identities.version,
       runtime.fetchReleaseDocumentBytes,
+      'listed',
+      runtime.releaseDocuments,
     ));
     assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
     const entry = verified.document.entries[identities.entryId];
-    // Only Worldbook and Character entities have a modal asset.
-    if (!entry || !isWorkshopEntityEntry(entry)) return null;
+    // Only Worldbook and Character additions have a modal asset; a replacement has no body.
+    if (!entry || isWorkshopReplacementEntry(entry) || !isWorkshopEntityEntry(entry)) return null;
 
     return Object.freeze({
       ...identities,
@@ -86,8 +90,9 @@ const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
   );
 });
 
+/** Reads the entry of a route identity its route already decoded and validated. */
 export function loadWorkshopModalEntryWithDependencies(
-  params: WorkshopModalEntryRouteParams,
+  params: WorkshopPreviewEntryIdentity,
   dependencies: WorkshopModalEntryDependencies,
 ): Promise<WorkshopModalEntryProjection | null> {
   return runServerEffect(loadModalEntry(params, dependencies));

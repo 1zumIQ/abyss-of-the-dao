@@ -2,6 +2,18 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
+    "typecheck": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/testing/benchmark.ts"
+      ]
+    },
+    "lint": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/testing/benchmark.ts"
+      ]
+    },
     "test:e2e:transport": {
       "dependsOn": ["transit", "@daoyuan/workshop-observability#transit"],
       "env": ["CI", "DAOYUAN_CI_TOOLCHAIN", "NODE_ENV"],

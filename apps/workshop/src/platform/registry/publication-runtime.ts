@@ -60,7 +60,7 @@ export function createWorkshopRegistryPublicationRuntime(
 ): WorkshopRegistryPublicationRuntime {
   const { blob, signing } = publication;
   const loadCardManifests = () => runPromise(portStep(() => loadPublishedWorkshopRegistryCardCatalog()).pipe(
-    Effect.map((catalog) => catalog.map(({ manifest }) => manifest)),
+    Effect.map((catalog) => catalog.map(({ published }) => published.data)),
   ));
   const service = createWorkshopRegistryPublicationService<
     WorkshopDatabaseTransaction
@@ -83,7 +83,7 @@ export function createWorkshopRegistryPublicationRuntime(
   const maintenanceService = createWorkshopRegistryMaintenanceService({
     publication: service,
     loadCardManifests: () => runPromise(portStep(() => loadPublishedWorkshopRegistryReviewedCardCatalog()).pipe(
-      Effect.map((catalog) => catalog.map(({ envelope }) => envelope)),
+      Effect.map((catalog) => catalog.map(({ published }) => published)),
     )),
   });
 

@@ -3,11 +3,11 @@ import 'server-only';
 import { randomBytes } from 'node:crypto';
 
 import {
+  authIdentitySnapshotSchema,
+  authSessionKeySchema,
   daoyuanWikiLegalVersionSchema,
-  discordAvatarHashSchema,
-  discordDisplayNameSchema,
   discordSubjectSchema,
-  discordUsernameSchema,
+  type DiscordIdentity,
   type DaoyuanWikiLegalVersion,
 } from '@daoyuan/auth/contracts';
 import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
@@ -28,12 +28,9 @@ export const AUTH_SESSION_AUDIENCE = 'daoyuan-browser-session';
 export const AUTH_SESSION_PRIMARY_ONLY = ['primary'] as const;
 export const AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK = ['primary', 'embed'] as const;
 
-const authSessionKeySchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u);
 const discordSessionClaimsDataSchema = z.object({
   discordUserId: discordSubjectSchema,
-  username: discordUsernameSchema,
-  displayName: discordDisplayNameSchema,
-  avatarHash: discordAvatarHashSchema,
+  ...authIdentitySnapshotSchema.shape,
   sessionKey: authSessionKeySchema,
   legalVersion: daoyuanWikiLegalVersionSchema,
 });
@@ -46,20 +43,15 @@ const jwtTimingSchema = z.object({
   exp: z.number().int().positive(),
 }).refine(({ iat, exp }) => exp > iat, { message: 'Invalid session lifetime' });
 
-export type DiscordIdentity = Readonly<{
-  id: string;
-  username: string;
-  displayName: string;
-  avatarHash: string | null;
-}>;
+function sessionFromClaims(
+  { discordUserId, ...claims }: z.output<typeof discordSessionClaimsDataSchema>,
+  issuedAt: number,
+  expiresAt: number,
+) {
+  return { version: AUTH_SESSION_SCHEMA_VERSION, id: discordUserId, ...claims, issuedAt, expiresAt };
+}
 
-export type DiscordSession = DiscordIdentity & Readonly<{
-  version: typeof AUTH_SESSION_SCHEMA_VERSION;
-  legalVersion: DaoyuanWikiLegalVersion;
-  sessionKey: string;
-  issuedAt: number;
-  expiresAt: number;
-}>;
+export type DiscordSession = Readonly<ReturnType<typeof sessionFromClaims>>;
 
 export type AuthSessionSource = 'primary' | 'embed';
 
@@ -91,32 +83,16 @@ const sessionToken = Effect.fn('auth.session.create-token')(function* (
   legalVersionInput: DaoyuanWikiLegalVersion,
   now: Date,
 ): Effect.fn.Return<{ token: string; session: DiscordSession }, unknown> {
-  const identity = z.object({
-    id: discordSubjectSchema,
-    username: discordUsernameSchema,
-    displayName: discordDisplayNameSchema,
-    avatarHash: discordAvatarHashSchema,
-  }).parse(identityInput);
   const issuedAt = Math.floor(now.getTime() / 1000);
   const expiresAt = issuedAt + AUTH_SESSION_TTL_SECONDS;
   const sessionKey = randomBytes(18).toString('base64url');
-  const legalVersion = daoyuanWikiLegalVersionSchema.parse(legalVersionInput);
   const claims = discordSessionClaimsCodec.encode({
-    discordUserId: identity.id,
-    username: identity.username,
-    displayName: identity.displayName,
-    avatarHash: identity.avatarHash,
+    ...identityInput,
+    discordUserId: identityInput.id,
     sessionKey,
-    legalVersion,
+    legalVersion: legalVersionInput,
   });
-  const session: DiscordSession = {
-    version: AUTH_SESSION_SCHEMA_VERSION,
-    ...identity,
-    legalVersion,
-    sessionKey,
-    issuedAt,
-    expiresAt,
-  };
+  const session = sessionFromClaims(claims.data, issuedAt, expiresAt);
   const token = yield* portStep(() => new EncryptJWT(claims)
     .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-session+jwe' })
     .setIssuer(issuerFor(config))
@@ -159,17 +135,7 @@ const sessionFromToken = Effect.fn('auth.session.decrypt-token')(function* (
     try: (): DiscordSession => {
       const timing = jwtTimingSchema.parse(payload);
       const claims = discordSessionClaimsCodec.decode(payload).data;
-      return {
-        version: AUTH_SESSION_SCHEMA_VERSION,
-        id: claims.discordUserId,
-        username: claims.username,
-        displayName: claims.displayName,
-        avatarHash: claims.avatarHash,
-        legalVersion: claims.legalVersion,
-        sessionKey: claims.sessionKey,
-        issuedAt: timing.iat,
-        expiresAt: timing.exp,
-      };
+      return sessionFromClaims(claims, timing.iat, timing.exp);
     },
     catch: (cause) => cause,
   });

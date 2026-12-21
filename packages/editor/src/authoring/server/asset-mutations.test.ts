@@ -73,7 +73,7 @@ function currentDraftSource(
     regexId: () => '550e8400-e29b-41d4-a716-446655440000',
   });
   const entry = created.draft.entries[entryId];
-  if (entry?.type !== 'worldbook') throw new TypeError('Expected Worldbook fixture');
+  if (entry?.type !== 'worldbook' || entry.operation !== 'add') throw new TypeError('Expected Worldbook addition fixture');
   return {
     packageRecordId: '01890d57-02d8-7cc1-98a1-123456789abc',
     packageId: `mod:${actor.publisherId}.snow`,

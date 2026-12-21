@@ -160,6 +160,7 @@ async function expectActivationRecovered(stall: ReturnType<typeof scriptHost>) {
   expect(host.merges).toHaveLength(1);
   expect(host.helper.runningScripts()).toEqual([]);
   await host.helper.settle();
+  host.editor.nativeSave();
   expect(durableEnabled()).toBe(false);
   await expect(runPromise(adapter.captureCharacterScripts({ compareActive: true }))).resolves
     .toMatchObject({ activeMatchesStored: true });

@@ -39,3 +39,9 @@ export function useWorkshopConsumerRegistry():
   }
   return value;
 }
+
+/** Optional variant for site chrome rendered outside consumer route groups. */
+export function useOptionalWorkshopConsumerRegistry():
+  WorkshopConsumerRegistryContextValue | null {
+  return useContext(WorkshopConsumerRegistryContext);
+}

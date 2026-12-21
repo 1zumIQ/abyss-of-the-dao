@@ -1,4 +1,4 @@
-import type { WikiPortraitSource } from '@/shared/character/portrait';
+import type { ImageSource } from '@daoyuan/ui/image';
 import type { ApplauseBoardPeriodKind } from '@daoyuan/applause/application';
 
 /**
@@ -13,7 +13,7 @@ export type RankingsBoardPresentationEntry = {
   count: number;
   formattedCount: string;
   href: string;
-  portrait?: WikiPortraitSource;
+  portrait?: ImageSource;
   affiliation?: string;
 };
 

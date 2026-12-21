@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { projectedWorldbookEntry } from './__fixtures__/worldbook-entry';
-import { materializeManagedWorldbookRaw } from './owner-host';
+import { persistedWorldbookEntry, projectedWorldbookEntry } from './__fixtures__/worldbook-entry';
+import { materializeManagedWorldbookRaw, rewriteWorkshopWorldbookEntriesRaw } from './owner-host';
 
 describe('native managed Worldbook writes', () => {
   it('accepts the original owner ABI with omitted implicit prompt settings', () => {
@@ -68,5 +68,58 @@ describe('native managed Worldbook writes', () => {
     });
     expect(written.extensions).toEqual({ vendor: true });
     expect(written).not.toHaveProperty('originalData');
+  });
+
+  it('rewrites an entry in place, keeping its key, identity, position, switch, extra and host fields', () => {
+    const stored = {
+      ...persistedWorldbookEntry({ uid: 7, comment: 'Xuantian resource', disable: true }),
+      displayIndex: 4, vendor: 'keep', extra: { vendor: 1 },
+    };
+    const book = { originalData: { entries: [] }, entries: { resource: stored, other: persistedWorldbookEntry({ uid: 8 }) } };
+    const written = rewriteWorkshopWorldbookEntriesRaw(book, [{
+      uid: 7,
+      expectedEnabled: false,
+      enabled: false,
+      entry: { ...projectedWorldbookEntry({ uid: 7, comment: 'Xuantian resource', content: 'patched resource' }), extra: { ignored: true } },
+    }]);
+    expect(written?.entries).toEqual({
+      resource: {
+        ...stored,
+        content: 'patched resource',
+        disable: true,
+        selective: true,
+        vectorized: false,
+        selectiveLogic: 0,
+        scanDepth: null,
+        position: 4,
+        role: 0,
+        useProbability: true,
+        delayUntilRecursion: false,
+        sticky: null,
+        cooldown: null,
+        delay: null,
+        addMemo: expect.any(Boolean),
+        characterFilter: expect.any(Object),
+        group: '', groupOverride: false, groupWeight: 100, useGroupScoring: null,
+        outletName: '', matchWholeWords: null, caseSensitive: null, automationId: '',
+        matchPersonaDescription: false, matchCharacterDescription: false, matchCharacterPersonality: false,
+        matchCharacterDepthPrompt: false, matchScenario: false, matchCreatorNotes: false,
+        triggers: [], ignoreBudget: false,
+      },
+      other: book.entries.other,
+    });
+    expect(written?.originalData).toEqual(book.originalData);
+  });
+
+  it('flips a switch alone, and refuses a rewrite that no longer matches the capture or renames the entry', () => {
+    const book = { entries: { resource: persistedWorldbookEntry({ uid: 7, comment: 'Resource', disable: true }) } };
+    expect(rewriteWorkshopWorldbookEntriesRaw(book, [{ uid: 7, expectedEnabled: false, enabled: true }])?.entries)
+      .toEqual({ resource: { ...book.entries.resource, disable: false } });
+    expect(rewriteWorkshopWorldbookEntriesRaw(book, [{ uid: 7, expectedEnabled: true, enabled: false }])).toBeNull();
+    expect(rewriteWorkshopWorldbookEntriesRaw(book, [{ uid: 9, expectedEnabled: false, enabled: false }])).toBeNull();
+    expect(() => rewriteWorkshopWorldbookEntriesRaw(book, [{
+      uid: 7, expectedEnabled: false, enabled: false,
+      entry: projectedWorldbookEntry({ uid: 7, comment: 'Renamed' }),
+    }])).toThrow('identity');
   });
 });

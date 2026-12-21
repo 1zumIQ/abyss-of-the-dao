@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
 import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
-import { draftEntrySchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntryContentSchemaAt,
+  workshopEntryKindsAt,
+  workshopReplacementEntrySchema,
+} from '@daoyuan/domain/entry-content';
 import {
   draftEntryResourceReferenceMembers,
   isWorkshopEntryResourceKind,
@@ -14,13 +19,30 @@ const relationsValueSchema = z.strictObject({
   conflicts: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
 });
 
-/** Worldbook and Character entries, the kinds an agent edits field by field. */
-const webMcpDraftEntityOptions = draftEntrySchemaV1.options.filter(
-  (option) => !isWorkshopEntryResourceKind(option.shape.type.value),
-);
+/**
+ * Worldbook and Character additions of the current entry-content version, the
+ * kinds and operation an agent edits field by field.
+ */
+const webMcpDraftEntityOptions = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
+  .filter((kind) => !isWorkshopEntryResourceKind(kind))
+  .map((kind) => z.strictObject({
+    type: z.literal(kind),
+    operation: z.literal('add'),
+    content: workshopEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'draft', kind),
+  }));
 const webMcpDraftEntrySchema = z.discriminatedUnion(
   'type',
   webMcpDraftEntityOptions as [typeof webMcpDraftEntityOptions[number], ...typeof webMcpDraftEntityOptions],
+);
+
+/** A replacement as stored: its target and patch. Agents change it with manage_entries. */
+const webMcpDraftEntryReplacementOptions = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
+  .map((kind) => workshopReplacementEntrySchema(kind, 'draft'));
+const webMcpDraftEntryReplacementSchema = z.union(
+  webMcpDraftEntryReplacementOptions as [
+    typeof webMcpDraftEntryReplacementOptions[number],
+    ...typeof webMcpDraftEntryReplacementOptions,
+  ],
 );
 
 /** A Regex/script entry as its metadata and resource identity, never its content. */
@@ -35,6 +57,7 @@ export const workshopDraftWebMcpValueSchemas = {
   readme: normalizedTextSchema,
   entry: webMcpDraftEntrySchema,
   entryResource: webMcpDraftEntryResourceSchema,
+  entryReplacement: z.object({ entry: webMcpDraftEntryReplacementSchema }).transform(({ entry }) => entry),
   style: normalizedTextSchema,
 } as const;
 

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { wikiPublicationWorkflowInputCodec } from '@daoyuan/wiki-authoring/publication';
+import { WIKI_PUBLICATION_MAX_PACKAGES, wikiPublicationWorkflowInputCodec } from '@daoyuan/wiki-authoring/publication';
 
 const decode = (json: string) => wikiPublicationWorkflowInputCodec.safeDecodeJson(json);
 
@@ -28,4 +28,20 @@ it('rejects a run that names no origin or no real entry', () => {
   expect(decode(
     '{"schemaVersion":1,"data":{"task":"takedown","entry":{"packageId":"dlc:daoyuan.pack","entryId":"workshop:1"}}}',
   ).success).toBe(false);
+});
+
+it('decodes a publish run that names the packages it may change, and refuses an empty or unbounded list', () => {
+  const named = (packageIds: readonly string[]) => decode(JSON.stringify({
+    schemaVersion: 1,
+    data: { task: 'publish', origin: 'source_event', packageIds },
+  }));
+
+  expect(named(['dlc:daoyuan.pack'])).toMatchObject({
+    success: true,
+    data: { data: { task: 'publish', origin: 'source_event', packageIds: ['dlc:daoyuan.pack'] } },
+  });
+  expect(named([]).success).toBe(false);
+  expect(named(['pack']).success).toBe(false);
+  expect(named(Array.from({ length: WIKI_PUBLICATION_MAX_PACKAGES + 1 }, (_, index) => `dlc:daoyuan.p${index}`)).success)
+    .toBe(false);
 });

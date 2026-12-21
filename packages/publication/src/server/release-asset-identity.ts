@@ -213,9 +213,10 @@ export const readVerifiedPackageReleaseAssetIdentity = Effect.fn('publication.re
     version: workshopPackageReleases.version,
     publicationStatus: workshopReleasePublications.status,
     plannedReleaseId: workshopReleasePublications.plannedReleaseId,
-    // One operator, so PostgreSQL detoasts the plan once and returns only the
+    // One expression, so PostgreSQL detoasts the plan once and returns only the
     // few-KB remainder; separate `->`/`#>` paths would each detoast it again.
-    buildPlan: sql<unknown>`${workshopReleasePublications.inputEnvelope} #- '{data,approvalCatalog}'`,
+    // Plan v5 names its CardManifests but keeps its catalog packages inline.
+    buildPlan: sql<unknown>`${workshopReleasePublications.inputEnvelope} #- '{data,approvalCatalog}' #- '{data,approvalCatalogReference}'`,
   }).from(workshopPackageReleaseAssetLineage).innerJoin(
     workshopPackageReleases,
     and(

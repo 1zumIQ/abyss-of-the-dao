@@ -144,9 +144,19 @@ describe.skipIf(!localUrl)('Native PG17 administrative tooling', () => {
           log: () => undefined,
           signal: new AbortController().signal,
         };
-        const report = await workshopDatabase.preflight('production', await workshopDatabase.connection('production', 'preflight', context));
-        expect(report).toMatchObject({ data: { databaseName: database, roleName: migrationRole } });
-        expect(JSON.stringify(report)).not.toContain('postgresql://');
+        const config = await workshopDatabase.connection('production', 'preflight', context);
+        const report = await workshopDatabase.preflight('production', config);
+        const catalog = await workshopDatabase.verifyRemote('production', config);
+        for (const result of [report, catalog]) {
+          expect(result).toMatchObject({
+            schemaVersion: 2,
+            data: { databaseName: database, roleName: migrationRole, connectionTarget: target },
+          });
+          const evidenceJson = JSON.stringify(result);
+          expect(evidenceJson).not.toContain('postgresql://');
+          expect(evidenceJson).not.toContain(rolePassword);
+        }
+        expect(catalog).toMatchObject({ data: { differenceCount: 0, migrationCount: lineage.plan.length } });
       }
     }
   });

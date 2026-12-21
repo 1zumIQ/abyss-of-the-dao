@@ -19,7 +19,7 @@ import {
   type Route,
   type TestInfo,
 } from '@playwright/test';
-import { writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
+import { startBrowserResourceProbe, writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
 import { serveEmptyWeeklyRankings } from './fixtures/weekly-rankings';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
 
@@ -1221,6 +1221,7 @@ test('route modal keeps the portrait fallback visible when opening images fail',
 test('portrait switching is measured from presented pixels instead of DOM readiness', { tag: '@performance-budget' }, async ({
   page,
 }, testInfo) => {
+  const resourceProbe = await startBrowserResourceProbe(page);
   const link = await targetCharacterLink(page);
   await link.click();
   const dialog = page.getByRole('dialog', { name: TARGET_NAME, exact: true });
@@ -1289,7 +1290,7 @@ test('portrait switching is measured from presented pixels instead of DOM readin
     ];
     console.log('wiki-presented-portrait-report', JSON.stringify({ metrics }));
     await expect(dialog.getByRole('img', { name: TARGET_NAME })).toBeVisible();
-    await writeBenchmark(page, 'wiki-presented-portrait', metrics);
+    await writeBenchmark(page, 'wiki-presented-portrait', metrics, await resourceProbe.stop());
   } finally {
     await session.detach();
   }

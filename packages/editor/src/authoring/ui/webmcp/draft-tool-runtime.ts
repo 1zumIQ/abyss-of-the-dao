@@ -21,7 +21,6 @@ import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryOrderingShapeAt,
 } from '@daoyuan/domain/entry-content';
-import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/entry-content/facts';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
@@ -36,11 +35,16 @@ import type {
   getEntrySource,
   importEntries,
   reorderEntries,
+  updateEntry,
   updateEntryMetadata,
 } from '../api/entries';
 import type { getEditorShell } from '../api/editor-shell';
 import type { getOpeningPresets, saveOpeningPresets } from '../api/opening-presets';
 import type { getReadmeSection } from '../api/readme';
+import type {
+  getReplacementOriginal,
+  listReplacementTargets,
+} from '../api/replacements';
 import type {
   getDraftResolutionPreview,
   getRelationsSection,
@@ -90,17 +94,6 @@ export const entryCollectionSchema = z.strictObject({
   ...workshopEntryOrderingShapeAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
 });
 
-export function orderedEntries(value: z.infer<typeof entryCollectionSchema>) {
-  const byId = new Map(value.entries.map((entry) => [entry.entryId, entry]));
-  const orderedIds = workshopReleaseInventoryEntryIds(value);
-  const ordered = orderedIds.flatMap((entryId) => {
-    const entry = byId.get(entryId);
-    return entry ? [entry] : [];
-  });
-  const included = new Set(orderedIds);
-  return [...ordered, ...value.entries.filter((entry) => !included.has(entry.entryId))];
-}
-
 export interface WorkshopDraftToolApi {
   getEditorShell: typeof getEditorShell;
   getBasicSection: typeof getBasicSection;
@@ -126,6 +119,9 @@ export interface WorkshopDraftToolApi {
   convertEntry: typeof convertEntry;
   deleteEntry: typeof deleteEntry;
   reorderEntries: typeof reorderEntries;
+  getReplacementOriginal: typeof getReplacementOriginal;
+  listReplacementTargets: typeof listReplacementTargets;
+  updateEntry: typeof updateEntry;
   renameAsset: typeof renameAsset;
   deleteAsset: typeof deleteAsset;
   deleteCover: typeof deleteCover;

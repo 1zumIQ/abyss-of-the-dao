@@ -7,8 +7,8 @@ import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import {
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_SCHEMA_VERSION,
-  encodeApplauseRankingResponse,
-  encodeApplauseWeeklyResponse,
+  applauseRankingResponseCodec,
+  applauseWeeklyResponseCodec,
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,
 } from '@daoyuan/applause/protocol';
@@ -170,13 +170,13 @@ describe('Applause ranking cache', () => {
     runtime.values.set(weeklyKey, { schemaVersion: 1 });
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
 
-    runtime.values.set(fullKey, encodeApplauseRankingResponse({
+    runtime.values.set(fullKey, applauseRankingResponseCodec.encode({
       ...fullSnapshot(),
       periods: { ...PERIODS, day: '2026-07-09' } satisfies ApplausePeriods,
     }));
     await expect(cache.getFull(PERIODS)).resolves.toBeUndefined();
 
-    runtime.values.set(weeklyKey, encodeApplauseWeeklyResponse(weeklySnapshot()));
+    runtime.values.set(weeklyKey, applauseWeeklyResponseCodec.encode(weeklySnapshot()));
     await expect(cache.getWeekly(PERIODS.week)).resolves.toEqual(weeklySnapshot());
 
     const currentWeekly = weeklySnapshot();
@@ -189,14 +189,14 @@ describe('Applause ranking cache', () => {
     });
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
 
-    runtime.values.set(weeklyKey, encodeApplauseWeeklyResponse(currentWeekly));
+    runtime.values.set(weeklyKey, applauseWeeklyResponseCodec.encode(currentWeekly));
     nowMs = AS_OF_MS + APPLAUSE_FULL_CHAIN_FRESH_MS;
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
 
     nowMs = AS_OF_MS;
     runtime.values.set(
       weeklyKey,
-      encodeApplauseWeeklyResponse(weeklySnapshot('2026-07-10T12:00:10.000Z')),
+      applauseWeeklyResponseCodec.encode(weeklySnapshot('2026-07-10T12:00:10.000Z')),
     );
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
   });

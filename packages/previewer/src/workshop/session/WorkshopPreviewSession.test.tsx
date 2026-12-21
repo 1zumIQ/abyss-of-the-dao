@@ -249,8 +249,7 @@ function removedActualPackageProjection(packageId: string) {
     coreVersion: null,
     cardManifestHash: null,
     closureStatus: 'not-hydrated',
-    availableComponents: [],
-    components: [],
+    core: null,
     packages: [{
       kind: 'package',
       id: packageId,
@@ -414,8 +413,8 @@ function createTestPreviewSessionPort(
     undo: async () => READY_STATE,
     resetChanges: async () => READY_STATE,
     applyDirectSwitch: async () => READY_STATE,
-    selectComponent: async () => READY_STATE,
     applyPackageContent: async () => READY_STATE,
+    restoreReplacementTargets: async () => READY_STATE,
     createTavernApplyPlan: async () => {
       throw new Error('unused Tavern apply test seam');
     },
@@ -544,13 +543,13 @@ function deferred<T>(): Readonly<{ promise: Promise<T>; resolve(value: T): void;
   return { promise, resolve, reject };
 }
 
-function tavernArtifactApplyDraft(releaseCount = 2) {
+function tavernArtifactApplyDraft(releaseCount = 2, artifactBytes = 1) {
   const releases = Array.from({ length: releaseCount }, (_, index) => ({
     packageId: `mod:publisher.example-${index}`,
     version: '1.0.0',
     artifact: {
       sha256: String(index).padStart(2, '0').repeat(32),
-      byteLength: 1,
+      byteLength: artifactBytes,
       mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
     },
     releaseDocumentSha256: String(index + 40).padStart(2, '0').repeat(32),
@@ -896,6 +895,28 @@ describe('Workshop preview session lifecycle', () => {
     run((actions) => actions.resetChanges());
 
     await waitFor(() => expect(resetChanges).toHaveBeenCalledOnce());
+  });
+
+  it('routes an Entry Group batch through one direct switch action', async () => {
+    const applyDirectSwitch = vi.fn(async () => READY_STATE);
+    renderWithNotices(boundary(() => createTestPreviewSessionPort({ applyDirectSwitch }), <ClientConsumer />));
+    const action = { kind: 'apply-entry-group', groupId: 'daoyuan.xuantian', action: 'disable-all' } as const;
+
+    run((actions) => actions.applyDirectSwitch(action));
+
+    await waitFor(() => expect(applyDirectSwitch).toHaveBeenCalledOnce());
+    expect(applyDirectSwitch).toHaveBeenCalledWith(action);
+  });
+
+  it('routes replacement restores through one session action', async () => {
+    const restoreReplacementTargets = vi.fn(async () => READY_STATE);
+    renderWithNotices(boundary(() => createTestPreviewSessionPort({ restoreReplacementTargets }), <ClientConsumer />));
+    const targets = [{ packageId: 'daoyuan.core', entryId: 'daoyuan.regex.玄天界低阶随机npc注入' }];
+
+    run((actions) => actions.restoreReplacementTargets(targets));
+
+    await waitFor(() => expect(restoreReplacementTargets).toHaveBeenCalledOnce());
+    expect(restoreReplacementTargets).toHaveBeenCalledWith(targets);
   });
 });
 
@@ -1329,8 +1350,10 @@ describe('Workshop preview Tavern operations', () => {
 
   it('imports the verified Tavern readback as the next baseline after apply', async () => {
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
+    const historicalDocuments = [{ packageId: 'mod:publisher.history', version: '1.0.0', bytes: new Uint8Array([12, 13]) }];
+    const draft = tavernApplyDraft();
     renderTavernPreview({
-      createTavernApplyPlan: async () => tavernApplyDraft(),
+      createTavernApplyPlan: async () => ({ ...draft, workerResponse: { ...draft.workerResponse, historicalDocuments } }),
       importTavernSnapshot,
     });
 
@@ -1339,6 +1362,7 @@ describe('Workshop preview Tavern operations', () => {
       expect.objectContaining({ snapshotId: 'snapshot-test' }),
       expect.any(Function),
       [],
+      historicalDocuments,
     );
     expect(tavernBridge.client.prepareApply.mock.calls.at(-1)![1]()).toEqual({
       descriptorBytes: new Uint8Array([8, 9]),
@@ -1769,6 +1793,23 @@ describe('Workshop preview artifact downloads', () => {
     expect(artifacts.map((artifact) => artifact.artifactBytes[0])).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
+  it('admits an oversized download alone and waits for its buffer before starting the next one', async () => {
+    const first = deferred<void>();
+    privateArtifacts.download.mockImplementation(async input => {
+      if (input.release.packageId.endsWith('-0')) await first.promise;
+      return { ...input, artifactBytes: Uint8Array.of(1) };
+    });
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernArtifactApplyDraft(2, 18 * 1024 * 1024),
+    }, artifactAuthorization());
+
+    const outcome = startApplyFlow();
+    await waitFor(() => expect(privateArtifacts.download).toHaveBeenCalledOnce());
+    first.resolve();
+    expect(await settle(outcome)).toBe('applied');
+    expect(privateArtifacts.download).toHaveBeenCalledTimes(2);
+  });
+
   it('aborts in-flight artifact downloads when one download fails', async () => {
     const gates = Array.from({ length: 4 }, () => deferred<void>());
     const inFlightSignals: Array<AbortSignal | undefined> = [];
@@ -1790,11 +1831,19 @@ describe('Workshop preview artifact downloads', () => {
     await waitFor(() => expect(privateArtifacts.download).toHaveBeenCalledTimes(4));
     expect(inFlightSignals).toHaveLength(3);
     for (const signal of inFlightSignals) expect(signal?.aborted).toBe(false);
-    gates[0].reject(new WorkshopPrivateArtifactReadError('release-unavailable', 'artifact'));
+    const failure = new WorkshopPrivateArtifactReadError('release-unavailable', 'artifact');
+    gates[0].reject(failure);
 
     expect(await settle(outcome)).toBe('prepare-failed');
     expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
-    for (const signal of inFlightSignals) expect(signal?.aborted).toBe(true);
+    // #1289: the siblings are cancelled with a reason that only refers to the
+    // failure, so their own failure handling can never rewrite it.
+    for (const signal of inFlightSignals) {
+      expect(signal?.aborted).toBe(true);
+      expect(signal?.reason).not.toBe(failure);
+      expect(signal?.reason).toBeInstanceOf(WorkshopPreviewActionSupersededError);
+      expect((signal?.reason as Error).cause).toBe(failure);
+    }
   });
 
   it.each([
@@ -2095,6 +2144,51 @@ describe('Workshop preview package migration', () => {
     expect(batches).toEqual([[
       { packageId: 'mod:pub.two', intent: { operation: 'add-unlocked' } },
     ]]);
+  });
+
+  it('previews source switches without installing removed bundles or requiring manual packages', async () => {
+    const packageId = 'dlc:daoyuan.taohuazhuozhuo';
+    const target = {
+      ...CARD_STATE,
+      card: { status: 'exact' as const, coreVersion: '5.7.0', bundleControls: {
+        directoryChanged: false, directDirectory: false,
+        bundles: [{ packageId, displayName: 'Example', installed: true,
+          entries: [{ entryId: 'peach', enabled: true, editable: true, name: 'Peach' }] }],
+      } },
+      projection: {
+        ...CARD_STATE.projection,
+        packages: [{
+          packageId, actualVersion: null, proposedVersion: '5.7.0',
+          actual: false, proposed: true, hardPinned: false, intent: null,
+        }],
+      },
+    };
+    const applyDirectSwitch = vi.fn(async () => target);
+    const setPackageIntents = vi.fn(async () => target);
+    renderMigration({ getSnapshot: () => target, applyDirectSwitch, setPackageIntents });
+    const source = { ...handoff, packages: [], switches: [
+      { entryId: 'peach', enabled: false },
+      { entryId: 'star', enabled: true },
+    ] };
+    expect(await settle(startMigration(source))).toMatchObject({ status: 'completed', switchPreview: true });
+    expect(setPackageIntents).not.toHaveBeenCalled();
+    expect(applyDirectSwitch).toHaveBeenCalledExactlyOnceWith({
+      kind: 'migrate-switches', switches: [source.switches[0]],
+    });
+  });
+
+  it('never copies switches to an owner added only by the migrated package solve', async () => {
+    const packageId = 'dlc:daoyuan.taohuazhuozhuo';
+    const { port } = batchingPort(['mod:pub.one', packageId]);
+    const applyDirectSwitch = vi.fn(async () => CARD_STATE);
+    const setPackageIntents = vi.fn(port.setPackageIntents!);
+    renderMigration({ ...port, applyDirectSwitch, setPackageIntents });
+    const source = { ...handoff, packages: handoff.packages.slice(0, 1), switches: [
+      { entryId: 'peach', enabled: false },
+    ] };
+    expect(await settle(startMigration(source))).toMatchObject({ status: 'completed', switchPreview: false });
+    expect(setPackageIntents).toHaveBeenCalledWith(expect.any(Array));
+    expect(applyDirectSwitch).not.toHaveBeenCalled();
   });
 
   it('refuses a handoff from another Tavern session', async () => {

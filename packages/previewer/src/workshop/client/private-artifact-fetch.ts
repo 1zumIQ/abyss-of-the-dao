@@ -14,6 +14,7 @@ import { settleBeforeAbort } from './settle-before-abort';
 
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { releaseOwnedBytes, viewsWholeBuffer } from '@daoyuan/schema/owned-bytes';
 
 import {
   workshopTavernArtifactTransferSchemaV1,
@@ -91,6 +92,9 @@ function fetchPort(
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
+// Each download aborts its own signal only with an error it created: its
+// deadline or its caller's cancellation. Failure handling below annotates that
+// error, so it must never be an object that another download or caller owns.
 function abortReason(signal: AbortSignal): Error {
   return signal.reason instanceof WorkshopPrivateArtifactReadError
     ? signal.reason
@@ -121,10 +125,11 @@ function settleFetch(
     Effect.mapError((error) => (
       error instanceof WorkshopPrivateArtifactReadError
         ? error
+        // The request settled without a response: nothing answered it.
         : new WorkshopPrivateArtifactReadError(
           'temporarily-unavailable',
           stage,
-          { cause: error },
+          { cause: error, detail: 'network' },
         )
     )),
   );
@@ -273,6 +278,9 @@ function readBoundedBody(
         return yield* Effect.fail(byteLengthFailure(length));
       }
       bytes.set(result.value, length - result.value.byteLength);
+      // A fetch body hands each chunk to its reader. Free a copied artifact
+      // chunk now, so the body does not stay resident beside its destination.
+      if (exactBytes !== undefined) releaseOwnedBytes(result.value);
     }
   }).pipe(
     Effect.catchDefect(Effect.fail),
@@ -341,7 +349,13 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
     download(rawInput) {
       let release: WorkshopTavernReleaseIdentityV1 | undefined;
       const controller = new AbortController();
-      const abortForCaller = () => controller.abort(rawInput.signal?.reason);
+      // A caller may abort with any object, even another download's failure,
+      // so this download cancels with its own error and leaves that reason intact.
+      const abortForCaller = () => controller.abort(new WorkshopPrivateArtifactReadError(
+        'temporarily-unavailable',
+        'transport',
+        { cause: rawInput.signal?.reason, detail: 'cancelled' },
+      ));
       if (rawInput.signal?.aborted) abortForCaller();
       else {
         rawInput.signal?.addEventListener('abort', abortForCaller, {
@@ -372,10 +386,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
         }
         // Transfer detaches the entire backing buffer. Isolate borrowed subviews before hashing.
         const document = rawInput.releaseDocumentBytes;
-        const releaseDocumentBytes = document.buffer instanceof ArrayBuffer
-          && document.byteLength === document.buffer.byteLength
-          ? document
-          : Uint8Array.from(document);
+        const releaseDocumentBytes = viewsWholeBuffer(document) ? document : Uint8Array.from(document);
         if ((yield* sha256(releaseDocumentBytes, signal)) !== release.releaseDocumentSha256) {
           return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { detail: 'digest' }));
         }

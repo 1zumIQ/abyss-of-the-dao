@@ -310,6 +310,7 @@ function releaseFixture(layout: ReleaseFixtureLayout = 'current'): PackageReleas
     entries: {
       [entryId]: {
         type: 'worldbook',
+        operation: 'add',
         content: {
           displayName: 'Snow',
           worldbook: createDymodTestWorldbook(),
@@ -426,6 +427,7 @@ function releaseFixture(layout: ReleaseFixtureLayout = 'current'): PackageReleas
     entries: [{
       entryId,
       kind: 'worldbook',
+      operation: 'add',
       orderGroup: 'worldbook',
       ordinal: 0,
       archivePath,
@@ -503,6 +505,63 @@ const parsesLedger = (value: unknown) => publicationObjectLedgerSchema.safeParse
 const parsesCleanupItem = (value: unknown) => blobCleanupItemDataSchemaV1.safeParse(value).success;
 const parsesRelease = (value: unknown) => packageReleasePrivateDataSchema.safeParse(value).success;
 
+/** The release as v1-v6 recorded it: every entry an addition that states no operation. */
+/** The release as v6 recorded it: additions only, under Build v5 and its embedded-catalog plan. */
+function releaseWithoutOperations(release: PackageReleasePrivateData) {
+  const { build } = release;
+  return {
+    ...release,
+    build: {
+      schemaVersion: 5,
+      data: { ...build.data, buildPlan: { ...build.data.buildPlan, schemaVersion: 4 } },
+    },
+    entries: release.entries.map((entry) => {
+      if (entry.operation !== 'add') throw new Error('Releases before v7 hold additions only');
+      const { operation: _operation, ...addition } = entry;
+      return addition;
+    }),
+  };
+}
+
+const replacementTarget = Object.freeze({ packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow_mountain' });
+const replacementPatch = Object.freeze([
+  { op: 'replace', path: '/worldbook/content', value: 'Snow falls on the mountain.' },
+] as const);
+
+/**
+ * The current release with its one worldbook entry replaced by a patch of a
+ * built-in entry: a patch-only release at entry-content 4. The patch keeps
+ * the README's image reference, so the asset inventory is unchanged.
+ */
+function patchOnlyReleaseFixture(): PackageReleasePrivateData {
+  const release = structuredClone(releaseFixture('current'));
+  const manifest = release.build.data.signedManifest.manifest;
+  const content = release.authoringSnapshot.data.content;
+  if (manifest.schemaVersion !== 4 || content.schemaVersion !== 4) throw new Error('Expected current fixture');
+  const archivePath = `worldbooks/${entryId}.json`;
+  Object.assign(manifest.payload, {
+    contentVersion: 4,
+    entries: { [entryId]: { type: 'worldbook', operation: 'replace', path: archivePath } },
+    ordering: { ...manifest.payload.ordering, worldbookOrder: [] },
+  });
+  Object.assign(content.data, {
+    entries: { [entryId]: { type: 'worldbook', operation: 'replace', target: replacementTarget, patch: replacementPatch } },
+    ordering: { ...content.data.ordering, worldbookOrder: [] },
+  });
+  return {
+    ...release,
+    entries: [{
+      entryId,
+      kind: 'worldbook',
+      operation: 'replace',
+      target: { ...replacementTarget },
+      archivePath,
+      contentHash: hashes.entry,
+      byteLength: 512,
+    }],
+  };
+}
+
 describe('publication build plan v1', () => {
   it('fails closed for M10 lineage-only rows after the rebaseline', () => {
     const legacyLineage: Record<string, unknown> = { ...sourceLineage };
@@ -530,7 +589,7 @@ describe('publication build plan v1', () => {
       const plan = configuredPlan();
       return { schemaVersion: 1, data: { ...plan, approvalCatalog: { ...plan.approvalCatalog, schemaVersion: 2 } } };
     }],
-    ['an unknown envelope version', () => ({ schemaVersion: 5, data: configuredPlan() })],
+    ['an unknown envelope version', () => ({ schemaVersion: 6, data: configuredPlan() })],
   ])('rejects a v1 plan with %s', (_case, envelope) => {
     expect(publicationBuildPlanCodec.safeDecode(envelope()).success).toBe(false);
   });
@@ -757,6 +816,65 @@ describe('PackageRelease closure', () => {
   });
 });
 
+describe('PackageRelease v7 entry operations', () => {
+  it('records a patch-only release whose replacement names its target and holds no switch or slot', () => {
+    const release = patchOnlyReleaseFixture();
+    expect(parsesRelease(release)).toBe(true);
+    const envelope = packageReleaseCodec.encode(release);
+    expect(envelope.schemaVersion).toBe(7);
+    expect(packageReleaseCodec.decode(envelope).data).toEqual(release);
+    expect(release.entries[0]).not.toHaveProperty('defaultEnabled');
+    expect(release.entries[0]).not.toHaveProperty('ordinal');
+  });
+
+  it('keeps v6 a reader of additions only', () => {
+    const release = releaseFixture();
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: releaseWithoutOperations(release) }).success).toBe(true);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: release }).success).toBe(false);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: patchOnlyReleaseFixture() }).success).toBe(false);
+  });
+
+  it.each([
+    ['a replacement whose target drifted from the authored one', (release: PackageReleasePrivateData) => ({
+      ...release,
+      entries: release.entries.map((entry) => ({ ...entry, target: { ...replacementTarget, entryId: 'daoyuan.worldbook.other' } })),
+    })],
+    ['a replacement recorded as an addition', (release: PackageReleasePrivateData) => ({
+      ...release,
+      entries: release.entries.map(({ entryId: id, kind, archivePath, contentHash, byteLength }) => ({
+        entryId: id, kind, operation: 'add', orderGroup: 'worldbook', ordinal: 0, archivePath, defaultEnabled: true, contentHash, byteLength,
+      })),
+    })],
+    ['a replacement with an ordering slot', (release: PackageReleasePrivateData) => ({
+      ...release,
+      entries: release.entries.map((entry) => ({ ...entry, ordinal: 0 })),
+    })],
+    ['a replacement with a default switch', (release: PackageReleasePrivateData) => ({
+      ...release,
+      entries: release.entries.map((entry) => ({ ...entry, defaultEnabled: true })),
+    })],
+  ])('rejects %s', (_case, change) => {
+    expect(parsesRelease(change(patchOnlyReleaseFixture()))).toBe(false);
+  });
+
+  it('rejects an addition recorded as a replacement', () => {
+    const release = releaseFixture();
+    expect(parsesRelease({
+      ...release,
+      entries: release.entries.map(({ entryId: id, kind, archivePath, contentHash, byteLength }) => ({
+        entryId: id, kind, operation: 'replace', target: replacementTarget, archivePath, contentHash, byteLength,
+      })),
+    })).toBe(false);
+  });
+
+  it('reads shipped v6 bytes as additions', () => {
+    const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV6);
+    expect(decoded.schemaVersion).toBe(7);
+    expect(decoded.data.build).toEqual(JSON.parse(frozenBuildV4));
+    expect(decoded.data.entries).toEqual([expect.objectContaining({ entryId, operation: 'add', ordinal: 0 })]);
+  });
+});
+
 describe('publication nested integrity boundaries', () => {
   const releaseEnvelope = () => packageReleaseCodec.encode(releaseFixture());
 
@@ -819,9 +937,9 @@ describe('publication compiler profile lineage', () => {
     expect(publicationBuildPlanCodec.safeDecode({ ...shippedProfile, schemaVersion: 2 }).success).toBe(true);
   });
 
-  it('encodes a current plan as v4 and never relabels it as a shipped version', () => {
+  it('encodes a current plan as v5 and never relabels it as a shipped version', () => {
     const current = publicationBuildPlanCodec.encode(currentPlan());
-    expect(current.schemaVersion).toBe(4);
+    expect(current.schemaVersion).toBe(5);
     expect(publicationBuildPlanCodec.safeDecode({ ...current, schemaVersion: 3 }).success).toBe(false);
     expect(publicationBuildPlanCodec.safeDecode({ ...current, schemaVersion: 2 }).success).toBe(false);
     expect(publicationBuildPlanCodec.safeDecode({
@@ -851,9 +969,9 @@ describe('opening preset immutable publication closure', () => {
     manifest.payload.ordering.openingPresetOrder = [presetId];
     content.data.openingPresets = presets;
     content.data.ordering.openingPresetOrder = [presetId];
-    expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: release }).success).toBe(true);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 7, data: release }).success).toBe(true);
     manifest.payload.openingPresets = { [presetId]: { ...presets[presetId], displayName: '变更' } };
-    expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: release }).success).toBe(false);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 7, data: release }).success).toBe(false);
   });
 
   it('keeps signed V1 manifests unchanged while reading historical release envelopes', () => {
@@ -866,12 +984,17 @@ describe('opening preset immutable publication closure', () => {
     const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScriptOrder, ...oldOrdering } = ordering;
     const { contentVersion: ignoredContentTag, openingPresets: ignoredContent, ordering: contentOrdering, ...sourceData } = source.data;
     const { openingPresetOrder: ignoredContentOrder, scriptOrder: ignoredContentScriptOrder, ...oldContentOrdering } = contentOrdering;
-    const { contentVersion: ignoredReleaseTag, ...releaseData } = release;
+    const { contentVersion: ignoredReleaseTag, ...releaseData } = releaseWithoutOperations(release);
     void ignoredTag; void ignored; void ignoredOrder; void ignoredScriptOrder; void ignoredContentTag; void ignoredContent; void ignoredContentOrder; void ignoredContentScriptOrder; void ignoredReleaseTag;
     const oldManifest = { ...manifest, schemaVersion: 1, payload: { ...payload, ordering: oldOrdering } };
-    const oldRelease = { ...releaseData, build: { schemaVersion: 1, data: { ...release.build.data, buildPlan: { ...release.build.data.buildPlan, schemaVersion: 1 }, signedManifest: { ...release.build.data.signedManifest, manifest: oldManifest } } }, authoringSnapshot: { schemaVersion: 1, data: { ...release.authoringSnapshot.data, content: { schemaVersion: 1, data: { ...sourceData, ordering: oldContentOrdering } } } } };
+    const oldEntries = Object.fromEntries(Object.entries(sourceData.entries).map(([id, entry]) => {
+      const { operation: _operation, ...addition } = entry as Readonly<Record<string, unknown>>;
+      return [id, addition];
+    }));
+    const oldRelease = { ...releaseData, build: { schemaVersion: 1, data: { ...release.build.data, buildPlan: { ...release.build.data.buildPlan, schemaVersion: 1 }, signedManifest: { ...release.build.data.signedManifest, manifest: oldManifest } } }, authoringSnapshot: { schemaVersion: 1, data: { ...release.authoringSnapshot.data, content: { schemaVersion: 1, data: { ...sourceData, entries: oldEntries, ordering: oldContentOrdering } } } } };
     const normalized = packageReleaseCodec.decode({ schemaVersion: 1, data: oldRelease });
-    expect(normalized.schemaVersion).toBe(6);
+    expect(normalized.schemaVersion).toBe(7);
+    expect(normalized.data.entries.map(({ operation }) => operation)).toEqual(['add']);
     expect(normalized.data.build.data.signedManifest.manifest).toEqual(oldManifest);
   });
 });
@@ -1001,6 +1124,7 @@ const frozenReleaseV1 = `{"schemaVersion":1,"data":{${frozenReleaseCommonJson},"
 const frozenReleaseV2 = `{"schemaVersion":2,"data":{${frozenReleaseCommonJson},"build":${frozenBuildV2},"authoringSnapshot":${frozenSnapshotV2}}}`;
 const frozenReleaseV3 = `{"schemaVersion":3,"data":{${frozenReleaseCommonJson},"build":${frozenBuildV3},"authoringSnapshot":${frozenSnapshotV2}}}`;
 const frozenReleaseV5 = `{"schemaVersion":5,"data":{"contentVersion":1,${frozenReleaseCommonJson},"build":${frozenBuildV4},"authoringSnapshot":${frozenSnapshotV2}}}`;
+const frozenReleaseV6 = `{"schemaVersion":6,"data":{"contentVersion":1,${frozenReleaseCommonJson},"build":${frozenBuildV4},"authoringSnapshot":${frozenSnapshotV2}}}`;
 
 const frozenFailureV1 = `{"schemaVersion":1,"data":{"code":"PUBLICATION_INFRASTRUCTURE_FAILED","classification":"infrastructure","retryable":true,"safeMessage":"Publication infrastructure is temporarily unavailable"}}`;
 
@@ -1017,10 +1141,10 @@ describe('frozen publication failure bytes', () => {
 });
 
 describe('frozen publication build plan bytes', () => {
-  it('migrates shipped frozen v1 plan bytes to the v4 reader with the v1 compiler profile', () => {
+  it('migrates shipped frozen v1 plan bytes to the v5 reader with the v1 compiler profile', () => {
     const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV1);
-    expect(decoded.schemaVersion).toBe(4);
-    expect(decoded.data.approvalCatalog.schemaVersion).toBe(1);
+    expect(decoded.schemaVersion).toBe(5);
+    expect(decoded.data.approvalCatalog?.schemaVersion).toBe(1);
     expect(decoded.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 1,
       profile: 'workshop-dymod-content-v1',
@@ -1031,8 +1155,8 @@ describe('frozen publication build plan bytes', () => {
 
   it('reads frozen v2 plan bytes without reinterpreting their profile or catalog', () => {
     const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV2);
-    expect(decoded.schemaVersion).toBe(4);
-    expect(decoded.data.approvalCatalog.schemaVersion).toBe(1);
+    expect(decoded.schemaVersion).toBe(5);
+    expect(decoded.data.approvalCatalog?.schemaVersion).toBe(1);
     expect(decoded.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 2,
       profile: 'workshop-dymod-content-v2',
@@ -1057,7 +1181,7 @@ describe('frozen archive profile limits in publication plans', () => {
     expect(DYMOD_ARCHIVE_BUILD_PROFILE_V1.limits).toEqual(shippedLimits);
   });
 
-  it('freezes the archive writer profile in new v4 plans and reads both archive profiles', () => {
+  it('freezes the archive writer profile in new plans and reads both archive profiles', () => {
     const v4Plan = (archive: typeof PUBLICATION_BUILD_PROFILE_V4.archive) => publicationBuildPlanCodec.encode({
       ...currentPlan(),
       buildProfile: { ...PUBLICATION_BUILD_PROFILE_V4, archive },
@@ -1067,7 +1191,7 @@ describe('frozen archive profile limits in publication plans', () => {
     expect(PUBLICATION_BUILD_PROFILE_V3.archive).toEqual(DYMOD_ARCHIVE_WRITER_PROFILE);
     for (const archive of [DYMOD_ARCHIVE_BUILD_PROFILE_V1, DYMOD_ARCHIVE_BUILD_PROFILE_V2]) {
       const encoded = v4Plan(archive);
-      expect(encoded.schemaVersion).toBe(4);
+      expect(encoded.schemaVersion).toBe(5);
       expect(publicationBuildPlanCodec.decode(encoded).data.buildProfile.archive).toEqual(archive);
     }
     // A shipped plan envelope never admits the larger profile.
@@ -1099,15 +1223,15 @@ describe('frozen archive profile limits in publication plans', () => {
 });
 
 describe('frozen publication build bytes', () => {
-  it('migrates shipped frozen v1 and v2 build bytes to the v5 reader and preserves the embedded plan', () => {
+  it('migrates shipped frozen v1 and v2 build bytes to the v6 reader and preserves the embedded plan', () => {
     const v1 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV1);
-    expect(v1.schemaVersion).toBe(5);
+    expect(v1.schemaVersion).toBe(6);
     expect(v1.data.buildPlan.schemaVersion).toBe(1);
     expect(v1.data.signedManifest.manifest.schemaVersion).toBe(1);
     expect(v1.data.signedManifest.manifest.payload.package.id).toBe(packageId);
 
     const v2 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV2);
-    expect(v2.schemaVersion).toBe(5);
+    expect(v2.schemaVersion).toBe(6);
     expect(v2.data.buildPlan.schemaVersion).toBe(1);
     expect(v2.data.signedManifest.manifest.schemaVersion).toBe(2);
     const v2Manifest = v2.data.signedManifest.manifest;
@@ -1118,7 +1242,7 @@ describe('frozen publication build bytes', () => {
 
   it('reads frozen v3 build bytes without reinterpreting them', () => {
     const v3 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV3);
-    expect(v3.schemaVersion).toBe(5);
+    expect(v3.schemaVersion).toBe(6);
     expect(v3.data.buildPlan.schemaVersion).toBe(2);
     expect(v3.data.buildPlan.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 2,
@@ -1142,9 +1266,9 @@ describe('frozen publication build bytes', () => {
 });
 
 describe('frozen PackageRelease bytes', () => {
-  it('migrates shipped frozen v1 release bytes to the v6 reader and preserves the v1 nested envelopes', () => {
+  it('migrates shipped frozen v1 release bytes to the v7 reader and preserves the v1 nested envelopes', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV1);
-    expect(decoded.schemaVersion).toBe(6);
+    expect(decoded.schemaVersion).toBe(7);
     expect(decoded.data.build.schemaVersion).toBe(1);
     expect(decoded.data.build.data.signedManifest.manifest.schemaVersion).toBe(1);
     expect(decoded.data.authoringSnapshot.schemaVersion).toBe(1);
@@ -1162,7 +1286,7 @@ describe('frozen PackageRelease bytes', () => {
 
   it('reads frozen v2 release bytes with the opening-preset lineage intact', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV2);
-    expect(decoded.schemaVersion).toBe(6);
+    expect(decoded.schemaVersion).toBe(7);
     expect(decoded.data.build.schemaVersion).toBe(2);
     expect(decoded.data.build.data.signedManifest.manifest.schemaVersion).toBe(2);
     const content = decoded.data.authoringSnapshot.data.content;
@@ -1172,7 +1296,7 @@ describe('frozen PackageRelease bytes', () => {
 
   it('reads frozen v3 release bytes without reinterpreting them', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV3);
-    expect(decoded.schemaVersion).toBe(6);
+    expect(decoded.schemaVersion).toBe(7);
     expect(decoded.data.build.schemaVersion).toBe(3);
     expect(decoded.data.build.data.buildPlan.schemaVersion).toBe(2);
     const content = decoded.data.authoringSnapshot.data.content;
@@ -1215,7 +1339,7 @@ const planBytesAt = (schemaVersion: number, profile: 1 | 2 | 3 | 4) => frozenPla
 describe('publication build plan v4', () => {
   it('reads shipped Plan v3 bytes unchanged as a release-keyed plan', () => {
     const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV3);
-    expect(decoded.schemaVersion).toBe(4);
+    expect(decoded.schemaVersion).toBe(5);
     expect(decoded.data).toEqual(JSON.parse(frozenPlanV3).data);
     expect(publicationImagePathnameVersion(decoded.data.buildProfile)).toBe(1);
   });
@@ -1277,7 +1401,7 @@ describe('publication build plan without its approval catalog', () => {
   });
 
   it.each([
-    ['an unknown envelope version', ['schemaVersion'], (plan: PlanWire) => { plan.schemaVersion = 5; }],
+    ['an unknown envelope version', ['schemaVersion'], (plan: PlanWire) => { plan.schemaVersion = 6; }],
     ['no public origin', ['data', 'publicOrigin'], (plan: PlanWire) => { delete plan.data.publicOrigin; }],
     ['an unknown compiler profile', ['data', 'buildProfile', 'contentCompiler', 'profile'], (plan: PlanWire) => {
       plan.data.buildProfile = {
@@ -1322,7 +1446,7 @@ describe('publication build v5', () => {
 
   it('reads shipped Build v4 bytes unchanged with their Plan v3 and Manifest v2', () => {
     const decoded = decodeFrozenBytes(publicationBuildCodec, frozenBuildV4);
-    expect(decoded.schemaVersion).toBe(5);
+    expect(decoded.schemaVersion).toBe(6);
     expect(decoded.data.buildPlan).toEqual(JSON.parse(frozenPlanV3));
     expect(decoded.data.signedManifest).toEqual(JSON.parse(frozenSignedManifestV2Json));
   });
@@ -1346,6 +1470,60 @@ describe('publication build v5', () => {
   });
 });
 
+describe('publication build plan v5', () => {
+  const embeddedCatalog = `"approvalCatalog":${frozenApprovalCatalogJson}`;
+  const reference = `"approvalCatalogReference":{"catalogSchemaVersion":2,"cardManifestHashes":["${'a'.repeat(64)}"],"packages":[]}`;
+  /** Plan v5 as an approval writes it: packages inline, CardManifests by stored hash. */
+  const planV5Reference = planBytesAt(5, 4).replace(embeddedCatalog, reference);
+  const planV4ProfileV4 = planBytesAt(4, 4);
+  const manifestV4 = frozenManifestJsonAt(4, sharedAssetPathname);
+
+  it('reads shipped Plan v4 bytes unchanged with their embedded catalog', () => {
+    const decoded = decodeFrozenBytes(publicationBuildPlanCodec, planV4ProfileV4);
+    expect(decoded.schemaVersion).toBe(5);
+    expect(decoded.data).toEqual(JSON.parse(planV4ProfileV4).data);
+  });
+
+  it('reads a CardManifest reference only as Plan v5', () => {
+    const decoded = decodeFrozenBytes(publicationBuildPlanCodec, planV5Reference);
+    expect(decoded.data).toEqual(JSON.parse(planV5Reference).data);
+    expect(decoded.data).not.toHaveProperty('approvalCatalog');
+    expect(publicationBuildPlanCodec.safeDecode({ ...JSON.parse(planV5Reference), schemaVersion: 4 }).success)
+      .toBe(false);
+  });
+
+  it.each([
+    ['both catalog forms', planV5Reference.replace(reference, `${reference},${embeddedCatalog}`)],
+    ['neither catalog form', planV5Reference.replace(`${reference},`, '')],
+    ['a repeated CardManifest hash', planV5Reference.replace(`["${'a'.repeat(64)}"]`, `["${'a'.repeat(64)}","${'a'.repeat(64)}"]`)],
+    ['no CardManifest', planV5Reference.replace(`["${'a'.repeat(64)}"]`, '[]')],
+    ['a catalog v1 reference', planV5Reference.replace('"catalogSchemaVersion":2', '"catalogSchemaVersion":1')],
+  ])('rejects a Plan v5 with %s', (_case, bytes) => {
+    expect(publicationBuildPlanCodec.safeDecode(JSON.parse(bytes)).success).toBe(false);
+  });
+
+  it.each([
+    ['Build v6 records Plan v5', 6, planV5Reference, true],
+    ['Build v6 reads Plan v4', 6, planV4ProfileV4, true],
+    // Build v5 is frozen with Plan v1-v4.
+    ['Build v5 refuses Plan v5', 5, planV5Reference, false],
+  ])('%s', (_case, schemaVersion, plan, admitted) => {
+    expect(publicationBuildCodec.safeDecode(buildBytes(schemaVersion, plan, manifestV4)).success).toBe(admitted);
+  });
+
+  it('keeps Release v6 frozen with Build v1-v5', () => {
+    const release = releaseWithoutOperations(releaseFixture());
+    const build = (schemaVersion: number, buildPlan: string) => ({
+      schemaVersion,
+      data: { ...release.build.data, buildPlan: JSON.parse(buildPlan) },
+    });
+    const decodes = (schemaVersion: number, data: unknown) => packageReleaseCodec.safeDecode({ schemaVersion, data }).success;
+    expect(decodes(6, { ...release, build: build(5, planV4ProfileV4) })).toBe(true);
+    expect(decodes(6, { ...release, build: build(6, planV5Reference) })).toBe(false);
+    expect(decodes(7, { ...releaseFixture(), build: build(6, planV5Reference) })).toBe(true);
+  });
+});
+
 describe('PackageRelease v6 image layout', () => {
   /** Moves the release's one image to another pathname, consistently across every record. */
   function withAssetPathname(release: PackageReleasePrivateData, pathname: string): PackageReleasePrivateData {
@@ -1361,14 +1539,14 @@ describe('PackageRelease v6 image layout', () => {
 
   it('reads shipped Release v5 bytes unchanged with their Build v4 and release-keyed image', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV5);
-    expect(decoded.schemaVersion).toBe(6);
+    expect(decoded.schemaVersion).toBe(7);
     expect(decoded.data.build).toEqual(JSON.parse(frozenBuildV4));
     expect(decoded.data.assets.map(({ pathname }) => pathname)).toEqual([frozenAssetPathname]);
   });
 
   it('requires the package-shared pathname under compiler profile v4', () => {
     const release = releaseFixture('current');
-    expect(release.build.schemaVersion).toBe(5);
+    expect(release.build.schemaVersion).toBe(6);
     expect(release.build.data.signedManifest.manifest.schemaVersion).toBe(4);
     expect(release.assets[0]?.pathname).toBe(sharedAssetPathname);
     expect(release.build.data.signedManifest.manifest.payload.blobs[0]?.url)
@@ -1389,7 +1567,7 @@ describe('PackageRelease v6 image layout', () => {
   });
 
   it('keeps Release v5 frozen with Build v1-v4', () => {
-    const release = releaseFixture('profile-v3');
+    const release = releaseWithoutOperations(releaseFixture('profile-v3'));
     expect(packageReleaseCodec.safeDecode({ schemaVersion: 5, data: release }).success).toBe(false);
     expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: release }).success).toBe(true);
   });

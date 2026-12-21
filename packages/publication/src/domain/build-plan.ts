@@ -1,4 +1,5 @@
 import {
+  createSingleVersionEnvelopeCodec,
   createVersionedEnvelopeCodec,
   createEnvelopeSchema,
 } from '@daoyuan/schema/versioned-envelope';
@@ -27,6 +28,8 @@ import {
   dymodTrustDomainSchema,
 } from '@daoyuan/domain/dymod/key-registry';
 import {
+  trustedCardManifestSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
   trustedCatalogSnapshotEnvelopeSchema,
   trustedCatalogSnapshotEnvelopeSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';
@@ -45,7 +48,7 @@ import {
   type PublicationImagePathnameVersion,
 } from './shared';
 
-const PublicationBuildPlanSchemaVersion = 4 as const;
+const PublicationBuildPlanSchemaVersion = 5 as const;
 
 const publicationBuildProfileSchemaV1 = z.strictObject({
   contentCompiler: dymodContentCompilerProfileSchemaV1,
@@ -190,19 +193,71 @@ export const publicationBuildPlanWireSchemaV1V3 = z.discriminatedUnion('schemaVe
   publicationBuildPlanEnvelopeSchemaV3,
 ]);
 const publicationBuildPlanEnvelopeSchemaV4 = createEnvelopeSchema(4, frozenPublicationPlanDataSchemaV4);
-export const publicationBuildPlanWireSchema = z.discriminatedUnion('schemaVersion', [
+/** Shipped plan versions frozen inside PublicationBuild v5. */
+export const publicationBuildPlanWireSchemaV1V4 = z.discriminatedUnion('schemaVersion', [
   publicationBuildPlanEnvelopeSchemaV1,
   publicationBuildPlanEnvelopeSchemaV2,
   publicationBuildPlanEnvelopeSchemaV3,
   publicationBuildPlanEnvelopeSchemaV4,
 ]);
+
+/**
+ * One CardManifest of an approval catalog, stored once in
+ * `workshop_approval_card_manifests` under the canonical SHA-256 of this
+ * envelope. Every plan that freezes the same manifest names the same row.
+ */
+export const approvalCardManifestCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: trustedCardManifestSchemaV1,
+});
+
+/**
+ * A catalog v2 approval catalog whose packages stay in the plan and whose
+ * CardManifests are named, in catalog order, by their stored envelope hashes.
+ * `approvalCatalogHash` still covers the materialized catalog v2 envelope.
+ */
+export const approvalCatalogReferenceSchemaV1 = z.object({
+  catalogSchemaVersion: z.literal(2),
+  cardManifestHashes: z.array(sha256Schema).min(1).refine(
+    (hashes) => new Set(hashes).size === hashes.length,
+    'Approval CardManifest hashes must be unique',
+  ),
+  packages: trustedCatalogSnapshotDataSchemaV2.shape.packages,
+});
+
+/**
+ * Plan v5 can name its approval catalog's CardManifests by stored hash rather
+ * than embed them. The normalized plan still admits the embedded catalog every
+ * earlier version froze, so a plan carries exactly one of the two members.
+ */
+const frozenPublicationPlanV5InlineBase = frozenPublicationPlanV4Base.extend({
+  approvalCatalogReference: z.never().optional(),
+});
+const frozenPublicationPlanV5ReferenceBase = frozenPublicationPlanV4Base.omit({
+  approvalCatalog: true,
+}).extend({
+  approvalCatalog: z.never().optional(),
+  approvalCatalogReference: approvalCatalogReferenceSchemaV1,
+});
+export const frozenPublicationPlanDataSchemaV5 = z.union([
+  frozenPublicationPlanV5InlineBase.superRefine(refinePlan),
+  frozenPublicationPlanV5ReferenceBase.superRefine(refinePlan),
+]);
+const publicationBuildPlanEnvelopeSchemaV5 = createEnvelopeSchema(5, frozenPublicationPlanDataSchemaV5);
+export const publicationBuildPlanWireSchema = z.discriminatedUnion('schemaVersion', [
+  publicationBuildPlanEnvelopeSchemaV1,
+  publicationBuildPlanEnvelopeSchemaV2,
+  publicationBuildPlanEnvelopeSchemaV3,
+  publicationBuildPlanEnvelopeSchemaV4,
+  publicationBuildPlanEnvelopeSchemaV5,
+]);
 const withoutApprovalCatalog = { approvalCatalog: true } as const;
 /**
- * Plan v1–v4 without `approvalCatalog`, for a reader that needs one published
- * image's lineage, public origin and frozen profile. Each branch keeps its
- * version's field schemas, profile admission and environment refinement. It
- * cannot verify the plan or catalog hash, which cover the catalog bytes; every
- * other plan reader keeps that verified identity.
+ * Plan v1–v5 without its approval catalog, for a reader that needs one
+ * published image's lineage, public origin and frozen profile. Each branch
+ * keeps its version's field schemas, profile admission and environment
+ * refinement. It cannot verify the plan or catalog hash, which cover the
+ * catalog bytes; every other plan reader keeps that verified identity.
  */
 export const publicationBuildPlanWithoutCatalogWireSchema = z.discriminatedUnion('schemaVersion', [
   // `.omit` throws on a refined object, so each branch omits from its base.
@@ -210,14 +265,21 @@ export const publicationBuildPlanWithoutCatalogWireSchema = z.discriminatedUnion
   createEnvelopeSchema(2, frozenPublicationPlanV2Base.omit(withoutApprovalCatalog).superRefine(refinePlan)),
   createEnvelopeSchema(3, frozenPublicationPlanV3Base.omit(withoutApprovalCatalog).superRefine(refinePlan)),
   createEnvelopeSchema(4, frozenPublicationPlanV4Base.omit(withoutApprovalCatalog).superRefine(refinePlan)),
+  createEnvelopeSchema(5, frozenPublicationPlanV4Base.omit(withoutApprovalCatalog).superRefine(refinePlan)),
 ]);
 export const publicationBuildPlanCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationBuildPlanSchemaVersion,
-  dataSchema: frozenPublicationPlanDataSchemaV4,
+  dataSchema: frozenPublicationPlanDataSchemaV5,
   persistedSchema: publicationBuildPlanWireSchema,
   migrate: (persisted) => persisted.data,
 });
-export type FrozenPublicationPlan = z.infer<typeof frozenPublicationPlanDataSchemaV4>;
+export type FrozenPublicationPlan = z.infer<typeof frozenPublicationPlanDataSchemaV5>;
+export type ApprovalCatalogReferenceV1 = z.infer<typeof approvalCatalogReferenceSchemaV1>;
+/** The public configuration selected at approval, before the active signing key is frozen. */
+export type PublicationPlanSelection = Readonly<Pick<FrozenPublicationPlan,
+  'environment' | 'trustDomain' | 'publicStoreIdentity' | 'publicOrigin' | 'buildProfile'
+> & { activeKeyId: FrozenPublicationPlan['keyId'] }>;
+
 export type PublicationBuildProfile = z.infer<typeof publicationBuildProfileSchemaV4>;
 export type PublicationSourceLineageV1 = z.infer<
   typeof publicationSourceLineageSchemaV1

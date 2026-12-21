@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { expectContained, expectContainedHorizontally, expectDisjoint, expectNoOverflow, expectNoPageOverflow, settleAnimations } from '@daoyuan/config/testing/browser-geometry';
+import { getOpeningBuiltinData } from '@daoyuan/card-data/opening';
 import { DEFAULT_OPENING_CORE_VERSION } from '@daoyuan/content/versioning/cards';
 import { workshopDymodVersionSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 import { OPENING_LINE_MAX_LENGTH, OPENING_NAME_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
@@ -318,6 +319,8 @@ test('profile preset details use the full card width and open their full text in
   await assertReadOnly(page, observations);
 });
 
+const { name: sampleFortune, desc: fortuneDescription } = getOpeningBuiltinData(DEFAULT_OPENING_CORE_VERSION).restrictedFortunePresets[0]!;
+
 test('shared light and dark themes retain edits and fortunes read in full before and after picking', async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   const observations = await openDemo(page);
@@ -327,9 +330,9 @@ test('shared light and dark themes retain edits and fortunes read in full before
   await freeSelection.click();
   await expect(freeSelection).toHaveAttribute('aria-pressed', 'true');
   const board = page.getByRole('region', { name: '气运', exact: true });
-  const row = board.getByRole('button', { name: '天命大反派', exact: true });
-  const option = board.getByRole('button', { name: '选择天命大反派', exact: true });
-  await expect(row).toHaveAccessibleDescription(/心性狠辣/u);
+  const row = board.getByRole('button', { name: sampleFortune, exact: true });
+  const option = board.getByRole('button', { name: `选择${sampleFortune}`, exact: true });
+  await expect(row).toHaveAccessibleDescription(fortuneDescription);
   await row.focus();
   await page.keyboard.press('Space');
   await expect(row).toHaveAttribute('aria-expanded', 'true');
@@ -337,9 +340,9 @@ test('shared light and dark themes retain edits and fortunes read in full before
   await page.keyboard.press('Space');
   await expect(option).toHaveAttribute('aria-pressed', 'true');
   const chosen = board.getByRole('region', { name: /^已选气运/u });
-  await expect(chosen.getByText(/心性狠辣/u)).toBeVisible();
-  await expect(chosen.getByRole('button', { name: '移除天命大反派', exact: true })).toBeVisible();
-  await page.getByRole('searchbox', { name: '搜索原版气运' }).fill('天命');
+  await expect(chosen.getByText(fortuneDescription)).toBeVisible();
+  await expect(chosen.getByRole('button', { name: `移除${sampleFortune}`, exact: true })).toBeVisible();
+  await page.getByRole('searchbox', { name: '搜索原版气运' }).fill(sampleFortune);
   await expect(option).toBeVisible();
   await capture(page, testInfo, 'fortunes-dark');
 
@@ -375,13 +378,13 @@ test('touch users open, read and toggle a fortune and open the overview sheet', 
     await goToStep(page, '修行与气运');
     await page.getByRole('button', { name: '自由选择', exact: true }).tap();
     const board = page.getByRole('region', { name: '气运', exact: true });
-    const row = board.getByRole('button', { name: '天命大反派', exact: true });
+    const row = board.getByRole('button', { name: sampleFortune, exact: true });
     await row.tap();
     await expect(row).toHaveAttribute('aria-expanded', 'true');
-    const option = board.getByRole('button', { name: '选择天命大反派', exact: true });
+    const option = board.getByRole('button', { name: `选择${sampleFortune}`, exact: true });
     await option.tap();
     await expect(option).toHaveAttribute('aria-pressed', 'true');
-    await expect(board.getByRole('region', { name: /^已选气运/u }).getByText(/心性狠辣/u)).toBeVisible();
+    await expect(board.getByRole('region', { name: /^已选气运/u }).getByText(fortuneDescription)).toBeVisible();
     await capture(page, testInfo, 'touch-fortune-light');
     await option.tap();
     await expect(option).toHaveAttribute('aria-pressed', 'false');

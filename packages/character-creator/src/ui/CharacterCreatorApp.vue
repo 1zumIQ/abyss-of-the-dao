@@ -3,7 +3,7 @@ import { ccText, creatorLocale, connectCreatorLocale } from '../i18n';
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, useId, watch } from 'vue';
 import type { AtomicField } from '@daoyuan/domain/opening/directory';
 import { type Fortune, type Technique } from '@daoyuan/domain/opening/contracts';
-import { OPENING_MODE_RULES } from '@daoyuan/rules/opening';
+import { openingModeRules } from '@daoyuan/rules/opening';
 import type { OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { DEFAULT_OPENING_CORE_VERSION, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { workshopExactReleasePagePath } from '@daoyuan/content/workshop-identity';
@@ -62,8 +62,10 @@ const showPendingStatus = computed(() => showPendingBanner.value && status.value
 const feedbackStatus = computed(() => starting.value || showPendingStatus.value || status.value === globalError.value ? null : status.value);
 const resumeLabel = computed(() => {
   if (activeAction.value === 'resume') {
+    if (recoveryAction.value === 'clean-up') return ccText('Cleaning up the recovery record…');
     return ccText(recoveryAction.value === 'generate' ? 'Regenerating first turn…' : 'Continuing opening…');
   }
+  if (recoveryAction.value === 'clean-up') return ccText('Clean up the recovery record');
   return ccText(recoveryAction.value === 'generate' ? 'Regenerate first turn' : 'Continue opening');
 });
 const accessVisible = computed(() => accessExpanded.value && directory.value.status === 'access-required');
@@ -229,9 +231,11 @@ function randomChange(next: OpeningDraft, rolled: boolean, picked?: { name: stri
   const previous = draft.value;
   if (rolled) history.value = [];
   draft.value = next; flush();
-  if (!rolled) status.value = picked ? { key: picked.selected ? 'Selected {name}' : 'Removed {name}', params: { name: picked.name } } : { key: 'Original fortune selection updated.' };
+  if (previous.protagonist.spiritRoot !== next.protagonist.spiritRoot || (!rolled && previous.random.spiritRootResult !== next.random.spiritRootResult)) {
+    status.value = { key: 'Spirit root updated.' };
+  } else if (!rolled) status.value = picked ? { key: picked.selected ? 'Selected {name}' : 'Removed {name}', params: { name: picked.name } } : { key: 'Original fortune selection updated.' };
   else {
-    const rules = OPENING_MODE_RULES[next.mode];
+    const rules = openingModeRules(next.mode, version);
     const rootRolled = next.random.spiritRootRolls > previous.random.spiritRootRolls;
     const left = rootRolled ? rules.spiritRootRolls - next.random.spiritRootRolls : rules.fortuneRolls === null ? null : rules.fortuneRolls - next.random.fortuneRolls;
     status.value = rootRolled
@@ -435,9 +439,12 @@ function switchOpening(kind: 'fixed' | 'generated') {
           aria-labelledby="cc-pending-heading"
         >
           <h2 id="cc-pending-heading">
-            {{ ccText('The previous opening is incomplete') }}
+            {{ ccText(recoveryAction === 'clean-up' ? 'The opening was saved' : 'The previous opening is incomplete') }}
           </h2>
-          <p v-if="activeAction !== 'resume' && activeAction !== 'retry' && recoveryAction === 'generate' && !(isCreatorFailure(status) && status.outcome === 'opening-awaiting-generation')">
+          <p v-if="recoveryAction === 'clean-up'">
+            {{ ccText('This browser kept the opening’s local recovery record. Cleaning it up does not change the chat.') }}
+          </p>
+          <p v-else-if="activeAction !== 'resume' && activeAction !== 'retry' && recoveryAction === 'generate' && !(isCreatorFailure(status) && status.outcome === 'opening-awaiting-generation')">
             {{ ccText('Floor zero is saved. You can generate the first turn again.') }}
           </p>
           <p v-else-if="pending?.layout === 'two-message' && pending.values.opening.kind === 'generated' && pending.firstText !== null">
@@ -673,6 +680,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
       />
       <OverviewPanel
         v-if="!presetPage && (wide || overviewOpen)"
+        :version="version"
         :draft="draft"
         :issues="issues"
         :states="stepStates"

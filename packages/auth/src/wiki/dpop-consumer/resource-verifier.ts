@@ -4,16 +4,11 @@ import type { ConsumerPolicyId } from '@daoyuan/auth/contracts';
 import {
   authenticateDpopConsumerRequest as authenticateSharedDpopConsumerRequest,
   type DpopConsumerReplayPort,
+  type DpopTokenKeyConfig,
 } from '@daoyuan/auth/server/dpop-consumer';
-import type { AuthEnvironment } from '@daoyuan/auth/session/config';
+import type { AuthOriginRuntimeConfig } from '@daoyuan/auth/session/config';
 import * as Effect from 'effect/Effect';
 import { matchConsumerPolicyResource } from './consumer-policy';
-
-type DpopVerifierConfig = Readonly<{
-  environment: AuthEnvironment;
-  sessionSecret: Uint8Array;
-  authOrigin: string;
-}>;
 
 export type DpopSecurityFailure = Readonly<{
   stage: 'auth-replay-store';
@@ -41,7 +36,7 @@ export type DpopConsumerAuthentication =
 
 export const authenticateDpopConsumerRequest = Effect.fn('auth.authenticate-dpop-consumer-request')(function* (
   request: Request,
-  config: DpopVerifierConfig,
+  config: DpopTokenKeyConfig & AuthOriginRuntimeConfig,
   replay: DpopConsumerReplayPort,
   now: Date = new Date(),
 ): Effect.fn.Return<DpopConsumerAuthentication, unknown> {

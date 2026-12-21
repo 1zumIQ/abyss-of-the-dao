@@ -31,6 +31,24 @@ export const SCRIPT_REVIEW_SOURCE_UNAVAILABLE: ScriptReviewStageFailure = Object
 });
 
 /**
+ * A script replacement's target original could not be read, so the patched
+ * code it installs is unknown and no stage analyses it. An administrator may
+ * retry once the original is readable again.
+ */
+export const SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE: ScriptReviewStageFailure = Object.freeze({
+  code: 'SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE',
+  retryable: true,
+  safeMessage: 'The original of a replaced script could not be read',
+});
+
+/** A script replacement's patch does not apply to its target original or yields no valid script. */
+export const SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID: ScriptReviewStageFailure = Object.freeze({
+  code: 'SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID',
+  retryable: false,
+  safeMessage: 'The patch of a replaced script does not apply to its original',
+});
+
+/**
  * A stage run's own budget, which ends before the core's 15-minute step
  * timeout so a slow runtime settles as a visible timeout.
  */

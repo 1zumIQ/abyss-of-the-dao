@@ -74,6 +74,7 @@ type DetailProps = Pick<
   | 'checking'
   | 'loadEntryContentDetail'
   | 'loadNodeDetail'
+  | 'restoreReplacementTargets'
   | 'revision'
   | 'setPackageIntent'
 >;
@@ -208,8 +209,7 @@ function dependentsText(
 function itemBy(node: LocalPreviewGraphNodeViewModelV1, t: ConfigurationTranslator): string {
   const type = configurationItemType(node);
   const publisher = configurationPublisherKey(node);
-  if (type === 'core') return t('inspector.coreComponent');
-  if (type === 'component') return t('inspector.cardComponent');
+  if (type === 'core') return t('inspector.core');
   return publisher === null ? '' : configurationPublisherText(publisher, node.publisherName, t);
 }
 
@@ -225,7 +225,7 @@ function ItemIdentity({ node, labelOf }: Readonly<{ node: LocalPreviewGraphNodeV
       <span aria-hidden="true" className={styles.ihead__tile}><TypeIcon /></span>
       <h3>
         <span className={styles.ihead__name}>{labelOf(node.nodeId)}</span>
-        {type === 'component' ? null : <>{' '}<span className={styles.tag}>{configurationTypeText(type, t)}</span></>}
+        {' '}<span className={styles.tag}>{configurationTypeText(type, t)}</span>
         {version ? <>{' '}<span className={cn(styles.tag, styles.tag__mono)}>{version}</span></> : null}
       </h3>
       <p>
@@ -250,7 +250,7 @@ export function configurationItemSheetIdentity(
   const by = itemBy(node, t);
   return {
     icon: <TypeIcon />,
-    tag: type === 'component' ? null : configurationTypeText(type, t),
+    tag: configurationTypeText(type, t),
     meta: (
       <>
         {version ? <code>{version}</code> : null}
@@ -785,6 +785,7 @@ type ConfigurationDetailsProps = Pick<
   | 'labelOf'
   | 'loadEntryContentDetail'
   | 'loadNodeDetail'
+  | 'restoreReplacementTargets'
   | 'onOpenGroupList'
   | 'onToggleGroupMembers'
   | 'onSelectGroup'
@@ -895,6 +896,7 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
           loadEntryContentDetail={props.loadEntryContentDetail}
           loadNodeDetail={props.loadNodeDetail}
           node={node}
+          restoreReplacementTargets={props.restoreReplacementTargets}
           relations={relations}
           revision={props.revision}
           setPackageIntent={props.setPackageIntent}
@@ -924,6 +926,7 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
           loadEntryContentDetail={props.loadEntryContentDetail}
           loadNodeDetail={props.loadNodeDetail}
           node={node}
+          restoreReplacementTargets={props.restoreReplacementTargets}
           relations={(
             <dl aria-label={t('inspector.relations')} className={styles.sheetRelations}>
               {([

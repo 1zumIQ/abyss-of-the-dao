@@ -18,6 +18,7 @@ import {
 } from '@daoyuan/domain/entry-content/resource';
 
 import { WorkshopAuthoringError } from './contracts';
+import { isAddedEntry } from './entry-operations';
 import type { DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 
 function referenceOf(
@@ -25,10 +26,10 @@ function referenceOf(
   metadata: Pick<WorkshopEntryResourceMetadata, 'name' | 'enabled'>,
   localId: string | null,
   source: EntryContentSourceV1,
-): WorkshopEntryResourceReference {
+): WorkshopEntryResourceReference & Readonly<{ operation: 'add' }> {
   return type === 'regex'
-    ? { type, name: metadata.name, enabled: metadata.enabled, localId: localId!, source }
-    : { type, name: metadata.name, enabled: metadata.enabled, source };
+    ? { type, operation: 'add', name: metadata.name, enabled: metadata.enabled, localId: localId!, source }
+    : { type, operation: 'add', name: metadata.name, enabled: metadata.enabled, source };
 }
 
 type CreatedResourceEntryInput = Readonly<{
@@ -74,7 +75,7 @@ export function attachCreatedResourceEntries(
     }
     let localId: string | null = null;
     if (input.type === 'regex') {
-      usedLocalIds ??= new Set(Object.values(entries).map((entry) => workshopEntryLocalId(entry)));
+      usedLocalIds ??= new Set(Object.values(entries).filter(isAddedEntry).map((entry) => workshopEntryLocalId(entry)));
       const imported = input.metadata.localId === null
         ? null
         : regexLocalIdSchema.safeParse(input.metadata.localId);
@@ -86,7 +87,7 @@ export function attachCreatedResourceEntries(
       }
       usedLocalIds.add(localId);
     }
-    entries[entryId] = referenceOf(input.type, input.metadata, localId, input.source) as AuthoringDraftEntry;
+    entries[entryId] = referenceOf(input.type, input.metadata, localId, input.source);
     const orderingKey = workshopEntryOrderingKey(input.type);
     (ordering[orderingKey] ??= [...current.ordering[orderingKey]]).push(entryId);
     entryIds.push(entryId);
@@ -115,7 +116,7 @@ export function replaceResourceEntrySource(
   if (!entry) {
     throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
   }
-  if (!isWorkshopEntryResourceReference(entry) || entry.type !== input.type) {
+  if (!isAddedEntry(entry) || !isWorkshopEntryResourceReference(entry) || entry.type !== input.type) {
     throw new WorkshopAuthoringError(
       'ENTRY_IDENTITY_CHANGED',
       'A replacement resource must have the entry kind',
@@ -125,7 +126,7 @@ export function replaceResourceEntrySource(
     ...current,
     entries: {
       ...current.entries,
-      [entryId]: { ...(entry as WorkshopEntryResourceReference), source: input.source } as AuthoringDraftEntry,
+      [entryId]: { ...entry, source: input.source },
     },
   };
 }

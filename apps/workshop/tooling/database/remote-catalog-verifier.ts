@@ -3,7 +3,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { Pool, type PoolClient } from 'pg';
 import { z } from 'zod';
 
 import {
@@ -20,7 +19,8 @@ import {
   verifyPGliteCurrentLineage,
   verifyWorkshopCatalogPolicy,
 } from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
-import type { loadWorkshopPostgresConfiguration } from './drizzle-config';
+import type { Target } from '@daoyuan/cli/target';
+import type { WorkshopPostgresConfiguration } from './drizzle-config';
 import {
   assertWorkshopMigrationTargetSafe,
   workshopMigrationJournalSql,
@@ -30,7 +30,8 @@ import {
 import {
   reconcileWorkshopMigrationJournal,
 } from '@daoyuan/database/tooling/workshop/migration-contract';
-import { withPostgresPoolClient } from '@daoyuan/database/tooling/workshop/postgres-pool-session';
+import type { WorkshopMigrationSession } from '@daoyuan/database/tooling/workshop/safe-migration-runner';
+import { providerProjectIdSchema, readWorkshopDatabaseEvidence, type WorkshopDatabaseProbe } from './admin-session';
 import {
   formatWorkshopRebaselineFailure,
   projectWorkshopRebaselineError,
@@ -39,18 +40,6 @@ import {
   wrapWorkshopRebaselineError,
 } from './rebaseline-errors';
 
-type RemoteCatalogTarget = 'preview' | 'production';
-
-const providerProjectIdSchema = z.string()
-  .min(1)
-  .max(255)
-  .regex(/^[A-Za-z0-9_-]+$/u).nullable();
-const identitySchema = workshopTargetIdentitySchema.extend({
-  serverVersionNum: z.string().regex(/^[0-9]+$/u).transform(Number),
-}).transform((identity) => ({
-  ...identity,
-  databaseName: identity.currentDatabase,
-}));
 const journalStateSchema = z.object({ exists: z.boolean() }).strict();
 const journalRowSchema = z.object({
   id: z.string().regex(/^[1-9][0-9]*$/u),
@@ -70,20 +59,9 @@ const ownershipPolicySchema = z.object({
   disabledTriggerCount: z.number().int().nonnegative(),
 }).strict();
 
-export type RemoteCatalogSession = Readonly<{
-  query: (
-    text: string,
-    values?: readonly unknown[],
-  ) => Promise<Readonly<{ rows: readonly unknown[] }>>;
-}>;
-
-const identitySql = workshopTargetIdentitySql;
-
 const journalStateSql = `
 SELECT to_regclass('drizzle.__workshop_migrations') IS NOT NULL AS "exists"
 `;
-
-const journalSql = workshopMigrationJournalSql;
 
 const ownershipPolicySql = `
 WITH owned_objects AS (
@@ -247,7 +225,7 @@ function sha256(value: string): string {
 }
 
 async function queryRemoteCatalog(
-  session: RemoteCatalogSession,
+  session: WorkshopMigrationSession,
   stage: string,
   sql: string,
 ) {
@@ -263,7 +241,7 @@ async function queryRemoteCatalog(
   }
 }
 
-function catalogPort(session: RemoteCatalogSession): WorkshopCatalogQueryPort {
+function catalogPort(session: WorkshopMigrationSession): WorkshopCatalogQueryPort {
   let queryIndex = 0;
   return Object.freeze({
     query: async <Row extends Record<string, unknown>>(sql: string) => {
@@ -279,7 +257,7 @@ function catalogPort(session: RemoteCatalogSession): WorkshopCatalogQueryPort {
 }
 
 async function readWorkshopRemoteCatalogSnapshotInternal(
-  session: RemoteCatalogSession,
+  session: WorkshopMigrationSession,
   projectManifestCatalog: (catalog: WorkshopCatalog) => WorkshopCatalog,
 ) {
   const catalog = await readWorkshopCatalog(catalogPort(session));
@@ -299,22 +277,17 @@ async function readWorkshopRemoteCatalogSnapshotInternal(
 }
 
 export async function verifyWorkshopRemoteCatalog(
-  session: RemoteCatalogSession,
-  input: Readonly<{
-    target: RemoteCatalogTarget;
-    providerProjectId?: string | null;
-    expectedDatabaseName: string;
-    expectedRole?: string;
+  session: WorkshopMigrationSession,
+  input: WorkshopDatabaseProbe & Readonly<{
     supabaseCandidate?: boolean;
-    requiredAccess?: 'read-only' | 'read-write';
     referenceCatalog: Awaited<ReturnType<typeof verifyPGliteCurrentLineage>>;
     plan: Parameters<typeof reconcileWorkshopMigrationJournal>[0];
   }>,
 ) {
   const providerProjectId = providerProjectIdSchema.parse(input.providerProjectId ?? null);
   const identity = parseSingle(
-    identitySchema,
-    (await queryRemoteCatalog(session, 'identity', identitySql)).rows,
+    workshopTargetIdentitySchema,
+    (await queryRemoteCatalog(session, 'identity', workshopTargetIdentitySql)).rows,
   );
   try {
     assertWorkshopMigrationTargetSafe(identity, input.expectedDatabaseName, input.requiredAccess, input.expectedRole);
@@ -337,7 +310,7 @@ export async function verifyWorkshopRemoteCatalog(
     });
   }
   const journalRows = (
-    await queryRemoteCatalog(session, 'journal', journalSql)
+    await queryRemoteCatalog(session, 'journal', workshopMigrationJournalSql)
   ).rows.map(
     (row) => journalRowSchema.parse(row),
   );
@@ -396,8 +369,8 @@ export async function verifyWorkshopRemoteCatalog(
       target: input.target,
       providerProjectId,
       roleName: identity.currentRole,
-      databaseName: identity.databaseName,
-      serverVersionNum: identity.serverVersionNum,
+      databaseName: identity.currentDatabase,
+      serverVersionNum: Number(identity.serverVersionNum),
       migrationCount: reconciliation.appliedCount,
       catalogSummary: remoteSnapshot.summary,
       manifestSha256: remoteSnapshot.manifestSha256,
@@ -411,24 +384,11 @@ export async function verifyWorkshopRemoteCatalog(
   });
 }
 
-function adaptPoolClient(client: PoolClient): RemoteCatalogSession {
-  return Object.freeze({
-    query: async (text, values) => {
-      const result = await client.query(
-        text,
-        values === undefined ? undefined : [...values],
-      );
-      return Object.freeze({ rows: result.rows as readonly unknown[] });
-    },
-  });
-}
-
 /** Verifies the remote catalog against the frozen local lineage in one read-only transaction. */
 export async function runWorkshopRemoteCatalogVerification(
-  target: RemoteCatalogTarget,
-  connection: ReturnType<typeof loadWorkshopPostgresConfiguration>,
+  target: Target,
+  connection: WorkshopPostgresConfiguration,
 ) {
-  const providerProjectId = connection.providerProjectId;
   const temporaryDirectory = await mkdtemp(
     join(tmpdir(), 'daoyuan-workshop-remote-catalog-'),
   );
@@ -437,37 +397,17 @@ export async function runWorkshopRemoteCatalogVerification(
   );
   const referenceCatalog = await verifyPGliteCurrentLineage(lineage);
 
-  const pool = new Pool({
-    connectionString: connection.connectionString,
-    max: 1,
-    connectionTimeoutMillis: 15_000,
-    idleTimeoutMillis: 5_000,
-    query_timeout: 60_000,
-    statement_timeout: 60_000,
-    lock_timeout: 5_000,
-    idle_in_transaction_session_timeout: 30_000,
-    application_name: `daoyuan-workshop-catalog-${target}`,
-  });
   let operationError: unknown;
   let evidence;
   try {
-    evidence = await withPostgresPoolClient(
-      pool,
-      async (client: PoolClient) => {
-        await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-        const result = await verifyWorkshopRemoteCatalog(adaptPoolClient(client), {
-          target,
-          providerProjectId,
-          expectedDatabaseName: connection.identity.database,
-          expectedRole: connection.identity.role,
-          supabaseCandidate: connection.candidate,
-          requiredAccess: 'read-only',
-          referenceCatalog,
-          plan: lineage.plan,
-        });
-        await client.query('COMMIT');
-        return { ...result, data: { ...result.data, connectionTarget: connection.identity } };
-      },
+    evidence = await readWorkshopDatabaseEvidence(
+      'catalog', target, connection,
+      (session, input) => verifyWorkshopRemoteCatalog(session, {
+        ...input,
+        supabaseCandidate: connection.candidate,
+        referenceCatalog,
+        plan: lineage.plan,
+      }),
     );
   } catch (error) {
     operationError = error;

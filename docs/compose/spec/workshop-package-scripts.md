@@ -264,10 +264,16 @@ final enabled state remains the user's reviewed target; the character master
 switch is left under host/user control. Durable storage and the native activation
 boundary, rather than the collection setter's return, determine write success.
 
-After activation, script variable and button APIs may immediately change the
-installed entry. Capture these as local changes; final capture must not require
-`data` and buttons to remain equal to the pre-activation target or invalidate an
-already confirmed write solely because startup changed them. Keep persistence,
+After activation, Helper can immediately change `data`, `info` and
+`button.buttons`. The panel shows these values in the entry diff and an
+explicit restore writes their signed initial values. Changes confined to these
+fields do not mark a script as modified or invalidate a confirmed write. An
+explicit reset appears as a pending change until applied or undone. Code,
+`button.enabled`, export options and the script name remain content. Check the
+script switch independently. A built-in script's full source hash includes the
+initial values, so a mismatch needs a verified original to distinguish changed
+behavior from runtime state. Without that proof the comparison is unverified.
+Keep persistence,
 character identity, ownership and refresh checks at their existing owners,
 including partial-apply handling for actual write or refresh failures.
 Installation success does not wait for script readiness or confirm every effect
@@ -439,46 +445,50 @@ not a record that the release has occurred.
 
 1. Apply the forward migration `20261026221638_contract_tavern_helper_scripts`.
    Workshop code before this feature runs unchanged against it.
-2. Deploy Workshop. It reads entry-content v1–v2 and every shipped version,
+2. Release Scripts for this environment (`daoyuan scripts release --channel preview`
+   for Preview, `--channel prod` for Production). Verify the released manifest,
+   a freshly reloaded Tavern connection and a scriptless installation before
+   deploying the writer. The new runtime must be available before Workshop can
+   emit plans or Index data that require its readers.
+3. Deploy Workshop. It reads entry-content v1–v2 and every shipped version,
    writes tagged carriers, and while content is entry-content 1 emits Manifest
    v2, ReleaseDocument v2, a compact Index v4 and plan packages tagged 1. Frame
    v1 is used unless a character-pool upgrade requires frame v2. It reads host
    messages v1–v9 and snapshots v1–v6 from either Scripts runtime. Before
-   deploying Workshop, hold all new release approvals and publication retries,
-   and let in-flight publications settle. Keep that hold until
-   step 3 is verified: this release also enables larger capacity writes, which
-   an earlier Scripts reader cannot safely consume. Metadata publications
+   deploying Workshop, confirm step 2 is verified, hold all new release
+   approvals and publication retries, and let in-flight publications settle.
+   Keep that hold until step 4 is verified: this release also enables larger
+   capacity writes, which an earlier Scripts reader cannot safely consume. Metadata publications
    (withdraw, yank, restore, publisher profile, card manifests) continue.
    Workshop pages loaded earlier reject the new HTTP versions until reloaded,
    and the validation ruleset `2026-10-27.v1`
    marks earlier runs `ruleset_changed`, so authors re-run validation before
    submitting.
-3. Release Scripts for this environment (`daoyuan scripts release --channel preview`
-   for Preview, `--channel prod` for Production). The new runtime reads Index v1–v5
+4. Verify the released runtime. It reads Index v1–v5
    with per-release isolation of unknown entry-content versions, Manifest and ReleaseDocument
    v1–v3, frame v1/v2 and Ledger v1–v3. It checks each plan package's tag
    against its signed ReleaseDocument, writes Ledger v2 unless the inventory
    records a script (then v3), snapshot v6 and host messages v9. Workshop pages
-   loaded before step 2 and still open fail the Tavern connection until
+   loaded before step 3 and still open fail the Tavern connection until
    reloaded. Neither version has a down-level: a host that reads character
    scripts, as every current Tavern Helper allows, needs snapshot v6 even when
-   none are installed, and such pages already reject step 2's HTTP versions.
+   none are installed, and such pages already reject step 3's HTTP versions.
    Verify the released manifest and a freshly reloaded Tavern connection and
    scriptless installation, then resume scriptless release approvals and retries. Until
    then, an old Scripts runtime also rejects an upgrade plan using frame v2.
-4. Resume script-bearing approvals and add the boolean `workshop-editor-scripts`
+5. Resume script-bearing approvals and add the boolean `workshop-editor-scripts`
    key, default false, to the selected environment's Workshop Flagship App,
    enabling it when requested. A missing key already
    evaluates false, and the key gates only Editor entrypoints; the authoring HTTP
-   API accepts script commands earlier, which is why step 2 holds script-bearing
+   API accepts script commands earlier, which is why step 3 holds script-bearing
    approvals until this step rather than relying on the flag. The first
    script-bearing release makes the Index v5; Tavern pages still running a
-   Scripts runtime from before step 3 then fail closed on every installation until reloaded, because their
+   Scripts runtime from before step 2 then fail closed on every installation until reloaded, because their
    v4 reader cannot isolate one release.
 
 The larger entry, package and installation budgets for scripts follow their own
 [reader and writer constraints](./workshop-content-capacities.md#script-capacity-rollout).
-The Scripts release in step 3 must contain the widened reader; the approval hold
+The Scripts release in step 2 must contain the widened reader; the approval hold
 prevents the already-deployed writer from publishing before it is verified.
 
 Rollback constraints:
@@ -487,8 +497,8 @@ Rollback constraints:
   values, and earlier Workshop code ignores them.
 - Rolling Workshop back below this release makes every Draft, slice,
   Submission, validation snapshot, plan, build, release and publication source
-  written since step 2 unreadable to it (fail closed, never rewritten), and
-  after step 4 its Registry readers reject Index v5. Roll forward instead once
+  written since step 3 unreadable to it (fail closed, never rewritten), and
+  after step 5 its Registry readers reject Index v5. Roll forward instead once
   authoring has resumed.
 - For scriptless installations the new runtime writes Ledger v2, which the
   earlier runtime reads. Rolling Scripts back still risks rejecting published
@@ -537,7 +547,7 @@ Script-only and mixed packages share one authored identity, signed-content
 contract and installation owner. Human-approved code and initial values are the
 published content; analysis-derived code never substitutes for them. Native
 storage confirmation precedes activation, and native startup mutations remain
-observable local changes rather than failed installation evidence.
+visible in detail without invalidating installation evidence.
 
 M1 establishes contract and compatibility evidence only. M2 adds authoring,
 validation, review, publication and Registry presentation evidence. M3 adds

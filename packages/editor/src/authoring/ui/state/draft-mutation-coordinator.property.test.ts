@@ -216,12 +216,7 @@ describe('Draft section save states', () => {
     );
   });
 
-  // Open counterexample: a structural mutation on `first` fails (state `error`,
-  // operation `attach_image`, code and failure ID recorded), then a successful
-  // structural mutation on `second` that reloads both sections marks `first`
-  // `clean` without clearing those diagnostics. Whether the reload should keep
-  // `first` in `error` or clear its diagnostics is an owner decision.
-  it.fails('never shows a clean section with the diagnostics of an earlier failure', async () => {
+  it('never shows a clean section with the diagnostics of an earlier failure', async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(stepArb, { maxLength: 12 }), expectCleanSectionsWithoutDiagnostics),
       { numRuns: 200, seed: 20261214 },

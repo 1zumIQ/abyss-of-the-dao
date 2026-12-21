@@ -1,26 +1,51 @@
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
+  CanonicalJsonStringLengths,
+  CanonicalJsonTexts,
   canonicalJsonByteLength,
   canonicalJsonEquals,
   canonicalizeJson,
   canonicalizeParsedJson,
   matchesCanonicalJsonText,
-  writeParsedCanonicalJsonBytes,
+  encodeCanonicalJsonBytes,
   requireCanonicalJson,
 } from '@daoyuan/schema/canonical-json';
 
 describe('canonical JSON', () => {
+  it('records only its own text of a deeply frozen value and reuses it', () => {
+    const part = Object.freeze({ b: Object.freeze([1, 2]), a: 'x' });
+    const shallow = Object.freeze({ b: [1, 2], a: 'x' });
+    const texts = new CanonicalJsonTexts();
+    expect(texts.record(part)).toBe('{"a":"x","b":[1,2]}');
+    expect(texts.record(shallow)).toBe('{"a":"x","b":[1,2]}');
+    expect(canonicalizeJson({ parts: [part, shallow] }, texts))
+      .toBe(canonicalizeJson({ parts: [part, shallow] }));
+
+    // The recorded part is copied; the shallowly frozen one was not recorded and is walked again.
+    const walked = vi.spyOn(Object, 'getOwnPropertyDescriptor');
+    try {
+      requireCanonicalJson({ parts: [part, shallow] }, texts);
+      const visited = walked.mock.calls.map(([target]) => target);
+      expect(visited).not.toContain(part);
+      expect(visited).toContain(shallow);
+    } finally {
+      walked.mockRestore();
+    }
+  });
+
   it('streams the same bytes across surrogate, escape and field boundaries', () => {
     const body = '雪'.repeat(16383) + '😀\n"\\\u0000'.repeat(8000);
-    const value = { z: [body, '界'.repeat(20_000), -0, 1e-12], a: { 2: false, 10: null } };
+    // An unescaped string of the same length must never mask the escapes in body.
+    const value = { z: [body, 'x'.repeat(body.length), '界'.repeat(20_000), -0, 1e-12], a: { 2: false, 10: null } };
     const text = canonicalizeJson(value);
-    const bytes = new Uint8Array(canonicalJsonByteLength(value));
-    writeParsedCanonicalJsonBytes(value, bytes);
+    const bytes = encodeCanonicalJsonBytes(value);
     expect(new TextDecoder().decode(bytes)).toBe(text);
     expect(matchesCanonicalJsonText(value, text)).toBe(true);
     expect(matchesCanonicalJsonText(value, text + ' ')).toBe(false);
+    expect(matchesCanonicalJsonText(value, text.replace('\\n', '\\t'))).toBe(false);
+    expect(matchesCanonicalJsonText(value, text.replace('\\n', '\\u000a'))).toBe(false);
     expect(matchesCanonicalJsonText(value, text.replace('😀', '\\ud83d\\ude00'))).toBe(false);
   });
 
@@ -34,6 +59,68 @@ describe('canonical JSON', () => {
     ['雪😀', '"雪😀"'],
   ])('preserves canonical bytes for the JSON root %j', (input, expected) => {
     expect(requireCanonicalJson(input)).toBe(expected);
+  });
+
+  it('reuses a large string length across passes only for exactly equal text', () => {
+    const length = 20_000;
+    // Equal UTF-16 lengths with different escaping or UTF-8 width.
+    const bodies = ['x'.repeat(length), '\u0000'.repeat(length), 'é'.repeat(length), '😀'.repeat(length / 2),
+      `${'雪'.repeat(length - 1)}\n`];
+    const lengths = new CanonicalJsonStringLengths();
+    for (let pass = 0; pass < 3; pass++) {
+      lengths.nextPass();
+      for (const value of [bodies, { reversed: [...bodies].reverse() }, ...bodies]) {
+        expect(canonicalJsonByteLength(value, lengths)).toBe(canonicalJsonByteLength(value));
+      }
+    }
+    // Equal text in another string.
+    expect(canonicalJsonByteLength(['x'.repeat(length - 1) + 'x'], lengths)).toBe(length + 4);
+    const malformed = `${'x'.repeat(length)}\ud800`;
+    for (let pass = 0; pass < 2; pass++) {
+      lengths.nextPass();
+      expect(() => canonicalJsonByteLength([malformed], lengths)).toThrow(TypeError);
+    }
+  });
+
+  it('scans large text once per pass and again after a pass without it', () => {
+    const body = '雪'.repeat(40_000);
+    const lengths = new CanonicalJsonStringLengths();
+    const encodeInto = vi.spyOn(TextEncoder.prototype, 'encodeInto');
+    const chunkScans = (value: unknown) => {
+      encodeInto.mockClear();
+      lengths.nextPass();
+      canonicalJsonByteLength(value, lengths);
+      return encodeInto.mock.calls.length;
+    };
+    try {
+      // Three 16 Ki-unit chunks.
+      expect(chunkScans([body, { body }])).toBe(3);
+      expect(chunkScans({ body })).toBe(0);
+      expect(chunkScans([])).toBe(0);
+      expect(chunkScans([body])).toBe(3);
+    } finally {
+      encodeInto.mockRestore();
+    }
+  });
+
+  it('reuses at most eight distinct same-length strings per pass and measures the rest again', () => {
+    // Distinct prefixes, as in the #1331 four-package bodies, with unequal UTF-8 widths.
+    const bodies = Array.from({ length: 10 }, (_, index) => (
+      `${String(index).padStart(2, '0')}${(index % 2 ? '雪a' : '\n中').repeat(19_999)}`));
+    const expected = canonicalJsonByteLength(bodies);
+    const lengths = new CanonicalJsonStringLengths();
+    const encodeInto = vi.spyOn(TextEncoder.prototype, 'encodeInto');
+    try {
+      for (const expectedScans of [30, 6]) {
+        encodeInto.mockClear();
+        lengths.nextPass();
+        expect(canonicalJsonByteLength(bodies, lengths)).toBe(expected);
+        // Three 16 Ki-unit chunks per body measured in this pass.
+        expect(encodeInto).toHaveBeenCalledTimes(expectedScans);
+      }
+    } finally {
+      encodeInto.mockRestore();
+    }
   });
 
   it('canonicalizes parsed data including numeric keys, escaped text and negative zero', () => {

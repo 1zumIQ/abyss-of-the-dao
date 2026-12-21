@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import type { ImageCacheOptions } from '@daoyuan/app-manifest/provisions';
 import { decodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 
 import { buildCloudflareWikiImageUrl } from '@/platform/image';
@@ -9,7 +10,6 @@ const INVALID_CREDENTIALS = {
   Authorization: 'Bearer cache-verification-invalid',
 };
 
-type ImageCacheOptions = Readonly<{ origin: string; imageUrl: string; warmSha256?: string }>;
 type Observation = Readonly<{
   name: string;
   status: number;
@@ -20,11 +20,8 @@ type Observation = Readonly<{
   bytes?: number;
   sha256?: string;
 }>;
-type Receipt = {
+type Receipt = ImageCacheOptions & {
   verified: boolean;
-  origin: string;
-  imageUrl: string;
-  warmSha256?: string;
   observations: Observation[];
   error?: string;
 };

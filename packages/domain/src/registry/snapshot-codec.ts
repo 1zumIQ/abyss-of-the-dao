@@ -1,5 +1,5 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
-import { assertStrictJson, canonicalizeParsedJson, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { assertStrictJson, matchesCanonicalJsonText, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { visit, type JSONVisitor } from 'jsonc-parser';
 import { z } from 'zod';
@@ -326,16 +326,18 @@ async function authenticateRegistryWireIdentity(
 // JSON.parse preserves member insertion order except for integer keys. If its
 // enumerated order is already JCS order, the native serializer emits the same
 // bytes. A surrogate escape needs the full Unicode check (raw UTF-8 was fatal).
-function keysInCanonicalOrder(value: unknown): boolean {
+function canStringifyCanonical(value: unknown): boolean {
+  // Compare long bodies in chunks instead of serializing another complete document.
+  if (typeof value === 'string') return value.length <= 16 * 1024;
   if (typeof value === 'number') return Number.isFinite(value);
   if (value === null || typeof value !== 'object') return true;
   if (Array.isArray(value)) {
-    for (const item of value) if (!keysInCanonicalOrder(item)) return false;
+    for (const item of value) if (!canStringifyCanonical(item)) return false;
   } else {
     const record = value as Record<string, unknown>;
     let previous = '';
     for (const key of Object.keys(record)) {
-      if (previous > key || !keysInCanonicalOrder(record[key])) return false;
+      if (previous > key || !canStringifyCanonical(record[key])) return false;
       previous = key;
     }
   }
@@ -369,12 +371,14 @@ function decodeRegistryCanonicalJsonInput(
       { cause: error },
     );
   }
-  let canonicalJson: string;
+  let matches: boolean;
   try {
-    canonicalJson = !/\\u[dD][89a-fA-F]/u.test(text)
+    matches = !/\\u[dD][89a-fA-F]/u.test(text)
       && !Object.getOwnPropertyDescriptor(Object.prototype, 'toJSON')
       && !Object.getOwnPropertyDescriptor(Array.prototype, 'toJSON')
-      && keysInCanonicalOrder(input) ? JSON.stringify(input) : canonicalizeParsedJson(input);
+      && canStringifyCanonical(input)
+      ? JSON.stringify(input) === text
+      : matchesCanonicalJsonText(input, text);
   } catch (error) {
     assertUniqueRegistryJsonObjectKeys(text, lineage);
     throw new RegistryCanonicalWireBytesVerificationError(
@@ -383,7 +387,7 @@ function decodeRegistryCanonicalJsonInput(
       { cause: error },
     );
   }
-  if (canonicalJson !== text) {
+  if (!matches) {
     assertUniqueRegistryJsonObjectKeys(text, lineage);
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,

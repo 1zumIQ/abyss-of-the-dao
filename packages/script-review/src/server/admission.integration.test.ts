@@ -6,10 +6,12 @@ import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import type { MaterializedAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import {
+  createSubmissionOriginals,
   createValidScriptValidationDraft,
   createValidValidationDraft,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
+import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import { seedScriptReviewSubmission,
   createScriptReviewTestAttemptPersistence,
 } from './__fixtures__/test-fixtures';
@@ -168,6 +170,97 @@ describe('Script Review admission of committed submissions', () => {
       },
     });
     await expect(read('c'.repeat(64))).resolves.toMatchObject({ ok: false, code: 'snapshot_mismatch' });
+  });
+
+  describe('a script replacement', () => {
+    const replacementId = 'entry_019b1022-8a8e-7a86-96e8-3d458ac31100';
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.script.round_counter' };
+    const original = {
+      name: 'Built-in counter',
+      enabled: true,
+      content: 'render();',
+      info: 'Counts rounds.',
+      button: { enabled: true, buttons: [] },
+      data: {},
+      export_with: { data: true, button: true },
+    };
+    const replacementDraft = (patch: readonly unknown[] = [{ op: 'replace', path: '/content', value: 'fetch(secret);' }]) => {
+      const draft = createValidScriptValidationDraft();
+      return materializedAuthoringDraftDataSchema.parse({
+        ...draft,
+        entries: {
+          ...draft.entries,
+          [replacementId]: {
+            type: 'script',
+            operation: 'replace',
+            target,
+            patch,
+          },
+        },
+      });
+    };
+    const persistenceWith = (originals: ReturnType<typeof createSubmissionOriginals>) => (
+      createScriptReviewTestAttemptPersistence({ replacementOriginals: originals })
+    );
+    const snapshot = { submissionId: ids.submission, expectedSnapshotHash: snapshotHash };
+    const readSources = async (originals: ReturnType<typeof createSubmissionOriginals>) => {
+      const opened = await inTransaction((transaction) => persistenceWith(originals).readSubmissionScripts(transaction, snapshot));
+      return opened.ok ? opened.value() : opened;
+    };
+    const readSubject = async (originals: ReturnType<typeof createSubmissionOriginals>) => {
+      const opened = await inTransaction((transaction) => persistenceWith(originals).readSubmissionReviewSubject(transaction, snapshot));
+      return opened.ok ? opened.value() : opened;
+    };
+
+    it('is a script entry reviewed as its patched target', async () => {
+      await seedSubmission(replacementDraft());
+      const originals = createSubmissionOriginals([{ target, kind: 'script', ownerVersion: '5.2.0', content: original }]);
+
+      await expect(scriptEntryIds()).resolves.toEqual({
+        ok: true,
+        value: [validationTestIds.scriptEntryId, replacementId].sort(),
+      });
+      const sources = await readSources(originals);
+      expect(sources).toMatchObject({ ok: true });
+      expect(sources.ok && Object.fromEntries(sources.value.map(({ entryId, content }) => [entryId, content])))
+        .toEqual({
+          [validationTestIds.scriptEntryId]: 'let rounds = 0;\neventOn("message_sent", () => { rounds += 1; });',
+          [replacementId]: 'fetch(secret);',
+        });
+      expect(originals.requests).toEqual([{ submissionId: ids.submission, target }]);
+      const subject = await readSubject(originals);
+      expect(subject.ok && subject.value.scripts.find(({ entryId }) => entryId === replacementId)).toEqual({
+        entryId: replacementId,
+        name: 'Built-in counter',
+        enabled: true,
+        info: 'Counts rounds.',
+        content: 'fetch(secret);',
+        buttons: { enabled: true, buttons: [] },
+        data: {},
+      });
+      // A replacement has no name of its own; the report labels it by entry ID.
+      await expect(inTransaction((transaction) => persistence.readSubmissionScriptNames(
+        transaction,
+        { submissionId: ids.submission, expectedSnapshotHash: snapshotHash },
+      ))).resolves.toEqual({ ok: true, value: { [validationTestIds.scriptEntryId]: 'Round counter' } });
+    });
+
+    it('fails every source read closed without its original', async () => {
+      await seedSubmission(replacementDraft());
+      const missing = createSubmissionOriginals([]);
+      await expect(readSources(missing)).resolves.toMatchObject({ ok: false, code: 'replacement_original_unavailable' });
+      await expect(readSubject(missing)).resolves.toMatchObject({ ok: false, code: 'replacement_original_unavailable' });
+    });
+
+    it('fails every source read closed when its patch does not apply', async () => {
+      await seedSubmission(replacementDraft([
+        { op: 'test', path: '/content', value: 'other();' },
+        { op: 'replace', path: '/content', value: 'fetch(secret);' },
+      ]));
+      const originals = createSubmissionOriginals([{ target, kind: 'script', ownerVersion: '5.2.0', content: original }]);
+      await expect(readSources(originals)).resolves.toMatchObject({ ok: false, code: 'replacement_patch_invalid' });
+      await expect(readSubject(originals)).resolves.toMatchObject({ ok: false, code: 'replacement_patch_invalid' });
+    });
   });
 
   it('refuses a different snapshot or tampered frozen content', async () => {

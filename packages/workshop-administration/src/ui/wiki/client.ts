@@ -1,5 +1,6 @@
 'use client';
 import useSWR from 'swr';
+import { wikiQueueParameters, wikiRunsParameters } from '@daoyuan/workshop-administration/routes';
 
 import {
   requestWorkshopData,
@@ -71,15 +72,7 @@ function withQuery(pathname: string, values: Readonly<Record<string, string | nu
 
 function readWikiQueue(query: WikiQueueQuery): Promise<WikiQueueView> {
   return envelopeData(requestWorkshopData(
-    withQuery(`${API_ROOT}/queue`, {
-      queue: query.queue,
-      q: query.search,
-      work: query.packageRecordId,
-      kind: query.kind === 'all' ? null : query.kind,
-      model: query.model,
-      cursorSortAt: query.cursor?.sortAt,
-      cursorEntryId: query.cursor?.entryId,
-    }),
+    withQuery(`${API_ROOT}/queue`, wikiQueueParameters(query)),
     wikiQueueResponseSchema,
   ));
 }
@@ -100,13 +93,7 @@ export function useWikiRuns(query: WikiRunsQuery) {
   return useSWR<WikiRunsView, WorkshopDataError>(
     wikiAdministrationDataKeys.runs(query),
     () => envelopeData(requestWorkshopData(
-      withQuery(`${API_ROOT}/runs`, {
-        q: query.search,
-        status: query.status === 'all' ? null : query.status,
-        by: query.startedBy === 'anyone' ? null : query.startedBy,
-        cursorStartedAt: query.cursor?.startedAt,
-        cursorRunId: query.cursor?.runId,
-      }),
+      withQuery(`${API_ROOT}/runs`, wikiRunsParameters(query)),
       wikiRunsResponseSchema,
     )),
     { keepPreviousData: true },

@@ -9,6 +9,7 @@ import { HOST_READ_TIMEOUT_MS, HOST_WRITE_TIMEOUT_MS } from '../host-operations/
 import { createObservedTimers, type ObservedTimers } from '../host-operations/__fixtures__/observed-timers';
 import { NATIVE_WORLDBOOK_SAVE_DELAY_MS } from '../host-operations/__fixtures__/silly-tavern-world-info';
 import { readHostFailureEvidence } from '../host-operations/report';
+import { persistMaintenancePlan } from '../controller/maintenance/repair-apply';
 import { createApplyWriter } from '../controller/apply-writer';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../adapters';
@@ -460,25 +461,48 @@ describe('native whole-file settings saves', () => {
     expect(tab.host.requestPaths().filter(path => path === '/api/settings/save')).toHaveLength(2);
   });
 
-  it.each(['pending', 'finished'])('refuses a %s save that overlapped the pre-binding read', async state => {
+  it.each([false, true])('rechecks all links after a settings save crosses admission (links changed: %s)', async changed => {
     const tab = settingsTab(file(), 'A');
     const writers = tab.writers();
     const respond = tab.host.hooks.respond!;
     const delivery = gate();
+    const started = gate();
+    tab.holdDelivery(delivery.promise);
     let old!: Promise<void>;
     tab.host.hooks.respond = async request => {
       const response = respond(request);
       if (request.pathname === '/api/settings/get') {
-        if (state === 'pending') tab.holdDelivery(delivery.promise);
+        tab.host.hooks.respond = respond;
+        if (changed) tab.live.charLore = [{ name: 'B', extraBooks: ['Private notes'] }];
         old = tab.save();
-        if (state === 'finished') await old;
+        started.open();
       }
       return response!;
     };
-    await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
-    expect(tab.setRows).not.toHaveBeenCalled();
+    const binding = settle(tab.bind(writers));
+    await started.promise;
     delivery.open();
     await old;
+    if (changed) {
+      expect(await binding).toMatchObject({ error: MUTATION_CONFLICT });
+      expect(tab.setRows).not.toHaveBeenCalled();
+      expect(await tab.saved()).toEqual([{ name: 'B', extraBooks: ['Private notes'] }]);
+    } else {
+      expect(await binding).toEqual({ value: undefined });
+      expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+    }
+  });
+
+  it('refuses continuing settings churn without replaying the setter', async () => {
+    const tab = settingsTab(file(), 'A');
+    const respond = tab.host.hooks.respond!;
+    tab.host.hooks.respond = async request => {
+      const response = respond(request);
+      if (request.pathname === '/api/settings/get') await tab.save();
+      return response!;
+    };
+    await expect(tab.bind(tab.writers())).rejects.toMatchObject(MUTATION_CONFLICT);
+    expect(tab.setRows).not.toHaveBeenCalled();
   });
 
   it('uses a revision-aware host even when IndexedDB refuses to open', async () => {
@@ -1000,6 +1024,51 @@ describe('Workshop apply Worldbook submissions', () => {
     await toggle(true, written);
     expect(host.writesOf('editWorldbook')).toHaveLength(2);
     expect(host.server.worldbooks.get('Primary')).toEqual(before);
+  });
+
+  it.each([
+    ['primary switch', 'setWorkshopWorldbookEntriesEnabled'],
+    ['in-place rewrite', 'rewriteWorkshopWorldbookEntries'],
+  ] as const)('parses a captured %s fingerprint once for target, history and an identical cache', async (_label, writer) => {
+    const before = { hostOnly: { revision: 1 }, entries: { 1: persistedWorldbookEntry({ uid: 1, content: 'x'.repeat(4_096) }) } };
+    const host = worldbookHost('Primary', before);
+    host.worldInfoCache.set('Primary', structuredClone(before));
+    const fingerprint = JSON.stringify(before);
+    const writers = writersOf(host, 'apply');
+    const parse = vi.spyOn(JSON, 'parse');
+    try {
+      await writers[writer]!('Primary', [{ uid: 1, expectedEnabled: true, enabled: false }], fingerprint);
+      expect(parse.mock.calls.filter(([raw]) => raw === fingerprint)).toHaveLength(1);
+    } finally {
+      parse.mockRestore();
+    }
+    expect(host.server.worldbooks.get('Primary')).toEqual({
+      ...before, entries: { 1: { ...before.entries[1], disable: true } },
+    });
+    // The history still lets a late read of the replaced revision pass.
+    host.worldInfoCache.set('Primary', structuredClone(before));
+    await expect(writers.checkWorldbookCache!('Primary', JSON.stringify(host.server.worldbooks.get('Primary'))))
+      .resolves.toBeUndefined();
+  });
+
+  it('allows an unchanged late large entry across bridges but rejects an edit to its last character', async () => {
+    const prefix = '初雪😀\r\n'.repeat(2_000);
+    const before = { entries: { 1: { uid: 1, disable: false, content: prefix + 'a' } } };
+    const host = worldbookHost('Primary', before);
+    const finishRead = delayNativeRead(host, 'Primary');
+    await writersOf(host, 'apply').setWorkshopWorldbookEntriesEnabled!(
+      'Primary', [{ uid: 1, expectedEnabled: true, enabled: false }], JSON.stringify(before),
+    );
+    const written = JSON.stringify(host.server.worldbooks.get('Primary'));
+    const shown = await finishRead();
+    const next = writersOf(host, 'apply');
+    await expect(next.checkWorldbookCache!('Primary', written)).resolves.toBeUndefined();
+
+    shown.entries[1]!.content = prefix + 'b';
+    await expect(next.checkWorldbookCache!('Primary', written)).rejects.toMatchObject({
+      conflict: 'cache-diverged',
+      cacheConflict: { baseline: 'superseded', differences: [{ scope: 'entry', uid: 1, field: 'content' }] },
+    });
   });
 
   it('does not admit a stale read against a double-encoded precondition', async () => {
@@ -1585,6 +1654,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
   it.each([
     ['without a world_info record', JSON.stringify({ world_info_settings: {} }), 'settings-response-invalid'],
     ['that is not JSON', '{', 'settings-json-invalid'],
+    ['that is not one JSON object', '[]', 'settings-json-invalid'],
     ['with two records for the character', JSON.stringify({
       world_info_settings: {
         world_info: {
@@ -2786,6 +2856,14 @@ describe('Workshop Tavern lifecycle bridge', () => {
       managedOrderIds: ['managed'],
     };
 
+    await expect(mutate({
+      ...replacement,
+      updates: [{ ...replacement.updates[0], fields: { id: 'other' } }],
+    })).rejects.toMatchObject(NOT_SUBMITTED);
+    await expect(mutate({
+      ...replacement,
+      removals: [{ id: original.id, scriptName: original.scriptName, expected: original }],
+    })).rejects.toMatchObject(NOT_SUBMITTED);
     characterId = 2;
     await expect(mutate(replacement)).rejects.toMatchObject(MUTATION_CONFLICT);
     characterId = 1;
@@ -2904,8 +2982,32 @@ describe('Workshop Tavern lifecycle bridge', () => {
       const base = (json === '' ? {} : JSON.parse(json)) as { data?: Record<string, unknown> };
       card.current = { ...base, data: { extensions: {}, ...base.data, description: form.querySelector('textarea')!.value } };
     };
-    return { card, hostSteps, write, nativeSave, characters };
+    return { card, hostSteps, write, nativeSave, characters, bridge };
   }
+
+  it.each([false, true])('deletes a managed Regex without reordering survivors during maintenance (reset: %s)', async reset => {
+    const regex_scripts = ['custom', 'managed', 'native'].map((id, index) => ({
+      id: '01890d57-02d8-4cc1-98a1-123456789ab' + index, scriptName: id, placement: [2], replaceString: id,
+    }));
+    const host = firstRegexWrite({ data: { extensions: { regex_scripts } } });
+    setCharacterEditorJsonData(host.characters[3].json_data);
+    const adapter = adapterOf(host.bridge);
+    const regexes = await runPromise(adapter.createReadScope().captureCharacterRegexes());
+    const native = regexes.regexes[2]!;
+    const bindings = { primary: null, additional: [] };
+    const plan = {
+      characterId: 'character.png', bindings, targetBindings: bindings, regexRemovals: [{ expected: regexes.regexes[1]! }], scriptRemovals: [], deletes: [],
+      ...reset ? { coreWorldbooks: [], coreScriptUpdates: [],
+        coreRegexUpdates: [{ expected: native, regex: { ...native, replaceString: 'restored' } }] } : { detaches: [] },
+    };
+    await runPromise(persistMaintenancePlan({
+      adapter, plan, preflight: { regexes, books: new Map() },
+      write: createApplyWriter(() => true, clock.port).write, stage: () => {},
+    }));
+    expect(host.card.current.data.extensions.regex_scripts).toMatchObject([
+      regex_scripts[0], { scriptName: 'native', replaceString: reset ? 'restored' : 'native' },
+    ]);
+  });
 
   it.each([
     { stored: {}, selected: 'open-chat', expected: 'open-chat' },
@@ -3081,6 +3183,160 @@ describe('Workshop Tavern lifecycle bridge', () => {
   });
 });
 
+/** Counts whole-collection encodings: every array JSON.stringify receives while `run` runs. */
+async function collectionEncodings(run: () => Promise<unknown>): Promise<number> {
+  const stringify = vi.spyOn(JSON, 'stringify');
+  try {
+    await run();
+    return stringify.mock.calls.filter(([value]) => Array.isArray(value)).length;
+  } finally {
+    stringify.mockRestore();
+  }
+}
+
+describe('Workshop Tavern owner bridge character Regex comparison and mutation', () => {
+  /** A card whose rules carry large distinct replacement strings, as stock cards do. */
+  function largeRegexCard() {
+    const rules: Record<string, unknown>[] = Array.from({ length: 40 }, (_, index) => ({
+      id: `rule-${index}`,
+      scriptName: `Rule ${index}`,
+      findRegex: `/rule-${index}/g`,
+      replaceString: `${index}:${'x'.repeat(20_000)}`,
+      disabled: false,
+      unknown: { nested: [index] },
+    }));
+    rules.push({ id: 'managed', scriptName: 'Managed', disabled: false, replaceString: 'managed' });
+    let persistedRegexes = JSON.parse(JSON.stringify(rules)) as unknown[];
+    const merges: string[] = [];
+    let onRead: (() => void) | null = null;
+    /** Reads the merge request as the server stores it, before parsing. */
+    let onMerge: ((body: string) => string) | null = null;
+    const fetch = async (pathname: string, init: RequestInit) => {
+      if (pathname === '/api/characters/merge-attributes') {
+        const body = onMerge === null ? String(init.body) : onMerge(String(init.body));
+        merges.push(body);
+        persistedRegexes = (JSON.parse(body) as { data: { extensions: { regex_scripts: unknown[] } } })
+          .data.extensions.regex_scripts;
+        return { ok: true };
+      }
+      const response = JSON.stringify({ data: { extensions: { regex_scripts: persistedRegexes } } });
+      onRead?.();
+      return { ok: true, json: async () => JSON.parse(response) as unknown };
+    };
+    const live: { regexes: Record<string, unknown>[] } = { regexes: structuredClone(rules) };
+    const loadedCard = () => {
+      const data = { extensions: { regex_scripts: live.regexes } };
+      return { avatar: 'character.png', data, json_data: JSON.stringify({ data }) };
+    };
+    const context: Record<string, unknown> = {
+      characterId: 2,
+      characters: { 2: loadedCard() },
+      extensionSettings: { disabledExtensions: [], character_allowed_regex: ['character.png'] },
+      getRequestHeaders: () => ({}),
+      getOneCharacter: async () => {
+        live.regexes = structuredClone(persistedRegexes) as Record<string, unknown>[];
+        (context.characters as Record<number, unknown>)[2] = loadedCard();
+      },
+    };
+    setCharacterEditorJsonData(loadedCard().json_data);
+    const bridge = createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(ownerSource({
+      fetch,
+      SillyTavern: { getContext: () => context },
+    })));
+    return {
+      rules,
+      live,
+      merges,
+      persisted: () => persistedRegexes,
+      setOnRead: (callback: (() => void) | null) => { onRead = callback; },
+      setOnMerge: (callback: ((body: string) => string) | null) => { onMerge = callback; },
+      capture: () => (bridge.captureWorkshopCharacterRegexes as () => Promise<{
+        target: { sessionIndex: number; avatar: string };
+        rawRegexes: Record<string, unknown>[];
+      }>)(),
+      mutate: bridge.mutateWorkshopCharacterRegexes as (input: unknown) => Promise<void>,
+    };
+  }
+
+  function toggleManaged(
+    capture: Readonly<{ target: unknown; rawRegexes: readonly Record<string, unknown>[] }>,
+  ) {
+    return {
+      target: capture.target,
+      expectedRawRegexes: capture.rawRegexes,
+      removals: [],
+      updates: [{
+        id: 'managed',
+        scriptName: 'Managed',
+        expectedScriptName: 'Managed',
+        expected: capture.rawRegexes.at(-1),
+        mode: 'merge',
+        fields: { disabled: true },
+      }],
+      managedOrderIds: ['managed'],
+    };
+  }
+
+  it('captures and toggles one rule of an equal collection with one detached encoding', async () => {
+    const card = largeRegexCard();
+    let capture: Awaited<ReturnType<typeof card.capture>> | undefined;
+    expect(await collectionEncodings(async () => { capture = await card.capture(); })).toBe(0);
+    // The capture is the scope's own response, frozen rather than copied.
+    expect(Object.isFrozen(capture!.rawRegexes[0]!.unknown)).toBe(true);
+    expect(() => { (capture!.rawRegexes[0]! as { disabled: boolean }).disabled = true; }).toThrow(TypeError);
+
+    expect(await collectionEncodings(() => card.mutate(toggleManaged(capture!)))).toBe(1);
+    expect(card.persisted()).toEqual([...card.rules.slice(0, -1), { ...card.rules.at(-1), disabled: true }]);
+  });
+
+  it.each([
+    ['the first rule\'s first field', (regexes: Record<string, unknown>[]) => { regexes[0]!.id = 'edited'; }],
+    ['the last rule\'s last field', (regexes: Record<string, unknown>[]) => { regexes.at(-1)!.replaceString = 'edited'; }],
+  ])('refuses a live edit of %s made while the pre-write read is in flight', async (_case, edit) => {
+    const card = largeRegexCard();
+    const capture = await card.capture();
+    card.setOnRead(() => edit(card.live.regexes));
+
+    await expect(card.mutate(toggleManaged(capture))).rejects.toMatchObject(MUTATION_CONFLICT);
+    expect(card.merges).toEqual([]);
+  });
+
+  it('keeps the reviewed target when the submitted payload is changed in place', async () => {
+    const card = largeRegexCard();
+    const capture = await card.capture();
+    const stringify = JSON.stringify.bind(JSON);
+    const changed: boolean[] = [];
+    // A host that rewrites the payload object while encoding it, as a sloppy-mode setter would.
+    const spy = vi.spyOn(JSON, 'stringify').mockImplementation((...args: Parameters<typeof JSON.stringify>) => {
+      const [value] = args as [unknown];
+      const request = value as { avatar?: unknown; data?: { extensions?: { regex_scripts?: unknown[] } } } | null;
+      const regexes = request?.avatar === 'character.png' ? request.data?.extensions?.regex_scripts : undefined;
+      if (Array.isArray(regexes)) {
+        changed.push(Reflect.set(regexes[0] as object, 'replaceString', 'host'));
+        changed.push(Reflect.set(regexes, 0, { id: 'host' }));
+      }
+      return stringify(...args);
+    });
+    try {
+      await card.mutate(toggleManaged(capture));
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(changed).toEqual([false, false]);
+    expect(card.persisted()).toEqual([...card.rules.slice(0, -1), { ...card.rules.at(-1), disabled: true }]);
+  });
+
+  it('still detects a server that stores something other than the submitted target', async () => {
+    const card = largeRegexCard();
+    const capture = await card.capture();
+    card.setOnMerge(body => body.replace('"disabled":true', '"disabled":false'));
+
+    await expect(card.mutate(toggleManaged(capture))).rejects.toMatchObject({ reason: 'character-response-invalid' });
+    expect(card.merges).toHaveLength(1);
+  });
+});
+
 describe('Workshop Tavern owner bridge character scripts', () => {
   const scriptId = '9a0c3d5e-7f1b-4d2a-8c3e-5f7a9b1c3d5e';
   const stored = {
@@ -3245,6 +3501,20 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     } finally { scope.close(); }
   });
 
+  it('rejects conflicting script writes before touching the stored collection', async () => {
+    const { host, adapter } = scriptBridge();
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
+    const before = host.server.read();
+    const failure = await runPromise(adapter.mutateCharacterScripts({
+      target: capture.target,
+      expectedRawTrees: capture.rawTrees,
+      removals: [scriptId],
+      updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
+    })).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ submission: 'not-submitted' });
+    expect(host.server.read()).toEqual(before);
+  });
+
   it('merges a switch change into the stored script, keeping its saved state', async () => {
     const { host, adapter } = scriptBridge({
       tavernHelper: { scripts: [{ ...stored, data: { notes: ['saved'] } }], variables: { mood: 'calm' } },
@@ -3264,6 +3534,65 @@ describe('Workshop Tavern owner bridge character scripts', () => {
       variables: { mood: 'calm' },
     });
     expect(host.helper.runningScripts()).toEqual([]);
+  });
+
+  it('captures the stored collection as the response it read, frozen instead of copied', async () => {
+    const { host, adapter } = scriptBridge();
+    const clone = vi.spyOn(host.window as unknown as { structuredClone(value: unknown): unknown }, 'structuredClone');
+
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
+
+    expect(clone).not.toHaveBeenCalled();
+    expect(capture.rawTrees).toEqual([stored]);
+    const tree = capture.rawTrees[0] as typeof stored;
+    expect(Object.isFrozen(tree.button.buttons)).toBe(true);
+    expect(() => { (tree as { enabled: boolean }).enabled = false; }).toThrow(TypeError);
+  });
+
+  it('toggles one script of a large collection without encoding the collection again', async () => {
+    const large = Array.from({ length: 6 }, (_, index) => ({
+      ...stored,
+      id: `${scriptId.slice(0, -1)}${index}`,
+      name: `Large ${index}`,
+      content: `${index}:${'x'.repeat(100_000)}`,
+    }));
+    const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored, ...large] } });
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
+    const activate = vi.spyOn(host.window as unknown as { replaceScriptTrees(trees: unknown, options: unknown): void }, 'replaceScriptTrees');
+
+    expect(await collectionEncodings(() => runPromise(adapter.mutateCharacterScripts({
+      target: capture.target,
+      expectedRawTrees: capture.rawTrees,
+      removals: [],
+      updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
+    })))).toBe(0);
+
+    expect(host.server.read().data.extensions.tavern_helper).toMatchObject({ scripts: [{ ...stored, enabled: false }, ...large] });
+    // Helper receives its own copy, which it may change.
+    const [handedOff] = activate.mock.calls[0]! as [unknown[], unknown];
+    expect(Object.isFrozen(handedOff[1])).toBe(false);
+  });
+
+  it('does not confirm activation when Helper\'s setter changes the collection it receives', async () => {
+    const { host, adapter } = scriptBridge();
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
+    const helperWindow = host.window as unknown as { replaceScriptTrees(trees: unknown[], options: unknown): void };
+    const setter = helperWindow.replaceScriptTrees.bind(helperWindow);
+    const activate = vi.spyOn(helperWindow, 'replaceScriptTrees').mockImplementation((trees, options) => {
+      (trees[0] as { content: string }).content = 'rewritten';
+      setter(trees, options);
+    });
+
+    const failure = await runPromise(adapter.mutateCharacterScripts({
+      target: capture.target,
+      expectedRawTrees: capture.rawTrees,
+      removals: [],
+      updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
+    })).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ diagnostic: { reason: 'character-scripts-unsynchronized' } });
+    expect(activate).toHaveBeenCalledOnce();
+    await host.helper.settle();
   });
 
   it('gives a stale editor form the confirmed card without reselecting the character', async () => {

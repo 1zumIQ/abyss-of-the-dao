@@ -13,7 +13,6 @@ import {
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
 } from '@daoyuan/domain/normalized-image';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { v7 as uuidV7 } from 'uuid';
 
 import { promiseFunction } from '@daoyuan/effect-kit/ports';
@@ -22,9 +21,7 @@ import {
   deferCommittedCleanupOutbox,
   imagePersistenceStep,
   runCommittedImageMutation,
-  type WorkshopCleanupOutboxDeferrer,
-  type WorkshopImageClock,
-  type WorkshopImageIdGenerator,
+  type AssetRequestOptions,
 } from './operation-primitives';
 import type {
   PersistedUploadIntent,
@@ -40,13 +37,9 @@ export type WorkshopImageUploadOperations = Readonly<{
   ) => Promise<BegunImageUploadV1>;
 }>;
 
-type CreateWorkshopImageUploadOperationsOptions<Transaction> = Readonly<{
+type CreateWorkshopImageUploadOperationsOptions<Transaction> = AssetRequestOptions<Transaction> & Readonly<{
   persistence: WorkshopImageUploadPersistence<Transaction>;
-  requestIdentity: WorkshopRequestIdentity<Transaction>;
   environment: 'preview' | 'production';
-  deferCleanupOutbox?: WorkshopCleanupOutboxDeferrer;
-  generateId?: WorkshopImageIdGenerator;
-  now?: WorkshopImageClock;
 }>;
 
 function projectBegunUpload(intent: PersistedUploadIntent): BegunImageUploadV1 {

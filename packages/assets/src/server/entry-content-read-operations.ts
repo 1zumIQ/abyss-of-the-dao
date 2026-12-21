@@ -17,6 +17,7 @@ import {
   WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
   type EntryContentResolver,
   type EntryContentResourceV1,
+  entryContentSourceKey,
   type EntryContentSourceIdentity,
 } from '@daoyuan/domain/entry-content/resource';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
@@ -92,7 +93,7 @@ export function createEntryContentResolver(options: Readonly<{
   const resolved = new Map<string, Fiber.Fiber<EntryContentResourceV1, unknown>>();
   return Object.freeze({
     read(source: EntryContentSourceIdentity): Promise<EntryContentResourceV1> {
-      const key = `${source.privateObjectId}:${source.blobId}`;
+      const key = entryContentSourceKey(source);
       let pending = resolved.get(key);
       if (!pending) {
         if (resolved.size >= RESOLVED_RESOURCE_CACHE_SIZE) resolved.delete(resolved.keys().next().value!);

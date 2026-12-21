@@ -6,7 +6,7 @@ import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, not, 
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import { workshopContainsPattern, type WorkshopDatabase, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import {
   wikiEntries,
@@ -20,7 +20,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
-import { wikiEntryContentEquals } from './release-source';
+import { wikiDocumentedReleaseEntries, wikiEntryContentEquals } from './release-source';
 
 /**
  * The Wiki queues: the character and Worldbook entries of every listed
@@ -30,11 +30,9 @@ import { wikiEntryContentEquals } from './release-source';
  * part of the queues; each work's own Wiki tab and editor still show them.
  */
 
-type Transaction = Parameters<Parameters<WorkshopDatabase['transaction']>[0]>[0];
 
-export type WikiQueue = 'unreviewed' | 'missing' | 'outdated' | 'hidden' | 'all';
-
-export const WIKI_QUEUES: readonly WikiQueue[] = Object.freeze(['unreviewed', 'missing', 'outdated', 'hidden', 'all']);
+export const WIKI_QUEUES = Object.freeze(['unreviewed', 'missing', 'outdated', 'hidden', 'all'] as const);
+export type WikiQueue = typeof WIKI_QUEUES[number];
 
 export type WikiQueueFilter = Readonly<{
   queue: WikiQueue;
@@ -47,55 +45,7 @@ export type WikiQueueFilter = Readonly<{
 
 export type WikiQueueCursor = Readonly<{ sortAt: string; entryId: string }>;
 
-export type WikiQueueRow = Readonly<{
-  entryId: string;
-  kind: WikiEntryKind;
-  packageRecordId: string;
-  packageId: string;
-  title: string;
-  version: string;
-  releaseId: string;
-  head: Readonly<{
-    revisionId: string;
-    title: string | null;
-    visibility: 'listed' | 'hidden';
-    contentAuthor: 'agent' | 'human';
-    model: string | null;
-    sourceVersion: string;
-    sourceCurrent: boolean;
-    writtenAt: Date;
-    reviewedAt: Date | null;
-  }> | null;
-  /** The page's time, or its release's while it has none: the newest-first order. */
-  sortAt: Date;
-}>;
-
-export type WikiQueueWork = Readonly<{
-  packageRecordId: string;
-  packageId: string;
-  title: string;
-  /** The owner's display name; null for official DLC, which has no publisher. */
-  publisherDisplayName: string | null;
-  version: string;
-  entries: number;
-  /**
-   * Entries without a page, and listed pages whose source release holds another
-   * content of the entry than this release, before any filter.
-   */
-  missing: number;
-  outdated: number;
-}>;
-
 export type WikiQueueCounts = Readonly<Record<WikiQueue, number>>;
-
-export type WikiQueuePage = Readonly<{
-  items: readonly WikiQueueRow[];
-  total: number;
-  counts: WikiQueueCounts;
-  works: readonly WikiQueueWork[];
-  models: readonly string[];
-  nextCursor: WikiQueueCursor | null;
-}>;
 
 /** The Work filter offers this many works at most. */
 const WORK_OPTIONS_LIMIT = 500;
@@ -104,7 +54,7 @@ const MODEL_OPTIONS_LIMIT = 50;
 const SNAPSHOT = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
 
 /** The CTE of every queued entry. Release versions are canonical X.Y.Z, so numeric arrays order them as SemVer does. */
-function queueUniverse(transaction: Transaction) {
+function queueUniverse(transaction: WorkshopDatabaseTransaction) {
   const latest = transaction
     .selectDistinctOn([workshopPackageReleases.packageRecordId], {
       packageRecordId: workshopPackageReleases.packageRecordId,
@@ -138,7 +88,6 @@ function queueUniverse(transaction: Transaction) {
       contentAuthor: head.contentAuthor,
       contentModel: head.contentModel,
       reviewedAt: head.reviewedAt,
-      sourceReleaseId: head.sourceReleaseId,
       // Whether the head's source holds the entry's content of the latest release.
       sourceCurrent: sql<boolean>`${wikiEntryContentEquals(
         workshopPackageReleaseEntries.entryId,
@@ -154,7 +103,7 @@ function queueUniverse(transaction: Transaction) {
     .from(latest)
     .innerJoin(workshopPackageReleaseEntries, and(
       eq(workshopPackageReleaseEntries.releaseId, latest.releaseId),
-      inArray(workshopPackageReleaseEntries.kind, WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS),
+      wikiDocumentedReleaseEntries(),
     ))
     .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, latest.packageRecordId))
     .leftJoin(wikiEntries, eq(wikiEntries.entryId, workshopPackageReleaseEntries.entryId))
@@ -184,15 +133,11 @@ function queuePredicate(universe: Universe, queue: WikiQueue): SQL | undefined {
   }
 }
 
-function searchPattern(search: string): string {
-  return `%${search.replace(/[\\%_]/gu, '\\$&')}%`;
-}
-
 /** The search, Work, Kind and Model filters; the queue is applied apart. */
 function filterPredicates(universe: Universe, filter: Omit<WikiQueueFilter, 'queue'>): SQL[] {
   const conditions: SQL[] = [];
   if (filter.search !== '') {
-    const pattern = searchPattern(filter.search);
+    const pattern = workshopContainsPattern(filter.search);
     conditions.push(or(ilike(universe.pageTitle, pattern), ilike(sql`${universe.entryId}::text`, pattern))!);
   }
   if (filter.packageRecordId !== null) conditions.push(eq(universe.packageRecordId, filter.packageRecordId));
@@ -213,7 +158,7 @@ function queueTally(universe: Universe, queue: WikiQueue) {
 }
 
 /** Every queue's count under these filters, in one statement. */
-const readQueueCounts = Effect.fn('wiki-authoring.read-queue-counts')(function* (transaction: Transaction, universe: Universe, filters: readonly SQL[]): Effect.fn.Return<WikiQueueCounts, unknown> {
+const readQueueCounts = Effect.fn('wiki-authoring.read-queue-counts')(function* (transaction: WorkshopDatabaseTransaction, universe: Universe, filters: readonly SQL[]): Effect.fn.Return<WikiQueueCounts, unknown> {
   const [counts] = yield* portStep(() => transaction.with(universe)
     .select({
       unreviewed: queueTally(universe, 'unreviewed'),
@@ -227,27 +172,12 @@ const readQueueCounts = Effect.fn('wiki-authoring.read-queue-counts')(function* 
   return counts ?? { unreviewed: 0, missing: 0, outdated: 0, hidden: 0, all: 0 };
 });
 
-function queueRow(row: Readonly<{
-  entryId: string;
-  kind: (typeof WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS)[number] | string;
-  packageRecordId: string;
-  packageId: string;
-  title: string;
-  version: string;
-  releaseId: string;
-  headRevisionId: string | null;
-  pageTitle: string | null;
-  visibility: 'listed' | 'hidden' | null;
-  contentAuthor: 'agent' | 'human' | null;
-  contentModel: string | null;
-  reviewedAt: Date | null;
-  sourceReleaseId: string | null;
-  sourceCurrent: boolean;
-  writtenAt: Date | null;
-  sourceVersion: string | null;
-  sortAt: Date;
-}>): WikiQueueRow {
-  const kind = workshopEntryWikiKind(row.kind as (typeof WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS)[number]);
+function selectQueueRows(transaction: WorkshopDatabaseTransaction, universe: Universe) {
+  return transaction.with(universe).select().from(universe);
+}
+
+function queueRow(row: Awaited<ReturnType<typeof selectQueueRows>>[number]) {
+  const kind = workshopEntryWikiKind(row.kind);
   if (kind === null) throw new Error(`Release entry ${row.entryId} has no Wiki document kind`);
   const head = row.headRevisionId === null || row.visibility === null || row.contentAuthor === null
     || row.writtenAt === null || row.sourceVersion === null
@@ -280,7 +210,7 @@ function queueRow(row: Readonly<{
 export function listWikiQueue(
   database: WorkshopDatabase,
   query: WikiQueueFilter & Readonly<{ cursor: WikiQueueCursor | null; limit: number }>,
-): Promise<WikiQueuePage> {
+) {
   return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
     const universe = queueUniverse(transaction);
     const filters = filterPredicates(universe, query);
@@ -288,7 +218,7 @@ export function listWikiQueue(
       lt(universe.sortAt, new Date(query.cursor.sortAt)),
       and(eq(universe.sortAt, new Date(query.cursor.sortAt)), lt(universe.entryId, query.cursor.entryId)),
     )!];
-    const rows = yield* portStep(() => transaction.with(universe).select().from(universe)
+    const rows = yield* portStep(() => selectQueueRows(transaction, universe)
       .where(and(...filters, queuePredicate(universe, query.queue), ...cursor))
       .orderBy(desc(universe.sortAt), desc(universe.entryId))
       .limit(query.limit + 1));
@@ -345,12 +275,16 @@ export function countWikiQueues(database: WorkshopDatabase): Promise<WikiQueueCo
 /** What a bulk action may change: unreviewed Agent pages for a review mark, listed pages for a hide. */
 export type WikiQueueTargetScope = 'reviewable' | 'listed' | 'any';
 
-export type WikiQueueTarget = Readonly<{
-  entryId: string;
-  packageId: string;
-  title: string;
-  headRevisionId: string | null;
-}>;
+function selectQueueTargets(transaction: WorkshopDatabaseTransaction, universe: Universe) {
+  return transaction.with(universe).select({
+    entryId: universe.entryId,
+    packageId: universe.packageId,
+    title: universe.title,
+    headRevisionId: universe.headRevisionId,
+  }).from(universe);
+}
+
+type WikiQueueTarget = Readonly<Awaited<ReturnType<typeof selectQueueTargets>>[number]>;
 
 /**
  * The first entries a queue and its filters match that a bulk action may
@@ -368,14 +302,7 @@ export function readWikiQueueTargets(
     const scoped = scope === 'reviewable'
       ? queuePredicate(universe, 'unreviewed')
       : scope === 'listed' ? eq(universe.visibility, 'listed') : undefined;
-    return yield* portStep(() => transaction.with(universe)
-      .select({
-        entryId: universe.entryId,
-        packageId: universe.packageId,
-        title: universe.title,
-        headRevisionId: universe.headRevisionId,
-      })
-      .from(universe)
+    return yield* portStep(() => selectQueueTargets(transaction, universe)
       .where(and(...filterPredicates(universe, filter), queuePredicate(universe, filter.queue), scoped))
       .orderBy(desc(universe.sortAt), desc(universe.entryId))
       .limit(limit));
@@ -390,14 +317,7 @@ export function readWikiQueueEntries(
   if (entryIds.length === 0) return Promise.resolve([]);
   return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
     const universe = queueUniverse(transaction);
-    return yield* portStep(() => transaction.with(universe)
-      .select({
-        entryId: universe.entryId,
-        packageId: universe.packageId,
-        title: universe.title,
-        headRevisionId: universe.headRevisionId,
-      })
-      .from(universe)
+    return yield* portStep(() => selectQueueTargets(transaction, universe)
       .where(inArray(universe.entryId, [...entryIds])));
   }), SNAPSHOT));
 }

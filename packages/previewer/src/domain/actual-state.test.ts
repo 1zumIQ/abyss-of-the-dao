@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import { workshopTavernCapturedInstallationSummarySchemaV1 } from '@daoyuan/domain/tavern';
+import { workshopTavernCapturedInstallationSummarySchemaV3, type WorkshopTavernInstallationOwnership } from '@daoyuan/domain/tavern';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { encodeRegistryCanonicalJson } from '@daoyuan/domain/registry/snapshot';
 import {
@@ -23,10 +23,16 @@ import {
   createLocalPreviewActualStateV1,
   localPreviewRuntimeStatusV1,
 } from './actual-state';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT, workshopCharacterPoolSupersededReplaceStrings } from '@daoyuan/domain/tavern/character-regex-contract';
+import { projectWorkshopDymodRegexObservableV2 } from '@daoyuan/rules/tavern-projection';
+
+import type { LocalPreviewReplacementAnalysis } from './replacements';
 import {
   applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
+  executeLocalPreviewProposalActionV1,
   hydrateLocalPreviewActualStateV1,
+  localPreviewEntryGroupMembersV1,
   undoLocalPreviewProposalActionV1,
 } from './proposal';
 import { evaluateLocalPreviewVerdictV1 } from './verdict';
@@ -83,11 +89,8 @@ function snapshot(): LocalSnapshotV1 {
   }) as unknown as LocalSnapshotV1;
 }
 
-function tavernSnapshot(
-  componentSelection: NonNullable<
-    NonNullable<LocalSnapshotV1['tavern']>['componentSelection']
-  > | null,
-): LocalSnapshotV1 {
+/** A Tavern capture: no component selection exists any more, only native switches. */
+function tavernSnapshot(): LocalSnapshotV1 {
   return Object.freeze({
     ...snapshot(),
     format: 'workshop-tavern-snapshot' as const,
@@ -114,7 +117,6 @@ function tavernSnapshot(
     tavern: Object.freeze({
       snapshotId: 'snapshot_0123456789',
       installation: null,
-      componentSelection,
       diagnostics: Object.freeze([]),
       worldbookSources: Object.freeze([]),
       regexSources: Object.freeze([]),
@@ -139,26 +141,6 @@ function exactBinding(): LocalCardManifestBindingV1 {
         aliases: Object.freeze([]),
         contentHash: `sha256:${'c'.repeat(64)}`,
       }),
-      components: Object.freeze([
-        Object.freeze({
-          id: 'daoyuan.optional',
-          displayName: 'Optional',
-          description: '',
-          required: false,
-          memberEntryIds: Object.freeze(['daoyuan.regex.optional']),
-          dependencies: Object.freeze({}),
-          conflicts: Object.freeze({}),
-        }),
-        Object.freeze({
-          id: 'daoyuan.core',
-          displayName: 'Core',
-          description: '',
-          required: true,
-          memberEntryIds: Object.freeze(['daoyuan.worldbook.core']),
-          dependencies: Object.freeze({}),
-          conflicts: Object.freeze({}),
-        }),
-      ]),
       entries: Object.freeze([
         Object.freeze({
           entryId: 'daoyuan.worldbook.core',
@@ -183,6 +165,12 @@ function exactBinding(): LocalCardManifestBindingV1 {
           }),
         }),
       ]),
+      entryGroups: Object.freeze([Object.freeze({
+        id: 'daoyuan.optional',
+        displayName: 'Optional',
+        description: '',
+        memberEntryIds: Object.freeze(['daoyuan.regex.optional']),
+      })]),
     }),
     entries: Object.freeze([
       Object.freeze({
@@ -204,7 +192,6 @@ function exactBinding(): LocalCardManifestBindingV1 {
         diagnostics: Object.freeze([]),
       }),
     ]),
-    regexImplementationGroups: Object.freeze([]),
     diagnostics: Object.freeze([]),
   }) as unknown as LocalCardManifestBindingV1;
 }
@@ -241,10 +228,13 @@ function closure(): HydratedReleaseDocumentClosureV1 {
         entries: Object.freeze({
           [ENTRY_ID]: Object.freeze({
             type: 'regex',
+            operation: 'add',
             defaultEnabled: false,
             content: Object.freeze({}),
           }),
         }),
+        dependencies: Object.freeze({}),
+        conflicts: Object.freeze({}),
       }),
     })]),
     withdrawn: Object.freeze([]),
@@ -256,7 +246,7 @@ describe('local preview actual state', () => {
   it.each(['worldbook', 'character', 'regex'] as const)(
     'proposes an editable signed default for a missing Tavern %s while actual stays unknown',
     (kind) => {
-      const baseline = tavernSnapshot(null);
+      const baseline = tavernSnapshot();
       const retainedId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
       const retainedRegexId = '123e4567-e89b-42d3-a456-426614174098';
       const missingRegexId = '123e4567-e89b-42d3-a456-426614174099';
@@ -304,7 +294,8 @@ describe('local preview actual state', () => {
         tavern: {
           ...baseline.tavern!,
           diagnostics: [{ code: 'installation-recovery-required' as const }],
-          installation: workshopTavernCapturedInstallationSummarySchemaV1.parse({
+          installation: workshopTavernCapturedInstallationSummarySchemaV3.parse({
+            replacements: [],
             installationId: '123e4567-e89b-42d3-a456-426614174000',
             revision: 1,
             registry: { trustDomain: 'preview' as const, generation: '1', indexSha256: HASH },
@@ -394,9 +385,9 @@ describe('local preview actual state', () => {
   );
 
   it('restores package order and installation ownership from the durable ledger', () => {
-    const baseline = tavernSnapshot(null);
+    const baseline = tavernSnapshot();
     if (baseline.tavern === null) throw new TypeError('Expected Tavern snapshot');
-    const packageLedger = (packageId: string, installationOwnership: 'manual' | 'automatic') => ({
+    const packageLedger = (packageId: string, installationOwnership: WorkshopTavernInstallationOwnership) => ({
       packageId,
       displayName: packageId,
       installationOwnership,
@@ -462,7 +453,7 @@ describe('local preview actual state', () => {
   });
 
   it('names each ledger package by its ID namespace and shows an ID without one as a MOD', () => {
-    const baseline = tavernSnapshot(null);
+    const baseline = tavernSnapshot();
     if (baseline.tavern === null) throw new TypeError('Expected Tavern snapshot');
     const modPackageId = `mod:pub_v1_${'a'.repeat(32)}.preview_fixture`;
     const hostPackageId = 'preview_fixture';
@@ -506,7 +497,7 @@ describe('local preview actual state', () => {
   });
 
   it('uses the ledger as the logical baseline for a recoverable split release', () => {
-    const baseline = tavernSnapshot(null);
+    const baseline = tavernSnapshot();
     if (baseline.tavern === null) throw new TypeError('Expected Tavern snapshot');
     const inputSnapshot = {
       ...baseline,
@@ -583,7 +574,7 @@ describe('local preview actual state', () => {
   });
 
   it('reports unmanaged Worldbook locators as a save blocker', () => {
-    const captured = tavernSnapshot(null);
+    const captured = tavernSnapshot();
     const entries = [{ name: 'Personal rule', uid: 103 }];
     const actual = createLocalPreviewActualStateV1({
       snapshot: {
@@ -608,17 +599,9 @@ describe('local preview actual state', () => {
     });
   });
 
-  it.each(['b', '9'])('recognizes native activation independently of saved manifest hash (%s)', (hash) => {
+  it('reads the exact card as one core owning every built-in entry', () => {
     const actual = createLocalPreviewActualStateV1({
-      snapshot: tavernSnapshot({
-        kind: 'component-selection',
-        installationId: '123e4567-e89b-42d3-a456-426614174000',
-        revision: 1,
-        planHash: 'a'.repeat(64),
-        coreVersion: '5.2.0',
-        cardManifestHash: `sha256:${hash.repeat(64)}`,
-        selectedComponentIds: [],
-      }),
+      snapshot: tavernSnapshot(),
       binding: exactBinding(),
       recognition: recognition(),
       closure: closure(),
@@ -629,43 +612,33 @@ describe('local preview actual state', () => {
       characterAllowed: true,
       activePreset: null,
     });
-    expect(actual.components.map(({ id }) => id)).toEqual(['daoyuan.core', 'daoyuan.optional']);
-    expect(actual.availableComponents.find(({ id }) => id === 'daoyuan.optional'))
-      .toMatchObject({ addressable: true });
-  });
-
-  it.each(['retired', 'required', 'empty'] as const)('normalizes a saved %s component choice after a catalog update', (change) => {
-    const binding = structuredClone(exactBinding());
-    if (binding.status !== 'exact') throw new Error('Expected exact binding');
-    const manifest = {
-      ...binding.manifest,
-      components: binding.manifest.components.map((component) => component.id !== 'daoyuan.optional'
-        ? component : { ...component,
-          id: change === 'retired' ? 'daoyuan.reclassified' : component.id,
-          required: change === 'required',
-          memberEntryIds: change === 'empty' ? [] : component.memberEntryIds,
+    expect(actual).not.toHaveProperty('components');
+    expect(actual).not.toHaveProperty('availableComponents');
+    expect(actual.core).toEqual({
+      kind: 'core',
+      id: 'daoyuan.core',
+      version: '5.2.0',
+      entries: [
+        expect.objectContaining({
+          entryId: 'daoyuan.regex.optional', kind: 'regex', enabled: true, defaultEnabled: false,
+          bindingStatus: 'exact',
         }),
-    };
-    const actual = createLocalPreviewActualStateV1({
-      snapshot: tavernSnapshot({
-        kind: 'component-selection', installationId: '123e4567-e89b-42d3-a456-426614174000',
-        revision: 1, planHash: 'a'.repeat(64), coreVersion: binding.coreVersion,
-        cardManifestHash: `sha256:${'9'.repeat(64)}`,
-        selectedComponentIds: ['daoyuan.optional', 'daoyuan.deleted'],
-      }),
-      binding: { ...binding, manifest }, recognition: recognition(), closure: closure(),
+        expect.objectContaining({
+          entryId: 'daoyuan.worldbook.core', kind: 'worldbook', enabled: false, defaultEnabled: true,
+          bindingStatus: 'modified',
+        }),
+      ],
+      entryGroups: [{
+        id: 'daoyuan.optional',
+        displayName: 'Optional',
+        description: '',
+        memberEntryIds: ['daoyuan.regex.optional'],
+      }],
+      diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED', effect: 'warning' }],
     });
-    expect(actual.components.map(({ id }) => id)).toEqual([
-      'daoyuan.core', change === 'retired' ? 'daoyuan.reclassified' : 'daoyuan.optional',
-    ]);
-    expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({ effect: 'blocking' }));
-    if (change === 'required') expect(actual.components[1]).toMatchObject({ required: true });
   });
 
-  it.each([
-    ['5.2.0', ['daoyuan.core', 'daoyuan.optional']],
-    ['5.1.0', ['daoyuan.core']],
-  ])('retains an all-off saved choice only on the same core (%s)', (coreVersion, selectedIds) => {
+  it('keeps observed switches exactly, including an Entry Group that is entirely off', () => {
     const baseline = exactBinding();
     const binding = {
       ...baseline,
@@ -674,105 +647,67 @@ describe('local preview actual state', () => {
         : entry),
     } as LocalCardManifestBindingV1;
     const actual = createLocalPreviewActualStateV1({
-      snapshot: tavernSnapshot({
-        kind: 'component-selection',
-        installationId: '123e4567-e89b-42d3-a456-426614174000',
-        revision: 1,
-        planHash: 'a'.repeat(64),
-        coreVersion,
-        cardManifestHash: `sha256:${'b'.repeat(64)}`,
-        selectedComponentIds: ['daoyuan.optional'],
-      }),
+      snapshot: tavernSnapshot(),
       binding,
       recognition: recognition(),
       closure: closure(),
     });
 
-    expect(actual.components.map(({ id }) => id)).toEqual(selectedIds);
-  });
-
-  it.each(['ambiguous', 'invalid-switch'] as const)('does not treat a partial component with %s evidence as missing catalog content', (condition) => {
-    const baseline = exactBinding();
-    if (baseline.status !== 'exact') throw new Error('Expected exact binding');
-    const binding: LocalCardManifestBindingV1 = {
-      ...baseline,
-      manifest: { ...baseline.manifest, components: baseline.manifest.components.map((component) => ({
-        ...component,
-        memberEntryIds: component.required ? [] : ['daoyuan.worldbook.core', 'daoyuan.regex.optional'],
-      })) },
-      entries: baseline.entries.map((entry) => {
-        if (entry.entryId !== 'daoyuan.regex.optional') return entry;
-        return condition === 'ambiguous'
-          ? { ...entry, status: 'ambiguous' as const, sourceIndex: null, enabled: null }
-          : { ...entry, status: 'exact' as const, sourceIndex: 0, enabled: null };
-      }),
-    };
-    const actual = createLocalPreviewActualStateV1({
-      snapshot: tavernSnapshot({
-        kind: 'component-selection', installationId: '123e4567-e89b-42d3-a456-426614174000',
-        revision: 1, planHash: 'a'.repeat(64), coreVersion: binding.coreVersion,
-        cardManifestHash: `sha256:${'9'.repeat(64)}`, selectedComponentIds: ['daoyuan.optional'],
-      }),
-      binding, recognition: recognition(), closure: closure(),
-    });
-    expect(actual.components.find(({ id }) => id === 'daoyuan.optional')).toBeDefined();
-    expect(actual.diagnostics).toContainEqual({ code: 'CARD_COMPONENT_SELECTED_UNAVAILABLE', effect: 'blocking' });
-  });
-
-  it('drops an unavailable saved optional choice without blocking other components', () => {
-    const baseline = exactBinding();
-    const binding = {
-      ...baseline,
-      entries: baseline.entries.map((entry) => entry.entryId === 'daoyuan.regex.optional'
-        ? {
-            ...entry,
-            status: 'unmatched' as const,
-            sourceIndex: null,
-            enabled: null,
-            diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED' as const }],
-          }
-        : entry),
-    } as LocalCardManifestBindingV1;
-    const actual = createLocalPreviewActualStateV1({
-      snapshot: tavernSnapshot({
-        kind: 'component-selection',
-        installationId: '123e4567-e89b-42d3-a456-426614174000',
-        revision: 1,
-        planHash: 'a'.repeat(64),
-        coreVersion: '5.2.0',
-        cardManifestHash: `sha256:${'b'.repeat(64)}`,
-        selectedComponentIds: ['daoyuan.optional'],
-      }),
-      binding,
-      recognition: recognition(),
-      closure: closure(),
-    });
-
-    expect(actual.components.map(({ id }) => id)).toEqual(['daoyuan.core']);
+    expect(actual.core?.entries.map(({ entryId, enabled }) => ({ entryId, enabled }))).toEqual([
+      { entryId: 'daoyuan.regex.optional', enabled: false },
+      { entryId: 'daoyuan.worldbook.core', enabled: false },
+    ]);
+    expect(actual.core?.entryGroups.map(({ id }) => id)).toEqual(['daoyuan.optional']);
     expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({ effect: 'blocking' }));
-    expect(actual.availableComponents.find(({ id }) => id === 'daoyuan.optional')?.entries[0]?.diagnostics)
-      .toContainEqual(expect.objectContaining({ code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED' }));
+    // Importing never turns an all-off group back on or drops it.
+    const proposal = createLocalPreviewProposalStateV1(actual);
+    expect(proposal.core?.entries.map(({ entryId, enabled, source }) => ({ entryId, enabled, source }))).toEqual([
+      { entryId: 'daoyuan.regex.optional', enabled: false, source: 'actual' },
+      { entryId: 'daoyuan.worldbook.core', enabled: false, source: 'actual' },
+    ]);
+    expect(localPreviewEntryGroupMembersV1(proposal, 'daoyuan.optional')).toEqual([{
+      entryId: 'daoyuan.regex.optional', enabled: false, editable: true, effectiveDefault: false,
+    }]);
   });
 
-  it('rebuilds choices after a core upgrade while preserving mixed entry switches', () => {
-    const binding = structuredClone(exactBinding());
-    if (binding.status !== 'exact') throw new Error('Expected exact binding');
-    const manifest = {
-      ...binding.manifest,
-      components: binding.manifest.components.map((component) => ({
-        ...component,
-        memberEntryIds: component.required ? [] : ['daoyuan.worldbook.core', 'daoyuan.regex.optional'],
-      })),
-    };
-    const inputSnapshot = tavernSnapshot({
-      kind: 'component-selection',
-      installationId: '123e4567-e89b-42d3-a456-426614174000',
-      revision: 9,
-      planHash: 'a'.repeat(64),
-      coreVersion: '5.1.0',
-      cardManifestHash: `sha256:${'9'.repeat(64)}`,
-      selectedComponentIds: ['daoyuan.removed'],
-    });
+  it.each(['ambiguous', 'invalid-switch', 'unmatched'] as const)(
+    'keeps a member with %s evidence in its Entry Group as unavailable without blocking',
+    (condition) => {
+      const baseline = exactBinding();
+      const binding = {
+        ...baseline,
+        entries: baseline.entries.map((entry) => {
+          if (entry.entryId !== 'daoyuan.regex.optional') return entry;
+          return condition === 'invalid-switch'
+            ? { ...entry, status: 'exact' as const, sourceIndex: 0, enabled: null }
+            : {
+                ...entry,
+                status: condition,
+                sourceIndex: null,
+                enabled: null,
+                diagnostics: [{
+                  code: condition === 'ambiguous'
+                    ? 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' as const
+                    : 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED' as const,
+                }],
+              };
+        }),
+      } as LocalCardManifestBindingV1;
+      const actual = createLocalPreviewActualStateV1({
+        snapshot: tavernSnapshot(), binding, recognition: recognition(), closure: closure(),
+      });
+
+      expect(actual.core?.entryGroups[0]?.memberEntryIds).toEqual(['daoyuan.regex.optional']);
+      expect(actual.core?.entries.find(({ entryId }) => entryId === 'daoyuan.regex.optional'))
+        .toMatchObject({ enabled: null });
+      expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({ effect: 'blocking' }));
+      const members = localPreviewEntryGroupMembersV1(createLocalPreviewProposalStateV1(actual), 'daoyuan.optional');
+      expect(members).toEqual([expect.objectContaining({ entryId: 'daoyuan.regex.optional', enabled: null })]);
+    },
+  );
+
+  it('keeps host-gated switches beside the observed native switch', () => {
+    const inputSnapshot = tavernSnapshot();
     const actual = createLocalPreviewActualStateV1({
       snapshot: {
         ...inputSnapshot,
@@ -785,336 +720,60 @@ describe('local preview actual state', () => {
           regexes: inputSnapshot.projection.regexes.map((entry) => ({ ...entry, effectiveEnabled: false })),
         },
       },
-      binding: { ...binding, manifest },
+      binding: exactBinding(),
       recognition: recognition(),
       closure: closure(),
     });
 
-    const proposal = createLocalPreviewProposalStateV1(actual);
-    expect(proposal.components.find(({ id }) => id === 'daoyuan.optional')?.entries)
-      .toEqual(expect.arrayContaining([
-        expect.objectContaining({ entryId: 'daoyuan.worldbook.core', enabled: false }),
-        expect.objectContaining({ entryId: 'daoyuan.regex.optional', enabled: true, effectiveEnabled: false }),
-      ]));
-    expect(actual.diagnostics).toContainEqual({
-      code: 'CARD_COMPONENT_SELECTION_RESET',
-      effect: 'warning',
-    });
+    expect(createLocalPreviewProposalStateV1(actual).core?.entries).toEqual([
+      expect.objectContaining({ entryId: 'daoyuan.regex.optional', enabled: true, effectiveEnabled: false }),
+      expect.objectContaining({ entryId: 'daoyuan.worldbook.core', enabled: false }),
+    ]);
   });
 
-  it.each(['b', '9'])('keeps same-card selections and live switches when entries change owners (hash=%s)', (hash) => {
-    const binding = structuredClone(exactBinding());
-    if (binding.status !== 'exact') throw new Error('Expected exact binding');
-    // The optional Regex moves into a new owner. Its old owner stays selected
-    // even though its remaining Worldbook member is locally off.
-    const oldOwner = binding.manifest.components.find(({ id }) => id === 'daoyuan.optional')!;
-    const movedOwnerId = 'daoyuan.regex.core';
-    const manifest = {
-      ...binding.manifest,
-      components: [
-        ...binding.manifest.components.map((component) => component.id === oldOwner.id
-          ? { ...component, memberEntryIds: ['daoyuan.worldbook.core'] }
-          : { ...component, memberEntryIds: [] }),
-        { ...oldOwner, id: movedOwnerId },
-      ],
-    };
-    const actual = createLocalPreviewActualStateV1({
-      snapshot: tavernSnapshot({
-        kind: 'component-selection',
-        installationId: '123e4567-e89b-42d3-a456-426614174000',
-        revision: 9,
-        planHash: 'a'.repeat(64),
-        coreVersion: binding.coreVersion,
-        cardManifestHash: `sha256:${hash.repeat(64)}`,
-        selectedComponentIds: ['daoyuan.optional'],
-      }),
-      binding: { ...binding, manifest },
-      recognition: recognition(),
-      closure: closure(),
-    });
-
-    expect(actual.components.find(({ id }) => id === movedOwnerId)?.entries)
-      .toEqual(expect.arrayContaining([expect.objectContaining({
-        entryId: 'daoyuan.regex.optional', enabled: true,
-      })]));
-    expect(actual.components.find(({ id }) => id === 'daoyuan.optional')?.entries)
-      .toEqual(expect.arrayContaining([expect.objectContaining({
-        entryId: 'daoyuan.worldbook.core', enabled: false,
-      })]));
-    expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({
-      code: 'CARD_COMPONENT_SELECTION_RESET',
-    }));
-    const proposal = createLocalPreviewProposalStateV1(actual);
-    expect(proposal.components.flatMap(({ entries }) => entries).map(({ entryId, enabled }) => (
-      { entryId, enabled }
-    ))).toEqual(expect.arrayContaining([
-      { entryId: 'daoyuan.worldbook.core', enabled: false },
-      { entryId: 'daoyuan.regex.optional', enabled: true },
-    ]));
-  });
-
-  it('keeps a required zero-member component aggregate empty', () => {
+  it('keeps an Entry Group to the members the exact card still has', () => {
     const baseline = exactBinding();
     if (baseline.status !== 'exact') throw new TypeError('Expected exact binding');
-    const binding = Object.freeze({
+    const binding = {
       ...baseline,
-      manifest: Object.freeze({
+      manifest: {
         ...baseline.manifest,
-        components: Object.freeze(baseline.manifest.components.map((component) => (
-          component.id === 'daoyuan.core'
-            ? Object.freeze({ ...component, memberEntryIds: Object.freeze([]) })
-            : component
-        ))),
-        entries: Object.freeze(baseline.manifest.entries.filter(
-          ({ entryId }) => entryId !== 'daoyuan.worldbook.core',
-        )),
-      }),
-      entries: Object.freeze(baseline.entries.filter(
-        ({ entryId }) => entryId !== 'daoyuan.worldbook.core',
-      )),
-    }) as LocalCardManifestBindingV1;
+        entryGroups: [{
+          ...baseline.manifest.entryGroups[0]!,
+          memberEntryIds: ['daoyuan.regex.optional', 'daoyuan.worldbook.core'],
+        }, {
+          id: 'daoyuan.lore',
+          displayName: 'Lore',
+          description: '',
+          memberEntryIds: ['daoyuan.worldbook.core'],
+        }],
+      },
+    } as LocalCardManifestBindingV1;
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: snapshot(), binding, recognition: recognition(), closure: closure(),
+    });
 
+    // An entry in two groups is one entry with one switch.
+    expect(actual.core?.entries.filter(({ entryId }) => entryId === 'daoyuan.worldbook.core')).toHaveLength(1);
+    expect(actual.core?.entryGroups.map(({ id, memberEntryIds }) => ({ id, memberEntryIds }))).toEqual([
+      { id: 'daoyuan.optional', memberEntryIds: ['daoyuan.regex.optional', 'daoyuan.worldbook.core'] },
+      { id: 'daoyuan.lore', memberEntryIds: ['daoyuan.worldbook.core'] },
+    ]);
+  });
+
+  it('has no core for an unsupported card', () => {
     const actual = createLocalPreviewActualStateV1({
       snapshot: snapshot(),
-      binding,
+      binding: {
+        status: 'unsupported-card', coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1, coreVersion: null,
+        cardManifestHash: null, matchedNameKind: null, manifest: null, entries: [],
+        diagnostics: [{ code: 'CARD_MANIFEST_NAME_MISMATCH' }],
+      },
       recognition: recognition(),
       closure: closure(),
     });
 
-    const core = actual.components.find(({ id }) => id === 'daoyuan.core');
-    expect(core).toMatchObject({ required: true, entries: [] });
-    expect(localPreviewRuntimeStatusV1(core?.entries ?? [])).toBe('unknown');
-  });
-
-  const sourceComponentId = 'daoyuan.regex.legacy_character_injection';
-  const generatedComponentId = 'daoyuan.regex.workshop_character_injection';
-  const sourceEntryId = 'daoyuan.regex.character_pool';
-  const generatedEntryId = `${sourceEntryId}.workshop`;
-
-  function reviewedBinding() {
-    const baseline = exactBinding();
-    if (baseline.status !== 'exact') throw new TypeError('Expected exact fixture binding');
-    return Object.freeze({
-      ...baseline,
-      manifest: Object.freeze({
-        ...baseline.manifest,
-        components: Object.freeze([
-          ...baseline.manifest.components,
-          Object.freeze({
-            id: sourceComponentId,
-            displayName: 'Legacy pool',
-            description: '',
-            required: false,
-            memberEntryIds: Object.freeze([sourceEntryId]),
-            dependencies: Object.freeze({}),
-            conflicts: Object.freeze({}),
-          }),
-          Object.freeze({
-            id: generatedComponentId,
-            displayName: 'Workshop pool',
-            description: '',
-            required: false,
-            memberEntryIds: Object.freeze([generatedEntryId]),
-            dependencies: Object.freeze({}),
-            conflicts: Object.freeze({}),
-          }),
-        ]),
-        entries: Object.freeze([
-          ...baseline.manifest.entries,
-          Object.freeze({
-            entryId: sourceEntryId,
-            kind: 'regex',
-            provenance: 'source-backed',
-            defaultEnabled: false,
-            sourceBinding: Object.freeze({
-              sourceType: 'regex',
-              sourceId: '01890d57-02d8-4cc1-98a1-123456789abc',
-              sourceName: 'Pool',
-              contentHash: `sha256:${'e'.repeat(64)}`,
-            }),
-          }),
-          Object.freeze({
-            entryId: generatedEntryId,
-            kind: 'regex',
-            provenance: 'build-generated',
-            defaultEnabled: false,
-            derivedFromEntryId: sourceEntryId,
-          }),
-        ]),
-      }),
-      entries: Object.freeze([
-        ...baseline.entries,
-        Object.freeze({
-          entryId: sourceEntryId,
-          kind: 'regex',
-          status: 'exact',
-          sourceIndex: 0,
-          enabled: true,
-          implementation: Object.freeze({
-            sourceComponentId,
-            generatedComponentId,
-            role: 'source',
-            peerEntryId: generatedEntryId,
-          }),
-          diagnostics: Object.freeze([]),
-        }),
-      ]),
-      regexImplementationGroups: Object.freeze([Object.freeze({
-        sourceComponentId,
-        generatedComponentId,
-        observation: Object.freeze({
-          kind: 'reviewed' as const,
-          componentId: sourceComponentId,
-        }),
-        members: Object.freeze([]),
-      })]),
-    }) as unknown as LocalCardManifestBindingV1;
-  }
-
-  function regexActual(binding: LocalCardManifestBindingV1) {
-    return createLocalPreviewActualStateV1({
-      snapshot: snapshot(),
-      binding,
-      recognition: { markerCount: 0, releases: [] },
-      closure: {
-        status: 'complete',
-        registryIndexIdentity: { sha256: HASH, byteLength: 1 },
-        releases: [],
-        withdrawn: [],
-        usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
-      },
-    });
-  }
-
-  it('offers both reviewed implementations and selects the observed one', () => {
-    const actual = regexActual(reviewedBinding());
-
-    expect(actual.components.find(({ id }) => id === sourceComponentId))
-      .toMatchObject({
-        implementation: {
-          sourceComponentId,
-          generatedComponentId,
-          role: 'source',
-          observation: { kind: 'reviewed', componentId: sourceComponentId },
-        },
-        entries: [{ enabled: true, bindingStatus: 'exact' }],
-      });
-    expect(actual.components.find(({ id }) => id === generatedComponentId))
-      .toBeUndefined();
-    expect(actual.availableComponents.filter(({ implementation }) => implementation != null)
-      .map(({ id }) => id))
-      .toEqual([sourceComponentId, generatedComponentId]);
-    expect(createLocalPreviewProposalStateV1(actual).components
-      .filter(({ implementation }) => implementation != null)
-      .map(({ id }) => id))
-      .toEqual([sourceComponentId]);
-  });
-
-  it('retains the selected implementation when all its entries are disabled', () => {
-    const binding = reviewedBinding();
-    const allDisabled = regexActual({
-      ...binding,
-      entries: binding.entries.map((entry) => entry.implementation == null
-        ? entry
-        : { ...entry, enabled: false }),
-    } as LocalCardManifestBindingV1);
-
-    const selectedImplementation = allDisabled.components.filter(
-      ({ implementation }) => implementation != null,
-    );
-    expect(selectedImplementation).toEqual([
-      expect.objectContaining({
-        id: sourceComponentId,
-        entries: [expect.objectContaining({ enabled: false })],
-      }),
-    ]);
-    expect(localPreviewRuntimeStatusV1(selectedImplementation[0]?.entries ?? []))
-      .toBe('disabled');
-  });
-
-  it('warns about a modified source Regex and keeps both choices available', () => {
-    const binding = reviewedBinding();
-    const custom = regexActual({
-      ...binding,
-      entries: binding.entries.map((entry) => (
-        entry.implementation == null || entry.sourceIndex == null
-        ? entry
-        : {
-            ...entry,
-            status: 'modified' as const,
-            diagnostics: Object.freeze([Object.freeze({
-              code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const,
-            })]),
-          }
-      )),
-      regexImplementationGroups: [Object.freeze({
-        ...binding.regexImplementationGroups[0]!,
-        observation: Object.freeze({
-          kind: 'custom' as const,
-          componentId: sourceComponentId,
-        }),
-      })],
-    });
-
-    expect(custom.components.filter(({ implementation }) => implementation != null))
-      .toEqual([expect.objectContaining({
-        id: sourceComponentId,
-        implementation: expect.objectContaining({
-          observation: { kind: 'custom', componentId: sourceComponentId },
-        }),
-        entries: [expect.objectContaining({
-          bindingStatus: 'modified',
-          diagnostics: [expect.objectContaining({
-            code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
-            effect: 'warning',
-          })],
-        })],
-      })]);
-    expect(custom.availableComponents.filter(
-      ({ id }) => id === sourceComponentId || id === generatedComponentId,
-    ).map(({ id }) => id)).toEqual([sourceComponentId, generatedComponentId]);
-  });
-
-  it('recognizes a modified generated Regex as the selected implementation', () => {
-    const binding = reviewedBinding();
-    const customWorkshop = regexActual({
-      ...binding,
-      entries: binding.entries.map((entry) => entry.entryId !== sourceEntryId
-        || entry.sourceIndex === null
-        || entry.implementation === undefined
-        ? entry
-        : {
-            ...entry,
-            entryId: generatedEntryId,
-            status: 'modified' as const,
-            implementation: {
-              ...entry.implementation,
-              role: 'generated' as const,
-              peerEntryId: sourceEntryId,
-            },
-            diagnostics: [{
-              code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const,
-            }],
-          }),
-      regexImplementationGroups: [Object.freeze({
-        ...binding.regexImplementationGroups[0]!,
-        observation: Object.freeze({
-          kind: 'custom' as const,
-          componentId: generatedComponentId,
-        }),
-      })],
-    });
-
-    expect(customWorkshop.components.filter(
-      ({ implementation }) => implementation != null,
-    )).toEqual([expect.objectContaining({
-      id: generatedComponentId,
-      implementation: expect.objectContaining({
-        role: 'generated',
-        observation: { kind: 'custom', componentId: generatedComponentId },
-      }),
-      entries: [expect.objectContaining({ bindingStatus: 'modified' })],
-    })]);
+    expect(actual).toMatchObject({ cardContext: 'unsupported-card', core: null, coreVersion: null });
   });
 
   it('projects exact imported versions and switches without changing local state', () => {
@@ -1125,15 +784,12 @@ describe('local preview actual state', () => {
       closure: closure(),
     });
 
-    expect(actual.components.map(({ id }) => id)).toEqual([
-      'daoyuan.core',
-      'daoyuan.optional',
+    expect(actual.core).toMatchObject({ id: 'daoyuan.core', version: '5.2.0' });
+    expect(actual.core?.entries.map(({ entryId, enabled }) => ({ entryId, enabled }))).toEqual([
+      { entryId: 'daoyuan.regex.optional', enabled: true },
+      { entryId: 'daoyuan.worldbook.core', enabled: false },
     ]);
-    expect(actual.components[0]).toMatchObject({ version: '5.2.0' });
-    expect(localPreviewRuntimeStatusV1(actual.components[0]?.entries ?? []))
-      .toBe('disabled');
-    expect(localPreviewRuntimeStatusV1(actual.components[1]?.entries ?? []))
-      .toBe('unknown');
+    expect(localPreviewRuntimeStatusV1(actual.core?.entries ?? [])).toBe('unknown');
     expect(actual.packages[0]).toMatchObject({
       id: PACKAGE_ID,
       selectedRelease: { version: '1.0.0', artifactSha256: HASH },
@@ -1152,34 +808,202 @@ describe('local preview actual state', () => {
     expect(actual.closureStatus).toBe('complete');
   });
 
-  it('keeps a source-backed component inactive until every member has a locator', () => {
-    const baseline = exactBinding();
-    const binding = Object.freeze({
-      ...baseline,
-      entries: Object.freeze(baseline.entries.map((entry) => (
-        entry.entryId === 'daoyuan.regex.optional'
-          ? Object.freeze({
-              ...entry,
-              status: 'unmatched' as const,
-              sourceIndex: null,
-              enabled: null,
-              diagnostics: Object.freeze([Object.freeze({
-                code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED' as const,
-              })]),
-            })
-          : entry
-      ))),
-    }) as LocalCardManifestBindingV1;
-
+  it('blocks an installed ineligible historical release while keeping its observed inventory', async () => {
+    const ineligibleClosure = {
+      ...closure(),
+      releases: closure().releases.map((release) => ({
+        ...release,
+        document: {
+          ...release.document,
+          conflicts: { 'daoyuan.unknown.injection': '^5.2.0' },
+        },
+      })),
+    } as unknown as HydratedReleaseDocumentClosureV1;
     const actual = createLocalPreviewActualStateV1({
       snapshot: snapshot(),
-      binding,
+      binding: exactBinding(),
       recognition: recognition(),
-      closure: closure(),
+      closure: ineligibleClosure,
     });
 
-    expect(actual.availableComponents.map(({ id }) => id)).toContain('daoyuan.optional');
-    expect(actual.components.map(({ id }) => id)).not.toContain('daoyuan.optional');
+    expect(actual.packages[0]).toMatchObject({
+      id: PACKAGE_ID,
+      selectedRelease: { version: '1.0.0', artifactSha256: HASH },
+      entries: [{ entryId: ENTRY_ID, enabled: true }],
+    });
+    expect(actual.packages[0]?.diagnostics).toContainEqual({
+      code: 'PACKAGE_RELEASE_INELIGIBLE',
+      effect: 'blocking',
+      subjects: [{
+        kind: 'release-ineligible',
+        packageId: PACKAGE_ID,
+        version: '1.0.0',
+        componentIds: ['daoyuan.unknown.injection'],
+      }],
+    });
+    const proposal = createLocalPreviewProposalStateV1(actual);
+    // Import never deletes or converts it: the proposal keeps the observed release.
+    expect(proposal.packages[0]).toMatchObject({ id: PACKAGE_ID, version: '1.0.0', provenance: 'actual' });
+    expect(evaluateLocalPreviewVerdictV1({ state: proposal, phase: 'complete', closureComplete: true }))
+      .toMatchObject({ verdict: 'invalid', diagnosticCodes: expect.arrayContaining(['PACKAGE_RELEASE_INELIGIBLE']) });
+
+    // Removing it lifts the block.
+    const removed = await executeLocalPreviewProposalActionV1(proposal, {
+      actionId: 'remove-ineligible',
+      action: { kind: 'remove-package', packageId: PACKAGE_ID },
+      resolver: { resolve: async () => ({ status: 'resolved', packages: [], diagnosticCodes: [] }) },
+      releaseDefaults: { hydrate: async () => ({ status: 'complete', releases: [], coreDefaults: [] }) },
+    });
+    expect(removed.packages.map(({ id }) => id)).toEqual([]);
+    expect(evaluateLocalPreviewVerdictV1({ state: removed, phase: 'complete', closureComplete: true }).diagnosticCodes)
+      .not.toContain('PACKAGE_RELEASE_INELIGIBLE');
+  });
+
+  describe('a built-in entry patched in place by installed packages', () => {
+    const patchedRegex = {
+      id: '01890d57-02d8-4cc1-98a1-123456789abc', scriptName: 'Optional', disabled: false,
+      runOnEdit: false, findRegex: 'patched', trimStrings: [], replaceString: 'patched body',
+      placement: [2 as const], substituteRegex: 0, minDepth: null, maxDepth: null,
+      markdownOnly: false, promptOnly: false,
+    };
+    const installed = {
+      targets: [{
+        target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.optional' },
+        kind: 'regex',
+        ownerVersion: '5.2.0',
+        declarations: [{ packageId: PACKAGE_ID, version: '1.0.0', entryId: ENTRY_ID }],
+        status: 'merged',
+        content: patchedRegex,
+        changes: [],
+      }],
+      issues: [],
+    } as const satisfies LocalPreviewReplacementAnalysis;
+
+    it('recognizes the retired pool template in a local card without accepting unrelated Regex edits', () => {
+      const { dlcPackageId, members } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+      const entryId = members[0]!.sourceEntryId;
+      const base = modifiedBinding();
+      if (base.status !== 'exact') throw new Error('Expected an exact card');
+      const binding = {
+        ...base, manifest: { ...base.manifest, entries: base.manifest.entries.filter(entry => entry.kind === 'regex').map(entry => ({ ...entry, entryId })) },
+        entries: base.entries.filter(entry => entry.kind === 'regex').map(entry => ({ ...entry, entryId })),
+      };
+      const file = snapshot();
+      const [replaceString] = workshopCharacterPoolSupersededReplaceStrings(binding.coreVersion, 0);
+      const read = (runOnEdit: boolean) => createLocalPreviewActualStateV1({
+        snapshot: { ...file, projection: { ...file.projection, regexes: file.projection.regexes.map(entry => ({
+          ...entry, contentIdentity: { kind: 'source-record', value: { ...patchedRegex, runOnEdit, replaceString } },
+        })) } },
+        binding, recognition: { markerCount: 0, releases: [] }, closure: null,
+        verifiedOriginals: new Map([[entryId, patchedRegex]]),
+      }).core;
+      expect(read(false)?.installedBuiltinDlcs).toContain(dlcPackageId);
+      expect(read(true)?.entries[0]?.bindingStatus).toBe('modified');
+    });
+
+    function capturedWith(content: typeof patchedRegex): LocalSnapshotV1 {
+      const base = snapshot();
+      return {
+        ...base,
+        projection: {
+          ...base.projection,
+          regexes: base.projection.regexes.map((entry) => ({
+            ...entry,
+            contentIdentity: { kind: 'tavern-observable', value: projectWorkshopDymodRegexObservableV2(content) },
+          })),
+        },
+      } as unknown as LocalSnapshotV1;
+    }
+
+    /** The binding compares with the published original only, so a patched body reads as modified there. */
+    function modifiedBinding(): LocalCardManifestBindingV1 {
+      const baseline = exactBinding();
+      return {
+        ...baseline,
+        entries: baseline.entries.map((entry) => entry.entryId === 'daoyuan.regex.optional'
+          ? { ...entry, status: 'modified', diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' }] }
+          : entry),
+      } as LocalCardManifestBindingV1;
+    }
+
+    const patchedEntry = (actual: ReturnType<typeof createLocalPreviewActualStateV1>) => (
+      actual.core?.entries.find(({ entryId }) => entryId === 'daoyuan.regex.optional')
+    );
+
+    it('restores the installed group default after import and the published default after removal', async () => {
+      const entryId = 'daoyuan.regex.optional';
+      const binding = modifiedBinding();
+      const actual = createLocalPreviewActualStateV1({
+        snapshot: capturedWith(patchedRegex),
+        binding: {
+          ...binding,
+          entries: binding.entries.map(entry => entry.entryId === entryId && entry.enabled !== null
+            ? { ...entry, enabled: false } : entry),
+        },
+        recognition: recognition(),
+        closure: closure(),
+        replacements: {
+          ...installed,
+          targets: [{ ...installed.targets[0]!, defaultEnabled: true }],
+        },
+      });
+      const imported = createLocalPreviewProposalStateV1(actual);
+      const members = (state: typeof imported) => localPreviewEntryGroupMembersV1(state, 'daoyuan.optional');
+      expect(members(imported)).toMatchObject([{ enabled: false, effectiveDefault: true }]);
+      const restored = applyLocalPreviewDirectSwitchActionV1(imported, {
+        actionId: 'group-defaults',
+        action: { kind: 'apply-entry-group', groupId: 'daoyuan.optional', action: 'restore-defaults' },
+      });
+      expect(members(restored)).toMatchObject([{ enabled: true }]);
+      const removed = await executeLocalPreviewProposalActionV1(restored, {
+        actionId: 'remove-provider',
+        action: { kind: 'remove-package', packageId: PACKAGE_ID },
+        resolver: { resolve: async () => ({ status: 'resolved', packages: [], diagnosticCodes: [] }) },
+        releaseDefaults: { hydrate: async () => ({ status: 'complete', releases: [], coreDefaults: [] }) },
+      });
+      expect(members(removed)).toMatchObject([{ enabled: true, effectiveDefault: false }]);
+    });
+
+    it('is exact when its observed content equals the expected content, whatever its switch', () => {
+      for (const content of [patchedRegex, { ...patchedRegex, disabled: true }]) {
+        const actual = createLocalPreviewActualStateV1({
+          snapshot: capturedWith(content),
+          binding: modifiedBinding(),
+          recognition: recognition(),
+          closure: closure(),
+          replacements: installed,
+        });
+        expect(patchedEntry(actual)).toMatchObject({ bindingStatus: 'exact', diagnostics: [] });
+      }
+    });
+
+    it('is a local edit when its observed content differs from the expected content', () => {
+      const actual = createLocalPreviewActualStateV1({
+        snapshot: capturedWith({ ...patchedRegex, replaceString: 'edited here' }),
+        binding: exactBinding(),
+        recognition: recognition(),
+        closure: closure(),
+        replacements: installed,
+      });
+      expect(patchedEntry(actual)).toMatchObject({
+        bindingStatus: 'modified',
+        diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED', effect: 'warning' }],
+      });
+    });
+
+    it('is unverified when its target could not be merged', () => {
+      const actual = createLocalPreviewActualStateV1({
+        snapshot: capturedWith(patchedRegex),
+        binding: modifiedBinding(),
+        recognition: recognition(),
+        closure: closure(),
+        replacements: {
+          ...installed,
+          targets: [{ ...installed.targets[0], status: 'conflict', conflicts: [], content: null }],
+        },
+      });
+      expect(patchedEntry(actual)).toMatchObject({ bindingStatus: 'unverified', diagnostics: [] });
+    });
   });
 
   it.each([
@@ -1189,7 +1013,7 @@ describe('local preview actual state', () => {
       expected: { subjects: [{ kind: 'ownership', candidates: [], omittedCandidateCount: 3 }] },
     },
   ])('projects a blocking ownership diagnostic with its available evidence %#', ({ diagnostic, expected }) => {
-    const base = tavernSnapshot(null);
+    const base = tavernSnapshot();
     const actual = createLocalPreviewActualStateV1({
       snapshot: { ...base, tavern: { ...base.tavern!, diagnostics: [diagnostic] } },
       binding: exactBinding(), recognition: recognition(), closure: closure(),
@@ -1203,7 +1027,7 @@ describe('local preview actual state', () => {
     ['globalRegexes', 'third-party', 'TAVERN_THIRD_PARTY_EXTERNAL_REGEXES_SKIPPED'],
     ['presetRegexes', 'third-party', 'TAVERN_THIRD_PARTY_EXTERNAL_REGEXES_SKIPPED'],
   ] as const)('names unusable %s items in a non-blocking warning', (scope, id, code) => {
-    const base = tavernSnapshot(null);
+    const base = tavernSnapshot();
     const unusableItems = Array.from({ length: 18 }, (_, index) => ({
       scope, position: index + 1, id, name: `Third-party ${index}`, enabled: true,
     }));
@@ -1228,7 +1052,7 @@ describe('local preview actual state', () => {
   });
 
   it('keeps a notice from a newer Tavern script as a warning that withholds a clean verdict', () => {
-    const base = tavernSnapshot(null);
+    const base = tavernSnapshot();
     const actual = createLocalPreviewActualStateV1({
       snapshot: { ...base, tavern: {
         ...base.tavern!,
@@ -1274,7 +1098,8 @@ describe('local preview actual state', () => {
       closure: closure(),
     });
 
-    expect(actual.components[0]?.entries[0]).toMatchObject({
+    const lore = actual.core?.entries.find(({ entryId }) => entryId === 'daoyuan.worldbook.core');
+    expect(lore).toMatchObject({
       bindingStatus: 'unverified',
       diagnostics: [{
         code: 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING',
@@ -1291,11 +1116,11 @@ describe('local preview actual state', () => {
     expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({ effect: 'blocking' }));
     const changed = applyLocalPreviewDirectSwitchActionV1(createLocalPreviewProposalStateV1(actual), {
       actionId: 'toggle-without-content-baseline',
-      action: { kind: 'set-entry-enabled', owner: { kind: 'component', id: actual.components[0]!.id },
-        entryId: actual.components[0]!.entries[0]!.entryId, enabled: true },
+      action: { kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
+        entryId: 'daoyuan.worldbook.core', enabled: true },
     });
-    expect(changed.components[0]?.entries[0]).toMatchObject({ enabled: true, editable: true });
-
+    expect(changed.core?.entries.find(({ entryId }) => entryId === 'daoyuan.worldbook.core'))
+      .toMatchObject({ enabled: true, editable: true });
   });
 
   it('fails closed when an identified release lacks its authenticated document', () => {
@@ -1362,27 +1187,21 @@ describe('local preview actual state', () => {
       }],
     }));
     const actual = createLocalPreviewActualStateV1({
-      snapshot: tavernSnapshot({
-        kind: 'component-selection',
-        installationId: '123e4567-e89b-42d3-a456-426614174000',
-        revision: 1,
-        planHash: HASH,
-        coreVersion: '5.2.0',
-        cardManifestHash: binding.cardManifestHash!,
-        selectedComponentIds: [],
-      }),
+      snapshot: tavernSnapshot(),
       binding: { ...binding, entries }, recognition: recognition(), closure: closure(),
     });
-    expect(actual.components.map(({ id }) => id)).toEqual(['daoyuan.core']);
+    expect(actual.core?.entries.map(({ entryId }) => entryId)).toEqual(['daoyuan.regex.optional', 'daoyuan.worldbook.core']);
     expect(actual.diagnostics.filter(({ code }) => code === 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS'))
       .toEqual([{
         code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS', effect: 'warning',
-        subjects: entries.map(({ diagnostics }) => ({ kind: 'entry-locator', ...diagnostics[0]!.locatorEvidence })),
+        // One subject per entry, in the core's entry ID order.
+        subjects: [...entries].sort((left, right) => left.entryId.localeCompare(right.entryId))
+          .map(({ diagnostics }) => ({ kind: 'entry-locator', ...diagnostics[0]!.locatorEvidence })),
       }]);
   });
 
   it('retains both sides of external Regex conflicts without retired metadata diagnostics', () => {
-    const base = tavernSnapshot(null);
+    const base = tavernSnapshot();
     const extensions = ['first-extension', 'second-extension'].map((id) => ({
       id, versionRange: '>=4.8.14', installed: true as const,
       enabled: false, type: 'local' as const, version: '4.7.0',
@@ -1409,7 +1228,7 @@ describe('local preview actual state', () => {
 
   it.each(['global', 'preset'] as const)(
     'reports conflicts with usable and unusable %s Regex alike', (scope) => {
-      const base = tavernSnapshot(null);
+      const base = tavernSnapshot();
       const actual = createLocalPreviewActualStateV1({
         snapshot: {
           ...base,
@@ -1442,7 +1261,7 @@ describe('local preview actual state', () => {
   );
 
   it('reports a conflict with an unusable character Regex that runs', () => {
-    const base = tavernSnapshot(null);
+    const base = tavernSnapshot();
     const actual = createLocalPreviewActualStateV1({
       snapshot: {
         ...base,
@@ -1469,7 +1288,7 @@ describe('local preview actual state', () => {
 
   it('ignores historical helper metadata while retaining Regex execution diagnostics', () => {
     const environmentSnapshot = Object.freeze({
-      ...tavernSnapshot(null),
+      ...tavernSnapshot(),
       coverage: COMPLETE_COVERAGE,
       environment: Object.freeze({
         runtime: Object.freeze({
@@ -1566,7 +1385,7 @@ describe('local preview actual state', () => {
       recognition: recognition(),
       closure: closure(),
     });
-    expect(gated.components.find(({ id }) => id === 'daoyuan.optional')?.entries[0])
+    expect(gated.core?.entries.find(({ entryId }) => entryId === 'daoyuan.regex.optional'))
       .toMatchObject({ enabled: true, effectiveEnabled: false });
     expect(gated.diagnostics).toContainEqual({
       code: 'TAVERN_CHARACTER_REGEX_NOT_ALLOWED',
@@ -1588,7 +1407,7 @@ describe('local preview actual state', () => {
     sillyTavernVersion,
     runtimeCovered,
   ) => {
-    const baseline = tavernSnapshot(null);
+    const baseline = tavernSnapshot();
     const actual = createLocalPreviewActualStateV1({
       snapshot: Object.freeze({
         ...baseline,
@@ -1617,7 +1436,7 @@ describe('local preview actual state', () => {
   });
 
   it('keeps an unobserved Regex execution gate unknown', () => {
-    const baseline = tavernSnapshot(null);
+    const baseline = tavernSnapshot();
     const actual = createLocalPreviewActualStateV1({
       snapshot: Object.freeze({
         ...baseline,
@@ -1645,8 +1464,7 @@ describe('local preview actual state', () => {
     });
 
     expect(actual.regexExecution).toBeNull();
-    expect(actual.components.flatMap(({ entries }) => entries)
-      .find(({ kind }) => kind === 'regex'))
+    expect(actual.core?.entries.find(({ kind }) => kind === 'regex'))
       .toMatchObject({ enabled: true, effectiveEnabled: null });
     expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({
       code: 'TAVERN_REGEX_EXTENSION_DISABLED',
@@ -1659,7 +1477,7 @@ describe('local preview actual state', () => {
 
 describe('local preview actual state for Tavern Helper scripts', () => {
   it('names a failed script through the existing unreadable notice and item details', () => {
-    const baseline = tavernSnapshot(null);
+    const baseline = tavernSnapshot();
     const actual = createLocalPreviewActualStateV1({
       snapshot: { ...baseline, scriptIssues: [{ position: 2, id: 'broken-script', name: 'Broken tool', enabled: true }] },
       binding: exactBinding(), recognition: recognition(), closure: closure(),
@@ -1669,7 +1487,7 @@ describe('local preview actual state for Tavern Helper scripts', () => {
     });
   });
   function scriptActual(characterEnabled: boolean) {
-    const baseline = tavernSnapshot(null);
+    const baseline = tavernSnapshot();
     const script = {
       id: '7c0e4a9b-3d2f-4e1a-8b6c-5d4e3f2a1b0c',
       name: 'Status panel',

@@ -7,9 +7,7 @@ import { PackageReleasesData } from '@daoyuan/workshop-administration/ui/data/Pa
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import {
-  parsePackageReleaseGovernancePageQuery,
-} from '../../_lib/package-release-governance-query';
+import { parseReleaseGovernanceQuery } from '@/app/workshop/_lib/governance-query';
 
 export default function WorkshopPackageReleaseGovernancePage({
   params,
@@ -23,7 +21,7 @@ export default function WorkshopPackageReleaseGovernancePage({
     const packageRecordId = workshopModerationPackageRecordIdSchema.safeParse(
       rawPackageRecordId,
     );
-    const query = parsePackageReleaseGovernancePageQuery(rawQuery);
+    const query = parseReleaseGovernanceQuery(rawQuery);
     if (!packageRecordId.success || !query) notFound();
     return (
       <PackageReleasesData

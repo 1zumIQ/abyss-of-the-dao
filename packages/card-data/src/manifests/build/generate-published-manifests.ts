@@ -1,13 +1,20 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
+import { BUILTIN_DLC_CORE_VERSIONS, BUNDLE_CORE_VERSION, builtinDlcDefinitions, builtinDlcOffers, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
+import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
+import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
+import { directoryLabel, matchesDirectoryName } from '../../card-source/directory';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { createCardManifestExactNameIndex } from '@daoyuan/rules/card-manifest-integrity';
 import {
+  canonicalizeCardManifest,
+  CARD_MANIFEST_SCHEMA_VERSION,
   WORKSHOP_CHARACTER_POOL_SLOTS,
-  type CardManifestEnvelopeV1,
+  type PersistedCardManifestEnvelope,
   type WorkshopLegacyCharacterPools,
 } from '@daoyuan/domain/card-manifest';
 import {
@@ -20,10 +27,13 @@ import {
 
 import {
   buildCardManifestFromParsedSource,
+  buildCardManifestV2FromParsedSource,
   cardSourceJsonSchema,
 } from './source-builder';
 import {
+  cardManifestSchemaVersionOf,
   planReviewedCardSource,
+  planReviewedCardSourceV2,
 } from './reviewed-source-plan';
 
 const OUTPUT_DIRECTORY = fileURLToPath(
@@ -59,16 +69,20 @@ function computeObjectPatch(base: unknown, target: unknown): unknown {
   return patch;
 }
 
-function computeManifestDelta(
-  base: CardManifestEnvelopeV1,
-  target: CardManifestEnvelopeV1,
+/**
+ * The delta from one manifest to the next of the same schema version. v1
+ * manifests list components, v2 manifests Entry Groups; both list entries.
+ */
+export function computeManifestDelta(
+  base: PersistedCardManifestEnvelope,
+  target: PersistedCardManifestEnvelope,
 ): PlainObject {
-  const baseData = base.data;
-  const targetData = target.data;
+  const baseData: Readonly<Record<string, unknown>> = base.data;
+  const targetData: Readonly<Record<string, unknown>> = target.data;
   const delta: PlainObject = {};
   const deletedTopLevel: string[] = [];
 
-  for (const key of ['coreVersion', 'contentVersion', 'source'] as const) {
+  for (const key of ['coreVersion', 'contentVersion', 'source', 'preinstalledDlcs'] as const) {
     const inBase = baseData[key] !== undefined;
     const inTarget = targetData[key] !== undefined;
     if (!inTarget && inBase) {
@@ -79,13 +93,14 @@ function computeManifestDelta(
   }
   if (deletedTopLevel.length > 0) delta.$del = deletedTopLevel;
 
-  function diffItems<T>(
-    items: 'components' | 'entries',
-    order: 'componentOrder' | 'entryOrder',
-    before: readonly T[],
-    after: readonly T[],
-    idOf: (item: T) => string,
+  function diffItems(
+    items: 'components' | 'entryGroups' | 'entries',
+    order: 'componentOrder' | 'entryGroupOrder' | 'entryOrder',
+    idKey: 'id' | 'entryId',
   ) {
+    const before = (baseData[items] ?? []) as readonly PlainObject[];
+    const after = (targetData[items] ?? []) as readonly PlainObject[];
+    const idOf = (item: PlainObject) => String(item[idKey]);
     const byId = new Map(before.map((item) => [idOf(item), item]));
     const targetOrder = after.map(idOf);
     if (!isDeepStrictEqual(before.map(idOf), targetOrder)) delta[order] = targetOrder;
@@ -98,8 +113,12 @@ function computeManifestDelta(
     if (Object.keys(patches).length > 0) delta[items] = patches;
   }
 
-  diffItems('components', 'componentOrder', baseData.components, targetData.components, (item) => item.id);
-  diffItems('entries', 'entryOrder', baseData.entries, targetData.entries, (item) => item.entryId);
+  if (target.schemaVersion === CARD_MANIFEST_SCHEMA_VERSION) {
+    diffItems('components', 'componentOrder', 'id');
+  } else {
+    diffItems('entryGroups', 'entryGroupOrder', 'id');
+  }
+  diffItems('entries', 'entryOrder', 'entryId');
   return delta;
 }
 
@@ -126,20 +145,38 @@ function readSource(coreVersion: CardManifestCoreVersion): unknown {
   return JSON.parse(fs.readFileSync(catalogDataCardSourcePath(coreVersion), 'utf8')) as unknown;
 }
 
+/**
+ * The reviewed manifest of a registered core, in the schema version it
+ * publishes: a shipped v1 core reproduces its exact published bytes, and
+ * every later core is a single-core v2 manifest.
+ */
 export function buildReviewedCardManifestEnvelope(
   coreVersion: CardManifestCoreVersion,
-): CardManifestEnvelopeV1 {
+): PersistedCardManifestEnvelope {
   return buildReviewedCardArtifacts(coreVersion).envelope;
 }
 
-function buildReviewedCardArtifacts(coreVersion: CardManifestCoreVersion) {
-  const source = cardSourceJsonSchema.parse(readSource(coreVersion));
-  const { plan, characterPoolArtifacts } = planReviewedCardSource(source, coreVersion);
-  return { coreVersion, envelope: buildCardManifestFromParsedSource(source, plan), pools: characterPoolArtifacts?.legacyPools };
+/** Reads the exact registered card source of a core, as the generator does. */
+export function readRegisteredCardSource(coreVersion: CardManifestCoreVersion) {
+  return cardSourceJsonSchema.parse(readSource(coreVersion));
+}
+
+function buildReviewedCardArtifacts(coreVersion: CardManifestCoreVersion): Readonly<{
+  coreVersion: CardManifestCoreVersion;
+  envelope: PersistedCardManifestEnvelope;
+  pools: WorkshopLegacyCharacterPools | undefined;
+}> {
+  const source = readRegisteredCardSource(coreVersion);
+  if (cardManifestSchemaVersionOf(coreVersion) === CARD_MANIFEST_SCHEMA_VERSION) {
+    const { plan, characterPoolArtifacts } = planReviewedCardSource(source, coreVersion);
+    return { coreVersion, envelope: buildCardManifestFromParsedSource(source, plan), pools: characterPoolArtifacts?.legacyPools };
+  }
+  const { plan, characterPoolArtifacts } = planReviewedCardSourceV2(source, coreVersion);
+  return { coreVersion, envelope: buildCardManifestV2FromParsedSource(source, plan), pools: characterPoolArtifacts?.legacyPools };
 }
 
 function renderPublishedCardManifestModule(
-  envelope: CardManifestEnvelopeV1,
+  envelope: PersistedCardManifestEnvelope,
 ): string {
   return [
     '/* This file is generated from reviewed built-in identity facts and source.json. */',
@@ -195,14 +232,10 @@ function renderPublishedWorkshopCharacterPoolsModule(poolsByVersion: ReadonlyMap
     '/* This file is generated from reviewed character-pool Regex sources. */',
     '/* Run the card-data CardManifest generator; do not edit this projection. */',
     '',
-    `export const WORKSHOP_CHARACTER_POOL_SLOTS = Object.freeze(${JSON.stringify(WORKSHOP_CHARACTER_POOL_SLOTS, null, 2)} as const);`,
+    "import type { WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools } from '@daoyuan/domain/card-manifest';",
+    "export type { WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools, WorkshopCharacterPoolSlot } from '@daoyuan/domain/card-manifest';",
     '',
-    'export type WorkshopCharacterPoolSlot = typeof WORKSHOP_CHARACTER_POOL_SLOTS[number];',
-    'export type WorkshopCharacterPoolCoreVersion = keyof typeof WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION;',
-    'export type WorkshopLegacyCharacterPools = readonly [',
-    '  readonly string[], readonly string[], readonly string[], readonly string[],',
-    '  readonly string[], readonly string[], readonly string[], readonly string[],',
-    '];',
+    `export const WORKSHOP_CHARACTER_POOL_SLOTS = Object.freeze(${JSON.stringify(WORKSHOP_CHARACTER_POOL_SLOTS, null, 2)} as const);`,
     '',
     'function freezeSlot(slot: readonly string[]): readonly string[] {',
     '  return Object.freeze(slot);',
@@ -218,7 +251,7 @@ function renderPublishedWorkshopCharacterPoolsModule(poolsByVersion: ReadonlyMap
     '',
     'export const WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION = Object.freeze({',
     ...versionPools,
-    '});',
+    '} satisfies Record<WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools>);',
     '',
     'export function getWorkshopLegacyCharacterPools(',
     '  coreVersion: string,',
@@ -234,6 +267,105 @@ function renderPublishedWorkshopCharacterPoolsModule(poolsByVersion: ReadonlyMap
   ].join('\n');
 }
 
+function manifestHash(envelope: PersistedCardManifestEnvelope) {
+  return `sha256:${createHash('sha256').update(canonicalizeCardManifest(envelope)).digest('hex')}`;
+}
+
+/** Keep the runtime's UID, directory and migration lookups independent of the full card. */
+function renderBundleBindings(cards: readonly ReturnType<typeof buildReviewedCardArtifacts>[]) {
+  const worldbooks = (version: string) => cards.find(card => card.coreVersion === version)!.envelope.data.entries
+    .flatMap(entry => 'sourceBinding' in entry && entry.sourceBinding.sourceType === 'worldbook' ? [entry] : []);
+  const source = readRegisteredCardSource(BUNDLE_CORE_VERSION).data.character_book.entries;
+  const manifest = cards.find(card => card.coreVersion === BUNDLE_CORE_VERSION)!.envelope;
+  const migrationMatrix = cards.map(card => [card.coreVersion, worldbooks(card.coreVersion)
+    .flatMap(entry => {
+      if (!builtinDlcDefinitions.flatMap(bundle => bundle.memberEntryIds).includes(entry.entryId)) return [];
+      if (entry.sourceBinding.sourceType !== 'worldbook') return [];
+      return [[entry.sourceBinding.sourceId, { entryId: entry.entryId, title: entry.sourceBinding.sourceName }] as const];
+    })] as const);
+  const uids: [string, number][] = [];
+  const names = new Map<string, number>();
+  // Project only the Regex bindings offered on this card.
+  const offers = new Map(BUILTIN_DLC_CORE_VERSIONS.map(version => {
+    const entries = cards.find(card => card.coreVersion === version)!.envelope.data.entries;
+    const bindings = new Map(entries.flatMap(entry => 'sourceBinding' in entry && entry.sourceBinding.sourceType === 'regex'
+      ? [[entry.entryId, [entry.sourceBinding.sourceId, entry.sourceBinding.sourceName] as const] as const] : []));
+    const offered = builtinDlcOffers(version, bindings);
+    const rows = offered
+      .flatMap(({ memberEntryIds }) => memberEntryIds.flatMap(id => bindings.has(id) ? [[id, bindings.get(id)!] as const] : []));
+    return [version, { offered, rows }] as const;
+  }));
+  // Owners come from this run's offers, never from the identities module it rewrites.
+  const ownerOf = (version: CardManifestCoreVersion, entryId: string) =>
+    offers.get(version)?.offered.find(({ memberEntryIds }) => memberEntryIds.includes(entryId))?.packageId ?? DAOYUAN_CORE_ID;
+  for (const entryId of builtinDlcDefinitions.flatMap(bundle => bundle.memberEntryIds)) {
+    const entry = manifest.data.entries.find(item => item.entryId === entryId);
+    if (entry && 'sourceBinding' in entry && entry.sourceBinding.sourceType === 'regex') continue;
+    if (!entry || !('sourceBinding' in entry) || entry.sourceBinding.sourceType !== 'worldbook') throw new Error(`Unknown bundled entry ${entryId}`);
+    const uid = entry.sourceBinding.sourceId;
+    uids.push([entryId, uid]);
+    const name = getApplauseCharacterById(uid)?.name ?? entry.sourceBinding.sourceName.split(/[:：]/u).at(-1)!.trim();
+    if (names.has(name)) throw new Error(`Ambiguous bundle name ${name}`);
+    names.set(name, uid);
+  }
+  const directories = Object.entries(workshopDirectoryController.names).map(([kind, title]) => {
+    const book = source.find(item => item.comment === title);
+    if (!book || typeof book.content !== 'string') throw new Error(`Missing directory ${title}`);
+    const rows: [string, number][] = [];
+    for (const line of book.content.split('\n')) {
+      const label = directoryLabel(line);
+      if (!label) continue;
+      const matches = [...names].filter(([name]) => matchesDirectoryName(label, name));
+      if (matches.length > 1) throw new Error(`Ambiguous directory row ${label}`);
+      if (matches[0]) rows.push(matches[0]);
+    }
+    return { kind, uid: book.id, rows };
+  });
+  const lines = (rows: readonly unknown[], indent: string) => rows.map(row => indent + JSON.stringify(row) + ',');
+  const header = '/* Generated by the CardManifest generator. Do not edit. */';
+  const identities = [
+    header,
+    '/** Each registered card\'s published CardManifest hash, and the owners of its historical components. */',
+    'export const componentOwners = new Map<string, { hash: string; owners: Map<string, readonly string[]> }>([',
+    ...cards.map(({ coreVersion, envelope }) => {
+      const data = envelope.data;
+      const entries = new Set(data.entries.map(entry => entry.entryId));
+      const groups = 'components' in data ? data.components : data.entryGroups;
+      // A complete group can span core and DLC owners.
+      const owners = groups.flatMap(({ id, memberEntryIds }) => {
+        if (!memberEntryIds.length || !memberEntryIds.every(entryId => entries.has(entryId))) return [];
+        const ids = new Set(memberEntryIds.map(entryId => ownerOf(coreVersion, entryId)));
+        return [[id, [...ids].sort()]];
+      });
+      return `  ['${coreVersion}', { hash: '${manifestHash(envelope)}', owners: new Map(${JSON.stringify(owners)}) }],`;
+    }),
+    ']);',
+    'export const builtinUids = new Map<string, number>([',
+    ...lines(uids, '  '),
+    ']);',
+    'export const builtinRegexes = new Map<string, Map<string, readonly [id: string, name: string]>>([',
+    ...[...offers].map(([version, { rows }]) => `  [${JSON.stringify(version)}, new Map(${JSON.stringify(rows)})],`),
+    ']);',
+    '',
+  ].join('\n');
+  const directoriesModule = [
+    header,
+    'export const migrationTitlesByCoreVersion = new Map<string, Map<number, { entryId: string; title: string }>>([',
+    ...migrationMatrix.map(([version, rows]) => `  [${JSON.stringify(version)}, new Map(${JSON.stringify(rows)})],`),
+    ']);',
+    '',
+    'export const directoryUids = {',
+    ...directories.map(({ kind, uid }) => `  ${kind}: ${uid},`),
+    '} as const;',
+    '',
+    'export const directoryRows = {',
+    ...directories.flatMap(({ kind, rows }) => [`  ${kind}: [`, ...lines(rows, '    '), '  ],']),
+    '} as const;',
+    '',
+  ].join('\n');
+  return { identities, directoriesModule };
+}
+
 export type PublishedCardManifestArtifact = Readonly<{
   path: string;
   label: string;
@@ -245,6 +377,7 @@ export type PublishedCardManifestArtifact = Readonly<{
 export function renderPublishedCardManifestArtifacts(): readonly PublishedCardManifestArtifact[] {
   const cards = CARD_MANIFEST_CORE_VERSIONS.map(buildReviewedCardArtifacts);
   createCardManifestExactNameIndex(cards.map(({ envelope }) => envelope.data));
+  const { identities, directoriesModule } = renderBundleBindings(cards);
   const pools = new Map(cards.map(({ coreVersion, pools }) => [coreVersion, pools]));
   // _delta.ts is shared source alongside the generated version modules.
   const manifestArtifacts: PublishedCardManifestArtifact[] = [];
@@ -255,7 +388,12 @@ export function renderPublishedCardManifestArtifacts(): readonly PublishedCardMa
   for (const card of cards) {
     const fullContents = renderPublishedCardManifestModule(card.envelope);
     let contents = fullContents;
-    if (previousCard !== undefined && chainLength < MAX_DELTA_CHAIN_LENGTH) {
+    // A delta applies only between manifests of one schema version.
+    if (
+      previousCard !== undefined
+      && previousCard.envelope.schemaVersion === card.envelope.schemaVersion
+      && chainLength < MAX_DELTA_CHAIN_LENGTH
+    ) {
       const delta = computeManifestDelta(previousCard.envelope, card.envelope);
       const deltaContents = renderPublishedCardManifestDeltaModule(previousCard.coreVersion, delta);
       const nextCumulativeDeltaChars = cumulativeDeltaChars + deltaContents.length;
@@ -281,6 +419,16 @@ export function renderPublishedCardManifestArtifacts(): readonly PublishedCardMa
   return [
     { path: LOADERS_OUTPUT_PATH, label: 'published-loaders', contents: renderPublishedCardManifestLoaders() },
     { path: CHARACTER_POOLS_OUTPUT_PATH, label: 'character-pools', contents: renderPublishedWorkshopCharacterPoolsModule(pools) },
+    {
+      path: fileURLToPath(new URL('../../bundles/generated.ts', import.meta.url)),
+      label: 'bundle-bindings',
+      contents: directoriesModule,
+    },
+    {
+      path: fileURLToPath(new URL('../../../../content/src/workshop-identity/generated.ts', import.meta.url)),
+      label: 'bundle-identities',
+      contents: identities,
+    },
     ...manifestArtifacts,
   ];
 }

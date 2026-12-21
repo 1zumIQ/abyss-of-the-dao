@@ -19,7 +19,6 @@ import type { CharacterRecord } from '@daoyuan/content/character/domain/contract
 import { characterPath } from '@daoyuan/content/character/routes';
 import {
   LORE_CATEGORIES,
-  type LoreCategory,
   type LoreIndexEntry,
   type LoreRecord,
 } from '@daoyuan/content/lore/domain';
@@ -55,13 +54,6 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 type FrontmatterValue = string | string[];
 type FrontmatterRecord = Record<string, FrontmatterValue>;
 
-type CharacterMarkdownLoreLinkEntry = {
-  id: number;
-  category: LoreCategory;
-  title: string;
-  keys: string[];
-};
-
 type CharacterMarkdownData = {
   /** App-selected public site URL for canonical and link targets. */
   siteUrl: URL;
@@ -69,7 +61,7 @@ type CharacterMarkdownData = {
   character: CharacterRecord;
   canonicalName: string;
   charactersForNavigation: readonly CharacterNavigationEntry[];
-  loreEntriesForLinks: readonly CharacterMarkdownLoreLinkEntry[];
+  loreEntriesForLinks: readonly LoreIndexEntry[];
 };
 
 type LoreMarkdownData = {
@@ -512,7 +504,6 @@ function joinMarkdownParts(parts: readonly string[]): string {
 }
 
 type TermLinkCharacter = Pick<CharacterNavigationEntry, 'name' | 'aliases'>;
-type TermLinkLoreEntry = Pick<LoreIndexEntry, 'id' | 'category' | 'title' | 'keys'>;
 
 type CachedVersionTermMatcher = {
   /** The link sources the matcher was built from, serialized. */
@@ -534,7 +525,7 @@ function versionTermMatcher(
   siteUrl: URL,
   version: VersionKey,
   characters: readonly TermLinkCharacter[],
-  loreEntries: readonly TermLinkLoreEntry[],
+  loreEntries: readonly LoreIndexEntry[],
 ): ResolvedTermMatcher<AutoLinkTarget> {
   const key = `${siteUrl.href}\n${version}`;
   const sources = JSON.stringify([
@@ -575,7 +566,7 @@ function characterTargets(
 function loreTargets(
   siteUrl: URL,
   version: VersionKey,
-  entries: readonly TermLinkLoreEntry[],
+  entries: readonly LoreIndexEntry[],
 ): AutoLinkTarget[] {
   return entries.map((entry) => ({
     id: `lore:${entry.category}:${entry.id}`,

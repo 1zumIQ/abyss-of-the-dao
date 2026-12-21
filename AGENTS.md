@@ -5,6 +5,8 @@ Hooks and tests enforce the mechanical rules: pnpm only, the commit subject form
 ## Always
 
 - For a question, review, diagnosis or plan, inspect and report without editing. For a change, edit locally and run the checks without asking; ask before a push, release, deploy, `--apply`, remote write, destructive or paid operation.
+- Before reviewing any pull request, read and execute the review procedure in [`docs/automation/pr-review.md`](./docs/automation/pr-review.md) before fetching the candidate or submitting a review.
+- Follow [data modeling](./docs/architecture/data-modeling.md). Trace data from producer to consumers. Never redefine or separately maintain the same type, schema, data structure or business rule across packages or modules. Build variants through TypeScript composition or derivation.
 - Run the narrowest matching row of the README's [checks by change](./README.md#checks-by-change) before committing.
 - Write comments, logs, errors and documentation in English. Interface copy goes through the typed `en`/`zh` message catalogs.
 - A commit driven by an issue carries `Fixes #N` or `Refs #N` in its body. Pull requests target `dev-cf`.

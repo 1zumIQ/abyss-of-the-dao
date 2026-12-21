@@ -11,6 +11,13 @@ import type { DraftRegexEntryReference } from '@daoyuan/domain/entry-content/res
 import { messages } from './messages';
 import { ResourceEntryFields, type ResourceEntryFieldsProps } from './ResourceEntryFields';
 
+// Tooltips measure their trigger; jsdom has no ResizeObserver.
+vi.stubGlobal('ResizeObserver', class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+});
+
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
 const tUi = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
@@ -91,8 +98,13 @@ describe('ResourceEntryFields', () => {
     renderFields();
     expect(fact(t('resourceentry.source'))).toHaveTextContent(t('resourceentry.uploadedForThisDraft'));
     expect(fact(t('resourceentry.contentHash'))).toHaveTextContent('abababababab');
-    expect(screen.getByText('abababababab')).toHaveAttribute('title', blobId);
     expect(fact(t('resourceentry.size'))).toHaveTextContent(t('resourceentry.sizeKib', { value1: '2' }));
+  });
+
+  it('shows the full content hash in a tooltip', async () => {
+    renderFields();
+    fireEvent.focus(screen.getByText('abababababab'));
+    expect((await screen.findAllByText(blobId)).length).toBeGreaterThan(0);
   });
 
   it('keeps every control read-only when the entry is not editable', () => {

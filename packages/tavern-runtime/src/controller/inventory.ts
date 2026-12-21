@@ -1,8 +1,14 @@
+import { registeredCardByName } from '@daoyuan/content/versioning/cards';
+import { hasFullBuiltinDlcs, installedBuiltinDlcsOn } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
+import { cardBundles, bundleUid, compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
+import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import {
+  workshopWorldbookTitle,
   parseWorkshopManagedEntryMarkerV1,
   type WorkshopTavernObservedRegexV1,
+  type WorkshopTavernSnapshot,
   type WorkshopTavernSnapshotKnownNoticeV1,
-  type WorkshopTavernSnapshotV4,
   type WorkshopTavernOwnershipEvidence,
 } from '@daoyuan/domain/tavern';
 
@@ -21,20 +27,20 @@ import type {
 } from '../adapters';
 import {
   inspectWorkshopTavernEntryIdentity,
-  inspectWorkshopTavernComponentSelectionEntry,
   toWorkshopTavernInstallationSummary,
   type WorkshopTavernCharacterBindingV1,
   type WorkshopTavernHostWorldbookEntry,
   type WorkshopTavernInstallationLedger,
-  type WorkshopTavernComponentSelection,
 } from '../domain';
-import type { WorkshopRuntimeEntity } from '../runtime/content';
+import { compareWorkshopEntryIdentity } from '@daoyuan/domain/entry-index';
+import type { BuiltinCharacter, WorkshopRuntimeEntity } from '../runtime/content';
 import { thrownAsFailure } from '../shared/host-effect';
 
 import {
   isControlEntry,
   entryKey,
   type PlanEntryIdentity,
+  type LocatedLedgerEntry,
 } from './support';
 import { ledgerRegexEntry, ledgerScriptEntry, ledgerWorldbookEntry } from './kinds';
 import {
@@ -48,7 +54,6 @@ type ManagedWorldbook = Readonly<{
   bound: boolean;
   binding: WorkshopTavernCharacterBindingV1;
   ledger: WorkshopTavernInstallationLedger;
-  componentSelection: WorkshopTavernComponentSelection | null;
   bindingEntry: WorkshopTavernHostWorldbookEntry;
   ledgerEntry: WorkshopTavernHostWorldbookEntry;
 }>;
@@ -78,7 +83,7 @@ export type CaptureRecord = Readonly<{
   characterRegexCapture: WorkshopTavernCharacterRegexCapture;
   /** Null when the host cannot read and install Tavern Helper scripts. */
   characterScriptCapture: WorkshopTavernCharacterScriptCapture | null;
-  snapshot: Pick<WorkshopTavernSnapshotV4, 'snapshotId' | 'installation' | 'diagnostics'>;
+  snapshot: Pick<WorkshopTavernSnapshot, 'snapshotId' | 'installation' | 'diagnostics'>;
   characterId: string;
   installationId: string;
   expectedRevision: number;
@@ -90,9 +95,8 @@ export type CaptureRecord = Readonly<{
 
 function observedWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
-): WorkshopTavernSnapshotV4['worldbookEntries'][number]['entry'] {
-  const observed = { ...entry };
-  delete observed.extra;
+): WorkshopTavernSnapshot['worldbookEntries'][number]['entry'] {
+  const { extra: _extra, ...observed } = entry;
   return observed;
 }
 
@@ -121,8 +125,9 @@ export function readCharacterWorldbook(
   reader: ReturnType<WorkshopTavernAdapter['createReadScope']>,
   name: string,
   managedName: string | undefined,
+  writeTarget = false,
 ): Effect.Effect<WorkshopTavernWorldbookProjection, unknown> {
-  return reader.readWorldbook(name, { skipUnusableEntries: name !== managedName });
+  return reader.readWorldbook(name, { skipUnusableEntries: name !== managedName, observationOnly: !writeTarget });
 }
 
 export function inspectManagedWorldbook(
@@ -174,32 +179,15 @@ export function inspectManagedWorldbook(
     const decodedBindings = controls.bindings;
     const decodedLedgers = controls.ledgers;
 
-    const componentSelection = inspectWorkshopTavernComponentSelectionEntry(
-      decodedLedgers[0].entry,
-    );
-    if (componentSelection.status === 'invalid') {
-      diagnostics.push({ code: 'component-selection-invalid' });
-    }
-    let selected = componentSelection.status === 'valid' ? componentSelection.data : null;
+    // A selection sidecar an earlier runtime left on the Ledger entry is not
+    // read: the card is one core, and only the native switches are state.
     const ledger = decodedLedgers[0].data;
-    if (selected !== null && selected.installationId !== ledger.installationId) {
-      diagnostics.push({ code: 'installation-drift' });
-    } else if (selected !== null && (
-      selected.revision !== ledger.revision || selected.planHash !== ledger.planHash
-    )) {
-      // The ledger still owns the installation. Rebuild its stale preferences
-      // from live switches, keeping the raw old value in the write precondition.
-      diagnostics.push({ code: 'component-selection-reset' });
-      selected = null;
-    }
-
     candidateEvidence.push(evidence);
     ownershipCandidates.push({
       name: worldbook.name,
       bound,
       binding: decodedBindings[0].data,
       ledger,
-      componentSelection: selected,
       bindingEntry: decodedBindings[0].entry,
       ledgerEntry: decodedLedgers[0].entry,
     });
@@ -216,9 +204,7 @@ export function inspectManagedWorldbook(
     managed: ownershipCandidates.length === 1 ? ownershipCandidates[0] : null,
     diagnostics,
     ownershipBlocked,
-    writeBlocked: ownershipBlocked || diagnostics.some(({ code }) => (
-      code === 'component-selection-invalid' || code === 'installation-drift'
-    )),
+    writeBlocked: ownershipBlocked,
   };
 }
 
@@ -227,14 +213,7 @@ export function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
     pkg.packageId,
     pkg,
   ]));
-  type LocatedInventoryEntry = WorkshopTavernInstallationLedger[
-    'packages'
-  ][number]['entries'][number] & Readonly<{
-    packageId: string;
-    version: string;
-    artifactSha256: string;
-  }>;
-  const entries = new Map<string, LocatedInventoryEntry>();
+  const entries = new Map<string, LocatedLedgerEntry>();
   let duplicate = releases.size !== ledger.packages.length;
   for (const pkg of ledger.packages) {
     for (const entry of pkg.entries) {
@@ -252,8 +231,8 @@ export function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
   // identical to the ownership checks. A null locator records an ambiguous ID.
   let worldbookCount = 0;
   let regexCount = 0;
-  const regexesById = new Map<string, LocatedInventoryEntry | null>();
-  const scriptsById = new Map<string, LocatedInventoryEntry | null>();
+  const regexesById = new Map<string, LocatedLedgerEntry | null>();
+  const scriptsById = new Map<string, LocatedLedgerEntry | null>();
   for (const entry of entries.values()) {
     const regex = ledgerRegexEntry(entry);
     const script = ledgerScriptEntry(entry);
@@ -276,7 +255,7 @@ export function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
 }
 
 /** The raw collection includes folders. Only unique top-level scripts are addressable. */
-function indexScripts(
+export function indexScripts(
   state: Pick<CapturedWorkshopTavernState, 'scriptIds' | 'scriptTrees'>,
   inventory: Inventory | null,
 ) {
@@ -292,6 +271,16 @@ function indexScripts(
     return [{ script, managed }];
   });
   return { topLevel, counts, byId };
+}
+
+export function indexPrimaryEntries(primary: WorkshopTavernWorldbookProjection) {
+  const byUid = new Map<number, WorkshopTavernHostWorldbookEntry | null>();
+  for (const entry of primary.entries) {
+    byUid.set(entry.uid, byUid.has(entry.uid) ? null : entry);
+  }
+  // An unreadable twin also occupies its UID in the raw book.
+  for (const { id } of primary.unusableItems) if (typeof id === 'number') byUid.set(id, null);
+  return byUid;
 }
 
 /** Scoped to one read, including a separate index for preflight and final verification. */
@@ -312,14 +301,7 @@ export function captureLocators(
     markers: indexWorkshopTavernMarkers(state.regexes, managed?.entries ?? []),
     primaryEntry(name: string, uid: number) {
       if (primary?.name !== name) return undefined;
-      if (!byUid) {
-        byUid = new Map();
-        for (const entry of primary.entries) {
-          byUid.set(entry.uid, byUid.has(entry.uid) ? null : entry);
-        }
-        // An unreadable twin also occupies its UID in the raw book.
-        for (const { id } of primary.unusableItems) if (typeof id === 'number') byUid.set(id, null);
-      }
+      byUid ??= indexPrimaryEntries(primary);
       return byUid.get(uid);
     },
   };
@@ -450,7 +432,7 @@ function inspectWorldbookInventory(
         unclaimed++;
         if (names.length < 16) names.push({
           uid: entry.uid,
-          name: Array.from(entry.name.split(/\r?\n/u, 1)[0] ?? '').slice(0, 80).join('')
+          name: Array.from(workshopWorldbookTitle(entry.name)).slice(0, 80).join('')
             .replace(/[\p{Cc}\p{Cs}]/gu, ' '),
         });
       }
@@ -536,9 +518,9 @@ export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
 export type WorkshopTavernRuntimeContent = Readonly<{
   binding: Readonly<{ characterId: string; primary: string | null; additional: readonly string[] }>;
   entities: readonly WorkshopRuntimeEntity[];
-  enabledBuiltinEntryUids: readonly number[];
-  /** Authored primary keys of the enabled built-in entries, by entry UID. */
-  builtinPrimaryKeys: ReadonlyMap<number, readonly string[]>;
+  /** Only enabled entries supply candidates or World Info scan keys. */
+  builtins: ReadonlyMap<number, BuiltinCharacter>;
+  directories?: Readonly<Record<WorkshopDirectory, string | null>>;
   worldbookNames: readonly string[];
 }>;
 
@@ -573,7 +555,7 @@ const readRuntimeContent = Effect.fn('tavern.runtime-content.read')(function* (
   if (managed !== null && !managed.bound) {
     return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError());
   }
-  const worldbook = managed === null ? null : yield* reader.readWorldbook(managed.name);
+  const worldbook = managed === null ? null : yield* reader.readWorldbook(managed.name, { observationOnly: true });
   const inventory = managed === null ? null : inventoryMaps(managed.ledger);
   if (worldbook !== null && inventory !== null && !inspectWorldbookInventory(worldbook, inventory).exact) {
     return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError());
@@ -593,25 +575,45 @@ export function projectWorkshopTavernRuntimeContent(
 }
 
 function projectRuntimeContent(
-  { characterId, bindings }: Pick<WorkshopTavernOwnershipScan, 'characterId' | 'bindings'>,
+  { characterId, bindings, cardName }: Pick<WorkshopTavernOwnershipScan, 'characterId' | 'bindings' | 'cardName'>,
   primary: WorkshopTavernWorldbookProjection | null,
   managed: ManagedWorldbook | null,
   worldbook: WorkshopTavernWorldbookProjection | null,
   inventoryIndex: ReturnType<typeof inventoryMaps> | null,
 ): WorkshopTavernRuntimeContent {
   const binding = { characterId, ...bindings };
-  const enabledBuiltinEntries = primary?.entries.filter((entry) => entry.enabled) ?? [];
-  const enabledBuiltinEntryUids = enabledBuiltinEntries.map((entry) => entry.uid);
-  const builtinPrimaryKeys = new Map(enabledBuiltinEntries.map((entry) => [
-    entry.uid,
-    entry.strategy.keys,
-  ]));
+  const builtins = new Map<number, BuiltinCharacter>();
+  for (const entry of primary?.entries ?? []) {
+    if (entry.enabled) builtins.set(entry.uid, { primaryKeys: entry.strategy.keys });
+  }
+  const card = registeredCardByName(cardName);
+  const recorded = managed?.ledger.installedBuiltinDlcs;
+  const recordedOn = managed?.ledger.coreVersion;
+  if (recorded && recordedOn && card) {
+    const installed = new Set(installedBuiltinDlcsOn(card.coreVersion, recorded, recordedOn));
+    for (const bundle of cardBundles(card.coreVersion)) {
+      if (!installed.has(bundle.packageId)) for (const uid of bundle.uids) builtins.delete(uid);
+    }
+  }
+  for (const { builtinCharacter, target, kind, images } of managed?.ledger.replacements ?? []) {
+    const uid = builtinCharacter?.uid ?? bundleUid(target.packageId, target.entryId);
+    if (uid === undefined) continue;
+    const enabled = builtins.get(uid);
+    if (!enabled) continue;
+    const displayName = images?.length && primary?.entries.find(entry => entry.uid === uid)?.name;
+    builtins.set(uid, {
+      ...enabled,
+      ...(builtinCharacter?.injection && { injection: builtinCharacter.injection }),
+      ...(displayName && images && (kind === 'worldbook' || kind === 'character')
+        && { replacementImages: { kind, displayName: workshopWorldbookTitle(displayName), images } }),
+    });
+  }
   const worldbookNames = [
     ...(primary === null ? [] : [primary.name]),
     ...(managed === null ? [] : [managed.name]),
   ];
   if (!managed) {
-    return { binding, entities: [], enabledBuiltinEntryUids, builtinPrimaryKeys, worldbookNames };
+    return { binding, entities: [], builtins, worldbookNames };
   }
   // The runtime reader validates these; successful apply already verified its capture.
   const { entries, releases } = inventoryIndex!;
@@ -645,20 +647,27 @@ function projectRuntimeContent(
       ...(inventory.kind === 'character' && inventory.injection !== undefined && { injection: inventory.injection }),
     }));
   }
-  entities.sort((left, right) => (
-    left.packageId < right.packageId ? -1
-      : left.packageId > right.packageId ? 1
-        : left.version < right.version ? -1
-          : left.version > right.version ? 1
-            : left.entryId < right.entryId ? -1
-              : left.entryId > right.entryId ? 1
-                : 0
-  ));
+  const injected = card && hasFullBuiltinDlcs(card.coreVersion) && workshopDirectoryController.controllers.every(({ entryId }) =>
+    managed.ledger.replacements.some(({ target, ownerVersion, declarations }) =>
+      target.entryId === entryId && ownerVersion === card.coreVersion
+      && declarations.some(item => item.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId)));
+  const directoryEntries = injected && primary ? indexPrimaryEntries(primary) : null;
+  function directory(kind: WorkshopDirectory) {
+    const entry = directoryEntries?.get(directoryUids[kind]);
+    return entry && workshopWorldbookTitle(entry.name) === workshopDirectoryController.names[kind]
+      ? compileDirectory(kind, entry.content)?.(builtins) ?? null
+      : null;
+  }
+  entities.sort(compareWorkshopEntryIdentity);
   return {
     binding,
     entities: Object.freeze(entities),
-    enabledBuiltinEntryUids,
-    builtinPrimaryKeys,
+    ...(injected && { directories: {
+      factions: directory('factions'),
+      characters: directory('characters'),
+      immortalCharacters: directory('immortalCharacters'),
+    } }),
+    builtins,
     worldbookNames,
   };
 }
@@ -684,15 +693,15 @@ type SnapshotProjectionState = Pick<CapturedWorkshopTavernState,
 
 export function createSnapshotProjection(
   state: SnapshotProjectionState,
-  managed: Pick<ManagedWorldbook, 'name' | 'ledger' | 'componentSelection'> | null,
+  managed: Pick<ManagedWorldbook, 'name' | 'ledger'> | null,
   inventory: ReturnType<typeof inventoryMaps> | null,
   snapshotId: string,
   sources: Map<string, Source>,
   createOpaqueId: () => string,
-  diagnostics: readonly WorkshopTavernSnapshotV4['diagnostics'][number][],
+  diagnostics: readonly WorkshopTavernSnapshot['diagnostics'][number][],
   scriptIndex = indexScripts(state, inventory),
-): WorkshopTavernSnapshotV4 {
-  const worldbookEntries: WorkshopTavernSnapshotV4['worldbookEntries'][number][] = [];
+): WorkshopTavernSnapshot {
+  const worldbookEntries: WorkshopTavernSnapshot['worldbookEntries'][number][] = [];
   const primary = state.bindings.primary
     ? findWorldbook(state, state.bindings.primary)
     : undefined;
@@ -762,7 +771,6 @@ export function createSnapshotProjection(
     installation: managed
       ? toWorkshopTavernInstallationSummary(managed.ledger)
       : null,
-    componentSelection: managed?.componentSelection ?? null,
     worldbookEntries,
     regexes,
     scripts,

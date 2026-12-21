@@ -2,6 +2,8 @@
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { presentWorkshopTavernActionError } from '@daoyuan/previewer/workshop/client/tavern-action-error';
+import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
+import { injectionNotice } from './configuration-session';
 import { tavernSnapshotMessages } from './tavern-snapshot-messages';
 
 import { useEffect, useState } from 'react';
@@ -21,6 +23,12 @@ export function TavernApplyFeedback({ preview }: Readonly<{
   preview: WorkshopPreviewContextValue;
 }>) {
   const t = useTranslations(tavernSnapshotMessages);
+  const workbench = useTranslations(configurationWorkbenchMessages);
+  const notice = injectionNotice(preview.state);
+  const pool = [
+    notice && workbench(notice),
+    preview.state.card?.bundleControls?.directDirectory && workbench('bundle.direct'),
+  ].filter(Boolean).join(' ');
   const { locale } = useLocale();
   const { showToast, closeToast } = useToast();
   const uploadAvailable = useDiagnosticsUploadAvailable();
@@ -60,7 +68,7 @@ export function TavernApplyFeedback({ preview }: Readonly<{
     showToast({
       id: TAVERN_APPLY_TOAST_ID,
       // Marked so the phone page can keep it out of the way while a sheet or the ⋯ menu is open.
-      message: <span data-tavern-apply-toast="">{message}</span>,
+      message: <span data-tavern-apply-toast="">{message}{operation.status === 'prepared' && pool && <> {pool}</>}</span>,
       actions: operation.status === 'failed' && operation.diagnostic
         ? <>
           <LocalPreviewFailureUploadSwitch available={uploadAvailable} failure={operation.diagnostic} />
@@ -72,7 +80,7 @@ export function TavernApplyFeedback({ preview }: Readonly<{
       persistent: true,
       onDismiss: () => setDismissedOperation(feedbackOperation),
     });
-  }, [active, message, failed, operation, feedbackOperation, showToast, closeToast, uploadAvailable]);
+  }, [active, message, pool, failed, operation, feedbackOperation, showToast, closeToast, uploadAvailable]);
 
   useEffect(() => () => closeToast(TAVERN_APPLY_TOAST_ID), [closeToast]);
 

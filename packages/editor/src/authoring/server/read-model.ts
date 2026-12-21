@@ -88,30 +88,13 @@ export function projectWorkshopAuthoringReadModelError(
   return { kind: 'WorkshopAuthoringReadModelError', code: error.code };
 }
 
-export type WorkshopAuthoringEditorPageSection =
-  | 'shell'
-  | 'basic'
-  | 'relations'
-  | 'entries'
-  | 'readme'
-  | 'assets'
-  | 'opening-presets';
-
-type EditorPageSelection = {
-  shell: object;
-  basic: object;
-  relations: object;
-  entries: Readonly<{ entryId?: string }>;
-  readme: object;
-  assets: Readonly<{ path?: string }>;
-  'opening-presets': object;
-};
+export type WorkshopAuthoringEditorPageSection = keyof EditorPageContent;
 
 export type WorkshopAuthoringEditorPageRequest<
   Section extends WorkshopAuthoringEditorPageSection = WorkshopAuthoringEditorPageSection,
-> = {
-  [Key in Section]: Readonly<{ section: Key }> & EditorPageSelection[Key];
-}[Section];
+> = Section extends 'entries' ? Readonly<{ section: Section; entryId?: string }>
+  : Section extends 'assets' ? Readonly<{ section: Section; path?: string }>
+  : Readonly<{ section: Section }>;
 
 /** The request for `section`, selecting the entry (`entries`) or style path (`assets`) `selection` names. */
 export function workshopAuthoringEditorPageRequest(
@@ -129,18 +112,21 @@ type EditorLeafContext = Readonly<{
   redirectSection: null;
 }>;
 
-type EditorPageContent = {
+/** Only a resource replacement defers its private read until after the database snapshot. */
+export type DraftEntryRead = WorkshopAuthoringEntryReadModel | (() => Promise<WorkshopAuthoringEntryReadModel>);
+
+type EditorPageContent<Entry = WorkshopAuthoringEntryReadModel> = {
   shell: Readonly<{ editor: WorkshopAuthoringEditorReadModelV1; canManageRelations: boolean }>;
   basic: Readonly<{
     basic: WorkshopAuthoringEditorBasicV1;
     /** Every image, except that a read-only full-mode page carries only the cover. */
     assets: WorkshopAuthoringAssetsReadModelV1;
-    entry: WorkshopAuthoringEntryReadModel | null;
+    entry: Entry | null;
   }> & EditorLeafContext;
   relations: Readonly<{ relations: WorkshopAuthoringEditorRelationsV1 }> & EditorLeafContext;
   entries: Readonly<{
     entryList: WorkshopAuthoringEntryList;
-    selectedEntry: WorkshopAuthoringEntryReadModel | null;
+    selectedEntry: Entry | null;
     assets: WorkshopAuthoringAssetsReadModelV1;
   }> & EditorLeafContext;
   readme: Readonly<{
@@ -161,11 +147,12 @@ type EditorPageContent = {
 /** Only the active leaf's content is loaded, within one database snapshot. */
 export type WorkshopAuthoringEditorPageBundle<
   Section extends WorkshopAuthoringEditorPageSection = WorkshopAuthoringEditorPageSection,
+  Entry = WorkshopAuthoringEntryReadModel,
 > = {
   [Key in Section]: Readonly<{
     section: Key;
     authoringMode: WorkshopAuthoringMode;
-  }> & EditorPageContent[Key];
+  }> & EditorPageContent<Entry>[Key];
 }[Section];
 
 /**
@@ -184,4 +171,4 @@ export type WorkshopAuthoringEditorPageRedirect<
 
 export type WorkshopAuthoringEditorPageResult<
   Section extends WorkshopAuthoringEditorPageSection = WorkshopAuthoringEditorPageSection,
-> = WorkshopAuthoringEditorPageBundle<Section> | WorkshopAuthoringEditorPageRedirect<Section>;
+> = WorkshopAuthoringEditorPageBundle<Section, DraftEntryRead> | WorkshopAuthoringEditorPageRedirect<Section>;

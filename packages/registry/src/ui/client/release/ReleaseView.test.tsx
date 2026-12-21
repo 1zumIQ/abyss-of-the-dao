@@ -60,8 +60,9 @@ const release: ConsumerExactReleaseV1 = {
   contentCounts: { openingPresets: 0, worldbook: 1, character: 0, regex: 0, script: 0, styles: 1, assets: 1 },
   relationCounts: { dependencies: 1, conflicts: 0 },
   relations: {
-    dependencies: [{ targetId: 'daoyuan.core', range: '>=5.2.0 <6.0.0' }],
+    dependencies: [{ targetId: 'daoyuan.core', range: '>=5.2.0 <6.0.0', interpretedTargetId: null }],
     conflicts: [],
+    ineligibleComponentIds: [],
     totalCount: 1,
     truncated: false,
   },
@@ -99,6 +100,7 @@ const overview: ConsumerReleaseContentV1 = {
     items: [{
       entryId: 'entry_018f0000-0000-7000-8000-000000000001',
       kind: 'worldbook',
+      operation: 'add',
       ordinal: 0,
       defaultEnabled: true,
       label: '示例条目',
@@ -127,7 +129,7 @@ const overview: ConsumerReleaseContentV1 = {
     totalCount: 1,
     truncated: false,
   },
-  relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
+  relations: { dependencies: [], conflicts: [], ineligibleComponentIds: [], totalCount: 0, truncated: false },
 };
 
 const back = { fallbackHref: '/workshop' as Route, label: t('back_to_directory') };
@@ -208,6 +210,37 @@ describe('ReleaseView preset-only releases', () => {
   });
 });
 
+describe('ReleaseView releases that only change existing entries', () => {
+  it('offers installation, since a change to an existing entry is installable content', async () => {
+    const coreTarget = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_character_injection' };
+    const patchOnlyDocument: ConsumerReleaseContentV1 = {
+      ...overview,
+      entries: {
+        items: [{
+          entryId: 'entry_018f0000-0000-7000-8000-000000000021',
+          kind: 'regex',
+          operation: 'replace',
+          target: coreTarget,
+          label: coreTarget.entryId,
+        }],
+        totalCount: 1,
+        truncated: false,
+      },
+      openingPresets: [
+        { entryId: 'entry_018f0000-0000-7000-8000-000000000011', displayName: '青丘来客', scope: 'complete' },
+      ],
+    };
+    renderReleaseView(patchOnlyDocument, {
+      contentCounts: { worldbook: 0, character: 0, regex: 1, script: 0, styles: 1, assets: 1, openingPresets: 1 },
+    });
+    await settleShowcase();
+
+    expect(screen.getByRole('button', { name: '安装 v1.0.0' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: t('view_usage') })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: t('changes_to_existing_entries') })).toHaveTextContent(coreTarget.entryId);
+  });
+});
+
 describe('ReleaseView content index', () => {
   const chipSections = [
     { count: 1, label: t('image_assets'), section: t('image_assets') },
@@ -270,6 +303,61 @@ describe('ReleaseView content index', () => {
       .map((region) => sections.find((name) => region === screen.getByRole('region', { name })))
       .filter((name) => name !== undefined);
     expect(shown).toEqual(sections);
+  });
+});
+
+describe('ReleaseView historical relations', () => {
+  const relationsPanel = () => screen.getByRole('region', { name: t('dependencies_and_conflicts') });
+
+  it('lists a historical component dependency beside the node it now reads as', () => {
+    renderReleaseView(null, {
+      relationCounts: { dependencies: 2, conflicts: 0 },
+      relations: {
+        dependencies: [
+          { targetId: 'daoyuan.realm.xuantian', range: '^5.5.0', interpretedTargetId: 'daoyuan.core' },
+          {
+            targetId: 'daoyuan.regex.workshop_character_injection',
+            range: '^5.5.0',
+            interpretedTargetId: 'dlc:daoyuan.workshop_character_pool',
+          },
+        ],
+        conflicts: [],
+        ineligibleComponentIds: [],
+        totalCount: 2,
+        truncated: false,
+      },
+    });
+
+    const declared = within(relationsPanel()).getByText('daoyuan.regex.workshop_character_injection');
+    expect(declared.parentElement).toHaveTextContent(
+      t('read_as_value', { value1: 'dlc:daoyuan.workshop_character_pool' }),
+    );
+    expect(within(relationsPanel()).getByText('daoyuan.realm.xuantian').parentElement)
+      .toHaveTextContent(t('read_as_value', { value1: 'daoyuan.core' }));
+    expect(screen.queryByText(t('historical_conflicts'))).not.toBeInTheDocument();
+  });
+
+  it('keeps a release that conflicts with a card component listed, with a compatibility notice', () => {
+    renderReleaseView(null, {
+      relationCounts: { dependencies: 1, conflicts: 2 },
+      relations: {
+        dependencies: [{ targetId: 'daoyuan.core', range: '>=5.2.0 <6.0.0', interpretedTargetId: null }],
+        conflicts: [
+          { targetId: 'daoyuan.realm.immortal', range: '<5.4.0', interpretedTargetId: null },
+          { targetId: 'daoyuan.regex.workshop_character_injection', range: '*', interpretedTargetId: null },
+        ],
+        ineligibleComponentIds: ['daoyuan.realm.immortal', 'daoyuan.regex.workshop_character_injection'],
+        totalCount: 3,
+        truncated: false,
+      },
+    });
+
+    const notice = screen.getByText(t('historical_conflicts')).closest('section')!;
+    expect(notice).toHaveTextContent(t('conflicts_with_retired_card_components_value', {
+      value1: 'daoyuan.realm.immortal, daoyuan.regex.workshop_character_injection',
+    }));
+    expect(screen.getByRole('heading', { name: '消费者内容包' })).toBeInTheDocument();
+    expect(within(relationsPanel()).getByText('daoyuan.realm.immortal')).toBeInTheDocument();
   });
 });
 

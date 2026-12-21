@@ -23,8 +23,12 @@ import {
   type DynamicParameters,
 } from './read-http';
 
+function resolveDraftEntry(packageRecordId: string) {
+  return createEntryContentResolver({ privateStore: createWorkshopBlobReadPlatform().privateStore, packageRecordId });
+}
+
 /** Serves one Draft section read under the read-only actor. */
-export function readWorkshopDraftSection<Locator, Result>(
+export function readWorkshopDraftSection<Locator, Result extends Readonly<Record<string, unknown>>>(
   request: Request,
   params: Promise<DynamicParameters>,
   section: WorkshopDraftSectionRead<Locator, Result>,
@@ -37,10 +41,11 @@ export function readWorkshopDraftSection<Locator, Result>(
     return yield* portStep(() => respondAuthoringRead(section.operation, request, () => runPromise(Effect.gen(function* () {
       const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
         request,
-        (actor, transaction) => section.read(transaction, actor, parameters),
+        (actor, transaction) => section.read(transaction, actor, parameters, resolveDraftEntry),
         process.env,
       ));
-      const result = outcome?.result;
+      const opened = outcome?.result;
+      const result = typeof opened === 'function' ? yield* portStep(opened) : opened;
       if (!result) return workshopAuthoringHttpError('NOT_FOUND', 404);
       return workshopAuthoringReadResponse(section.section, result, section.schemaVersion);
     }))));
@@ -68,10 +73,7 @@ export function readWorkshopDraftEntrySource(
       ));
       const reference = outcome?.result;
       if (!reference) return workshopAuthoringHttpError('NOT_FOUND', 404);
-      const source = yield* portStep(() => materializeAuthoringEntrySource(reference, createEntryContentResolver({
-        privateStore: createWorkshopBlobReadPlatform().privateStore,
-        packageRecordId: reference.packageRecordId,
-      })));
+      const source = yield* portStep(() => materializeAuthoringEntrySource(reference, resolveDraftEntry(reference.packageRecordId)));
       return workshopAuthoringReadResponse('entry source', source, WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION);
     }))));
   }));

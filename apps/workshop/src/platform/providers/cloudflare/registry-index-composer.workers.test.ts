@@ -7,7 +7,7 @@ import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { registerWorkshopObservability, workshopCloudflareSentryOptions } from '@/platform/providers/cloudflare/observability-server';
 import { recordWorkflowSentryEvents } from '../../../../tooling/testing/workflow-sentry-transport';
-import { identifyRegistryCanonicalJson, registryIndexWireSchemaV1, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
+import { identifyRegistryCanonicalJson, RegistryIndexSchemaVersion, registryIndexWireSchemaV1, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
 import { composeRegistryIndexPublicationV1 } from '@daoyuan/registry/server/publication';
 
 // This suite uses Node with Cloudflare stubs; the Sentry SDK and wire encoding are real.
@@ -33,7 +33,7 @@ it.each(['identity', 'crypto'] as const)('delivers frozen representation %s fail
   try {
     await composeRegistryIndexPublicationV1({
       ...input,
-      resolveOpeningDirectory: async () => openingDirectory,
+      resolveOpeningDirectory: async () => ({ directory: openingDirectory, stored: false }),
       frozenIndexIdentity: fault === 'crypto' ? current.verifiedIndex.identity
         : { sha256: '0'.repeat(64), byteLength: verifiedIndex.identity.byteLength },
     });
@@ -45,8 +45,8 @@ it.each(['identity', 'crypto'] as const)('delivers frozen representation %s fail
   expect(failure).toBeInstanceOf(Error);
   const causes = (failure as Error).cause as AggregateError;
   expect(causes).toBeInstanceOf(AggregateError);
-  // V3, V2, then each registered compact version (v4, v5, v6).
-  expect(causes.errors).toHaveLength(5);
+  // A v2 source can replay every representation from v2 through the current Index.
+  expect(causes.errors).toHaveLength(RegistryIndexSchemaVersion - 1);
   if (fault === 'crypto') Object.assign(causes.errors[2], { accessToken: 'aggregate-secret' });
 
   const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);

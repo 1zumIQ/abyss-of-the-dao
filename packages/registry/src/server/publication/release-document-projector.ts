@@ -1,3 +1,4 @@
+import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import 'server-only';
 
 import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -16,14 +17,18 @@ import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
 } from '@daoyuan/domain/dymod/media-types';
 import {
-  encodeReleaseDocumentWireAt,
+  encodeReleaseDocumentForManifest,
   releaseDocumentWireSchemaV1,
   type ReleaseDocument,
   type ReleaseDocumentPersistedWire,
 } from '@daoyuan/domain/registry/release-document';
-import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
-import { lowerWorkshopEntryOrdering, normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
-import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
+import { isExternalWorkshopPackage } from '@daoyuan/domain/resolution/historical-relations';
+import {
+  lowerWorkshopEntryOperations,
+  lowerWorkshopEntryOrdering,
+  normalizeWorkshopEntryOrdering,
+} from '@daoyuan/domain/entry-content';
+import { isWorkshopReplacementEntry, workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 
 export type RegistryReleaseDocumentPublicationPort = Readonly<{
   parseObjectLedger(input: unknown): PublicationObjectLedger;
@@ -169,7 +174,12 @@ function requireFrozenPublicationFacts(
     || !exactSet(Object.keys(content.entries), Object.keys(manifest.entries))) return fail();
   for (const [entryId, entry] of Object.entries(content.entries)) {
     const signed = manifest.entries[entryId];
-    if (signed?.type !== entry.type || signed.defaultEnabled !== workshopEntryDefaultEnabled(entry)) return fail();
+    if (signed?.type !== entry.type) return fail();
+    // A replacement is signed as one, with no switch of its own; an addition
+    // restates its authored default.
+    if (isWorkshopReplacementEntry(entry) || isWorkshopReplacementEntry(signed)) {
+      if (!isWorkshopReplacementEntry(entry) || !isWorkshopReplacementEntry(signed)) return fail();
+    } else if (signed.defaultEnabled !== workshopEntryDefaultEnabled(entry)) return fail();
   }
   const blobs = new Map(manifest.blobs.map(blob => [blob.blobId, blob]));
   if (!exactSet(Object.keys(content.assets), Object.keys(manifest.assets))
@@ -189,7 +199,7 @@ function requireFrozenPublicationFacts(
   const expectedPackageRelationTargets = [...new Set([
     ...Object.keys(manifest.dependencies),
     ...Object.keys(manifest.conflicts),
-  ].filter((targetId) => !cardComponentIdSchema.safeParse(targetId).success))];
+  ].filter(isExternalWorkshopPackage))];
   if (!exactSet(
     Object.keys(read.relationPackageRecords),
     expectedPackageRelationTargets,
@@ -225,7 +235,14 @@ export function projectReleaseDocumentWireV1(
     if (!exactSet(Object.keys(compiled.entries), Object.keys(signed.payload.entries))) return fail();
     for (const [entryId, entry] of Object.entries(compiled.entries)) {
       const index = signed.payload.entries[entryId]!;
-      if (entry.type !== index.type || entry.defaultEnabled !== index.defaultEnabled) return fail();
+      if (entry.type !== index.type) return fail();
+      if (entry.operation === 'replace') {
+        // A replacement's signed document is its target and ordered patch.
+        if (!isWorkshopReplacementEntry(index)) return fail();
+        checkFile(index.path, requireCanonicalJson(workshopReplacementDocument(entry)));
+        continue;
+      }
+      if (isWorkshopReplacementEntry(index) || entry.defaultEnabled !== index.defaultEnabled) return fail();
       checkFile(index.path, requireCanonicalJson(entry.content));
     }
     if (compiled.readme !== null) checkFile('README.md', compiled.readme);
@@ -263,7 +280,9 @@ export function projectReleaseDocumentWireV1(
       },
       dependencies: content.dependencies,
       conflicts: content.conflicts,
-      // Compiled bodies pair each kind with its published body; the encoder validates them.
+      // Compiled entries pair each kind with its published body, or a
+      // replacement with its target and published patch; the encoder
+      // validates them and states operations from entry-content 4 onward.
       entries: compiled.entries as ReleaseDocument['entries'],
       openingPresets: content.openingPresets,
       ordering: content.ordering,
@@ -277,17 +296,15 @@ export function projectReleaseDocumentWireV1(
     // version signs: package-shared for v4, release-keyed before it.
     const { manifest } = frozen.build.data.signedManifest;
     if (manifest.schemaVersion !== 1) {
-      return encodeReleaseDocumentWireAt(manifest.schemaVersion, {
-        ...document,
-        schemaVersion: manifest.schemaVersion === 4 ? 4 : 3,
-        contentVersion: manifest.schemaVersion === 2 ? 1 : manifest.payload.contentVersion,
-      });
+      return encodeReleaseDocumentForManifest(manifest, document);
     }
-    const {openingPresets, ordering: currentOrdering, ...historical} = document;
-    if (lowerWorkshopEntryOrdering(currentOrdering, 1) === null) return fail();
+    const {openingPresets, ordering: currentOrdering, entries: currentEntries, ...historical} = document;
+    // Manifest v1 signed entry-content 1, which has no operations.
+    const entries = lowerWorkshopEntryOperations(currentEntries, 1);
+    if (entries === null || lowerWorkshopEntryOrdering(currentOrdering, 1) === null) return fail();
     if (Object.keys(openingPresets).length > 0 || currentOrdering.openingPresetOrder.length > 0) return fail();
     const ordering = {worldbookOrder: currentOrdering.worldbookOrder, regexOrder: currentOrdering.regexOrder, styleOrder: currentOrdering.styleOrder};
-    return releaseDocumentWireSchemaV1.parse({...historical, schemaVersion: 1, ordering});
+    return releaseDocumentWireSchemaV1.parse({...historical, entries, schemaVersion: 1, ordering});
   } catch (error) {
     if (error instanceof RegistryReleaseDocumentProjectionError) throw error;
     throw new RegistryReleaseDocumentProjectionError({ cause: error });

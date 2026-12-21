@@ -8,7 +8,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
-| CardManifest administration response | shipped v1 | Retain v1; domain/contracts |
+| CardManifest administration response | current v2 | Current-only first-party page projection (schema evolution §2.1) read by the CardManifest page: changes in place with it, an open page refreshes. V2 presents the exact card as the single core with its built-in entries and Entry Groups; v1 component bytes are rejected; domain/contracts |
 | Cleanup administration lists and reprocess replies | lists current v1 (uploads) and v2; replies shipped v1 and v2 | Lists are current-only first-party page projections (schema evolution §2.1): changed in place with the cleanup page, shipped bytes rejected, an open page refreshes. Reprocess replies are a mutation contract and keep their shipped item shape; commands and audits keep v1 readers; domain/cleanup |
 | Management navigation response | current v1 | Current-only first-party page projection (schema evolution §2.1) read by the management rail: changes in place with it, an open page refreshes; domain/navigation |
 | Wiki entry administration reads (a work's Wiki entries tab, the entry editor, a revision) | current v1 | Current-only first-party page projections (schema evolution §2.1). The revision command retains its shipped actions and adds summary acceptance, identified by generation run and fenced by the head the editor reviewed. The reply keeps its v1 shape; domain/wiki-entries |

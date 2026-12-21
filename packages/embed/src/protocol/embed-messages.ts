@@ -1,53 +1,9 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createVersionedMessageCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 export const DAOYUAN_EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
 export const DAOYUAN_EMBED_LEGACY_MESSAGE_VERSION = 1 as const;
 export const DAOYUAN_EMBED_MESSAGE_VERSION = 2 as const;
-
-type MessageBase<TType extends string> = {
-  source: typeof DAOYUAN_EMBED_MESSAGE_SOURCE;
-  type: TType;
-};
-
-type MessageEnvelope<Message> = {
-  schemaVersion: typeof DAOYUAN_EMBED_MESSAGE_VERSION;
-  data: Message;
-};
-
-export type EmbedRouteChangePayload = { path: string };
-export type EmbedSharePayload = { path: string };
-export type EmbedErrorPayload = { message: string; path?: string };
-export type EmbedReadyMessage = MessageBase<'ready'>;
-export type EmbedCloseMessage = MessageBase<'close'>;
-export type EmbedRouteChangeMessage = MessageBase<'route-change'> & {
-  payload: EmbedRouteChangePayload;
-};
-export type EmbedShareMessage = MessageBase<'share'> & {
-  payload?: EmbedSharePayload;
-};
-export type EmbedErrorMessage = MessageBase<'error'> & {
-  payload: EmbedErrorPayload;
-};
-export type EmbedCloseRequestMessage = MessageBase<'close-request'>;
-export type EmbedFocusRequestMessage = MessageBase<'focus-request'>;
-export type IframeToParentEmbedMessage =
-  | EmbedReadyMessage
-  | EmbedCloseMessage
-  | EmbedRouteChangeMessage
-  | EmbedShareMessage
-  | EmbedErrorMessage;
-export type ParentToIframeEmbedMessage =
-  | EmbedCloseRequestMessage
-  | EmbedFocusRequestMessage;
-export type DaoyuanEmbedMessage =
-  | IframeToParentEmbedMessage
-  | ParentToIframeEmbedMessage;
-export type DaoyuanEmbedMessageType = DaoyuanEmbedMessage['type'];
-export type DaoyuanEmbedMessageEnvelope = MessageEnvelope<DaoyuanEmbedMessage>;
 
 const controlCharacterPattern = /\p{Cc}/u;
 
@@ -64,111 +20,81 @@ const embedPathSchema = z.string()
   .refine(isInternalEmbedPath, {
     message: 'Expected an internal path without scheme-relative, backslash, or control characters',
   });
-const messageBaseFields = {
-  source: z.literal(DAOYUAN_EMBED_MESSAGE_SOURCE),
-};
-
-const daoyuanEmbedMessageDataSchema = z.discriminatedUnion('type', [
-  z.object({ ...messageBaseFields, type: z.literal('ready') }),
-  z.object({ ...messageBaseFields, type: z.literal('close') }),
-  z.object({
-    ...messageBaseFields,
-    type: z.literal('route-change'),
-    payload: z.object({ path: embedPathSchema }),
-  }),
-  z.object({
-    ...messageBaseFields,
-    type: z.literal('share'),
-    payload: z.object({ path: embedPathSchema }).optional(),
-  }),
-  z.object({
-    ...messageBaseFields,
-    type: z.literal('error'),
-    payload: z.object({
-      message: z.string().min(1).max(1024),
-      path: embedPathSchema.optional(),
-    }),
-  }),
-  z.object({ ...messageBaseFields, type: z.literal('close-request') }),
-  z.object({ ...messageBaseFields, type: z.literal('focus-request') }),
-]);
-
-const currentEmbedMessageEnvelopeSchema = createEnvelopeSchema(
-  DAOYUAN_EMBED_MESSAGE_VERSION,
-  daoyuanEmbedMessageDataSchema,
-);
-
-const legacyEmbedMessageSchema = z.unknown().transform((value, context): { data: DaoyuanEmbedMessage } | typeof z.NEVER => {
-  const version = z.object({
-    version: z.literal(DAOYUAN_EMBED_LEGACY_MESSAGE_VERSION),
-  }).safeParse(value);
-  const message = daoyuanEmbedMessageDataSchema.safeParse(value);
-  if (!version.success || !message.success) {
-    const issues = [
-      ...(version.success ? [] : version.error.issues),
-      ...(message.success ? [] : message.error.issues),
-    ];
-    for (const issue of issues) {
-      context.addIssue({ code: 'custom', path: issue.path, message: issue.message });
-    }
-    return z.NEVER;
-  }
-  return { data: message.data };
+const source = z.literal(DAOYUAN_EMBED_MESSAGE_SOURCE);
+const pathPayload = z.object({ path: embedPathSchema });
+const routeChange = z.object({ source, type: z.literal('route-change'), payload: pathPayload });
+const share = z.object({ source, type: z.literal('share'), payload: pathPayload.optional() });
+const errorMessage = z.object({
+  source,
+  type: z.literal('error'),
+  payload: z.object({ message: z.string().min(1).max(1024), path: embedPathSchema.optional() }),
 });
 
-const daoyuanEmbedMessageCodec = createVersionedEnvelopeCodec({
+const iframeEvents = [
+  z.object({ source, type: z.literal('ready') }),
+  z.object({ source, type: z.literal('close') }),
+  routeChange,
+  share,
+  errorMessage,
+] as const;
+const parentRequests = [
+  z.object({ source, type: z.literal('close-request') }),
+  z.object({ source, type: z.literal('focus-request') }),
+] as const;
+
+export type IframeToParentEmbedMessage = z.output<(typeof iframeEvents)[number]>;
+type ParentToIframeEmbedMessage = z.output<(typeof parentRequests)[number]>;
+export type DaoyuanEmbedMessage = IframeToParentEmbedMessage | ParentToIframeEmbedMessage;
+
+const daoyuanEmbedMessageCodec = createVersionedMessageCodec({
   schemaVersion: DAOYUAN_EMBED_MESSAGE_VERSION,
-  dataSchema: daoyuanEmbedMessageDataSchema,
-  persistedSchema: z.union([
-    currentEmbedMessageEnvelopeSchema,
-    legacyEmbedMessageSchema,
-  ]),
-  migrate: (persisted) => persisted.data,
+  legacyVersion: DAOYUAN_EMBED_LEGACY_MESSAGE_VERSION,
+  dataSchema: z.discriminatedUnion('type', [...iframeEvents, ...parentRequests]),
 });
 
-export function createEmbedReadyMessage(): EmbedReadyMessage {
-  return createMessage('ready') as EmbedReadyMessage;
+function isParentRequest(message: DaoyuanEmbedMessage): message is ParentToIframeEmbedMessage {
+  return parentRequests.some((request) => request.shape.type.value === message.type);
 }
 
-export function createEmbedCloseMessage(): EmbedCloseMessage {
-  return createMessage('close') as EmbedCloseMessage;
+export function createEmbedReadyMessage() {
+  return createMessage('ready');
 }
 
-export function createEmbedRouteChangeMessage(path: string): EmbedRouteChangeMessage {
-  return daoyuanEmbedMessageDataSchema.parse({
+export function createEmbedCloseMessage() {
+  return createMessage('close');
+}
+
+export function createEmbedRouteChangeMessage(path: string) {
+  return routeChange.parse({
     ...createMessage('route-change'),
     payload: { path },
-  }) as EmbedRouteChangeMessage;
+  });
 }
 
-export function createEmbedShareMessage(path?: string): EmbedShareMessage {
-  return daoyuanEmbedMessageDataSchema.parse(
+export function createEmbedShareMessage(path?: string) {
+  return share.parse(
     path
       ? { ...createMessage('share'), payload: { path } }
       : createMessage('share'),
-  ) as EmbedShareMessage;
+  );
 }
 
-export function createEmbedErrorMessage(message: string, path?: string): EmbedErrorMessage {
-  return daoyuanEmbedMessageDataSchema.parse({
+export function createEmbedErrorMessage(message: string, path?: string) {
+  return errorMessage.parse({
     ...createMessage('error'),
     payload: path ? { message, path } : { message },
-  }) as EmbedErrorMessage;
+  });
 }
 
-export function createEmbedCloseRequestMessage(): EmbedCloseRequestMessage {
-  return createMessage('close-request') as EmbedCloseRequestMessage;
+export function createEmbedCloseRequestMessage() {
+  return createMessage('close-request');
 }
 
-export function createEmbedFocusRequestMessage(): EmbedFocusRequestMessage {
-  return createMessage('focus-request') as EmbedFocusRequestMessage;
+export function createEmbedFocusRequestMessage() {
+  return createMessage('focus-request');
 }
 
-export function encodeDaoyuanEmbedMessage(
-  message: DaoyuanEmbedMessage,
-): DaoyuanEmbedMessageEnvelope {
-  return daoyuanEmbedMessageCodec.encode(message);
-}
+export const encodeDaoyuanEmbedMessage = daoyuanEmbedMessageCodec.encode;
 
 export function decodeDaoyuanEmbedMessage(value: unknown): DaoyuanEmbedMessage | null {
   const decoded = daoyuanEmbedMessageCodec.safeDecode(value);
@@ -179,31 +105,19 @@ export function decodeIframeToParentEmbedMessage(
   value: unknown,
 ): IframeToParentEmbedMessage | null {
   const message = decodeDaoyuanEmbedMessage(value);
-  if (!message) return null;
-  return message.type === 'ready'
-    || message.type === 'close'
-    || message.type === 'route-change'
-    || message.type === 'share'
-    || message.type === 'error'
-    ? message
-    : null;
+  return message && !isParentRequest(message) ? message : null;
 }
 
 export function decodeParentToIframeEmbedMessage(
   value: unknown,
 ): ParentToIframeEmbedMessage | null {
   const message = decodeDaoyuanEmbedMessage(value);
-  return message?.type === 'close-request' || message?.type === 'focus-request'
-    ? message
-    : null;
+  return message && isParentRequest(message) ? message : null;
 }
 
-function createMessage<TType extends DaoyuanEmbedMessageType>(type: TType): {
-  source: typeof DAOYUAN_EMBED_MESSAGE_SOURCE;
-  type: TType;
-} {
+function createMessage<Type extends DaoyuanEmbedMessage['type']>(type: Type) {
   return {
     source: DAOYUAN_EMBED_MESSAGE_SOURCE,
     type,
-  };
+  } as const;
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   upgradeWorkshopCharacterPoolSupersededRegex,
+  isWorkshopCharacterPoolLegacyBody,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopCharacterPoolFindRegex,
   workshopCharacterPoolReplaceString,
@@ -89,5 +90,22 @@ describe('generated character-pool Regex contract', () => {
       }),
       { numRuns: 100, seed: 20261228 },
     );
+  });
+
+  it('accepts only reviewed current or superseded pool bodies', () => {
+    const coreVersion = coreVersions[0]!;
+    const slotIndex = 0;
+    const slot = SLOTS[slotIndex]!;
+    const findRegex = workshopCharacterPoolFindRegex(slot);
+    expect(isWorkshopCharacterPoolLegacyBody(
+      coreVersion,
+      slotIndex,
+      { findRegex, replaceString: workshopCharacterPoolReplaceString(coreVersion, slotIndex) },
+    )).toBe(true);
+    expect(isWorkshopCharacterPoolLegacyBody(
+      coreVersion,
+      slotIndex,
+      { findRegex, replaceString: 'ARBITRARY_USER_EDIT' },
+    )).toBe(false);
   });
 });

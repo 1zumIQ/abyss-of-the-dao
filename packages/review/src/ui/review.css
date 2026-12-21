@@ -391,6 +391,12 @@
   font-weight: 600;
 }
 
+.c-review-subsection__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
 /* Long identifiers collapse to one line and expand on selection. */
 .c-review-identifier {
   position: relative;
@@ -560,6 +566,10 @@
 
 .c-review-list__row code {
   overflow-wrap: anywhere;
+}
+
+.c-review-list__row .c-line-diff {
+  grid-column: 1 / -1;
 }
 
 /* Read-only source and structured data. */

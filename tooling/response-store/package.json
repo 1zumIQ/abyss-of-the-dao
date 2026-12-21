@@ -17,8 +17,8 @@
     "@daoyuan/cache": "workspace:*",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/effect-kit": "workspace:*",
+    "@daoyuan/workers-builds": "workspace:*",
     "effect": "catalog:",
-    "jsonc-parser": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

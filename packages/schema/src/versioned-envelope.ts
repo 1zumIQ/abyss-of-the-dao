@@ -70,7 +70,16 @@ export type DownlevelWireResult<Wire> =
   | Readonly<{ success: true; data: Wire }>
   | Readonly<{ success: false }>;
 
-function isDeepEqualValue(left: unknown, right: unknown): boolean {
+type WireFormat = 'value' | 'json';
+
+// Structured clone preserves an explicit undefined. JSON omits it on objects.
+// Array positions, typed bytes and the other equality checks stay exact.
+function memberKeys(record: Record<string, unknown>, format: WireFormat) {
+  const keys = Object.keys(record);
+  return format === 'json' ? keys.filter(key => record[key] !== undefined) : keys;
+}
+
+function isDeepEqualValue(left: unknown, right: unknown, format: WireFormat): boolean {
   if (Object.is(left, right)) return true;
   if (
     typeof left !== 'object' || left === null
@@ -95,17 +104,26 @@ function isDeepEqualValue(left: unknown, right: unknown): boolean {
   if (Array.isArray(left)) {
     return Array.isArray(right)
       && left.length === right.length
-      && left.every((item, index) => isDeepEqualValue(item, right[index]));
+      && left.every((item, index) => isDeepEqualValue(item, right[index], format));
   }
   const prototype = Object.getPrototypeOf(left) as unknown;
   if (prototype !== Object.prototype && prototype !== null) return false;
-  const leftKeys = Object.keys(left);
+  const leftRecord = left as Record<string, unknown>;
+  const leftKeys = memberKeys(leftRecord, format);
   const rightRecord = right as Record<string, unknown>;
-  return leftKeys.length === Object.keys(right).length
+  return leftKeys.length === memberKeys(rightRecord, format).length
     && leftKeys.every((key) => (
       Object.prototype.hasOwnProperty.call(right, key)
-      && isDeepEqualValue((left as Record<string, unknown>)[key], rightRecord[key])
+      && isDeepEqualValue(leftRecord[key], rightRecord[key], format)
     ));
+}
+
+/**
+ * The read-back equality every down-level exactness check uses, for a caller
+ * that reads its candidate wire back through another authenticated path.
+ */
+export function downlevelReadBackEquals(readBack: unknown, reference: unknown): boolean {
+  return isDeepEqualValue(readBack, reference, 'value');
 }
 
 /**
@@ -119,11 +137,12 @@ export function lowerDownlevelExactly<Current, Wire>(
   current: Current,
   readBack: DownlevelReadBack,
   reference: unknown = current,
+  format: WireFormat = 'value',
 ): DownlevelWireResult<Wire> {
   const lowered = version.schema.safeParse(version.lower(current));
   if (!lowered.success) return { success: false };
   const read = readBack(lowered.data);
-  return read.success && isDeepEqualValue(read.data, reference)
+  return read.success && isDeepEqualValue(read.data, reference, format)
     ? { success: true, data: lowered.data }
     : { success: false };
 }
@@ -137,9 +156,10 @@ export function lowestRepresentableDownlevel<Current, Wire>(
   current: Current,
   readBack: DownlevelReadBack,
   reference: unknown = current,
+  format: WireFormat = 'value',
 ): DownlevelWireResult<Wire> {
   for (const version of downlevel) {
-    const lowered = lowerDownlevelExactly(version, current, readBack, reference);
+    const lowered = lowerDownlevelExactly(version, current, readBack, reference, format);
     if (lowered.success) return lowered;
   }
   return { success: false };
@@ -223,9 +243,9 @@ function createCodecOperations<
    * The lowest registered version whose projection validates and reads back
    * through this codec's own decoder to the validated data; current otherwise.
    */
-  const encode = (data: CurrentData): Encoded => {
+  const encode = (data: CurrentData, format: WireFormat): Encoded => {
     const current = encodeCurrent(data);
-    const lowered = lowestRepresentableDownlevel(downlevel, current.data, readBack);
+    const lowered = lowestRepresentableDownlevel(downlevel, current.data, readBack, current.data, format);
     return lowered.success ? lowered.data as Encoded : current;
   };
 
@@ -241,7 +261,9 @@ function createCodecOperations<
     safeDecode(value: unknown): z.ZodSafeParseResult<SchemaEnvelope<Version, CurrentData>> {
       return decodedSchema.safeParse(value);
     },
-    encode,
+    encode(data: CurrentData): Encoded {
+      return encode(data, 'value');
+    },
     /**
      * Encodes at exactly one registered version or the current one, never
      * re-choosing, so sealed replay reproduces a recorded identity. A
@@ -298,7 +320,7 @@ function createCodecOperations<
       }
     },
     encodeJson(data: CurrentData): string {
-      return JSON.stringify(encode(data));
+      return JSON.stringify(encode(data, 'json'));
     },
   });
 }
@@ -412,4 +434,26 @@ export function createSingleVersionEnvelopeCodec<
   dataSchema: z.ZodType<CurrentData>;
 }>) {
   return createCurrentVersionedEnvelopeCodec(options);
+}
+
+/** Current messages use an Envelope. A legacy peer puts its version beside the message fields. */
+export function createVersionedMessageCodec<const Version extends number, Message>({
+  schemaVersion,
+  legacyVersion,
+  dataSchema,
+}: Readonly<{
+  schemaVersion: Version;
+  legacyVersion: number;
+  dataSchema: z.ZodType<Message>;
+}>) {
+  const tag = createUnversionedLegacySchema(z.object({ version: z.literal(legacyVersion) }));
+  const legacy = z.unknown().refine((value) => tag.safeParse(value).success, { path: ['version'] })
+    .pipe(dataSchema)
+    .transform((data) => ({ data }));
+  return createVersionedEnvelopeCodec({
+    schemaVersion,
+    dataSchema,
+    persistedSchema: z.union([createEnvelopeSchema(schemaVersion, dataSchema), legacy]),
+    migrate: (persisted) => persisted.data,
+  });
 }

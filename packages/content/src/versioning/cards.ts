@@ -1,6 +1,5 @@
 import {
   VERSION_DEFINITIONS,
-  type CardComponentProfile,
   type CardDefinition,
 } from './definitions';
 import type { RegisteredVersionKey } from './registry';
@@ -19,14 +18,9 @@ export type WorkshopCharacterPoolCoreVersion = Extract<
   { characterPools: true }
 >['coreVersion'];
 
-export type CardManifestRegistration = Readonly<{
-  coreVersion: CardManifestCoreVersion;
-  catalogVersion: RegisteredVersionKey;
-  formalName: string;
-  aliases: readonly string[];
-  componentProfile: CardComponentProfile;
-  inheritsFrom?: string;
-}>;
+export type CardManifestRegistration = Pick<CardDefinition, 'formalName' | 'aliases'>
+  & Exclude<CardDefinition['manifest'], false>
+  & Readonly<{ coreVersion: CardManifestCoreVersion; catalogVersion: RegisteredVersionKey }>;
 
 function hasManifest(card: CardDefinition): card is ManifestCardDefinition {
   return card.manifest !== false;
@@ -42,6 +36,8 @@ export const CARD_MANIFEST_REGISTRY = Object.freeze(
 export const CARD_MANIFEST_CORE_VERSIONS = Object.freeze(
   CARD_MANIFEST_REGISTRY.map(({ coreVersion }) => coreVersion),
 );
+
+export const injectionId = 'dlc:daoyuan.workshop_character_pool';
 
 export const WORKSHOP_CHARACTER_POOL_CORE_VERSIONS = Object.freeze(
   VERSION_DEFINITIONS.cards
@@ -75,6 +71,11 @@ const REGISTRATION_BY_CORE_VERSION = new Map<string, CardManifestRegistration>(
 );
 
 /** Exact identity lookup; no name parsing, normalization, or version fallback. */
+export function registeredCardByName(name: string) {
+  return CARD_MANIFEST_REGISTRY.find(({ formalName, aliases }) =>
+    formalName === name || aliases.some(alias => alias === name));
+}
+
 export function getCardManifestRegistration(coreVersion: string) {
   return REGISTRATION_BY_CORE_VERSION.get(coreVersion);
 }

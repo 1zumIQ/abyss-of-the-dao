@@ -1,6 +1,9 @@
+import { loadVerifiedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
+import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
+import { builtinDlcs, cardBuiltinRegexes } from '@daoyuan/content/workshop-identity';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  workshopTavernHostMessageDataSchemaV7,
+  workshopTavernHostMessageCodec,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernInstallationInspectionV1,
@@ -71,6 +74,7 @@ function ledger(installationId: string): WorkshopTavernHostWorldbookEntry {
       releaseDocumentSha256: 'b'.repeat(64),
       entries: [],
     }],
+    replacements: [],
   });
 }
 
@@ -94,6 +98,9 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   /** Other cards: avatar → display name and saved Workshop links. */
   cards = new Map<string, Readonly<{ name: string; links: string[] }>>([['bob.png', { name: 'Bob', links: [] }]]);
   installationMaintenance = { characterLinks: true, detachWorldbookBinding: true, deleteWorldbook: true };
+  installationGlobalReset = false;
+  globalResetPlanHash = 'f'.repeat(64);
+  globalResetSummary = { characters: 2, worldbooks: 1, regexes: 2, scripts: 1, unrecognized: 1, retained: 1, failures: 0 } as const;
   readonly calls: string[] = [];
   checkWorldbookCache?: WorkshopTavernAdapter['checkWorldbookCache'];
   onWrite: ((call: string) => Promise<void> | void) | null = null;
@@ -109,6 +116,20 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   }
 
   close() {}
+
+  prepareGlobalReset() {
+    return fromAsync(async () => {
+      if (!this.installationGlobalReset) throw new Error('Global reset is unavailable in this fixture');
+      return { planHash: this.globalResetPlanHash, summary: this.globalResetSummary };
+    });
+  }
+
+  applyGlobalReset() {
+    return fromAsync(async () => {
+      if (!this.installationGlobalReset) throw new Error('Global reset is unavailable in this fixture');
+      this.calls.push('global-reset');
+    });
+  }
 
   getCurrentCharacterId() {
     return fromAsync(async () => {
@@ -184,7 +205,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   readWorldbook(name: string, options?: Readonly<{ fingerprintOnly?: boolean }>): WorkshopTavernAdapterEffect<WorkshopTavernWorldbookProjection> {
     return fromAsync(async () => {
       // Repairs never depend on the content projection.
-      if (options?.fingerprintOnly !== true) throw new Error('Maintenance read a projected Worldbook');
+      if (options?.fingerprintOnly === undefined) throw new Error('Maintenance read a projected Worldbook');
       const entries = this.books.get(name);
       if (entries === undefined) throw new Error('Fixture Worldbook is unavailable');
       return { name, entries: structuredClone(entries), rawFingerprint: rawFingerprint(entries), unusableItems: [] };
@@ -317,7 +338,7 @@ async function connect(adapter: WorkshopTavernAdapter) {
   });
   const emitted: WorkshopTavernHostMessage[] = [];
   const emit = (message: WorkshopTavernHostMessage) => {
-    emitted.push(workshopTavernHostMessageDataSchemaV7.parse(message));
+    emitted.push(workshopTavernHostMessageCodec.decode(workshopTavernHostMessageCodec.encode(message)).data);
   };
   const send = async (message: FrameBody) => {
     await controller.handle({ ...frame(), ...message } as WorkshopTavernFrameMessage, emit);
@@ -335,6 +356,137 @@ async function connect(adapter: WorkshopTavernAdapter) {
   }
   return { controller, emitted, emit, send, inspect, apply };
 }
+
+it('offers reviewed primary switches without a manual installation and keeps unreadable sources optional', async () => {
+  const adapter = new MaintenanceAdapter();
+  const scan = await runPromise(adapter.scanInstallations());
+  adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7.1' });
+  adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [
+    { characterId: 'bob.png', primary: 'Bob', coreVersion: '5.6.0' },
+    { characterId: 'carol.png', primary: 'Missing', coreVersion: '5.6.0' },
+  ] });
+  const originalRead = adapter.readWorldbook.bind(adapter);
+  adapter.readWorldbook = name => name !== 'Bob' ? originalRead(name) : Effect.succeed({
+    name, unusableItems: [{ position: 5, id: 295, name: 'Unreadable twin', enabled: true }], entries: [
+      { ...binding(ids.a, 'bob.png'), uid: 302, name: '势力详情：桃花宗', enabled: false },
+      { ...binding(ids.a, 'bob.png'), uid: 293, name: '人物详情：桃幽\nLocal note', enabled: true },
+      { ...binding(ids.a, 'bob.png'), uid: 294, name: 'Unrelated', enabled: true },
+      { ...binding(ids.a, 'bob.png'), uid: 295, name: '人物详情：桃夭诺', enabled: true },
+    ],
+  });
+  const inspection = await (await connect(adapter)).inspect();
+  expect(inspection.switchSources).toMatchObject([{ recordHandle: null, switches: [
+    { entryId: 'daoyuan.character.桃幽', enabled: true },
+    { entryId: 'daoyuan.worldbook.势力详情_桃花宗', enabled: false },
+  ] }]);
+  expect(adapter.calls).toEqual([]);
+});
+
+it('resets a current-card Workshop book without a Ledger or Registry manifest', async () => {
+  const adapter = new MaintenanceAdapter();
+  adapter.books.set(names.a, [binding(ids.a, 'alice.png')]);
+  adapter.bindings = { primary: null, additional: [names.a] };
+  const harness = await connect(adapter);
+  const current = await harness.inspect('action_reset_inspect');
+  const prepared = await harness.send({
+    type: 'prepare-reset',
+    actionId: 'action_reset_prepare',
+    inspectionId: current.inspectionId,
+  });
+  expect(prepared.type).toBe('reset-prepared');
+  if (prepared.type !== 'reset-prepared') return;
+  expect(prepared.summary.worldbooks).toBe(1);
+  const result = await harness.apply(prepared, 'action_reset_apply');
+  expect(result.type).toBe('maintenance-result');
+  expect(adapter.books.has(names.a)).toBe(false);
+  expect(adapter.bindings.additional).toEqual([]);
+  expect(adapter.calls).toEqual(['rebind', `delete:${names.a}`]);
+});
+
+it('resets a current-card Workshop book with a damaged Ledger', async () => {
+  const adapter = new MaintenanceAdapter();
+  adapter.books.set(names.a, [binding(ids.a, 'alice.png'), { ...ledger(ids.a), extra: undefined } as never]);
+  const read = adapter.readWorldbook.bind(adapter);
+  adapter.readWorldbook = (name, options) => options?.fingerprintOnly
+    ? read(name, options) : Effect.fail(new Error('Unrepresentable Workshop entry'));
+  adapter.bindings = { primary: null, additional: [names.a] };
+  const harness = await connect(adapter);
+  const current = await harness.inspect('action_damaged_ledger_inspect');
+  const prepared = await harness.send({
+    type: 'prepare-reset',
+    actionId: 'action_damaged_ledger_prepare',
+    inspectionId: current.inspectionId,
+  });
+  expect(prepared.type).toBe('reset-prepared');
+  if (prepared.type !== 'reset-prepared') return;
+  expect(prepared.summary.worldbooks).toBe(1);
+  const result = await harness.apply(prepared, 'action_damaged_ledger_apply');
+  expect(result.type).toBe('maintenance-result');
+  expect(adapter.books.has(names.a)).toBe(false);
+  expect(adapter.bindings.additional).toEqual([]);
+  expect(adapter.calls).toEqual(['rebind', `delete:${names.a}`]);
+});
+
+it('prepares and applies the independent all-character factory reset', async () => {
+  const adapter = new MaintenanceAdapter();
+  adapter.installationGlobalReset = true;
+  const harness = await connect(adapter);
+  const prepared = await harness.send({
+    type: 'prepare-global-reset',
+    actionId: 'action_global_reset_prepare',
+  });
+  expect(prepared.type).toBe('global-reset-prepared');
+  if (prepared.type !== 'global-reset-prepared') return;
+  expect(prepared.summary).toMatchObject({ characters: 2, worldbooks: 1, unrecognized: 1, retained: 1 });
+  const result = await harness.apply(prepared, 'action_global_reset_apply');
+  expect(result.type).toBe('maintenance-result');
+  expect(adapter.calls).toContain('global-reset');
+});
+
+it.each(['5.4.2', '5.5.0', '5.6.0'] as const)('carries all configured bundles through the migration bridge using real %s titles', async (coreVersion) => {
+  const adapter = new MaintenanceAdapter();
+  const scan = await runPromise(adapter.scanInstallations());
+  adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7.1' });
+  adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [
+    { characterId: 'bob.png', primary: 'Bob', coreVersion },
+  ] });
+  const source = await loadVerifiedCardCoreSnapshot(coreVersion);
+  const entries = source.card.entries.flatMap(({ sourceBinding }) => sourceBinding.sourceType === 'worldbook' ? [{
+    ...binding(ids.a, 'bob.png'), uid: sourceBinding.sourceId, name: sourceBinding.sourceName,
+    enabled: sourceBinding.sourceId % 2 === 0,
+  }] : []);
+  const originalRead = adapter.readWorldbook.bind(adapter);
+  adapter.readWorldbook = name => name === 'Bob' ? Effect.succeed({ name, entries, unusableItems: [] }) : originalRead(name);
+  const inspection = await (await connect(adapter)).inspect();
+  const members = new Set(builtinDlcs.flatMap(bundle => bundle.memberEntryIds));
+  const expected = source.card.entries.flatMap(({ entryId, sourceBinding }) =>
+    members.has(entryId) && sourceBinding.sourceType === 'worldbook'
+      ? [{ entryId, enabled: sourceBinding.sourceId % 2 === 0 }] : []);
+  expect(inspection.switchSources?.[0]?.label).toBe(`${getCardManifestRegistration(coreVersion)!.formalName} (1)`);
+  expect(inspection.switchSources?.[0]?.switches).toHaveLength(expected.length);
+  expect(inspection.switchSources?.[0]?.switches).toEqual(expect.arrayContaining(expected));
+});
+
+it.each(['5.4.2', '5.6.0'] as const)('carries the %s Regex DLC switches matched by ID and script name', async (coreVersion) => {
+  const adapter = new MaintenanceAdapter();
+  const scan = await runPromise(adapter.scanInstallations());
+  adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.5' });
+  const [creator, mvu, chiyu] = ['daoyuan.regex.开局创造人物2', 'daoyuan.regex.mvu_statusbar', 'daoyuan.regex.吃鱼_mvu状态栏_v1_9_5']
+    .map(entryId => cardBuiltinRegexes(coreVersion).get(entryId)!);
+  adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [{
+    characterId: 'bob.png', primary: 'Missing', coreVersion, regexes: [
+      { id: creator![0], scriptName: creator![1], enabled: false },
+      { id: mvu![0], scriptName: mvu![1], enabled: false },
+      // A renamed Regex is no longer the reviewed one.
+      { id: chiyu![0], scriptName: 'My status bar', enabled: true },
+    ],
+  }] });
+  const inspection = await (await connect(adapter)).inspect();
+  expect(inspection.switchSources).toEqual([expect.objectContaining({ label: `${getCardManifestRegistration(coreVersion)!.formalName} (1)`, switches: [
+    { entryId: 'daoyuan.regex.开局创造人物2', enabled: false },
+    { entryId: 'daoyuan.regex.mvu_statusbar', enabled: false },
+  ] })]);
+});
 
 async function prepareRepairs(...args: Parameters<typeof requestRepairs>) {
   const result = await requestRepairs(...args);

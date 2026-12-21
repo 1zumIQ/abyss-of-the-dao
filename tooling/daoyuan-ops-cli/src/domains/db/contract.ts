@@ -1,3 +1,4 @@
+import { operatorGrantRoleSchema } from '@daoyuan/app-manifest/provisions';
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
@@ -67,7 +68,7 @@ export const dbGrantRoleContract = defineOperationContract({
   input: z.strictObject({
     target: targetSchema,
     publisherId,
-    role: z.enum(['admin', 'moderator']).describe('Role to grant'),
+    role: operatorGrantRoleSchema.describe('Role to grant'),
     apply: switchFlag('Grant the role'),
   }),
   mutating: true,

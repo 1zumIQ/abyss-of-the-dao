@@ -3,7 +3,6 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolConfig } from 'pg';
-import { z } from 'zod';
 
 import { resolveWorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 import * as schema from '@daoyuan/database/workshop/schema';
@@ -13,6 +12,7 @@ import {
   type WorkshopDatabaseSession,
   type WorkshopDatabaseSessionFactory,
 } from '@daoyuan/database/workshop/contract';
+import { postgresDatabaseName, readPostgresUrl } from './postgres-url';
 
 /**
  * Node-hosted Workshop tooling (operator CLIs and profilers) cannot use the
@@ -20,31 +20,6 @@ import {
  * `--conditions=workshop-node`; Workers, Vite, Vitest, and TypeScript keep
  * resolving `#workshop/provider/database` to the Cloudflare leaf.
  */
-
-const postgresUrlSchema = z.string().min(1).superRefine((value, context) => {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    context.addIssue({ code: 'custom', message: 'Expected a PostgreSQL connection URL' });
-    return;
-  }
-  if (!['postgres:', 'postgresql:'].includes(url.protocol)) {
-    context.addIssue({ code: 'custom', message: 'Expected a PostgreSQL connection URL' });
-  }
-  if (!url.username || !url.password || !url.hostname || url.pathname === '/') {
-    context.addIssue({ code: 'custom', message: 'Connection URL is missing required credentials' });
-  }
-  try {
-    const database = decodeURIComponent(url.pathname.slice(1));
-    if (database.includes('/') || database.includes('\0')) throw new Error('Invalid database');
-  } catch {
-    context.addIssue({ code: 'custom', message: 'Connection URL has an invalid database name' });
-  }
-  if (url.hash) {
-    context.addIssue({ code: 'custom', message: 'Connection URL must not contain a fragment' });
-  }
-});
 
 export type WorkshopNodeDatabaseConnectionConfig = Readonly<{
   environment: WorkshopDatabaseEnvironment;
@@ -67,14 +42,14 @@ export function resolveWorkshopNodeDatabaseConnectionConfig(
   const variableName = target === 'production'
     ? 'STORAGE_PROD_DATABASE_URL'
     : 'STORAGE_PREVIEW_DATABASE_URL';
-  const connectionString = postgresUrlSchema.safeParse(environment[variableName]);
-  if (!connectionString.success
-    || (target === 'preview' && !new URL(connectionString.data).hostname.includes('-pooler.'))) {
+  const connection = readPostgresUrl(environment[variableName]);
+  if (!connection || (target === 'preview' && !connection.pooled)
+    || postgresDatabaseName(connection.url) === null) {
     throw new WorkshopDatabaseConfigurationError(target, variableName);
   }
   return Object.freeze({
     environment: target,
-    connectionString: connectionString.data,
+    connectionString: connection.connectionString,
   });
 }
 

@@ -15,7 +15,7 @@ describe('dependency-light empty local preview projection', () => {
         nodes: [],
         edges: [],
         unresolvedRelations: [],
-        componentChoices: [],
+        replacements: [],
         verdict: {
           status: 'no-verdict',
           verdict: null,

@@ -9,17 +9,12 @@ import {
   verifyDpopAccessToken,
   type DpopConsumerPolicy,
   type VerifiedDpopAccessToken,
+  type DpopTokenKeyConfig,
 } from '@daoyuan/auth/server/dpop-consumer';
 import { SignJWT } from 'jose';
 import type { DaoyuanWikiLegalVersion } from '@daoyuan/auth/contracts';
-import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
-
-type AccessTokenConfig = Readonly<{
-  environment: AuthEnvironment;
-  sessionSecret: Uint8Array;
-}>;
 
 type RandomBytes = (size: number) => Uint8Array;
 
@@ -31,7 +26,7 @@ export const mintDpopConsumerAccessToken = Effect.fn('auth.mint-dpop-consumer-ac
   subject: string,
   jkt: string,
   legalVersion: DaoyuanWikiLegalVersion,
-  config: AccessTokenConfig,
+  config: DpopTokenKeyConfig,
   now: Date = new Date(),
   getRandomBytes: RandomBytes = randomBytes,
 ): Effect.fn.Return<{ accessToken: string; expiresAt: string }, unknown> {
@@ -57,7 +52,7 @@ export const mintDpopConsumerAccessToken = Effect.fn('auth.mint-dpop-consumer-ac
 export function verifyDpopConsumerAccessToken(
   accessToken: string,
   policy: DpopConsumerPolicy,
-  config: AccessTokenConfig,
+  config: DpopTokenKeyConfig,
   now = new Date(),
 ): Effect.Effect<VerifiedDpopAccessToken | null> {
   return verifyDpopAccessToken(

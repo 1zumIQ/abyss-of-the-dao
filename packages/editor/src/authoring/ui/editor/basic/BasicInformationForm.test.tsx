@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
@@ -55,10 +55,10 @@ const editor = {
 
 const clock = installEffectTestClock();
 
-function renderForm(variant?: 'single_character') {
+function renderForm(variant?: 'single_character', withEditor: WorkshopAuthoringEditorReadModelV1 | undefined = undefined) {
   render(
     <clock.Provider>
-      <DraftEditorProvider draftId={draftId} revision={initial.revision}>
+      <DraftEditorProvider draftId={draftId} revision={initial.revision} editor={withEditor}>
         <AuthoringIssuesProvider editor={editor}>
           <BasicInformationForm editable initial={initial} initialAssets={initialAssets} variant={variant} />
         </AuthoringIssuesProvider>
@@ -82,7 +82,8 @@ describe('BasicInformationForm', () => {
     renderForm('single_character');
 
     expect(screen.queryByRole('textbox', { name: t('basicinformationform.workName') })).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: t('basicinformationform.topicTags') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: t('basicinformationform.directoryCard') })).not.toBeInTheDocument();
   });
 
   it('autosaves a single-character summary with the unchanged fields', async () => {
@@ -131,8 +132,8 @@ describe('BasicInformationForm', () => {
   it('autosaves selected tags once, in catalog order, ten seconds after the latest change', async () => {
     renderForm();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: workshopPackageTagLabel('other', 'en') }));
-    fireEvent.click(screen.getByRole('checkbox', { name: workshopPackageTagLabel('story', 'en') }));
+    fireEvent.click(screen.getByRole('button', { name: workshopPackageTagLabel('other', 'en') }));
+    fireEvent.click(screen.getByRole('button', { name: workshopPackageTagLabel('story', 'en') }));
     await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS - 1);
     expect(api.saveBasicSection).not.toHaveBeenCalled();
 
@@ -144,5 +145,40 @@ describe('BasicInformationForm', () => {
       summary: 'A package',
       tags: ['story', 'other'],
     });
+  });
+  it('offers patch, minor and major versions after the published one', async () => {
+    renderForm(undefined, {
+      ...editor,
+      package: { packageId: 'snow', packageType: 'mod' },
+      latestRelease: { version: '1.1.0', publishedAt: '2029-12-01T00:00:00.000Z' },
+    } as unknown as WorkshopAuthoringEditorReadModelV1);
+
+    const bumps = screen.getByRole('group', { name: t('basicinformationform.versionBump') });
+    const minor = within(bumps).getByRole('button', {
+      name: t('basicinformationform.bumpOption', { label: t('basicinformationform.bumpMinor'), version: '1.2.0' }),
+    });
+    expect(within(bumps).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Patch · 1.1.1', 'Minor · 1.2.0', 'Major · 2.0.0',
+    ]);
+    expect(screen.getByRole('textbox', { name: t('basicinformationform.version') }))
+      .toHaveAccessibleDescription(t('basicinformationform.publishedVersion', { version: '1.1.0' }));
+
+    fireEvent.click(minor);
+    expect(minor).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('textbox', { name: t('basicinformationform.version') })).toHaveValue('1.2.0');
+    await waitForAutosave();
+    expect(api.saveBasicSection).toHaveBeenCalledWith(draftId, 7, expect.objectContaining({ version: '1.2.0' }));
+  });
+
+  it('previews the directory card from the values being edited', () => {
+    renderForm();
+    const card = screen.getByRole('article');
+
+    fireEvent.change(screen.getByRole('textbox', { name: t('basicinformationform.workName') }), { target: { value: '青云宗扩展' } });
+    fireEvent.click(screen.getByRole('button', { name: workshopPackageTagLabel('story', 'en') }));
+
+    expect(within(card).getByRole('heading', { name: '青云宗扩展' })).toBeVisible();
+    expect(within(card).getByText('A package')).toBeVisible();
+    expect(within(card).getByText(workshopPackageTagLabel('story', 'en'))).toBeVisible();
   });
 });

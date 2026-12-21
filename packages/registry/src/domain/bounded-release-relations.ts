@@ -1,59 +1,26 @@
 import { z } from 'zod';
 
+import { interpretReleaseDependencyTargetId, isHistoricalCardComponentId } from '@daoyuan/domain/resolution/historical-relations';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
-  publicReleaseRelationItemSchemaV1,
+  addReleaseRelationPreviewIssues,
+  releaseRelationPreviewShape,
 } from './contracts';
 
-const boundedReleaseRelationItemsSchemaV1 = z.array(
-  publicReleaseRelationItemSchemaV1,
-).max(MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS).superRefine((items, context) => {
-  const targetIds = new Set<string>();
-  items.forEach(({ targetId }, index) => {
-    if (targetIds.has(targetId)) {
-      context.addIssue({
-        code: 'custom',
-        path: [index, 'targetId'],
-        message: 'Release relation preview targets must be unique',
-      });
-    }
-    targetIds.add(targetId);
-    if (index > 0 && compareBinaryText(items[index - 1].targetId, targetId) >= 0) {
-      context.addIssue({
-        code: 'custom',
-        path: [index, 'targetId'],
-        message: 'Release relation previews must use ascending target ID order',
-      });
-    }
-  });
-});
-
+/**
+ * A bounded preview of one exact release's signed relations, each beside the
+ * node resolution reads it as, and every card component the release
+ * conflicts with. `ineligibleComponentIds` covers all signed conflicts, not
+ * only the previewed ones. The selected card determines compatibility.
+ */
 export const boundedReleaseRelationsSchemaV1 = z.object({
-  dependencies: boundedReleaseRelationItemsSchemaV1,
-  conflicts: boundedReleaseRelationItemsSchemaV1,
+  ...releaseRelationPreviewShape,
   totalCount: z.number().int().nonnegative().safe(),
   truncated: z.boolean(),
-}).superRefine((projection, context) => {
+}).superRefine(addReleaseRelationPreviewIssues).superRefine((projection, context) => {
   const visibleCount = projection.dependencies.length + projection.conflicts.length;
-  if (visibleCount > MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Release relation preview exceeds its combined item limit',
-    });
-  }
-  const dependencyIds = new Set(
-    projection.dependencies.map(({ targetId }) => targetId),
-  );
-  projection.conflicts.forEach(({ targetId }, index) => {
-    if (!dependencyIds.has(targetId)) return;
-    context.addIssue({
-      code: 'custom',
-      path: ['conflicts', index, 'targetId'],
-      message: 'A release target cannot be both required and conflicting',
-    });
-  });
   if (
     visibleCount > projection.totalCount
     || projection.truncated !== (visibleCount < projection.totalCount)
@@ -70,6 +37,18 @@ type BoundedReleaseRelationsV1 = z.infer<
   typeof boundedReleaseRelationsSchemaV1
 >;
 
+/**
+ * The card components one release's signed conflicts name, by ascending
+ * binary ID. Preview checks these against the selected card.
+ */
+export function releaseIneligibleComponentIds(
+  conflicts: Readonly<Record<string, string>>,
+): string[] {
+  return Object.keys(conflicts).filter(isHistoricalCardComponentId)
+    .sort(compareBinaryText);
+}
+
+/** Project verified relations. The enclosing page or API schema validates the result. */
 export function projectBoundedReleaseRelations(
   dependencies: Readonly<Record<string, string>>,
   conflicts: Readonly<Record<string, string>>,
@@ -91,14 +70,15 @@ export function projectBoundedReleaseRelations(
     return left.kind === 'dependency' ? -1 : 1;
   });
   const preview = candidates.slice(0, MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS);
-  return boundedReleaseRelationsSchemaV1.parse({
-    dependencies: preview
-      .filter(({ kind }) => kind === 'dependency')
-      .map(({ targetId, range }) => ({ targetId, range })),
-    conflicts: preview
-      .filter(({ kind }) => kind === 'conflict')
-      .map(({ targetId, range }) => ({ targetId, range })),
+  const item = ({ kind, targetId, range }: (typeof candidates)[number]) => {
+    const interpreted = kind === 'dependency' ? interpretReleaseDependencyTargetId(targetId) : targetId;
+    return { targetId, range, interpretedTargetId: interpreted === targetId ? null : interpreted };
+  };
+  return {
+    dependencies: preview.filter(({ kind }) => kind === 'dependency').map(item),
+    conflicts: preview.filter(({ kind }) => kind === 'conflict').map(item),
+    ineligibleComponentIds: releaseIneligibleComponentIds(conflicts),
     totalCount: candidates.length,
     truncated: preview.length < candidates.length,
-  });
+  };
 }

@@ -1,13 +1,15 @@
 import { workshopEntryContentVersionSchema } from '@daoyuan/domain/entry-content';
 import { workshopTavernRegexSchemaV1 } from '@daoyuan/domain/tavern';
 import {
-  DAOYUAN_CORE_COMPONENT_ID,
+  DAOYUAN_CORE_ID,
   builtinEntryIdSchema,
   cardComponentSchemaV1,
   cardSourceDescriptorSchemaV1,
   regexSourceBindingSchemaV1,
   scriptSourceBindingSchemaV1,
   cardManifestDataSchemaV1,
+  cardManifestDataSchemaV2,
+  type PublishedCardManifest,
   worldbookSourceBindingSchemaV1,
   type CardManifestDataV1,
   type ManagedEntryDefinitionV1,
@@ -16,6 +18,8 @@ import {
   cardCoreVersionSchema,
 } from '@daoyuan/content/versioning/card-identity';
 import { z } from 'zod';
+
+export const registryCardManifestSchemaV1 = cardManifestDataSchemaV1.refine((manifest) => manifest.contentVersion === undefined || manifest.contentVersion === 1, { message: 'Historical Registry Index requires entry-content 1' });
 
 const regexEntryIdSchema = builtinEntryIdSchema.refine(
   (entryId) => entryId.startsWith('daoyuan.regex.'),
@@ -85,6 +89,32 @@ export const registryCardManifestSchema = registryCardManifestSchemaV4.extend({
     for (const issue of parsed.error.issues) context.addIssue({ ...issue });
   }
 });
+export const registryCardManifestSchemaV7 = z.union([registryCardManifestSchema, cardManifestDataSchemaV2]);
+
+/** Read only the requested card from an already authenticated Index. */
+export function selectedRegistryCardManifest(
+  index: Readonly<{ schemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7; cardManifests: readonly unknown[] }>,
+  coreVersion: string,
+): PublishedCardManifest | undefined {
+  const matches = index.cardManifests.filter(card =>
+    typeof card === 'object' && card !== null && 'coreVersion' in card && card.coreVersion === coreVersion);
+  if (matches.length === 0) return undefined;
+  if (matches.length !== 1) throw new TypeError('Ambiguous Registry CardManifest');
+  const [card] = matches;
+  switch (index.schemaVersion) {
+    case 1:
+    case 2:
+    case 3: return registryCardManifestSchemaV1.parse(card);
+    case 4: return registryCardManifestSchemaV1.parse(expandRegistryCardManifest(registryCardManifestSchemaV4.parse(card)));
+    case 5:
+    case 6: return expandRegistryCardManifest(registryCardManifestSchema.parse(card));
+    case 7: {
+      const manifest = registryCardManifestSchemaV7.parse(card);
+      return 'entryGroups' in manifest ? manifest : expandRegistryCardManifest(manifest);
+    }
+  }
+}
+
 type CompactManifest = z.infer<typeof registryCardManifestSchema>;
 type CompactEntry = CompactManifest['entries'][number];
 
@@ -221,7 +251,7 @@ export function expandRegistryCardManifest(
     source: { ...manifest.source, aliases: manifest.source.aliases ?? [] },
     components: manifest.components.map((component) => ({
       ...component,
-      required: component.id === DAOYUAN_CORE_COMPONENT_ID,
+      required: component.id === DAOYUAN_CORE_ID,
       memberEntryIds: component.memberEntryIds ?? [],
       dependencies: component.dependencies ?? {},
       conflicts: component.conflicts ?? {},

@@ -1,14 +1,12 @@
 'use client';
 
-import {
-  REGISTRY_PREVIEW_MAX_RELEASES,
-  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
-} from '@daoyuan/domain/registry/snapshot';
+import { registryDocumentBudgetViolation } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import * as Effect from 'effect/Effect';
 
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { anyAbortSignal } from '@daoyuan/embed/host/abort-signal';
+import { isLowMemoryClient } from './memory-budget';
 
 import {
   WorkshopPreviewReleaseDocumentReadError,
@@ -26,7 +24,18 @@ export type WorkshopPreviewRegistryResourceReader = Readonly<{
 }>;
 
 export const RELEASE_DOCUMENT_FETCH_CONCURRENCY = 6;
+export const LOW_MEMORY_RELEASE_DOCUMENT_FETCH_CONCURRENCY = 2;
 const RELEASE_DOCUMENT_REQUEST_DEADLINE_MS = 30_000;
+
+export function resolveReleaseDocumentFetchConcurrency(
+  resourceCount: number,
+  deviceMemory?: number,
+): number {
+  const maximum = isLowMemoryClient(deviceMemory)
+    ? LOW_MEMORY_RELEASE_DOCUMENT_FETCH_CONCURRENCY
+    : RELEASE_DOCUMENT_FETCH_CONCURRENCY;
+  return Math.min(resourceCount, maximum);
+}
 
 function requireReleaseDocumentResource(
   input: WorkshopPreviewReleaseDocumentFetchResourceV1,
@@ -68,10 +77,10 @@ const fetchReleaseDocumentPlan = Effect.fn('previewer.read-release-documents')(f
 ) {
   let completedDocumentCount = 0;
   let completedBytes = 0;
-  const concurrency = Math.min(
-    resources.length,
-    RELEASE_DOCUMENT_FETCH_CONCURRENCY,
-  );
+  const deviceMemory = typeof navigator === 'undefined'
+    ? undefined
+    : (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  const concurrency = resolveReleaseDocumentFetchConcurrency(resources.length, deviceMemory);
   const read = (resource: WorkshopPreviewReleaseDocumentFetchResourceV1) => Effect.tryPromise({
     // The caller's signal reaches the read directly, so a caller that leaves
     // aborts it with its own reason.
@@ -117,28 +126,13 @@ export function createWorkshopPreviewRegistryResourceBytesPort(
     fetchReleaseDocuments(resources, { signal }) {
       return runPromise(Effect.gen(function* () {
         signal.throwIfAborted();
-        if (resources.length > REGISTRY_PREVIEW_MAX_RELEASES) {
-          throw new WorkshopPreviewReleaseDocumentReadError({
-            budget: 'releases',
-            actual: resources.length,
-            limit: REGISTRY_PREVIEW_MAX_RELEASES,
-          });
-        }
         const authenticated = resources.map((resource) => requireReleaseDocumentResource(resource, reader));
         const totalBytes = authenticated.reduce(
           (total, resource) => total + resource.byteLength,
           0,
         );
-        if (
-          !Number.isSafeInteger(totalBytes)
-          || totalBytes > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
-        ) {
-          throw new WorkshopPreviewReleaseDocumentReadError({
-            budget: 'releaseDocumentBytes',
-            actual: totalBytes,
-            limit: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
-          });
-        }
+        const limit = registryDocumentBudgetViolation(authenticated.length, totalBytes);
+        if (limit) throw new WorkshopPreviewReleaseDocumentReadError(limit);
         return yield* fetchReleaseDocumentPlan(authenticated, totalBytes, {
           reader,
           signal,

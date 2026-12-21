@@ -40,10 +40,12 @@ import {
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernFrameMessageDataSchemaV1,
-  workshopTavernFrameMessageDataSchemaV2,
+  workshopTavernFrameMessageDataSchemaV3,
   workshopTavernHostMessageCodec,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
+  WorkshopTavernUnsupportedPlanError,
   workshopTavernArtifactTransfersSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV1,
   workshopTavernCapturedComponentSelectionSchemaV1,
@@ -132,6 +134,23 @@ const emptySourceTargetPlan = {
     primaryWorldbooks: [],
   },
 } as const;
+
+/** The current plan V3: no component selection, every switch scope, replacements. */
+const emptyPlanV3 = {
+  kind: 'source-target',
+  snapshotId: 'snapshot_0123456789',
+  registry: registryIdentity,
+  evidence: [],
+  source: { packages: [], cardRegexes: [], primaryWorldbooks: [], cardScripts: [], replacements: [] },
+  target: { packages: [], cardRegexes: [], primaryWorldbooks: [], cardScripts: [], replacements: [] },
+} as const;
+
+/** A snapshot as the current reader returns it: no captured component selection. */
+function withoutComponentSelection<Snapshot extends { componentSelection?: unknown }>(
+  { componentSelection: _componentSelection, ...snapshot }: Snapshot,
+): Omit<Snapshot, 'componentSelection'> {
+  return snapshot;
+}
 
 function planReleaseOf({ packageId, version, artifact, releaseDocumentSha256 }: WorkshopTavernReleaseIdentityV1) {
   return { packageId, version, artifactSha256: artifact.sha256, releaseDocumentSha256 };
@@ -342,21 +361,24 @@ describe('Workshop Tavern protocol codecs', () => {
     const v5Bytes = new TextEncoder().encode(frozenSnapshotEnvelopeV5Bytes);
     expect(new TextDecoder().decode(encodeWorkshopTavernSnapshotBytesV5(withEvidence)))
       .toBe(frozenSnapshotEnvelopeV5Bytes);
-    expect(decodeWorkshopTavernSnapshotBytes(v5Bytes)).toEqual(withoutScriptCoverage);
+    // The current snapshot carries no component selection: a captured one is dropped unread.
+    expect(decodeWorkshopTavernSnapshotBytes(v5Bytes)).toEqual(withoutComponentSelection(withoutScriptCoverage));
     expect(decodeWorkshopTavernSnapshotBytes(v4Bytes).scripts).toEqual([]);
     expect(decodeWorkshopTavernSnapshotBytes(v1Bytes).coverage.characterScripts).toBe(false);
     // Shipped wire contract: the snapshot envelope version hosts write.
-    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(6);
-    const v6Bytes = encodeWorkshopTavernSnapshotBytes(withoutScriptCoverage);
+    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(7);
+    const current = withoutComponentSelection(withoutScriptCoverage);
+    const v6Bytes = encodeWorkshopTavernSnapshotBytes(current);
+    // Without an installation the snapshot is written down-level as v6.
     expect(JSON.parse(new TextDecoder().decode(v6Bytes)).schemaVersion).toBe(6);
-    expect(decodeWorkshopTavernSnapshotBytes(v6Bytes)).toEqual(withoutScriptCoverage);
+    expect(decodeWorkshopTavernSnapshotBytes(v6Bytes)).toEqual(current);
     // A host that reads character scripts needs v6 even with none installed:
     // v5 reads its coverage as unknown. Current Helper always offers the
     // collection, so snapshot v6 (and host message v9) have no lower down-level.
     const withScriptCoverage = {
-      ...withoutScriptCoverage,
-      coverage: { ...withoutScriptCoverage.coverage, characterScripts: true, scriptExecution: true },
-      environment: { ...withoutScriptCoverage.environment, scriptExecution: { characterEnabled: true } },
+      ...current,
+      coverage: { ...current.coverage, characterScripts: true, scriptExecution: true },
+      environment: { ...current.environment, scriptExecution: { characterEnabled: true } },
     };
     expect(decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytes(withScriptCoverage)))
       .toEqual(withScriptCoverage);
@@ -366,12 +388,54 @@ describe('Workshop Tavern protocol codecs', () => {
       JSON.stringify({ schemaVersion: 5, data: withoutScriptCoverage }),
     )))).toContainEqual(zodIssue(['data', 'coverage'], 'unrecognized_keys', { keys: ['characterScripts', 'scriptExecution'] }));
     expect(zodIssuesThrownBy(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
-      JSON.stringify({ schemaVersion: 7, data: withoutScriptCoverage }),
-    )))).toContainEqual(zodIssue(['schemaVersion'], 'invalid_value', { values: [6] }));
+      JSON.stringify({ schemaVersion: 8, data: current }),
+    )))).toContainEqual(zodIssue(['schemaVersion'], 'invalid_union', { discriminator: 'schemaVersion' }));
     // Whitespace preserves the decoded shape but fails canonical comparison.
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
       ` ${new TextDecoder().decode(v3Bytes)}`,
     ))).toThrow(TypeError);
+  });
+
+  it('names global and preset Regexes by locator, never by body, and reads frozen v6 bodies as locators', () => {
+    // Production Scripts writes v6 with each captured external body, around
+    // the positions its collection's unusable items occupy.
+    const frozenSnapshotEnvelopeV6Bytes = `{"data":{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"characterScripts":false,"extensions":true,"globalRegexes":true,"managedWorldbooks":true,"presetRegexes":true,"primaryWorldbook":true,"regexExecution":true,"runtime":true,"scriptExecution":false},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"},"scriptExecution":null},"externalRegexes":[{"regex":{"destination":{"display":true,"prompt":true},"enabled":true,"findRegex":"/foo/g","id":"global-a","maxDepth":null,"minDepth":null,"replaceString":"global-a body","runOnEdit":false,"scriptName":"Global A","source":{"aiOutput":false,"reasoning":false,"slashCommand":false,"userInput":true,"worldInfo":false},"substituteRegex":0,"trimStrings":[]},"scope":"global"},{"regex":{"destination":{"display":true,"prompt":true},"enabled":false,"findRegex":"/foo/g","id":"global-b","maxDepth":null,"minDepth":null,"replaceString":"global-b body","runOnEdit":false,"scriptName":"正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正正\\u0007名字","source":{"aiOutput":false,"reasoning":false,"slashCommand":false,"userInput":true,"worldInfo":false},"substituteRegex":0,"trimStrings":[]},"scope":"global"},{"regex":{"destination":{"display":true,"prompt":true},"enabled":true,"findRegex":"/foo/g","id":"preset-a","maxDepth":null,"minDepth":null,"replaceString":"preset-a body","runOnEdit":false,"scriptName":"Preset A","source":{"aiOutput":false,"reasoning":false,"slashCommand":false,"userInput":true,"worldInfo":false},"substituteRegex":0,"trimStrings":[]},"scope":"preset"}],"installation":null,"regexes":[],"scripts":[],"snapshotId":"snapshot_v6_0123456789","unusableItems":[{"enabled":true,"id":"broken-global","name":"Broken","position":2,"scope":"globalRegexes"},{"enabled":null,"id":null,"name":null,"position":1,"scope":"presetRegexes"}],"worldbookEntries":[]},"schemaVersion":6}`;
+    const unusableItems = [
+      { scope: 'globalRegexes', position: 2, id: 'broken-global', name: 'Broken', enabled: true },
+      { scope: 'presetRegexes', position: 1, id: null, name: null, enabled: null },
+    ];
+    // Its reader keeps only locators, at the positions the unusable items leave free.
+    const locators = [
+      { scope: 'global', position: 1, id: 'global-a', name: 'Global A', enabled: true },
+      { scope: 'global', position: 3, id: 'global-b', name: `${'正'.repeat(79)} `, enabled: false },
+      { scope: 'preset', position: 2, id: 'preset-a', name: 'Preset A', enabled: true },
+    ];
+    const current = {
+      snapshotId: 'snapshot_v6_0123456789', cardName: 'Character', installation: null,
+      worldbookEntries: [], regexes: [], scripts: [], diagnostics: [],
+      ...withoutComponentSelection(completeSnapshotEnvironment),
+      coverage: { ...completeSnapshotEnvironment.coverage, globalRegexes: true, presetRegexes: true,
+        characterScripts: false, scriptExecution: false },
+      environment: { ...completeSnapshotEnvironment.environment, scriptExecution: null },
+      unusableItems,
+      externalRegexes: locators,
+    };
+    expect(decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(frozenSnapshotEnvelopeV6Bytes))).toEqual(current);
+
+    // Locators need v7: no earlier reader represents them.
+    const v7Bytes = encodeWorkshopTavernSnapshotBytes(current);
+    const v7 = new TextDecoder().decode(v7Bytes);
+    expect(JSON.parse(v7).schemaVersion).toBe(7);
+    expect(v7).not.toContain('body');
+    expect(decodeWorkshopTavernSnapshotBytes(v7Bytes)).toEqual(current);
+    // Without external Regexes the same data is v6 exactly, so an earlier page still reads it.
+    const withoutLocators = { ...current, externalRegexes: [] };
+    expect(JSON.parse(new TextDecoder().decode(encodeWorkshopTavernSnapshotBytes(withoutLocators))).schemaVersion).toBe(6);
+
+    // A locator names one position of its collection, apart from unusable items.
+    expect(zodIssuesThrownBy(() => encodeWorkshopTavernSnapshotBytes({
+      ...current, externalRegexes: [...locators, { ...locators[0]!, position: 2 }],
+    }))).toContainEqual(zodIssue(['externalRegexes', 3], 'custom'));
   });
 
   it('reads frozen v6 bytes, keeping unusable items, notices and fields a reader does not know', () => {
@@ -418,7 +482,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }))).toContainEqual(zodIssue(['diagnostics', 0, 'code'], 'invalid_format'));
   });
 
-  it('writes host messages down to V9 while reading the shipped V1-V8 envelopes', () => {
+  it('writes host messages down to V9 while reading the V1-V12 envelopes', () => {
     const data = {
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,
@@ -432,17 +496,17 @@ describe('Workshop Tavern protocol codecs', () => {
     const current = workshopTavernHostMessageCodec.encode(data);
 
     // Wire contract: the host message envelope version.
-    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(11);
-    // A message without a v10 or v11 reason stays readable by shipped v9 pages.
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(12);
+    // A message without a v10, v11 or v12 reason stays readable by shipped v9 pages.
     expect(current.schemaVersion).toBe(9);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 10, 11]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12]) {
       expect(workshopTavernHostMessageCodec.decode({
         schemaVersion,
         data,
       }).data).toEqual(data);
     }
     expect(workshopTavernHostMessageCodec.safeDecode({
-      schemaVersion: 12,
+      schemaVersion: 13,
       data,
     }).success).toBe(false);
   });
@@ -644,7 +708,7 @@ describe('Workshop Tavern protocol codecs', () => {
       sessionNonce,
       type: 'prepare-apply',
       actionId: 'action_0123456789',
-      plan: workshopTavernApplyPlanSchemaV2.parse(emptySourceTargetPlan),
+      plan: workshopTavernApplyPlanSchemaV3.parse(emptyPlanV3),
       registrySnapshot,
       artifacts: [],
     });
@@ -681,7 +745,7 @@ describe('Workshop Tavern protocol codecs', () => {
       .toEqual(removalPlan);
   });
 
-  it('carries script entries only in plan V2 and frame Envelope v2', () => {
+  it('carries script entries only in plan V2 and reads its frame v2 as plan V3', () => {
     const release = {
       packageId: 'mod:publisher.example',
       version: '1.0.0',
@@ -721,7 +785,6 @@ describe('Workshop Tavern protocol codecs', () => {
       target: { ...scriptPlan.target, packages: [{ ...scriptPlan.target.packages[0], contentVersion: 1 }] },
     }).success).toBe(false);
 
-    const shippedFrameReader = workshopTavernFrameMessageDataSchemaV1;
     const message = {
       source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
       channelId,
@@ -734,41 +797,25 @@ describe('Workshop Tavern protocol codecs', () => {
       },
       artifacts: [],
     };
-    const scriptFrame = workshopTavernFrameMessageCodec.encode({ ...message, plan });
-    expect(scriptFrame.schemaVersion).toBe(2);
-    expect(() => workshopTavernFrameMessageCodec.encodeAt(1, { ...message, plan })).toThrow(TypeError);
-    expect(workshopTavernFrameMessageCodec.decode(scriptFrame).data).toEqual({ ...message, plan });
-    // A host released before script support reads only Envelope v1 and rejects this one.
-    expect(shippedFrameReader.safeParse(scriptFrame.data).success).toBe(false);
-
-    const scriptlessPlan = workshopTavernApplyPlanSchemaV2.parse({
-      ...scriptPlan,
-      target: {
-        ...scriptPlan.target,
-        packages: [{
-          ...scriptPlan.target.packages[0],
-          contentVersion: 1,
-          entries: [scriptPlan.target.packages[0].entries[0]],
-        }],
+    // A page released with plan V2 wrote this frame v2; it reads as the plan V3
+    // that means the same, without the component selection.
+    const scriptFrame = { schemaVersion: 2, data: { ...message, plan } };
+    expect(workshopTavernFrameMessageCodec.decode(scriptFrame).data).toEqual({
+      ...message,
+      plan: {
+        ...emptyPlanV3,
+        evidence: plan.evidence,
+        target: {
+          ...emptyPlanV3.target,
+          packages: plan.target.packages,
+        },
       },
     });
-    const scriptlessFrame = workshopTavernFrameMessageCodec.encode({ ...message, plan: scriptlessPlan });
-    expect(scriptlessFrame.schemaVersion).toBe(1);
-    const { contentVersion: _contentVersion, ...shippedPackage } = scriptlessPlan.target.packages[0]!;
-    expect(shippedFrameReader.parse(scriptlessFrame.data)).toEqual({
-      ...message,
-      plan: { ...scriptlessPlan, target: { ...scriptlessPlan.target, packages: [shippedPackage] } },
-    });
-    expect(workshopTavernFrameMessageCodec.decode(scriptlessFrame).data).toEqual({ ...message, plan: scriptlessPlan });
-    // The tag, not the kinds present, decides: a package tagged 2 keeps frame v2.
-    const taggedPlan = workshopTavernApplyPlanSchemaV2.parse({
-      ...scriptlessPlan,
-      target: { ...scriptlessPlan.target, packages: [{ ...scriptlessPlan.target.packages[0], contentVersion: 2 }] },
-    });
-    expect(workshopTavernFrameMessageCodec.encode({ ...message, plan: taggedPlan }).schemaVersion).toBe(2);
+    // A host released before script support reads only Envelope v1 and rejects this one.
+    expect(workshopTavernFrameMessageDataSchemaV1.safeParse(scriptFrame.data).success).toBe(false);
   });
 
-  it('writes the shipped frame v1 bytes for every message v1 represents', () => {
+  it('writes the shipped frame v1 bytes for every other message and reads the shipped v1 plan', () => {
     // Golden messages from the shipped frame v1 writer at bd3063dbe, before
     // script support. Typed bytes are written as {"$bytes":[...]}.
     const shippedFrames = [
@@ -803,59 +850,68 @@ describe('Workshop Tavern protocol codecs', () => {
       { ...base, type: 'terminal-ack', actionId: 'action_0123456789' },
       { ...base, type: 'cancel', actionId: 'action_0123456789' },
       { ...base, type: 'dismiss-modal', actionId: 'connect_0123456789' },
-      {
-        ...base,
-        type: 'prepare-apply',
-        actionId: 'action_0123456789',
-        plan: {
-          ...emptySourceTargetPlan,
-          evidence: [evidence],
-          source: {
-            componentSelection: null,
-            packages: [{
-              release,
-              contentVersion: 1,
-              entries: [
-                { entryId: 'worldbook-entry', kind: 'worldbook', enabled: true },
-                { entryId: 'regex-entry', kind: 'regex', enabled: false },
-              ],
-            }],
-            cardRegexes: [],
-            primaryWorldbooks: [{ sourceId: 'primary_0123456789', enabled: true }],
-          },
-          target: {
-            componentSelection: {
-              coreVersion: '5.3.0',
-              cardManifestHash: `sha256:${'d'.repeat(64)}`,
-              selectedComponentIds: ['daoyuan.b', 'daoyuan.a', 'daoyuan.b'],
-            },
-            packages: [{
-              release,
-              installationOwnership: 'manual',
-              contentVersion: 1,
-              entries: [
-                { entryId: 'worldbook-entry', kind: 'worldbook', enabled: true, body: { mode: 'preserve-current' } },
-                { entryId: 'character-entry', kind: 'character', enabled: true, body: { mode: 'restore-signed' } },
-                { entryId: 'regex-entry', kind: 'regex', enabled: true, body: { mode: 'restore-signed' } },
-              ],
-            }],
-            cardRegexes: [],
-            primaryWorldbooks: [{ sourceId: 'primary_0123456789', enabled: false }],
-          },
-        },
-        registrySnapshot: { descriptorBytes: new Uint8Array([1, 2]), indexBytes: new Uint8Array([3]) },
-        artifacts: [{ release: evidence, releaseDocumentBytes: new Uint8Array([4]), artifactBytes: new Uint8Array([5, 6]) }],
-      },
-    ].map((message) => workshopTavernFrameMessageDataSchemaV2.parse(message));
+    ].map((message) => workshopTavernFrameMessageDataSchemaV3.parse(message));
+    const otherFrames = shippedFrames.slice(0, messages.length);
 
     expect(messages.map((message) => frameJson(workshopTavernFrameMessageCodec.encode(message))))
-      .toEqual(shippedFrames);
+      .toEqual(otherFrames);
     expect(messages.map((message) => frameJson(workshopTavernFrameMessageCodec.encodeAt(1, message))))
-      .toEqual(shippedFrames);
+      .toEqual(otherFrames);
     for (const message of messages) {
       expect(workshopTavernFrameMessageCodec.decode(workshopTavernFrameMessageCodec.encode(message)).data)
         .toEqual(message);
     }
+
+    // The shipped plan reads as the plan V3 that means the same: packages of
+    // entry-content 1 that patch nothing, and no component selection.
+    const shippedPlanFrame = JSON.parse(shippedFrames.at(-1)!, (_key, item: unknown) => (
+      typeof item === 'object' && item !== null && '$bytes' in item
+        ? new Uint8Array((item as { $bytes: number[] }).$bytes)
+        : item
+    )) as unknown;
+    const prepareApply = {
+      ...base,
+      type: 'prepare-apply',
+      actionId: 'action_0123456789',
+      plan: {
+        ...emptyPlanV3,
+        evidence: [evidence],
+        source: {
+          ...emptyPlanV3.source,
+          packages: [{
+            release,
+            contentVersion: 1,
+            entries: [
+              { entryId: 'worldbook-entry', kind: 'worldbook', enabled: true },
+              { entryId: 'regex-entry', kind: 'regex', enabled: false },
+            ],
+          }],
+          primaryWorldbooks: [{ sourceId: 'primary_0123456789', enabled: true }],
+        },
+        target: {
+          ...emptyPlanV3.target,
+          packages: [{
+            release,
+            installationOwnership: 'manual',
+            contentVersion: 1,
+            entries: [
+              { entryId: 'worldbook-entry', kind: 'worldbook', enabled: true, body: { mode: 'preserve-current' } },
+              { entryId: 'character-entry', kind: 'character', enabled: true, body: { mode: 'restore-signed' } },
+              { entryId: 'regex-entry', kind: 'regex', enabled: true, body: { mode: 'restore-signed' } },
+            ],
+          }],
+          primaryWorldbooks: [{ sourceId: 'primary_0123456789', enabled: false }],
+        },
+      },
+      registrySnapshot: { descriptorBytes: new Uint8Array([1, 2]), indexBytes: new Uint8Array([3]) },
+      artifacts: [{ release: evidence, releaseDocumentBytes: new Uint8Array([4]), artifactBytes: new Uint8Array([5, 6]) }],
+    };
+    const decoded = workshopTavernFrameMessageCodec.decode(shippedPlanFrame).data;
+    expect(decoded).toEqual(prepareApply);
+    // A plan V3 has no earlier form: it is always written as frame v3.
+    expect(workshopTavernFrameMessageCodec.encode(decoded).schemaVersion).toBe(3);
+    expect(() => workshopTavernFrameMessageCodec.encodeAt(1, decoded)).toThrow(TypeError);
+    expect(() => workshopTavernFrameMessageCodec.encodeAt(2, decoded)).toThrow(TypeError);
   });
 
   it('rejects every pre-rebaseline envelope instead of migrating it', () => {
@@ -1582,7 +1638,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(false);
   });
 
-  it('upgrades a superseded Workshop character-pool body in place in the same v2 as scripts', () => {
+  it('admits a reviewed in-place character-pool upgrade only in plan V2, which has no V3 form', () => {
     const [coreVersion, otherCoreVersion] = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions;
     const slotIndex = 2;
     const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slotIndex];
@@ -1675,23 +1731,12 @@ describe('Workshop Tavern protocol codecs', () => {
       artifacts: [],
     };
     const plan = workshopTavernApplyPlanSchemaV2.parse(upgradePlan());
-    const frame = workshopTavernFrameMessageCodec.encode({ ...message, plan });
-    expect(frame.schemaVersion).toBe(2);
-    expect(() => workshopTavernFrameMessageCodec.encodeAt(1, { ...message, plan }))
-      .toThrow(TypeError);
-    // A shipped v1 host rejects the upgrade before mutation; reloading loads v2.
+    const frame = { schemaVersion: 2, data: { ...message, plan } };
+    // A shipped v1 host rejects the upgrade before mutation.
     expect(workshopTavernFrameMessageDataSchemaV1.safeParse(frame.data).success).toBe(false);
-    expect(workshopTavernFrameMessageCodec.decode(frame).data).toEqual({ ...message, plan });
-    // Preview-only v3 is neither a historical reader nor a registered writer.
-    expect(workshopTavernFrameMessageCodec.safeDecode({ ...frame, schemaVersion: 3 }).success)
-      .toBe(false);
-    expect(() => workshopTavernFrameMessageCodec.encodeAt(3 as never, { ...message, plan }))
-      .toThrow(TypeError);
-    // A scriptless plan without an in-place upgrade keeps shipped v1 bytes.
-    expect(workshopTavernFrameMessageCodec.encode({
-      ...message,
-      plan: workshopTavernApplyPlanSchemaV2.parse(emptySourceTargetPlan),
-    }).schemaVersion).toBe(1);
+    // Only the character-pool DLC changes these bodies now: the plan has no V3
+    // form, so the page that built it must reload.
+    expect(() => workshopTavernFrameMessageCodec.decode(frame)).toThrow(WorkshopTavernUnsupportedPlanError);
   });
 
   describe('V1 apply plans and installation summaries', () => {

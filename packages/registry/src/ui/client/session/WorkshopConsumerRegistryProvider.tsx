@@ -12,6 +12,7 @@ import {
   Fragment,
   type ReactNode,
 } from 'react';
+import * as Effect from 'effect/Effect';
 
 import {
   type WorkshopConsumerRegistryClient,
@@ -26,6 +27,7 @@ import {
 import { useToast } from '@daoyuan/ui/toast';
 import { createLifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   useWorkshopBrowserAuth,
@@ -166,9 +168,13 @@ implements WorkshopConsumerRegistrySessionPort {
   readonly retry = (): Promise<boolean> => this.#ensureSession().retry();
 
   readonly copyPinnedBytesForPreview = ():
-    Promise<WorkshopConsumerRegistryPinnedBytesV1> => (
-    this.#ensureSession().copyPinnedBytesForPreview()
-  );
+    Promise<WorkshopConsumerRegistryPinnedBytesV1> => {
+    const release = this.connect();
+    return runPromise(Effect.tryPromise({
+      try: () => this.#ensureSession().copyPinnedBytesForPreview(),
+      catch: (error) => error,
+    }).pipe(Effect.ensuring(Effect.sync(release))));
+  };
 
   #ensureSession(): WorkshopConsumerRegistrySessionPort {
     if (this.#session) return this.#session;
@@ -247,12 +253,15 @@ export function WorkshopConsumerRegistrySessionBoundary({
   children,
   createSession,
   retainMilliseconds = 0,
+  autoConnect = true,
   scopeKey = null,
 }: Readonly<{
   children: ReactNode;
   createSession: WorkshopConsumerRegistrySessionFactory;
   /** Keeps the session connected this long after its last boundary unmounts. */
   retainMilliseconds?: number;
+  /** Loads the Registry when the boundary mounts. Action-only boundaries connect on demand. */
+  autoConnect?: boolean;
   /** Identity the session is scoped to; a retained session never crosses it. */
   scopeKey?: string | null;
 }>) {
@@ -282,6 +291,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
     scopeKeyRef.current = scopeKey;
   }, [scopeKey]);
   useEffect(() => {
+    if (!autoConnect) return;
     if (retainMilliseconds <= 0) return session.connect();
     const previous = retainedSessions.get(createSession);
     if (previous && previous.session !== session) {
@@ -298,7 +308,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
       entry.scopeKey = scopeKeyRef.current;
       release();
     };
-  }, [createSession, retainMilliseconds, session]);
+  }, [autoConnect, createSession, retainMilliseconds, session]);
 
   const stale = snapshot.registrySnapshotSource === 'last-known-good';
   const [staleDismissed, setStaleDismissed] = useState(false);
@@ -345,12 +355,14 @@ export function WorkshopConsumerRegistrySessionBoundary({
 
 export function WorkshopConsumerRegistryProvider({
   children,
-}: Readonly<{ children: ReactNode }>) {
+  autoConnect = true,
+}: Readonly<{ children: ReactNode; autoConnect?: boolean }>) {
   const { snapshot } = useWorkshopBrowserAuth();
   return (
     <WorkshopConsumerRegistrySessionBoundary
       createSession={createBrowserWorkshopConsumerRegistrySession}
       retainMilliseconds={WORKSHOP_CONSUMER_REGISTRY_RETENTION_MILLISECONDS}
+      autoConnect={autoConnect}
       scopeKey={snapshot.session?.sessionKey ?? null}
     >
       {children}

@@ -8,14 +8,16 @@ import {
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernApplyPlan,
   type WorkshopTavernApplyPhaseV1,
   type WorkshopTavernArtifactTransferV1,
+  type WorkshopTavernHistoricalDocuments,
   type WorkshopTavernHostMessage,
   type WorkshopTavernInstallationInspectionV1,
   type WorkshopTavernMaintenanceRepairV1,
   type WorkshopTavernMaintenanceSummaryV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
+  type WorkshopTavernGlobalResetSummaryV1,
 } from '@daoyuan/domain/tavern';
 import {
   WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
@@ -63,6 +65,9 @@ export type WorkshopTavernBridgeState =
      * maintenance; the frame never sends maintenance commands otherwise.
      */
     installationMaintenance?: true;
+    /** Present only when the host announced the independent current-card reset. */
+    installationReset?: true;
+    installationGlobalReset?: true;
   }>
   | Readonly<{
     status: 'failed';
@@ -86,9 +91,10 @@ export type WorkshopTavernBridgeClient = Readonly<{
   subscribe(listener: () => void): () => void;
   captureSnapshot(): Promise<WorkshopTavernCapturedSnapshotV1>;
   prepareApply(
-    plan: WorkshopTavernApplyPlanV2,
+    plan: WorkshopTavernApplyPlan,
     copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1,
     artifacts: readonly WorkshopTavernArtifactTransferV1[],
+    historicalDocuments?: WorkshopTavernHistoricalDocuments,
   ): Promise<WorkshopTavernPreparedApplyV1>;
   applyPrepared(
     previewId: string,
@@ -102,6 +108,11 @@ export type WorkshopTavernBridgeClient = Readonly<{
     inspectionId: string,
     repairs: readonly WorkshopTavernMaintenanceRepairV1[],
   ): Promise<WorkshopTavernPreparedMaintenanceV1>;
+  prepareReset(
+    inspectionId: string,
+    manifest?: unknown,
+  ): Promise<WorkshopTavernPreparedResetV1>;
+  prepareGlobalReset(): Promise<WorkshopTavernPreparedGlobalResetV1>;
   applyMaintenance(
     previewId: string,
     planHash: string,
@@ -125,6 +136,18 @@ export type WorkshopTavernPreparedMaintenanceV1 = Readonly<{
   previewId: string;
   planHash: string;
   summary: WorkshopTavernMaintenanceSummaryV1;
+}>;
+
+export type WorkshopTavernPreparedResetV1 = Readonly<{
+  inspectionId: string;
+  previewId: string;
+  planHash: string;
+  summary: import('@daoyuan/domain/tavern').WorkshopTavernResetSummaryV1;
+}>;
+export type WorkshopTavernPreparedGlobalResetV1 = Readonly<{
+  previewId: string;
+  planHash: string;
+  summary: WorkshopTavernGlobalResetSummaryV1;
 }>;
 
 export type WorkshopTavernMaintenanceResultV1 = Readonly<{
@@ -216,6 +239,14 @@ type PendingAction =
   | (PendingActionBase & Readonly<{
     kind: 'prepare-maintenance';
     resolve(prepared: WorkshopTavernPreparedMaintenanceV1): void;
+  }>)
+  | (PendingActionBase & Readonly<{
+    kind: 'prepare-reset';
+    resolve(prepared: WorkshopTavernPreparedResetV1): void;
+  }>)
+  | (PendingActionBase & Readonly<{
+    kind: 'prepare-global-reset';
+    resolve(prepared: WorkshopTavernPreparedGlobalResetV1): void;
   }>)
   | (PendingActionBase & {
     kind: 'apply-maintenance';
@@ -325,6 +356,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   // A terminal-ready recovery carries no capabilities; it reconnects the same
   // host, which keeps the capability its ready announced.
   let installationMaintenance = false;
+  let installationReset = false;
+  let installationGlobalReset = false;
 
   function notifyMutationTerminal(terminal: WorkshopTavernMutationTerminal): void {
     for (const listener of [...terminalListeners]) {
@@ -391,6 +424,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           && state.dismissible === next.dismissible
           && state.theme === next.theme
           && state.installationMaintenance === next.installationMaintenance
+          && state.installationReset === next.installationReset
+          && state.installationGlobalReset === next.installationGlobalReset
         )
       )
       && (
@@ -616,11 +651,15 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
 
   /** Maintenance commands fail the connection of a host that does not know them. */
   function dispatchMaintenanceAction<TResult>(
-    operation: 'inspect' | 'prepare-maintenance' | 'apply-maintenance',
+    operation: 'inspect' | 'prepare-maintenance' | 'prepare-reset' | 'prepare-global-reset' | 'apply-maintenance',
     createPending: Parameters<typeof dispatchAction<TResult>>[1],
     createDelivery: Parameters<typeof dispatchAction<TResult>>[2],
   ): Promise<TResult> {
-    if (state.status === 'ready' && state.installationMaintenance !== true) {
+    const supported = state.status === 'ready'
+      && state.installationMaintenance === true
+      && (operation !== 'prepare-reset' || state.installationReset === true)
+      && (operation !== 'prepare-global-reset' || state.installationGlobalReset === true);
+    if (!supported) {
       return Promise.reject(new WorkshopTavernBridgeTransportError(
         operation,
         'unsupported',
@@ -819,6 +858,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       active.ready = true;
       if (message.type === 'ready') {
         installationMaintenance = message.capabilities.installationMaintenance === true;
+        installationReset = message.capabilities.installationReset === true;
+        installationGlobalReset = message.capabilities.installationGlobalReset === true;
       }
       cancelConnectionDeadline();
       const dismissible = modalControl?.dismissible ?? true;
@@ -838,6 +879,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         generation: message.generation,
         dismissible,
         ...(installationMaintenance ? { installationMaintenance: true } : {}),
+        ...(installationReset ? { installationReset: true } : {}),
+        ...(installationGlobalReset ? { installationGlobalReset: true } : {}),
       });
       synchronizeReportingConsent();
       return;
@@ -1012,6 +1055,29 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         if (current.kind !== 'prepare-maintenance') return;
         current.resolve(Object.freeze({
           inspectionId: message.inspectionId,
+          previewId: message.previewId,
+          planHash: message.planHash,
+          summary: message.summary,
+        }));
+      });
+      return;
+    }
+    if (message.type === 'reset-prepared' && pending.kind === 'prepare-reset') {
+      settlePending(message.actionId, pending, (current) => {
+        if (current.kind !== 'prepare-reset') return;
+        current.resolve(Object.freeze({
+          inspectionId: message.inspectionId,
+          previewId: message.previewId,
+          planHash: message.planHash,
+          summary: message.summary,
+        }));
+      });
+      return;
+    }
+    if (message.type === 'global-reset-prepared' && pending.kind === 'prepare-global-reset') {
+      settlePending(message.actionId, pending, (current) => {
+        if (current.kind !== 'prepare-global-reset') return;
+        current.resolve(Object.freeze({
           previewId: message.previewId,
           planHash: message.planHash,
           summary: message.summary,
@@ -1269,6 +1335,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         modalControl = null;
         consumedApplyTerminal = null;
         installationMaintenance = false;
+        installationReset = false;
+        installationGlobalReset = false;
         options.targetWindow.addEventListener('message', receiveWindowMessage);
         options.targetWindow.addEventListener(
           'messageerror',
@@ -1347,9 +1415,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       );
     },
     prepareApply(
-      plan: WorkshopTavernApplyPlanV2,
+      plan: WorkshopTavernApplyPlan,
       copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1,
       artifacts: readonly WorkshopTavernArtifactTransferV1[],
+      historicalDocuments?: WorkshopTavernHistoricalDocuments,
     ): Promise<WorkshopTavernPreparedApplyV1> {
       return dispatchAction<WorkshopTavernPreparedApplyV1>(
         'prepare',
@@ -1371,10 +1440,12 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
               plan,
               registrySnapshot: registrySnapshotTransfer,
               artifacts: [...artifacts],
+              ...(historicalDocuments && { historicalDocuments }),
             }),
             transfer: [...new Set([
               registrySnapshotTransfer.descriptorBytes.buffer,
               registrySnapshotTransfer.indexBytes.buffer,
+              ...historicalDocuments?.map(({ bytes }) => bytes.buffer) ?? [],
               ...artifacts.flatMap((artifact) => [
                 artifact.releaseDocumentBytes.buffer,
                 artifact.artifactBytes.buffer,
@@ -1480,6 +1551,53 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         }),
       );
     },
+    prepareReset(
+      inspectionId: string,
+      manifest?: unknown,
+    ): Promise<WorkshopTavernPreparedResetV1> {
+      return dispatchMaintenanceAction<WorkshopTavernPreparedResetV1>(
+        'prepare-reset',
+        (resolve, reject) => ({
+          kind: 'prepare-reset',
+          timer: null,
+          resolve,
+          reject,
+        }),
+        (actionId, active) => ({
+          message: workshopTavernFrameMessageCodec.encode({
+            source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+            channelId: active.channelId,
+            sessionNonce: active.sessionNonce,
+            type: 'prepare-reset',
+            actionId,
+            inspectionId,
+            ...(manifest !== null && typeof manifest === 'object' && !Array.isArray(manifest)
+              ? { manifest: manifest as Record<string, unknown> }
+              : {}),
+          }),
+        }),
+      );
+    },
+    prepareGlobalReset(): Promise<WorkshopTavernPreparedGlobalResetV1> {
+      return dispatchMaintenanceAction<WorkshopTavernPreparedGlobalResetV1>(
+        'prepare-global-reset',
+        (resolve, reject) => ({
+          kind: 'prepare-global-reset',
+          timer: null,
+          resolve,
+          reject,
+        }),
+        (actionId, active) => ({
+          message: workshopTavernFrameMessageCodec.encode({
+            source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+            channelId: active.channelId,
+            sessionNonce: active.sessionNonce,
+            type: 'prepare-global-reset',
+            actionId,
+          }),
+        }),
+      );
+    },
     applyMaintenance(
       previewId: string,
       planHash: string,
@@ -1553,6 +1671,14 @@ const SERVER_BRIDGE_CLIENT: WorkshopTavernBridgeClient = Object.freeze({
   )),
   prepareMaintenance: () => Promise.reject(new WorkshopTavernBridgeTransportError(
     'prepare-maintenance',
+    'unavailable',
+  )),
+  prepareReset: () => Promise.reject(new WorkshopTavernBridgeTransportError(
+    'prepare-reset',
+    'unavailable',
+  )),
+  prepareGlobalReset: () => Promise.reject(new WorkshopTavernBridgeTransportError(
+    'prepare-global-reset',
     'unavailable',
   )),
   applyMaintenance: () => Promise.reject(new WorkshopTavernBridgeTransportError(

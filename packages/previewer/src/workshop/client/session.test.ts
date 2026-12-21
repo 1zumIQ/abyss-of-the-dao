@@ -92,17 +92,14 @@ function projectionWithPackageIntents(
   });
 }
 
-function projectionWithComponentSelectionReset(
-): WorkshopPreviewWorkerViewState['projection'] {
-  const availableCore = Object.freeze({
-    kind: 'component' as const,
-    id: 'daoyuan.core',
-    version: '5.3.0',
-    required: true,
-    addressable: true,
-    implementation: null,
-    entries: Object.freeze([]),
-  });
+/**
+ * An exact single-core card as the Worker projects it after import, with
+ * Auto-resolve admitted: an installed release's historical relation (such as
+ * a dependency on the character-injection component, now the character-pool
+ * DLC) leaves the unchecked proposal invalid until the resolver reconciles it.
+ */
+function projectionAdmittingRepair(installed = false): WorkshopPreviewWorkerViewState['projection'] {
+  const release = { version: '1.0.0', artifactSha256: 'a'.repeat(64), availability: 'available' as const };
   const actual = Object.freeze({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
@@ -111,18 +108,21 @@ function projectionWithComponentSelectionReset(
     coreVersion: '5.3.0',
     cardManifestHash: `sha256:${'e'.repeat(64)}`,
     closureStatus: 'complete' as const,
-    availableComponents: Object.freeze([availableCore]),
-    components: Object.freeze([Object.freeze({
-      ...availableCore,
+    core: Object.freeze({
+      kind: 'core' as const,
+      id: 'daoyuan.core' as const,
+      version: '5.3.0',
+      entries: Object.freeze([]),
+      entryGroups: Object.freeze([]),
       diagnostics: Object.freeze([]),
-    })]),
-    packages: Object.freeze([]),
-    diagnostics: Object.freeze([Object.freeze({
-      code: 'CARD_COMPONENT_SELECTION_RESET' as const,
-      effect: 'warning' as const,
-    })]),
+    }),
+    packages: installed ? [{
+      kind: 'package' as const, id: 'dlc:daoyuan.installed', packageType: 'dlc' as const,
+      installationOwnership: 'manual' as const, selectedRelease: release, observedReleases: [release], entries: [], diagnostics: [],
+    }] : [],
+    diagnostics: Object.freeze([]),
   }) satisfies LocalPreviewActualStateV1;
-  return createLocalPreviewProjectionV1({
+  const projection = createLocalPreviewProjectionV1({
     registryIndex: null,
     actual,
     proposalState: createLocalPreviewProposalStateV1(actual),
@@ -135,6 +135,33 @@ function projectionWithComponentSelectionReset(
     tavernInstallationPackageIds: null,
     missingActualReason: 'pending-card-context',
   });
+  return {
+    ...projection,
+    capabilities: { ...projection.capabilities, repair: true },
+    graph: {
+      ...projection.graph,
+      verdict: {
+        status: 'verdict',
+        verdict: 'invalid',
+        reason: null,
+        diagnosticCodes: ['DEPENDENCY_MISSING'],
+      },
+    },
+    overlay: {
+      ...projection.overlay,
+      state: 'blocked',
+      items: [{
+        code: 'DEPENDENCY_MISSING',
+        severity: 'blocked',
+        details: [],
+        omittedDetailCount: 0,
+        nodeIds: [],
+        edgeIds: [],
+        unresolvedRelationIds: [],
+        explanations: [],
+      }],
+    },
+  };
 }
 
 function viewState(
@@ -355,7 +382,7 @@ describe('Workshop preview client session', () => {
     const fake = createFakeWorker();
     const { options } = createSessionOptions(fake);
     const session = new WorkshopPreviewSession({ ...options, lifecycleTarget: null });
-    const initial = viewState({ projection: projectionWithComponentSelectionReset() });
+    const initial = viewState({ projection: projectionAdmittingRepair() });
     const start = session.start();
     await nextMicrotask();
     fake.emit(responseFor(fake.requests[0]!, initial));
@@ -450,20 +477,40 @@ describe('Workshop preview client session', () => {
 
   });
 
-  it('dispatches component selection as a structural resolver action', async () => {
+  it('dispatches an Entry Group batch as one direct switch action', async () => {
     const { fake, session } = await startSession();
 
-    const componentId = 'daoyuan.regex.workshop_character_injection';
-    const selection = session.selectComponent(componentId);
+    const action = {
+      kind: 'apply-entry-group' as const,
+      groupId: 'daoyuan.xuantian',
+      action: 'restore-defaults' as const,
+    };
+    const applied = session.applyDirectSwitch(action);
     await vi.waitFor(() => {
-      expect(fake.requests[1]).toMatchObject({
-        kind: 'select-component',
-        componentId,
-      });
+      expect(fake.requests[1]).toMatchObject({ kind: 'apply-direct-switch', action });
     });
     fake.emit(responseFor(fake.requests[1]!));
 
-    await expect(selection).resolves.toEqual(expect.any(Object));
+    await expect(applied).resolves.toEqual(expect.any(Object));
+    expect(fake.requests).toHaveLength(2);
+  });
+
+  it('dispatches replacement restores as one local action without resolving', async () => {
+    const { fake, session } = await startSession();
+
+    const targets = [
+      { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.玄天界低阶随机npc注入' },
+      { packageId: 'mod:daoyuan.archive', entryId: 'entry_018f0000-0000-7000-8000-000000000001' },
+    ];
+    const restored = session.restoreReplacementTargets(targets);
+    await vi.waitFor(() => {
+      expect(fake.requests[1]).toMatchObject({ kind: 'restore-replacement-targets', targets });
+    });
+    const restoredState = viewState();
+    fake.emit(responseFor(fake.requests[1]!, restoredState));
+
+    await expect(restored).resolves.toEqual(restoredState);
+    expect(fake.requests).toHaveLength(2);
   });
 
   it('automatically verifies actual ReleaseDocuments after a local import', async () => {
@@ -596,7 +643,7 @@ describe('Workshop preview client session', () => {
       if (stage === 'automatic-check') {
         await vi.waitFor(() => expect(fake.requests[3]?.kind).toBe('complete-actual-release-documents'));
         fake.emit(responseFor(fake.requests[3]!, viewState({
-          card: { status: 'exact', coreVersion: '5.3.0' }, projection: projectionWithComponentSelectionReset(),
+          card: { status: 'exact', coreVersion: '5.3.0' }, projection: projectionAdmittingRepair(),
         })));
         await vi.waitFor(() => expect(fake.requests[4]?.kind).toBe('repair'));
         const repair = fake.requests[4]!;
@@ -653,32 +700,50 @@ describe('Workshop preview client session', () => {
     await expect(imported).resolves.toEqual(reconciled);
   });
 
-  it('reconciles current dependencies after an old-core component reset', async () => {
+  it.each([
+    {
+      reason: 'a historical relation admits Auto-resolve',
+      state: () => viewState({ card: { status: 'exact', coreVersion: '5.3.0' }, projection: projectionAdmittingRepair() }),
+    },
+    {
+      reason: 'all built-ins were removed and injection needs evaluation',
+      state: () => viewState({ card: {
+        status: 'exact', coreVersion: '5.7.0',
+        bundleControls: {
+          directoryChanged: true, directDirectory: false,
+          bundles: [{ packageId: 'dlc:daoyuan.example', displayName: 'Example', installed: false, entries: [] }],
+        },
+      } }),
+    },
+  ])('reconciles after import when $reason', async ({ state }) => {
     const { fake, session } = await startSession();
-
-    const card = {
-      status: 'exact' as const,
-      coreVersion: '5.3.0',
-    };
+    const reset = state();
     const imported = session.importCardBytes(new Uint8Array([1]));
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
-    fake.emit(responseFor(fake.requests[1]!, viewState({ card })));
+    fake.emit(responseFor(fake.requests[1]!, reset));
     await answerEmptyHydrationPlan(fake, 2);
-    const reset = viewState({
-      card,
-      projection: projectionWithComponentSelectionReset(),
-    });
     fake.emit(responseFor(fake.requests[3]!, reset));
-
     await vi.waitFor(() => expect(fake.requests[4]?.kind).toBe('repair'));
-    const repair = fake.requests[4]!;
-    const reconciled = viewState({
-      card,
-      projection: projectionWithComponentSelectionReset(),
-    });
-    fake.emit(responseFor(repair, reconciled));
+    fake.emit(responseFor(fake.requests[4]!, reset));
+    await expect(imported).resolves.toEqual(reset);
+  });
 
-    await expect(imported).resolves.toEqual(reconciled);
+  it('leaves a conflicting installed release and its native DLC switches for explicit repair', async () => {
+    const { fake, session } = await startSession();
+    const state = viewState({
+      card: { status: 'exact', coreVersion: '5.6.0', bundleControls: {
+        directoryChanged: false, directDirectory: false,
+        bundles: [{ packageId: 'dlc:daoyuan.mvu_statusbar', displayName: 'MVU', installed: true, entries: [] }],
+      } },
+      projection: projectionAdmittingRepair(true),
+    });
+    const imported = session.importCardBytes(new Uint8Array([1]));
+    await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
+    fake.emit(responseFor(fake.requests[1]!, state));
+    await answerEmptyHydrationPlan(fake, 2);
+    fake.emit(responseFor(fake.requests[3]!, state));
+    await expect(imported).resolves.toEqual(state);
+    expect(fake.requests.map(request => request.kind)).not.toContain('repair');
   });
 
   it('does not run the automatic check after importing an unsupported card', async () => {
@@ -694,7 +759,7 @@ describe('Workshop preview client session', () => {
     await answerEmptyHydrationPlan(fake, 2);
     const hydrated = viewState({
       card,
-      projection: projectionWithComponentSelectionReset(),
+      projection: projectionAdmittingRepair(),
     });
     fake.emit(responseFor(fake.requests[3]!, hydrated));
 
@@ -746,6 +811,8 @@ describe('Workshop preview client session', () => {
           contentStatus: 'exact',
           notice: null,
           entries: [],
+          entryGroups: [],
+          patches: [],
         },
       },
     });
@@ -1274,6 +1341,29 @@ describe('Workshop preview client session', () => {
 
     await expect(action).resolves.toEqual(committed);
     expect(fetchReleaseDocuments).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an unavailable optional document explicitly and keeps the first proposal', async () => {
+    const fake = createFakeWorker();
+    const session = new WorkshopPreviewSession({
+      ...createSessionOptions(fake).options, lifecycleTarget: null,
+      registryResources: { fetchReleaseDocuments: async () => { throw new WorkshopPreviewReleaseDocumentReadError(); } },
+    });
+    const start = session.start();
+    await vi.waitFor(() => expect(fake.requests[0]?.kind).toBe('bootstrap-registry'));
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+    const action = session.repair();
+    await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('repair'));
+    const { sessionRevision, actionId } = fake.requests[1]!;
+    fake.emit({
+      kind: 'release-document-fetch-plan', sessionRevision, actionId, requestId: actionId, optionalPool: true,
+      resources: [{ url: 'https://workshop-content.example/pool/release-document.json', byteLength: 12 }],
+    });
+    await vi.waitFor(() => expect(fake.requests[2]).toMatchObject({ kind: 'release-document-load-failed', requestId: actionId }));
+    fake.emit(responseFor(fake.requests[2]!, { ...viewState(), poolPlan: 'static' }));
+    await expect(action).resolves.toMatchObject({ poolPlan: 'static' });
+    session.dispose();
   });
 
   it('does not let an aborted ReleaseDocument fetch supersede a newer action', async () => {

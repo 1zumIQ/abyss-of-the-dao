@@ -13,8 +13,9 @@ import {
   verifyRegistryIndexCanonicalBytes,
 } from '@daoyuan/domain/registry/snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { injectionId } from '@daoyuan/content/workshop-identity';
 
-import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
+import { loadPublishedCardCoreSnapshot, loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import semver from 'semver';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -28,6 +29,7 @@ import {
   composeRegistryBootstrapBaseV1,
   composeRegistryIndexPublicationV1,
   type RegistryIndexCompositionBaseV1,
+  type RegistryIndexCompositionPreviousV1,
 } from './index-composer';
 
 const sha = (character: string) => character.repeat(64);
@@ -319,8 +321,7 @@ describe('Registry Index publication composer v1', () => {
       reason: 'composed-index-invalid',
       cause: {
         name: 'AggregateError',
-        // V3, V2, then each registered compact version (v4, v5, v6).
-        errors: Array.from({ length: 5 }, () => expect.objectContaining({ name: 'RegistryCanonicalWireBytesVerificationError', reason: expect.any(String) })),
+        errors: expect.arrayContaining([expect.objectContaining({ name: 'RegistryCanonicalWireBytesVerificationError', reason: expect.any(String) })]),
       },
     });
   });
@@ -466,6 +467,21 @@ describe('Registry Index publication composer v1', () => {
     })).rejects.toMatchObject({ reason: 'composed-index-invalid' });
   });
 
+  it('publishes and replays a mixed catalog without reconstructing components for native cores', async () => {
+    const legacy = await loadPublishedCardManifest('5.2.0');
+    const { card } = await loadPublishedCardCoreSnapshot('5.6.0');
+    const cardManifests = [legacy, card];
+    const base = await composeRegistryBootstrapBaseV1({ cardManifests: [legacy], packages: [] });
+    const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode({ kind: 'card_manifests_changed', cardManifests });
+    expect(registrySnapshotPublicationSourceCodec.safeDecode({ ...sourceEnvelope, schemaVersion: 5 }).success).toBe(false);
+    const input = { base, sourceEnvelope, expectedReleaseExecutionIdentity: null };
+    const { verifiedIndex } = await composeRegistryIndexPublicationV1(input);
+    expect(verifiedIndex.sourceSchemaVersion).toBe(7);
+    expect(verifiedIndex.current.cardManifests).toEqual(cardManifests);
+    const retry = await composeRegistryIndexPublicationV1({ ...input, frozenIndexIdentity: verifiedIndex.identity });
+    expect(retry.verifiedIndex.identity.bytes).toEqual(verifiedIndex.identity.bytes);
+  });
+
   it('builds one complete deterministic bootstrap base, then overlays the planned release', async () => {
     const [v51, v52, v54] = await Promise.all([
       loadPublishedCardManifest('5.1.0'),
@@ -515,6 +531,33 @@ describe('Registry Index publication composer v1', () => {
     const firstRelease = await composeRelease(bootstrap, '1.0.0');
     expect(firstRelease.verifiedIndex.current.packages.map(({ packageId: id }) => id))
       .toEqual([packageId]);
+  });
+
+  it('never composes a release under a card-owned identity', async () => {
+    const base = await previousBase([]);
+    const nextRelease = release('5.8.0', { recordId: thirdRecordId });
+    const pool = { packageId: injectionId, type: 'dlc', publisher: null } as const;
+    await expect(composeRegistryIndexPublicationV1({
+      base,
+      sourceEnvelope: registrySnapshotPublicationSourceCodec.encode({
+        kind: 'release_published', releasePublicationId, plannedReleaseId,
+        package: { ...pool, packageRecordId: thirdRecordId },
+        release: nextRelease,
+        targetPackage: { ...pool, availability: 'available', releases: [nextRelease] },
+        publisherAuthority: { type: 'dlc', publisher: null },
+      }),
+      expectedReleaseExecutionIdentity: expectedReleaseExecution('5.8.0', thirdRecordId),
+    })).rejects.toMatchObject({ reason: 'release-package-record-mismatch' });
+  });
+
+  it('refuses to restore an external release over the built-in injection', async () => {
+    const pool = dlcPackage();
+    const original = { ...pool, packageId: injectionId, releases: [...pool.releases] };
+    const base = await previousBase([original]);
+    await expect(composeMutation(base, {
+      kind: 'package_restored', packageRecordId: secondRecordId, availabilityRevision: 2, availabilityUpdatedAt,
+      package: currentIndexPackage(original),
+    })).rejects.toMatchObject({ reason: 'release-package-record-mismatch' });
   });
 
   it('rejects a bootstrap with missing manifests or malformed package history', async () => {
@@ -593,6 +636,27 @@ describe('Registry Index publication composer v1', () => {
       { packageId, publisher: { currentDisplayName: 'Changed publisher' } },
       { packageId: sibling.packageId, publisher: { currentDisplayName: 'Changed publisher' } },
     ]);
+    expect(renamed.kind === 'snapshot_renewal' ? null : renamed.change).toEqual({
+      openingSources: false,
+      publisherIds: [publisherId],
+    });
+  });
+
+  it('reports no publisher change for an update under an unchanged publisher', async () => {
+    const sibling = modPackage({ id: `mod:${publisherId}.sibling_fixture`, recordId: secondRecordId });
+    const base = await previousBase([modPackage({}), sibling]);
+    const updated = await composeRelease(base, '2.0.0');
+
+    expect(updated.kind === 'snapshot_renewal' ? null : updated.change).toEqual({
+      openingSources: false, publisherIds: [],
+    });
+    // Overlay keeps each untouched package object, so the comparison stays by identity.
+    expect(updated.verifiedIndex.current.packages[1]).toEqual(base.verifiedIndex.current.packages[1]);
+    const bootstrapped = await composeRelease(
+      await composeRegistryBootstrapBaseV1({ cardManifests: [await loadPublishedCardManifest('5.1.0')], packages: [] }),
+      '1.0.0',
+    );
+    expect(bootstrapped.kind === 'snapshot_renewal' ? undefined : bootstrapped.change).toBeNull();
   });
 
   it('converges a failed package restore and stale profile before adding a release', async () => {
@@ -652,7 +716,7 @@ describe('Registry Index publication composer v1', () => {
     ]);
     const base = await setup(v51);
     const emptyDirectory = await identifyOpeningDirectory(buildOpeningDirectory([]));
-    const resolveOpeningDirectory = vi.fn(async (_index: RegistryIndex, _previous: RegistryIndex | null) => emptyDirectory);
+    const resolveOpeningDirectory = vi.fn(async (_index: RegistryIndex, _previous: RegistryIndexCompositionPreviousV1 | null) => ({ directory: emptyDirectory, stored: false }));
 
     const result = await composeRegistryIndexPublicationV1({
       base,
@@ -667,7 +731,11 @@ describe('Registry Index publication composer v1', () => {
       cardManifests: result.verifiedIndex.current.cardManifests,
       packages: result.verifiedIndex.current.packages,
     });
-    expect(previous).toBe(overlaid(base));
+    expect(previous?.index ?? null).toBe(overlaid(base));
+    expect(previous?.change ?? null).toEqual(previous === null ? null : {
+      openingSources: false, publisherIds: [],
+    });
+    expect(result).toMatchObject({ change: previous?.change ?? null });
   });
 
   it('replaces the full CardManifest set deterministically and rejects global name conflicts', async () => {

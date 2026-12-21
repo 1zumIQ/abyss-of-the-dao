@@ -11,6 +11,7 @@ export const regexEditorKind: EditorEntryKind<'regex'> = {
   labelMaxLength: WORKSHOP_CONTENT_NAME_MAX_LENGTH,
   importedEntry: (candidate) => ({
     type: 'regex',
+    operation: 'add',
     content: {
       id: candidate.sourceId ?? FALLBACK_REGEX_ID,
       ...candidate.content,

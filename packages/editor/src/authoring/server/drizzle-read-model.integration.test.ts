@@ -1,5 +1,6 @@
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { storedSubmissionContentDataSchema } from '@daoyuan/domain/submission/content';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { isAddedEntityEntry } from '@daoyuan/editor/domain/entry-operations';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { eq, sql } from 'drizzle-orm';
@@ -51,7 +52,6 @@ import {
   encodeSubmissionContent,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
-  sha256CanonicalJson,
 } from '@daoyuan/validation/server/canonical';
 import {
   encodeValidatedSnapshotSubmissionCandidate,
@@ -197,6 +197,7 @@ function createValidationFixtureDraft() {
     entries: {
       [entryId]: {
         type: 'worldbook',
+        operation: 'add',
         content: {
           displayName: 'Snow',
           images: [],
@@ -411,7 +412,7 @@ async function submitActiveWorkflowWithCover(): Promise<void> {
     await removeActiveWorkflow();
     await insertRejectedSubmissionEvidence({
       detailsEnvelope: rejection,
-      detailsHash: sha256CanonicalJson(rejection).sha256,
+      detailsHash: canonicalJsonSha256(rejection),
       contentEnvelope: candidate.envelope,
       contentHash: candidate.contentHash,
       payloadBytes: candidate.payloadBytes,
@@ -668,7 +669,7 @@ describe('Workshop authoring private read models', () => {
   it('reads Dashboard and section summaries without decoding unrelated large entry bodies', async () => {
     const draft = createValidationFixtureDraft();
     const entry = draft.entries[entryId]!;
-    if (!isWorkshopEntityEntry(entry)) throw new Error('Expected a worldbook fixture');
+    if (!isAddedEntityEntry(entry)) throw new Error('Expected a worldbook addition fixture');
     await replaceActiveDraftEnvelope({
       schemaVersion: 3,
       data: {
@@ -699,7 +700,7 @@ describe('Workshop authoring private read models', () => {
     expect(result.dashboard.packages.find(({ slug }) => slug === 'snow')).toMatchObject({ displayName: 'Active', version: '1.0.0' });
     expect(result.shell).toMatchObject({ contentSummary: { entryCount: 1, styleCount: 1, hasReadme: true } });
     expect(result.basic?.displayName).toBe('Active');
-    expect(result.entries?.entries).toEqual([{ entryId, type: 'worldbook', localId: 0, label: 'Snow', order: 0 }]);
+    expect(result.entries?.entries).toEqual([{ entryId, type: 'worldbook', operation: 'add', localId: 0, label: 'Snow', order: 0 }]);
     expect(result.styles?.styles).toEqual([{ path: 'assets/large.css', order: 0, byteLength: 3 * 512 * 1024 }]);
     expect(result.basicPage).toMatchObject({ editable: true, redirectSection: null, basic: result.basic });
     await expect(inTransaction((transaction) => readModel.readEntry(transaction, owner, { draftId: ids.activeDraft, entryId })))
@@ -808,7 +809,7 @@ describe('Workshop authoring private read models', () => {
       defaultStyle: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'assets' }),
       missingStyle: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'assets', path: 'assets/missing.css' }),
     }));
-    expect(result.defaultEntry?.selectedEntry?.entryId).toBe(entryId);
+    expect(result.defaultEntry?.selectedEntry).toMatchObject({ entryId });
     expect(result.defaultStyle?.selectedStyle?.path).toBe('assets/theme.css');
     expect(result.missingEntry?.selectedEntry).toBeNull();
     expect(result.missingStyle?.selectedStyle).toBeNull();
@@ -1218,7 +1219,7 @@ describe('Workshop authoring private read models', () => {
       reason,
       feedback: [],
     });
-    const detailsHash = sha256CanonicalJson(details).sha256;
+    const detailsHash = canonicalJsonSha256(details);
     const lineageHash = 'f'.repeat(64);
     await withReplicaFixtureWrites(database, async () => {
       await removeActiveWorkflow();
@@ -1299,7 +1300,7 @@ describe('Workshop authoring private read models', () => {
           blurDataURL: 'data:image/webp;base64,AAAA',
         },
       },
-      catalogHash: sha256CanonicalJson(trustedCatalog).sha256,
+      catalogHash: canonicalJsonSha256(trustedCatalog),
       trustedCatalog,
     });
     const encodedSnapshot = encodeValidationSnapshot(snapshot);
@@ -2056,7 +2057,7 @@ describe('Workshop authoring private read models', () => {
         relatedLocators: [],
       }],
     });
-    const detailsHash = sha256CanonicalJson(details).sha256;
+    const detailsHash = canonicalJsonSha256(details);
     const lineageHash = 'f'.repeat(64);
     await withReplicaFixtureWrites(database, async () => {
       await insertRejectedSubmissionEvidence({
@@ -2100,7 +2101,7 @@ describe('Workshop authoring private read models', () => {
       await withReplicaFixtureWrites(database, async () => {
         await insertRejectedSubmissionEvidence({
           detailsEnvelope: details,
-          detailsHash: invalid === 'hash' ? 'a'.repeat(64) : sha256CanonicalJson(details).sha256,
+          detailsHash: invalid === 'hash' ? 'a'.repeat(64) : canonicalJsonSha256(details),
           contentHash: 'f'.repeat(64),
         });
         await database.query(`

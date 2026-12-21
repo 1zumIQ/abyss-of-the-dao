@@ -114,7 +114,7 @@ function presentImageValidationFailure(code: WorkshopAuthoringValidationErrorCod
   return translate(messages, locale, keyByCode[code], params);
 }
 
-export function assetPathConflictMessage(locale: Locale = DEFAULT_LOCALE): string {
+function assetPathConflictMessage(locale: Locale = DEFAULT_LOCALE): string {
   return translate(messages, locale, 'failure.assetPathConflict');
 }
 
@@ -262,6 +262,12 @@ export function presentWorkshopAuthoringFailure(
       return translate(messages, locale, 'failure.scriptAuthoringUnavailable');
     case 'ENTRY_CONTENT_RESOURCE_REQUIRED':
       return translate(messages, locale, 'failure.entryContentResourceRequired');
+    case 'REPLACEMENT_ORIGINAL_UNAVAILABLE':
+      return translate(messages, locale, 'failure.replacementOriginalUnavailable');
+    case 'REPLACEMENT_TARGET_INVALID':
+      return translate(messages, locale, 'failure.replacementTargetInvalid');
+    case 'REPLACEMENT_PATCH_INVALID':
+      return translate(messages, locale, 'failure.replacementPatchInvalid');
   }
   const facts = authoringFailureFacts(error);
   return presentWorkshopMutationFailureFacts(facts, fallback, locale);

@@ -1,12 +1,12 @@
 import {
   isWorkshopEntryResourceKind,
-  readEntryContentResourcesInBatches,
+  entryContentSourceKey,
   type EntryContentResolver,
   type EntryContentResourceV1,
   type EntryContentSourceV1,
   type WorkshopEntryResourceMetadata,
 } from '@daoyuan/domain/entry-content/resource';
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { readEntryContentResourcesInBatches } from './resource-entries';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
 
@@ -20,17 +20,10 @@ import * as Effect from 'effect/Effect';
  */
 export const LEGACY_ENTRY_CONTENT_MARKER_KEY = '$daoyuanEntryContentResource';
 
-export type LegacyEntryContentMarkerSource = Readonly<{
-  privateObjectId: string;
-  blobId: string;
-  byteLength: number;
-}>;
+export type LegacyEntryContentMarkerSource = Readonly<Pick<EntryContentSourceV1, 'privateObjectId' | 'blobId' | 'byteLength'>>;
 
-export type LegacyEntryContentMarker = Readonly<{
+export type LegacyEntryContentMarker = WorkshopEntryResourceMetadata & Readonly<{
   [LEGACY_ENTRY_CONTENT_MARKER_KEY]: LegacyEntryContentMarkerSource;
-  name: string;
-  enabled: boolean;
-  localId: string | null;
 }>;
 
 export function legacyEntryContentMarker(
@@ -109,19 +102,18 @@ const reconstructRecord = (
   stored: unknown,
   resolver: EntryContentResolver,
 ): Effect.Effect<unknown, unknown> => Effect.gen(function* () {
-  const sourceKey = (source: LegacyEntryContentMarkerSource) => `${source.privateObjectId}:${source.blobId}`;
   const sources = new Map(collectLegacyEntryContentMarkers(stored).map(({ content }) => {
     const source = content[LEGACY_ENTRY_CONTENT_MARKER_KEY];
-    return [sourceKey(source), source] as const;
+    return [entryContentSourceKey(source), source] as const;
   }));
   const resources = new Map<string, EntryContentResourceV1>();
-  yield* portStep(() => readEntryContentResourcesInBatches([...sources.values()], (source) => source, resolver, (source, resource) => {
-    resources.set(sourceKey(source), resource);
-  }));
+  yield* readEntryContentResourcesInBatches([...sources.values()], (source) => source, resolver, (source, resource) => {
+    resources.set(entryContentSourceKey(source), resource);
+  });
   return yield* Effect.try({
     try: () => mapJson(stored, (entry) => {
-      const resource = resources.get(sourceKey(entry.content[LEGACY_ENTRY_CONTENT_MARKER_KEY]))!;
-      if (resource.type !== entry.type) {
+      const resource = resources.get(entryContentSourceKey(entry.content[LEGACY_ENTRY_CONTENT_MARKER_KEY]))!;
+      if ('patch' in resource || resource.type !== entry.type) {
         throw new TypeError(`Legacy ${entry.type} entry resource holds ${resource.type} content`);
       }
       return { ...entry, content: resource.content };

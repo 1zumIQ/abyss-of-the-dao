@@ -18,7 +18,6 @@ import {
 import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import {
   PUBLICATION_MAX_ASSET_OBJECTS,
   publicationObjectUrl,
@@ -48,6 +47,7 @@ import {
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
+import { approvalCatalogOf, readApprovalCardManifests } from '../approval-catalog';
 import { publicationCanonicalIdentity } from '../canonical';
 import type {
   PublicationAssetTask,
@@ -340,12 +340,15 @@ export const readPlanning = Effect.fn('publication.read-planning')(function* (
     return failure('fence_lost');
   }
   let buildPlan: PublicationPlanningRead['buildPlan'];
-  let approvalCatalog: PublicationPlanningRead['trustedCatalog'];
   try {
     buildPlan = decodePlanEnvelope(publication);
-    approvalCatalog = buildPlan.data.approvalCatalog.schemaVersion === 2
-      ? buildPlan.data.approvalCatalog.data
-      : trustedCatalogSnapshotCodec.decode(buildPlan.data.approvalCatalog).data;
+  } catch (cause) {
+    return failure('data_integrity', cause);
+  }
+  const cardManifests = yield* readApprovalCardManifests(transaction, buildPlan.data);
+  let approvalCatalog: PublicationPlanningRead['trustedCatalog'];
+  try {
+    approvalCatalog = approvalCatalogOf(buildPlan.data, cardManifests);
   } catch (cause) {
     return failure('data_integrity', cause);
   }

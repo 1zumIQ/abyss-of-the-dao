@@ -33,11 +33,6 @@ function isResourceCandidate(candidate: TavernJsonImportEntryCandidateV2): candi
   return isWorkshopEntryResourceKind(candidate.type);
 }
 
-/** The Regex/script name of a candidate, for listing entries an import could not create. */
-export function entryContentCandidateLabel(candidate: EntryContentImportCandidate): string {
-  return candidate.type === 'regex' ? candidate.content.scriptName : candidate.content.name;
-}
-
 function prepareAll(
   draftId: string,
   candidates: readonly EntryContentImportCandidate[],

@@ -28,7 +28,6 @@ type EntryCase = Readonly<{ kind: EntryKind; body: LocalBody; enabled: boolean; 
 
 type Operation =
   | Readonly<{ kind: 'restore-entry-original'; index: number }>
-  | Readonly<{ kind: 'reset-entry-switch-default'; index: number }>
   | Readonly<{ kind: 'restore-package-original' }>
   | Readonly<{ kind: 'synchronize-switches'; enabled: readonly boolean[] }>;
 
@@ -119,7 +118,7 @@ function createState(entries: readonly EntryCase[]): LocalPreviewPackageContentS
 }
 
 /** The independent model: one record per entry, updated by the documented operation rules. */
-type ModelEntry = { readonly body: LocalBody; readonly actualEnabled: boolean; restored: boolean; proposedEnabled: boolean; readonly defaultEnabled: boolean };
+type ModelEntry = { readonly body: LocalBody; readonly actualEnabled: boolean; restored: boolean; proposedEnabled: boolean };
 
 function modelStatus(entry: ModelEntry, side: 'actual' | 'proposed') {
   if (entry.body === 'absent') return 'unverified';
@@ -138,7 +137,6 @@ const scenario = fc.array(entryCase, { minLength: 1, maxLength: 5 }).chain((entr
   entries: fc.constant(entries),
   operations: fc.array(fc.oneof(
     fc.record({ kind: fc.constant('restore-entry-original' as const), index: fc.nat({ max: entries.length - 1 }) }),
-    fc.record({ kind: fc.constant('reset-entry-switch-default' as const), index: fc.nat({ max: entries.length - 1 }) }),
     fc.constant({ kind: 'restore-package-original' as const }),
     fc.record({
       kind: fc.constant('synchronize-switches' as const),
@@ -165,8 +163,7 @@ function apply(state: LocalPreviewPackageContentStateV1, operation: Operation, m
         expect(action).toThrow(LocalPreviewPackageContentInvariantError);
         return state;
       }
-      if (operation.kind === 'restore-entry-original') entry.restored = true;
-      else entry.proposedEnabled = entry.defaultEnabled;
+      entry.restored = true;
       return action();
     }
   }
@@ -180,7 +177,6 @@ describe('PackageRelease content workspace', () => {
         actualEnabled: entry.enabled,
         restored: false,
         proposedEnabled: entry.enabled,
-        defaultEnabled: entry.defaultEnabled,
       }));
       let state = createState(entries);
       for (const operation of operations) state = apply(state, operation, model);

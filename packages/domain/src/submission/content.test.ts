@@ -1,15 +1,26 @@
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
+import { materializeSubmissionContent } from './materialize';
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
-import { LegacyInlineEntryContentError } from '@daoyuan/domain/mod-content/draft';
+import {
+  LegacyInlineEntryContentError,
+  materializedAuthoringDraftDataSchema,
+} from '@daoyuan/domain/mod-content/draft';
 
 import {
   decodeFrozenSubmissionAssetEntry,
   legacySubmissionContentCodecV3,
+  projectStoredValidationSnapshotToSubmissionContent,
+  projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
 } from './content';
+import {
+  createStoredValidationSnapshot,
+  createValidValidationDraft,
+  createValidValidationSnapshot,
+} from './testing/validation-fixtures';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a0b';
 const regexId = '3fa85f64-5717-4562-b3fc-2c963f66afa6';
@@ -47,10 +58,10 @@ describe('submission content persistence codec', () => {
     expect(decoded.data.package).toMatchObject({ id: modPackageId, version: '1.0.0' });
     expect(decoded.data.dependencies).toEqual({ 'daoyuan.core': '^1.0.0' });
     expect(decoded.data.ordering.regexOrder).toEqual([entryId]);
-    expect(decoded.data.entries[entryId]?.content).toMatchObject({
-      id: regexId,
-      placement: [1],
-      promptOnly: true,
+    // A historical entry is read as an addition under its own package.
+    expect(decoded.data.entries[entryId]).toMatchObject({
+      operation: 'add',
+      content: { id: regexId, placement: [1], promptOnly: true },
     });
   });
 
@@ -76,7 +87,7 @@ describe('submission content persistence codec', () => {
     const v2 = decodeFrozenBytes(legacySubmissionContentCodecV3, frozenSubmissionContentV2).data;
     const content = {
       ...v2,
-      entries: { ...v2.entries, [scriptEntryId]: JSON.parse(scriptEntryJson) },
+      entries: { ...v2.entries, [scriptEntryId]: { ...JSON.parse(scriptEntryJson), operation: 'add' } },
       ordering: { ...v2.ordering, scriptOrder: [scriptEntryId] },
     };
     const encoded = legacySubmissionContentCodecV3.encode(content);
@@ -99,8 +110,10 @@ describe('submission content persistence codec', () => {
     expect(decoded.data.ordering.scriptOrder).toEqual([]);
     const scriptInV1 = JSON.parse(JSON.stringify(taggedV1).replace('"entries":{', `"entries":{"${scriptEntryId}":${scriptEntryJson},`)) as typeof taggedV1;
     expect(legacySubmissionContentCodecV3.safeDecode(scriptInV1).success).toBe(false);
-    expect(legacySubmissionContentCodecV3.safeDecode({ schemaVersion: 3, data: { ...taggedV1.data, contentVersion: 4 } }).success)
-      .toBe(false);
+    expect(legacySubmissionContentCodecV3.safeDecode({
+      schemaVersion: 3,
+      data: { ...taggedV1.data, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION + 1 },
+    }).success).toBe(false);
   });
 
   it('fails closed on a future content envelope version', () => {
@@ -126,11 +139,11 @@ describe('submission content v4 references', () => {
       contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       entries: {
         [entryId]: {
-          type: 'regex', name: '示例正则', enabled: true, localId: regexId,
+          type: 'regex', operation: 'add', name: '示例正则', enabled: true, localId: regexId,
           source: { kind: 'draft_private', privateObjectId, blobId, byteLength: 40 },
         },
         [scriptEntryId]: {
-          type: 'script', name: '示例脚本', enabled: true,
+          type: 'script', operation: 'add', name: '示例脚本', enabled: true,
           source: { kind: 'draft_private', privateObjectId, blobId, byteLength: 40 },
         },
       },
@@ -147,6 +160,90 @@ describe('submission content v4 references', () => {
   });
 });
 
+describe('submission content replacements', () => {
+  const replacementId = 'entry_01890d57-02d8-7cc1-98a1-123456789a0d';
+  const replacement = (patch: readonly object[]) => ({
+    type: 'worldbook',
+    operation: 'replace',
+    target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow' },
+    patch,
+  });
+  const describeSnow = { op: 'replace', path: '/worldbook/content', value: 'Snow melts.' };
+
+  function snapshotWith(overrides: Readonly<{ entries?: Record<string, unknown>; additions?: boolean; dependencies?: object }>) {
+    const draft = createValidValidationDraft();
+    const additions = overrides.additions ?? true;
+    return createValidValidationSnapshot({
+      draft: materializedAuthoringDraftDataSchema.parse({
+        ...draft,
+        dependencies: overrides.dependencies ?? draft.dependencies,
+        entries: { ...(additions ? draft.entries : {}), ...overrides.entries },
+        ordering: { ...draft.ordering, worldbookOrder: additions ? draft.ordering.worldbookOrder : [] },
+      }),
+    });
+  }
+
+  it('submits a replacement as authored beside the additions', () => {
+    const projected = projectValidationSnapshotToSubmissionContent(snapshotWith({
+      entries: { [replacementId]: replacement([describeSnow]) },
+    }));
+
+    expect(projected).toMatchObject({ success: true, data: { entries: { [replacementId]: replacement([describeSnow]) } } });
+  });
+
+  it('accepts a release of patches alone as runtime content', () => {
+    const projected = projectValidationSnapshotToSubmissionContent(snapshotWith({
+      additions: false,
+      entries: { [replacementId]: replacement([describeSnow]) },
+    }));
+
+    expect(projected.success).toBe(true);
+  });
+
+  it('requires a submitted replacement to hold a patch operation', () => {
+    const projected = projectValidationSnapshotToSubmissionContent(snapshotWith({
+      entries: { [replacementId]: replacement([]) },
+    }));
+
+    expect(projected).toMatchObject({ success: false, issues: [{ path: ['entries', replacementId, 'patch'] }] });
+  });
+
+  it('still requires a dependency path for a release of patches alone', () => {
+    const projected = projectValidationSnapshotToSubmissionContent(snapshotWith({
+      additions: false,
+      dependencies: {},
+      entries: { [replacementId]: replacement([describeSnow]) },
+    }));
+
+    // The missing path and the missing direct dependency on the target owner are both reported.
+    expect(projected).toMatchObject({
+      success: false,
+      issues: expect.arrayContaining([
+        expect.objectContaining({ path: ['dependencies'] }),
+        expect.objectContaining({ path: ['entries', replacementId, 'target', 'packageId'] }),
+      ]),
+    });
+  });
+
+  it('keeps script edits private until materializing the ordered declaration for publication', async () => {
+    const patch = [
+      { op: 'test', path: '/enabled', value: true },
+      { op: 'replace', path: '/content', value: 'render();' },
+    ];
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.script.wiki' };
+    const entry = { type: 'script', operation: 'replace', target, patch };
+    const { snapshot, store } = createStoredValidationSnapshot(snapshotWith({ entries: { [replacementId]: entry } }));
+    const projected = projectStoredValidationSnapshotToSubmissionContent(snapshot);
+    if (!projected.success) throw new TypeError('Expected stored content');
+    const frozen = submissionContentCodec.decode(submissionContentCodec.encode(projected.data)).data;
+    expect(frozen.entries[replacementId]).toEqual({
+      type: 'script', operation: 'replace', target, source: expect.objectContaining({ kind: 'draft_private' }),
+    });
+    expect(store.reads()).toBe(0);
+    const content = await materializeSubmissionContent(frozen, store.resolver);
+    expect(content.entries[replacementId]).toEqual(entry);
+  });
+});
 
 describe('submission review queue summary persistence codec', () => {
   it('reads frozen v1 summary bytes without reinterpretation', () => {

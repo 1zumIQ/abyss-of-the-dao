@@ -746,7 +746,7 @@ describe('SillyTavern Workshop adapter', () => {
       });
       const observed = scope === 'character'
         ? await runPromise(adapter.readCharacterRegexes())
-        : (await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).regexes;
+        : (await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).locators;
 
       expect(observed.map(({ id }) => id)).toEqual(regexes.map(({ id }) => id));
       expect(observed.every(({ enabled }) => !enabled)).toBe(true);
@@ -837,6 +837,72 @@ describe('SillyTavern Workshop adapter', () => {
     await expect(runPromise(adapter.readWorldbook('Current'))).rejects.toMatchObject({ diagnostic: {
       stage: 'content-projection', field: 'worldbook-entry', reason: 'size-limit-exceeded',
     } });
+  });
+
+  it('sends an in-place rewrite only through the apply writer that keeps host fields', async () => {
+    const projection = { name: 'Current', entries: [], unusableItems: [], rawFingerprint: '{"entries":{}}' };
+    const entry = {
+      uid: 7,
+      name: 'Resource',
+      enabled: true,
+      strategy: { type: 'constant' as const, keys: [], keysSecondary: { logic: 'and_any' as const, keys: [] }, scanDepth: 'same_as_global' as const },
+      position: { type: 'at_depth' as const, role: 'system' as const, depth: 4, order: 100 },
+      content: 'patched resource',
+      probability: 100,
+      recursion: { preventIncoming: false, preventOutgoing: false, delayUntil: null },
+      effect: { sticky: null, cooldown: null, delay: null },
+      outletName: '',
+      group: '',
+      groupOverride: false,
+      groupWeight: 100,
+      useGroupScoring: 'same_as_global' as const,
+      matchWholeWords: null,
+      caseSensitive: null,
+      automationId: '',
+      matchPersonaDescription: false,
+      matchCharacterDescription: false,
+      matchCharacterPersonality: false,
+      matchCharacterDepthPrompt: false,
+      matchScenario: false,
+      matchCreatorNotes: false,
+      triggers: [],
+      ignoreBudget: false,
+      extra: { vendor: 'not sent' },
+    };
+    const rewrites: unknown[] = [];
+    const switches: unknown[] = [];
+    const applyWorldbookWrites = {
+      createOrReplaceWorldbook: () => undefined,
+      setWorkshopWorldbookEntriesEnabled: (...args: unknown[]) => { switches.push(args); },
+      rewriteWorkshopWorldbookEntries: (...args: unknown[]) => { rewrites.push(args); },
+      rebindWorkshopCharacterWorldbooks: () => undefined,
+    };
+    const adapter = createSillyTavernWorkshopAdapter({ ...createHost({ Current: [] }), applyWorldbookWrites });
+    expect(adapter.rewritesWorldbookEntries).toBe(true);
+
+    await runPromise(adapter.setWorldbookEntriesEnabled('Current', [
+      { uid: 7, expectedEnabled: false, enabled: false, entry },
+      { uid: 8, expectedEnabled: true, enabled: false },
+    ], projection));
+
+    expect(switches).toEqual([]);
+    expect(rewrites).toEqual([['Current', [
+      { uid: 7, expectedEnabled: false, enabled: false, entry: expect.objectContaining({
+        uid: 7, name: 'Resource', enabled: false, content: 'patched resource',
+      }) },
+      { uid: 8, expectedEnabled: true, enabled: false },
+    ], projection.rawFingerprint, undefined]]);
+    // Host metadata stays with the stored entry: none is sent.
+    expect(JSON.stringify(rewrites)).not.toContain('not sent');
+
+    // A bridge released before in-place replacement cannot rewrite: nothing is submitted.
+    const { rewriteWorkshopWorldbookEntries: _rewrite, ...olderWrites } = applyWorldbookWrites;
+    const older = createSillyTavernWorkshopAdapter({ ...createHost({ Current: [] }), applyWorldbookWrites: olderWrites });
+    expect(older.rewritesWorldbookEntries).toBe(false);
+    await expect(runPromise(older.setWorldbookEntriesEnabled('Current', [
+      { uid: 7, expectedEnabled: false, enabled: false, entry },
+    ], projection))).rejects.toMatchObject({ diagnostic: { reason: 'host-capability-unavailable' } });
+    expect(switches).toEqual([]);
   });
 
   it('keeps the established Worldbook mutation count limit', async () => {
@@ -1067,6 +1133,16 @@ describe('SillyTavern Workshop adapter', () => {
     expect(mutate).toHaveBeenCalledOnce();
   });
 
+  it('observes entries without a raw book and refuses to use that observation as a write precondition', async () => {
+    const host = createHost({ Current: [rawWorldbookEntry()] });
+    const adapter = createSillyTavernWorkshopAdapter(host);
+    const observed = await runPromise(adapter.readWorldbook('Current', { observationOnly: true }));
+    expect(observed.entries).toHaveLength(1);
+    expect(observed.rawFingerprint).toBeUndefined();
+    await expect(runPromise(adapter.replaceWorldbook('Current', observed, observed.entries)))
+      .rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
+  });
+
   it('carries the captured Worldbook identity and binding preconditions to the owner', async () => {
     const rawWorldbook = {
       entries: { 0: { uid: 0, hostOnly: { preserve: true } } },
@@ -1088,7 +1164,7 @@ describe('SillyTavern Workshop adapter', () => {
     const adapter = createSillyTavernWorkshopAdapter(host);
     const expected = await runPromise(adapter.readWorldbook('Current'));
     // The fingerprint is the whole raw book, so unmodelled fields are part of it.
-    expect(JSON.parse(expected.rawFingerprint)).toEqual(rawWorldbook);
+    expect(JSON.parse(expected.rawFingerprint!)).toEqual(rawWorldbook);
     readSnapshot.mockClear();
 
     await runPromise(adapter.replaceWorldbook('Current', expected, expected.entries));
@@ -1288,7 +1364,10 @@ describe('SillyTavern Workshop adapter', () => {
     const collection = await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes());
 
     // The same rule as character Regex: usable items are read, the rest named by position.
-    expect(collection.regexes.map(({ id }) => id)).toEqual([rawRegex().id]);
+    // A usable item becomes its locator, never its body.
+    expect(collection.locators).toEqual([
+      { scope, position: 2, id: rawRegex().id, name: rawRegex().scriptName, enabled: true },
+    ]);
     expect(collection.unusableItems).toEqual([
       { position: 1, id: rawRegex().id, name: rawRegex().scriptName, enabled: true },
       { position: 3, id: null, name: null, enabled: null },
@@ -1307,7 +1386,7 @@ describe('SillyTavern Workshop adapter', () => {
       const collection = await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes());
 
       // Workshop installs no global or preset Regex, so the marker claims nothing there.
-      expect(collection.regexes.map(({ id }) => id)).toEqual([rawRegex().id]);
+      expect(collection.locators.map(({ id }) => id)).toEqual([rawRegex().id]);
       expect(collection.unusableItems).toEqual([
         { position: 1, id: 'marked', name: CLAIMED_REGEX_NAME.slice(0, 80), enabled: true },
       ]);
@@ -1326,7 +1405,7 @@ describe('SillyTavern Workshop adapter', () => {
       });
       const observed = scope === 'character'
         ? await runPromise(adapter.readCharacterRegexes())
-        : (await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).regexes;
+        : (await runPromise(scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).locators;
 
       // Its engine skips a script whose `disabled` is truthy.
       expect(observed.map(({ enabled }) => enabled)).toEqual(switches.map((disabled) => !disabled));
@@ -1446,11 +1525,10 @@ describe('SillyTavern Workshop adapter', () => {
       ? await runPromise(adapter.readGlobalRegexes())
       : await runPromise(adapter.readPresetRegexes());
 
-    expect(collection).toMatchObject({ unusableItems: [], regexes: [{
-      scriptName: scope,
-      destination: { display: true, prompt: true },
-      substituteRegex: 2,
-    }] });
+    // Each item is validated as the read model would, then named by its locator alone.
+    expect(collection).toEqual({ unusableItems: [], locators: [
+      { scope, position: 1, id: rawRegex().id, name: scope, enabled: true },
+    ] });
   });
 
   it('captures Regex execution when optional metadata APIs are absent', async () => {

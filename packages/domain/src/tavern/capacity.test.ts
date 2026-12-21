@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CanonicalJsonTextIndex } from '@daoyuan/schema/canonical-json';
 import { ZodError } from 'zod';
 import {
   WORKSHOP_CONTENT_LIMITS,
@@ -25,10 +26,10 @@ import {
   workshopTavernObservedWorldbookEntrySchemaV2,
   workshopTavernRegexSchemaV2,
   workshopTavernSnapshotSchemaV3,
-  workshopTavernSnapshotSchemaV4,
+  workshopTavernSnapshotSchemaV5,
   workshopTavernWorldbookEntrySchemaV2,
+  type WorkshopTavernSnapshot,
   type WorkshopTavernSnapshotV3,
-  type WorkshopTavernSnapshotV4,
 } from './contracts';
 import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 
@@ -85,6 +86,20 @@ function snapshot(): WorkshopTavernSnapshotV3 {
       globalRegexes: false, presetRegexes: false, runtime: false, extensions: false,
       regexExecution: false },
     environment: { runtime: null, extensions: [], regexExecution: null }, diagnostics: [],
+  };
+}
+
+/** The current snapshot shape, with character script coverage. */
+function currentSnapshot(): WorkshopTavernSnapshot {
+  const { componentSelection: _componentSelection, ...base } = snapshot();
+  return {
+    ...base,
+    installation: null,
+    externalRegexes: [],
+    scripts: [],
+    unusableItems: [],
+    coverage: { ...base.coverage, characterScripts: true, scriptExecution: false },
+    environment: { ...base.environment, scriptExecution: null },
   };
 }
 
@@ -217,10 +232,9 @@ describe('Tavern observation capacity', () => {
     expect(() => encodeWorkshopTavernSnapshotBytesV5(input)).toThrowError(combinedRecordBudgetIssue);
   });
 
-  it('counts character scripts in the combined record budget of the v6 writer', () => {
-    const base = snapshot();
-    const input: WorkshopTavernSnapshotV4 = {
-      ...base,
+  it('counts character scripts in the combined record budget of the current writer', () => {
+    const input: WorkshopTavernSnapshot = {
+      ...currentSnapshot(),
       regexes: Array.from({ length: 8_192 }, (_, index) => ({
         sourceId: `source_${index.toString().padStart(8, '0')}`, managed: null, regex: regex(),
       })),
@@ -232,19 +246,44 @@ describe('Tavern observation capacity', () => {
           button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
         },
       })),
-      unusableItems: [],
-      coverage: { ...base.coverage, characterScripts: true, scriptExecution: false },
-      environment: { ...base.environment, scriptExecution: null },
     };
     expect(decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytes(input)).scripts)
       .toHaveLength(8_192);
-    input.externalRegexes = [{ scope: 'preset', regex: regex() }];
-    expect(workshopTavernSnapshotSchemaV4.safeParse(input).success).toBe(false);
+    // An external Regex locator is a record too.
+    input.externalRegexes = [{ scope: 'preset', position: 1, id: 'preset-regex', name: 'Preset', enabled: true }];
+    expect(workshopTavernSnapshotSchemaV5.safeParse(input).success).toBe(false);
     expect(() => encodeWorkshopTavernSnapshotBytes(input)).toThrowError(combinedRecordBudgetIssue);
     // An unusable item is a record too.
     input.externalRegexes = [];
     input.unusableItems = [{ scope: 'characterRegexes', position: 1, id: null, name: null, enabled: true }];
-    expect(workshopTavernSnapshotSchemaV4.safeParse(input).success).toBe(false);
+    expect(workshopTavernSnapshotSchemaV5.safeParse(input).success).toBe(false);
+  });
+
+  it.each([
+    ['sparse', '同一正文😀'],
+    ['densely escaped', '\n中'],
+  ])('rechecks every byte of a repeated capture including edited %s bodies sharing a prefix', (_case, unit) => {
+    const prefix = unit.repeat(24_000 / unit.length);
+    const input = currentSnapshot();
+    input.worldbookEntries = ['one', 'two', 'three'].map((suffix, uid) => ({
+      sourceId: `source_0000000${uid}`, source: 'primary', managed: null,
+      entry: { ...worldbookEntry(), uid, content: prefix + '\n"\\' + suffix },
+    }));
+    const bytes = encodeWorkshopTavernSnapshotBytes(input);
+    const previous = new CanonicalJsonTextIndex();
+    decodeWorkshopTavernSnapshotBytes(bytes, { current: previous });
+    const read = (capture: Uint8Array) => decodeWorkshopTavernSnapshotBytes(capture, {
+      previous, current: new CanonicalJsonTextIndex(),
+    });
+
+    expect(read(bytes)).toEqual(input);
+    const text = new TextDecoder().decode(bytes);
+    const changed = new TextEncoder().encode(text.replace(input.snapshotId, 'refreshed_capture_01234').replace('two"', 'TWO"'));
+    const result = read(changed);
+    expect(result.snapshotId).toBe('refreshed_capture_01234');
+    expect(result.worldbookEntries[1]!.entry.content).toBe(prefix + '\n"\\TWO');
+    expect(() => read(new TextEncoder().encode(text.replace('\\n', '\n')))).toThrow();
+    expect(() => read(new TextEncoder().encode(text.replace('one"', '\\u006fne"')))).toThrow();
   });
 
   it('transfers a canonical v5 snapshot above the historical 16 MiB limit', () => {
@@ -284,18 +323,13 @@ describe('Tavern observation capacity', () => {
   );
 
   it('checks actual canonical escaped bytes and preserves ordinary schema failures', () => {
-    const base = snapshot();
-    const input: WorkshopTavernSnapshotV4 = {
-      ...base,
+    const input: WorkshopTavernSnapshot = {
+      ...currentSnapshot(),
       regexes: Array.from({ length: 7 }, (_, index) => ({
         sourceId: `source_${index.toString().padStart(8, '0')}`, managed: null,
         // Multi-byte UTF-8 is measured as the writer encodes it.
         regex: { ...regex(), replaceString: '\u{1F600}\u00e9' },
       })),
-      scripts: [],
-      unusableItems: [],
-      coverage: { ...base.coverage, characterScripts: true, scriptExecution: false },
-      environment: { ...base.environment, scriptExecution: null },
     };
     const limit = WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes;
     let remaining = limit - encodeWorkshopTavernSnapshotBytes(input).byteLength;

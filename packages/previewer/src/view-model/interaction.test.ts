@@ -2,27 +2,27 @@ import { describe, expect, it } from 'vitest';
 
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
+  applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
   rebaseLocalPreviewExactReleaseV1,
+  type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
-import {
-  deepFreezeLocalPreviewValue,
-  type LocalPreviewActualStateV1,
-} from '@daoyuan/previewer/domain/actual-state';
+import { type LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
 import {
   type LocalPreviewPackageContentInventoryV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 
-import type { LocalPreviewGraphViewModelV1 } from './graph';
-import { createLocalPreviewInteractionProjectionV1 } from './interaction';
+import type { LocalPreviewGraphViewModelV1 } from './contracts';
+import { createLocalPreviewInteractionReader, createLocalPreviewInteractionProjectionV1 } from './interaction';
+import type { LocalPreviewReplacementTargetViewModel } from './replacements';
 
 const PACKAGE_ID = 'dlc:daoyuan.interaction_test';
 const VERSION = '1.2.3';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
-const LEGACY_COMPONENT_ID = 'daoyuan.regex.legacy_character_injection';
-const WORKSHOP_COMPONENT_ID = 'daoyuan.regex.workshop_character_injection';
-const LEGACY_REGEX_ENTRY_ID = 'daoyuan.regex.pool_1';
-const WORKSHOP_REGEX_ENTRY_ID = 'daoyuan.regex.pool_1.workshop';
+const CORE_ID = 'daoyuan.core';
+const POOL_REGEX_ENTRY_ID = 'daoyuan.regex.pool_1';
+const CONTROLLER_ENTRY_ID = 'daoyuan.worldbook.xuantian.controller';
+const RESOURCE_ENTRY_IDS = Array.from({ length: 9 }, (_, index) => `daoyuan.worldbook.xuantian.resource_${index + 1}`);
 
 function actual(
   availability: 'available' | 'withdrawn' = 'available',
@@ -37,8 +37,7 @@ function actual(
     closureStatus: availability === 'withdrawn'
       ? 'unverified-withdrawn'
       : 'complete',
-    availableComponents: [],
-    components: [],
+    core: null,
     packages: [{
       kind: 'package',
       id: PACKAGE_ID,
@@ -80,7 +79,6 @@ function graph(
       kind: 'package',
       ownerId: PACKAGE_ID,
       packageType: 'dlc',
-      componentRole: null,
       label: { kind: 'named', name: '交互测试包' },
       publisherName: null,
       required: false,
@@ -103,7 +101,7 @@ function graph(
     }],
     edges: [],
     unresolvedRelations: [],
-    componentChoices: [],
+    replacements: [],
     verdict: {
       status: 'no-verdict',
       verdict: null,
@@ -119,10 +117,7 @@ function graph(
       conflictNodes: 0,
       blockedNodes: availability === 'withdrawn' ? 1 : 0,
       unresolvedRelations: 0,
-      componentsToActivate: 0,
-      rolePoolSwitches: 0,
       packagesToInstall: 0,
-      componentsToDeactivate: 0,
       packagesToUninstall: 0,
     },
   };
@@ -141,6 +136,7 @@ function contentInventory(): LocalPreviewPackageContentInventoryV1 {
       title: '交互测试条目',
       actualContentStatus: 'modified-package-content',
       proposedContentStatus: 'modified-package-content',
+      canRestoreOriginal: true,
       contentChangedFromActual: false,
       actualEnabled: false,
       proposedEnabled: false,
@@ -154,134 +150,133 @@ function contentInventory(): LocalPreviewPackageContentInventoryV1 {
   };
 }
 
-function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
-  const implementation = (
-    id: string,
-    role: 'source' | 'generated',
-  ) => ({
-    kind: 'component' as const,
-    id,
-    version: '5.3.0',
-    required: false,
-    addressable: true,
-    implementation: {
-      sourceComponentId: LEGACY_COMPONENT_ID,
-      generatedComponentId: WORKSHOP_COMPONENT_ID,
-      role,
-      observation: {
-        kind: 'reviewed' as const,
-        componentId: LEGACY_COMPONENT_ID,
-      },
-    },
-  });
-  const availableComponents = [
-    {
-      ...implementation(LEGACY_COMPONENT_ID, 'source'),
-      entries: [{
-        entryId: LEGACY_REGEX_ENTRY_ID,
-        kind: 'regex' as const,
-        enabled: true,
-        effectiveEnabled: true,
-        defaultEnabled: true,
-        bindingStatus: 'exact' as const,
-        implementationPeerEntryId: WORKSHOP_REGEX_ENTRY_ID,
-        diagnostics: [],
-      }],
-    },
-    {
-      ...implementation(WORKSHOP_COMPONENT_ID, 'generated'),
-      entries: [{
-        entryId: WORKSHOP_REGEX_ENTRY_ID,
-        kind: 'regex' as const,
-        enabled: false,
-        effectiveEnabled: false,
-        defaultEnabled: true,
-        bindingStatus: 'exact' as const,
-        implementationPeerEntryId: LEGACY_REGEX_ENTRY_ID,
-        diagnostics: [],
-      }],
-    },
-  ];
-  const installed = availableComponents[0]!;
-  const component = {
-    ...installed,
-    entries: [{
-      ...installed.entries[0]!,
-      kind: 'regex' as const,
-      enabled: true,
-      effectiveEnabled: true,
-      defaultEnabled: true,
-      bindingStatus: 'exact' as const,
-      diagnostics: [],
-    }],
-    diagnostics: [],
-  };
+type CoreEntry = NonNullable<LocalPreviewActualStateV1['core']>['entries'][number];
+
+function coreEntry(entryId: string, fields: Partial<CoreEntry> = {}): CoreEntry {
   return {
-    coverage: {
-      primaryWorldbook: true,
-      managedWorldbooks: true,
-      characterRegexes: true,
-      globalRegexes: true,
-      presetRegexes: true,
-      runtime: true,
-      extensions: true,
-      regexExecution: true,
-      characterScripts: true,
-      scriptExecution: true,
-    },
-    regexExecution: {
-      extensionEnabled: true,
-      characterAllowed: true,
-      activePreset: null,
-    },
+    entryId,
+    kind: 'worldbook',
+    enabled: true,
+    effectiveEnabled: true,
+    defaultEnabled: true,
+    bindingStatus: 'exact',
+    diagnostics: [],
+    ...fields,
+  };
+}
+
+/**
+ * The exact card's core: one Character pool Regex and the 5.6.0 Xuantian Entry Group, a default-on controller
+ * and nine default-off resources the controller's EJS reads.
+ */
+function actualWithCore(
+  entries: readonly CoreEntry[] = [
+    coreEntry(POOL_REGEX_ENTRY_ID, { kind: 'regex' }),
+    coreEntry(CONTROLLER_ENTRY_ID),
+    ...RESOURCE_ENTRY_IDS.map((entryId) => coreEntry(entryId, {
+      enabled: false,
+      effectiveEnabled: false,
+      defaultEnabled: false,
+    })),
+  ],
+  entryGroups: NonNullable<LocalPreviewActualStateV1['core']>['entryGroups'] = [{
+    id: 'daoyuan.realm.xuantian',
+    displayName: '玄天',
+    description: '玄天境界',
+    memberEntryIds: [CONTROLLER_ENTRY_ID, ...RESOURCE_ENTRY_IDS],
+  }],
+): LocalPreviewActualStateV1 {
+  return {
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    regexExecution: null,
     scriptExecution: null,
     cardContext: 'exact',
-    coreVersion: '5.3.0',
+    coreVersion: '5.6.0',
     cardManifestHash: `sha256:${'c'.repeat(64)}`,
     closureStatus: 'complete',
-    availableComponents,
-    components: [component],
+    core: {
+      kind: 'core',
+      id: CORE_ID,
+      version: '5.6.0',
+      entries,
+      entryGroups,
+      diagnostics: [],
+    },
     packages: [],
     diagnostics: [],
   };
 }
 
-function componentGraph(
-  ownerId: string,
+function coreGraph(
   runtimeStatus: Readonly<{
-    actual: 'enabled' | 'mixed' | 'disabled' | 'unknown' | null;
-    proposed: 'enabled' | 'mixed' | 'disabled' | 'unknown' | null;
-  }>,
+    actual: 'enabled' | 'mixed' | 'disabled' | 'unknown';
+    proposed: 'enabled' | 'mixed' | 'disabled' | 'unknown';
+  }> = { actual: 'mixed', proposed: 'mixed' },
+  replacements: readonly LocalPreviewReplacementTargetViewModel[] = [],
 ): LocalPreviewGraphViewModelV1 {
   return {
     ...graph(),
     nodes: [{
       ...graph().nodes[0]!,
-      nodeId: `component:${ownerId}`,
-      kind: 'component',
-      ownerId,
+      nodeId: `core:${CORE_ID}`,
+      kind: 'core',
+      ownerId: CORE_ID,
       packageType: null,
-      componentRole: ownerId === 'daoyuan.ordinary_component'
-        ? 'ordinary'
-        : 'role-pool',
-      label: { kind: 'named', name: "Workshop Character Pool Injection" },
+      label: { kind: 'core' },
       publisherName: null,
-      canChangeMembership: ownerId === 'daoyuan.ordinary_component',
-      membership: {
-        actual: runtimeStatus.actual !== null,
-        proposed: runtimeStatus.proposed !== null,
-      },
-      versions: {
-        actual: runtimeStatus.actual === null ? null : '5.3.0',
-        proposed: runtimeStatus.proposed === null ? null : '5.3.0',
-      },
+      required: true,
+      canChangeMembership: false,
+      versions: { actual: '5.6.0', proposed: '5.6.0' },
       runtimeStatus,
       availability: { actual: null, proposed: null },
-      change: runtimeStatus.actual === runtimeStatus.proposed
-        ? 'preserved'
-        : 'settings-changed',
-      statusLabels: ['adjusted'],
+      provenance: null,
+      change: runtimeStatus.actual === runtimeStatus.proposed ? 'preserved' : 'settings-changed',
+      statusLabels: [`runtime-${runtimeStatus.proposed}`],
     }],
+    replacements,
+  };
+}
+
+function coreNode(state: LocalPreviewProposalStateV1, readOnly = false, graphView = coreGraph()) {
+  return createLocalPreviewInteractionReader({
+    state,
+    graph: graphView,
+    packageContent: new Map(),
+    readOnly,
+  })('core', CORE_ID)!;
+}
+
+let actionCount = 0;
+function apply(state: LocalPreviewProposalStateV1, action: Parameters<typeof applyLocalPreviewDirectSwitchActionV1>[1]['action']) {
+  actionCount += 1;
+  return applyLocalPreviewDirectSwitchActionV1(state, { actionId: `action_${actionCount}`, action });
+}
+
+function poolTarget(fields: Partial<LocalPreviewReplacementTargetViewModel> = {}): LocalPreviewReplacementTargetViewModel {
+  return {
+    target: { packageId: CORE_ID, entryId: POOL_REGEX_ENTRY_ID },
+    ownerNodeId: `core:${CORE_ID}`,
+    ownerLabel: { kind: 'core' },
+    kind: 'regex',
+    ownerVersion: '5.6.0',
+    status: 'merged',
+    change: 'preserved',
+    declarations: [{
+      packageId: 'dlc:daoyuan.workshop_character_pool',
+      nodeId: 'package:dlc:daoyuan.workshop_character_pool',
+      version: '5.6.0',
+      entryId: 'daoyuan.regex.pool_1.patch',
+      label: { kind: 'named', name: '工坊角色池' },
+    }],
+    changes: [{ pointer: '/findRegex', contributors: [] }],
+    conflicts: [],
+    invalidPatches: [],
+    invalidPointers: [],
+    omittedPointerCount: 0,
+    observation: 'expected',
+    restorePending: false,
+    canRestore: false,
+    ...fields,
   };
 }
 
@@ -551,26 +546,16 @@ describe('local preview interaction projection', () => {
     });
   });
 
-  it.each([false, true])('offers partial component reset only while writable (readOnly=%s)', (readOnly) => {
-    const baseline = actualWithVerifiedAlternative();
-    const id = 'daoyuan.ordinary_component';
-    const installed = baseline.components[0]!;
-    const partial: LocalPreviewActualStateV1 = { ...baseline, components: [{
-      ...installed, id, implementation: null,
-      entries: [{ ...installed.entries[0]!, enabled: false, effectiveEnabled: false }, {
-        ...installed.entries[0]!, entryId: 'daoyuan.regex.missing', enabled: null,
-        effectiveEnabled: null, bindingStatus: 'unmatched',
-      }],
-    }] };
-    const projection = createLocalPreviewInteractionProjectionV1({
-      state: createLocalPreviewProposalStateV1(partial),
-      graph: componentGraph(id, { actual: 'unknown', proposed: 'unknown' }),
-      packageContent: new Map(), readOnly,
-    });
-    expect(projection.nodes[0]).toMatchObject({
+  it.each([false, true])('offers a partial core reset only while writable (readOnly=%s)', (readOnly) => {
+    const partial = actualWithCore([
+      coreEntry(POOL_REGEX_ENTRY_ID, { kind: 'regex', enabled: false, effectiveEnabled: false }),
+      coreEntry('daoyuan.regex.missing', { kind: 'regex', enabled: null, effectiveEnabled: null, bindingStatus: 'unmatched' }),
+    ], []);
+    const node = coreNode(createLocalPreviewProposalStateV1(partial), readOnly, coreGraph({ actual: 'unknown', proposed: 'unknown' }));
+    expect(node).toMatchObject({
       canResetSwitchDefaults: !readOnly,
       entries: expect.arrayContaining([
-        expect.objectContaining({ entryId: LEGACY_REGEX_ENTRY_ID, canResetSwitchDefault: !readOnly }),
+        expect.objectContaining({ entryId: POOL_REGEX_ENTRY_ID, canResetSwitchDefault: !readOnly }),
         expect.objectContaining({ entryId: 'daoyuan.regex.missing', editable: false, canResetSwitchDefault: false }),
       ]),
     });
@@ -600,177 +585,236 @@ describe('local preview interaction projection', () => {
     });
   });
 
-  it('projects an alternative implementation candidate as exact planned content', () => {
-    const baseline = createLocalPreviewProposalStateV1(actualWithVerifiedAlternative());
-    const candidate = baseline.actual!.availableComponents.find(
-      ({ id }) => id === WORKSHOP_COMPONENT_ID,
-    )!;
-    const state = deepFreezeLocalPreviewValue({
-      ...baseline,
-      components: [{
-        ...candidate,
-        entries: candidate.entries.map((entry) => ({
-          ...entry,
-          enabled: entry.defaultEnabled,
-          effectiveEnabled: entry.defaultEnabled,
-          editable: true,
-          source: 'release-default' as const,
-        })),
-      }],
-    }) as typeof baseline;
-
-    const projection = createLocalPreviewInteractionProjectionV1({
-      state,
-      graph: componentGraph(WORKSHOP_COMPONENT_ID, {
-        actual: null,
-        proposed: 'enabled',
-      }),
-      packageContent: new Map(),
-      readOnly: false,
-    });
-
-    expect(projection.nodes[0]).toMatchObject({
-      membership: { installed: false, next: true },
+  it('keeps the card as one required core that owns every built-in entry', () => {
+    const node = coreNode(createLocalPreviewProposalStateV1(actualWithCore()));
+    expect(node).toMatchObject({
+      nodeId: `core:${CORE_ID}`,
+      kind: 'core',
+      required: true,
       canChangeMembership: false,
-      contentStatus: 'not-applicable',
-      entries: [{
-        content: {
-          installedStatus: 'not-applicable',
-          nextStatus: 'exact',
-          changedFromInstalled: true,
-        },
-      }],
-    });
-  });
-
-  it('exposes membership changes only for addressable ordinary components', () => {
-    const implementationActual = actualWithVerifiedAlternative();
-    const observedEntry = implementationActual.availableComponents[0]!.entries[0]!;
-    const candidate = {
-      kind: 'component' as const,
-      id: 'daoyuan.ordinary_component',
-      version: '5.3.0',
-      required: false,
-      addressable: true,
-      implementation: null,
-      entries: [{
-        ...observedEntry,
-        implementationPeerEntryId: null,
-      }],
-    };
-    const ordinaryActual: LocalPreviewActualStateV1 = {
-      ...implementationActual,
-      availableComponents: [candidate],
-      components: [{
-        kind: 'component',
-        id: candidate.id,
-        version: candidate.version,
-        required: false,
-        implementation: null,
-        entries: candidate.entries,
-        diagnostics: [],
-      }],
-    };
-    const projection = createLocalPreviewInteractionProjectionV1({
-      state: createLocalPreviewProposalStateV1(ordinaryActual),
-      graph: componentGraph(candidate.id, {
-        actual: 'enabled',
-        proposed: 'enabled',
-      }),
-      packageContent: new Map(),
-      readOnly: false,
-    });
-
-    expect(projection.nodes[0]).toMatchObject({
-      kind: 'component',
+      canPinVersion: false,
       membership: { installed: true, next: true },
-      runtimeStatus: { installed: 'enabled', next: 'enabled' },
-      canChangeMembership: true,
+      patches: [],
     });
+    expect(node.entries.map(({ entryId }) => entryId)).toEqual(
+      [POOL_REGEX_ENTRY_ID, CONTROLLER_ENTRY_ID, ...RESOURCE_ENTRY_IDS].sort(),
+    );
   });
 
-  it('keeps genuinely unknown component content unverified', () => {
-    const unknownActual: LocalPreviewActualStateV1 = {
-      ...actualWithVerifiedAlternative(),
-      components: [{
-        kind: 'component',
-        id: WORKSHOP_COMPONENT_ID,
-        version: '5.3.0',
-        required: false,
-        implementation: null,
-        entries: [{
-          entryId: WORKSHOP_REGEX_ENTRY_ID,
-          kind: 'regex',
-          enabled: null,
-          effectiveEnabled: null,
-          defaultEnabled: true,
-          bindingStatus: 'ambiguous',
-          diagnostics: [{
-            code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
-            effect: 'warning',
-          }],
-        }],
-        diagnostics: [],
-      }],
-    };
-    const projection = createLocalPreviewInteractionProjectionV1({
-      state: createLocalPreviewProposalStateV1(unknownActual),
-      graph: componentGraph(WORKSHOP_COMPONENT_ID, {
-        actual: 'unknown',
-        proposed: 'unknown',
-      }),
-      packageContent: new Map(),
-      readOnly: false,
-    });
-
-    expect(projection.nodes[0]).toMatchObject({
+  it('keeps genuinely unknown built-in content unverified', () => {
+    const unknownActual = actualWithCore([coreEntry(POOL_REGEX_ENTRY_ID, {
+      kind: 'regex',
+      enabled: null,
+      effectiveEnabled: null,
+      bindingStatus: 'ambiguous',
+      diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS', effect: 'warning' }],
+    })], []);
+    const node = coreNode(createLocalPreviewProposalStateV1(unknownActual), false, coreGraph({ actual: 'unknown', proposed: 'unknown' }));
+    expect(node).toMatchObject({
       contentStatus: 'unverified',
       entries: [{
-        content: {
-          installedStatus: 'unverified',
-          nextStatus: 'unverified',
-          changedFromInstalled: false,
-        },
+        content: { installedStatus: 'unverified', nextStatus: 'unverified', changedFromInstalled: false },
+        replacement: null,
       }],
     });
   });
 
-  it('shows an earlier reviewed Workshop body as outdated content the apply makes current', () => {
-    const verified = actualWithVerifiedAlternative();
-    const workshop = verified.availableComponents[1]!;
-    const outdatedActual: LocalPreviewActualStateV1 = {
-      ...verified,
-      components: [{
-        ...workshop,
-        implementation: {
-          ...workshop.implementation!,
-          observation: { kind: 'reviewed', componentId: WORKSHOP_COMPONENT_ID },
-        },
-        entries: [{ ...workshop.entries[0]!, bindingStatus: 'outdated' }],
-        diagnostics: [],
-      }],
-    };
-    const projection = createLocalPreviewInteractionProjectionV1({
-      state: createLocalPreviewProposalStateV1(outdatedActual),
-      graph: componentGraph(WORKSHOP_COMPONENT_ID, {
-        actual: 'disabled',
-        proposed: 'disabled',
-      }),
-      packageContent: new Map(),
-      readOnly: false,
+  describe('Entry Groups', () => {
+    it('shows the Xuantian group’s counts: one default-on controller and nine default-off resources', () => {
+      const node = coreNode(createLocalPreviewProposalStateV1(actualWithCore()));
+      expect(node.entryGroups).toEqual([{
+        id: 'daoyuan.realm.xuantian',
+        displayName: '玄天',
+        description: '玄天境界',
+        memberEntryIds: [CONTROLLER_ENTRY_ID, ...RESOURCE_ENTRY_IDS],
+        enabledCount: 1,
+        totalCount: 10,
+        unavailableEntryIds: [],
+        canEnableAll: true,
+        canDisableAll: true,
+        // Every member already has its effective default.
+        canRestoreDefaults: false,
+      }]);
     });
 
-    expect(projection.nodes[0]).toMatchObject({
-      contentStatus: 'outdated',
-      entries: [{
-        editable: true,
-        content: {
-          installedStatus: 'outdated',
-          nextStatus: 'exact',
-          changedFromInstalled: true,
-          canRestoreOriginal: false,
+    it('turns all on, restores each member’s own default and keeps single-member edits as ordinary switches', () => {
+      const baseline = createLocalPreviewProposalStateV1(actualWithCore());
+      const allOn = apply(baseline, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'enable-all' });
+      expect(coreNode(allOn).entryGroups[0]).toMatchObject({
+        enabledCount: 10,
+        canEnableAll: false,
+        canDisableAll: true,
+        canRestoreDefaults: true,
+      });
+      // The batch is ordinary switch edits under one undo frame.
+      expect(allOn.undoStack).toHaveLength(1);
+      expect(coreNode(allOn).entries.filter(({ enabled }) => enabled.next === true)).toHaveLength(11);
+
+      // Restoring defaults enables the controller and leaves the resources off, still readable by EJS.
+      const restored = apply(allOn, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'restore-defaults' });
+      const restoredNode = coreNode(restored);
+      expect(restoredNode.entryGroups[0]).toMatchObject({ enabledCount: 1, canRestoreDefaults: false });
+      expect(restoredNode.entries.find(({ entryId }) => entryId === CONTROLLER_ENTRY_ID)?.enabled.next).toBe(true);
+
+      // Editing one member after a group action changes only that switch.
+      const one = apply(restored, {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'core', id: CORE_ID },
+        entryId: RESOURCE_ENTRY_IDS[0]!,
+        enabled: true,
+      });
+      const oneNode = coreNode(one);
+      expect(oneNode.entryGroups[0]).toMatchObject({ enabledCount: 2, canRestoreDefaults: true });
+      expect(oneNode.entries.filter(({ enabled }) => enabled.next === true).map(({ entryId }) => entryId).sort())
+        .toEqual([CONTROLLER_ENTRY_ID, POOL_REGEX_ENTRY_ID, RESOURCE_ENTRY_IDS[0]!].sort());
+
+      const allOff = apply(one, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'disable-all' });
+      expect(coreNode(allOff).entryGroups[0]).toMatchObject({ enabledCount: 0, canDisableAll: false, canEnableAll: true });
+      // The Regex outside the group keeps its switch.
+      expect(coreNode(allOff).entries.find(({ entryId }) => entryId === POOL_REGEX_ENTRY_ID)?.enabled.next).toBe(true);
+    });
+
+    it('shows an entry in two groups with one switch and names unavailable members', () => {
+      const actualState = actualWithCore([
+        coreEntry(CONTROLLER_ENTRY_ID),
+        coreEntry(RESOURCE_ENTRY_IDS[0]!, { enabled: false, effectiveEnabled: false, defaultEnabled: false }),
+        coreEntry(RESOURCE_ENTRY_IDS[1]!, { enabled: null, effectiveEnabled: null, bindingStatus: 'unmatched' }),
+      ], [{
+        id: 'daoyuan.realm.xuantian',
+        displayName: '玄天',
+        description: '',
+        memberEntryIds: [CONTROLLER_ENTRY_ID, RESOURCE_ENTRY_IDS[0]!, RESOURCE_ENTRY_IDS[1]!],
+      }, {
+        id: 'daoyuan.worldbook.core.mvu',
+        displayName: 'MVU',
+        description: '',
+        memberEntryIds: [CONTROLLER_ENTRY_ID],
+      }]);
+      const node = coreNode(createLocalPreviewProposalStateV1(actualState));
+      expect(node.entries.filter(({ entryId }) => entryId === CONTROLLER_ENTRY_ID)).toHaveLength(1);
+      expect(node.entryGroups).toEqual([
+        expect.objectContaining({
+          id: 'daoyuan.realm.xuantian',
+          enabledCount: 1,
+          totalCount: 3,
+          unavailableEntryIds: [RESOURCE_ENTRY_IDS[1]],
+        }),
+        expect.objectContaining({ id: 'daoyuan.worldbook.core.mvu', enabledCount: 1, totalCount: 1, canEnableAll: false }),
+      ]);
+      // A group whose editable members are all on can still turn them off; the unavailable one is never touched.
+      const off = apply(createLocalPreviewProposalStateV1(actualState), {
+        kind: 'apply-entry-group',
+        groupId: 'daoyuan.worldbook.core.mvu',
+        action: 'disable-all',
+      });
+      const offNode = coreNode(off);
+      expect(offNode.entryGroups.map(({ enabledCount }) => enabledCount)).toEqual([0, 0]);
+      expect(offNode.entries.find(({ entryId }) => entryId === RESOURCE_ENTRY_IDS[1])?.enabled.next).toBeNull();
+    });
+
+    it('offers no group action after snapshot expiry', () => {
+      const node = coreNode(createLocalPreviewProposalStateV1(actualWithCore()), true);
+      expect(node.entryGroups[0]).toMatchObject({ canEnableAll: false, canDisableAll: false, canRestoreDefaults: false });
+    });
+  });
+
+  describe('in-place replacements', () => {
+    it('never marks an entry whose content matches a valid patch combination as locally modified', () => {
+      const node = coreNode(
+        createLocalPreviewProposalStateV1(actualWithCore()),
+        false,
+        coreGraph(undefined, [poolTarget()]),
+      );
+      expect(node.entries.find(({ entryId }) => entryId === POOL_REGEX_ENTRY_ID)).toMatchObject({
+        content: { installedStatus: 'exact', nextStatus: 'exact', changedFromInstalled: false },
+        replacement: {
+          status: 'merged',
+          change: 'preserved',
+          providerCount: 1,
+          providers: [{ label: { kind: 'named', name: '工坊角色池' }, version: '5.6.0' }],
+          pointers: ['/findRegex'],
+          conflicting: false,
+          observation: 'expected',
+          restorePending: false,
+          canRestore: false,
         },
-      }],
+      });
+    });
+
+    it('plans restoring a locally edited patched entry and shows the pending write', () => {
+      const edited = actualWithCore([coreEntry(POOL_REGEX_ENTRY_ID, { kind: 'regex', bindingStatus: 'modified' })], []);
+      const differs = coreNode(
+        createLocalPreviewProposalStateV1(edited),
+        false,
+        coreGraph(undefined, [poolTarget({ observation: 'differs', canRestore: true })]),
+      );
+      expect(differs.entries[0]).toMatchObject({
+        content: { installedStatus: 'modified', nextStatus: 'modified' },
+        replacement: { observation: 'differs', canRestore: true },
+      });
+      const pending = coreNode(
+        createLocalPreviewProposalStateV1(edited),
+        false,
+        coreGraph(undefined, [poolTarget({ observation: 'differs', restorePending: true })]),
+      );
+      expect(pending.entries[0]).toMatchObject({
+        content: { installedStatus: 'modified', nextStatus: 'exact', changedFromInstalled: true },
+        replacement: { restorePending: true, canRestore: false },
+      });
+    });
+
+    it('shows a reviewed Workshop body on a character-pool slot as a local edit until the DLC is proposed', () => {
+      // Without the DLC the reviewed body only differs from the card's published original.
+      const historical = actualWithCore([coreEntry(POOL_REGEX_ENTRY_ID, { kind: 'regex', bindingStatus: 'modified' })], []);
+      const withoutDlc = coreNode(createLocalPreviewProposalStateV1(historical));
+      expect(withoutDlc.entries[0]).toMatchObject({
+        content: { installedStatus: 'modified', nextStatus: 'modified', changedFromInstalled: false },
+        replacement: null,
+      });
+      // With the DLC proposed, the slot's expected content comes from its patch; the body already matches it.
+      const withDlc = coreNode(
+        createLocalPreviewProposalStateV1(historical),
+        false,
+        coreGraph(undefined, [poolTarget({ change: 'added', observation: 'expected' })]),
+      );
+      expect(withDlc.entries[0]).toMatchObject({
+        content: { installedStatus: 'modified', nextStatus: 'exact', changedFromInstalled: true },
+        replacement: { change: 'added', observation: 'expected', canRestore: false },
+      });
+    });
+
+    it('lists a package’s patches without a switch or ordering slot of their own', () => {
+      const patchOnly = actual();
+      const state = createLocalPreviewProposalStateV1({
+        ...patchOnly,
+        packages: patchOnly.packages.map((pkg) => ({ ...pkg, id: 'dlc:daoyuan.workshop_character_pool', entries: [] })),
+      });
+      const graphView: LocalPreviewGraphViewModelV1 = {
+        ...graph(),
+        nodes: graph().nodes.map((node) => ({
+          ...node,
+          nodeId: 'package:dlc:daoyuan.workshop_character_pool',
+          ownerId: 'dlc:daoyuan.workshop_character_pool',
+        })),
+        replacements: [poolTarget()],
+      };
+      const node = createLocalPreviewInteractionReader({
+        state,
+        graph: graphView,
+        packageContent: new Map(),
+        readOnly: false,
+      })('package', 'dlc:daoyuan.workshop_character_pool')!;
+      expect(node.entries).toEqual([]);
+      expect(node.entryGroups).toEqual([]);
+      expect(node.patches).toEqual([{
+        entryId: 'daoyuan.regex.pool_1.patch',
+        version: '5.6.0',
+        target: { packageId: CORE_ID, entryId: POOL_REGEX_ENTRY_ID },
+        targetLabel: { kind: 'core' },
+        status: 'merged',
+        change: 'preserved',
+        providerCount: 1,
+      }]);
     });
   });
 

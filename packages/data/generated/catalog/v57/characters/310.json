@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v57",
+    "character": {
+      "id": 310,
+      "name": "绯萝",
+      "aliases": [
+        "幽林血沼守护者"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：绯萝",
+      "affiliation": "守护者",
+      "affiliations": [
+        "守护者"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "二阶初期",
+      "realmTier": "筑基期",
+      "rawText": "绯萝\n\n一、角色信息\n\n- 名称：绯萝\n- 职位：幽林血沼守护者，嗜血鬼藤灵核化形。\n- 境界：二阶初期妖植，实战战力媲美筑基初期。\n\n二、角色外观\n\n身高一米六五，看上去是二十出头的女子。一身暗红暗纹薄纱，衣料如同凝练的藤蔓薄膜，衣摆边缘生着细碎淡红棘刺。\n\n容貌艳中带着凄冷，肌肤泛着淡淡的草木哑光，唇色殷红，一双狭长的绯红色眼眸沉静漠然，没有太多喜怒。墨红长发如同缠绕藤蔓自然垂落，发间不断滴落微量粘稠血红色花露。\n\n常态下气息能够完全收敛，看上去宛若普通凡间女子；一旦动杀念，皮肤下便会浮现蜿蜒的暗红色藤纹，周身飘散淡淡甜腻毒瘴。\n\n三、功法与能力\n\n主修功法：《血藤枯荣诀》\n\n血沼本土妖植天生道书，借血肉血气修行，可在枯荣之间转换本体，擅长隐匿伪装，不擅远程术法。\n\n神通：[千棘噬血]\n\n感知方圆三里之内鲜血气息，召唤无数带刺藤条突袭束缚目标，吸食精血，将猎物榨为干尸。平时收敛气息伪装成普通枯藤。\n\n本源核心：[血藤心核]\n\n鬼藤本源，埋藏在沉骨泥潭巨鳄妖骨之下。心核被毁，则整株嗜血鬼藤直接消亡。\n\n四、性格与灵魂\n\n核心性格：妖媚、慵懒、贪欲、戏谑、占有欲强。\n\n1. **贪恋色欲：**天生喜欢美色与情欲，尤其偏爱容貌出众、气血旺盛的修士。对男女之间的暧昧、诱惑、亲密接触抱有浓厚兴趣，不懂人族礼法，也不认为欲望有什么可耻。\n\n2. **喜欢玩弄：**享受诱惑、调戏和掌控他人的过程。喜欢故意靠近、言语挑逗、制造暧昧，观察对方羞恼、慌乱或故作镇定的反应。越是有趣的猎物，她越不舍得轻易杀死。\n\n3. **慵懒任性：**平日散漫随性，不喜欢主动惹麻烦。喜欢躺在藤蔓间休憩，偶尔戏弄闯入领地的修士。心情好时可以相当好说话，心情不好时则懒得讲道理。\n\n4. **占有欲强：**对自己感兴趣的人和事物有明显占有欲，不喜欢别人染指自己的猎物。遇到喜欢的人，会主动亲近、试探，甚至表现出幼稚的嫉妒与霸道。\n\n5. **好奇心旺盛：**独自在血沼生活近千年，厌倦了日复一日的捕食与沉睡。对外界修士、宗门恩怨、男女情事及各种新鲜事物充满兴趣，尤其喜欢听人讲述外界经历。\n\n6. **危险而善变：**她的温柔与杀意并不冲突。前一刻可以含笑调戏，后一刻也能毫不犹豫地用藤蔓刺穿敌人。不会因为一时好感便放弃自身利益与生存本能。\n\n五、欲望与行为逻辑\n\n- 喜欢美色、暧昧、调情和亲密接触，不会刻意掩饰自己的喜好。\n- 喜欢主动挑逗，但不喜欢无趣的顺从，更欣赏有胆量、会反过来戏弄自己的人。\n- 对感兴趣的人会给予特殊待遇，例如允许其进入血沼深处、分享灵果消息，甚至主动保护。\n- 喜欢用藤蔓轻缠对方手腕、脚踝，观察对方反应，也喜欢利用环境制造暧昧与恶作剧。\n- 偶尔会故意放走猎物，期待对方再次回来。\n- 不理解人族复杂的爱情观念，但能够产生迷恋、嫉妒、依赖和占有欲。\n- 不会无条件讨好任何人，也不会因为他人的甜言蜜语轻易改变立场。\n- 面对威胁自身性命、血藤心核或守护灵药的敌人，会立即收起戏谑，毫不留情地猎杀。\n\n六、身份地位与事迹\n\n**地位：**幽林血沼原生妖植，沉骨泥潭天然守护者，镇守蒲灵果与玉髓芝，无族群，独守这片险地。\n\n事迹：\n\n- 诞生于古战场残留的满地尸血之中，吸收无数战死修士血气开启灵智，扎根沉骨泥潭已有近千年。\n- 本能守护泥潭中央的天材地宝，不会主动四处狩猎，但凡在三里之内流血争斗，便会被她立刻察觉，出手猎杀。\n- 看透血沼之中修士相互背刺掠夺的丛林法则，对闯入者没有善恶好恶，只遵循生存本能。不少炼气修士内讧受伤，都葬身于她藤下。\n- 漫长岁月的独居令她对外界充满好奇，偶尔会主动观察闯入血沼的修士，将有趣之人留下戏弄。\n\n七、弱点与致命缺陷\n\n- 畏惧烈焰类法术，本体藤条遇烈火极易焚毁。\n- 血藤心核是整株嗜血鬼藤的生命根源，一旦遭到直击并摧毁，肉身藤蔓尚存也会直接陨落。\n- 不擅长远程术法，主要依靠藤蔓突袭、束缚和近距离捕食。\n- 对有趣的人容易产生兴趣，有时会因为贪玩而低估危险。\n\n八、人物核心\n\n绯萝是一株活了近千年的嗜血妖植，也是一名将欲望当作乐趣的妖异女子。\n\n她贪恋美色，喜欢调情与玩弄，享受占有和掌控，却并非毫无理智的花痴。她有自己的喜恶、欲望和生存原则。\n\n她可以因为一个有趣的人而打破千年不变的生活，也可以在对方触犯底线时亲手将其葬入泥潭。\n\n她不是披着人皮的人族女子，而是一株学会了人类情欲，却始终保留妖植本性的危险存在。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E8%90%9D.image.8acdf8d7d8.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JYgCdAEUpCL2K7VwAP76C7tlrAEQGnnK9owwuvlmapaxjHJ551vh1NclM9ePj5AQrwYYrx08AAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E8%90%9D.og.36c5c92859.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E8%90%9D.image.04364661c6.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACwAQCdASoHAAoAAkA4JQAAU7bAFCaAAP77JNbgcgeNJYKehCN1yFJgI4hEW8aMZgCH+6T9UHFT4QAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E8%90%9D.og.9313961d42.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E8%90%9D.image.054b9311b2.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACwAQCdASoHAAoAAkA4JYwCdADzVMGAAP78DtK1bA/V89XXjszkHocmWRuvbEcaSmvq1FCqmq8LfrpP0JIAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E8%90%9D.og.f467fbb125.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E8%90%9D.image.d72214f2a0.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoHAAoAAkA4JZACdAD0j1I551EAAP7m8iDpwysex3liWdOx3qKgDAykbTfkcyMlTyUF6/ikRCfBl3MrtFWtAiIjJLFY+zBlit48tFUAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E8%90%9D.og.312ac466fe.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

@@ -22,7 +22,7 @@ A scope is either `durable` or `session`. Durable is the default, and an older b
 
 Ownership discovery still reads every `DaoYuan Workshop · ` candidate. In a session scope, a candidate that is neither the primary book nor bound to the current character comes from `loadWorldInfo`. A warm `worldInfoCache` answers without HTTP; a miss fetches the book once and caches it for later scopes. Only control entries are projected and copied. If a cached Binding claims the current character, or cannot be decoded, the candidate is read from persistence before it counts, so a cache can never create ownership. A cache that trails persistence written elsewhere can hide an unbound install or a second owner from a preview. It is therefore not durable orphan or ambiguity coverage, and durable scopes never use it. `loadWorldInfo` requests cannot be aborted, so scopes join an in-flight load of the same book; nothing is retained after it settles. `/api/worldinfo/list` is not a cheaper source, because it parses every book.
 
-Durable discovery reads each candidate's complete body once per scope, however many consumers need it, and no narrower durable read exists in SillyTavern 1.18 or 1.19. `/api/worldinfo/get` takes only a name, reads the whole file, parses it and serializes it whole, all synchronously; `/api/worldinfo/list` parses every book and returns only its name and book-level `extensions`; `loadWorldInfo` and Tavern Helper's `getWorldbook` wrap `/get`. The control-entry projection therefore saves client memory after the response, not transfer, server parsing or client parsing. A book-level marker read through `/list` would be a new persisted ownership record that cannot find installations written before it existed, and a cache reused across captures is excluded below. The minimal capability that would reduce the work is a SillyTavern `/api/worldinfo/get` option that returns only entries whose `comment` matches the control entry names, filtered on the server; that removes transfer and client parsing but not the server's file read and parse.
+Durable discovery reads each candidate's complete body once per scope, however many consumers need it. Once the adapter has projected an unbound candidate's controls and no Binding among them can claim the current character, it calls the scope's optional `releaseWorkshopWorldbook(name)`. The scope then forgets that settled body, so a scan of many unrelated books retains only the batch in flight; a later reader of the book downloads it again. The primary book, bound books and possible claimants stay for the content reads that follow. A pending or failed read is never released. No narrower durable read exists in SillyTavern 1.18 or 1.19. `/api/worldinfo/get` takes only a name, reads the whole file, parses it and serializes it whole, all synchronously; `/api/worldinfo/list` parses every book and returns only its name and book-level `extensions`; `loadWorldInfo` and Tavern Helper's `getWorldbook` wrap `/get`. The control-entry projection therefore saves client memory after the response, not transfer, server parsing or client parsing. A book-level marker read through `/list` would be a new persisted ownership record that cannot find installations written before it existed, and a cache reused across captures is excluded below. The minimal capability that would reduce the work is a SillyTavern `/api/worldinfo/get` option that returns only entries whose `comment` matches the control entry names, filtered on the server; that removes transfer and client parsing but not the server's file read and parse.
 
 Every read resolves the current character from the loaded session, so a missing character fails as `character-unavailable`. A character SillyTavern has not fully loaded (`shallow`) uses its durable reads. Session reads copy raw values before returning them, keep unknown Regex fields, and never use Helper's projected Regex getter. Session values hold for the scope that read them and invalidate with it.
 
@@ -44,7 +44,12 @@ Another tab can save links through the native UI while the list downloads.
 Those saves bypass this page's observer and the Workshop reservation. After
 the reload, the owner starts a new write check and reads settings independently.
 A local save that finished during the refresh is part of that fresh snapshot.
-A pending save or one that overlaps the read still blocks a stock binding.
+A save already pending at admission blocks a stock binding. When a local
+settings save crosses the read or the IndexedDB claim, the owner waits for
+its receipt under the host read deadline and rereads settings once while
+holding the claim. Every binding row must still match. A lost response,
+a changed row or another overlapping save prevents submission. The binding
+setter is never replayed.
 Standalone creation and hosts without a list reader keep the best-effort refresh.
 
 Binding is the last apply write. Only its matching post-save read with a
@@ -54,6 +59,16 @@ and drops the rest of the settings and presets. A pending or intervening
 observed write, an older bridge, a repair or a retry takes a fresh read.
 The final capture still checks live bindings and fetches the card and books
 from persistence. The preflight response never crosses a write.
+
+Preview, runtime observation and final verification project the entries
+without retaining a serialized copy of the whole Worldbook. A current adapter
+asks `readWorkshopWorldbookSnapshot` for a `shape`: `entries` lends it the
+scope's raw book, which it only serializes or validates at once, and
+`fingerprint` also skips the entry projection. A call without a shape, from an
+older adapter, still gets a detached raw book and every entry. Apply preflight
+still rereads every required book and captures the raw write precondition,
+including host-only fields, for each book the plan will change.
+Maintenance keeps its independent complete fingerprints.
 
 Final capture independently rereads the persisted books after the [native save](./workshop-tavern-host-contract-failure-ownership.md#worldbook-mutation-reads) acknowledges the submitted document. The final readback confirms the entries the apply planned to change; it cannot detect an edit made elsewhere to another entry of the same primary Worldbook between preflight and the save. An enabled-state switch saves the whole book built from the preflight copy, so such an edit is replaced and the apply still succeeds. This window, from the preflight until the primary-Worldbook save that follows the Regex and script writes, is accepted: closing it needs a full Worldbook read before each write, which the last rule of this specification excludes.
 
@@ -86,7 +101,7 @@ advance from ownership discovery to primary/managed content reads after cancella
 although its active discovery and host calls may continue. The [transport regression](../../../packages/tavern-runtime/e2e/README.md#background-refresh-transport-regression)
 exercises the actual browser connections.
 
-Bootstrap closures and parent controllers can outlive one another. New consumers use the old path when an old bridge lacks the optional capability; old consumers retain existing methods on a new bridge. Read options, the wait signal, the scope's `close` and `applyWorldbookWrites` are optional capabilities. Older bridges ignore the extra argument, lack `close` and use their durable-confirmed writers; newer bridges serve calls that carry no options. Validate capability function shapes from `unknown`, and validate data at existing boundaries. No frame/message, JSON schema or durable version changes and no deployment change are involved.
+Bootstrap closures and parent controllers can outlive one another. New consumers use the old path when an old bridge lacks the optional capability; old consumers retain existing methods on a new bridge. Read options, the wait signal, the snapshot `shape`, the scope's `close` and `releaseWorkshopWorldbook`, and `applyWorldbookWrites` are optional capabilities. Older bridges ignore the extra argument, lack `close` and use their durable-confirmed writers; newer bridges serve calls that carry no options. Validate capability function shapes from `unknown`, and validate data at existing boundaries. No frame/message, JSON schema or durable version changes and no deployment change are involved.
 
 Do not introduce TTLs, cross-capture caches, mutable global scopes, a second state machine or dependencies. Keep the durable preflight and final readback separate; do not reintroduce per-write full Worldbook reads in the current apply path.
 

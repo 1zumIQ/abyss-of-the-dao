@@ -36,9 +36,8 @@ export async function bootstrapCharacterCreator(
   let disposed = false;
   async function mountCurrentChat(): Promise<void> {
     // The session observes chat changes and draft conflicts from creation, and
-    // keeps any that startup maintenance waited through for the UI.
+    // keeps any that happen before the UI subscribes.
     const host = await createCharacterCreatorHost(frameWindow);
-    await host.maintainCompletedOpening();
     if (disposed) { host.dispose(); return; }
     if (!host.isCurrent()) { host.dispose(); return mountCurrentChat(); }
     const directoryClient = createOpeningDirectoryClient({ workshopOrigin, frameWindow });
@@ -52,6 +51,8 @@ export async function bootstrapCharacterCreator(
         element!.textContent = ccText(message.key, message.params);
       });
     });
+    // Book upkeep of a completed opening never delays the panel, and never rejects.
+    void host.maintainCompletedOpening();
   }
   function dispose() { disposed = true; unsubscribe?.(); active?.dispose(); frameWindow.removeEventListener('pagehide', dispose); }
   frameWindow.addEventListener('pagehide', dispose, { once: true });

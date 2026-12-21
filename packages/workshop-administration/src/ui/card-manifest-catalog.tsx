@@ -1,4 +1,5 @@
 'use client';
+import type { MessageParameters } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './card-manifest-messages';
 
@@ -6,15 +7,18 @@ import { Badge } from '@daoyuan/ui/badge';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { ChevronRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { Fragment, useId, useState } from 'react';
+import { Fragment, useId, useMemo, useState } from 'react';
 
-import type { CardManifestAdministrationViewV1 } from '@daoyuan/workshop-administration/domain';
+import type { CardManifestAdministrationView } from '@daoyuan/workshop-administration/domain';
 import { cardManifestAdministrationRoute } from '@daoyuan/workshop-administration/routes';
 
 import { AdministrationFactBar, AdministrationIdChip } from './administration-detail';
 
-type ManifestComponent = CardManifestAdministrationViewV1['selected']['components'][number];
-type ManifestEntry = ManifestComponent['entries'][number];
+type ManifestCore = CardManifestAdministrationView['selected'];
+type ManifestEntry = ManifestCore['entries'][number];
+type ManifestEntryGroup = ManifestCore['entryGroups'][number];
+type ManifestGroupMember = ManifestEntryGroup['members'][number];
+type CatalogCopy = (key: keyof typeof messages.en, parameters?: MessageParameters) => string;
 
 /**
  * The page head's core version picker. Versions are views of one catalog page, so picking one
@@ -22,7 +26,7 @@ type ManifestEntry = ManifestComponent['entries'][number];
  */
 export function CardManifestVersionPicker({
   view,
-}: Readonly<{ view: Pick<CardManifestAdministrationViewV1, 'items' | 'selected'> }>) {
+}: Readonly<{ view: Pick<CardManifestAdministrationView, 'items' | 'selected'> }>) {
   const translateCopy = useTranslations(messages);
   const router = useRouter();
   const id = useId();
@@ -42,9 +46,9 @@ export function CardManifestVersionPicker({
           <NativeSelectOption key={item.coreVersion} value={item.coreVersion}>
             {translateCopy("cardmanifestcatalog.versionOption", {
               version: item.coreVersion,
-              components: item.componentCount === 1
-                ? translateCopy("cardmanifestcatalog.componentsOne")
-                : translateCopy("cardmanifestcatalog.componentsMany", { count: item.componentCount }),
+              groups: item.entryGroupCount === 1
+                ? translateCopy("cardmanifestcatalog.groupsOne")
+                : translateCopy("cardmanifestcatalog.groupsMany", { count: item.entryGroupCount }),
               entries: item.entryCount === 1
                 ? translateCopy("cardmanifestcatalog.entriesOne")
                 : translateCopy("cardmanifestcatalog.entriesMany", { count: item.entryCount }),
@@ -57,12 +61,12 @@ export function CardManifestVersionPicker({
 }
 
 /**
- * The selected card manifest: its catalog, facts and checksums, then its components as one table
- * whose rows open to their entries, dependencies and conflicts.
+ * The selected core: its catalog, facts and checksums, then its Entry Groups as one table whose
+ * rows open to their members, then every built-in entry the core owns.
  */
 export function CardManifestCatalog({
   view,
-}: Readonly<{ view: CardManifestAdministrationViewV1 }>) {
+}: Readonly<{ view: CardManifestAdministrationView }>) {
   const translateCopy = useTranslations(messages);
   const { selected } = view;
 
@@ -90,7 +94,11 @@ export function CardManifestCatalog({
                 label: translateCopy("cardmanifestcatalog.contentDirectoryVersion"),
                 value: selected.source.catalogVersion,
               },
-              { label: translateCopy("cardmanifestcatalog.componentCount"), value: selected.componentCount },
+              {
+                label: translateCopy("cardmanifestcatalog.publishedSchemaVersion"),
+                value: selected.publishedSchemaVersion,
+              },
+              { label: translateCopy("cardmanifestcatalog.entryGroups"), value: selected.entryGroupCount },
               { label: translateCopy("cardmanifestcatalog.entryCount"), value: selected.entryCount },
             ]}
           />
@@ -113,30 +121,46 @@ export function CardManifestCatalog({
         </div>
       </section>
 
-      <section aria-labelledby="manifest-components-title" className="c-admin-section">
+      <section aria-labelledby="manifest-entry-groups-title" className="c-admin-section">
         <div className="c-admin-section-head">
-          <h2 id="manifest-components-title">{translateCopy("cardmanifestcatalog.componentsAndEntries")}</h2>
-          <p>{translateCopy("cardmanifestcatalog.componentsLead")}</p>
+          <h2 id="manifest-entry-groups-title">{translateCopy("cardmanifestcatalog.entryGroups")}</h2>
+          <p>{translateCopy("cardmanifestcatalog.entryGroupsLead")}</p>
         </div>
-        <ManifestComponents components={selected.components} />
+        {selected.entryGroups.length === 0 ? (
+          <p className="c-empty-note">{translateCopy("cardmanifestcatalog.noEntryGroups")}</p>
+        ) : (
+          <ManifestEntryGroups entries={selected.entries} groups={selected.entryGroups} />
+        )}
+      </section>
+
+      <section aria-labelledby="manifest-entries-title" className="c-admin-section">
+        <div className="c-admin-section-head">
+          <h2 id="manifest-entries-title">{translateCopy("cardmanifestcatalog.builtinEntries")}</h2>
+          <p>{translateCopy("cardmanifestcatalog.ownedByCore", { id: selected.coreId })}</p>
+        </div>
+        <ManifestEntries entries={selected.entries} />
       </section>
     </div>
   );
 }
 
-/** The components, one row each; a row opens to its entries, dependencies and conflicts. */
-function ManifestComponents({
-  components,
-}: Readonly<{ components: readonly ManifestComponent[] }>) {
+/** The Entry Groups, one row each; a row opens to its description and members. */
+function ManifestEntryGroups({
+  entries,
+  groups,
+}: Readonly<{ entries: readonly ManifestEntry[]; groups: readonly ManifestEntryGroup[] }>) {
   const translateCopy = useTranslations(messages);
   const idPrefix = useId();
-  const [open, setOpen] = useState<ReadonlySet<string>>(
-    () => new Set(components.slice(0, 1).map((component) => component.id)),
+  const entriesById = useMemo(
+    () => new Map(entries.map((entry) => [entry.entryId, entry])),
+    [entries],
   );
-  function toggle(componentId: string) {
+  // Every group starts closed: the core's entries are listed in full below.
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  function toggle(groupId: string) {
     setOpen((current) => {
       const next = new Set(current);
-      if (!next.delete(componentId)) next.add(componentId);
+      if (!next.delete(groupId)) next.add(groupId);
       return next;
     });
   }
@@ -149,30 +173,32 @@ function ManifestComponents({
             <th data-cell="toggle" scope="col">
               <span className="sr-only">{translateCopy("cardmanifestcatalog.expand")}</span>
             </th>
-            <th scope="col">{translateCopy("cardmanifestcatalog.component")}</th>
-            <th scope="col">{translateCopy("cardmanifestcatalog.requirement")}</th>
-            <th data-align="end" scope="col">{translateCopy("cardmanifestcatalog.entriesColumn")}</th>
-            <th scope="col">{translateCopy("cardmanifestcatalog.dependsOn")}</th>
+            <th scope="col">{translateCopy("cardmanifestcatalog.group")}</th>
+            <th data-align="end" scope="col">{translateCopy("cardmanifestcatalog.membersColumn")}</th>
+            <th scope="col">{translateCopy("cardmanifestcatalog.byKind")}</th>
           </tr>
         </thead>
         <tbody>
-          {components.map((component, index) => {
-            const expanded = open.has(component.id);
-            const detailId = `${idPrefix}-component-${index}`;
-            const dependencies = relationText(component.dependencies);
+          {groups.map((group, index) => {
+            const expanded = open.has(group.id);
+            const detailId = `${idPrefix}-group-${index}`;
+            const counts = group.memberCounts.map(({ kind, count }) => translateCopy(
+              "cardmanifestcatalog.kindCount",
+              { kind: translateCopy(`cardmanifestcatalog.kind.${kind}`), count },
+            )).join(' · ');
             return (
-              <Fragment key={component.id}>
+              <Fragment key={group.id}>
                 <tr>
                   <td data-cell="toggle">
                     <button
                       aria-controls={detailId}
                       aria-expanded={expanded}
                       aria-label={translateCopy(
-                        expanded ? "cardmanifestcatalog.collapseComponent" : "cardmanifestcatalog.expandComponent",
-                        { name: component.displayName },
+                        expanded ? "cardmanifestcatalog.collapseGroup" : "cardmanifestcatalog.expandGroup",
+                        { name: group.displayName },
                       )}
                       className="c-admin-expand"
-                      onClick={() => toggle(component.id)}
+                      onClick={() => toggle(group.id)}
                       type="button"
                     >
                       <ChevronRight aria-hidden="true" />
@@ -180,25 +206,20 @@ function ManifestComponents({
                   </td>
                   <td data-cell="primary">
                     <div className="c-admin-ident__text">
-                      <span className="c-admin-ident__title">{component.displayName}</span>
-                      <span className="c-admin-ident__sub c-mono">{component.id}</span>
+                      <span className="c-admin-ident__title">{group.displayName}</span>
+                      <span className="c-admin-ident__sub c-mono">{group.id}</span>
                     </div>
                   </td>
-                  <td>
-                    {component.required
-                      ? translateCopy("cardmanifestcatalog.required")
-                      : translateCopy("cardmanifestcatalog.optional")}
-                  </td>
-                  <td data-align="end">{component.entries.length}</td>
-                  <td data-cell="detail" title={dependencies ?? undefined}>
+                  <td data-align="end">{group.members.length}</td>
+                  <td data-cell="detail" title={counts}>
                     <span className="c-admin-table__detail">
-                      <span>{dependencies ?? '—'}</span>
+                      <span>{counts}</span>
                     </span>
                   </td>
                 </tr>
                 <tr className="c-admin-expand-row" hidden={!expanded} id={detailId}>
-                  <td colSpan={5}>
-                    <ComponentDetail component={component} />
+                  <td colSpan={4}>
+                    <EntryGroupDetail entriesById={entriesById} group={group} />
                   </td>
                 </tr>
               </Fragment>
@@ -210,68 +231,114 @@ function ManifestComponents({
   );
 }
 
-function relationText(relations: ManifestComponent['dependencies']): string | null {
-  return relations.length === 0
-    ? null
-    : relations.map((relation) => `${relation.targetId} ${relation.range}`).join(' · ');
-}
-
 /** A checksum's hex ends without its algorithm: `sha256:3f9a1c…e07b` shows as `3f9a1c…e07b`. */
 function abbreviateChecksum(value: string): string {
   const hex = value.replace(/^sha256:/u, '');
   return hex.length > 12 ? `${hex.slice(0, 6)}…${hex.slice(-4)}` : hex;
 }
 
-/** A component's entries, after its description and conflicts when it has them. */
-function ComponentDetail({ component }: Readonly<{ component: ManifestComponent }>) {
+/** Where an entry's content comes from: its base-card source and that source's checksum. */
+function sourceText(
+  translateCopy: CatalogCopy,
+  entry: ManifestEntry,
+): string {
+  return [
+    translateCopy("cardmanifestcatalog.source", { value1: String(entry.sourceBinding.sourceId) }),
+    translateCopy("cardmanifestcatalog.checksumValue", { value: entry.sourceBinding.contentHash }),
+  ].join(' · ');
+}
+
+/** A group's description when it has one, then its members. */
+function EntryGroupDetail({
+  entriesById,
+  group,
+}: Readonly<{ entriesById: ReadonlyMap<string, ManifestEntry>; group: ManifestEntryGroup }>) {
   const translateCopy = useTranslations(messages);
-  const conflicts = relationText(component.conflicts);
   return (
-    <div className="c-admin-manifest-component">
-      {component.description ? (
-        <p className="c-admin-manifest-component__description">{component.description}</p>
+    <div className="c-admin-manifest-group">
+      {group.description ? (
+        <p className="c-admin-manifest-group__description">{group.description}</p>
       ) : null}
-      {conflicts === null ? null : (
-        <p className="c-admin-manifest-component__conflicts">
-          {translateCopy("cardmanifestcatalog.conflictsWith", { conflicts })}
-        </p>
-      )}
-      {component.entries.length === 0 ? null : (
-        <ul
-          aria-label={translateCopy("cardmanifestcatalog.entriesOf", { name: component.displayName })}
-          className="c-admin-manifest-entries"
-        >
-          {component.entries.map((entry) => <ManifestEntryRow entry={entry} key={entry.entryId} />)}
-        </ul>
-      )}
+      <ul
+        aria-label={translateCopy("cardmanifestcatalog.membersOf", { name: group.displayName })}
+        className="c-admin-manifest-entries"
+      >
+        {group.members.map((member) => (
+          <GroupMemberRow entry={entriesById.get(member.entryId)} key={member.entryId} member={member} />
+        ))}
+      </ul>
     </div>
   );
 }
 
-/** An entry: its name over its ID, which names its source and checksum on hover; its kind and default. */
-function ManifestEntryRow({ entry }: Readonly<{ entry: ManifestEntry }>) {
+/** A member: its name over its ID, which names its source and checksum on hover; its kind and default. */
+function GroupMemberRow({
+  entry,
+  member,
+}: Readonly<{ entry: ManifestEntry | undefined; member: ManifestGroupMember }>) {
   const translateCopy = useTranslations(messages);
-  const sourceBacked = entry.provenance === 'source-backed';
-  const provenance = [
-    sourceBacked
-      ? translateCopy("cardmanifestcatalog.source", { value1: String(entry.sourceBinding.sourceId) })
-      : translateCopy("cardmanifestcatalog.builtFrom", { value1: entry.derivedFromEntryId }),
-    sourceBacked
-      ? translateCopy("cardmanifestcatalog.checksumValue", { value: entry.sourceBinding.contentHash })
-      : translateCopy("cardmanifestcatalog.targetValue", { value: entry.targetIdentity.id }),
-  ].join(' · ');
   return (
     <li>
       <span className="c-admin-manifest-entries__name">
-        {sourceBacked ? entry.sourceBinding.sourceName : entry.targetIdentity.scriptName}
-        <small title={provenance}>{entry.entryId}</small>
+        {entry?.sourceBinding.sourceName ?? member.entryId}
+        <small title={entry === undefined ? undefined : sourceText(translateCopy, entry)}>{member.entryId}</small>
       </span>
-      <span>{translateCopy(`cardmanifestcatalog.kind.${entry.kind}`)}</span>
-      <span>
-        {entry.defaultEnabled
-          ? translateCopy("cardmanifestcatalog.enabledByDefault")
-          : translateCopy("cardmanifestcatalog.disabledByDefault")}
-      </span>
+      <span>{translateCopy(`cardmanifestcatalog.kind.${member.kind}`)}</span>
+      <span>{defaultText(translateCopy, member.defaultEnabled)}</span>
     </li>
+  );
+}
+
+function defaultText(
+  translateCopy: CatalogCopy,
+  defaultEnabled: boolean,
+): string {
+  return defaultEnabled
+    ? translateCopy("cardmanifestcatalog.enabledByDefault")
+    : translateCopy("cardmanifestcatalog.disabledByDefault");
+}
+
+/** Every built-in entry of the core in manifest order: its name and ID, kind, default and source. */
+function ManifestEntries({ entries }: Readonly<{ entries: readonly ManifestEntry[] }>) {
+  const translateCopy = useTranslations(messages);
+  return (
+    <div className="c-admin-table">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{translateCopy("cardmanifestcatalog.entry")}</th>
+            <th scope="col">{translateCopy("cardmanifestcatalog.kindColumn")}</th>
+            <th scope="col">{translateCopy("cardmanifestcatalog.defaultColumn")}</th>
+            <th scope="col">{translateCopy("cardmanifestcatalog.sourceColumn")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry) => (
+            <tr key={entry.entryId}>
+              <td data-cell="primary">
+                <div className="c-admin-ident__text">
+                  <span className="c-admin-ident__title">{entry.sourceBinding.sourceName}</span>
+                  <span className="c-admin-ident__sub c-mono">{entry.entryId}</span>
+                </div>
+              </td>
+              <td>{translateCopy(`cardmanifestcatalog.kind.${entry.kind}`)}</td>
+              <td>{defaultText(translateCopy, entry.defaultEnabled)}</td>
+              <td data-cell="detail" title={sourceText(translateCopy, entry)}>
+                <span className="c-admin-table__detail">
+                  <span>
+                    {translateCopy("cardmanifestcatalog.source", { value1: String(entry.sourceBinding.sourceId) })}
+                  </span>
+                  <small>
+                    {translateCopy("cardmanifestcatalog.checksumValue", {
+                      value: abbreviateChecksum(entry.sourceBinding.contentHash),
+                    })}
+                  </small>
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

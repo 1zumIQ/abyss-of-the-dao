@@ -3,6 +3,9 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
+import { isHistoricalCardComponentId } from '@daoyuan/domain/resolution/historical-relations';
+import { Badge } from '@daoyuan/ui/badge';
+
 import type { ReviewRelationsSummaryTransportV1 } from '@daoyuan/review/domain';
 import {
   ReviewSection,
@@ -52,6 +55,10 @@ export function RelationsPanel({
                   >
                     <dt>
                       <code>{relation.targetId}</code>
+                      {/* A frozen submission may name a former card component; it renders as recorded. */}
+                      {isHistoricalCardComponentId(relation.targetId) ? (
+                        <Badge variant="outline">{translateCopy("relationspanel.historicalCardComponent")}</Badge>
+                      ) : null}
                     </dt>
                     <dd>
                       <code>{relation.range}</code>

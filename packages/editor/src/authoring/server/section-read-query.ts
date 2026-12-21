@@ -5,9 +5,7 @@ import {
   isWorkshopEntryResourceReference,
   materializeWorkshopEntryResource,
   type EntryContentResolver,
-  type WorkshopEntryResourceContent,
-  type WorkshopEntryResourceKind,
-  type WorkshopEntryResourceReference,
+  materializeReplacement,
 } from '@daoyuan/domain/entry-content/resource';
 
 import {
@@ -17,8 +15,8 @@ import {
   WORKSHOP_EDITOR_RELATIONS_MAX_BYTES,
   WORKSHOP_EDITOR_STYLE_MAX_BYTES,
   workshopAuthoringAssetsReadModelSchemaV1,
-  workshopAuthoringEntryListSchemaV2,
-  workshopAuthoringEntrySourceSchemaV1,
+  workshopAuthoringEntryListSchemaV3,
+  workshopAuthoringEntrySourceSchemaV2,
   type WorkshopAuthoringEntrySource,
   workshopAuthoringStyleListSchemaV1,
   type WorkshopAuthoringAssetDescriptorV1,
@@ -67,7 +65,7 @@ import {
   requireAuthoringDraftProjectionValue as requireProjection,
   type LoadedAuthoringDraftContext,
 } from './draft-read-context';
-import { WorkshopAuthoringReadModelError } from './read-model';
+import { type DraftEntryRead, WorkshopAuthoringReadModelError } from './read-model';
 
 function requireSectionBytes(section: string, value: unknown, limit: number): number {
   const byteLength = workshopAuthoringCanonicalDocumentByteLength(value);
@@ -126,7 +124,7 @@ export function projectAuthoringEntryList(
   context: LoadedAuthoringDraftContext,
   entries: NonNullable<AuthoringDraftReadProjection['entryList']>,
 ) {
-  return workshopAuthoringEntryListSchemaV2.parse({
+  return workshopAuthoringEntryListSchemaV3.parse({
     draftId: context.row.draftId,
     revision: context.row.revision,
     contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -134,20 +132,28 @@ export function projectAuthoringEntryList(
   });
 }
 
+export type DraftEntryResolver = (packageRecordId: string) => EntryContentResolver;
+
 export function projectAuthoringEntry(
   context: LoadedAuthoringDraftContext,
   value: NonNullable<AuthoringDraftReadProjection['entry']> | null,
-): WorkshopAuthoringEntryReadModel | null {
+  resolve?: DraftEntryResolver,
+): DraftEntryRead | null {
   if (!value) return null;
-  const { entryId, entry } = value;
-  requireSectionBytes('entry', entry, WORKSHOP_EDITOR_ENTRY_MAX_BYTES);
-  return {
-    draftId: context.row.draftId,
-    revision: context.row.revision,
-    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-    entryId,
-    entry,
-  };
+  const { entryId, entry: stored } = value;
+  const { draftId, revision, packageRecordId } = context.row;
+  function project(entry: WorkshopAuthoringEntryReadModel['entry']): WorkshopAuthoringEntryReadModel {
+    requireSectionBytes('entry', entry, WORKSHOP_EDITOR_ENTRY_MAX_BYTES);
+    return { draftId, revision, entryId, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, entry };
+  }
+  if (stored.operation === 'replace' && isWorkshopEntryResourceReference(stored)) {
+    if (!resolve) return authoringReadIntegrityFailure('Missing patch resolver');
+    return () => runPromise(Effect.gen(function* () {
+      const resource = yield* awaitPort(resolve(packageRecordId).read(stored.source));
+      return project(materializeReplacement(stored, resource));
+    }));
+  }
+  return project(stored);
 }
 
 export function projectAuthoringReadme(
@@ -553,16 +559,15 @@ export function readAuthoringEntry(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   address: Readonly<{ draftId: string; entryId: string }>,
+  resolve?: DraftEntryResolver,
 ) {
-  return runPromise(Effect.gen(function* () {
-    return yield* withDraftContext(
-      transaction,
-      actor,
-      address.draftId,
-      { entryId: entryIdSchema.parse(address.entryId) },
-      (context, content) => projectAuthoringEntry(context, requireProjection(content.entry)),
-    );
-  }));
+  return runPromise(withDraftContext(
+    transaction,
+    actor,
+    address.draftId,
+    { entryId: entryIdSchema.parse(address.entryId) },
+    (context, content) => projectAuthoringEntry(context, requireProjection(content.entry), resolve),
+  ));
 }
 
 export const readAuthoringReadme = (
@@ -642,13 +647,13 @@ export function readAuthoringEntryResourceReference(
       { entryId: entryIdSchema.parse(address.entryId) },
       (context, content) => {
         const value = requireProjection(content.entry);
-        if (!value || !isWorkshopEntryResourceReference(value.entry)) return null;
+        if (!value || value.entry.operation !== 'add' || !isWorkshopEntryResourceReference(value.entry)) return null;
         return Object.freeze({
           draftId: context.row.draftId,
           revision: context.row.revision,
           packageRecordId: context.row.packageRecordId,
           entryId: value.entryId,
-          reference: value.entry as WorkshopEntryResourceReference,
+          reference: value.entry,
         });
       },
     );
@@ -662,14 +667,14 @@ export function materializeAuthoringEntrySource(
 ): Promise<WorkshopAuthoringEntrySource> {
   return runPromise(Effect.gen(function* () {
     const resource = yield* awaitPort(resolver.read(read.reference.source));
-    return workshopAuthoringEntrySourceSchemaV1.parse({
+    return workshopAuthoringEntrySourceSchemaV2.parse({
       draftId: read.draftId,
       revision: read.revision,
       entryId: read.entryId,
       contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       entry: materializeWorkshopEntryResource(
         read.reference,
-        resource as WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
+        resource,
         CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       ),
     });

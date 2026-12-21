@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
+
 import {
   deleteDraftAsset,
   deleteDraftCover,
@@ -170,6 +172,7 @@ export const persistNextVersionDraft = Effect.fn('editor.persist-next-version-dr
     if (
       !lockedPackage
       || !lockedPackage.packageId
+      || isCardOwner(lockedPackage.packageId)
       || lockedPackage.deletedAt !== null
       || !hasWorkshopPackageMutationCapability(
         record.actor,
@@ -265,7 +268,7 @@ export const persistNextVersionDraft = Effect.fn('editor.persist-next-version-dr
       packageRecordId: record.packageRecordId,
       packageId: lockedPackage.packageId,
       packageType: lockedPackage.packageType,
-      releaseId: release.releaseId,
+      baseReleaseId: release.releaseId,
     });
     if (!projectedDraft) return failure('PACKAGE_RELEASE_DATA_INVALID');
     try {

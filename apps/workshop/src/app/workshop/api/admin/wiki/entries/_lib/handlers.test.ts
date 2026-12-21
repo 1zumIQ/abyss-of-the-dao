@@ -47,7 +47,7 @@ vi.mock('#workshop/provider/blob', () => ({ createWorkshopBlobPlatform: vi.fn() 
 vi.mock('#workshop/provider/release-image-og', () => ({ deriveReleaseImageOg: vi.fn() }));
 vi.mock('#workshop/provider/wiki-publication', () => ({
   readPublishedWikiEntryRevision: vi.fn(),
-  requestWikiPublication: vi.fn(),
+  requestWikiEditorPublication: vi.fn(),
 }));
 
 const { createWikiEntryEditorHttpHandlers } = await import('./handlers');
@@ -226,7 +226,7 @@ describe('Wiki entry revision selection', () => {
     expect(revisions.acceptGeneratedWikiSummary).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
       entryId, runId, base: headId, actorProfileId: actor,
     });
-    expect(subject.requestPublication).toHaveBeenCalledOnce();
+    expect(subject.requestPublication).toHaveBeenCalledExactlyOnceWith([entryId]);
   });
 
   it('writes a first revision against the prepared images of its source release', async () => {

@@ -1,4 +1,6 @@
-import type { LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
+import { hasFullBuiltinDlcs, injectionForCard } from '@daoyuan/content/workshop-identity';
+import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
+import { cardBundles, directoryChanged, directoryUids } from '@daoyuan/card-data/bundles';
 import {
   projectLocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentInventoryV1,
@@ -6,11 +8,9 @@ import {
 } from '@daoyuan/previewer/domain/package-release-content';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import {
-  createEmptyLocalPreviewProjectionV1,
   createLocalPreviewEffectiveProposalStateV1,
   createLocalPreviewInteractionReader,
   createLocalPreviewProjectionV1,
-  localPreviewProjectionSchemaV1,
   type LocalPreviewInteractionNodeV1,
   type LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
@@ -21,12 +21,11 @@ import {
   type WorkshopPreviewWorkerViewState,
 } from './protocol';
 import { preflightTavernApplyPlan, type WorkshopTavernApplyState } from './runtime-tavern-apply';
-import type { WorkshopPreviewPackageIntent } from './runtime-package-intents';
+import type { ActivePackageIntent } from '@daoyuan/previewer/domain/package-intent';
 
 /** The Worker state a projection reads, at projection time. */
 export type WorkshopPreviewProjectionState = WorkshopTavernApplyState & Readonly<{
-  actualState: LocalPreviewActualStateV1 | null;
-  packageIntents: ReadonlyMap<string, WorkshopPreviewPackageIntent>;
+  packageIntents: ReadonlyMap<string, ActivePackageIntent>;
 }>;
 
 // Unchanged immutable workspaces share their bounded inventory across projections and undo.
@@ -44,7 +43,7 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
   }
   return {
     registryIndex: state.registry?.index ?? null,
-    actual: state.actualState,
+    actual: state.proposalState?.actual ?? null,
     proposalState: state.proposalState,
     closure: state.evidenceClosure,
     packageContent,
@@ -52,6 +51,7 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
     sessionRevision: Math.max(0, state.latestRevision),
     checking: false,
     readOnly: state.readOnly,
+    replacements: state.replacements,
     tavernInstallationPackageIds: state.snapshot?.format
       === 'workshop-tavern-snapshot'
       ? Object.freeze(state.snapshot.tavern?.installation?.packages.map(
@@ -64,15 +64,6 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
   } as const;
 }
 
-/** The runtime's first stable projection, built by the projection schema. */
-export function createEmptyWorkshopPreviewStableProjection(
-  reason?: Parameters<typeof createEmptyLocalPreviewProjectionV1>[0],
-): LocalPreviewProjectionV1 {
-  return localPreviewProjectionSchemaV1.parse(
-    createEmptyLocalPreviewProjectionV1(reason),
-  );
-}
-
 type WorkshopPreviewProjectionInput = ReturnType<typeof createProjectionInput>;
 
 /** Identities of every Worker value a projection reads, map entries included. */
@@ -80,11 +71,11 @@ function projectionSource(state: WorkshopPreviewProjectionState): readonly unkno
   const source: unknown[] = [
     state.registry,
     state.snapshot,
-    state.actualState,
     state.proposalState,
     state.evidenceClosure,
     state.latestRevision,
     state.readOnly,
+    state.replacements,
     state.recognition,
     state.binding,
   ];
@@ -172,6 +163,38 @@ export class WorkshopPreviewProjectionMemo {
   }
 }
 
+function bundleControls({ binding, proposalState, replacements }: WorkshopPreviewProjectionState) {
+  if (binding?.status !== 'exact' || !proposalState?.core) return undefined;
+  const pool = injectionForCard(binding.coreVersion);
+  // Workshop Injection has no card-given name: the UI names it from its catalog.
+  const releases = [...cardBundles(binding.coreVersion), ...(pool ? [{
+    packageId: pool.packageId, displayName: null, memberEntryIds: injectionReplacements(pool.version).map(item => item.entryId),
+  }] : [])];
+  if (!releases.length) return undefined;
+  const installed = new Set(proposalState.core.installedBuiltinDlcs);
+  const proposed = new Map(proposalState.core.entries.map(entry => [entry.entryId, entry]));
+  const enabled = new Set<number>();
+  type Controls = NonNullable<NonNullable<WorkshopPreviewWorkerViewState['card']>['bundleControls']>;
+  const rows = new Map<string, Controls['bundles'][number]['entries'][number]>();
+  const members = new Set(releases.flatMap(bundle => bundle.memberEntryIds));
+  for (const { entryId, sourceBinding: source } of binding.manifest.entries) {
+    const entry = proposed.get(entryId);
+    if (source.sourceType === 'worldbook' && entry?.enabled) enabled.add(source.sourceId);
+    if (!members.has(entryId)) continue;
+    rows.set(entryId, {
+      entryId, name: source.sourceName, enabled: entry?.enabled ?? null, editable: entry?.editable ?? false,
+    });
+  }
+  return {
+    directDirectory: hasFullBuiltinDlcs(binding.coreVersion) && Object.values(directoryUids).some(uid => enabled.has(uid)),
+    directoryChanged: replacements?.proposed?.directoryEdit || directoryChanged(binding.coreVersion, installed, enabled),
+    bundles: releases.map(({ packageId, displayName, memberEntryIds }) => ({
+      packageId, displayName, installed: installed.has(packageId),
+      entries: memberEntryIds.flatMap(id => rows.get(id) ?? []),
+    })),
+  };
+}
+
 /**
  * Projects the view state the Worker reports. A checking state reuses the
  * last stable projection; the runtime keeps every other one as the next.
@@ -197,6 +220,7 @@ export function createWorkshopPreviewViewState(
       : {
         status: state.binding.status,
         coreVersion: state.binding.coreVersion,
+        bundleControls: bundleControls(state),
       };
 
   const projection = checking
@@ -228,6 +252,7 @@ export function createWorkshopPreviewViewState(
     card,
     baseline: state.baseline,
     undoDepth: state.undoDepth,
+    poolPlan: state.proposalState?.poolPlan,
     packageIntentDirection,
   }, projection);
 }

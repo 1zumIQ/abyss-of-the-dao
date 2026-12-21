@@ -44,9 +44,9 @@ and are not operator or agent commands:
 Preparation checks credential availability, builds hidden Vite source maps,
 stages JavaScript and maps in `apps/workshop/.sentry-sourcemaps`, injects Debug
 IDs, and copies the resulting JavaScript back into the shipping artifact.
-Public client assets contain no `.map` files. Server maps also remain in the
-private Worker artifact so Wrangler's existing source-map upload continues to
-support Cloudflare stack traces. The token is removed from the
+Public client assets contain no `.map` files. Sentry retains full server source content.
+The Worker copy omits only `sourcesContent` to stay within Cloudflare's 15 MiB
+gzip limit while preserving stack locations and Debug IDs. The token is removed from the
 environment passed to the application compiler.
 
 Both deploy and version-upload commands validate the selected build, upload

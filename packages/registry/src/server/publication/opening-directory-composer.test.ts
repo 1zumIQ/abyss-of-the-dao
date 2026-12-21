@@ -19,6 +19,7 @@ import {
   publishOpeningCatalogIndex,
   type OpeningCatalog,
 } from '../../../testing/opening-catalog-fixture';
+import { diffRegistryIndexProjections } from '@daoyuan/registry/domain/index-projection-change';
 import { composeRegistryOpeningDirectory } from './opening-directory-composer';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -77,9 +78,11 @@ async function fullRead(
   }))).identity.sha256;
 }
 
-function previousOf(index: RegistryIndex, directory: VerifiedOpeningDirectoryV1 | null | Error) {
+/** The previous Index `target` overlays, with what the overlay changed. */
+function previousOf(index: RegistryIndex, directory: VerifiedOpeningDirectoryV1 | null | Error, target: RegistryIndex) {
   return {
     index,
+    change: diffRegistryIndexProjections(index, target),
     readOpeningDirectory: vi.fn(async () => {
       if (directory instanceof Error) throw directory;
       return directory;
@@ -217,7 +220,7 @@ describe('Registry opening directory reuse of the previous composition', () => {
     const readReleaseDocument = documentReader(catalog.documents);
 
     const directory = await runPromise(composeRegistryOpeningDirectory({
-      index: target, readReleaseDocument, previous: previousOf(catalog.index, catalog.directory),
+      index: target, readReleaseDocument, previous: previousOf(catalog.index, catalog.directory, target),
     }));
 
     expect(directory.wire.data.sources).toEqual([
@@ -234,16 +237,60 @@ describe('Registry opening directory reuse of the previous composition', () => {
     expect(readReleaseDocument.mock.calls).toEqual([[pathnameOf(catalog.index, 1, 1)]]);
   });
 
-  it('rebuilds the previous directory without reading documents when no opening input changed', async () => {
-    const catalog = await paddedCatalog();
+  it.each([
+    { name: 'large', catalog: paddedCatalog },
+    // Small documents alone would never justify reading the directory for slices.
+    { name: 'small', catalog: () => createOpeningCatalog({ packages: 3 }) },
+  ])('returns the previous directory as is when no opening input changed, with $name documents', async ({ catalog: create }) => {
+    const catalog = await create();
     const readReleaseDocument = documentReader(catalog.documents);
+    const previous = previousOf(catalog.index, catalog.directory, catalog.index);
 
     const directory = await runPromise(composeRegistryOpeningDirectory({
-      index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, catalog.directory),
+      index: catalog.index, readReleaseDocument, previous,
     }));
 
     expect(readReleaseDocument).not.toHaveBeenCalled();
-    expect(directory.identity.sha256).toBe(catalog.directory.identity.sha256);
+    expect(previous.readOpeningDirectory).toHaveBeenCalledOnce();
+    expect(directory).toBe(catalog.directory);
+    expect(directory.identity.sha256).toBe(await fullRead(catalog, catalog.index));
+  });
+
+  it('returns the previous directory when only a package without openings changed', async () => {
+    const catalog = await paddedCatalog();
+    // With every release yanked, package 1 shows nothing and is no source.
+    const withoutOpenings = withPackage(catalog.index, 1, (pkg) => ({
+      ...pkg, releases: pkg.releases.map((release) => ({ ...release, availability: 'yanked' as const })),
+    }));
+    const target = withPackage(withoutOpenings, 1, (pkg) => ({
+      ...pkg, releases: [{ ...pkg.releases[0]!, summary: 'Changed summary' }, ...pkg.releases.slice(1)],
+    }));
+    const before = await publishOpeningCatalogIndex(withoutOpenings, catalog.documents);
+    const readReleaseDocument = documentReader(catalog.documents);
+    const previous = previousOf(before.index, before.directory, target);
+
+    const directory = await runPromise(composeRegistryOpeningDirectory({ index: target, readReleaseDocument, previous }));
+
+    expect(previous.change).toMatchObject({ openingSources: false });
+    expect(readReleaseDocument).not.toHaveBeenCalled();
+    expect(directory).toBe(before.directory);
+    expect(directory.identity.sha256).toBe(await fullRead(catalog, target));
+  });
+
+  it('rebuilds when the last opening release leaves the directory', async () => {
+    const catalog = await paddedCatalog();
+    const target = withPackage(catalog.index, 1, (pkg) => ({
+      ...pkg, releases: [{ ...pkg.releases[0]!, counts: { ...pkg.releases[0]!.counts, openingPresets: 0 } }, ...pkg.releases.slice(1)],
+    }));
+    const previous = previousOf(catalog.index, catalog.directory, target);
+
+    const directory = await runPromise(composeRegistryOpeningDirectory({
+      index: target, readReleaseDocument: documentReader(catalog.documents), previous,
+    }));
+
+    expect(previous.change.openingSources).toBe(true);
+    expect(directory.wire.data.sources.map((source) => source.packageId)).toEqual([openingPackageId(0), openingPackageId(2)]);
+    expect(directory.identity.sha256).toBe(await fullRead(catalog, target));
   });
 
   type IndexRelease = ReturnType<typeof availablePackage>['releases'][number];
@@ -265,7 +312,7 @@ describe('Registry opening directory reuse of the previous composition', () => {
     await expect(runPromise(composeRegistryOpeningDirectory({
       index: target,
       readReleaseDocument: documentReader(catalog.documents),
-      previous: previousOf(catalog.index, catalog.directory),
+      previous: previousOf(catalog.index, catalog.directory, target),
     }))).rejects.toMatchObject({ reason });
   });
 
@@ -274,7 +321,7 @@ describe('Registry opening directory reuse of the previous composition', () => {
     const readReleaseDocument = documentReader(catalog.documents);
 
     const directory = await runPromise(composeRegistryOpeningDirectory({
-      index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, null),
+      index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, null, catalog.index),
     }));
 
     expect(readReleaseDocument.mock.calls.map(([pathname]) => pathname).sort())
@@ -288,7 +335,7 @@ describe('Registry opening directory reuse of the previous composition', () => {
     const readReleaseDocument = documentReader(catalog.documents);
 
     await expect(runPromise(composeRegistryOpeningDirectory({
-      index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, failure),
+      index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, failure, catalog.index),
     }))).rejects.toBe(failure);
     expect(readReleaseDocument).not.toHaveBeenCalled();
   });
@@ -330,7 +377,7 @@ describe('Registry opening directory reuse of the previous composition', () => {
     },
   ])('does not read the previous directory when $name', async ({ setup }) => {
     const { catalog, target, previousIndex, incoming } = await setup();
-    const previous = previousOf(previousIndex, catalog.directory);
+    const previous = previousOf(previousIndex, catalog.directory, target);
 
     const directory = await runPromise(composeRegistryOpeningDirectory({
       index: target, incoming, readReleaseDocument: documentReader(catalog.documents), previous,
@@ -350,7 +397,7 @@ describe('Registry opening directory reuse of the previous composition', () => {
     const pathname = pathnameOf(catalog.index, 0, 0);
     const incoming = { packageId, version: '2.0.0', bytes: catalog.documents.get(pathname)! };
     const readReleaseDocument = documentReader(catalog.documents);
-    const previous = previousOf(before.index, before.directory);
+    const previous = previousOf(before.index, before.directory, catalog.index);
 
     const directory = await runPromise(composeRegistryOpeningDirectory({
       index: catalog.index, incoming, readReleaseDocument, previous,
@@ -385,7 +432,7 @@ describe('Registry opening directory reuse of the previous composition', () => {
     const readReleaseDocument = documentReader(catalog.documents);
 
     const directory = await runPromise(composeRegistryOpeningDirectory({
-      index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, disagreeing),
+      index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, disagreeing, catalog.index),
     }));
 
     expect(readReleaseDocument.mock.calls).toEqual([[pathnameOf(catalog.index, 1, 0)]]);

@@ -75,7 +75,7 @@ export async function createAuthenticatedPreviewFixture(environment: Readonly<Re
     environment, authorize,
     loadEntry: params => loadWorkshopModalEntryWithDependencies(params, {
       loadSnapshot,
-      getRuntime: () => ({ fetchReleaseDocumentBytes: fetchBytes }),
+      getRuntime: () => ({ fetchReleaseDocumentBytes: fetchBytes, releaseDocuments: loadSnapshot.releaseDocuments }),
       loadVerified: loadVerifiedMaterializedReleaseDocument,
     }),
   });

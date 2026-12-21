@@ -20,7 +20,7 @@ import * as Effect from 'effect/Effect';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import {
-  localPreviewInteractionEntryContentDetailSchemaV1,
+  type LocalPreviewReplacementBody,
   type LocalPreviewInteractionEntryContentDetailV1,
 } from '@daoyuan/previewer/view-model';
 
@@ -29,18 +29,21 @@ import styles from './local-preview-inspector.module.css';
 type MessageTranslator = (key: keyof typeof localPreviewExplorerMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewExplorerMessages, DEFAULT_LOCALE, key, params);
 
-export type LocalPreviewEntryContentDetailRequestV1 = Readonly<{
+type LocalPreviewEntryContentDetailRequestV1 = Readonly<{
   packageId: string;
   version: string;
   entryId: string;
-}>;
+}> | Pick<LocalPreviewReplacementBody, 'target'>;
+
+type LocalPreviewPackageEntryRequestV1 = Exclude<LocalPreviewEntryContentDetailRequestV1, Pick<LocalPreviewReplacementBody, 'target'>>;
 
 export interface LocalPreviewEntryContentDiffProps {
-  request: LocalPreviewEntryContentDetailRequestV1;
+  /** A package entry's content against its installed version and original; a combined body opens elsewhere. */
+  request: LocalPreviewPackageEntryRequestV1;
   loadDetail(
     request: LocalPreviewEntryContentDetailRequestV1,
     options: Readonly<{ signal: AbortSignal }>,
-  ): Promise<LocalPreviewInteractionEntryContentDetailV1>;
+  ): Promise<LocalPreviewInteractionEntryContentDetailV1 | LocalPreviewReplacementBody>;
   /** Human-readable entry title; the raw entryId is not a display title. */
   title: string;
   onClose(): void;
@@ -163,12 +166,11 @@ export function LocalPreviewEntryContentDiff({
     catch: (cause) => cause,
   }).pipe(Effect.match({
     onSuccess: (detail) => {
-      const parsed = localPreviewInteractionEntryContentDetailSchemaV1.safeParse(detail);
       startTransition(() => {
         React.addTransitionType('preview-entry');
-        setState(parsed.success
-          ? { requestKey, status: 'ready', detail: parsed.data }
-          : { requestKey, status: 'failed', detail: null });
+        setState('body' in detail
+          ? { requestKey, status: 'failed', detail: null }
+          : { requestKey, status: 'ready', detail });
       });
     },
     // The panel shows the failed state, as before.
@@ -187,7 +189,7 @@ export function LocalPreviewEntryContentDiff({
     >
       <header className={styles.entryDetail__head}>
         <div className={styles.entryDetail__heading}>
-          <Badge variant="outline">{t("content_changes")}</Badge>
+          <Badge variant="outline">{t('content_changes')}</Badge>
           <h4 id={headingId}>{title}</h4>
         </div>
         <Button

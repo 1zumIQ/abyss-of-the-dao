@@ -5515,6 +5515,16 @@
             "sourceId": 227,
             "sourceName": "[mvu_update]"
           }
+        },
+        {
+          "coreVersions": [
+            "5.7.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 227,
+            "sourceName": "[mvu_update]变量更新规则"
+          }
         }
       ]
     },
@@ -6591,6 +6601,16 @@
             "sourceId": "6c600101-21fe-4bb5-a8df-e78bb0930688",
             "sourceName": "MVU状态栏"
           }
+        },
+        {
+          "coreVersions": [
+            "5.7.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "7f5453a4-8467-4ef4-9caf-5ab20db5a58d",
+            "sourceName": "MVU状态栏"
+          }
         }
       ]
     },
@@ -6628,6 +6648,16 @@
           "sourceLocator": {
             "sourceType": "regex",
             "sourceId": "86184967-d9de-4918-bee1-da2af0ed860d",
+            "sourceName": "开局创造人物2"
+          }
+        },
+        {
+          "coreVersions": [
+            "5.7.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "9344ac04-5764-4141-9f5e-395d39182dfe",
             "sourceName": "开局创造人物2"
           }
         }
@@ -7986,6 +8016,16 @@
             "sourceId": "003721a0-476b-47b6-bc87-0967f596bdcf",
             "sourceName": "【吃鱼】道渊状态栏 V1.9.6"
           }
+        },
+        {
+          "coreVersions": [
+            "5.7.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "c41e93e4-d211-484e-8ccc-e0df4b73a793",
+            "sourceName": "【吃鱼】道渊状态栏 V2.0.1"
+          }
         }
       ]
     },
@@ -9233,6 +9273,67 @@
             "sourceType": "worldbook",
             "sourceId": 368,
             "sourceName": "困难模式"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.宗门与势力遇袭响应",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.7.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 369,
+            "sourceName": "宗门与势力遇袭响应"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.气运主动触发与系统演出",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.7.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 370,
+            "sourceName": "气运主动触发与系统演出"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.绮月三景",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core.mvu.statusbar",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.7.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "efe1b0a4-3da9-4da1-9d36-6284839514c1",
+            "sourceName": "【123321】MVU状态栏 · 绮月三景 v5.6.2"
+          }
+        },
+        {
+          "coreVersions": [
+            "5.7.1"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "8e789e4e-53e6-4a19-9fc7-785a67ddb362",
+            "sourceName": "【123321】MVU状态栏 · 绮月三景"
           }
         }
       ]

@@ -1,3 +1,4 @@
+import { projectBoundedReleaseRelations, releaseIneligibleComponentIds } from '@daoyuan/registry/domain';
 import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import 'server-only';
 
@@ -5,14 +6,13 @@ import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
 } from '@daoyuan/domain/dymod/media-types';
 import {
-  MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
   publicExactReleaseDetailSchema,
   publicPackageDetailSchema,
   publicReleaseAssetsProjectionSchemaV1,
   publicReleaseEntriesProjectionSchema,
   publicReleaseReadmeSchemaV1,
   publicReleaseReadmeSourceSchemaV1,
-  publicReleaseRelationsProjectionSchemaV1,
+  publicReleaseRelationsProjectionSchema,
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
@@ -24,9 +24,9 @@ import {
   type PublicReleaseHistoryV1,
   type PublicReleaseReadmeSourceV1,
   type PublicReleaseReadmeV1,
-  type PublicReleaseRelationsV1,
+  type PublicReleaseRelations,
   type RegistryTargetsQueryV1,
-  type RegistryTargetsResponseDataV1,
+  type RegistryTargetsResponseData,
 } from '@daoyuan/registry/domain/contracts';
 import {
   registryReleaseReadmeRawApiPath,
@@ -37,7 +37,6 @@ import {
   projectPublicReleaseEntries,
 } from '@daoyuan/registry/domain/release-document-presentation';
 import { createReadmePreview } from '@daoyuan/domain/readme-preview';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
 
 import * as Effect from 'effect/Effect';
@@ -67,7 +66,7 @@ export type MaterializedRegistryPublicReader = Readonly<{
   ) => Promise<PublicReleaseReadmeSourceV1>;
   getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntries>;
   getReleaseAssets: (input: ReleaseInput) => Promise<PublicReleaseAssetsV1>;
-  getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelationsV1>;
+  getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelations>;
   getPublisher: (input: PublisherInput) => Promise<PublicPublisherDetailV1>;
   listPublisherPackages: (
     publisherId: string,
@@ -75,7 +74,7 @@ export type MaterializedRegistryPublicReader = Readonly<{
   ) => Promise<PackageListResponseDataV1>;
   listTargets: (
     query: RegistryTargetsQueryV1,
-  ) => Promise<RegistryTargetsResponseDataV1>;
+  ) => Promise<RegistryTargetsResponseData>;
 }>;
 
 type MaterializedRegistryPublicReaderOptions = Readonly<{
@@ -106,6 +105,8 @@ function projectOverview(
       dependencies: release.counts.dependencies,
       conflicts: release.counts.conflicts,
     },
+    // Keep original conflicts visible until Preview determines their owners.
+    ineligibleComponentIds: releaseIneligibleComponentIds(document.conflicts),
     hasReadme: document.readme !== null,
     artifact: {
       sha256: release.artifact.sha256,
@@ -174,38 +175,20 @@ function projectAssets(
 
 function projectRelations(
   verified: VerifiedMaterializedReleaseDocumentV1,
-): PublicReleaseRelationsV1 {
-  const candidates = [
-    ...Object.entries(verified.document.dependencies).map(([targetId, range]) => ({
-      kind: 'dependency' as const,
-      targetId,
-      range,
-    })),
-    ...Object.entries(verified.document.conflicts).map(([targetId, range]) => ({
-      kind: 'conflict' as const,
-      targetId,
-      range,
-    })),
-  ].sort((left, right) => {
-    const byTargetId = compareBinaryText(left.targetId, right.targetId);
-    return byTargetId !== 0
-      ? byTargetId
-      : left.kind === 'dependency' ? -1 : 1;
-  });
-  const preview = candidates.slice(0, MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS);
+): PublicReleaseRelations {
+  const relations = projectBoundedReleaseRelations(verified.document.dependencies, verified.document.conflicts);
   const packageId = verified.workshopPackage.packageId;
   const version = verified.release.version;
-  return publicReleaseRelationsProjectionSchemaV1.parse({
+  // Relations stay as signed; a historical card-component dependency also
+  // names the node resolution reads it as.
+  return publicReleaseRelationsProjectionSchema.parse({
     packageId,
     version,
     availability: verified.release.availability,
-    dependencies: preview
-      .filter(({ kind }) => kind === 'dependency')
-      .map(({ targetId, range }) => ({ targetId, range })),
-    conflicts: preview
-      .filter(({ kind }) => kind === 'conflict')
-      .map(({ targetId, range }) => ({ targetId, range })),
-    truncated: candidates.length > preview.length,
+    dependencies: relations.dependencies,
+    conflicts: relations.conflicts,
+    ineligibleComponentIds: relations.ineligibleComponentIds,
+    truncated: relations.truncated,
     completeArtifactUrl: verified.release.availability === 'available'
       ? registryArtifactDownloadApiPath(packageId, version)
       : null,

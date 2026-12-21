@@ -44,7 +44,7 @@ export const workshopTargetSearchContract = defineOperationContract({
   summary: 'Search live dependency targets, available versions and their known path to core',
   input: z.strictObject({
     target: targetSchema,
-    query: z.string().trim().min(2).max(256).describe('Component or package ID/name to find'),
+    query: z.string().trim().min(2).max(256).describe('Core or package ID/name to find'),
     all: switchFlag('Read every matching target page'),
   }),
   mutating: false, runsIn: inCli(), timeoutMs: 120_000,
@@ -62,4 +62,18 @@ export const workshopPackageNextVersionContract = defineOperationContract({
   mutating: true,
   runsIn: inCli(),
   timeoutMs: 60_000,
+});
+
+export const workshopPackageWithdrawContract = defineOperationContract({
+  id: 'workshop.package.withdraw',
+  summary: 'Withdraw an exact published package through Workshop moderation',
+  input: z.strictObject({
+    target: targetSchema,
+    package: z.string().min(1).max(256).describe('Exact published package ID'),
+    reason: z.string().trim().min(1).max(1_000).describe('Audited withdrawal reason'),
+    apply: switchFlag('Withdraw the package'),
+  }),
+  mutating: true,
+  runsIn: inCli(),
+  timeoutMs: 120_000,
 });

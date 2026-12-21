@@ -8,7 +8,8 @@ import { createOperatorClient, resolveOperatorCredential, type OperatorClient } 
 import type { Target } from '@daoyuan/cli/target';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { contentDigest, sameContent, type LocalRegexArtifact } from '../creator/artifact';
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { contentDigest, type LocalRegexArtifact } from '../creator/artifact';
 import {
   submitReviewDecision,
   readDraftEntry,
@@ -95,7 +96,7 @@ export function compareEntry(entry: DraftEntry, artifact: LocalRegexArtifact): E
     revision: entry.revision,
     savedDigest: contentDigest(entry.entry.content),
     localDigest: artifact.digest,
-    matches: sameContent(entry.entry.content, artifact.content),
+    matches: safeCanonicalJsonEquals(entry.entry.content, artifact.content),
   };
 }
 

@@ -5,12 +5,13 @@ import type {
   WorkshopImageErrorCode,
   WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
+import type { AttachEntryContentCommandV1, AttachedEntryContentV1 } from '@daoyuan/domain/assets/entry-content';
 import type {
   WorkshopEntryResourceKind,
   WorkshopEntryResourceMetadata,
 } from '@daoyuan/domain/entry-content/resource';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
+import type { ServerOwnedBlobPathname, WorkshopBlobAccess } from '@daoyuan/blob/workshop';
 
 export type WorkshopImagePersistenceFailure = Readonly<{
   ok: false;
@@ -26,17 +27,8 @@ export type WorkshopImagePersistenceResult<Value> =
   | WorkshopImagePersistenceSuccess<Value>
   | WorkshopImagePersistenceFailure;
 
-export type PersistedUploadIntent = Readonly<{
-  uploadIntentId: string;
-  privateObjectId: string;
-  ownerProfileId: string;
-  packageRecordId: string;
-  draftId: string;
-  environment: 'preview' | 'production';
-  declaredByteLength: number;
-  declaredMediaType: WorkshopSourceImageMediaType;
+export type PersistedUploadIntent = UploadClaim & NormalizeImageAdmission & Readonly<{
   reservedBytes: number;
-  uploadDeadlineAt: Date;
 }>;
 
 export type PersistedUploadReservation = Readonly<{
@@ -45,25 +37,14 @@ export type PersistedUploadReservation = Readonly<{
   expiryOutboxId: string | null;
 }>;
 
-export type BeginImageUploadRecord = Readonly<{
+export type BeginImageUploadRecord = Omit<PersistedUploadIntent, 'ownerProfileId' | 'packageRecordId'> & Readonly<{
   actor: WorkshopActor;
-  environment: 'preview' | 'production';
-  draftId: string;
   clientRequestId: string;
-  declaredByteLength: number;
-  declaredMediaType: WorkshopSourceImageMediaType;
-  uploadIntentId: string;
-  privateObjectId: string;
-  reservedBytes: number;
   createdAt: Date;
-  uploadDeadlineAt: Date;
   expiryOutboxId: string;
 }>;
 
-export type CancelImageUploadRecord = Readonly<{
-  actor: WorkshopActor;
-  environment: 'preview' | 'production';
-  uploadIntentId: string;
+export type CancelImageUploadRecord = UploadIntentAddress & Readonly<{
   cancelledAt: Date;
   gcOutboxId: string;
 }>;
@@ -98,31 +79,25 @@ export type UploadClaim = Readonly<{
   environment: 'preview' | 'production';
 }>;
 
-export type NormalizeImageClaim = UploadClaim & Readonly<{
-  kind: 'claimed';
+export type NormalizeImageClaim = UploadClaim & NormalizeImageAdmission & Readonly<{ kind: 'claimed' }>;
+
+type UploadAdmission = Readonly<{
+  uploadIntentId: string;
   declaredByteLength: number;
-  declaredMediaType: WorkshopSourceImageMediaType;
   uploadDeadlineAt: Date;
 }>;
 
-export type NormalizeImageAdmission = Readonly<{
-  uploadIntentId: string;
-  declaredByteLength: number;
+export type NormalizeImageAdmission = UploadAdmission & Readonly<{
   declaredMediaType: WorkshopSourceImageMediaType;
-  uploadDeadlineAt: Date;
 }>;
 
-type AuthorizeImageNormalizationRecord = Readonly<{
-  actor: WorkshopActor;
-  environment: 'preview' | 'production';
-  uploadIntentId: string;
+type UploadIntentAddress = Pick<BeginImageUploadRecord, 'actor' | 'environment' | 'uploadIntentId'>;
+
+type AuthorizeImageNormalizationRecord = UploadIntentAddress & Readonly<{
   authorizedAt: Date;
 }>;
 
-type RejectImageNormalizationRecord = Readonly<{
-  actor: WorkshopActor;
-  environment: 'preview' | 'production';
-  uploadIntentId: string;
+type RejectImageNormalizationRecord = UploadIntentAddress & Readonly<{
   rejectedAt: Date;
   gcOutboxId: string;
 }>;
@@ -131,10 +106,7 @@ type RejectedImageNormalization = Readonly<{
   gcOutboxId: string | null;
 }>;
 
-type ClaimImageNormalizationRecord = Readonly<{
-  actor: WorkshopActor;
-  environment: 'preview' | 'production';
-  uploadIntentId: string;
+type ClaimImageNormalizationRecord = UploadIntentAddress & Readonly<{
   claimedAt: Date;
   receivedByteLength: number;
   receivedMediaType: WorkshopSourceImageMediaType;
@@ -147,10 +119,7 @@ export type PlanNormalizedImageRecord = Readonly<{
   plannedAt: Date;
 }>;
 
-type FinalizeImageNormalizationRecord = Readonly<{
-  claim: NormalizeImageClaim;
-  pathname: ServerOwnedBlobPathname;
-  metadata: NormalizedPrivateImageMetadataV1;
+type FinalizeImageNormalizationRecord = Omit<PlanNormalizedImageRecord, 'plannedAt'> & Readonly<{
   blobUrl: string;
   etag: string;
   completedAt: Date;
@@ -199,17 +168,11 @@ export type PersistedAttachedImage = Readonly<{
 }>;
 
 /** A stored image whose identity persistence decoded with the Domain image schema. */
-export type PrivateImagePreviewDescriptor = Readonly<{
-  privateObjectId: string;
-  pathname: ServerOwnedBlobPathname;
-  blobId: string;
-  sha256: string;
-  mimeType: NormalizedPrivateImageMetadataV1['mimeType'];
-  width: number;
-  height: number;
-  byteLength: number;
-  etag: string;
-}>;
+export type ImagePreviewDescriptor = Readonly<Pick<NormalizedPrivateImageMetadataV1,
+  'blobId' | 'sha256' | 'mimeType' | 'width' | 'height' | 'byteLength'
+> & { pathname: ServerOwnedBlobPathname; etag: string }>;
+
+export type PrivateImagePreviewDescriptor = ImagePreviewDescriptor & Readonly<{ privateObjectId: string }>;
 
 type GetPrivateImagePreviewRecord = Readonly<{
   actor: WorkshopActor;
@@ -218,17 +181,7 @@ type GetPrivateImagePreviewRecord = Readonly<{
 }>;
 
 /** A stored image whose identity persistence decoded with the Domain image schema. */
-export type DraftAssetPreviewDescriptor = Readonly<{
-  store: 'private' | 'public';
-  pathname: ServerOwnedBlobPathname;
-  blobId: string;
-  sha256: string;
-  mimeType: NormalizedPrivateImageMetadataV1['mimeType'];
-  width: number;
-  height: number;
-  byteLength: number;
-  etag: string;
-}>;
+export type DraftAssetPreviewDescriptor = ImagePreviewDescriptor & Readonly<{ store: WorkshopBlobAccess }>;
 
 type GetDraftAssetPreviewRecord = Readonly<{
   actor: WorkshopActor;
@@ -336,28 +289,14 @@ export interface WorkshopImageMaintenancePersistence<Transaction> {
 }
 
 /** A Regex/script resource upload, admitted under its upload intent. */
-export type EntryContentAdmission = Readonly<{
-  uploadIntentId: string;
+export type EntryContentAdmission = UploadAdmission & Readonly<{
   resourceKind: WorkshopEntryResourceKind;
-  declaredByteLength: number;
-  uploadDeadlineAt: Date;
 }>;
 
 export type EntryContentClaim = UploadClaim & EntryContentAdmission;
 
-export type BeginEntryContentUploadRecord = Readonly<{
-  actor: WorkshopActor;
-  environment: 'preview' | 'production';
-  draftId: string;
-  clientRequestId: string;
-  resourceKind: WorkshopEntryResourceKind;
-  declaredByteLength: number;
-  uploadIntentId: string;
-  privateObjectId: string;
-  createdAt: Date;
-  uploadDeadlineAt: Date;
-  expiryOutboxId: string;
-}>;
+export type BeginEntryContentUploadRecord = Omit<BeginImageUploadRecord, 'declaredMediaType' | 'reservedBytes'>
+  & Readonly<{ resourceKind: WorkshopEntryResourceKind }>;
 
 export type PersistedEntryContentReservation = Readonly<{
   uploadIntentId: string;
@@ -366,10 +305,7 @@ export type PersistedEntryContentReservation = Readonly<{
   expiryOutboxId: string | null;
 }>;
 
-type EntryContentIntentRecord = Readonly<{
-  actor: WorkshopActor;
-  environment: 'preview' | 'production';
-  uploadIntentId: string;
+type EntryContentIntentRecord = UploadIntentAddress & Readonly<{
   resourceKind: WorkshopEntryResourceKind;
 }>;
 
@@ -381,6 +317,10 @@ export type PreparedEntryContentObject = Readonly<{
   contentVersion: number;
 }>;
 
+export type PreparedPatch = Pick<PreparedEntryContentObject, 'blobId' | 'contentVersion' | 'sha256'>
+  & Pick<BeginEntryContentUploadRecord, 'resourceKind' | 'environment'>
+  & Readonly<{ uploadIntentId: string | null }>;
+
 export type ResolvedEntryContent =
   /** An equal live object of the package now backs the upload; nothing is written. */
   | Readonly<{ kind: 'reused'; privateObjectId: string }>
@@ -390,11 +330,8 @@ export type ResolvedEntryContent =
   | Readonly<{ kind: 'deleting'; gcOutboxId: string }>;
 
 /** Draft reducers authoring owns for resource entries, bound by the composition root. */
-export type AttachEntryContentRecord = Readonly<{
-  actor: WorkshopActor;
-  environment: 'preview' | 'production';
+export type AttachEntryContentRecord = UploadIntentAddress & Readonly<{
   draftId: string;
-  uploadIntentId: string;
   expectedRevision: number;
   operation:
     | Readonly<{
@@ -403,21 +340,24 @@ export type AttachEntryContentRecord = Readonly<{
         regexId: string;
         metadata: WorkshopEntryResourceMetadata;
       }>
-    | Readonly<{ kind: 'replace'; entryId: string }>;
+    | Readonly<Extract<AttachEntryContentCommandV1['data']['operation'], { kind: 'replace' }>>;
   mutationFingerprint: string;
   attachedAt: Date;
   /** The script flag also governs attaching an already uploaded script. */
   scriptAuthoringEnabled: boolean;
 }>;
 
-export type PersistedAttachedEntryContent = Readonly<{
-  draftId: string;
-  entryId: string;
-  revision: number;
-  status: 'attached' | 'unchanged';
-}>;
+export type PersistedAttachedEntryContent = Readonly<AttachedEntryContentV1['data']>;
 
 export interface WorkshopEntryContentPersistence<Transaction> {
+  /** A live package object needs no upload. The Draft CAS locks it again before binding. */
+  claimPatch(
+    transaction: Transaction,
+    record: BeginEntryContentUploadRecord & Pick<PreparedEntryContentObject, 'sha256'>,
+  ): Promise<WorkshopImagePersistenceResult<{
+    claim: EntryContentClaim;
+    expiryOutboxId: PersistedEntryContentReservation['expiryOutboxId'];
+  } | null>>;
   beginUpload(
     transaction: Transaction,
     record: BeginEntryContentUploadRecord,

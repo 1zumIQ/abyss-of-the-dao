@@ -1,3 +1,4 @@
+import { cardDlcs, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { registryArtifactDownloadApiPath, registryArtifactDownloadPathSchemaV1 } from '@daoyuan/domain/registry/artifact-download';
 import {
   createCurrentVersionedEnvelopeCodec,
@@ -6,7 +7,6 @@ import {
 import * as Effect from 'effect/Effect';
 import semver from 'semver';
 import { z } from 'zod';
-import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { compareSearchRank } from '@daoyuan/search/ranking';
 import { createSubstringSearchProvider } from '@daoyuan/search/substring';
 import {
@@ -21,12 +21,13 @@ import {
   packageVersionSchema,
   publisherIdSchema,
 } from '@daoyuan/domain/mod-content/manifest';
-import {
-  cardComponentIdSchema,
-  DAOYUAN_CORE_COMPONENT_ID,
-} from '@daoyuan/domain/card-manifest';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import {
+  builtinDlcNode,
+  normalizeReleaseRelations,
+  DAOYUAN_CORE_ID,
+} from '@daoyuan/domain/resolution/historical-relations';
 
 import {
   boundedReleaseRelationsSchemaV1,
@@ -47,15 +48,16 @@ import {
   publicReleaseSummarySchemaV1,
   publisherPackageListQueryCodec,
   registryTargetsQueryCodec,
-  registryTargetsResponseDataSchemaV1,
+  registryTargetsResponseDataSchema,
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
   type PublicPackageListItemV1,
   type PublicPublisherDetailV1,
   type PublicPublisherSummaryV1,
+  type RegistryTarget,
   type RegistryTargetsQueryV1,
-  type RegistryTargetsResponseDataV1,
+  type RegistryTargetsResponseData,
 } from './contracts';
 import {
   decodePackageListCursor,
@@ -70,6 +72,7 @@ import { WorkshopRegistryError } from './errors';
 import {
   registryPackageById,
   registryReleaseByVersion,
+  registryVisibleRelease,
   registryArtifactIdentitySchemaV1,
   registryRelationMapSchemaV1,
   registryReleaseAvailabilitySchemaV1,
@@ -629,7 +632,7 @@ export type PublicIndexQuery = Readonly<{
   ) => ConsumerExactReleasePageV1;
   listTargets: (
     query: RegistryTargetsQueryV1,
-  ) => Promise<RegistryTargetsResponseDataV1>;
+  ) => Promise<RegistryTargetsResponseData>;
 }>;
 
 type AvailableIndexRelease = Extract<
@@ -759,7 +762,7 @@ function consumerExactRelease(
   release: RegistryAvailablePackageReleaseV6,
 ): ConsumerExactReleaseV1 {
   const materialized = exactRelease(workshopPackage, release);
-  return consumerExactReleaseSchemaV1.parse({
+  return {
     packageId: materialized.packageId,
     type: materialized.type,
     publisher: materialized.publisher,
@@ -780,15 +783,7 @@ function consumerExactRelease(
       byteLength: materialized.artifact.byteLength,
       mediaType: materialized.artifact.mediaType,
     },
-  });
-}
-
-function latestAvailableRelease(
-  workshopPackage: RegistryAvailablePackageV6,
-): AvailableIndexRelease | null {
-  return workshopPackage.releases.find((release): release is AvailableIndexRelease => (
-    release.availability === registryReleaseAvailabilitySchemaV1.enum.available
-  )) ?? null;
+  };
 }
 
 function resolveAuthenticatedThumbnailUrl(
@@ -892,63 +887,57 @@ function candidateIsAfterCursor(
   );
 }
 
-type MaterializedCardManifest = RegistryIndex['cardManifests'][number];
-
-type MaterializedComponentTargetCandidate = Readonly<{
-  kind: 'component';
-  targetId: string;
-  displayName: string;
+/** The fixed card root, at every exact card version the Index publishes. */
+type MaterializedCoreTargetCandidate = Readonly<{
+  kind: 'core';
+  targetId: typeof DAOYUAN_CORE_ID;
   availableVersions: readonly string[];
   availableVersionsTruncated: boolean;
 }>;
 
-type MaterializedPackageTargetCandidate = Readonly<{
-  kind: 'package';
-  targetId: string;
-  workshopPackage: RegistryAvailablePackageV6;
-  latestRelease: AvailableIndexRelease;
-  availableVersions: readonly string[];
-  availableVersionsTruncated: boolean;
-}>;
+type MaterializedPackageTargetCandidate = Omit<Extract<RegistryTarget, { kind: 'package' }>, 'knownCoreDependencyPath'> & {
+  dependencies: ReturnType<typeof normalizeReleaseRelations>['dependencies'];
+};
 
-type MaterializedTargetCandidate =
-  | MaterializedComponentTargetCandidate
-  | MaterializedPackageTargetCandidate;
-
-function componentTargetCandidates(
-  manifests: readonly MaterializedCardManifest[],
-): MaterializedComponentTargetCandidate[] {
-  const components = new Map<string, {
-    displayNames: Map<string, string>;
-    versions: Set<string>;
-  }>();
-  for (const manifest of manifests) {
-    for (const component of manifest.components) {
-      const existing = components.get(component.id) ?? {
-        displayNames: new Map<string, string>(),
-        versions: new Set<string>(),
-      };
-      existing.displayNames.set(manifest.coreVersion, component.displayName);
-      existing.versions.add(manifest.coreVersion);
-      components.set(component.id, existing);
+function builtinTargets(index: RegistryIndex): MaterializedPackageTargetCandidate[] {
+  const targets = new Map<string, MaterializedPackageTargetCandidate>();
+  for (const card of [...index.cardManifests].sort((a, b) => semver.rcompare(a.coreVersion, b.coreVersion))) {
+    for (const { packageId, displayName } of cardDlcs(card.coreVersion)) {
+      const existing = targets.get(packageId);
+      if (existing) {
+        if (existing.availableVersions.length < MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS) existing.availableVersions.push(card.coreVersion);
+        else existing.availableVersionsTruncated = true;
+      } else {
+        targets.set(packageId, {
+          kind: 'package', type: 'dlc', targetId: packageId, publisher: null,
+          availableVersions: [card.coreVersion], availableVersionsTruncated: false,
+          latestRelease: { version: card.coreVersion, displayName },
+          dependencies: builtinDlcNode(packageId, card.coreVersion).dependencies,
+        });
+      }
     }
   }
-  return [...components.entries()].map(([rawTargetId, component]) => {
-    const targetId = cardComponentIdSchema.parse(rawTargetId);
-    const versions = [...component.versions].sort(semver.rcompare);
-    const latestVersion = versions[0];
-    if (latestVersion === undefined) {
-      throw new TypeError('Registry component has no materialized version');
-    }
-    return Object.freeze({
-      kind: 'component' as const,
-      targetId,
-      displayName: component.displayNames.get(latestVersion) ?? targetId,
-      availableVersions: versions.slice(0, MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS),
-      availableVersionsTruncated:
-        versions.length > MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
-    });
-  });
+  return [...targets.values()];
+}
+
+/** A relation target of the active model: the core or a package, never a card component. */
+type MaterializedTargetCandidate =
+  | MaterializedCoreTargetCandidate
+  | MaterializedPackageTargetCandidate;
+
+/**
+ * The core is offered at the core versions of the Index's card manifests.
+ * An Index without a card manifest has no core to name.
+ */
+function coreTargetCandidates(index: RegistryIndex): MaterializedCoreTargetCandidate[] {
+  const versions = index.cardManifests.map(({ coreVersion }) => coreVersion).sort(semver.rcompare);
+  if (versions.length === 0) return [];
+  return [Object.freeze({
+    kind: 'core' as const,
+    targetId: DAOYUAN_CORE_ID,
+    availableVersions: versions.slice(0, MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS),
+    availableVersionsTruncated: versions.length > MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
+  })];
 }
 
 function targetCandidateMatchesQuery(
@@ -956,16 +945,17 @@ function targetCandidateMatchesQuery(
   query: string,
 ): boolean {
   const normalizedQuery = query.toLowerCase();
-  if (candidate.kind === 'component') {
-    return candidate.targetId.toLowerCase().includes(normalizedQuery)
-      || candidate.displayName.toLowerCase().includes(normalizedQuery);
-  }
-  return [
-    candidate.targetId,
-    candidate.latestRelease.displayName,
-    candidate.latestRelease.summary,
-    candidate.workshopPackage.publisher?.currentDisplayName,
-  ].some((value) => value?.toLowerCase().includes(normalizedQuery) === true);
+  // The core has no text but its ID: card components and their names are
+  // not targets, so they find nothing.
+  const texts = candidate.kind === 'core'
+    ? [candidate.targetId]
+    : [
+        candidate.targetId,
+        candidate.latestRelease.displayName,
+        'summary' in candidate.latestRelease ? candidate.latestRelease.summary : undefined,
+        candidate.publisher?.currentDisplayName,
+      ];
+  return texts.some((value) => value?.toLowerCase().includes(normalizedQuery) === true);
 }
 
 type KnownCoreDependencyStep = Readonly<{
@@ -975,41 +965,53 @@ type KnownCoreDependencyStep = Readonly<{
 }>;
 type KnownCoreDependencyPath = readonly KnownCoreDependencyStep[];
 
-/** Index only the next hop of each shortest path, sharing suffixes. */
-function manifestCorePaths(
-  manifest: MaterializedCardManifest,
+function compareKnownCoreDependencySteps(
+  left: KnownCoreDependencyStep,
+  right: KnownCoreDependencyStep,
+): number {
+  return compareBinaryText(left.targetId, right.targetId)
+    || compareBinaryText(left.range, right.range);
+}
+
+/**
+ * Index only the next hop of each shortest path to the core, sharing
+ * suffixes. Only the core and packages are nodes, and the core declares
+ * nothing. Each package contributes the relations of its latest available
+ * release. The path is a search hint. Preview rechecks all constraints
+ * against the selected card before proposing an installation.
+ */
+function knownCorePaths(
+  hasCore: boolean,
   packages: readonly MaterializedPackageTargetCandidate[],
 ) {
-  const core = DAOYUAN_CORE_COMPONENT_ID;
   const nextHop = new Map<string, KnownCoreDependencyStep | null>();
-  if (!manifest.components.some(({ id }) => id === core)) return nextHop;
+  if (!hasCore) return nextHop;
 
   const dependents = new Map<string, KnownCoreDependencyStep[]>();
-  function addDependencies(id: string, dependencies: Readonly<Record<string, string>>) {
-    for (const [targetId, range] of Object.entries(dependencies)) {
-      const step = { declaredById: id, targetId, range };
+  for (const pkg of packages) {
+    for (const { targetId, range } of pkg.dependencies) {
+      const step = { declaredById: pkg.targetId, targetId, range };
       const existing = dependents.get(targetId);
       if (existing) existing.push(step);
       else dependents.set(targetId, [step]);
     }
   }
-  for (const component of manifest.components) addDependencies(component.id, component.dependencies);
-  for (const pkg of packages) addDependencies(pkg.targetId, pkg.latestRelease.dependencies);
 
   // Unknown targets cannot enter the queue. A layer only considers nodes
   // absent from earlier layers, so every candidate edge is a shortest hop.
-  nextHop.set(core, null);
-  let layer: string[] = [core];
+  nextHop.set(DAOYUAN_CORE_ID, null);
+  let layer: string[] = [DAOYUAN_CORE_ID];
   while (layer.length > 0) {
     const next = new Map<string, KnownCoreDependencyStep>();
     for (const id of layer) {
       for (const step of dependents.get(id) ?? []) {
         if (nextHop.has(step.declaredById)) continue;
         const best = next.get(step.declaredById);
-        // From the same dependent, declarations to distinct registry IDs
-        // first differ at targetId. That first hop therefore decides the
-        // full declaration-list tie, regardless of the rest of either path.
-        if (!best || compareBinaryText(step.targetId, best.targetId) < 0) {
+        // From the same dependent, declarations first differ at targetId,
+        // then at range when several constraints name one node. That first
+        // hop therefore decides the full declaration-list tie, regardless
+        // of the rest of either path.
+        if (!best || compareKnownCoreDependencySteps(step, best) < 0) {
           next.set(step.declaredById, step);
         }
       }
@@ -1036,7 +1038,7 @@ function indexLookups(index: RegistryIndex) {
   const getDirectoryCandidates = (): DirectoryCandidate[] => {
     directoryCandidates ??= index.packages.flatMap((workshopPackage) => {
       if (workshopPackage.availability !== 'available') return [];
-      const latestRelease = latestAvailableRelease(workshopPackage);
+      const latestRelease = registryVisibleRelease(workshopPackage);
       return latestRelease === null ? [] : [{ package: workshopPackage, latestRelease, publishedAtKey: isoInstantSortKey(latestRelease.publishedAt) }];
     }).sort(compareDirectoryCandidates);
     return directoryCandidates;
@@ -1045,63 +1047,63 @@ function indexLookups(index: RegistryIndex) {
   // functions of this generation: derive them once, not on every read.
   let targetState: Readonly<{
     candidates: readonly MaterializedTargetCandidate[];
-    manifestPaths: readonly (() => ReturnType<typeof manifestCorePaths>)[];
+    hops: () => ReturnType<typeof knownCorePaths>;
     paths: Map<string, KnownCoreDependencyPath | null>;
   }> | undefined;
   const getTargetState = () => {
     if (targetState === undefined) {
-      const packageCandidates = getDirectoryCandidates().map((candidate) => {
+      const packageCandidates = getDirectoryCandidates().map((candidate): MaterializedPackageTargetCandidate => {
         const availableVersions = candidate.package.releases
           .filter((release): release is AvailableIndexRelease => (
             release.availability === registryReleaseAvailabilitySchemaV1.enum.available
           ))
           .map(({ version }) => version);
+        const relations = index.cardManifests.map(card => normalizeReleaseRelations(candidate.latestRelease, card))
+          .find(projected => !projected.ineligibleComponentIds.length);
         return Object.freeze({
           kind: 'package' as const,
           targetId: candidate.package.packageId,
-          workshopPackage: candidate.package,
-          latestRelease: candidate.latestRelease,
+          type: candidate.package.type,
+          publisher: publicPublisher(candidate.package.publisher),
+          latestRelease: releaseSummary(candidate.latestRelease),
+          dependencies: relations?.dependencies ?? [],
           availableVersions: availableVersions.slice(0, MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS),
           availableVersionsTruncated: availableVersions.length > MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
         });
       });
+      packageCandidates.push(...builtinTargets(index));
+      const coreCandidates = coreTargetCandidates(index);
       const candidates: MaterializedTargetCandidate[] = [
-        ...componentTargetCandidates(index.cardManifests),
+        ...coreCandidates,
         ...packageCandidates,
       ];
       candidates.sort((left, right) => compareBinaryText(left.targetId, right.targetId));
-      const manifests = [...index.cardManifests].sort((left, right) => (
-        semver.rcompare(left.coreVersion, right.coreVersion)
-      ));
+      let hops: ReturnType<typeof knownCorePaths> | undefined;
       targetState = Object.freeze({
         candidates,
-        manifestPaths: manifests.map((manifest) => {
-          let hops: ReturnType<typeof manifestCorePaths> | undefined;
-          return () => hops ??= manifestCorePaths(manifest, packageCandidates);
-        }),
+        hops: () => hops ??= knownCorePaths(coreCandidates.length > 0, packageCandidates),
         paths: new Map(),
       });
     }
     return targetState;
   };
   const getKnownCoreDependencyPath = (targetId: string) => {
-    const { manifestPaths, paths } = getTargetState();
-    const cached = paths.get(targetId);
+    const state = getTargetState();
+    const cached = state.paths.get(targetId);
     if (cached !== undefined) return cached;
-    for (const getHops of manifestPaths) {
-      const hops = getHops();
-      let step = hops.get(targetId);
-      if (step === undefined) continue;
-      const path: KnownCoreDependencyStep[] = [];
-      while (step) {
-        path.push(step);
-        step = hops.get(step.targetId);
-      }
-      paths.set(targetId, path);
-      return path;
+    const hops = state.hops();
+    let step = hops.get(targetId);
+    if (step === undefined) {
+      state.paths.set(targetId, null);
+      return null;
     }
-    paths.set(targetId, null);
-    return null;
+    const path: KnownCoreDependencyStep[] = [];
+    while (step) {
+      path.push(step);
+      step = hops.get(step.targetId);
+    }
+    state.paths.set(targetId, path);
+    return path;
   };
   // This provider is scoped to this already verified, pinned Registry Index
   // closure. Replacing the Registry generation replaces the entire query and
@@ -1120,6 +1122,12 @@ function indexLookups(index: RegistryIndex) {
   return { getPublisher, getDirectoryCandidates, getTargetState, getKnownCoreDependencyPath, directorySearchProvider };
 }
 
+// Lookups are rebuilt once per generation and isolate, never carried across
+// generations. On the production Index (237 packages) the first directory,
+// search and targets reads cost about 0.7, 0.4 and 1.7 ms more than warm ones,
+// and about 7 ms for targets at eight times the packages, against 150-180 ms
+// to verify and decode the generation itself. Reusing unchanged candidates
+// would not pay for proving them unchanged.
 const queriesByIndex = new WeakMap<RegistryIndex, {
   origin: string;
   query: PublicIndexQuery;
@@ -1163,7 +1171,7 @@ export function createPublicIndexQuery(
   );
 
   const latest = (workshopPackage: RegistryAvailablePackageV6) => {
-    const release = latestAvailableRelease(workshopPackage);
+    const release = registryVisibleRelease(workshopPackage);
     return release === null ? null : exactRelease(workshopPackage, release);
   };
 
@@ -1179,7 +1187,7 @@ export function createPublicIndexQuery(
   const consumerPackageSummary = (
     workshopPackage: RegistryAvailablePackageV6,
   ) => {
-    const release = latestAvailableRelease(workshopPackage);
+    const release = registryVisibleRelease(workshopPackage);
     return {
       packageId: workshopPackage.packageId,
       type: workshopPackage.type,
@@ -1191,7 +1199,7 @@ export function createPublicIndexQuery(
   const consumerPackageDetail = (
     workshopPackage: RegistryAvailablePackageV6,
   ) => {
-    const release = latestAvailableRelease(workshopPackage);
+    const release = registryVisibleRelease(workshopPackage);
     return consumerPackageDetailSchemaV1.parse({
       packageId: workshopPackage.packageId,
       type: workshopPackage.type,
@@ -1335,28 +1343,14 @@ export function createPublicIndexQuery(
     }
     const page = selected.slice(0, input.limit);
     const targets = page.map(({ candidate, path }) => {
-      if (candidate.kind === 'component') {
+      if (candidate.kind === 'core') {
         return {
           ...candidate,
           knownCoreDependencyPath: path,
         };
       }
-      return {
-        kind: candidate.kind,
-        targetId: candidate.targetId,
-        type: candidate.workshopPackage.type,
-        latestRelease: {
-          version: candidate.latestRelease.version,
-          displayName: candidate.latestRelease.displayName,
-          summary: candidate.latestRelease.summary,
-          tags: candidate.latestRelease.tags,
-          publishedAt: candidate.latestRelease.publishedAt,
-        },
-        publisher: publicPublisher(candidate.workshopPackage.publisher),
-        availableVersions: candidate.availableVersions,
-        availableVersionsTruncated: candidate.availableVersionsTruncated,
-        knownCoreDependencyPath: path,
-      };
+      const { dependencies: _dependencies, ...target } = candidate;
+      return { ...target, knownCoreDependencyPath: path };
     });
     const last = page.at(-1)?.candidate;
     const nextCursor = selected.length > input.limit && last
@@ -1365,7 +1359,7 @@ export function createPublicIndexQuery(
           cursorScope,
         )
       : null;
-    return registryTargetsResponseDataSchemaV1.parse({ targets, nextCursor });
+    return registryTargetsResponseDataSchema.parse({ targets, nextCursor });
   });
 
   const query: PublicIndexQuery = Object.freeze({
@@ -1431,7 +1425,7 @@ export function createPublicIndexQuery(
       const { pkg: workshopPackage, release } = requireCoordinate(rawPackageId, rawVersion);
       return {
         package: consumerPackageSummary(workshopPackage),
-        release: consumerExactRelease(workshopPackage, release),
+        release: consumerExactReleaseSchemaV1.parse(consumerExactRelease(workshopPackage, release)),
         history: history(workshopPackage),
       };
     },

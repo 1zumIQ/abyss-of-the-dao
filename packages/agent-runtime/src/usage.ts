@@ -11,16 +11,7 @@ import type { LanguageModelUsage } from 'ai';
  * read uncached; `peakInputTokens` is the largest single request, which is
  * how close a conversation came to its context window.
  */
-export type AgentModelUsage = Readonly<{
-  inputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  outputTokens: number;
-  /** Included in `outputTokens`. */
-  reasoningTokens: number;
-  peakInputTokens: number;
-  modelSteps: number;
-  /** The upstream models the provider reported answering, in first-seen order; a configured alias names none of them. */
+export type AgentModelUsage = Readonly<Omit<z.output<typeof agentModelUsageSchema>, 'models'> & {
   models: readonly string[];
 }>;
 
@@ -39,9 +30,11 @@ const agentModelUsageSchema = z.object({
   cacheReadTokens: countSchema.default(0),
   cacheWriteTokens: countSchema.default(0),
   outputTokens: countSchema,
+  /** Included in outputTokens. */
   reasoningTokens: countSchema.default(0),
   peakInputTokens: countSchema.default(0),
   modelSteps: countSchema,
+  /** Reported upstream models in first-seen order, excluding the configured alias. */
   models: z.array(z.string().min(1).max(MAX_MODEL_ID_LENGTH)).max(MAX_MODELS).default([]),
 });
 

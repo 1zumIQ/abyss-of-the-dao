@@ -1,4 +1,4 @@
-import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
@@ -61,7 +61,7 @@ function release(packageIndex: number, version: string, sharedThumbnail: boolean
  * canonical bytes. No catalog data beyond the Git-owned manifests is used.
  */
 export async function createProductionSizedRegistryIndex() {
-  const cardManifests = await Promise.all(CARD_MANIFEST_CORE_VERSIONS.map(loadPublishedCardManifest));
+  const cardManifests = (await Promise.all(CARD_MANIFEST_CORE_VERSIONS.map(loadPublishedCardCoreSnapshot))).map(({ published }) => published.data);
   const packages = Array.from({ length: PACKAGE_COUNT }, (_, packageIndex) => {
     const publisherId = publisherIdOf(packageIndex % PUBLISHER_COUNT);
     return {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
-  encodeApplauseQuotaBroadcastMessage,
-  encodeApplauseQuotaSessionRecord,
+  quotaBroadcastCodec,
+  quotaSessionCodec,
   getClientBeijingDayWindow,
   parseApplauseQuotaBroadcastMessage,
   parseApplauseQuotaAuthorities,
@@ -107,12 +107,22 @@ describe('applause quota persistence contract', () => {
     characters: [],
   };
 
+  it('keeps the receiving tab’s clock and response time out of storage and broadcasts', () => {
+    const authority = { ...localSnapshot, resetDeadlineMono: 17, authorityAtEpochMs: 100 };
+    expect(quotaBroadcastCodec.encode(authority)).toEqual({
+      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION, data: localSnapshot,
+    });
+    expect(JSON.parse(quotaSessionCodec.encodeJson({ ...record, localSnapshot: authority }))).toEqual({
+      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION, data: record,
+    });
+  });
+
   it('restores only an internally consistent unexpired local authority', () => {
     expect(parseApplauseQuotaSessionRecord(
-      encodeApplauseQuotaSessionRecord(record),
+      quotaSessionCodec.encodeJson(record),
       Date.parse('2026-07-10T12:00:00.000Z'),
     )).toEqual(record);
-    expect(parseApplauseQuotaSessionRecord(encodeApplauseQuotaSessionRecord(record), RESET_AT)).toBeNull();
+    expect(parseApplauseQuotaSessionRecord(quotaSessionCodec.encodeJson(record), RESET_AT)).toBeNull();
   });
 
   it('rejects authority flags without a snapshot and snapshots without authority', () => {
@@ -127,7 +137,7 @@ describe('applause quota persistence contract', () => {
   });
 
   it('uses extensible broadcast envelopes and rejects retired flat payloads', () => {
-    const broadcast = encodeApplauseQuotaBroadcastMessage(localSnapshot);
+    const broadcast = quotaBroadcastCodec.encode(localSnapshot);
     expect(parseApplauseQuotaBroadcastMessage(broadcast)).toEqual(localSnapshot);
     expect(parseApplauseQuotaBroadcastMessage({
       ...broadcast,
@@ -148,7 +158,7 @@ describe('applause quota persistence contract', () => {
       resetAtEpochMs: RESET_AT,
     };
     expect(parseApplauseQuotaBroadcastMessage(
-      encodeApplauseQuotaBroadcastMessage(characterValue),
+      quotaBroadcastCodec.encode(characterValue),
     )).toEqual(characterValue);
   });
 

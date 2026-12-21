@@ -256,6 +256,7 @@ function finalizationFixture(): PublicationFinalizationRead {
     entries: {
       [serviceEntryId]: {
         type: 'regex' as const,
+        operation: 'add' as const,
         content: {
           id: '00000000-0000-4000-8000-000000000001',
           scriptName: 'Service fixture',
@@ -493,6 +494,7 @@ function createHarness(options: Readonly<{
   let indexObject: RegistryPublicationObjectRead | null = null;
   let openingDirectoryObject: RegistryPublicationObjectRead | null = null;
   let snapshot: RegistryPublicationSnapshotRead | null = null;
+  const plannedPublisherProjectionChanges: (boolean | null | undefined)[] = [];
   let head: RegistryPublicationHeadRead | null = previousSnapshot === null ? null : {
     trustDomain: 'preview',
     environment: 'preview',
@@ -648,6 +650,7 @@ function createHarness(options: Readonly<{
     },
     planIndexSnapshot: async (_transaction, input) => {
       if (request === null || request.allocatedGeneration === null) throw new Error('missing claim');
+      plannedPublisherProjectionChanges.push(input.publisherProjectionChanged);
       if (snapshot !== null && (
         snapshot.indexSha256 !== input.indexSha256
         || snapshot.indexByteLength !== input.indexByteLength
@@ -993,6 +996,7 @@ function createHarness(options: Readonly<{
       return index;
     },
     getSnapshot: () => snapshot,
+    plannedPublisherProjectionChanges,
     getPointer: () => pointer.current,
     publicObjects,
     publicReads,
@@ -1126,8 +1130,11 @@ describe('Workshop Registry publication orchestration', () => {
       targetPackage: { releases: [{ version: '1.0.0' }, { version: '0.9.0' }] },
       publisherAuthority: { publisher: { publicProjectionRevision: 1 } },
     });
-    // Digest of the canonical request bytes from the original two-pass preparation.
-    expect(frozen.sourceHash).toBe('f2589f6312bf1b27faa068f9838bc3b7268e61b36f01b67089d8a129d09943a9');
+    // V6 only changes the card mutation. The release facts still reproduce
+    // the exact v5 digest from the original two-pass preparation.
+    expect(sha256Canonical({ schemaVersion: 5, data: frozen.source }))
+      .toBe('f2589f6312bf1b27faa068f9838bc3b7268e61b36f01b67089d8a129d09943a9');
+    expect(frozen.sourceHash).toBe(sha256Canonical({ schemaVersion: 6, data: frozen.source }));
     harness.advanceAvatar();
     await expect(harness.service.prepareRegistryPublication({ fence: harness.fence })).resolves.toEqual(prepared);
     expect(harness.getRequest()?.sourceHash).toBe(frozen.sourceHash);
@@ -1206,6 +1213,8 @@ describe('Workshop Registry publication orchestration', () => {
     const published = await prepareAndPublish(harness);
 
     expect(published).toMatchObject({ status: 'succeeded', kind: 'release_published', recovery: 'committed' });
+    // A bootstrap base has no previous Index, so no publisher is known unchanged.
+    expect(harness.plannedPublisherProjectionChanges).toEqual([null]);
     expect(harness.getRequest()).toMatchObject({
       status: 'succeeded',
       source: {

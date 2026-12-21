@@ -14,4 +14,9 @@ export {
   probeUpstashRedisReadiness,
   type UpstashRedisStoreConfig,
 } from './upstash/redis-store';
-export { createUpstashSiteRateLimiter, type SiteRequestLimiter } from './upstash/site-rate-limit';
+export {
+  createUpstashSiteRateLimiter,
+  SiteRateLimitUnavailable,
+  type SiteRateLimitAttempt,
+  type SiteRequestLimiter,
+} from './upstash/site-rate-limit';

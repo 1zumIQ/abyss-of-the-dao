@@ -1,15 +1,14 @@
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { describe, expect, it } from 'vitest';
 
 import {
   legacyEntryContentMarker,
   normalizeLegacyEntryContentRecord,
 } from '@daoyuan/domain/submission/legacy-entry-content-storage';
-import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
+import { verifiedInheritedContent } from './release-baseline';
 
-import { sha256CanonicalJson } from './canonical';
 import {
   projectInheritedReleaseValidationSources,
-  type ValidationReleaseAuthoringSnapshotDecoder,
 } from './inherited-release-source';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a0b';
@@ -64,54 +63,31 @@ const markedSnapshot = structuredClone(originalSnapshot);
   type: 'regex',
   content: legacyEntryContentMarker(source, { name: '示例正则', enabled: true, localId: regexId }),
 };
-const originalHash = sha256CanonicalJson(originalSnapshot).sha256;
-
-const decoder: ValidationReleaseAuthoringSnapshotDecoder = {
-  decode: (persisted) => packageReleaseAuthoringSnapshotCodec.decode(persisted).data,
-};
+const originalHash = canonicalJsonSha256(originalSnapshot);
 
 function project(snapshotEnvelope: unknown, snapshotHash: string, draftBlobId = source.blobId) {
-  return projectInheritedReleaseValidationSources({
-    packageRecordId,
-    packageId,
-    packageType: 'mod',
-    blobEnvironment: 'production',
-    draftAssets: {},
-    draftEntries: {
+  const verified = verifiedInheritedContent({
+    packageRecordId, packageId, packageType: 'mod', baseReleaseId: releaseId,
+  }, {
+    releaseId, packageRecordId, snapshotEnvelope, snapshotHash,
+    sourceSubmissionId: submissionId, sourceContentHash: contentHash,
+    releaseSubmissionId: submissionId, releaseContentHash: contentHash,
+    releasePackageId: packageId, releaseVersion: '1.0.0', releaseEnvironment: 'production',
+  }, []);
+  return verified && projectInheritedReleaseValidationSources(releaseId, verified, {
+    assets: {},
+    entries: {
       [entryId]: {
-        type: 'regex',
-        name: '示例正则',
-        enabled: true,
-        localId: regexId,
+        type: 'regex', operation: 'add', name: '示例正则', enabled: true, localId: regexId,
         source: { kind: 'inherited_release', releaseId, ...source, blobId: draftBlobId },
-      } as { type: string },
+      },
     },
-    release: {
-      releaseId,
-      submissionId,
-      packageRecordId,
-      packageId,
-      version: '1.0.0',
-      environment: 'production',
-      contentHash,
-      authoringSnapshotHash: snapshotHash,
-    },
-    snapshot: {
-      releaseId,
-      packageRecordId,
-      sourceSubmissionId: submissionId,
-      sourceContentHash: contentHash,
-      snapshotEnvelope,
-      snapshotHash,
-    },
-    releaseAssets: [],
-    releaseAuthoringSnapshotDecoder: decoder,
   });
 }
 
 describe('projectInheritedReleaseValidationSources', () => {
   it('accepts a backfilled snapshot that keeps its original recorded hash', () => {
-    expect(sha256CanonicalJson(markedSnapshot).sha256).not.toBe(originalHash);
+    expect(canonicalJsonSha256(markedSnapshot)).not.toBe(originalHash);
 
     expect(project(markedSnapshot, originalHash)).toEqual({
       baseRelease: { releaseId, version: '1.0.0' },
@@ -126,7 +102,7 @@ describe('projectInheritedReleaseValidationSources', () => {
   it('rejects an unmarked snapshot whose hash does not match its record', () => {
     // The current reference form decodes, so only the hash gate can reject it.
     const unmarked = normalizeLegacyEntryContentRecord('release_authoring_snapshot', markedSnapshot);
-    expect(project(unmarked, sha256CanonicalJson(unmarked).sha256)).not.toBeNull();
+    expect(project(unmarked, canonicalJsonSha256(unmarked))).not.toBeNull();
 
     expect(project(unmarked, originalHash)).toBeNull();
   });

@@ -8,9 +8,6 @@ import type {
   LocalCardManifestBindingV1,
 } from '@daoyuan/previewer/domain/card-manifest-binding';
 import type {
-  LocalPreviewActualStateV1,
-} from '@daoyuan/previewer/domain/actual-state';
-import type {
   LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import type {
@@ -23,14 +20,17 @@ import type {
   LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
 
+import type { WorkshopPreviewReplacementView, WorkshopPreviewReplacementSession } from './runtime-replacements';
+
 import {
   type WorkshopPreviewPackageIntentCheckpoint,
   type WorkshopPreviewPackageIntentCoordinator,
   type WorkshopPreviewPackageIntentUndo,
 } from './runtime-package-intents';
 
-export type WorkshopPreviewProposalUndo = Readonly<{
+type WorkshopPreviewProposalUndo = Readonly<{
   kind: 'proposal';
+  previousCore: WorkshopPreviewReplacementSession['core'];
   previousEvidenceClosure: HydratedReleaseDocumentClosureV1 | null;
   previousPackageContent: readonly (
     readonly [string, LocalPreviewPackageContentStateV1]
@@ -49,69 +49,55 @@ type WorkshopPreviewPackageContentUndo = Readonly<{
   previousPackageContent: LocalPreviewPackageContentStateV1;
 }>;
 
+/** Restore intents are undone like switch edits; nothing else changes with them. */
+type WorkshopPreviewReplacementRestoreUndo = Readonly<{
+  kind: 'replacement-restore';
+  previousRestores: ReadonlySet<string>;
+}>;
+
 export type WorkshopPreviewWorkerUndo =
   | WorkshopPreviewProposalUndo
   | Readonly<{ kind: 'switch'; previous: readonly [string, LocalPreviewPackageContentStateV1] | null }>
   | WorkshopPreviewDirectIntentUndo
-  | WorkshopPreviewPackageContentUndo;
+  | WorkshopPreviewPackageContentUndo
+  | WorkshopPreviewReplacementRestoreUndo;
 
 export type WorkshopPreviewWorkerActionCheckpoint = Readonly<{
   sessionEpoch: number;
   readOnly: boolean;
   snapshot: LocalSnapshotV1 | null;
-  hasImportedCard: boolean;
   baseline: number;
   binding: LocalCardManifestBindingV1 | null;
   recognition: InstalledPackageRecognitionV1 | null;
   evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
-  actualState: LocalPreviewActualStateV1 | null;
   proposalState: LocalPreviewProposalStateV1 | null;
   packageContent: readonly (
     readonly [string, LocalPreviewPackageContentStateV1]
   )[];
   packageIntentState: WorkshopPreviewPackageIntentCheckpoint;
   undo: readonly WorkshopPreviewWorkerUndo[];
-  actualReleases: readonly (readonly [string, string])[];
+  actualReleases: ReadonlyMap<string, string>;
+  replacements: WorkshopPreviewReplacementSession;
+  replacementView: WorkshopPreviewReplacementView | null;
   lastStableProjection: LocalPreviewProjectionV1;
 }>;
 
-type WorkshopPreviewWorkerCheckpointSource = Readonly<{
-  sessionEpoch: number;
-  readOnly: boolean;
-  snapshot: LocalSnapshotV1 | null;
-  hasImportedCard: boolean;
-  baseline: number;
-  binding: LocalCardManifestBindingV1 | null;
-  recognition: InstalledPackageRecognitionV1 | null;
-  evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
-  actualState: LocalPreviewActualStateV1 | null;
-  proposalState: LocalPreviewProposalStateV1 | null;
+type WorkshopPreviewWorkerCheckpointSource = Omit<WorkshopPreviewWorkerActionCheckpoint,
+  'packageContent' | 'packageIntentState'
+> & Readonly<{
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentStateV1>;
   packageIntents: WorkshopPreviewPackageIntentCoordinator;
-  undo: readonly WorkshopPreviewWorkerUndo[];
-  actualReleases: ReadonlyMap<string, string>;
-  lastStableProjection: LocalPreviewProjectionV1;
 }>;
 
 export function createWorkshopPreviewWorkerActionCheckpoint(
   source: WorkshopPreviewWorkerCheckpointSource,
 ): WorkshopPreviewWorkerActionCheckpoint {
+  const { packageIntents, packageContent, ...state } = source;
   return Object.freeze({
-    sessionEpoch: source.sessionEpoch,
-    readOnly: source.readOnly,
-    snapshot: source.snapshot,
-    hasImportedCard: source.hasImportedCard,
-    baseline: source.baseline,
-    binding: source.binding,
-    recognition: source.recognition,
-    evidenceClosure: source.evidenceClosure,
-    actualState: source.actualState,
-    proposalState: source.proposalState,
-    packageContent: Object.freeze([...source.packageContent]),
-    packageIntentState: source.packageIntents.capture(),
+    ...state,
+    packageContent: Object.freeze([...packageContent]),
+    packageIntentState: packageIntents.capture(),
     undo: Object.freeze([...source.undo]),
-    actualReleases: Object.freeze([...source.actualReleases]),
-    lastStableProjection: source.lastStableProjection,
   });
 }
 
@@ -121,7 +107,6 @@ export function restoreWorkshopPreviewWorkerCheckpointCollections(
     packageContent: Map<string, LocalPreviewPackageContentStateV1>;
     packageIntents: WorkshopPreviewPackageIntentCoordinator;
     undo: WorkshopPreviewWorkerUndo[];
-    actualReleases: Map<string, string>;
   }>,
 ): void {
   target.packageContent.clear();
@@ -131,8 +116,4 @@ export function restoreWorkshopPreviewWorkerCheckpointCollections(
   target.packageIntents.restore(checkpoint.packageIntentState);
   target.undo.length = 0;
   target.undo.push(...checkpoint.undo);
-  target.actualReleases.clear();
-  checkpoint.actualReleases.forEach(([packageId, version]) => {
-    target.actualReleases.set(packageId, version);
-  });
 }

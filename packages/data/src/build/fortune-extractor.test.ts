@@ -18,6 +18,13 @@ function sourceWithCreationScript(replaceString: string) {
 }
 
 describe('fortune extractor', () => {
+  it('rejects executable expressions even if they would produce a valid preset', () => {
+    const source = sourceWithCreationScript(`
+      const trueFortunePresets = [{ name: 'First', desc: String('computed') }];
+    `);
+    expect(() => extractFortunePresetsFromSource(source)).toThrow(/literal/u);
+  });
+
   it('extracts ordered fortune pools from the creation script', () => {
     const source = sourceWithCreationScript(`
       const trueFortunePresets = [
@@ -84,6 +91,30 @@ describe('fortune extractor', () => {
       },
     });
     expect(data.categories.map((category) => category.id)).toEqual(['true', 'restricted']);
+  });
+
+  it('appends both companion pools in root order without moving the original presets', () => {
+    const source = JSON.parse(fs.readFileSync('data/cards/5.7.0/source.json', 'utf8')) as unknown;
+    const data = buildFortuneData(source, new Date(0), 'v57');
+    expect(data.stats).toMatchObject({ fortuneCount: 769, byCategory: { tiandao: 10, jiuqi: 10 } });
+    expect(data.fortunes[748]).toMatchObject({ id: 749, category: 'heavy' });
+    const companions = data.fortunes.slice(749);
+    expect(new Set(companions.map((item) => item.spiritRoot)).size).toBe(20);
+    expect(companions[0]).toMatchObject({
+      id: 750, category: 'tiandao', spiritRoot: '时空灵根', name: '天·杂鱼读档—重来一次吧',
+    });
+    expect(companions[10]).toMatchObject({
+      id: 760, category: 'jiuqi', spiritRoot: '彼岸灵根', name: '玖·彼岸花开—赖床护命',
+    });
+    expect(companions.every((item) => item.description.includes('仅限一次'))).toBe(true);
+  });
+
+  it('rejects incomplete companion mappings', () => {
+    const source = sourceWithCreationScript(`const spiritRootConfig = {
+      normalTiandao: ["时空灵根"], jiuqiTiandao: ["彼岸灵根"],
+      tiandaoBonusFortunes: {}, jiuqiBonusFortunes: {}
+    };`);
+    expect(() => extractFortunePresetsFromSource(source)).toThrow('Invalid root mapping');
   });
 
   it('extracts the full current v52 fortune library from the source card', () => {

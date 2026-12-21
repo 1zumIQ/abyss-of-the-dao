@@ -5,8 +5,7 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
+import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { decodeWorkshopPreviewRouteParams, workshopEntryPreviewApiPath, type WorkshopModalEntryRouteParams } from '@daoyuan/registry/domain/preview-route';
 import { authorizeConsumerPreview, type ConsumerPreviewAuthorizer } from './consumer-preview-access';
@@ -55,9 +54,10 @@ export function createWorkshopEntryPreviewHttpHandler(dependencies: Readonly<{
         { kind: 'package', packageId: identity.packageId },
         { kind: 'release-availability', packageId: identity.packageId, version: identity.version },
       ]) : headers();
+      // The modal projection encodes its asset through the validating codec.
       return request.method === 'HEAD'
         ? new Response(null, { headers: responseHeaders })
-        : workshopBrowserJsonResponse(workshopModalAssetCodecV4.persistedSchema, entry.asset, { headers: responseHeaders });
+        : workshopValidatedBrowserJsonResponse(entry.asset, { headers: responseHeaders });
     }).pipe(
       // Any failure of the read, thrown or raised, answers 503.
       Effect.catchDefect(Effect.fail),

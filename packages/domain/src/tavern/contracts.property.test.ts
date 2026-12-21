@@ -168,15 +168,35 @@ describe('Tavern observable fingerprints', () => {
 
 describe('Tavern snapshot bytes', () => {
   const regexArb = fc.record({ findRegex: joinedTextArb, replaceString: joinedTextArb, scriptName: textArb });
+  // No installation, one recording no replacement (both written as Envelope
+  // v6, which adds a member) and one recording replacements (v7).
+  const installationArb = fc.oneof(
+    fc.constant(null),
+    fc.array(fc.constantFrom('daoyuan.regex.a', 'daoyuan.worldbook.b', 'daoyuan.character.c'), {
+      maxLength: 3,
+    }).map((targets) => ({
+      installationId: '01234567-89ab-4cde-8f01-23456789abcd',
+      revision: 1,
+      registry: { trustDomain: 'preview', generation: '1', indexSha256: 'a'.repeat(64) },
+      planHash: 'b'.repeat(64),
+      packages: [],
+      replacements: [...new Set(targets)].map((entryId, index) => ({
+        target: { packageId: 'daoyuan.core', entryId },
+        kind: 'regex',
+        ownerVersion: '5.6.0',
+        declarations: [{ packageId: 'dlc:daoyuan.workshop_character_pool', version: '5.6.0', entryId: `entry_${index}` }],
+      })),
+    })),
+  );
   const snapshotArb = fc.record({
     entries: fc.array(entryArb, { maxLength: 3 }),
     regexes: fc.array(regexArb, { maxLength: 3 }),
     cardName: textArb,
-  }).map(({ entries, regexes, cardName }) => normalizeWorkshopTavernSnapshot({
+    installation: installationArb,
+  }).map(({ entries, regexes, cardName, installation }) => normalizeWorkshopTavernSnapshot({
     snapshotId: 'snapshot_0123456789',
     cardName,
-    installation: null,
-    componentSelection: null,
+    installation,
     worldbookEntries: entries.map(({ lines, ...rest }, index) => ({
       sourceId: `source_w${index.toString().padStart(8, '0')}`,
       source: 'primary',
@@ -202,10 +222,12 @@ describe('Tavern snapshot bytes', () => {
       },
     })),
     externalRegexes: [],
+    scripts: [],
+    unusableItems: [],
     coverage: { primaryWorldbook: true, managedWorldbooks: true, characterRegexes: true,
       globalRegexes: false, presetRegexes: false, runtime: false, extensions: false,
-      regexExecution: false },
-    environment: { runtime: null, extensions: [], regexExecution: null },
+      regexExecution: false, characterScripts: false, scriptExecution: false },
+    environment: { runtime: null, extensions: [], regexExecution: null, scriptExecution: null },
     diagnostics: [],
   }));
 

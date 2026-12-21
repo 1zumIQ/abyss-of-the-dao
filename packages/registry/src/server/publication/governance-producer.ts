@@ -1,16 +1,12 @@
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import 'server-only';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import type {
-  RegistryAvailablePackageReleaseV6,
-} from '@daoyuan/domain/registry/snapshot';
 import {
   registrySnapshotPublicationSourceCodec,
   type RegistryPackageRestoredMutationV5,
   type RegistryPackageWithdrawnMutationV2,
   type RegistryPublisherProfileChangedMutationV2,
-  type RegistryReleasePublishedPackageV2,
   type RegistryReleaseRestoredMutationV1,
   type RegistryReleaseYankedMutationV1,
 } from '@daoyuan/registry/domain/snapshot-publication';
@@ -18,6 +14,7 @@ import {
 import type {
   PrepareRegistryPublicationRequestResult,
   RegistryPackageWithdrawalReservationRead,
+  RegistryReleasePackageAuthorityBase,
   RegistryPublicationEnvironment,
   RegistryPublicationPersistence,
   RegistryPublicationRequestRead,
@@ -43,33 +40,8 @@ export type RegistryPublisherProfileTarget = Readonly<{
   source: RegistryPublisherProfileChangedMutationV2;
 }>;
 
-export type RegistryReleasePackageAuthorityBase = Readonly<{
-  package: RegistryReleasePublishedPackageV2;
-  releases: readonly RegistryAvailablePackageReleaseV6[];
-  availability: 'available' | 'withdrawn';
-  availabilityRevision: number;
-  availabilityUpdatedAt: string;
-  publisherAuthority:
-    | Readonly<{ type: 'dlc'; publisher: null }>
-    | Readonly<{
-        type: 'mod';
-        publisher: Readonly<{
-          publisherId: string;
-          publicProjectionRevision: number;
-          publicProjectionChangedAt: string;
-        }>;
-      }>;
-}>;
-
 export interface RegistryAvailabilityAuthorityPersistence<Transaction> {
-  lockPackageWithdrawalReservation(
-    transaction: Transaction,
-    input: Readonly<{
-      packageRecordId: string;
-      environment: RegistryPublicationEnvironment;
-      trustDomain: RegistryPublicationEnvironment;
-    }>,
-  ): Promise<RegistryPackageWithdrawalReservationRead>;
+  lockPackageWithdrawalReservation: RegistryPublicationPersistence<Transaction>['lockPackageWithdrawalReservation'];
   readCurrentPackageAvailabilityTarget(
     transaction: Transaction,
     packageRecordId: string,
@@ -152,10 +124,6 @@ function sourceHash(sourceEnvelope: unknown): string {
   return canonicalJsonSha256(sourceEnvelope);
 }
 
-function exactCanonical(left: unknown, right: unknown): boolean {
-  return requireCanonicalJson(left) === requireCanonicalJson(right);
-}
-
 function targetPrefix(target: AvailabilityTarget, hash: string): string {
   if (
     target.source.kind === 'package_withdrawn'
@@ -198,7 +166,7 @@ function assertExactExisting(
     existing.kind !== target.source.kind
     || existing.packageRecordId !== expectedPackageRecordId
     || existing.sourceChangedAt !== target.sourceChangedAt
-    || !exactCanonical(existing.sourceEnvelope, sourceEnvelope)
+    || !canonicalJsonEquals(existing.sourceEnvelope, sourceEnvelope)
   ) {
     throw new RegistryAvailabilityGovernanceError('request_diverged');
   }

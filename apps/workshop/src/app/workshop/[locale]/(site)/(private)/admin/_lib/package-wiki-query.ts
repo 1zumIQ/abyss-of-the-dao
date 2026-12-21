@@ -1,23 +1,12 @@
-import {
-  wikiPackageEntriesFilterSchema,
-  type WikiPackageEntriesFilter,
-} from '@daoyuan/workshop-administration/domain';
-
-type SearchParams = Readonly<Record<string, string | string[] | undefined>>;
-
-function single(params: SearchParams, key: string): string | undefined | null {
-  const value = params[key];
-  return Array.isArray(value) ? null : value;
-}
+import { wikiPackageEntriesFilterSchema } from '@daoyuan/workshop-administration/domain';
+import { readWorkshopQuery, type WorkshopSearchParams } from '@/app/workshop/_lib/query';
 
 /** The Wiki entries tab's search and filters, or null for a query the tab does not take. */
-export function parsePackageWikiPageQuery(params: SearchParams): WikiPackageEntriesFilter | null {
-  const allowed = new Set(['q', 'kind', 'show']);
-  if (Object.keys(params).some((key) => !allowed.has(key))) return null;
-  const search = single(params, 'q');
-  const kind = single(params, 'kind');
-  const show = single(params, 'show');
-  if (search === null || kind === null || show === null) return null;
-  const parsed = wikiPackageEntriesFilterSchema.safeParse({ search, kind, show });
+export function parsePackageWikiPageQuery(params: WorkshopSearchParams) {
+  const values = readWorkshopQuery(params, ['q', 'kind', 'show']);
+  if (!values) return null;
+  const parsed = wikiPackageEntriesFilterSchema.safeParse({
+    search: values.get('q'), kind: values.get('kind'), show: values.get('show'),
+  });
   return parsed.success ? parsed.data : null;
 }

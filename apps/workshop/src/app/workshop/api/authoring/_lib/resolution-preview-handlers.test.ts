@@ -12,6 +12,7 @@ import {
   expectPrivateNoStore,
   inexactZoneFlagEnvironment,
 } from '@/app/workshop/api/_lib/__tests__/handler-http';
+import { workshopValidationCatalog } from '@/platform/validation/catalog';
 
 import {
   createWorkshopAuthoringResolutionPreviewHttpHandlers,
@@ -72,7 +73,7 @@ const readModel = Object.freeze({
     coreVersion: '5.2.0',
     status: 'resolved' as const,
     loadOrder: [
-      { kind: 'component' as const, id: 'daoyuan.core' as const },
+      { kind: 'core' as const, id: 'daoyuan.core' as const },
       {
         kind: 'package' as const,
         id: `mod:pub_v1_${'a'.repeat(32)}.snow`,
@@ -117,7 +118,9 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
       expect.any(Function),
       environment,
     );
-    expect(getResolutionPreview).toHaveBeenCalledWith(transaction, actor, draftId);
+    expect(getResolutionPreview).toHaveBeenCalledWith(
+      transaction, actor, draftId, workshopValidationCatalog,
+    );
   });
 
   it('returns the graph and a structured issue instead of 422 for an invalid version', async () => {
@@ -148,6 +151,37 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
         attempts: [{ status: 'resolved' }],
       },
     });
+  });
+
+  it('projects an ineligible historical release as a failed attempt', async () => {
+    const snowId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
+    const ineligibleReadModel = {
+      ...readModel,
+      resolvable: false,
+      compatibleCoreVersions: [],
+      attempts: [{
+        coreVersion: '5.2.0',
+        status: 'failed' as const,
+        issues: [{
+          code: 'RELEASE_INELIGIBLE' as const,
+          message: 'The release conflicts with a card component',
+          decisionTrail: [],
+          dependencyPath: [],
+          packageId: snowId,
+          version: '1.0.0',
+          componentIds: ['daoyuan.character_creator'],
+        }],
+      }],
+    };
+    const handlers = handlersFor(async () => ineligibleReadModel);
+
+    const response = await handlers.getResolutionPreview(
+      new Request(`${origin}/workshop/api/drafts/${draftId}/resolution-preview`),
+      Promise.resolve({ draftId }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: ineligibleReadModel });
   });
 
   it('fails closed before auth and hides missing or unauthorized Drafts', async () => {

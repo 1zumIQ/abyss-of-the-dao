@@ -141,12 +141,14 @@ describe('versioned envelope lineage invariants', () => {
     }
   });
 
-  // Counterexample: `{ name: '', tags: [], note: undefined }` encodes as
-  // `{"schemaVersion":3,"data":{"name":"","tags":[]}}`, while the JSON-equal
-  // `{ name: '', tags: [] }` encodes at v1. The read-back comparison counts an
-  // explicit `undefined` member that JSON drops, so a JSON writer emits a
-  // version an older reader cannot read although v1 holds the same bytes.
-  it.fails('chooses a JSON wire version from the JSON-observable value alone', () => {
+  it('keeps property presence for object transport and sealed replay', () => {
+    const data = { name: 'a', tags: [], note: undefined };
+    expect(codec.encode(data).schemaVersion).toBe(3);
+    expect(() => codec.encodeAt(1, data)).toThrow(TypeError);
+    expect(codec.encodeAt(3, data).data).toStrictEqual(data);
+  });
+
+  it('chooses a JSON wire version from the JSON-observable value alone', () => {
     const withUndefinedArb = fc.record({
       name: textArb.filter((name) => name.length <= 12),
       tags: fc.array(textArb, { maxLength: 3 }),

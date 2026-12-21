@@ -1,7 +1,6 @@
-import type { ComponentType, RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import type { Locale } from '@daoyuan/i18n/core';
-import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
-import type { DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
+import type { WorkshopDraftAddedEntry, WorkshopPatchedEntryContent } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type {
   EditorTextPosition,
@@ -12,21 +11,31 @@ import type {
 import type { WorldbookFieldsHandle } from './EntryFields';
 import type { messages } from '../messages';
 
-/** An entry of a kind the Editor edits field by field; Regex/script entries are resources. */
-type EditorEntryOf<Kind extends WorkshopEntityEntryKind> = Extract<WorkshopDraftEntry, { type: Kind }>;
+/**
+ * An entity body the Editor edits field by field: an addition, or the edited
+ * form of a replacement (its target after the patch). Regex/script entries are
+ * resources.
+ */
+export type EditorFormEntry = {
+  [K in WorkshopEntityEntryKind]: { type: K; operation: 'add'; content: WorkshopPatchedEntryContent<K, 'draft'> }
+}[WorkshopEntityEntryKind];
+type EditorEntryOf<Kind extends WorkshopEntityEntryKind> = Extract<EditorFormEntry, { type: Kind }>;
 
 /** A Worldbook or Character entry with its inline body. */
-export type EditorEntityEntry = EditorEntryOf<WorkshopEntityEntryKind>;
+export type EditorEntityEntry = Extract<WorkshopDraftAddedEntry, { type: WorkshopEntityEntryKind }>;
 
 type EntryMessageKey = keyof typeof messages['en'];
 
 /** The images of a Worldbook or Character entry, which the entity image editor edits. */
-export type EditorEntityImages = DraftWorldbookEntityV1['images'];
+export type EditorEntityImages = EditorFormEntry['content']['images'];
+
+export type EntryImageUpload = (file: File, onProgress: (percentage: number) => void, folder?: string) => Promise<string>;
 
 /** What every entry form receives from the entry editor. */
-export type EditorEntryFormProps<Kind extends WorkshopEntityEntryKind> = Readonly<{
-  entry: EditorEntryOf<Kind>;
-  update: (entry: EditorEntityEntry) => void;
+export type EditorEntryFormProps<Entry extends EditorFormEntry> = Readonly<{
+  entry: Entry;
+  update: (entry: Entry) => void;
+  onNameBlur?: () => void;
   flush: () => Promise<void>;
   editable: boolean;
   idPrefix: string;
@@ -35,16 +44,15 @@ export type EditorEntryFormProps<Kind extends WorkshopEntityEntryKind> = Readonl
   focusTargetId: string | null;
   textPosition: EditorTextPosition | null;
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
-  onUploadImage: (file: File, onProgress: (percentage: number) => void) => Promise<string>;
+  onUploadImage: EntryImageUpload;
   worldbookFieldsRef: RefObject<WorldbookFieldsHandle | null>;
-}>;
-
-/** The entry editor's header action: a conversion, or why there is none. */
-type EditorEntryActionProps = Readonly<{
-  editable: boolean;
-  pending: 'delete' | 'convert' | null;
-  /** Starts the conversion; the editor settles its outcome. */
-  convert: (targetType: WorkshopEntityEntryKind) => void;
+  /**
+   * Locks the fields that identify the entry: a replacement edits another
+   * owner's entry, whose name and lookup comment stay its own.
+   */
+  identityLocked?: boolean;
+  /** The Worldbook of the original a replacement edits; the fields mark what differs from it. */
+  originalWorldbook?: EditorFormEntry['content']['worldbook'];
 }>;
 
 /** What the workspace shows of every entry kind. */
@@ -64,10 +72,9 @@ export type EditorResourceEntryForm = EditorEntryKindPresentation & Readonly<{
 export type EditorEntryForm<Kind extends WorkshopEntityEntryKind> = EditorEntryKindPresentation & Readonly<{
   /** Example name in the new-entry field. */
   namePlaceholder: EntryMessageKey;
-  Action: ComponentType<EditorEntryActionProps>;
-  Fields: ComponentType<EditorEntryFormProps<Kind>>;
-  /** Whether an editable entry shows the character-pool dependency notice. */
-  showsDependencyNotice?(entry: EditorEntryOf<Kind>): boolean;
+  /** The entry header's conversion: the kind it converts to and the menu label. */
+  conversion: Readonly<{ target: WorkshopEntityEntryKind; label: EntryMessageKey }>;
+  Fields<Entry extends EditorEntryOf<Kind>>(props: EditorEntryFormProps<Entry>): ReactNode;
   /** The form element of a body path, for issue navigation. */
   fieldId(entry: EditorEntryOf<Kind>, idPrefix: string, contentPath: readonly string[]): string | null;
 }>;

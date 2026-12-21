@@ -46,6 +46,7 @@ import './fixture.css';
  * - page=1: the page with its command bar or phone chrome, layout=desktop|phone, mode=file|tavern|empty,
  *   step=read|reading|loaded|verifying|confirm|saving|failed and session=connected|connecting|expired;
  * - qingyun=<name>: the package name 青云宗扩展 carries instead, such as the longest one a MOD may publish.
+ * - textpatch=1: the core's entries are the text-patched ones of the ConfigDeskTextPatch board.
  */
 const params = new URLSearchParams(window.location.search);
 const empty = createEmptyLocalPreviewProjectionV1();
@@ -67,9 +68,70 @@ function configurationGraph(): LocalPreviewGraphViewModelV1 {
 
 // Item details load as the Worker would answer: the inspector draws the item's switch, actions and entries.
 const fixtureGraph = configurationGraph();
-const loadNode = async (request: Readonly<{ nodeKind: 'component' | 'package'; ownerId: string }>) => (
-  configurationNodeDetailFixture(fixtureGraph, request)
-);
+const textPatches = params.has('textpatch');
+const loadNode: WorkshopPreviewContextValue['localDetails']['loadNode'] = async (request) => {
+  const detail = configurationNodeDetailFixture(fixtureGraph, request);
+  return textPatches && request.nodeKind === 'core' ? textPatchCore(detail) : detail;
+};
+
+type CoreDetail = ReturnType<typeof configurationNodeDetailFixture>;
+type CoreEntry = CoreDetail['entries'][number];
+type Replacement = NonNullable<CoreEntry['replacement']>;
+
+/** textpatch=1: the core's patched entries as the ConfigDeskTextPatch board draws them. */
+function textPatchCore(detail: CoreDetail): CoreDetail {
+  const named = (name: string, version: string) => ({ label: { kind: 'named' as const, name }, version });
+  const entry = (entryId: string, title: string, kind: CoreEntry['kind'], replacement: Partial<Replacement> | null): CoreEntry => ({
+    entryId,
+    title,
+    kind,
+    enabled: { installed: true, next: true, default: true },
+    notRunning: false,
+    replacesLocalContent: false,
+    editable: true,
+    canResetSwitchDefault: false,
+    content: { installedStatus: 'exact', nextStatus: 'exact', changedFromInstalled: false, detailAvailable: false, canRestoreOriginal: false },
+    replacement: replacement && {
+      target: { packageId: detail.ownerId, entryId },
+      status: 'merged', change: 'preserved', providerCount: 1, providers: [], pointers: ['/worldbook/content'], conflicting: false,
+      observation: 'expected', restorePending: false, canRestore: false, ...replacement,
+    },
+  });
+  return {
+    ...detail,
+    versions: { installed: '5.5.0', next: '5.5.0' },
+    entryGroups: [],
+    entries: [
+      entry(TEXT_PATCH_ENTRY, '世界观总纲', 'worldbook', {
+        providerCount: 2, providers: [named('青云宗扩展', '0.9.4'), named('寒山雪境', '2.1.0')], rebasedFrom: ['5.4.0'], change: 'added',
+      }),
+      entry('daoyuan.character.baixue', '白雪', 'character', {
+        status: 'conflict', providerCount: 2, providers: [named('寒山雪境', '2.1.0'), named('雷劫重制', '2.4.1')],
+        conflicting: true, conflictLine: 12,
+      }),
+      entry('daoyuan.worldbook.realms', '境界划分', 'worldbook', {
+        status: 'invalid-patch', providers: [named('灵兽图鉴', '1.2.0')], failure: 'text-base-mismatch', baseVersion: '5.3.0',
+      }),
+      entry('daoyuan.worldbook.calendar', '时间与历法', 'worldbook', {
+        status: 'invalid-patch', providers: [named('宗门系统', '1.0.0')], failure: 'text-alignment-limit', baseVersion: '5.1.0',
+      }),
+      entry('daoyuan.regex.output', '输出格式', 'regex', null),
+    ],
+  };
+}
+
+const TEXT_PATCH_ENTRY = 'daoyuan.worldbook.world';
+const TEXT_PATCH_TAIL = ['东洲有灵脉七条。', '西漠多古修洞府。', '南疆妖族盘踞。', '北原终年飞雪。'];
+const loadEntryContent: WorkshopPreviewContextValue['localDetails']['loadEntryContent'] = async (request) => {
+  if (!textPatches || !('target' in request)) return pending();
+  return {
+    target: request.target,
+    original: ['天地初开，灵气分为五行。', '修士以灵根入道，分练气、筑基、金丹三境。', '青云宗立于东洲，统御外门三千弟子。',
+      '<%= user %> 初入宗门时，持外门令牌一枚。', ...TEXT_PATCH_TAIL].join('\n'),
+    body: ['天地初开，灵气分为五行。', '修士以灵根入道，分练气、筑基、金丹、元婴四境。', '青云宗立于东洲，统御外门三千弟子。',
+      '寒山以北为雪境，冰灵根修士在此闭关。', '<%= user %> 初入宗门时，持外门令牌一枚。', ...TEXT_PATCH_TAIL].join('\n'),
+  };
+};
 
 const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => ({
   state: 'conflict',
@@ -81,6 +143,8 @@ const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => (
       nodeIds: [id.qingyun, id.leijie],
       edgeIds: [],
       unresolvedRelationIds: [],
+      details: [],
+      omittedDetailCount: 0,
       explanations: [],
     },
     // The runtime notice only Tavern gives: its snapshot says character scripts are off in Tavern Helper.
@@ -90,6 +154,8 @@ const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => (
       nodeIds: [],
       edgeIds: [],
       unresolvedRelationIds: [],
+      details: [],
+      omittedDetailCount: 0,
       explanations: [],
     }] : []),
   ],
@@ -150,7 +216,7 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
     tavern: tavernValue
       ? { bridge: tavernValue.bridge, operation: tavernValue.operation, snapshotAvailable: tavernValue.snapshotAvailable }
       : { bridge: { status: 'unavailable' }, operation: { status: 'idle' }, snapshotAvailable: false },
-    localDetails: { loadNode, loadEntryContent: pending },
+    localDetails: { loadNode, loadEntryContent },
     actions: {
       activateTavernBridge: async () => undefined,
       start: async () => true,
@@ -161,8 +227,8 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
       undo: async () => true,
       resetChanges: async () => true,
       applyDirectSwitch: async () => true,
-      selectComponent: async () => true,
       applyPackageContent: async () => true,
+      restoreReplacementTargets: async () => true,
       prepareTavernApply: async () => null,
       applyTavernPrepared: async () => true,
       cancelTavernPrepared: async () => undefined,
@@ -346,7 +412,8 @@ function Workbench() {
         checking={false}
         applyPackageContentAction={async () => true}
         applySwitchAction={async () => true}
-        loadEntryContentDetail={pending}
+        restoreReplacementTargets={async () => true}
+        loadEntryContentDetail={loadEntryContent}
         loadNodeDetail={loadNode}
         setPackageIntent={async () => true}
         undoDepth={3}

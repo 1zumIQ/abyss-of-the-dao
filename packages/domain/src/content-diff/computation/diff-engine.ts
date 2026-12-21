@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { appendJsonPointer, jsonPointerSegments } from '@daoyuan/schema/json-pointer';
 import { diffLines } from 'diff';
 import { create as createJsonDiffPatch } from 'jsondiffpatch';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -58,14 +59,6 @@ const structuredDiffer = createJsonDiffPatch({ ...structuredDiffOptions, cloneDi
 // Overview comparisons only need presence of changes; immutable bodies do not
 // need to be copied into a delta that will never leave this calculation.
 const overviewDiffer = createJsonDiffPatch({ ...structuredDiffOptions, cloneDiffValues: false });
-
-function encodePointerSegment(segment: string): string {
-  return segment.replaceAll('~', '~0').replaceAll('/', '~1');
-}
-
-function appendPointer(pointer: string, segment: string): string {
-  return `${pointer}/${encodePointerSegment(segment)}`;
-}
 
 // jsondiffpatch returns unknown values. The public diff schema validates them
 // once at the output boundary, together with their final JSON pointers.
@@ -134,7 +127,7 @@ function mapStructuredDelta(
       deltaRecord[key],
       beforeRecord[key],
       afterRecord[key],
-      appendPointer(pointer, key),
+      appendJsonPointer(pointer, key),
     ));
 }
 
@@ -154,7 +147,7 @@ function openingDiffFields(projection: ReviewDiffProjectionV1 | null): Record<st
   const fields: [string, unknown][] = [];
   const visit = (value: unknown, pointer: string): void => {
     if (value !== null && typeof value === 'object') {
-      for (const [key, child] of Object.entries(value)) visit(child, appendPointer(pointer, key));
+      for (const [key, child] of Object.entries(value)) visit(child, appendJsonPointer(pointer, key));
     } else fields.push([pointer, value]);
   };
   visit(projection?.openingPresets ?? {}, '/openingPresets');
@@ -166,6 +159,7 @@ function publicEntry(entry: ReviewDiffEntryProjectionV1) {
   return {
     entryId: entry.entryId,
     type: entry.type,
+    ...(entry.operation === undefined ? {} : { operation: entry.operation }),
     content: entry.content,
   };
 }
@@ -273,9 +267,11 @@ function compareEntries(
     const before = beforeById.get(entryId);
     const after = afterById.get(entryId);
     if (!before || !after) return [{ entryId, before, after, moved: false, delta: undefined }];
+    // An entry that turns from an addition into a replacement, or back,
+    // reports that as its own field beside the content change.
     const delta = differ.diff(
-      { type: before.type, content: before.content },
-      { type: after.type, content: after.content },
+      { type: before.type, operation: before.operation ?? 'add', content: before.content },
+      { type: after.type, operation: after.operation ?? 'add', content: after.content },
     );
     const moved = movedIds.has(entryId) || before.orderGroup !== after.orderGroup;
     return delta === undefined && !moved ? [] : [{ entryId, before, after, moved, delta }];
@@ -489,7 +485,7 @@ function calculateReviewDiff({ baseline, current }: Readonly<{
   const openingDelta = differ.diff(beforeOpening, afterOpening);
   if (includeDetails && openingDelta !== undefined) {
     packageChanges.push(...mapStructuredDelta(openingDelta, beforeOpening, afterOpening).map((change) => ({
-      ...change, pointer: change.pointer.slice(1).replaceAll('~1', '/').replaceAll('~0', '~'),
+      ...change, pointer: jsonPointerSegments(change.pointer)[0] ?? '',
     })));
     packageChanges.sort((left, right) => compareUtf16CodeUnits(left.pointer, right.pointer));
   }

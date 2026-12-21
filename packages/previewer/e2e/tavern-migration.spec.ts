@@ -31,7 +31,7 @@ for (const locale of ['en', 'zh'] as const) {
       const zh = locale === 'zh';
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('navigation').getByRole('button', { name: zh ? '迁移' : 'Migration', exact: true }).click();
-      await dialog.getByRole('group', { name: zh ? '扩展管理' : 'Extension management' })
+      await dialog.getByRole('group', { name: zh ? '管理' : 'Management' })
         .getByRole('button', { name: zh ? '迁移' : 'Migrate', exact: true }).click();
       const source = dialog.getByRole('radio', { name: /《道渊》v5.2/ });
       const card = dialog.getByRole('listitem').filter({ has: page.getByRole('radio', { name: /《道渊》v5.2/ }) });

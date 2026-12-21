@@ -8,7 +8,9 @@ import { presentAuthoringValidationFailure } from '../failures';
 import { Badge } from '@daoyuan/ui/badge';
 import { severityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { Button } from '@daoyuan/ui/button';
+import { ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
 
 import {
   NavigationLink,
@@ -120,6 +122,8 @@ function IssueRow({ draftId, issue, onNavigate }: { draftId: string; issue: Auth
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const SEVERITY_COPY = { error: translateCopy("severityCopy.error"), warning: translateCopy("severityCopy.warning"), info: translateCopy("severityCopy.notice") } as const;
+  const where = locatorLinkLabel(issue.locator, locale);
+  const target = issue.locator.target.kind;
   return (
     <li className="c-ed-issues__item" data-issue-code={issue.code}>
       <div className="c-ed-issues__meta">
@@ -130,17 +134,39 @@ function IssueRow({ draftId, issue, onNavigate }: { draftId: string; issue: Auth
         {!issue.currentForFields && issue.source === 'validation' ? (
           <Badge variant="outline">{translateCopy("issuerow.resultsExpired")}</Badge>
         ) : null}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="c-ed-issues__where" tabIndex={0}>{where}</span>
+          </TooltipTrigger>
+          <TooltipContent side="top" align="start">{where}</TooltipContent>
+        </Tooltip>
+        <NavigationLink
+          className="c-ed-issues__link"
+          href={validationLocatorPath(draftId, issue.locator)}
+          aria-label={translateCopy("issuerow.goTo", { value1: where })}
+          onClick={onNavigate}
+        >
+          {target === 'entry' ? translateCopy("issuerow.goToEntry") : target === 'asset' ? translateCopy("issuerow.goToImage") : translateCopy("issuerow.goToPlace")}
+          <ChevronRight aria-hidden="true" />
+        </NavigationLink>
       </div>
       <p className="c-ed-issues__message">{issue.message}</p>
-      <NavigationLink
-        className="c-ed-issues__link"
-        href={validationLocatorPath(draftId, issue.locator)}
-        onClick={onNavigate}
-      >
-        {translateCopy("issuerow.goTo", { value1: locatorLinkLabel(issue.locator, locale) })}
-      </NavigationLink>
     </li>
   );
+}
+
+/** "1 issue" or "N issues", for the drawer trigger and the section nav counts. */
+export function issueCountLabel(count: number, locale: Locale = DEFAULT_LOCALE): string {
+  return count === 1
+    ? translate(messages, locale, "authoringissuesdrawer.issuesOne")
+    : translate(messages, locale, "authoringissuesdrawer.issues", { value1: String(count) });
+}
+
+/** Severity tallies for the drawer header, errors first. */
+function issueTallies(issues: readonly AuthoringIssue[]) {
+  return (['error', 'warning', 'info'] as const)
+    .map((severity) => ({ severity, count: issues.filter((issue) => issue.severity === severity).length }))
+    .filter(({ count }) => count > 0);
 }
 
 export interface AuthoringIssuesDrawerProps {
@@ -173,7 +199,7 @@ export function AuthoringIssuesDrawer({
   } = useAuthoringValidation();
   const stale = isAuthoringValidationStale(validation, revision);
   const triggerLabel = issues.length > 0
-    ? translateCopy("authoringissuesdrawer.issues", { value1: String(issues.length) })
+    ? issueCountLabel(issues.length, locale)
     : validationUnavailable
       ? translateCopy("compactissuesindicator.checksUnavailable")
       : translateCopy("compactissuesindicator.noIssues");
@@ -192,6 +218,8 @@ export function AuthoringIssuesDrawer({
       .filter((group) => group.items.length > 0),
     [issues, locale],
   );
+
+  const tallies = useMemo(() => issueTallies(issues), [issues]);
 
   return (
     <SideDrawer open={open} onOpenChange={setOpen} swipeDirection="right">
@@ -215,7 +243,12 @@ export function AuthoringIssuesDrawer({
             mobileShell={mobileShell}
             unavailable={validationUnavailable}
           />
-        ) : triggerLabel}
+        ) : (
+          <>
+            <IssuesIcon />
+            <span className="c-ed-issues-trigger__text">{triggerLabel}</span>
+          </>
+        )}
       </SideDrawerTrigger>
       <WorkshopSideDrawerContent
         className="c-ed-issues"
@@ -227,6 +260,15 @@ export function AuthoringIssuesDrawer({
           <WorkshopSideDrawerDescription>
             {validationStatus(validation, validationUnavailable, revision, locale)}
           </WorkshopSideDrawerDescription>
+          {tallies.length > 0 ? (
+            <div className="c-ed-issues__counts">
+              {tallies.map(({ severity, count }) => (
+                <Badge key={severity} variant={severityBadgeVariant(severity)}>
+                  {translateCopy(`issuecounts.${severity}${count === 1 ? 'One' : 'Other'}`, { value1: String(count) })}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
         </WorkshopOverlayHeader>
         <WorkshopOverlayBody className="c-ed-issues__body">
           {stale ? (
@@ -244,7 +286,7 @@ export function AuthoringIssuesDrawer({
           ) : (
             groups.map(({ section, items }) => (
               <section className="c-ed-issues__group" key={section.id}>
-                <h3 className="c-section-label">{section.label}</h3>
+                <h3 className="c-section-label c-ed-issues__group-label">{section.label}<span>{items.length}</span></h3>
                 <ul className="c-ed-issues__list">
                   {items.map((issue) => (
                     <IssueRow draftId={draftId} issue={issue} key={issue.id} onNavigate={() => { setOpen(false); }} />

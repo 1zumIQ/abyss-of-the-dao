@@ -1,3 +1,4 @@
+import { parseExpressionAt, type Expression, type SpreadElement } from 'acorn';
 import { z } from 'zod';
 
 const sourceBookEntrySchema = z.object({
@@ -47,4 +48,28 @@ export function decodeSourceRegexScripts(source: unknown): SourceRegexScript[] {
     throw new Error('Missing or invalid data.extensions.regex_scripts', { cause: result.error });
   }
   return result.data.data.extensions.regex_scripts;
+}
+
+function literalValue(node: Expression | SpreadElement | null): unknown {
+  if (node?.type === 'Literal' && (node.value === null || typeof node.value === 'string'
+    || typeof node.value === 'number' || typeof node.value === 'boolean')) return node.value;
+  if (node?.type === 'TemplateLiteral' && !node.expressions.length) return node.quasis[0]!.value.cooked;
+  if (node?.type === 'ArrayExpression') return node.elements.map(literalValue);
+  if (node?.type === 'ObjectExpression') {
+    return Object.fromEntries(node.properties.map(property => {
+      if (property.type !== 'Property' || property.kind !== 'init' || property.computed || property.method) {
+        throw new Error('Source data contains a nonliteral property');
+      }
+      const key = property.key.type === 'Identifier' ? property.key.name
+        : property.key.type === 'Literal' ? property.key.value : null;
+      if (typeof key !== 'string') throw new Error('Source data requires literal string keys');
+      return [key, literalValue(property.value)];
+    }));
+  }
+  throw new Error('Source data must contain literal values');
+}
+
+/** Read one JavaScript initializer from card HTML without executing the card. */
+export function readSourceLiteral(source: string, start: number): unknown {
+  return literalValue(parseExpressionAt(source, start, { ecmaVersion: 'latest' }));
 }

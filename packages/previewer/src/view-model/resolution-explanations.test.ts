@@ -1,3 +1,4 @@
+import { builtinDlcDefinitions, injectionId } from '@daoyuan/content/workshop-identity';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { describe, expect, it } from 'vitest';
 
@@ -101,13 +102,11 @@ function registryIndexWithTitles(
 
 function reasons(): readonly LocalPreviewResolutionReasonV1[] {
   return [{
-    schemaVersion: 1,
     kind: 'presence',
     nodeId: SOURCE_ID,
     requirement: 'hard-pin',
     allowedVersions: ['1.0.0'],
   }, {
-    schemaVersion: 1,
     kind: 'dependency',
     sourceNodeId: SOURCE_ID,
     sourceVersions: ['1.0.0'],
@@ -115,7 +114,6 @@ function reasons(): readonly LocalPreviewResolutionReasonV1[] {
     ranges: ['^2.0.0'],
     allowedVersions: ['2.0.0'],
   }, {
-    schemaVersion: 1,
     kind: 'conflict',
     sourceNodeId: SOURCE_ID,
     sourceVersion: '1.0.0',
@@ -123,14 +121,17 @@ function reasons(): readonly LocalPreviewResolutionReasonV1[] {
     range: '^2.0.0',
     targetVersions: ['2.0.0'],
   }, {
-    schemaVersion: 1,
     kind: 'no-versions',
     nodeId: TARGET_ID,
     allowedVersions: [],
   }, {
-    schemaVersion: 1,
     kind: 'dependency-cycle',
-    nodeIds: [SOURCE_ID, TARGET_ID, COMPONENT_ID],
+    nodeIds: [SOURCE_ID, TARGET_ID, 'daoyuan.core'],
+  }, {
+    kind: 'release-ineligible',
+    nodeId: SOURCE_ID,
+    version: '2.0.0',
+    componentIds: [COMPONENT_ID],
   }];
 }
 
@@ -140,7 +141,6 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       reasons: reasons(),
       hardPins: [{ packageId: SOURCE_ID, version: '1.0.0' }],
       hardExclusions: [TARGET_ID],
-      componentExclusions: [],
       registryIndex: registryIndex(),
     });
 
@@ -173,9 +173,15 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       nodes: [
         { kind: 'named', name: '第一版角色扩展' },
         { kind: 'named', name: '依赖扩展' },
-        { kind: 'named', name: '角色池组件' },
+        { kind: 'core' },
       ],
       total: 3,
+    }, {
+      // A historical release that conflicts with a card component was never a candidate.
+      kind: 'ineligible',
+      node: { kind: 'named', name: '第一版角色扩展' },
+      version: '2.0.0',
+      components: { items: [COMPONENT_ID], total: 1 },
     }]);
   });
 
@@ -183,19 +189,16 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     const index = registryIndex();
     const pinned = createLocalPreviewResolutionExplanationsV1({
       reasons: [{
-        schemaVersion: 1,
         kind: 'no-versions',
         nodeId: SOURCE_ID,
         allowedVersions: [],
       }],
       hardPins: [{ packageId: SOURCE_ID, version: '1.0.0' }],
       hardExclusions: [],
-      componentExclusions: [],
       registryIndex: index,
     });
     const multiple = createLocalPreviewResolutionExplanationsV1({
       reasons: [{
-        schemaVersion: 1,
         kind: 'dependency',
         sourceNodeId: SOURCE_ID,
         sourceVersions: ['1.0.0', '2.0.0'],
@@ -205,7 +208,6 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       }],
       hardPins: [],
       hardExclusions: [],
-      componentExclusions: [],
       registryIndex: index,
     });
 
@@ -230,14 +232,12 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     const boundaryTitle = `${'甲'.repeat(54)}😀后续名称`;
     const explanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [{
-        schemaVersion: 1,
         kind: 'no-versions',
         nodeId: SOURCE_ID,
         allowedVersions: [],
       }],
       hardPins: [{ packageId: SOURCE_ID, version: '1.0.0' }],
       hardExclusions: [],
-      componentExclusions: [],
       registryIndex: registryIndexWithTitles(boundaryTitle, '依赖扩展'),
     });
 
@@ -259,7 +259,6 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     ).join(' || ');
     const index = registryIndexWithTitles('来源扩展'.repeat(30), '目标扩展'.repeat(30));
     const dependency = localPreviewResolutionReasonSchemaV1.parse({
-      schemaVersion: 1,
       kind: 'dependency',
       sourceNodeId: SOURCE_ID,
       sourceVersions: ['1.0.0', '1.0.1', '1.0.2'],
@@ -268,7 +267,6 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       allowedVersions: ['2.0.0', '2.0.1', '2.0.2'],
     });
     const conflict = localPreviewResolutionReasonSchemaV1.parse({
-      schemaVersion: 1,
       kind: 'conflict',
       sourceNodeId: SOURCE_ID,
       sourceVersion: '1.0.0',
@@ -281,14 +279,12 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       reasons: [dependency],
       hardPins: [],
       hardExclusions: [TARGET_ID],
-      componentExclusions: [],
       registryIndex: index,
     });
     const conflictExplanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [conflict],
       hardPins: [],
       hardExclusions: [],
-      componentExclusions: [],
       registryIndex: index,
     });
     const dependencyExplanation = dependencyExplanations[0];
@@ -313,7 +309,6 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
 
   it('keeps the explanation projection bounded without changing domain reasons', () => {
     const manyReasons = deepFreezeLocalPreviewValue(Array.from({ length: 7 }, (_, index) => ({
-      schemaVersion: 1 as const,
       kind: 'presence' as const,
       nodeId: `dlc:daoyuan.missing_${index}`,
       requirement: 'hard-pin' as const,
@@ -323,7 +318,6 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       reasons: manyReasons,
       hardPins: [],
       hardExclusions: [],
-      componentExclusions: [],
       registryIndex: registryIndex(),
     });
 
@@ -336,14 +330,12 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     const unknownId = 'mod:pub_v1_cccccccccccccccccccccccccccccccc.unknown';
     const explanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [{
-        schemaVersion: 1,
         kind: 'no-versions',
         nodeId: unknownId,
         allowedVersions: [],
       }],
       hardPins: [],
       hardExclusions: [],
-      componentExclusions: [],
       registryIndex: registryIndex(),
     });
 
@@ -358,7 +350,23 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
 });
 
 describe('localPreviewViewModelNodeLabel', () => {
-  it('uses the latest pinned display name while a package or component version is pending', () => {
+  it('labels the card’s core for the UI to name', () => {
+    expect(localPreviewViewModelNodeLabel('core', 'daoyuan.core', '5.3.0', registryIndex())).toEqual({ kind: 'core' });
+  });
+
+  it('labels the card’s Workshop Injection for the UI to name', () => {
+    expect(localPreviewViewModelNodeLabel('package', injectionId, '5.2.0', registryIndex())).toEqual({ kind: 'injection' });
+  });
+
+  it('labels built-in DLCs when their version is unresolved', () => {
+    const index = registryIndex();
+    expect(localPreviewViewModelNodeLabel('package', injectionId, null, index)).toEqual({ kind: 'injection' });
+    const statusbar = builtinDlcDefinitions.find(({ packageId }) => packageId === 'dlc:daoyuan.mvu_statusbar')!;
+    expect(localPreviewViewModelNodeLabel('package', statusbar.packageId, null, index))
+      .toEqual({ kind: 'named', name: statusbar.displayName });
+  });
+
+  it('uses the latest pinned display name while a package version is pending, and a historical component’s own name', () => {
     const index = registryIndex();
 
     expect(localPreviewViewModelNodeLabel('package', SOURCE_ID, null, index))

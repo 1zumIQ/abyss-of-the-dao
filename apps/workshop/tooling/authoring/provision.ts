@@ -11,8 +11,9 @@ export const workshopAuthoring = {
     return schema.parse({ schemaVersion: 1, data: { ...(value as object), expectedRevision } });
   },
   prepareConversion(entry, targetType) {
+    // Only additions convert; an entry read without an operation is one.
     return withDerivedEntryFields(workshopEntryUnion(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'draft')
-      .parse({ ...(entry as object), type: targetType }));
+      .parse({ operation: 'add', ...(entry as object), type: targetType }));
   },
   prepareImport({ text, existingEntries }) {
     const preview = parseTavernJsonImport(text, {

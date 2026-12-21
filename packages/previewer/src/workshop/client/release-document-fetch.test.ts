@@ -9,6 +9,7 @@ import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/s
 import {
   RELEASE_DOCUMENT_FETCH_CONCURRENCY,
   createWorkshopPreviewRegistryResourceBytesPort,
+  resolveReleaseDocumentFetchConcurrency,
 } from './release-document-fetch';
 
 const runners: TestRunner[] = [];
@@ -24,6 +25,13 @@ function testRunner(): TestRunner {
 }
 
 describe('Preview closure resource admission and scheduling', () => {
+  it('uses a smaller ReleaseDocument window on low-memory clients', () => {
+    expect(resolveReleaseDocumentFetchConcurrency(8, 8)).toBe(RELEASE_DOCUMENT_FETCH_CONCURRENCY);
+    expect(resolveReleaseDocumentFetchConcurrency(8, 4)).toBe(2);
+    expect(resolveReleaseDocumentFetchConcurrency(1, 2)).toBe(1);
+    expect(resolveReleaseDocumentFetchConcurrency(8)).toBe(RELEASE_DOCUMENT_FETCH_CONCURRENCY);
+  });
+
   it('rejects per-document and aggregate budget violations before reading resources', async () => {
     const readBytes = vi.fn();
     const port = createWorkshopPreviewRegistryResourceBytesPort({

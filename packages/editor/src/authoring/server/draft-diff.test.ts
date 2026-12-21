@@ -11,7 +11,7 @@ import { storedSubmissionContentDataSchema } from '@daoyuan/domain/submission/co
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
-import type { readDraftDiffBaseline } from './content-diff-baseline';
+import type { readReleaseDiffBaseline } from '@daoyuan/validation/server/release-baseline';
 import type { CurrentDraftSource } from './current-draft-source';
 import { readDraftDiff } from './draft-diff';
 import * as Effect from 'effect/Effect';
@@ -26,8 +26,8 @@ vi.mock('./current-draft-source', async (importOriginal) => ({
   ...await importOriginal<typeof import('./current-draft-source')>(),
   readCurrentDraftSource: mocks.readCurrentDraftSource,
 }));
-vi.mock('./content-diff-baseline', () => ({
-  readDraftDiffBaseline: mocks.readBaseline,
+vi.mock('@daoyuan/validation/server/release-baseline', () => ({
+  readReleaseDiffBaseline: mocks.readBaseline,
 }));
 
 const transaction = {} as WorkshopDatabaseTransaction;
@@ -35,13 +35,13 @@ const transaction = {} as WorkshopDatabaseTransaction;
 function arrange(
   persistence: Readonly<{ readCurrentDraftSource: () => Promise<CurrentDraftSource> }>,
   baseline: Readonly<{
-    readBaseline: (...args: Parameters<typeof readDraftDiffBaseline>) => Promise<
-      Effect.Success<ReturnType<typeof readDraftDiffBaseline>>
+    readBaseline: (...args: Parameters<typeof readReleaseDiffBaseline>) => Promise<
+      Effect.Success<ReturnType<typeof readReleaseDiffBaseline>>
     >;
   }>,
 ): void {
   mocks.readCurrentDraftSource.mockReset().mockImplementation(() => portStep(persistence.readCurrentDraftSource));
-  mocks.readBaseline.mockReset().mockImplementation((...args: Parameters<typeof readDraftDiffBaseline>) => (
+  mocks.readBaseline.mockReset().mockImplementation((...args: Parameters<typeof readReleaseDiffBaseline>) => (
     portStep(() => baseline.readBaseline(...args))
   ));
 }

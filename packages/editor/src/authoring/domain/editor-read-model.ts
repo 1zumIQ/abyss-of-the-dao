@@ -8,17 +8,14 @@ import {
   packageTitleInputSchema,
 } from '@daoyuan/domain/mod-content/primitives';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
-import {
-  createCurrentVersionedEnvelopeCodec,
-  createSingleVersionEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
   packageLocalNameSchema,
   packageTypeSchemaV1,
   packageVersionSchema,
 } from '@daoyuan/domain/mod-content/manifest';
 import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
-import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
+import { draftRevisionShape } from '@daoyuan/editor/domain/contracts';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
@@ -34,6 +31,7 @@ import {
 import { publicationFailureDataSchemaV1 } from '@daoyuan/publication/domain/shared';
 import { releasePublicationIdSchema } from '@daoyuan/publication/domain/release-publication';
 import {
+  validationFindingSummarySchemaV1,
   validationInfrastructureFailureSchemaV1,
   validationRunStaleReasonSchemaV1,
 } from '@daoyuan/validation/domain';
@@ -45,13 +43,13 @@ import {
   workshopPackageRecordIdSchema,
 } from './contracts';
 import {
-  byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryReferenceUnion,
   workshopEntryUnion,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
 import { workshopAuthoringEntryUnion } from '@daoyuan/domain/entry-content/resource';
+import { workshopEntryPatchTargetSchema } from '@daoyuan/domain/entry-patch';
 
 export const WORKSHOP_EDITOR_BASIC_MAX_BYTES = 512 * 1024;
 export const WORKSHOP_EDITOR_RELATIONS_MAX_BYTES = 512 * 1024;
@@ -79,7 +77,7 @@ export const workshopAuthoringAssetDescriptorSchemaV1 = z.strictObject({
 const validationIdentityShapeV1 = {
   purpose: z.enum(['draft_gate', 'submission_evidence']),
   validationRunId: validationRunIdSchema,
-  revision: z.number().int().nonnegative().safe(),
+  revision: draftRevisionShape.revision,
   rulesetVersion: z.string().min(1),
   matchesDraftRevision: z.boolean(),
   staleReasons: z.array(validationRunStaleReasonSchemaV1).max(4),
@@ -104,12 +102,7 @@ const workshopAuthoringValidationReadModelSchemaV1 = z.discriminatedUnion('statu
     status: z.literal('completed'),
     startedAt: timestampSchema,
     completedAt: timestampSchema,
-    summary: z.strictObject({
-      errorCount: z.number().int().nonnegative().safe(),
-      warningCount: z.number().int().nonnegative().safe(),
-      infoCount: z.number().int().nonnegative().safe(),
-      gate: z.enum(['passed', 'blocked']),
-    }),
+    summary: validationFindingSummarySchemaV1,
     canSubmit: z.boolean(),
   }),
   z.strictObject({
@@ -222,15 +215,13 @@ const workshopAuthoringEditorPermissionsSchemaV1 = z.strictObject({
 });
 
 export const workshopAuthoringEditorBasicSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
-  revision: z.number().int().nonnegative().safe(),
+  ...draftRevisionShape,
   ...workshopAuthoringBasicValueSchemaV1.shape,
   updatedAt: timestampSchema,
 });
 
 export const workshopAuthoringEditorRelationsSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
-  revision: z.number().int().nonnegative().safe(),
+  ...draftRevisionShape,
   dependencies: z.record(z.string(), z.string()),
   conflicts: z.record(z.string(), z.string()),
 });
@@ -242,85 +233,96 @@ const workshopAuthoringEntrySummaryShape = {
   order: z.number().int().nonnegative().safe(),
 } as const;
 
-/** Entry summaries of one entry-content version: label and local ID come from entry facts. */
+/**
+ * Entry summaries of one entry-content version: an addition's label and local
+ * ID come from entry facts. A replacement names its target instead; it has no
+ * name, switch, local ID or ordering slot of its own, and lists after the
+ * ordered entries by entry ID.
+ */
 function workshopAuthoringEntrySummarySchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
   return workshopEntryReferenceUnion(version, (kind) => ({
     ...workshopAuthoringEntrySummaryShape,
     // The platform-managed local ID of the kind (`workshopEntryLocalId`).
     localId: editorEntryKind(kind).summary.localId,
+  }), () => ({
+    entryId: entryIdSchema,
+    target: workshopEntryPatchTargetSchema,
   }));
 }
 
 export const workshopAuthoringEntrySummarySchema =
   workshopAuthoringEntrySummarySchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
 
-/** The current list response carries the entry-content version it summarizes. */
-export const workshopAuthoringEntryListSchemaV2 = byWorkshopEntryContentVersion(
-  (version: WorkshopEntryContentVersion) => z.object({
-    draftId: workshopDraftIdSchema,
-    revision: z.number().int().nonnegative().safe(),
-    contentVersion: z.literal(version),
-    entries: z.array(workshopAuthoringEntrySummarySchemaAt(version)),
-  }),
-);
+/**
+ * The list response names the entry-content version it summarizes. The server
+ * projects every Draft at the current version, so a current-only response
+ * admits only that version.
+ */
+export const workshopAuthoringEntryListSchemaV3 = z.object({
+  ...draftRevisionShape,
+  contentVersion: z.literal(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+  entries: z.array(workshopAuthoringEntrySummarySchema),
+});
+
+const draftEntryAddressShape = {
+  ...draftRevisionShape,
+  entryId: entryIdSchema,
+  contentVersion: z.literal(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+} as const;
 
 /** Reads resource references; Regex/script bodies come from the source endpoint. */
-export const workshopAuthoringEntryReadModelSchemaV3 = byWorkshopEntryContentVersion(
-  (version: WorkshopEntryContentVersion) => z.object({
-    draftId: workshopDraftIdSchema,
-    revision: z.number().int().nonnegative().safe(),
-    entryId: entryIdSchema,
-    contentVersion: z.literal(version),
-    entry: workshopAuthoringEntryUnion(version, 'draft'),
-  }),
-);
+export const workshopAuthoringEntryReadModelSchemaV4 = z.object({
+  ...draftEntryAddressShape,
+  entry: workshopAuthoringEntryUnion(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'draft', {}, 'inline'),
+});
 
-/** Current first-party entry list response. */
-export const WORKSHOP_AUTHORING_ENTRY_LIST_SCHEMA_VERSION = 2 as const;
-/** Current first-party entry response. */
-export const WORKSHOP_AUTHORING_ENTRY_READ_SCHEMA_VERSION = 3 as const;
+/**
+ * Current first-party entry list response. V3 lists the entries of
+ * current entry content, which state their operation; replacements follow the
+ * ordered entries. Open pages that decode V2 refresh.
+ */
+export const WORKSHOP_AUTHORING_ENTRY_LIST_SCHEMA_VERSION = 3 as const;
+/**
+ * Current first-party entry response. V4 reads the current entry vocabulary,
+ * including the target and signed edits of a replacement.
+ */
+export const WORKSHOP_AUTHORING_ENTRY_READ_SCHEMA_VERSION = 4 as const;
 
 export const workshopAuthoringEntryListCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_AUTHORING_ENTRY_LIST_SCHEMA_VERSION,
-  dataSchema: workshopAuthoringEntryListSchemaV2,
+  dataSchema: workshopAuthoringEntryListSchemaV3,
 });
 
 export const workshopAuthoringEntryReadModelCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_AUTHORING_ENTRY_READ_SCHEMA_VERSION,
-  dataSchema: workshopAuthoringEntryReadModelSchemaV3,
+  dataSchema: workshopAuthoringEntryReadModelSchemaV4,
 });
 
 /**
- * Readonly source of one Regex/script entry: its materialized native body,
+ * Readonly source of one Regex/script addition: its materialized native body,
  * the resource content with the reference metadata applied. Independent
- * lineage, v1.
+ * current-only lineage: V2 reads current entry content. Entries state their
+ * operation; open pages that decode V1 refresh.
  */
-export const workshopAuthoringEntrySourceSchemaV1 = byWorkshopEntryContentVersion(
-  (version: WorkshopEntryContentVersion) => z.object({
-    draftId: workshopDraftIdSchema,
-    revision: z.number().int().nonnegative().safe(),
-    entryId: entryIdSchema,
-    contentVersion: z.literal(version),
-    entry: workshopEntryUnion(version, 'draft'),
-  }),
-);
-export const WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION = 1 as const;
-export const workshopAuthoringEntrySourceCodec = createSingleVersionEnvelopeCodec({
-  schemaVersion: WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION,
-  dataSchema: workshopAuthoringEntrySourceSchemaV1,
+export const workshopAuthoringEntrySourceSchemaV2 = z.object({
+  ...draftEntryAddressShape,
+  entry: workshopEntryUnion(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'draft'),
 });
-export type WorkshopAuthoringEntrySource = z.infer<typeof workshopAuthoringEntrySourceSchemaV1>;
+export const WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION = 2 as const;
+export const workshopAuthoringEntrySourceCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION,
+  dataSchema: workshopAuthoringEntrySourceSchemaV2,
+});
+export type WorkshopAuthoringEntrySource = z.infer<typeof workshopAuthoringEntrySourceSchemaV2>;
 
 export const workshopAuthoringReadmeReadModelSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
-  revision: z.number().int().nonnegative().safe(),
+  ...draftRevisionShape,
   readme: z.string().nullable(),
   byteLength: z.number().int().nonnegative().safe(),
 });
 
 export const workshopAuthoringStyleListSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
-  revision: z.number().int().nonnegative().safe(),
+  ...draftRevisionShape,
   styles: z.array(z.strictObject({
     path: draftStylePathSchemaV1,
     byteLength: z.number().int().nonnegative().safe(),
@@ -329,16 +331,14 @@ export const workshopAuthoringStyleListSchemaV1 = z.object({
 });
 
 export const workshopAuthoringStyleReadModelSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
-  revision: z.number().int().nonnegative().safe(),
+  ...draftRevisionShape,
   path: draftStylePathSchemaV1,
   content: z.string(),
   byteLength: z.number().int().nonnegative().safe(),
 });
 
 export const workshopAuthoringAssetsReadModelSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
-  revision: z.number().int().nonnegative().safe(),
+  ...draftRevisionShape,
   assets: z.array(workshopAuthoringAssetDescriptorSchemaV1),
 });
 
@@ -352,8 +352,7 @@ export const workshopAuthoringEditorReadModelSchemaV1 = z.object({
   }),
   stage: workshopAuthoringEditorStageSchemaV1,
   draft: z.strictObject({
-    draftId: workshopDraftIdSchema,
-    revision: z.number().int().nonnegative().safe(),
+    ...draftRevisionShape,
     displayName: packageTitleInputSchema,
     frozen: z.boolean(),
     updatedAt: timestampSchema,
@@ -403,10 +402,10 @@ export type WorkshopAuthoringEditorRelationsV1 = z.infer<
   typeof workshopAuthoringEditorRelationsSchemaV1
 >;
 export type WorkshopAuthoringEntryList = z.infer<
-  typeof workshopAuthoringEntryListSchemaV2
+  typeof workshopAuthoringEntryListSchemaV3
 >;
 export type WorkshopAuthoringEntryReadModel = z.infer<
-  typeof workshopAuthoringEntryReadModelSchemaV3
+  typeof workshopAuthoringEntryReadModelSchemaV4
 >;
 export type WorkshopAuthoringReadmeReadModelV1 = z.infer<
   typeof workshopAuthoringReadmeReadModelSchemaV1
@@ -422,8 +421,7 @@ export type WorkshopAuthoringAssetsReadModelV1 = z.infer<
 >;
 
 export const workshopAuthoringOpeningPresetsReadModelSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
-  revision: z.number().int().nonnegative().safe(),
+  ...draftRevisionShape,
   openingPresets: openingPresetContentMapSchema,
   openingPresetOrder: z.array(entryIdSchema),
 });

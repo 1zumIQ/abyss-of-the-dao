@@ -8,7 +8,7 @@ export type ProjectModuleResolver = {
   resolveLocalModule(containingFile: string, specifier: string): string | null;
 };
 
-const fallbackExtensions = [
+export const scriptExtensions = [
   '.ts',
   '.tsx',
   '.mts',
@@ -17,9 +17,8 @@ const fallbackExtensions = [
   '.jsx',
   '.mjs',
   '.cjs',
-  '.json',
-  '.vue',
 ] as const;
+const fallbackExtensions = [...scriptExtensions, '.json', '.vue'] as const;
 
 /**
  * `workspaceDirs` limits workspace-package fallback resolution to those

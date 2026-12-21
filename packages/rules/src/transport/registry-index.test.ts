@@ -64,6 +64,32 @@ describe('Scripts Registry Index transport versions', () => {
     }));
     expect(() => selectRegistryMemberships(wire, new Set())).toThrow(WorkshopDymodVerificationError);
   });
+  it('accepts withdrawn built-in DLC history for Preview registry reads', () => {
+    const wire = decodeRegistryIndex(bytes({
+      schemaVersion: 6, cardManifests: [], openingDirectory,
+      packages: [{
+        packageId: 'dlc:daoyuan.workshop_character_pool',
+        availability: 'withdrawn',
+        releases: [{ version: '5.2.0' }],
+      }],
+    }));
+
+    expect(selectRegistryMemberships(wire, new Set()).memberships.size).toBe(0);
+
+    const available = decodeRegistryIndex(bytes({
+      schemaVersion: 5, cardManifests: [], openingDirectory,
+      packages: [{
+        packageId: 'dlc:daoyuan.workshop_character_pool',
+        releases: [{
+          version: '5.2.0',
+          artifact: { sha256: 'b'.repeat(64), byteLength: 512 },
+          releaseDocument: { sha256: 'c'.repeat(64), byteLength: 256 },
+          counts: { scriptEntries: 1 },
+        }],
+      }],
+    }));
+    expect(() => selectRegistryMemberships(available, new Set())).toThrow(WorkshopDymodVerificationError);
+  });
   it.each([4, 5])('binds V%s compact releases while excluding yanked and withdrawn history', (schemaVersion) => {
     const release = {
       version: '1.0.0',
@@ -86,7 +112,7 @@ describe('Scripts Registry Index transport versions', () => {
     const selected = new Set(input.packages.flatMap((pkg) => pkg.releases.map(
       ({ version }) => releaseKey({ packageId: pkg.packageId, version }),
     )));
-    const memberships = selectRegistryMemberships(wire, selected);
+    const { memberships } = selectRegistryMemberships(wire, selected);
     expect(memberships.size).toBe(1);
     expect(memberships.get(releaseKey({ packageId: 'dlc:compact', version: release.version }))).toEqual({
       release: {
@@ -96,7 +122,7 @@ describe('Scripts Registry Index transport versions', () => {
       },
       releaseDocumentByteLength: release.releaseDocument.byteLength,
     });
-    expect(selectRegistryMemberships(wire, new Set()).size).toBe(0);
+    expect(selectRegistryMemberships(wire, new Set()).memberships.size).toBe(0);
     // V3 releases carry no compact form: every package states its availability.
     expect(registryIssuesThrownBy(() => decodeRegistryIndex(bytes({ ...input, schemaVersion: 3 }))))
       .toContainEqual(zodIssue(['packages', 0, 'availability'], 'invalid_value'));

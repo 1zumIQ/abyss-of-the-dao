@@ -4,7 +4,7 @@ import semver from 'semver';
 import { z } from 'zod';
 
 import { cardSourceNameSchema } from '@daoyuan/content/versioning/card-identity';
-import type { CardSourceType } from '@daoyuan/domain/card-manifest';
+import { cardSourceIdKey, cardSourceLocatorKey, type CardSourceLocator } from '@daoyuan/domain/card-manifest';
 import {
   VERSION_DEFINITIONS,
   getCardManifestCoreVersionLineage,
@@ -12,9 +12,9 @@ import {
 } from '@daoyuan/content/versioning/cards';
 
 import { extractOpeningSourceData, OPENING_CREATOR_GREETING } from '@daoyuan/card-data/opening/build';
-import { getReviewedBuiltinEntriesForCoreVersion } from '../manifests/build/builtin-entry-registry';
+import { matchReviewedCardEntries } from '../manifests/build/builtin-entry-registry';
 import { planReviewedCardSource } from '../manifests/build/reviewed-source-plan';
-import { buildWorkshopCharacterPoolArtifacts, cardSourceJsonSchema, isBlankSourceWorldbookPlaceholder, readCardSourceScripts } from '../manifests/build/source-builder';
+import { buildWorkshopCharacterPoolArtifacts, cardSourceJsonSchema, readCardSourceLocators } from '../manifests/build/source-builder';
 
 /**
  * Whether a new exact card can inherit a registered card's reviewed
@@ -30,14 +30,7 @@ export type CompatibilityCheck = Readonly<{
   items?: readonly string[];
 }>;
 
-type Locator = Readonly<{ sourceType: CardSourceType; sourceId: number | string; sourceName: string }>;
-type SourceBackedRegex = Parameters<typeof buildWorkshopCharacterPoolArtifacts>[2][number];
-
-function locatorKey({ sourceType, sourceId, sourceName }: Locator): string {
-  return `${sourceType}:${sourceId}:${sourceName}`;
-}
-
-function describe(locator: Locator): string {
+function describe(locator: CardSourceLocator): string {
   return `${locator.sourceType} ${locator.sourceId} ${locator.sourceName}`;
 }
 
@@ -92,33 +85,14 @@ export function checkCardCompatibility(request: Readonly<{
   const parentEntries = parentPlan.entries.flatMap((entry) => (entry.provenance === 'source-backed' ? [entry] : []));
 
   // The identities the new card resolves when it inherits from the parent.
-  const sourceLocators = new Map<string, Locator>([
-    ...source.data.character_book.entries.flatMap((entry) => {
-      if (isBlankSourceWorldbookPlaceholder(entry)) return [];
-      const locator = { sourceType: 'worldbook' as const, sourceId: entry.id, sourceName: entry.comment };
-      return [[locatorKey(locator), locator] as const];
-    }),
-    ...source.data.extensions.regex_scripts.map((entry) => {
-      const locator = { sourceType: 'regex' as const, sourceId: entry.id, sourceName: entry.scriptName };
-      return [locatorKey(locator), locator] as const;
-    }),
-    ...(semver.gte(request.to, '5.4.0') ? readCardSourceScripts(source) : []).map((entry) => {
-      const locator = { sourceType: 'script' as const, sourceId: entry.id, sourceName: entry.name };
-      return [locatorKey(locator), locator] as const;
-    }),
-  ]);
-  const mapped = new Map<string, ReturnType<typeof getReviewedBuiltinEntriesForCoreVersion>[number]>();
+  const sourceLocators = new Map(readCardSourceLocators(source, semver.gte(request.to, '5.4.0'))
+    .map((locator) => [cardSourceLocatorKey(locator), locator]));
   const target = getCardManifestRegistration(request.to);
   const lineage = [
     ...(target ? [target.coreVersion] : []),
     ...getCardManifestCoreVersionLineage(from),
   ];
-  for (const lineageVersion of lineage) {
-    for (const entry of getReviewedBuiltinEntriesForCoreVersion(lineageVersion)) {
-      const key = locatorKey(entry.sourceLocator);
-      if (sourceLocators.has(key) && !mapped.has(key)) mapped.set(key, entry);
-    }
-  }
+  const mapped = matchReviewedCardEntries(new Set(sourceLocators.keys()), lineage);
   const locatorsByEntry = new Map<string, string[]>();
   for (const [key, entry] of mapped) locatorsByEntry.set(entry.entryId, [...(locatorsByEntry.get(entry.entryId) ?? []), key]);
   const ambiguous = [...locatorsByEntry].filter(([, keys]) => keys.length > 1).map(([entryId, keys]) => `${entryId}: ${keys.join(', ')}`);
@@ -137,10 +111,10 @@ export function checkCardCompatibility(request: Readonly<{
     : { name: 'source-coverage', status: 'passed', detail: `All ${sourceLocators.size} non-placeholder source entries resolve to reviewed identities` });
 
   const mappedIds = new Set([...mapped.values()].map(({ entryId }) => entryId));
-  const byId = new Map([...sourceLocators.values()].map((locator) => [`${locator.sourceType}:${locator.sourceId}`, locator]));
+  const byId = new Map([...sourceLocators.values()].map((locator) => [cardSourceIdKey(locator.sourceType, locator.sourceId), locator]));
   const byName = new Map([...sourceLocators.values()].map((locator) => [`${locator.sourceType}:${locator.sourceName}`, locator]));
   const dropped = parentEntries.filter(({ entryId }) => !mappedIds.has(entryId)).map(({ entryId, sourceLocator }) => {
-    const sameId = byId.get(`${sourceLocator.sourceType}:${sourceLocator.sourceId}`);
+    const sameId = byId.get(cardSourceIdKey(sourceLocator.sourceType, sourceLocator.sourceId));
     const sameName = byName.get(`${sourceLocator.sourceType}:${sourceLocator.sourceName}`);
     const hint = sameId ? `renamed to ${sameId.sourceName}` : sameName ? `now ${sameName.sourceType} ${sameName.sourceId}` : 'removed';
     return `${entryId} (${describe(sourceLocator)}): ${hint}`;
@@ -155,11 +129,8 @@ export function checkCardCompatibility(request: Readonly<{
     : { name: 'inherited-identities', status: 'passed', detail: `All ${parentEntries.length} ${from} identities survive with exact locators` });
 
   if (parentCard.characterPools && characterPoolArtifacts) {
-    const regexEntries = (entries: Iterable<Readonly<{ entryId: string; kind: string; sourceLocator: Locator }>>): SourceBackedRegex[] => [...entries]
-      .filter((entry) => entry.kind === 'regex')
-      .map((entry) => ({ entryId: entry.entryId, kind: 'regex', provenance: 'source-backed', sourceLocator: entry.sourceLocator }) as SourceBackedRegex);
     const parentPools = characterPoolArtifacts.legacyPools;
-    const pools = attempt(() => buildWorkshopCharacterPoolArtifacts(source, from, regexEntries(mapped.values())).legacyPools);
+    const pools = attempt(() => buildWorkshopCharacterPoolArtifacts(source, from, mapped.values()).legacyPools);
     checks.push(pools.error !== undefined
       ? { name: 'character-pools', status: 'failed', detail: `Character-pool injection Regexes cannot be inherited: ${pools.error}` }
       : isDeepStrictEqual(pools.value, parentPools)
@@ -209,11 +180,11 @@ export function checkCardCompatibility(request: Readonly<{
       }
     : { name: 'runtime-protocol', status: 'passed', detail: 'Source scripts, variables and other card extensions are unchanged' });
 
-  const executionModes = (scripts: readonly Readonly<Record<string, unknown>>[]) => new Set(scripts.map((script) => JSON.stringify([
+  const executionMode = (script: typeof source.data.extensions.regex_scripts[number]) => JSON.stringify([
     script.placement, script.promptOnly ?? false, script.markdownOnly ?? false, script.runOnEdit ?? false,
-  ])));
-  const knownModes = executionModes(parentSource.data.extensions.regex_scripts);
-  const newModes = source.data.extensions.regex_scripts.filter((script) => !knownModes.has([...executionModes([script])][0]!))
+  ]);
+  const knownModes = new Set(parentSource.data.extensions.regex_scripts.map(executionMode));
+  const newModes = source.data.extensions.regex_scripts.filter((script) => !knownModes.has(executionMode(script)))
     .map((script) => `${script.scriptName} (${script.id})`);
   checks.push(newModes.length > 0
     ? { name: 'regex-execution', status: 'review', detail: 'Regexes use a placement or execution mode the parent card does not', items: newModes }

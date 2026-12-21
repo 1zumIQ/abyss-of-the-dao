@@ -6,6 +6,7 @@ import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import {
   LORE_CATEGORIES,
+  loreIndexEntry,
   type LoreCategory,
   type LoreCategoryData,
   type LoreEntryCard,
@@ -111,10 +112,7 @@ export function createLoreReads(
 
   function loreEntryCard(entry: LoreRecord): LoreEntryCard {
     return {
-      id: entry.id,
-      category: entry.category,
-      title: entry.title,
-      keys: entry.keys,
+      ...loreIndexEntry(entry),
       ...(entry.rawText ? { summary: markdownPlainTextSummary(entry.rawText) } : {}),
     };
   }

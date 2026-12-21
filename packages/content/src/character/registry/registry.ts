@@ -2,20 +2,15 @@ import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/sch
 import { z } from 'zod';
 import sourceRegistryJson from './character-registry.json' with { type: 'json' };
 
-export type ApplauseCharacterStatus = 'active' | 'retired';
-
-export type ApplauseCharacterIdentity = {
-  characterId: number;
-  name: string;
-  status: ApplauseCharacterStatus;
-};
-
 export const APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION = 2 as const;
 const characterIdentitySchema = z.object({
   characterId: z.number().int().safe().positive(),
   name: z.string().min(1),
   status: z.enum(['active', 'retired']),
 });
+export type ApplauseCharacterIdentity = z.infer<typeof characterIdentitySchema>;
+export type ApplauseCharacterStatus = ApplauseCharacterIdentity['status'];
+
 const registryDataSchema = z.object({
   characters: z.array(characterIdentitySchema),
 }).superRefine(({ characters }, context) => {

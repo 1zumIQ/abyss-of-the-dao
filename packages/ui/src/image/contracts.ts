@@ -33,6 +33,27 @@ export type ImageProps = NativeImageProps & ImageSizing & {
   onError?: ReactEventHandler<HTMLImageElement>;
 };
 
+export type ImageSource = Readonly<{
+  url: string;
+  width?: number;
+  height?: number;
+  blurDataURL?: string;
+}>;
+
+export function hasImageDimensions(
+  source: ImageSource | undefined,
+): source is ImageSource & { width: number; height: number } {
+  if (!source) return false;
+  return (
+    typeof source.width === 'number'
+    && Number.isFinite(source.width)
+    && source.width > 0
+    && typeof source.height === 'number'
+    && Number.isFinite(source.height)
+    && source.height > 0
+  );
+}
+
 export type ImageRequestOptions = Readonly<{
   src: string;
   width: number;

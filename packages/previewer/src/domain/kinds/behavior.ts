@@ -1,44 +1,39 @@
+import type { InstalledContentComparison } from '@daoyuan/previewer/domain/installed-content';
+import type { PreviewerContentField } from './fields';
 import type {
   WorkshopEntryOrderGroup,
   WorkshopInstallableEntryKind,
 } from '@daoyuan/domain/entry-content/kinds';
-import type {
-  RegexEntryV1,
-  ScriptEntryV1,
-  WorldbookEntryV1,
-} from '@daoyuan/domain/entry-content/kind-content';
+import type { WorkshopControlledBody, WorkshopNativeBody } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import type { ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-document';
-import type { WorkshopTavernObservableEntryV2 } from '@daoyuan/domain/tavern';
+import type { WorkshopTavernObservableEntryV2, WorkshopTavernRegexV1 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernSignedMarkerEntryV1 } from '@daoyuan/rules/tavern-apply';
 
-import type { LocalJsonObject } from '@daoyuan/previewer/domain/bounded-json';
-import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
+import type { z } from 'zod';
+import type { LocalEntryContentIdentityV1, LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 
-/** The native body a signed release entry of each kind controls. */
-type PreviewerEntryBodies = Readonly<{
-  worldbook: WorldbookEntryV1;
-  character: WorldbookEntryV1;
-  regex: RegexEntryV1;
-  script: ScriptEntryV1;
-}>;
-
-export type PreviewerEntryBody<Kind extends WorkshopInstallableEntryKind> = PreviewerEntryBodies[Kind];
-
+/** A signed release entry that adds a body of the kind; a replacement owns none. */
 type PreviewerReleaseEntry<Kind extends WorkshopInstallableEntryKind> = Extract<
   ReleaseDocumentEntry,
-  { type: Kind }
+  { type: Kind; operation: 'add' }
 >;
 
-/** The release-controlled fields of one body; marker, identity and switch are excluded. */
-export type PreviewerControlledValue<Kind extends WorkshopInstallableEntryKind> = Readonly<
-  Partial<PreviewerEntryBody<Kind>>
->;
+/** A built-in entry of the exact card, as its kind reads the registered source. */
+export type PreviewerBuiltinEntry = Readonly<{
+  defaultEnabled: boolean;
+  sourceBinding: NonNullable<LocalSourceProjection['locator']>;
+  /** The normalized Tavern Regex a manifest registers for a Regex entry. */
+  tavernRegex?: WorkshopTavernRegexV1;
+}>;
 
-/** One controlled field of the bounded entry detail. */
-export type PreviewerContentField = Readonly<{
-  key: string;
-  fieldId: string;
-  label: string;
+/**
+ * The captured record a built-in entry's binding located while its Tavern
+ * behavior still hashes to the published one: its observable behavior and
+ * the locator Tavern states for it.
+ */
+export type PreviewerBuiltinCapture = PreviewerBuiltinEntry['sourceBinding'] & Readonly<{
+  identity: LocalEntryContentIdentityV1;
 }>;
 
 type LocalSourceProjection =
@@ -93,22 +88,18 @@ export type PreviewerEntrySource = Readonly<{
  */
 export type PreviewerEntryKind<Kind extends WorkshopInstallableEntryKind> = Readonly<{
   source: PreviewerEntrySource;
-  body(entry: PreviewerReleaseEntry<Kind>): PreviewerEntryBody<Kind>;
-  controlled(body: PreviewerEntryBody<Kind>): PreviewerControlledValue<Kind>;
+  body(entry: PreviewerReleaseEntry<Kind>): WorkshopNativeBody<Kind>;
+  controlled(body: WorkshopNativeBody<Kind>): WorkshopControlledBody<Kind>;
+  /** The same comparison for a located built-in and a signed package entry. */
+  compareContent(observed: unknown, expected: unknown): InstalledContentComparison;
   /**
    * The signed identity and content as a Tavern capture compares them. A kind
    * without it compares as the host loads it in both snapshot formats.
    */
   tavern?: Readonly<{
-    observable(body: PreviewerEntryBody<Kind>): WorkshopTavernObservableEntryV2;
-    parse(candidate: unknown): PreviewerEntryBody<Kind>;
+    observable(body: unknown): WorkshopTavernObservableEntryV2;
+    schema: z.ZodType<WorkshopNativeBody<Kind>>;
   }>;
-  /** The local record's controlled content; null when it is not a valid body. */
-  normalize(
-    raw: LocalJsonObject,
-    body: PreviewerEntryBody<Kind>,
-    original: PreviewerControlledValue<Kind>,
-  ): PreviewerControlledValue<Kind> | null;
   /**
    * Whether controlled fields compare and restore whole, so local nested keys
    * the release lacks stay visible and are replaced on restore.
@@ -122,6 +113,22 @@ export type PreviewerEntryKind<Kind extends WorkshopInstallableEntryKind> = Read
    * proven only by a captured Ledger.
    */
   signedMarker?(definition: PreviewerReleaseEntry<Kind>): WorkshopTavernSignedMarkerEntryV1;
+  /**
+   * The kind's built-in entries as in-place replacement targets. `original`
+   * restores the exact published Entry Content from registered card source
+   * with the Rules inverse projection the Tavern host also uses, reading the
+   * captured record only while it still equals the published hash and keeps
+   * its registered locator; `compare` compares a captured record with
+   * expected content on controlled fields, never the switch. A kind without
+   * it has no built-in originals, so every patch to one blocks.
+   */
+  core?: Readonly<{
+    original(
+      entry: PreviewerBuiltinEntry,
+      exactCapture: PreviewerBuiltinCapture | null,
+    ): WorkshopEntryPatchJson | null;
+    compare(capture: LocalEntryContentIdentityV1, expected: WorkshopEntryPatchJson): InstalledContentComparison | null;
+  }>;
   /** Whether the Ledger's recorded metadata equals the signed entry, so a plan may omit evidence. */
   reusesLedgerMetadata(
     entry: Extract<CapturedLedgerEntry, { kind: Kind }>,

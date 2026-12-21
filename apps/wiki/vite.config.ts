@@ -101,7 +101,14 @@ export default defineConfig({
     cloudflare({
       config(config) {
         if (localCloudflareVariables) return { vars: localCloudflareVariables };
-        if (process.env.CLOUDFLARE_ENV !== 'preview' || !process.env.NEXT_PUBLIC_SITE_URL) return;
+        // Only a Preview deployment build names its host. vinext loads a local
+        // build's `.env.local`, whose site URL is this machine's listener and
+        // whose environment is development.
+        if (
+          process.env.CLOUDFLARE_ENV !== 'preview'
+          || process.env.DAOYUAN_ENVIRONMENT !== 'preview'
+          || !process.env.NEXT_PUBLIC_SITE_URL
+        ) return;
         const host = setPreviewRouteHost(config.routes, process.env.NEXT_PUBLIC_SITE_URL);
         return {
           vars: { ...config.vars, DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: `https://workshop-objects.${host}` },

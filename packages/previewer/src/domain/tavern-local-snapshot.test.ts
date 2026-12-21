@@ -286,6 +286,61 @@ describe('Workshop Tavern local snapshot projection', () => {
     });
   });
 
+  it('reads a historical component selection as nothing and keeps every native switch', () => {
+    const historical = {
+      ...snapshot(),
+      componentSelection: {
+        kind: 'component-selection' as const,
+        installationId: '123e4567-e89b-42d3-a456-426614174000',
+        revision: 1,
+        planHash: 'a'.repeat(64),
+        coreVersion: '5.2.0',
+        cardManifestHash: `sha256:${'b'.repeat(64)}`,
+        selectedComponentIds: ['daoyuan.regex.legacy_character_injection'],
+      },
+    };
+
+    const local = createLocalSnapshotFromWorkshopTavern(historical);
+
+    expect(local.tavern).not.toHaveProperty('componentSelection');
+    expect(local.projection.regexes.map(({ enabled }) => enabled)).toEqual([false]);
+    expect(local.projection.worldbooks.map(({ enabled }) => enabled)).toEqual([true]);
+  });
+
+  it('keeps the in-place replacements a captured Ledger records', () => {
+    const installation = {
+      installationId: '123e4567-e89b-42d3-a456-426614174000',
+      revision: 2,
+      registry: { trustDomain: 'preview' as const, generation: '1', indexSha256: 'a'.repeat(64) },
+      planHash: 'a'.repeat(64),
+      packages: [{
+        packageId: 'dlc:daoyuan.workshop_character_pool',
+        displayName: 'Character pool',
+        installationOwnership: 'automatic' as const,
+        version: '5.2.0',
+        artifactSha256: 'b'.repeat(64),
+        releaseDocumentSha256: 'c'.repeat(64),
+        entries: [],
+      }],
+      replacements: [{
+        target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.status_bar' },
+        kind: 'regex' as const,
+        ownerVersion: '5.2.0',
+        declarations: [{
+          packageId: 'dlc:daoyuan.workshop_character_pool',
+          version: '5.2.0',
+          entryId: 'entry_019ac375-2a81-7c02-9019-7ed13a459270',
+        }],
+      }],
+    };
+    const local = createLocalSnapshotFromWorkshopTavern({
+      ...normalizeWorkshopTavernSnapshot(snapshot()),
+      installation,
+    });
+
+    expect(local.tavern?.installation).toEqual(installation);
+  });
+
   it('keeps raw Regex switches while deriving every effective scope', () => {
     const baseline = snapshot();
     const regex = { ...baseline.regexes[0]!.regex, enabled: true };
@@ -333,8 +388,8 @@ describe('Workshop Tavern local snapshot projection', () => {
       ...baseline,
       coverage: { ...baseline.coverage, globalRegexes: true },
       externalRegexes: [
-        { scope: 'global', regex: { ...regex, id: 'first', findRegex: 'PRIVATE_BODY' } },
-        { scope: 'global', regex: { ...regex, id: 'third' } },
+        { scope: 'global', position: 3, id: 'third', name: regex.scriptName, enabled: true },
+        { scope: 'global', position: 1, id: 'first', name: regex.scriptName, enabled: true },
       ],
       unusableItems,
     });
@@ -345,8 +400,6 @@ describe('Workshop Tavern local snapshot projection', () => {
       { scope: 'global', position: 3, id: 'third', name: regex.scriptName, effectiveEnabled: true },
     ]);
     expect(local.tavern?.unusableItems).toEqual(unusableItems);
-    // Only what an ID conflict needs leaves the snapshot.
-    expect(JSON.stringify(local.externalRegexes)).not.toContain('PRIVATE_BODY');
   });
 
   it('keeps every Regex execution result unknown when its gate is unavailable', () => {

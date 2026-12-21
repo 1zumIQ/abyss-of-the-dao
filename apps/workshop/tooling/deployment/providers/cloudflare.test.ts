@@ -59,6 +59,9 @@ const PROJECT_ROOT = '/workspace/apps/workshop';
 const WORKER_RELEASE = 'd51e044f-7f1b-496b-b8a6-1de6ec5fe930';
 const BROWSER_RELEASE = 'd370be14-67a4-43a4-bc0c-f5e253e4c4ac';
 const WORKER_URL = '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js';
+const RESOLVER_WORKER_URL = '/workshop-static/_next/static/workers/4e5f6a7b-resolver.js';
+// The nested resolver construction as Vite emits it inside the Preview Worker.
+const RESOLVER_WORKER_REFERENCE = `new Worker(new URL(\n/* @vite-ignore */\n\`${RESOLVER_WORKER_URL}\`,\`\`+self.location.href),{type:\`module\`})`;
 const previewWorkerName = 'daoyuan-workshop-preview';
 
 /** A temporary project root removed when the test finishes. */
@@ -153,8 +156,11 @@ function deploymentEnvironment(
 
 type BrowserBuildOptions = Readonly<{
   registryTrustLocation?: 'entry' | 'reachable-import' | 'unreachable-chunk';
-  workerBaseUrl?: string;
+  workerBaseExpression?: string;
   writeWorkerAsset?: boolean;
+  /** The Preview Worker's own constructor call for the nested resolver. */
+  resolverWorkerReference?: string;
+  writeResolverWorkerAsset?: boolean;
 }>;
 
 async function writeBrowserBuildFixture(
@@ -209,15 +215,19 @@ async function writeBrowserBuildFixture(
   await writeFile(
     join(staticRoot, 'chunks/preview.js'),
     `const create=()=>new Worker(${
-      options.workerBaseUrl === undefined
+      options.workerBaseExpression === undefined
         ? JSON.stringify(workerUrl)
-        : `new URL(${JSON.stringify(workerUrl)},${JSON.stringify(
-            options.workerBaseUrl,
-          )})`
+        : `new URL(${JSON.stringify(workerUrl)},${options.workerBaseExpression})`
     },{type:"module"});`,
   );
   if (options.writeWorkerAsset !== false) {
-    await writeFile(join(staticRoot, 'workers/0a1b2c3d-fixture.js'), 'self.addEventListener("message",()=>{});');
+    await writeFile(
+      join(staticRoot, 'workers/0a1b2c3d-fixture.js'),
+      `const resolver=()=>${options.resolverWorkerReference ?? RESOLVER_WORKER_REFERENCE};self.addEventListener("message",()=>{});`,
+    );
+  }
+  if (options.writeResolverWorkerAsset !== false) {
+    await writeFile(join(staticRoot, 'workers/4e5f6a7b-resolver.js'), 'self.addEventListener("message",()=>{});');
   }
 }
 
@@ -340,6 +350,8 @@ describe('Cloudflare Workshop cached compilation', () => {
     const projectRoot = await temporaryProject();
     const environment = browserBuildEnvironment();
     await writePreviewDeploymentFixture(projectRoot, environment);
+    await mkdir(join(projectRoot, 'tooling/build'), { recursive: true });
+    await writeFile(join(projectRoot, 'tooling/build/registry-gate.ts'), 'console.log("candidate registry proof");');
     for (const output of ['client', 'server']) {
       await writeFile(join(projectRoot, `dist/${output}/index.js`), 'export default {};\n//# sourceMappingURL=index.js.map\n');
       await writeFile(join(projectRoot, `dist/${output}/index.js.map`), JSON.stringify({
@@ -351,7 +363,7 @@ describe('Cloudflare Workshop cached compilation', () => {
     await writeFile(join(projectRoot, '.gitignore'), 'dist/\n.sentry-sourcemaps/\ncontainers/\n');
     const git = (args: string[]) => execFileSync('git', args, { cwd: projectRoot, encoding: 'utf8' }).trim();
     git(['init', '--quiet']);
-    git(['add', '.gitignore', 'wrangler.jsonc']);
+    git(['add', '.gitignore', 'wrangler.jsonc', 'tooling/build/registry-gate.ts']);
     git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-m', 'fixture']);
     const commands: { args: readonly string[]; environment?: NodeJS.ProcessEnv }[] = [];
     const context = {
@@ -383,6 +395,7 @@ describe('Cloudflare Workshop cached compilation', () => {
     const { context, compileCommand } = await cachedCompilation();
     await cloudflareDeploymentProvider.build(context, 'preview');
 
+    expect(await readFile(join(context.projectRoot, 'dist/registry-gate.mjs'), 'utf8')).toContain('candidate registry proof');
     const compile = compileCommand();
     expect(compile.args).toEqual(expect.arrayContaining(['--filter=@daoyuan/workshop', '--cache=local:rw,remote:rw']));
     expect(compile.environment).toMatchObject({
@@ -400,7 +413,12 @@ describe('Cloudflare Workshop cached compilation', () => {
     });
     expect(await readFile(join(projectRoot, '.sentry-sourcemaps/client/index.js.map'), 'utf8')).toContain('debugId');
     await expect(readFile(join(projectRoot, 'dist/client/index.js.map'))).rejects.toMatchObject({ code: 'ENOENT' });
-    expect(await readFile(join(projectRoot, 'dist/server/index.js.map'), 'utf8')).toContain('debugId');
+    const sentryMap = JSON.parse(await readFile(join(projectRoot, '.sentry-sourcemaps/server/index.js.map'), 'utf8'));
+    const workerMap = JSON.parse(await readFile(join(projectRoot, 'dist/server/index.js.map'), 'utf8'));
+    const { sourcesContent, ...mapping } = sentryMap;
+    expect(sourcesContent).toEqual(['export default {};']);
+    expect(mapping.debugId).toBeTruthy();
+    expect(workerMap).toEqual(mapping);
   });
 
   it('remote-caches the Production compile before target validation refuses a Preview artifact', async () => {
@@ -431,7 +449,8 @@ describe('Cloudflare Workers Builds publication', () => {
     vi.mocked(recordSentryRelease).mockImplementation(async () => { expect(state.published).toBe(true); });
     const context: WorkshopDeploymentContext = {
       projectRoot, monorepoRoot: projectRoot, environment: previewBuildsEnvironment(),
-      runCommand: async (_command, _args, options) => {
+      runCommand: async (command, _args, options) => {
+        if (command === process.execPath) return;
         const output = options.environment.WRANGLER_OUTPUT_FILE_PATH;
         if (output) await writeFile(output, JSON.stringify({ type: 'deploy', version_id: WORKER_RELEASE }));
         state.published = true;
@@ -439,6 +458,15 @@ describe('Cloudflare Workers Builds publication', () => {
     };
     return { context, commit };
   }
+
+  it('leaves traffic and release tracking unchanged when Registry verification fails', async () => {
+    const { context } = await releaseAttribution();
+    const runCommand = vi.fn<WorkshopDeploymentContext['runCommand']>().mockRejectedValue(new Error('incompatible'));
+    await expect(publishCloudflareWorkersBuildArtifact({ ...context, runCommand }, 'preview', 'deploy'))
+      .rejects.toThrow('incompatible');
+    expect(runCommand).toHaveBeenCalledExactlyOnceWith(process.execPath, ['dist/registry-gate.mjs', 'preview'], expect.anything());
+    expect(recordSentryRelease).not.toHaveBeenCalled();
+  });
 
   it('does not record a release for an unserved upload', async () => {
     const { context } = await releaseAttribution();
@@ -467,7 +495,8 @@ describe('Cloudflare Workers Builds publication', () => {
     await publishCloudflareWorkersBuildArtifact({
       projectRoot, monorepoRoot: projectRoot,
       environment: previewBuildsEnvironment({ WRANGLER_OUTPUT_FILE_DIRECTORY: outputDirectory }),
-      runCommand: async (_command, _args, options) => {
+      runCommand: async (command, _args, options) => {
+        if (command === process.execPath) return;
         outputPaths.push(options.environment.WRANGLER_OUTPUT_FILE_PATH);
         // Wrangler names its own file in the inherited directory.
         await mkdir(options.environment.WRANGLER_OUTPUT_FILE_DIRECTORY!, { recursive: true });
@@ -484,7 +513,7 @@ describe('Cloudflare Workers Builds publication', () => {
 
 describe('Cloudflare Preview publication', () => {
   /** Publishes Preview while Wrangler reports an upload for `uploadedWorker`; records Wrangler argv up to --config. */
-  async function publishPreviewUpload(uploadedWorker: string) {
+  async function publishPreviewUpload(uploadedWorker: string, gateFailure?: Error) {
     const projectRoot = await temporaryProject();
     const environment = {
       ...previewGatewayVars,
@@ -500,6 +529,10 @@ describe('Cloudflare Preview publication', () => {
       projectRoot, monorepoRoot: projectRoot, environment,
       runCommand: async (_command, args, options) => {
         if (args[0] === 'whoami') return;
+        if (_command === process.execPath) {
+          if (gateFailure) throw gateFailure;
+          return;
+        }
         writes.push(args.slice(0, args.indexOf('--config')));
         if (args[0] === 'versions' && args[1] === 'upload') {
           await writeFile(options.environment.WRANGLER_OUTPUT_FILE_PATH!, [
@@ -518,10 +551,68 @@ describe('Cloudflare Preview publication', () => {
     expect(writes).toEqual([['versions', 'upload'], ['versions', 'deploy', `${WORKER_RELEASE}@100%`, '--yes'], ['triggers', 'deploy']]);
   });
 
+  it('does not promote an uploaded version when the current Registry is unreadable', async () => {
+    const { deployment, writes } = await publishPreviewUpload(previewWorkerName, new Error('unreadable'));
+    await expect(deployment).rejects.toThrow('unreadable');
+    expect(writes).toEqual([['versions', 'upload']]);
+  });
+
   it('does not promote an upload Wrangler reports for another Worker', async () => {
     const { deployment, writes } = await publishPreviewUpload('another-worker');
     await expect(deployment).rejects.toThrow('does not identify an uploaded version');
     expect(writes).toEqual([['versions', 'upload']]);
+  });
+});
+
+describe('Cloudflare Production publication', () => {
+  /** Publishes Production directly; records the gate and Wrangler writes in order. */
+  async function publishProduction(gate: (projectRoot: string) => Promise<void> = async () => undefined) {
+    const projectRoot = await temporaryProject();
+    const environment = {
+      ...deploymentEnvironment('production'),
+      NODE_ENV: 'test' as const,
+      DAOYUAN_ENVIRONMENT: 'production' as const,
+      WIKI_AI_GATEWAY_ID: 'daoyuan-workshop-wiki' as const,
+      SCRIPT_REVIEW_AI_GATEWAY_ID: 'daoyuan-workshop-script-review' as const,
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' as const,
+      DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: browserBuildEnvironment().DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY,
+    };
+    await writeProductionArtifactFixture(projectRoot);
+    await writeBrowserBuildFixture(projectRoot, environment, WORKER_URL);
+    await writeWorkshopDeploymentManifest(join(projectRoot, 'dist/workshop-deployment.json'), 'cloudflare', 'production',
+      cloudflareBrowserBuildConfigurationSha256(environment));
+    const events: string[] = [];
+    const deployment = cloudflareDeploymentProvider.publish({
+      projectRoot, monorepoRoot: projectRoot, environment,
+      runCommand: async (command, args) => {
+        if (args[0] === 'whoami') return;
+        if (command === process.execPath) {
+          events.push(args.join(' '));
+          return gate(projectRoot);
+        }
+        events.push(args[0]!);
+      },
+    }, 'production', { dryRun: false });
+    return { deployment, events };
+  }
+
+  it('proves the Production Registry before deploying', async () => {
+    const { deployment, events } = await publishProduction();
+    await deployment;
+    expect(events).toEqual(['dist/registry-gate.mjs production', 'deploy']);
+  });
+
+  it('does not deploy when the Registry gate fails', async () => {
+    const { deployment, events } = await publishProduction(async () => { throw new Error('incompatible'); });
+    await expect(deployment).rejects.toThrow('incompatible');
+    expect(events).toEqual(['dist/registry-gate.mjs production']);
+  });
+
+  it('does not deploy a build replaced while the gate ran', async () => {
+    const { deployment, events } = await publishProduction(projectRoot => writeWorkshopDeploymentManifest(
+      join(projectRoot, 'dist/workshop-deployment.json'), 'cloudflare', 'production', 'f'.repeat(64)));
+    await expect(deployment).rejects.toThrow('build changed');
+    expect(events).toEqual(['dist/registry-gate.mjs production']);
   });
 });
 
@@ -713,13 +804,33 @@ describe('Cloudflare browser build artifact', () => {
     expect(cloudflareBrowserBuildConfigurationSha256(browserBuildEnvironment())).toMatch(/^[a-f0-9]{64}$/u);
   });
 
+  it('accepts the hashed Worker path Vite resolves against the current client module', async () => {
+    const projectRoot = await temporaryProject();
+    const environment = browserBuildEnvironment();
+    await writeBrowserBuildFixture(projectRoot, environment, WORKER_URL, { workerBaseExpression: '``+import.meta.url' });
+    await expect(assertCloudflareBrowserBuildArtifact(projectRoot, environment)).resolves.toBeUndefined();
+  });
+
   it.each([
-    ['import-meta URL rewritten against a file build root', WORKER_URL, { workerBaseUrl: 'file:///ROOT/preview-worker-provider.ts' }],
+    ['dynamic base', WORKER_URL, { workerBaseExpression: 'otherOrigin' }],
+    ['import-meta URL rewritten against a file build root', WORKER_URL, { workerBaseExpression: '"file:///ROOT/preview-worker-provider.ts"' }],
     ['file URL', 'file:///private/_next/static/workers/0a1b2c3d-fixture.js', {}],
     ['blob URL', 'blob:https://preview.example/_next/static/workers/0a1b2c3d-fixture.js', {}],
     ['cross-origin URL', 'https://assets.example/_next/static/workers/0a1b2c3d-fixture.js', {}],
     ['unhashed same-build path', '/workshop-static/_next/static/workers/preview.js', {}],
     ['missing Worker asset', WORKER_URL, { writeWorkerAsset: false }],
+    // #1288: Chrome for Android rejected this bare path inside the Preview Worker.
+    ['root-relative nested resolver path', WORKER_URL, {
+      resolverWorkerReference: `new Worker(\`${RESOLVER_WORKER_URL}\`,{name:\`resolver\`})`,
+    }],
+    ['nested resolver resolved against another base', WORKER_URL, {
+      resolverWorkerReference: `new Worker(new URL(\`${RESOLVER_WORKER_URL}\`,otherOrigin),{type:\`module\`})`,
+    }],
+    ['Preview Worker without a nested resolver', WORKER_URL, { resolverWorkerReference: 'undefined' }],
+    ['nested resolver that constructs itself', WORKER_URL, {
+      resolverWorkerReference: `new Worker(new URL(\`${WORKER_URL}\`,self.location.href))`,
+    }],
+    ['missing nested resolver asset', WORKER_URL, { writeResolverWorkerAsset: false }],
   ] as const)('rejects a %s in the Preview Worker artifact', async (_label, workerUrl, options: BrowserBuildOptions) => {
     const projectRoot = await temporaryProject();
     const environment = browserBuildEnvironment();

@@ -1,29 +1,35 @@
 import 'server-only';
 
 import { defineRule } from '@daoyuan/rule-engine/engine';
-import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
+import { workshopCandidateEntries } from '@daoyuan/domain/entry-content/facts';
 import {
+  isHistoricalCardComponentId,
   prePublicationPackageCandidateSchemaV1,
   resolveParsedPrePublicationCandidate,
+  DAOYUAN_CORE_ID,
 } from '@daoyuan/domain/resolution';
+import { trustedCardOwnerIds } from '@daoyuan/domain/resolution/contracts';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
-import type {
-  ValidationSnapshotDataV3,
-} from '@daoyuan/domain/submission/validation-snapshot';
 
 import {
   packageLocator,
   relationLocator,
   ruleFinding,
 } from '../findings';
+import { snapshotTrustedCatalog, type WorkshopValidationRuleInput } from '../replacements';
 
-export const relationsGraphRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
+/**
+ * Version 4: relations name only the core and packages, and the resolver
+ * candidate carries replacements as well as additions. Earlier versions also
+ * admitted the card components a frozen catalog listed.
+ */
+export const relationsGraphRule = defineRule<WorkshopValidationRuleInput, ValidationRuleFindingV1>({
   ruleId: 'relations.graph',
-  ruleVersion: '3',
+  ruleVersion: '4',
   target: 'relations',
   evaluate(snapshot) {
     const { dependencies, conflicts, entries } = snapshot.draft.data;
@@ -43,11 +49,7 @@ export const relationsGraphRule = defineRule<ValidationSnapshotDataV3, Validatio
       version: snapshot.draft.data.version,
       dependencies,
       conflicts,
-      entries: Object.entries(entries).map(([entryId, entry]) => ({
-        entryId,
-        kind: entry.type,
-        defaultEnabled: workshopEntryDefaultEnabled(entry),
-      })),
+      entries: workshopCandidateEntries(entries),
     });
     // Keep field-level diagnostics even when more than one declaration is invalid.
     const invalidRanges = new Set<string>();
@@ -98,9 +100,7 @@ export const relationsGraphRule = defineRule<ValidationSnapshotDataV3, Validatio
     }
 
     const knownTargets = new Set<string>([
-      ...snapshot.trustedCatalog.data.cardManifests.flatMap(({ components }) => (
-        components.map(({ id }) => id)
-      )),
+      ...snapshot.trustedCatalog.data.cardManifests.flatMap(trustedCardOwnerIds),
       ...snapshot.trustedCatalog.data.packages.map(({ id }) => id),
     ]);
     for (const [relation, declarations] of [
@@ -108,16 +108,20 @@ export const relationsGraphRule = defineRule<ValidationSnapshotDataV3, Validatio
       ['conflict', conflicts],
     ] as const) {
       for (const targetId of Object.keys(declarations)) {
-        if (targetId !== snapshot.packageId && !knownTargets.has(targetId)) {
-          findings.push(ruleFinding(
-            'relation_target_unknown',
-            'Relationship target is not present in the frozen trusted catalog',
-            relationLocator(relation, targetId),
-          ));
-        }
+        if (targetId === snapshot.packageId || knownTargets.has(targetId)) continue;
+        findings.push(isHistoricalCardComponentId(targetId)
+          ? ruleFinding(
+              'relation_target_card_component',
+              `Card components no longer take part in relationships. Depend on ${DAOYUAN_CORE_ID} instead, or on ${WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId} if dynamic draws are required`,
+              relationLocator(relation, targetId),
+            )
+          : ruleFinding(
+              'relation_target_unknown',
+              'Relationship target is not present in the frozen trusted catalog',
+              relationLocator(relation, targetId),
+            ));
       }
     }
-
     if (findings.length || invalidVersion || Object.keys(entries).length === 0) return findings;
     if (!candidate.success) {
       return [...findings, ruleFinding(
@@ -127,12 +131,7 @@ export const relationsGraphRule = defineRule<ValidationSnapshotDataV3, Validatio
       )];
     }
 
-    if (!resolveParsedPrePublicationCandidate(
-      candidate.data,
-      snapshot.trustedCatalog.schemaVersion === 2
-        ? snapshot.trustedCatalog.data
-        : trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data,
-    ).resolvable) {
+    if (!resolveParsedPrePublicationCandidate(candidate.data, snapshotTrustedCatalog(snapshot)).resolvable) {
       findings.push(ruleFinding(
         'dependency_graph_unresolvable',
         'Dependencies cannot resolve to any core version in the frozen trusted catalog',

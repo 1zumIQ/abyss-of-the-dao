@@ -1,12 +1,11 @@
-import type { WorkshopTavernPlanReleaseV1 } from '@daoyuan/domain/tavern';
+import type { WorkshopTavernPlanReleaseV1, WorkshopTavernReleaseIdentityV1 } from '@daoyuan/domain/tavern';
 
 /** The Registry release identity a plan release names as its evidence. */
-export type WorkshopTavernRegistryReleaseIdentityV1 = Readonly<{
-  packageId: string;
-  version: string;
-  artifact: Readonly<{ sha256: string }>;
-  releaseDocumentSha256: string;
-}>;
+export type WorkshopTavernRegistryReleaseIdentityV1 = Readonly<
+  Pick<WorkshopTavernReleaseIdentityV1, 'packageId' | 'version' | 'releaseDocumentSha256'> & {
+    artifact: Readonly<Pick<WorkshopTavernReleaseIdentityV1['artifact'], 'sha256'>>;
+  }
+>;
 
 /**
  * Whether a plan release is exactly the Registry release behind it: the same

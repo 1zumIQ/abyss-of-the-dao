@@ -1,9 +1,9 @@
+export { cardEntryReplacementVariants, builtinInstallationIssue, matchesBuiltinBinding, matchesCardReplacement } from './installation';
 export {
   CARD_SOURCE_TYPES,
   CARD_COMPONENT_DESCRIPTION_MAX_LENGTH,
   CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH,
   CARD_MANIFEST_SCHEMA_VERSION,
-  DAOYUAN_CORE_COMPONENT_ID,
   builtinEntryIdSchema,
   cardComponentIdSchema,
   cardComponentSchemaV1,
@@ -11,6 +11,9 @@ export {
   cardManifestDataSchemaV1,
   cardManifestEnvelopeSchemaV1,
   cardSourceDescriptorSchemaV1,
+  cardSourceIdKey,
+  cardSourceLocatorKey,
+  cardSourceLocators,
   managedEntryDefinitionSchemaV1,
   regexSourceBindingSchemaV1,
   scriptSourceBindingSchemaV1,
@@ -27,6 +30,7 @@ export {
   type CardManifestDataV1,
   type CardManifestEnvelopeV1,
   type CardSourceDescriptorV1,
+  type CardSourceLocator,
   type CardSourceType,
   type ManagedEntryDefinitionV1,
   type RegexSourceBindingV1,
@@ -35,7 +39,36 @@ export {
   type SourceContentHash,
   type WorldbookSourceBindingV1,
 } from './contracts';
-export { compareCardSourceNamesBinary } from './binary-text';
+export {
+  CARD_MANIFEST_CURRENT_SCHEMA_VERSION,
+  DAOYUAN_CORE_ID,
+  cardEntryOwner,
+  cardEntryGroupSchemaV1,
+  cardEntryGroupsOf,
+  cardManifestDataSchemaV2,
+  cardManifestEnvelopeSchemaV2,
+  cardPreinstalledDlcs,
+  decodePersistedCardManifest,
+  normalizeCardManifest,
+  persistedCardManifestEnvelopeSchema,
+  publishedCardManifestSchema,
+  publishedCardEnvelope,
+  type PublishedCardManifest,
+  type CardBuiltinEntry,
+  type CardEntryGroup,
+  type CardManifestData,
+  type CardManifestEnvelopeV2,
+  type PersistedCardManifestEnvelope,
+} from './single-core';
+export {
+  planCardEntryGroupSwitches,
+  summarizeCardEntryGroup,
+  type CardEntryGroupAction,
+  type CardEntryGroupMemberState,
+  type CardEntryGroupSummary,
+} from './entry-groups';
+/** CardManifest v1 source names use the same UTF-16 ordering as canonical JSON keys. */
+export { compareUtf16CodeUnits as compareCardSourceNamesBinary } from '@daoyuan/schema/text';
 export {
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
   WORKSHOP_CHARACTER_POOL_SLOTS,

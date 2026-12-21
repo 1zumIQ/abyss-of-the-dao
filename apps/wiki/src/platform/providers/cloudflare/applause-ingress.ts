@@ -1,9 +1,6 @@
 import 'server-only';
 
-import {
-  APPLAUSE_SCHEMA_VERSION,
-  encodeApplauseErrorResponse,
-} from '@daoyuan/applause/protocol';
+import { encodeApplauseErrorResponse } from '@daoyuan/applause/protocol';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -27,14 +24,7 @@ type ApplauseIngressBindings = {
 function applauseIngressError(status: 429 | 503, head: boolean): Response {
   const limited = status === 429;
   const retryAfterSeconds = limited ? 10 : 60;
-  const body = encodeApplauseErrorResponse({
-    schemaVersion: APPLAUSE_SCHEMA_VERSION,
-    error: {
-      code: limited ? 'RATE_LIMITED' : 'SERVICE_UNAVAILABLE',
-      message: limited ? 'Too many requests' : 'Service is temporarily unavailable',
-      retryAfterSeconds,
-    },
-  });
+  const body = encodeApplauseErrorResponse(limited ? 'RATE_LIMITED' : 'SERVICE_UNAVAILABLE', retryAfterSeconds);
   return new Response(head ? null : JSON.stringify(body), {
     status,
     headers: {

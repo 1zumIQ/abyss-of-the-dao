@@ -1,9 +1,14 @@
 import {
-  CARD_SOURCE_TYPES,
+  CARD_MANIFEST_CURRENT_SCHEMA_VERSION,
+  CARD_MANIFEST_SCHEMA_VERSION,
+  cardSourceLocatorKey,
+  DAOYUAN_CORE_ID,
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
   cardComponentSchemaV1,
+  cardEntryGroupSchemaV1,
+  cardPreinstalledDlcs,
   type CardComponentV1,
-  type CardSourceType,
+  type CardEntryGroup,
 } from '@daoyuan/domain/card-manifest';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -18,16 +23,56 @@ import {
 import {
   buildWorkshopCharacterPoolArtifacts,
   type CardManifestSourcePlan,
+  type CardManifestSourcePlanV2,
   cardManifestSourcePlanSchema,
+  cardManifestSourcePlanSchemaV2,
   cardSourceJsonSchema,
-  readCardSourceScripts,
+  readCardSourceLocators,
 } from './source-builder';
 import {
   getReviewedBuiltinEntriesForCoreVersion,
+  matchReviewedCardEntries,
   type V1CardComponentId,
 } from './builtin-entry-registry';
 
 type CardComponentDefinition = Omit<CardComponentV1, 'memberEntryIds'>;
+
+/**
+ * The exact cores whose CardManifest shipped as v1, with components and
+ * build-generated Workshop Regex. Their bytes and hashes are history:
+ * Ledgers, plans and signed Indexes name them, so generation keeps
+ * reproducing them exactly. Every core registered after them publishes a
+ * single-core v2 manifest. Never add a version here.
+ */
+export const CARD_MANIFEST_V1_CORE_VERSIONS = Object.freeze([
+  '4.9.0',
+  '5.0.0',
+  '5.1.0',
+  '5.2.0',
+  '5.3.0',
+  '5.4.0',
+  '5.4.2',
+  '5.5.0',
+  '5.5.1',
+  '5.5.2',
+  '5.5.3',
+  '5.5.4',
+  '5.5.5',
+  '5.5.6',
+  '5.5.7',
+  '5.6.0',
+] as const satisfies readonly CardManifestCoreVersion[]);
+
+const V1_CORE_VERSION_SET: ReadonlySet<string> = new Set(CARD_MANIFEST_V1_CORE_VERSIONS);
+
+/** The CardManifest schema version an exact registered core publishes. */
+export function cardManifestSchemaVersionOf(
+  coreVersion: CardManifestCoreVersion,
+): typeof CARD_MANIFEST_SCHEMA_VERSION | typeof CARD_MANIFEST_CURRENT_SCHEMA_VERSION {
+  return V1_CORE_VERSION_SET.has(coreVersion)
+    ? CARD_MANIFEST_SCHEMA_VERSION
+    : CARD_MANIFEST_CURRENT_SCHEMA_VERSION;
+}
 
 const COMPONENT_DEFINITIONS = {
   'daoyuan.core': {
@@ -231,15 +276,6 @@ export class ReviewedBuiltinEntrySourceError extends Error {
   }
 }
 
-function sourceLocatorKey(
-  sourceType: CardSourceType,
-  sourceId: number | string,
-  sourceName: string,
-): string {
-  return `${sourceType}:${sourceId}:${sourceName}`;
-}
-
-
 function reviewedCardSource(coreVersion: CardManifestCoreVersion) {
   const registration = getCardManifestRegistration(coreVersion);
   if (!registration) {
@@ -253,9 +289,9 @@ function reviewedCardSource(coreVersion: CardManifestCoreVersion) {
 }
 
 /**
- * Expands reviewed identity facts into the source plan consumed by the strict
- * builder. Source array position is consulted only to preserve official
- * ordering; it never participates in stable identity assignment.
+ * Expands reviewed identity facts into the v1 source plan consumed by the
+ * strict builder. Source array position is consulted only to preserve
+ * official ordering; it never participates in stable identity assignment.
  */
 export function createReviewedCardManifestSourcePlan(
   sourceInput: unknown,
@@ -264,74 +300,22 @@ export function createReviewedCardManifestSourcePlan(
   return planReviewedCardSource(cardSourceJsonSchema.parse(sourceInput), coreVersion).plan;
 }
 
-export function planReviewedCardSource(
+/** The reviewed source-backed entries of one exact card, in source order. */
+function reviewedSourceMappings(
   source: ReturnType<typeof cardSourceJsonSchema.parse>,
   coreVersion: CardManifestCoreVersion,
 ) {
-  const sourcePositions = new Map<string, Readonly<{
-    sourceIndex: number;
-    sourceName: string;
-    sourceType: CardSourceType;
-  }>>();
-
-  source.data.character_book.entries.forEach((entry, sourceIndex) => {
-    sourcePositions.set(sourceLocatorKey('worldbook', entry.id, entry.comment), {
-      sourceIndex,
-      sourceName: entry.comment,
-      sourceType: 'worldbook',
-    });
-  });
-  source.data.extensions.regex_scripts.forEach((entry, sourceIndex) => {
-    sourcePositions.set(sourceLocatorKey('regex', entry.id, entry.scriptName), {
-      sourceIndex,
-      sourceName: entry.scriptName,
-      sourceType: 'regex',
-    });
-  });
-
-  readCardSourceScripts(source).forEach((entry, sourceIndex) => {
-    sourcePositions.set(sourceLocatorKey('script', entry.id, entry.name), {
-      sourceIndex, sourceName: entry.name, sourceType: 'script',
-    });
-  });
-
-  type ReviewedEntry = ReturnType<
-    typeof getReviewedBuiltinEntriesForCoreVersion
-  >[number];
-  const mappingsBySourceLocator = new Map<string, Readonly<{
-    entry: ReviewedEntry;
-    position: Readonly<{
-      sourceIndex: number;
-      sourceName: string;
-      sourceType: CardSourceType;
-    }>;
-  }>>();
-
-  for (const lineageVersion of getCardManifestCoreVersionLineage(coreVersion)) {
-    const requiresExactMatch = lineageVersion === coreVersion;
-    for (const entry of getReviewedBuiltinEntriesForCoreVersion(lineageVersion)) {
-      const locatorKey = sourceLocatorKey(
-        entry.sourceLocator.sourceType,
-        entry.sourceLocator.sourceId,
-        entry.sourceLocator.sourceName,
+  const sourceKeys = new Set(readCardSourceLocators(source, true).map(cardSourceLocatorKey));
+  for (const entry of getReviewedBuiltinEntriesForCoreVersion(coreVersion)) {
+    if (!sourceKeys.has(cardSourceLocatorKey(entry.sourceLocator))) {
+      throw new ReviewedBuiltinEntrySourceError(
+        `Reviewed locator does not exactly match ${coreVersion}: ${entry.entryId}`,
       );
-      const position = sourcePositions.get(locatorKey);
-      if (!position) {
-        if (requiresExactMatch) {
-          throw new ReviewedBuiltinEntrySourceError(
-            `Reviewed locator does not exactly match ${coreVersion}: ${entry.entryId}`,
-          );
-        }
-        continue;
-      }
-      if (!mappingsBySourceLocator.has(locatorKey)) {
-        mappingsBySourceLocator.set(locatorKey, { entry, position });
-      }
     }
   }
-
+  const mappingsBySourceLocator = matchReviewedCardEntries(sourceKeys, getCardManifestCoreVersionLineage(coreVersion));
   const locatorByEntryId = new Map<string, string>();
-  for (const [locatorKey, { entry }] of mappingsBySourceLocator) {
+  for (const [locatorKey, entry] of mappingsBySourceLocator) {
     const existingLocator = locatorByEntryId.get(entry.entryId);
     if (existingLocator && existingLocator !== locatorKey) {
       throw new ReviewedBuiltinEntrySourceError(
@@ -341,53 +325,65 @@ export function planReviewedCardSource(
     locatorByEntryId.set(entry.entryId, locatorKey);
   }
 
-  const orderedMappings = [...mappingsBySourceLocator.values()].sort((left, right) => {
-    if (left.position.sourceType !== right.position.sourceType) {
-      return CARD_SOURCE_TYPES.indexOf(left.position.sourceType)
-        - CARD_SOURCE_TYPES.indexOf(right.position.sourceType);
-    }
-    return left.position.sourceIndex - right.position.sourceIndex;
-  });
+  const orderedEntries = [...sourceKeys].flatMap((key) => mappingsBySourceLocator.get(key) ?? []);
 
   const registration = getCardManifestRegistration(coreVersion);
   if (!registration) {
     throw new ReviewedBuiltinEntrySourceError(`Unsupported CardManifest core version: ${coreVersion}`);
   }
-  const hasScripts = orderedMappings.some(({ entry }) => entry.kind === 'script');
-  const componentIds: readonly V1CardComponentId[] = [
+  const hasScripts = orderedEntries.some((entry) => entry.kind === 'script');
+  // The reviewed groupings this card's profile offers, in definition order.
+  const groupingIds: readonly V1CardComponentId[] = [
     ...COMPONENT_IDS_BY_PROFILE[registration.componentProfile],
     ...(hasScripts ? ['daoyuan.mvu.floating_statusbar', 'daoyuan.wiki', 'daoyuan.workshop', 'daoyuan.phone'] as const : []),
   ];
-  const activeComponentIds = new Set<V1CardComponentId>(componentIds);
-  const membersByComponent = new Map<V1CardComponentId, string[]>(
-    componentIds.map((componentId) => [componentId, []]),
-  );
-
-  for (const { entry } of orderedMappings) {
-    if (!activeComponentIds.has(entry.componentId)) {
+  const offeredGroupingIds = new Set<V1CardComponentId>(groupingIds);
+  for (const entry of orderedEntries) {
+    const unavailable = entry.entryGroupIds.find((groupId) => !offeredGroupingIds.has(groupId));
+    if (unavailable !== undefined) {
       throw new ReviewedBuiltinEntrySourceError(
-        `${entry.entryId} belongs to unavailable ${entry.componentId} in ${coreVersion}`,
+        `${entry.entryId} belongs to unavailable ${unavailable} in ${coreVersion}`,
       );
     }
-    membersByComponent.get(entry.componentId)?.push(entry.entryId);
   }
 
-  const sourceRegexMappings = orderedMappings
-    .map(({ entry }) => ({
-      entryId: entry.entryId,
-      kind: entry.kind,
-      provenance: 'source-backed' as const,
-      sourceLocator: entry.sourceLocator,
-    }))
-    .filter((entry): entry is Extract<
-      CardManifestSourcePlan['entries'][number],
-      { kind: 'regex'; provenance: 'source-backed' }
-    > => entry.kind === 'regex');
+  const sourceBackedEntries = orderedEntries.map((entry) => ({
+    entryId: entry.entryId,
+    kind: entry.kind,
+    provenance: 'source-backed' as const,
+    sourceLocator: entry.sourceLocator,
+  }));
+  // Character-pool cards keep their legacy pools as card data in both
+  // versions; only the v1 plan carries the generated Workshop Regex.
   const characterPoolArtifacts = (
     WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions as readonly string[]
   ).includes(coreVersion)
-    ? buildWorkshopCharacterPoolArtifacts(source, coreVersion, sourceRegexMappings)
+    ? buildWorkshopCharacterPoolArtifacts(source, coreVersion, orderedEntries)
     : null;
+  return {
+    groupingIds,
+    orderedEntries,
+    sourceBackedEntries,
+    characterPoolArtifacts,
+  };
+}
+
+export function planReviewedCardSource(
+  source: ReturnType<typeof cardSourceJsonSchema.parse>,
+  coreVersion: CardManifestCoreVersion,
+) {
+  const {
+    groupingIds: componentIds,
+    orderedEntries,
+    sourceBackedEntries,
+    characterPoolArtifacts,
+  } = reviewedSourceMappings(source, coreVersion);
+  const membersByComponent = new Map<V1CardComponentId, string[]>(
+    componentIds.map((componentId) => [componentId, []]),
+  );
+  for (const entry of orderedEntries) {
+    membersByComponent.get(entry.componentId)?.push(entry.entryId);
+  }
   if (characterPoolArtifacts) {
     membersByComponent.set(
       WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
@@ -407,14 +403,60 @@ export function planReviewedCardSource(
     source: reviewedCardSource(coreVersion),
     components,
     entries: [
-      ...orderedMappings.map(({ entry }) => ({
-        entryId: entry.entryId,
-        kind: entry.kind,
-        provenance: 'source-backed' as const,
-        sourceLocator: entry.sourceLocator,
-      })),
+      ...sourceBackedEntries,
       ...(characterPoolArtifacts?.generatedEntries ?? []),
     ],
+  });
+  return { plan, characterPoolArtifacts };
+}
+
+/**
+ * The Entry Groups of a single-core manifest, from the same reviewed
+ * definitions that named the v1 components: each group keeps that ID, name
+ * and description and lists, in source order, every entry that names it.
+ * An entry may be listed by several groups. A group without members is
+ * omitted; the core is never a group, and the Workshop character-pool
+ * injection has no members because the official DLC patches the source
+ * Regex in place instead of adding generated ones.
+ */
+export function reviewedCardEntryGroups(
+  groupIds: readonly V1CardComponentId[],
+  entries: readonly Readonly<{ entryId: string; entryGroupIds: readonly V1CardComponentId[] }>[],
+): readonly CardEntryGroup[] {
+  return groupIds.flatMap((groupId) => {
+    if (groupId === DAOYUAN_CORE_ID) return [];
+    const memberEntryIds = entries
+      .filter(({ entryGroupIds }) => entryGroupIds.includes(groupId))
+      .map(({ entryId }) => entryId);
+    if (memberEntryIds.length === 0) return [];
+    const { id, displayName, description } = COMPONENT_DEFINITIONS[groupId];
+    return [cardEntryGroupSchemaV1.parse({ id, displayName, description, memberEntryIds })];
+  });
+}
+
+/** Expands reviewed identity facts into the single-core v2 source plan. */
+export function planReviewedCardSourceV2(
+  source: ReturnType<typeof cardSourceJsonSchema.parse>,
+  coreVersion: CardManifestCoreVersion,
+): Readonly<{
+  plan: CardManifestSourcePlanV2;
+  characterPoolArtifacts: ReturnType<typeof reviewedSourceMappings>['characterPoolArtifacts'];
+}> {
+  const {
+    groupingIds,
+    orderedEntries,
+    sourceBackedEntries,
+    characterPoolArtifacts,
+  } = reviewedSourceMappings(source, coreVersion);
+  const regexes = new Map(sourceBackedEntries.flatMap(({ entryId, sourceLocator }) => sourceLocator.sourceType === 'regex'
+    ? [[entryId, [sourceLocator.sourceId, sourceLocator.sourceName] as const] as const] : []));
+  const preinstalledDlcs = cardPreinstalledDlcs(coreVersion, new Set(sourceBackedEntries.map(({ entryId }) => entryId)), regexes);
+  const plan = cardManifestSourcePlanSchemaV2.parse({
+    coreVersion,
+    source: reviewedCardSource(coreVersion),
+    ...(preinstalledDlcs.length && { preinstalledDlcs }),
+    entryGroups: reviewedCardEntryGroups(groupingIds, orderedEntries),
+    entries: sourceBackedEntries,
   });
   return { plan, characterPoolArtifacts };
 }

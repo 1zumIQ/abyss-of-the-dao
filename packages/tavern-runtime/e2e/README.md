@@ -15,10 +15,10 @@ creator Regex, and uses Tavern's exported `allowScopedScripts` operation.
 The test accepts Helper's native embedded-script confirmation for each newly
 imported card before connecting the controller harness. The fixture pre-approves
 its opening cards under both their official names (Helper 4.9.x) and avatars
-(Helper 4.11+), so each imported copy is renamed with a run-unique suffix. Both
-installation suites first assert that Helper has no stored consent for the
-imported card, then answer the prompt for exactly that card in either Helper's
-Chinese source text or its English translation (Helper 4.11+ follows the page locale).
+(Helper 4.11+). Creator imports keep their registered names for card recognition
+and receive fresh avatars. The test checks that the new avatar has no prior
+consent and answers the prompt if Helper asks. Script cases use a registered opening card name for Preview resolution and
+fresh avatars for the avatar-based Helper consent tests.
 
 Build the real creator Regex with Scripts' existing command; the test consumes
 its signed fixture bytes and never imports the App builder. From the repository
@@ -30,7 +30,9 @@ pnpm build:character-creator \
   --out-dir /tmp/daoyuan-character-creator-local
 ```
 
-Then generate short-lived signed test input from `apps/workshop`:
+From `apps/workshop`, generate short-lived signed test input and its adjacent
+`.preview.js` bundle. Keep the two files together. The bundle runs the Preview
+session, Registry reader and resolver Worker from this checkout.
 
 ```sh
 NODE_OPTIONS=--conditions=react-server ./node_modules/.bin/tsx \
@@ -39,12 +41,15 @@ NODE_OPTIONS=--conditions=react-server ./node_modules/.bin/tsx \
   /tmp/daoyuan-creator-install-fixture.json
 ```
 
-The CLI uses the production archive compiler, Ed25519 archive and registry
-signers, published CardManifests for `OPENING_CORE_VERSIONS`, and the real WASM
-resolver. Package dependencies use the same supported-version list. It emits
-local bytes only. Regenerate before rerunning so the signed registry descriptor
-is fresh. Its verification keys are test keys, used only by the compiled browser
-harness; they are never registered in a deployed application.
+The CLI uses the production archive compiler and Ed25519 archive and Registry
+signers. The domain groups every registered CardManifest by the owner of the
+creator entry. Each group gets a separate signed patch and dependencies on the
+matching core and owner versions. Generate both fixture files from this checkout for each run.
+The harness inlines the disposable public key registry and content base URL
+at Worker build time. The production Registry client verifies the signed bytes.
+
+For the full suite, also generate the [script input](#native-script-installation).
+The creator-only selection is `test:e2e:install install-native.spec.ts`.
 
 From the repository root, first confirm that the isolated Tavern you are about
 to write to is the one this journey uses, then run the suite:
@@ -54,6 +59,7 @@ pnpm -s daoyuan tavern fixture status --fixture /absolute/path/to/fixture.json \
   --expect-instance <instanceId>
 OPENING_TAVERN_FIXTURE=/absolute/path/to/fixture.json \
 CREATOR_INSTALL_FIXTURE=/tmp/daoyuan-creator-install-fixture.json \
+SCRIPT_INSTALL_FIXTURE=/tmp/daoyuan-script-install-fixture.json \
   pnpm --filter @daoyuan/tavern-runtime test:e2e:install --max-failures=1
 ```
 
@@ -69,16 +75,17 @@ The suite bundles its own `src/entrypoint/__fixtures__/install-native.ts` harnes
 from this package's working directory, then invokes the existing
 `WorkshopTavernController`, the production transport/signature verifier,
 `createSillyTavernWorkshopAdapter`, and `createWorkshopTavernOwnerBridge` against
-a real JS-Slash-Runner script realm. The fixture client constructs bounded
-source/target protocol requests from real captured state and resolver output;
-it does not reimplement the mutation, installation ledger, CAS, persistence or
-readback code. This is native controller integration, not a Workshop UI or
-Worker plan-drafting acceptance journey.
+a real JS-Slash-Runner script realm. A `WorkshopPreviewSession` sends that
+capture to a dedicated Preview Worker with the WASM resolver. The controller
+prepares the Worker's exact plan using its verified release documents and the
+local signed archives. The test compares the source snapshot ID, Registry and
+proposed membership with the result and stored Ledger on install and removal.
+It does not exercise the deployed Workshop UI or network downloads.
 
 For each supported version the controller installs the compiled creator and a
-separate ordinary worldbook MOD, disables the original creator, rejects a stale
+separate worldbook MOD, patches its body with a signed text edit, rejects a stale
 Regex capture without changing native state, reloads the native page, then removes the creator package
-and restores the original creator while preserving the ordinary MOD. Assertions
+and restores the original creator and the retained MOD's original body. Assertions
 include independent `/api/characters/get` and `/api/worldinfo/get` readbacks,
 byte-for-byte preservation of unrelated native Regexes, the original creator's
 restored fields, native installation inventory, and a final read after reload.
@@ -102,6 +109,10 @@ NODE_OPTIONS=--conditions=react-server ./node_modules/.bin/tsx \
   tooling/testing/script-install-fixture.ts /tmp/daoyuan-script-install-fixture.json
 ```
 
+For the [browser install benchmark](../../../docs/operations/ci.md#layered-performance-benchmarks),
+append `--heavy` after the output path to add deterministic high-entropy
+comments to the scripts before signing. Use the same file across revisions.
+
 The CLI builds a script-only runtime package (two releases) and a mixed
 Worldbook, Regex and script package with the production compiler and archive
 builder, and signs an Index descriptor with a fresh test key. From the
@@ -113,7 +124,10 @@ SCRIPT_INSTALL_FIXTURE=/tmp/daoyuan-script-install-fixture.json \
   pnpm --filter @daoyuan/tavern-runtime test:e2e:install install-scripts --max-failures=1
 ```
 
-It imports fresh cards with an unrelated script (carrying a field Helper does
+The script harness submits package pins, switches, explicit restores and
+removals through the same Preview session as the creator harness. Both verify
+the source snapshot, selection, Registry, release identity and ownership
+against the Controller result. It imports fresh cards with an unrelated script (carrying a field Helper does
 not know) and a folder, adds a global script as the runtime realm, and accepts
 or declines Helper's character-script prompt. It covers first installation of
 both packages, durable storage before Helper starts an iframe, startup `data` and
@@ -126,12 +140,16 @@ refresh's embedded-Regex prompt does not open. Evidence is attached as
 `native-script-install.json`. Global scripts persist in the fixture's settings,
 so use a fresh Tavern per run.
 
-A further case holds one real Helper `/api/characters/edit` request (a changed
-script variable) before it reaches the server and applies the mixed package:
-Workshop must refuse before writing, and after the request lands storage holds
-Helper's value without a Workshop write. The same apply after the save settles
-must keep both switches and the variable, checked again after a reload
+One case holds a real Helper save, then changes the variable back so the
+loaded and stored values agree while requests are outstanding. Workshop
+refuses the installation until the saves settle. A Helper save during the
+next merge restores the old Regexes. The test verifies that installation
+retains both switches and the new variable through reload
 ([#883](https://github.com/1zumIQ/abyss-of-the-dao/issues/883)).
+
+Another case submits a player Regex and a variable through Helper during
+the recovery merge. Apply must report a partial outcome and the player's
+saved data must survive a reload.
 
 Another case holds a native chat save carrying a new message across a
 first mixed installation. The verified result does not wait on it. The

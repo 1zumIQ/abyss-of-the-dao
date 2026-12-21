@@ -2,13 +2,14 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
-import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { workshopReleaseResourceIssue } from '@daoyuan/domain/dymod/resource-inspector';
+import {
+  isWorkshopReplacementEntry,
+} from '@daoyuan/domain/entry-content/facts';
 import {
   buildWorkshopDymodReleaseAssetPathnameV1,
   buildWorkshopDymodReleaseAssetPathnameV2,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
-import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { z } from 'zod';
@@ -25,18 +26,19 @@ import {
 } from '@daoyuan/domain/mod-content/manifest';
 import {
   validateDecodedManifestSemantics,
+  type DecodedDymodEntryDocuments,
 } from '@daoyuan/rules/manifest-semantics';
 import {
-  inspectCssResourceReferences,
-  inspectMarkdownResourceReferences,
-} from '@daoyuan/domain/resource-references';
-import {
-  dymodEntryDocumentSchema,
+  dymodEntriesByPath,
   type DymodEntryDocumentV1,
-  type DymodEntryDocumentsV1,
+  type DymodReplacementDocument,
 } from '@daoyuan/domain/dymod/manifest-wire';
-import { resolvePrePublicationCandidate } from '@daoyuan/domain/resolution';
-import { trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution/contracts';
+import {
+  isActiveRelationTargetId,
+  isHistoricalCardComponentId,
+  resolvePrePublicationCandidate,
+} from '@daoyuan/domain/resolution';
+import { trustedCardOwnerIds, trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution/contracts';
 
 import {
   compareDymodUtf8Paths,
@@ -117,11 +119,11 @@ function decodeUtf8(path: string, bytes: Uint8Array): string {
   }
 }
 
-function decodeCanonicalEntryJson(
+function decodeCanonicalEntryJson<Document extends DymodEntryDocumentV1 | DymodReplacementDocument>(
   path: string,
   bytes: Uint8Array,
-  schema: z.ZodType<DymodEntryDocumentV1>,
-): DymodEntryDocumentV1 {
+  schema: z.ZodType<Document>,
+): Document {
   const json = decodeUtf8(path, bytes);
   let value: unknown;
   try {
@@ -165,7 +167,7 @@ function assertTextContent(path: string, bytes: Uint8Array): string {
 
 function assertResourceClosure(
   manifest: DymodManifestWire,
-  entryDocuments: DymodEntryDocumentsV1,
+  entryDocuments: DecodedDymodEntryDocuments,
   textFiles: ReadonlyMap<string, string>,
   context: DymodArchiveVerificationContextV1,
 ): void {
@@ -251,74 +253,9 @@ function assertResourceClosure(
     assetIdByUrl.set(url.href, assetId);
   }
 
-  const referencedAssetIds = new Set(
-    workshopDymodPackageReleaseRootAssetIds(manifest.payload.assets),
-  );
-  const addMarkdownReferences = (
-    source: string,
-    { allowRawHtml }: Readonly<{ allowRawHtml: boolean }>,
-  ) => {
-    const inspection = inspectMarkdownResourceReferences(source);
-    if (!allowRawHtml && inspection.rawHtmlRanges.length > 0) {
-      throw new TypeError('Compiled Markdown raw HTML is forbidden');
-    }
-    for (const reference of inspection.references) {
-      const assetId = assetIdByUrl.get(reference.destination);
-      if (assetId !== undefined) {
-        referencedAssetIds.add(assetId);
-      } else if (
-        reference.kind === 'image'
-        || !isSafeWorkshopMarkdownExternalLink(reference.destination)
-      ) {
-        throw new TypeError(
-          'Compiled Markdown contains an unresolved or external image resource',
-        );
-      }
-    }
-  };
-
   try {
-    for (const [entryId, index] of Object.entries(manifest.payload.entries)) {
-      // Regex and script bodies are signed verbatim and reference no package resources.
-      if (!isWorkshopEntityEntry(index)) continue;
-      const document = entryDocuments[entryId];
-      if (document === undefined || !('images' in document)) {
-        throw new DymodArchiveError(
-          'RESOURCE_CLOSURE_INVALID',
-          `Worldbook entity ${entryId} is missing its validated document`,
-        );
-      }
-      for (const image of document.images) {
-        const assetId = assetIdByUrl.get(image.url);
-        if (assetId === undefined) {
-          throw new DymodArchiveError(
-            'RESOURCE_CLOSURE_INVALID',
-            `Worldbook entity ${entryId} references an undeclared image URL`,
-          );
-        }
-        referencedAssetIds.add(assetId);
-      }
-      addMarkdownReferences(document.worldbook.content, { allowRawHtml: true });
-    }
-    const readme = textFiles.get('README.md');
-    if (readme !== undefined) {
-      addMarkdownReferences(readme, { allowRawHtml: false });
-    }
-
-    for (const [path, css] of textFiles) {
-      if (!path.endsWith('.css')) continue;
-      const inspection = inspectCssResourceReferences(css);
-      if (inspection.importRanges.length > 0) {
-        throw new TypeError('CSS imports are forbidden');
-      }
-      for (const { destination } of inspection.references) {
-        const assetId = destination === null ? undefined : assetIdByUrl.get(destination);
-        if (assetId === undefined) {
-          throw new TypeError('CSS contains an unresolved or external resource');
-        }
-        referencedAssetIds.add(assetId);
-      }
-    }
+    const issue = workshopReleaseResourceIssue(manifest.payload, id => entryDocuments[id], textFiles, assetIdByUrl);
+    if (issue) throw new DymodArchiveError('RESOURCE_CLOSURE_INVALID', issue);
   } catch (error) {
     if (error instanceof DymodArchiveError) throw error;
     throw new DymodArchiveError(
@@ -327,27 +264,26 @@ function assertResourceClosure(
       { cause: error },
     );
   }
-
-  const assetIds = Object.keys(manifest.payload.assets);
-  if (
-    referencedAssetIds.size !== assetIds.length
-    || assetIds.some((assetId) => !referencedAssetIds.has(assetId))
-  ) {
-    throw new DymodArchiveError(
-      'RESOURCE_CLOSURE_INVALID',
-      'Every declared asset must be a package release root or used by entry, README, or CSS content',
-    );
-  }
 }
 
+/**
+ * Relation targets resolve against the trusted catalog: the core of each
+ * trusted card and the catalog's packages. A shipped release may name a card
+ * component of the card before it became one core; that identity is judged
+ * by its grammar, whether or not the frozen catalog still lists it, and
+ * resolution reads it through `normalizeReleaseRelations`. Such a release was
+ * proven resolvable when it shipped against the components it names, which a
+ * single-core catalog no longer has, so its signed relations are not solved
+ * again here: installation decides its eligibility. New submissions name
+ * only the core and packages, which the submission rules require.
+ */
 function assertDependencyClosure(
   manifest: DymodManifestWire,
+  entryDocuments: DecodedDymodEntryDocuments,
   context: DymodArchiveVerificationContextV1,
 ): void {
   const knownTargets = new Set<string>([
-    ...context.trustedCatalog.cardManifests.flatMap(({ components }) => (
-      components.map(({ id }) => id)
-    )),
+    ...context.trustedCatalog.cardManifests.flatMap(trustedCardOwnerIds),
     ...context.trustedCatalog.packages.map(({ id }) => id),
   ]);
   for (const [relation, targets] of [
@@ -355,7 +291,7 @@ function assertDependencyClosure(
     ['conflict', manifest.payload.conflicts],
   ] as const) {
     const unknownTarget = Object.keys(targets)
-      .filter((targetId) => !knownTargets.has(targetId))
+      .filter((targetId) => !knownTargets.has(targetId) && !isHistoricalCardComponentId(targetId))
       .sort(compareDymodUtf8Paths)[0];
     if (unknownTarget !== undefined) {
       throw new DymodArchiveError(
@@ -364,14 +300,27 @@ function assertDependencyClosure(
       );
     }
   }
+  // Both operations count for runtime eligibility: a patch-only release resolves too.
   const entries = Object.entries(manifest.payload.entries)
     .sort(([left], [right]) => compareDymodUtf8Paths(left, right))
-    .map(([entryId, entry]) => ({
-      entryId,
-      kind: entry.type,
-      defaultEnabled: entry.defaultEnabled,
-    }));
+    .map(([entryId, entry]) => {
+      if (!isWorkshopReplacementEntry(entry)) {
+        return { entryId, kind: entry.type, operation: 'add' as const, defaultEnabled: entry.defaultEnabled };
+      }
+      const document = entryDocuments[entryId];
+      if (document === undefined || !('target' in document)) {
+        throw new DymodArchiveError(
+          'DEPENDENCY_CLOSURE_INVALID',
+          `Replacement ${entryId} is missing its validated document`,
+        );
+      }
+      return { entryId, kind: entry.type, operation: 'replace' as const, target: document.target };
+    });
   if (entries.length === 0) return;
+  if (
+    ![...Object.keys(manifest.payload.dependencies), ...Object.keys(manifest.payload.conflicts)]
+      .every(isActiveRelationTargetId)
+  ) return;
   let resolution;
   try {
     resolution = resolvePrePublicationCandidate({
@@ -447,19 +396,13 @@ export function assertDymodArchiveClosure(
     );
   }
 
-  const entryDocuments: Record<string, DymodEntryDocumentV1> = {};
-  const indexedEntriesByPath = new Map(Object.entries(manifest.payload.entries).map(
-    ([entryId, index]) => [index.path, { entryId, index }] as const,
-  ));
+  const entryDocuments: Record<string, DymodEntryDocumentV1 | DymodReplacementDocument> = {};
+  const indexedEntriesByPath = dymodEntriesByPath(manifest.payload);
   const textFiles = new Map<string, string>();
   for (const { path, bytes } of files) {
     const indexedEntry = indexedEntriesByPath.get(path);
     if (indexedEntry !== undefined) {
-      entryDocuments[indexedEntry.entryId] = decodeCanonicalEntryJson(
-        path,
-        bytes,
-        dymodEntryDocumentSchema(indexedEntry.index.type, 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1),
-      );
+      entryDocuments[indexedEntry.entryId] = decodeCanonicalEntryJson(path, bytes, indexedEntry.schema);
     } else {
       textFiles.set(path, assertTextContent(path, bytes));
     }
@@ -479,5 +422,6 @@ export function assertDymodArchiveClosure(
     textFiles,
     verificationContext,
   );
-  assertDependencyClosure(semanticResult.manifest, verificationContext);
+  assertDependencyClosure(semanticResult.manifest, entryDocuments, verificationContext);
+
 }

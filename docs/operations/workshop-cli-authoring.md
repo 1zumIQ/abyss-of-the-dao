@@ -46,7 +46,7 @@ paths may be absolute or relative to the repository root. The existing
 
 ```sh
 pnpm -s daoyuan workshop package list --target production --all
-pnpm -s daoyuan workshop target search --target production --query daoyuan.regex.workshop_character_injection --all
+pnpm -s daoyuan workshop target search --target production --query dlc:daoyuan.workshop_character_pool --all
 pnpm -s daoyuan workshop package get --target production --package <packageId> \
   --version <version> --content
 pnpm -s daoyuan workshop package list --target production --authoring --ownership others --all
@@ -145,6 +145,19 @@ the reset. It never chooses a newer release or rebases lineage. After failure or
 interruption, read the draft and diff before retrying; do not adopt a new
 revision just to repeat the reset. A normal version/dependency update and
 publication can subsequently complete the same work item.
+
+## Preinstalled content DLCs
+
+The card ships its [built-in DLC definitions](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#570-ownership).
+Their package IDs are reserved. Reference them in dependencies and use
+Manifest entry IDs for replacement targets. Only Workshop Injection needs
+a separate release for this feature.
+
+## Official character-pool DLC
+
+Card Data supplies [Workshop Injection](../compose/spec/workshop-single-core-and-entry-replacement.md#official-character-pool-dlc)
+on demand at the selected core version. Its ID is reserved. Leave historical
+releases in place. No draft, submission, publication or artifact is needed.
 
 ## Review and publication
 

@@ -4,8 +4,12 @@
  * character and Worldbook readers, and their projections. It holds no state;
  * each caller owns its requests, freshness and confirmation.
  */
+import { digestSha256HexSync } from '@daoyuan/crypto/sha256';
+import { isHostRecord as isRecord } from '../host-operations/values';
+import type { EditRequest, QueuedEditCoverage } from '../host-operations/worldbook-persistence';
 import {
   WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT,
+  sameHostValue,
   workshopTavernCacheConflictFieldNameSchemaV1,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernCacheConflictDifferenceV1,
@@ -21,6 +25,9 @@ import {
 } from '@daoyuan/domain/tavern/helper-script';
 import * as Effect from 'effect/Effect';
 import { z } from 'zod';
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
+import { parseJsonObjectMember } from '@daoyuan/schema/json-member';
+import { characterWorldbookBindingsSchema } from '../shared/worldbook-bridge';
 
 import { hostCall, thrownAsFailure } from '../shared/host-effect';
 import {
@@ -104,27 +111,11 @@ export type PersistedWorldbookStore = Readonly<{
 /** An uncached settings read; interrupting it aborts its request. */
 export type PersistedSettingsReader = () => Effect.Effect<unknown, unknown>;
 
-
-type CharacterSessionIndex = string | number;
-
-export type CharacterRegexTarget = Readonly<{
-  sessionIndex: CharacterSessionIndex;
-  avatar: string;
-}>;
-
-export type CharacterWorldbookBindings = Readonly<{
-  primary: string | null;
-  additional: readonly string[];
-}>;
+export type CharacterWorldbookBindings = ReadonlyData<z.output<typeof characterWorldbookBindingsSchema>>;
 
 export type WorkshopWorldbookState =
   | Readonly<{ status: 'absent' }>
   | Readonly<{ status: 'present'; raw: unknown }>;
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 
 export function cloneHostValue<T>(sourceWindow: Window, value: T): T {
   const clone = (sourceWindow as Window & Record<string, unknown>)
@@ -239,26 +230,143 @@ export function readHelperCharacterKey(
   return namesakes.length === 1 ? Object.freeze({ byAvatar: false, key: name }) : null;
 }
 
-export function sameHostValue(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return Array.isArray(left)
-      && Array.isArray(right)
-      && left.length === right.length
-      && left.every((value, index) => sameHostValue(value, right[index]));
+/** Containers nested deeper than this leave the plain-data paths below to serialization. */
+const PLAIN_JSON_DEPTH_LIMIT = 256;
+/** An object member `JSON.stringify` drops. */
+const OMITTED = Symbol('omitted');
+/** A value only serializing can describe: a toJSON hook, another prototype or a BigInt. */
+const UNSERIALIZED = Symbol('unserialized');
+type PlainJsonForm = string | number | boolean | null | object | typeof OMITTED | typeof UNSERIALIZED;
+
+/**
+ * What `JSON.stringify` writes for a value, as far as it can be told without
+ * serializing: a leaf, a plain array or object it walks, OMITTED for a
+ * dropped object member, or UNSERIALIZED.
+ */
+function plainJsonForm(value: unknown, inArray: boolean): PlainJsonForm {
+  switch (typeof value) {
+    case 'string':
+    case 'boolean':
+      return value;
+    case 'number':
+      return Number.isFinite(value) ? value : null;
+    case 'bigint':
+      return UNSERIALIZED;
+    case 'object': {
+      if (value === null) return null;
+      if (typeof (value as { toJSON?: unknown }).toJSON === 'function') return UNSERIALIZED;
+      if (Array.isArray(value)) return value as readonly unknown[];
+      // Any realm's Object.prototype, or none.
+      const prototype: unknown = Object.getPrototypeOf(value);
+      return prototype === null || Object.getPrototypeOf(prototype) === null ? value : UNSERIALIZED;
+    }
+    case 'function':
+      // A serializer on a callable still runs.
+      if (typeof (value as { toJSON?: unknown }).toJSON === 'function') return UNSERIALIZED;
+      return inArray ? null : OMITTED;
+    default:
+      // undefined and symbols.
+      return inArray ? null : OMITTED;
   }
-  if (!isRecord(left) || !isRecord(right)) return false;
-  const leftKeys = Object.keys(left);
-  const rightKeys = Object.keys(right);
-  return leftKeys.length === rightKeys.length
-    && leftKeys.every((key) => (
-      Object.prototype.hasOwnProperty.call(right, key)
-      && sameHostValue(left[key], right[key])
-    ));
 }
 
-/** Compare what Tavern saves, including native toJSON hooks and NaN depths saved as null. */
+const isEnumerableOwn = (value: object, key: string) => Object.prototype.propertyIsEnumerable.call(value, key);
+
+/**
+ * Whether two forms serialize to equal JSON as samePersistedHostValue
+ * compares it, or undefined when only serializing can tell. A difference
+ * between plain values is final: no toJSON hook below plain containers can
+ * hide it, and a value that cannot be serialized compares unequal anyway.
+ */
+function samePlainJsonForm(left: PlainJsonForm, right: PlainJsonForm, depth: number): boolean | undefined {
+  if (left === UNSERIALIZED || right === UNSERIALIZED) return undefined;
+  if (typeof left !== 'object' || left === null || typeof right !== 'object' || right === null) {
+    return left === right;
+  }
+  if (depth >= PLAIN_JSON_DEPTH_LIMIT) return undefined;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right)) return false;
+    if (left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index += 1) {
+      const same = samePlainJsonForm(plainJsonForm(left[index], true), plainJsonForm(right[index], true), depth + 1);
+      if (same !== true) return same;
+    }
+    return true;
+  }
+  const leftRecord = left as Readonly<Record<string, unknown>>;
+  const rightRecord = right as Readonly<Record<string, unknown>>;
+  for (const key of Object.keys(leftRecord)) {
+    const value = plainJsonForm(leftRecord[key], false);
+    if (value === OMITTED) continue;
+    const other = isEnumerableOwn(rightRecord, key) ? plainJsonForm(rightRecord[key], false) : OMITTED;
+    const same = samePlainJsonForm(value, other, depth + 1);
+    if (same !== true) return same;
+  }
+  for (const key of Object.keys(rightRecord)) {
+    const value = plainJsonForm(rightRecord[key], false);
+    if (value === OMITTED) continue;
+    if (!isEnumerableOwn(leftRecord, key) || plainJsonForm(leftRecord[key], false) === OMITTED) {
+      return value === UNSERIALIZED ? undefined : false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Whether a JSON round trip returns `value` unchanged as sameHostValue
+ * compares it, decided without serializing. False also means unproven: the
+ * caller then serializes.
+ */
+export function isExactPersistedJson(value: unknown): boolean {
+  const exact = (item: unknown, depth: number): boolean => {
+    switch (typeof item) {
+      case 'string':
+      case 'boolean':
+        return true;
+      case 'number':
+        return Number.isFinite(item) && !Object.is(item, -0);
+      case 'object': {
+        if (item === null) return true;
+        if (depth >= PLAIN_JSON_DEPTH_LIMIT || plainJsonForm(item, false) === UNSERIALIZED) return false;
+        if (!Array.isArray(item)) return Object.values(item).every(member => exact(member, depth + 1));
+        for (let index = 0; index < item.length; index += 1) {
+          if (!(index in item) || !exact(item[index], depth + 1)) return false;
+        }
+        return true;
+      }
+      default:
+        return false;
+    }
+  };
+  try {
+    return exact(value, 0);
+  } catch {
+    return false;
+  }
+}
+
+/** samePersistedHostValue for plain data, or undefined when only serializing can tell. */
+function samePlainJson(left: unknown, right: unknown): boolean | undefined {
+  try {
+    const a = plainJsonForm(left, false);
+    const b = plainJsonForm(right, false);
+    // JSON.stringify returns undefined for a top-level value it omits.
+    if (a === OMITTED || b === OMITTED) return false;
+    return samePlainJsonForm(a, b, 0);
+  } catch {
+    // A throwing getter or proxy trap: serializing decides.
+    return undefined;
+  }
+}
+
+/**
+ * Compare what Tavern saves, including native toJSON hooks and NaN depths
+ * saved as null. Plain data is compared in place, so equal multi-megabyte
+ * collections are not serialized; anything else is serialized and parsed.
+ */
 export function samePersistedHostValue(left: unknown, right: unknown): boolean {
+  const same = samePlainJson(left, right);
+  if (same !== undefined) return same;
   try {
     const a = JSON.stringify(left);
     const b = JSON.stringify(right);
@@ -447,7 +555,11 @@ function entryFieldChange(cached: HostRecord, expected: HostRecord, field: strin
   return change;
 }
 
-/** Apply a native mirror to the private JSON comparison copy only if the cached mirror holds that exact value. */
+/**
+ * Apply a native mirror to a private comparison copy of one imported entry,
+ * only if the cached mirror holds that exact value. A nested record is
+ * copied before it changes, so the durable book it came from stays intact.
+ */
 function applyEditorMirror(cached: HostRecord, expected: HostRecord, path: readonly string[], value: unknown): boolean {
   const key = path[0]!;
   if (path.length === 1) {
@@ -458,25 +570,34 @@ function applyEditorMirror(cached: HostRecord, expected: HostRecord, path: reado
   }
   const child = cached[key];
   const stored = Object.hasOwn(expected, key) ? expected[key] : {};
-  if (!isRecord(child) || !isRecord(stored) || !applyEditorMirror(child, stored, path.slice(1), value)) return false;
-  expected[key] = stored;
+  if (!isRecord(child) || !isRecord(stored)) return false;
+  const copy = { ...stored };
+  if (!applyEditorMirror(child, copy, path.slice(1), value)) return false;
+  expected[key] = copy;
   return true;
 }
 
-/** The native setter updates only the first imported entry with the same UID. */
+/**
+ * The native setter updates only the first imported entry with the same UID.
+ * Mirrors apply to copies of the differing imported entries alone; neither
+ * document changes.
+ */
 function matchesOriginalData(
   cached: unknown, expected: unknown, copyEntries: HostRecord, bookEntries: HostRecord,
 ): boolean {
   if (!isRecord(cached) || !isRecord(expected) || !Array.isArray(cached.entries)
     || !Array.isArray(expected.entries) || cached.entries.length !== expected.entries.length) return false;
+  const expectedEntries: unknown[] = (expected.entries as readonly unknown[]).slice();
   const seen = new Set<unknown>();
-  for (const [index, original] of expected.entries.entries()) {
-    if (!isRecord(original) || seen.has(original.uid)) continue;
-    const uid = original.uid;
+  for (const [index, imported] of expected.entries.entries()) {
+    if (!isRecord(imported) || seen.has(imported.uid)) continue;
+    const uid = imported.uid;
     seen.add(uid);
     const mirror: unknown = cached.entries[index];
     if ((typeof uid !== 'number' && typeof uid !== 'string') || !isRecord(mirror)
-      || mirror.uid !== uid || sameHostValue(mirror, original)) continue;
+      || mirror.uid !== uid || sameHostValue(mirror, imported)) continue;
+    const original: HostRecord = { ...imported };
+    expectedEntries[index] = original;
     const entry = copyEntries[uid];
     const stored = bookEntries[uid];
     if (!isRecord(entry) || !isRecord(stored) || entry.uid !== uid || stored.uid !== uid) continue;
@@ -534,7 +655,7 @@ function matchesOriginalData(
       applyEditorMirror(mirror, original, ['extensions', 'vectorized'], entry.vectorized);
     }
   }
-  return sameHostValue(cached, expected);
+  return sameHostValue(cached, { ...expected, entries: expectedEntries });
 }
 
 function entryUid(key: string, entry: unknown): number | null {
@@ -652,32 +773,102 @@ function hasFewerDifferences(candidate: WorldbookComparison, current: WorldbookC
   return false;
 }
 
-/** Compare one snapshot of the live cache with the durable book and, only on conflict, its predecessor. */
+/** JSON spelling distinguishes an unpaired surrogate from a literal replacement character. */
+export function worldbookBodyBytes(text: string) {
+  return new TextEncoder().encode(JSON.stringify(text));
+}
+
+/**
+ * Late native reads still need field-level differences. Shorten only long
+ * prose (including its originalData mirror) and keep the CR distinction used
+ * by the editor's textarea rule. Tags distinguish literal input from proofs.
+ */
+export function worldbookHistoryJson(value: unknown, identify: (text: string) => string): string {
+  return JSON.stringify(value, (key, field: unknown) => {
+    if (key !== 'content' || typeof field !== 'string') return field;
+    if (field.length < 1024) return '=' + field;
+    return (field.includes('\r') ? '\r' : '#') + identify(field);
+  });
+}
+
+export type AcknowledgedWorldbookWrite = Readonly<{ replaced: string; written: string }>;
+
+/**
+ * A durable revision as the exact JSON a write compares the live cache with,
+ * and that JSON parsed, once proven a record whose entries are a record.
+ * Nothing modifies the parsed book. It is the shape evidence that lets a
+ * byte-identical cache pass without parsing anything, and the book a
+ * conflicting cache is compared with.
+ */
+export type ParsedWorldbookBaseline = Readonly<{ json: string; book: Readonly<HostRecord> }>;
+
+// Only baselines made here count: a historical caller's raw book can hold any keys.
+const parsedBaselines = new WeakSet<ParsedWorldbookBaseline>();
+
+/**
+ * The baseline of `json` and `book`, its own `JSON.parse` result, or null
+ * when that parse is not a Worldbook's shape. The caller keeps `book` from
+ * every change, the native save's included.
+ */
+export function parsedWorldbookBaseline(json: string, book: unknown): ParsedWorldbookBaseline | null {
+  if (!isRecord(book) || !isRecord(book.entries)) return null;
+  const baseline = Object.freeze({ json, book });
+  parsedBaselines.add(baseline);
+  return baseline;
+}
+
+export function isParsedWorldbookBaseline(value: unknown): value is ParsedWorldbookBaseline {
+  return typeof value === 'object' && value !== null && parsedBaselines.has(value as ParsedWorldbookBaseline);
+}
+
+/**
+ * Compare one snapshot of the live cache with the durable book and, only on
+ * conflict, its predecessor. `persisted` is the book, its JSON, or a parsed
+ * baseline whose shape a caller already proved.
+ */
 export function compareWorldbookWorkingCopy(
   working: unknown,
   persisted: unknown,
-  readSuperseded?: (persistedJson: string) => string | undefined,
+  readSuperseded?: () => AcknowledgedWorldbookWrite | undefined,
 ): WorkshopTavernRecordedCacheConflictEvidenceV1 | null {
+  const baseline = isParsedWorldbookBaseline(persisted) ? persisted : undefined;
   let copy: unknown;
   let book: unknown;
-  let rawBook: string | undefined;
   try {
     const rawCopy = JSON.stringify(working);
-    rawBook = typeof persisted === 'string' ? persisted : JSON.stringify(persisted);
+    const rawBook = baseline?.json ?? (typeof persisted === 'string' ? persisted : JSON.stringify(persisted));
     if (rawCopy === undefined || rawBook === undefined) {
       return singleCacheConflict({ scope: 'book', change: 'shape-mismatch' }).evidence;
     }
+    // Identical bytes parse to the baseline's proven shape.
+    if (baseline !== undefined && rawCopy === rawBook) return null;
     copy = JSON.parse(rawCopy);
     if (rawCopy === rawBook && isRecord(copy) && isRecord(copy.entries)) return null;
-    book = JSON.parse(rawBook);
+    book = baseline?.book ?? JSON.parse(rawBook);
   } catch {
     return singleCacheConflict({ scope: 'book', change: 'uncomparable' }).evidence;
   }
+  // compareRevision reads both documents without modifying either.
   const current = compareRevision(copy, book);
   if (!current) return null;
-  const previous = isRecord(book) ? readSuperseded?.(rawBook) : undefined;
-  if (previous === undefined) return current.evidence;
-  const superseded = compareRevision(copy, JSON.parse(previous));
+  const previous = isRecord(book) ? readSuperseded?.() : undefined;
+  if (!previous) return current.evidence;
+  // The final cache check must stay synchronous with submission. Digest
+  // shared entry bodies only once, and only on a conflict with persistence.
+  const digests = new Map<string, string>();
+  const identify = (text: string) => {
+    let digest = digests.get(text);
+    if (digest === undefined) {
+      digest = digestSha256HexSync(worldbookBodyBytes(text));
+      digests.set(text, digest);
+    }
+    return digest;
+  };
+  const durable = worldbookHistoryJson(book, identify);
+  if (durable !== previous.written && !sameHostValue(JSON.parse(durable), JSON.parse(previous.written))) {
+    return current.evidence;
+  }
+  const superseded = compareRevision(JSON.parse(worldbookHistoryJson(copy, identify)), JSON.parse(previous.replaced));
   if (!superseded) return null;
   return hasFewerDifferences(superseded, current)
     ? { ...superseded.evidence, baseline: 'superseded' }
@@ -687,18 +878,11 @@ export function compareWorldbookWorkingCopy(
 export function parseCharacterWorldbookBindings(
   input: unknown,
 ): CharacterWorldbookBindings {
-  if (
-    !isRecord(input)
-    || (input.primary !== null && typeof input.primary !== 'string')
-    || !Array.isArray(input.additional)
-    || input.additional.some((name) => typeof name !== 'string')
-  ) {
+  const result = characterWorldbookBindingsSchema.safeParse(input);
+  if (!result.success) {
     throw new WorkshopTavernHostError('character-bindings-invalid', 'Workshop character bindings are invalid');
   }
-  return {
-    primary: input.primary,
-    additional: input.additional,
-  } as CharacterWorldbookBindings;
+  return result.data;
 }
 
 export function createPersistedWorldbookStore(
@@ -803,38 +987,25 @@ function projectPersistedWorldbookEntry(
 }
 
 /**
- * Builds SillyTavern's save payload for an admitted Workshop target. The
- * captured raw book supplies host-only fields. Membership, display order and
- * Workshop-owned metadata come from the complete replacement.
+ * One Workshop target entry as SillyTavern stores it, over the stored entry
+ * with its UID, whose host-only fields stay. `extraOf` decides the stored
+ * `extra` from the target's and the previous one; empty stores none.
  */
-export function materializeManagedWorldbookRaw(
-  targetEntries: readonly unknown[],
-  expectedRaw: unknown,
-): Readonly<Record<string, unknown>> {
-  const book: unknown = typeof expectedRaw === 'string' ? JSON.parse(expectedRaw) : expectedRaw;
-  if (book !== null && (!isRecord(book) || !isRecord(book.entries))) {
-    throw new TypeError('Workshop Worldbook precondition is invalid');
-  }
-  const previous = new Map<number, Record<string, unknown>>();
-  for (const entry of Object.values(book?.entries ?? {})) {
-    if (!isRecord(entry) || typeof entry.uid !== 'number' || previous.has(entry.uid)) {
-      throw new TypeError('Workshop Worldbook entry identity is invalid');
-    }
-    previous.set(entry.uid, entry);
-  }
-
-  const entries: Record<number, Record<string, unknown>> = {};
-  for (const [displayIndex, target] of targetEntries.entries()) {
-    if (!isRecord(target)) throw new TypeError('Workshop Worldbook entry is invalid');
-    const {
-      uid, name, enabled, strategy, position, recursion, effect, extra, ...fields
-    } = helperWorldbookTarget.parse({ ...target, ...worldbookImplicitFields(target) });
-    if (Object.hasOwn(entries, uid)) throw new TypeError('Workshop Worldbook entry identity is duplicated');
-    const { extra: oldExtra, ...hostFields } = previous.get(uid) ?? {};
-    const retainedExtra = isRecord(oldExtra) ? { ...oldExtra } : {};
-    for (const key of WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS) delete retainedExtra[key];
-    const mergedExtra = { ...retainedExtra, ...extra };
-    entries[uid] = {
+function rawWorldbookEntry(
+  target: unknown,
+  previous: ReadonlyMap<number, Readonly<Record<string, unknown>>>,
+  displayIndex: unknown,
+  extraOf: (extra: Readonly<Record<string, unknown>> | undefined, previousExtra: unknown) => Readonly<Record<string, unknown>>,
+): Readonly<{ uid: number; entry: Record<string, unknown> }> {
+  if (!isRecord(target)) throw new TypeError('Workshop Worldbook entry is invalid');
+  const {
+    uid, name, enabled, strategy, position, recursion, effect, extra, ...fields
+  } = helperWorldbookTarget.parse({ ...target, ...worldbookImplicitFields(target) });
+  const { extra: oldExtra, ...hostFields } = previous.get(uid) ?? {};
+  const mergedExtra = extraOf(extra, oldExtra);
+  return {
+    uid,
+    entry: {
       addMemo: true,
       characterFilter: { isExclude: false, names: [], tags: [] },
       ...hostFields,
@@ -860,7 +1031,84 @@ export function materializeManagedWorldbookRaw(
       delayUntilRecursion: recursion.delay_until ?? false,
       ...effect,
       ...(Object.keys(mergedExtra).length > 0 ? { extra: mergedExtra } : {}),
-    };
+    },
+  };
+}
+
+/**
+ * A stored book with some entries rewritten in place. Each keeps its stored
+ * key, UID, name, display position, `extra` and every host field Workshop
+ * does not model; its behavior becomes the target's and its switch the
+ * change's. A switch-only change flips the switch alone. A changed switch,
+ * name or entry identity is a conflict with what the capture saw.
+ */
+export function rewriteWorkshopWorldbookEntriesRaw(
+  currentData: unknown,
+  changes: readonly Readonly<{ uid: number; expectedEnabled: boolean; enabled: boolean; entry?: unknown }>[],
+): Record<string, unknown> | null {
+  if (!isRecord(currentData) || !isRecord(currentData.entries)) return null;
+  const stored = new Map<number, readonly [string, Readonly<Record<string, unknown>>] | null>();
+  for (const [key, entry] of Object.entries(currentData.entries)) {
+    if (isRecord(entry) && typeof entry.uid === 'number') {
+      stored.set(entry.uid, stored.has(entry.uid) ? null : [key, entry]);
+    }
+  }
+  // Copy only the envelope and changed entries, not every large entry body.
+  const targetEntries = { ...currentData.entries };
+  for (const change of changes) {
+    const match = stored.get(change.uid);
+    if (match == null) return null;
+    const [key, current] = match;
+    if (!current.disable !== change.expectedEnabled) return null;
+    if (change.entry === undefined) {
+      targetEntries[key] = { ...current, disable: !change.enabled };
+      continue;
+    }
+    const { uid, entry } = rawWorldbookEntry(
+      { ...(isRecord(change.entry) ? change.entry : {}), enabled: change.enabled },
+      new Map([[change.uid, current]]),
+      current.displayIndex,
+      (_extra, previousExtra) => (isRecord(previousExtra) ? previousExtra : {}),
+    );
+    if (uid !== change.uid || entry.comment !== current.comment) {
+      throw new TypeError('An in-place Worldbook rewrite cannot change the entry identity');
+    }
+    if (current.displayIndex === undefined) delete entry.displayIndex;
+    targetEntries[key] = entry;
+  }
+  return { ...currentData, entries: targetEntries };
+}
+
+/**
+ * Builds SillyTavern's save payload for an admitted Workshop target. The
+ * captured raw book supplies host-only fields. Membership, display order and
+ * Workshop-owned metadata come from the complete replacement.
+ */
+export function materializeManagedWorldbookRaw(
+  targetEntries: readonly unknown[],
+  expectedRaw: unknown,
+): Readonly<Record<string, unknown>> {
+  const book: unknown = typeof expectedRaw === 'string' ? JSON.parse(expectedRaw) : expectedRaw;
+  if (book !== null && (!isRecord(book) || !isRecord(book.entries))) {
+    throw new TypeError('Workshop Worldbook precondition is invalid');
+  }
+  const previous = new Map<number, Record<string, unknown>>();
+  for (const entry of Object.values(book?.entries ?? {})) {
+    if (!isRecord(entry) || typeof entry.uid !== 'number' || previous.has(entry.uid)) {
+      throw new TypeError('Workshop Worldbook entry identity is invalid');
+    }
+    previous.set(entry.uid, entry);
+  }
+
+  const entries: Record<number, Record<string, unknown>> = {};
+  for (const [displayIndex, target] of targetEntries.entries()) {
+    const { uid, entry } = rawWorldbookEntry(target, previous, displayIndex, (extra, oldExtra) => {
+      const retainedExtra = isRecord(oldExtra) ? { ...oldExtra } : {};
+      for (const key of WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS) delete retainedExtra[key];
+      return { ...retainedExtra, ...extra };
+    });
+    if (Object.hasOwn(entries, uid)) throw new TypeError('Workshop Worldbook entry identity is duplicated');
+    entries[uid] = entry;
   }
   // SillyTavern uses originalData to export the imported character book.
   // A complete replacement invalidates that copy.
@@ -971,6 +1219,54 @@ export function loadedHelperSettingsMatch(
   if (loaded === undefined || stored === undefined) return loaded === stored;
   return samePersistedHostValue(loaded, stored);
 }
+
+/** Compare only a burst that has already queued behind an in-flight edit.
+ * The last snapshot must retain every earlier change verbatim. Only runtime
+ * updates to other scripts may be added. Never combine editor submissions. */
+function helperSnapshot([, init]: EditRequest) {
+  const body = init?.body;
+  if (init?.signal || !body || typeof body !== 'object' || !('get' in body)) return;
+  const raw = body.get('extensions');
+  if (typeof raw !== 'string' || body.getAll('extensions').length !== 1) return;
+  const extensions: unknown = JSON.parse(raw);
+  if (!isRecord(extensions) || !isRecord(extensions.tavern_helper)) return;
+  const { scripts, ...settings } = extensions.tavern_helper;
+  if (!Array.isArray(scripts)) return;
+  const fields = [...body].filter(([key]) => key !== 'extensions');
+  if (fields.some(([, value]) => typeof value !== 'string')) return;
+  return { scripts, rest: { fields, headers: [...new Headers(init.headers)], extensions: { ...extensions, tavern_helper: settings } } };
+}
+
+export const coversQueuedScripts: QueuedEditCoverage = (first, queued, next) => {
+  try {
+    const base = helperSnapshot(first);
+    const before = helperSnapshot(queued);
+    const after = helperSnapshot(next);
+    if (!base || !before || !after || base.scripts.length !== before.scripts.length
+      || before.scripts.length !== after.scripts.length
+      || !sameHostValue(base.rest, before.rest) || !sameHostValue(before.rest, after.rest)) return false;
+    let retained = false;
+    let added = false;
+    for (const [i, item] of before.scripts.entries()) {
+      const original: unknown = base.scripts[i];
+      const updated: unknown = after.scripts[i];
+      // Each script may change in only one of the two pending snapshots.
+      if (sameHostValue(original, item)) {
+        if (sameHostValue(item, updated)) continue;
+        added = true;
+      } else {
+        if (!sameHostValue(item, updated)) return false;
+        retained = true;
+      }
+      if (!isRecord(item) || item.type !== 'script'
+        || !sameHostValue(omitTavernHelperScriptRuntimeStateV1(original), omitTavernHelperScriptRuntimeStateV1(updated))) return false;
+    }
+    return retained && added;
+  } catch {
+    // Unrecognized forms are submitted individually, unchanged.
+    return false;
+  }
+};
 
 /** The raw script collection Helper loads for a character, or a schema failure. */
 export function readCharacterScriptTrees(input: unknown): readonly unknown[] {
@@ -1262,6 +1558,17 @@ export class BindingSettings {
   }
 }
 
+/**
+ * The settings document reduced to the one member binding reads use. The
+ * document can hold the user's whole global Regex and script collections:
+ * they are checked as JSON but never built. Text that is not one JSON object
+ * is not a settings document and throws.
+ */
+function persistedWorldInfoSettings(settings: string): unknown {
+  const member = parseJsonObjectMember(settings, 'world_info_settings');
+  return member === undefined ? {} : { world_info_settings: member };
+}
+
 export function decodePersistedCharLore(input: unknown): readonly unknown[] {
   if (input instanceof BindingSettings) return input.rows;
   if (!isRecord(input) || typeof input.settings !== 'string') {
@@ -1269,7 +1576,7 @@ export function decodePersistedCharLore(input: unknown): readonly unknown[] {
   }
   let decoded: unknown;
   try {
-    decoded = JSON.parse(input.settings) as unknown;
+    decoded = persistedWorldInfoSettings(input.settings);
   } catch (cause) {
     throw new WorkshopTavernHostError('settings-json-invalid', 'SillyTavern settings persistence was not confirmed', { cause });
   }

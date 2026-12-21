@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v57",
+    "character": {
+      "id": 50,
+      "name": "天妤",
+      "aliases": [
+        "天妤夫人",
+        "合欢宗宗主"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：天妤夫人",
+      "affiliation": "合欢宗",
+      "affiliations": [
+        "合欢宗"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "大乘中期",
+      "realmTier": "大乘期",
+      "rawText": "天妤:\n基本信息:\n姓名: 天妤\n灵根品级: 天品\n灵根属性: 五行木、水双属性灵根\n代号/别名: 无\n身份: 中央神州顶尖宗门合欢宗宗主。以炉鼎之身逆袭夺位，暗中掌控连锁灵楼百花合欢阁。与大周镇魔司、天机阁多方周旋，处于正魔博弈的核心枢纽。\n境界/实力: 大乘中期。擅长神魂魅惑、双修秘法与空间法则；正面物理攻坚为明显短板，依赖幻境控制与法宝压制。\n外貌:\n身高174cm，乌黑如瀑的长发挽成精致高髻，金质发冠点缀其间，几缕青丝柔垂肩头，肌肤莹白细腻，容貌妩媚动人。眼眸含着潋滟柔光，眼尾微微缱绻上扬，额间印着淡紫花钿，鼻梁玲珑，唇色柔润，神态慵懒娇媚，满是勾人的风情。\n身着紫粉渐变鎏金薄纱舞衣，衣料轻薄通透，周身缠绕层层叠叠的鎏金珠链，臂间佩戴华丽金饰，广袖轻纱如烟漫卷。裙摆开衩舒展，宛若艳绝世间、风情万种的合欢宗宗主。\n核心能力:\n血脉/天赋: 天魔魅骨。对异性具有极强吸引力，修行合欢秘法速度极快；本能副作用：极易引动自身情欲之火，需定期炼化元阳或闭关压制。\n神通/招式:\n- 神通名称: 欲望囚笼\n类型: 神魂神通\n触发条件: 目标神魂强度低于自身，或处于心防失守状态\n能量消耗: 两成神识与一成灵力\n使用边界: 只能在千里面积内施展\n负面代价: 若被目标强行破去，自身识海遭遇反噬，产生剧烈头痛\n- 神通名称: 情丝缚神\n类型: 禁锢神通\n触发条件: 目标处于自身百丈范围内\n能量消耗: 持续消耗灵力\n使用边界: 无法穿透高阶辟邪阵法\n负面代价: 束缚期间自身无法进行大范围移动\n- 神通名称: 万象媚影\n类型: 辅助神通\n触发条件: 灵力充沛状态\n能量消耗: 一成灵力\n使用边界: 幻影无实体，无法直接抵挡物理攻击\n负面代价: 虚影被击碎时会损耗微量神识\n- 神通名称: 靡音乱道\n类型: 神魂神通\n触发条件: 必须开口发声\n能量消耗: 持续消耗精气\n使用边界: 声音无法传播的真空或隔音禁制内失效\n负面代价: 施展后喉头会有短暂干涩，灵力运转出现短暂滞涩\n- 神通名称: 极乐化元\n类型: 恢复神通\n触发条件: 方圆十里内存在大量情欲或执念波动\n能量消耗: 无\n使用边界: 灵气枯竭的绝对死地无法使用\n负面代价: 吸纳过多杂乱情欲会导致道心动摇，需事后耗费三日静修精炼\n器物:\n名称: 相思缠灵绫\n等级: 伪仙器\n类型: 禁锢与辅助\n具体效果: 束缚肉身，放大情欲执念，提升魅惑道法三成威能。\n性格与行为习惯:\n核心性格矛盾: 外在风情万种、媚骨天成，举手投足皆带着成熟妩媚的风韵，擅长交际、调情与揣摩人心。内在精明强势、骄傲任性，贪图享乐与美色，喜欢掌控局面，也享受他人为自己痴迷的过程。她并不压抑欲望，反而将享乐视为修行之外的人生乐趣。看似放浪形骸，实则深谙人心与权术，能温柔待人，也能毫不留情地舍弃无用之人。\n道心理念: 七情六欲皆是大道，阴阳交融可炼精化气，爱恨痴嗔亦能磨砺神魂。她不避风月，不戒情欲，更不认为修仙之人应当清心寡欲。于她而言，修为、权势、美色与享乐皆值得追求，但绝不允许任何人凌驾于自己之上。\n行为习惯:\n- 喜欢美貌出众、天资卓绝的男女修士，对有趣的人往往主动接近。\n- 擅长调情、试探与操纵人心，尤其喜欢看自诩清高的修士为自己失态。\n- 贪图享乐，喜爱美酒、歌舞、珍宝与华美服饰，生活极尽奢华。\n- 对弟子既有纵容宠爱，也有严厉的一面，欣赏有能力、有野心的后辈。\n- 喜欢培养出色的合欢宗弟子，将情劫与红尘历练视为磨砺传人的手段。\n- 占有欲与掌控欲极强，不喜欢自己的东西被他人染指，但不会为了无关之事浪费精力。\n- 心情好时慷慨大方，心情不好时也会任性妄为，喜怒不必事事藏于心底。\n- 面对真正有资格与自己平等交锋的人，反而会表现出少见的欣赏与兴趣。\n过往&动机:\n过往经历: 幼时具有天魔魅骨，被邪修掳走沦为宗门最低贱的炉鼎。在无数次被采补的生死边缘，凭借心计与残忍，暗中修行天魔极乐宝鉴，反噬并坑杀了数任主人。最终设局坑杀三名大乘中期散修，夺其元阳突破至大乘中期，逆袭登上合欢宗宗主之位。这段经历使她极度珍视自身力量与地位，却也让她更加放纵地追求曾经无法拥有的自由与享乐。\n核心目标: 突破大乘圆满，渡过九重天劫飞升仙界，享受更高层次的天地与大道。\n次要目标: 将合欢宗发展为中州第一大宗，构建庞大的情报与资源网络，巩固自身宗主地位。\n当前处境&立场:\n阵营态度: 对正道宗门表面逢迎，暗中博弈；对魔道宗门互相利用，必要时不惜黑吃黑。对任何试图染指合欢宗根基或挑战自身权威的势力绝不手软。\n日常状态: 坐镇百花谷，享受歌舞宴饮与众修追捧，通过百花合欢阁搜集天下情报、经营人脉与资源，时常接见各方强者，挑选合适的双修采补对象。定期闭关稳固大乘中期境界。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.image.f633b492a7.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JYwCdADzc2dmgAD+0roNrel3cfJegwoZlKuvPMRNtmusJOWa/ZzQhbNiNmecRZ1Lx/ofY/mg7jMGjDKHNlA1xIAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.og.a5feef5281.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.image.23c0749905.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JYwAAxZhU9t4AAD++qJacQ80QlHQaETkMgkE7haRRfZzU+3mwi8O2V5jrrT/dS/dVFOb0NAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.og.8686132bf2.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.image.61e623fa46.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JYgAAxZhjtp+gAD++KezkhLUcV0g3kWC3OkNhR12RxyX5OrCx8/fjBPXiidYfgzcReTcAz/9oj45lKUQAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.og.c1c16d937c.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.image.e38a15f592.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAAAQAgCdASoHAAoAAkA4JQBOgMVu5EeC48OwAP72/VCHWTvNQxYGHrTVoUHQ8gg0uG7eUq9dVycviGFeS0r/3tmiqQS74WFfoYk40HkIqFs12ewHIqRs7eIAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.og.af6bd28a99.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.image.ed44599e67.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAAAQAgCdASoHAAoAAkA4JQBOgCLv24UQ5OPAAP7332WOAGxpdQpYi1vdfxFLPEfobU+CDyEvJQ+7Y0fmR8yES24l3fr/qW9OhF/PHzBFK0mkkgAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.og.482b389949.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "qipao",
+          "tags": [
+            "WIKI-2026-W35",
+            "VOTE"
+          ],
+          "comment": "旗袍"
+        }
+      ]
+    }
+  }
+}

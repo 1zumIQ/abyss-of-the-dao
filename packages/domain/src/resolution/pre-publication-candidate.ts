@@ -3,23 +3,25 @@ import { z } from 'zod';
 
 import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
-import { hasExplicitPrereleaseComparator } from '@daoyuan/domain/mod-content/semver-policy';
+import { classifyWorkshopSemverRange } from '@daoyuan/domain/mod-content/semver-policy';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 
 import {
+  coreNodeRefSchema,
   dependencyDeclarationSchemaV1,
   packageNodeRefSchemaV1,
-  componentNodeRefSchemaV1,
-  type ResolverRequestDataV1,
-  resolverIssueSchemaV1,
+  type ResolverRequest,
+  resolverIssueSchema,
   trustedPackageEntryDefinitionsSchema,
   trustedPackageReleaseBaseSchemaV1,
-  type ResolvedResponseDataV1,
+  type ResolvedResponse,
   type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV2,
 } from './contracts';
+import { builtinDlcNode, normalizeReleaseRelations } from './historical-relations';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   analyzeSelectedDependencyGraph,
   findSelectedDependencyPathToCore,
@@ -66,7 +68,7 @@ export const prePublicationPackageCandidateSchemaV1 = z.strictObject({
           message: 'A package cannot relate to itself',
         });
       }
-      if (hasExplicitPrereleaseComparator(range)) {
+      if (classifyWorkshopSemverRange(range) === 'prerelease') {
         context.addIssue({
           code: 'custom',
           path: [relationName, targetId],
@@ -89,12 +91,13 @@ export const prePublicationPackageCandidateSchemaV1 = z.strictObject({
   }
 }).brand<'ParsedPrePublicationCandidate'>();
 
+type ParsedCandidate = z.output<typeof prePublicationPackageCandidateSchemaV1>;
 export type PrePublicationPackageCandidateV1 = z.input<
   typeof prePublicationPackageCandidateSchemaV1
 >;
 
 const safeSelectedNodeRefSchemaV1 = z.discriminatedUnion('kind', [
-  componentNodeRefSchemaV1.strict(),
+  coreNodeRefSchema.strict(),
   packageNodeRefSchemaV1.strict(),
 ]);
 
@@ -113,7 +116,7 @@ export const prePublicationCandidateResolutionAttemptSchemaV1 = z.discriminatedU
     z.strictObject({
       coreVersion: cardCoreVersionSchema,
       status: z.literal('failed'),
-      issues: z.array(resolverIssueSchemaV1).min(1),
+      issues: z.array(resolverIssueSchema).min(1),
     }),
   ],
 ).superRefine((attempt, context) => {
@@ -188,7 +191,7 @@ export type PrePublicationCandidateResolutionV1 = z.infer<
 >;
 
 function catalogWithCandidate(
-  candidate: PrePublicationPackageCandidateV1,
+  candidate: ParsedCandidate,
   snapshot: TrustedCatalogSnapshotDataV2,
 ): TrustedCatalogSnapshotDataV2 {
   // The caller owns catalog decoding; only the candidate changes in this
@@ -208,7 +211,9 @@ function catalogWithCandidate(
           blobIds: [],
           dependencies: candidate.dependencies,
           conflicts: candidate.conflicts,
-          contentVersion: lowestWorkshopEntryContentVersion(candidate.entries.map(({ kind }) => ({ type: kind }))),
+          contentVersion: lowestWorkshopEntryContentVersion(candidate.entries.map((entry) => (
+            { type: entry.kind, operation: entry.operation }
+          ))),
           entries: candidate.entries,
         }],
       },
@@ -217,27 +222,27 @@ function catalogWithCandidate(
 }
 
 function selectedGraphNodes(
-  candidate: PrePublicationPackageCandidateV1,
+  candidate: ParsedCandidate,
   packagesById: ReadonlyMap<string, TrustedCatalogSnapshotDataV2['packages'][number]>,
   manifest: TrustedCardManifestV1,
-  response: ResolvedResponseDataV1,
+  response: ResolvedResponse,
 ): readonly SelectedResolutionNode[] {
-  const components = new Map(manifest.components.map((component) => [component.id, component]));
-  const componentNodes = response.components
-    .map((selected): SelectedResolutionNode => {
-      const component = components.get(selected.id);
-      if (!component || selected.effectiveVersion !== manifest.coreVersion) {
-        throw new TypeError('Resolved CardComponent is absent from its trusted manifest');
-      }
-      return {
-        id: component.id,
-        kind: 'component',
-        version: manifest.coreVersion,
-        dependencies: component.dependencies,
-        conflicts: component.conflicts,
-      };
-    });
+  if (response.core.version !== manifest.coreVersion) {
+    throw new TypeError('Resolved core is not the attempted trusted manifest');
+  }
+  // The core is the fixed root and declares no relation of its own.
+  const coreNode: SelectedResolutionNode = {
+    id: response.core.id,
+    kind: 'core',
+    version: manifest.coreVersion,
+    dependencies: [],
+    conflicts: [],
+  };
   const packageNodes = response.packages.map((selected): SelectedResolutionNode => {
+    if ('builtin' in selected) {
+      const node = builtinDlcNode(selected.id, manifest.coreVersion);
+      return { id: selected.id, kind: selected.type, version: node.version, dependencies: node.dependencies, conflicts: [] };
+    }
     const workshopPackage = packagesById.get(selected.id);
     const release = workshopPackage?.releases.find((candidateRelease) => (
       candidateRelease.version === selected.version
@@ -252,15 +257,16 @@ function selectedGraphNodes(
     ) {
       throw new TypeError('Resolved package is absent from the trusted catalog selection');
     }
+    const relations = normalizeReleaseRelations(release, manifest);
     return {
       id: workshopPackage.id,
       kind: workshopPackage.type,
       version: release.version,
-      dependencies: release.dependencies,
-      conflicts: release.conflicts,
+      dependencies: relations.dependencies,
+      conflicts: relations.conflicts,
     };
   });
-  const nodes = [...componentNodes, ...packageNodes];
+  const nodes = [coreNode, ...packageNodes];
   if (!nodes.some(({ id }) => id === candidate.id)) {
     throw new TypeError('Resolved graph omitted the pre-publication candidate');
   }
@@ -278,10 +284,10 @@ function safeDeclaration(
 }
 
 function resolvedAttempt(
-  candidate: PrePublicationPackageCandidateV1,
+  candidate: ParsedCandidate,
   packagesById: ReadonlyMap<string, TrustedCatalogSnapshotDataV2['packages'][number]>,
   manifest: TrustedCardManifestV1,
-  response: ResolvedResponseDataV1,
+  response: ResolvedResponse,
 ): PrePublicationCandidateResolutionAttemptV1 {
   const nodes = selectedGraphNodes(candidate, packagesById, manifest, response);
   const analysis = analyzeSelectedDependencyGraph(nodes);
@@ -326,7 +332,7 @@ export function resolvePrePublicationCandidate(
 
 /** Both inputs have already passed their owning schemas. */
 export function resolveParsedPrePublicationCandidate(
-  candidate: z.output<typeof prePublicationPackageCandidateSchemaV1>,
+  candidate: ParsedCandidate,
   snapshot: TrustedCatalogSnapshotDataV2,
 ): PrePublicationCandidateResolutionV1 {
   const catalog = catalogWithCandidate(candidate, snapshot);
@@ -334,10 +340,8 @@ export function resolveParsedPrePublicationCandidate(
   const attempts = [...catalog.cardManifests]
     .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion))
     .map((manifest): PrePublicationCandidateResolutionAttemptV1 => {
-      const request: ResolverRequestDataV1 = {
+      const request: ResolverRequest = {
         coreVersion: manifest.coreVersion,
-        retainedComponentIds: [],
-        replaceableComponentPreferences: [],
         packages: [{ id: candidate.id, selection: { kind: 'solve' } }],
         candidateSelections: [],
         excludedPackageIds: [],
@@ -355,9 +359,63 @@ export function resolveParsedPrePublicationCandidate(
     attempt.status === 'resolved' ? [attempt.coreVersion] : []
   ));
 
-  return prePublicationCandidateResolutionSchemaV1.parse({
+  return {
     resolvable: compatibleCoreVersions.length > 0,
     compatibleCoreVersions,
     attempts,
-  });
+  };
+}
+
+/**
+ * The catalog packages a candidate's resolution can read: its dependency and
+ * replacement-owner targets and, transitively, every dependency target of
+ * every release of a package reached that way; its conflict targets, which
+ * relation checks name; never the candidate's own package, which resolution
+ * replaces. Every CardManifest stays.
+ */
+function prePublicationCandidateClosure(
+  candidate: ParsedCandidate,
+  snapshot: TrustedCatalogSnapshotDataV2,
+): TrustedCatalogSnapshotDataV2 {
+  const packagesById = new Map(snapshot.packages.map((workshopPackage) => [workshopPackage.id, workshopPackage]));
+  const included = new Set<string>();
+  const pending: string[] = [];
+  const reach = (packageId: string) => {
+    if (included.has(packageId)) return;
+    included.add(packageId);
+    pending.push(packageId);
+  };
+  for (const targetId of Object.keys(candidate.dependencies)) reach(targetId);
+  for (const entry of candidate.entries) {
+    if (entry.operation === 'replace') reach(entry.target.packageId);
+  }
+  for (let packageId = pending.pop(); packageId !== undefined; packageId = pending.pop()) {
+    for (const release of packagesById.get(packageId)?.releases ?? []) {
+      for (const targetId of Object.keys(release.dependencies)) reach(targetId);
+    }
+  }
+  for (const targetId of Object.keys(candidate.conflicts)) included.add(targetId);
+  included.delete(candidate.id);
+  return {
+    cardManifests: snapshot.cardManifests,
+    packages: snapshot.packages.filter(({ id }) => included.has(id)),
+  };
+}
+
+/**
+ * The part of `snapshot` that an approval freezes for its candidate: the
+ * packages its resolution can read, once resolving against them is proven to
+ * give `resolution`, the result against the whole snapshot. Otherwise the
+ * whole snapshot, so a frozen catalog never decides differently.
+ */
+export function freezePrePublicationCandidateCatalog(
+  candidate: ParsedCandidate,
+  snapshot: TrustedCatalogSnapshotDataV2,
+  resolution: PrePublicationCandidateResolutionV1 = resolveParsedPrePublicationCandidate(candidate, snapshot),
+): TrustedCatalogSnapshotDataV2 {
+  const closure = prePublicationCandidateClosure(candidate, snapshot);
+  if (closure.packages.length === snapshot.packages.length) return snapshot;
+  return canonicalJsonEquals(resolveParsedPrePublicationCandidate(candidate, closure), resolution)
+    ? closure
+    : snapshot;
 }

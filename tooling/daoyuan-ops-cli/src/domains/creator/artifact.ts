@@ -26,15 +26,6 @@ export function contentDigest(content: unknown): string {
   return createHash('sha256').update(requireCanonicalJson(content)).digest('hex');
 }
 
-/** Whether saved or signed content is exactly the local artifact's parsed content. */
-export function sameContent(left: unknown, right: unknown): boolean {
-  try {
-    return requireCanonicalJson(left) === requireCanonicalJson(right);
-  } catch {
-    return false;
-  }
-}
-
 export const readRegexArtifact = Effect.fn('ops-cli.creator.read-regex-artifact')(function* (repositoryRoot: string, artifact: string): Effect.fn.Return<LocalRegexArtifact, unknown> {
   const absolute = path.resolve(repositoryRoot, artifact);
   const text = yield* portStep(() => readFile(absolute, 'utf8')).pipe(

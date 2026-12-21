@@ -3,7 +3,7 @@ import {
   computeCardManifestHash,
 } from '@daoyuan/domain/card-manifest';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
-import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
+import { CARD_MANIFEST_V1_CORE_VERSIONS } from './build/reviewed-source-plan';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 
@@ -16,7 +16,7 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 
 describe('Registry CardManifest entry-content projection', () => {
-  it.each(CARD_MANIFEST_CORE_VERSIONS)(
+  it.each(CARD_MANIFEST_V1_CORE_VERSIONS)(
     'restores every field and the immutable V1 hash for core %s',
     async (coreVersion) => {
       const manifest = await loadPublishedCardManifest(coreVersion);

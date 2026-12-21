@@ -2,7 +2,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import {
   decodeWorkshopTavernSnapshotBytes,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
@@ -363,34 +363,22 @@ describe('Workshop Tavern capture read scope', () => {
     const send = (message: WorkshopTavernFrameMessage) => controller.handle(message, (event) => messages.push(event));
     const base = { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce } as const;
     let action = 0;
-    const apply = async (changePrimary = false, changeSelection = false) => {
+    const apply = async (changePrimary = false, changeLedger = false) => {
       await send({ ...base, type: 'capture-snapshot', actionId: `capture_${++action}_0123456789` });
       const captured = messages.at(-1);
       if (captured?.type !== 'snapshot') throw new Error(`Expected snapshot: ${JSON.stringify(captured)}`);
       const snapshot = decodeWorkshopTavernSnapshotBytes(captured.snapshotBytes);
-      const selection = snapshot.componentSelection === null ? null : {
-        coreVersion: snapshot.componentSelection.coreVersion,
-        cardManifestHash: snapshot.componentSelection.cardManifestHash,
-        selectedComponentIds: snapshot.componentSelection.selectedComponentIds,
-      };
-      const targetSelection = selection ?? {
-        coreVersion: '5.3.0', cardManifestHash: `sha256:${'c'.repeat(64)}`, selectedComponentIds: [],
-      };
       const primary = snapshot.worldbookEntries.find(({ source }) => source === 'primary');
       if (primary === undefined) throw new Error('Expected primary Worldbook entry');
       const sourcePrimary = changePrimary ? [{ sourceId: primary.sourceId, enabled: primary.entry.enabled }] : [];
       const targetPrimary = changePrimary ? [{ sourceId: primary.sourceId, enabled: !primary.entry.enabled }] : [];
-      const plan = workshopTavernApplyPlanSchemaV2.parse({
+      const plan = workshopTavernApplyPlanSchemaV3.parse({
         kind: 'source-target', snapshotId: snapshot.snapshotId,
-        registry: { trustDomain: 'preview', generation: '1', indexSha256: 'c'.repeat(64) },
+        // A new Registry generation rewrites the Ledger, so only the managed Worldbook changes.
+        registry: { trustDomain: 'preview', generation: changeLedger ? '2' : '1', indexSha256: 'c'.repeat(64) },
         evidence: [],
-        source: { componentSelection: selection, packages: [], cardRegexes: [], primaryWorldbooks: sourcePrimary },
-        target: {
-          componentSelection: changeSelection
-            ? { ...targetSelection, selectedComponentIds: ['daoyuan.test'] }
-            : targetSelection,
-          packages: [], cardRegexes: [], primaryWorldbooks: targetPrimary,
-        },
+        source: { packages: [], cardRegexes: [], primaryWorldbooks: sourcePrimary, cardScripts: [], replacements: [] },
+        target: { packages: [], cardRegexes: [], primaryWorldbooks: targetPrimary, cardScripts: [], replacements: [] },
       });
       await send({ ...base, type: 'prepare-apply', actionId: `prepare_${action}_0123456789`, plan,
         registrySnapshot: { descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]) }, artifacts: [] });
@@ -614,7 +602,7 @@ describe('Workshop Tavern capture read scope', () => {
       regex: [{ id: 'global', scriptName: 'Global', placement: [1] }],
     } });
     expect(await runPromise(tavern.adapter.readGlobalRegexes())).toEqual({
-      regexes: [expect.objectContaining({ id: 'global' })], unusableItems: [],
+      locators: [{ scope: 'global', position: 1, id: 'global', name: 'Global', enabled: true }], unusableItems: [],
     });
     expect((await runPromise(tavern.adapter.readEnvironment())).coverage.regexExecution).toBe(false);
   });
@@ -628,7 +616,7 @@ describe('Workshop Tavern capture read scope', () => {
       },
     });
     expect(await runPromise(tavern.adapter.readPresetRegexes())).toEqual({
-      regexes: [expect.objectContaining({ id: 'preset' })], unusableItems: [],
+      locators: [{ scope: 'preset', position: 1, id: 'preset', name: 'Preset', enabled: true }], unusableItems: [],
     });
     await expect(runPromise(tavern.adapter.readGlobalRegexes())).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
   });
@@ -672,11 +660,12 @@ describe('Workshop Tavern capture read scope', () => {
 
       const { snapshot, wireVersion } = await captureSnapshot(tavern);
 
-      expect(wireVersion).toBe(6);
+      // Locators need snapshot v7; their bodies never leave the host.
+      expect(wireVersion).toBe(7);
       expect(snapshot.regexes.map(({ regex }) => regex.id)).toEqual([characterRegexId]);
       expect(snapshot.externalRegexes).toEqual([
-        { scope, regex: expect.objectContaining({ id: 'numeric', enabled: true }) },
-        { scope, regex: expect.objectContaining({ id: 'usable' }) },
+        { scope, position: 2, id: 'numeric', name: 'Numeric switch', enabled: true },
+        { scope, position: 3, id: 'usable', name: 'Usable', enabled: true },
       ]);
       // The unusable item keeps the ID it shares with the character Regex.
       const collection = scope === 'global' ? 'globalRegexes' : 'presetRegexes';
@@ -701,7 +690,7 @@ describe('Workshop Tavern capture read scope', () => {
 
       expect(snapshot.unusableItems).toEqual([]);
       expect(snapshot.externalRegexes).toEqual([
-        { scope, regex: expect.objectContaining({ id: 'numeric', enabled: false }) },
+        { scope, position: 1, id: 'numeric', name: 'Numeric switch', enabled: false },
       ]);
       expect(snapshot.coverage).toMatchObject({ globalRegexes: true, presetRegexes: true });
       expect(snapshot.diagnostics).toEqual([]);
@@ -741,7 +730,7 @@ describe('Workshop Tavern capture read scope', () => {
     const result = await runPromise(tavern.adapter.createReadScope().readWorldbook('First'));
 
     expect(result.entries).toMatchObject([{ recursion: { delayUntil } }]);
-    expect(JSON.parse(result.rawFingerprint)).toMatchObject({ entries: { 1: original } });
+    expect(JSON.parse(result.rawFingerprint!)).toMatchObject({ entries: { 1: original } });
     expect(tavern.writes).toEqual([]);
   });
 
@@ -1044,6 +1033,9 @@ describe('Workshop Tavern capture read scope', () => {
     const tavern = createTavern();
     const managedName = 'DaoYuan Workshop · shared';
     tavern.state.worldbooks.set(managedName, { entries: {}, hostOnly: { revision: 1 } });
+    // Bound, so discovery keeps its body for the content read.
+    tavern.state.additional.push(managedName);
+    tavern.memory.additional.push(managedName);
     const reader = tavern.adapter.createReadScope();
     for (const mutation of [
       'replaceWorldbook',
@@ -1063,7 +1055,7 @@ describe('Workshop Tavern capture read scope', () => {
 
     expect(scan).toMatchObject({
       characterId: 'character.png',
-      bindings: { primary: 'First', additional: ['First', 'Second'] },
+      bindings: { primary: 'First', additional: ['First', 'Second', managedName] },
       ownershipWorldbooks: [{ name: managedName, controls: [] }],
     });
     expect(managed.entries).toEqual([]);
@@ -1724,7 +1716,7 @@ describe('Workshop Tavern ownership discovery from the host cache', () => {
       ledger: rawControl(createWorkshopTavernControlEntry('ledger', 2, {
         kind: 'installation-ledger', installationId, revision: 1,
         registry: { trustDomain: 'preview', generation: '1', indexSha256: sha256 },
-        planHash: sha256, packages: [],
+        planHash: sha256, packages: [], replacements: [],
       })),
       ...extraEntries,
     },
@@ -1998,5 +1990,101 @@ describe('Workshop Tavern ownership discovery from the host cache', () => {
     await scan(tavern, 'session');
     await scan(tavern, 'session');
     expect(tavern.count('worldinfo', otherName)).toBe(2);
+  });
+
+  it('keeps bound books and possible claimants after discovery and releases unrelated bodies', async () => {
+    const tavern = createTavern();
+    const claimantInstallation = '123e4567-e89b-42d3-a456-426614174002';
+    const claimantName = workshopTavernWorldbookName(claimantInstallation);
+    addBook(tavern, currentName, installationBook(currentInstallation, 'character.png'));
+    tavern.state.additional.push(currentName);
+    tavern.memory.additional.push(currentName);
+    // An unbound book whose Binding names this card, and one naming another.
+    addBook(tavern, claimantName, installationBook(claimantInstallation, 'character.png'));
+    addBook(tavern, otherName, installationBook(otherInstallation, 'other.png'));
+
+    const reader = tavern.adapter.createReadScope();
+    const discovered = await runPromise(reader.scanOwnership());
+    expect(discovered.ownershipWorldbooks.map(({ name }) => name).sort())
+      .toEqual([currentName, claimantName, otherName].sort());
+    for (const name of [currentName, claimantName, otherName]) {
+      await runPromise(reader.readWorldbook(name, { skipUnusableEntries: true }));
+    }
+    reader.close();
+
+    expect(tavern.count('worldinfo', currentName)).toBe(1);
+    expect(tavern.count('worldinfo', claimantName)).toBe(1);
+    // Only the unrelated book is downloaded again by a later reader.
+    expect(tavern.count('worldinfo', otherName)).toBe(2);
+  });
+});
+
+describe('Workshop Tavern Worldbook snapshot shapes', () => {
+  type SnapshotScope = Readonly<{
+    readWorkshopWorldbookSnapshot(name: string, options?: unknown): Promise<{ raw: unknown; entries: unknown[] }>;
+    releaseWorkshopWorldbook(name: string): void;
+  }>;
+  const openScope = (tavern: ReturnType<typeof createTavern>) => (
+    (tavern.bridge.createWorkshopReadScope as () => SnapshotScope)()
+  );
+
+  it('lends current readers the scope raw and projects entries only when asked', async () => {
+    const tavern = createTavern();
+    const scope = openScope(tavern);
+    const legacy = await scope.readWorkshopWorldbookSnapshot('First');
+    const lent = await scope.readWorkshopWorldbookSnapshot('First', { shape: 'entries' });
+    const fingerprint = await scope.readWorkshopWorldbookSnapshot('First', { shape: 'fingerprint' });
+
+    expect(tavern.count('worldinfo', 'First')).toBe(1);
+    // A historical caller still gets a detached copy; current shapes share one parse.
+    expect(legacy.raw).not.toBe(lent.raw);
+    expect(fingerprint.raw).toBe(lent.raw);
+    expect(lent.raw).toEqual(tavern.state.worldbooks.get('First'));
+    expect(legacy.raw).toEqual(lent.raw);
+    expect(lent.entries).toEqual(legacy.entries);
+    expect(fingerprint.entries).toEqual([]);
+  });
+
+  it('reads the same fingerprint without projecting entries', async () => {
+    const tavern = createTavern();
+    const reader = tavern.adapter.createReadScope();
+    const full = await runPromise(reader.readWorldbook('First', { skipUnusableEntries: false }));
+    const fingerprint = await runPromise(reader.readWorldbook('First', { fingerprintOnly: true }));
+    reader.close();
+    expect(fingerprint).toEqual({ name: 'First', entries: [], rawFingerprint: full.rawFingerprint, unusableItems: [] });
+    expect(full.entries).toHaveLength(1);
+  });
+
+  it.each(['entries', 'fingerprint', undefined])('refuses a book without an entry record (shape %s)', async (shape) => {
+    const tavern = createTavern();
+    tavern.state.worldbooks.set('First', { entries: [] as unknown as FixtureWorldbook['entries'] });
+    await expect(openScope(tavern).readWorkshopWorldbookSnapshot('First', { shape }))
+      .rejects.toMatchObject({ reason: 'worldbook-response-invalid' });
+  });
+
+  it('releases only a settled body, never a pending or failed read', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const tavern = createTavern({ beforeResponse: async (pathname, body) => {
+      if (pathname === '/api/worldinfo/get' && body.name === 'First') await held;
+    } });
+    const scope = openScope(tavern);
+    const pending = scope.readWorkshopWorldbookSnapshot('First', { shape: 'entries' });
+    await vi.waitFor(() => expect(tavern.count('worldinfo', 'First')).toBe(1));
+    scope.releaseWorkshopWorldbook('First');
+    const joined = scope.readWorkshopWorldbookSnapshot('First', { shape: 'entries' });
+    release();
+    expect((await joined).raw).toBe((await pending).raw);
+    expect(tavern.count('worldinfo', 'First')).toBe(1);
+
+    scope.releaseWorkshopWorldbook('First');
+    await scope.readWorkshopWorldbookSnapshot('First', { shape: 'entries' });
+    expect(tavern.count('worldinfo', 'First')).toBe(2);
+
+    tavern.state.failedPath = '/api/worldinfo/get';
+    await expect(scope.readWorkshopWorldbookSnapshot('Second', { shape: 'entries' })).rejects.toBeDefined();
+    scope.releaseWorkshopWorldbook('Second');
+    await expect(scope.readWorkshopWorldbookSnapshot('Second', { shape: 'entries' })).rejects.toBeDefined();
+    expect(tavern.count('worldinfo', 'Second')).toBe(1);
   });
 });

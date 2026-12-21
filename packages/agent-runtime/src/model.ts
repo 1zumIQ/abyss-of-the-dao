@@ -2,7 +2,7 @@ import 'server-only';
 
 import { type LanguageModel, type LanguageModelMiddleware, wrapLanguageModel } from 'ai';
 
-import { agentGatewayId, readAgentProviderKey, type AgentModelAccess, type AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
+import { agentGatewayId, agentProviderKey, type AgentModelAccess, type AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import type { AgentProvider, AgentSettings } from '@daoyuan/agent-runtime/settings';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -211,10 +211,7 @@ const createProviderModel = Effect.fn('agent-runtime.create-provider-model')(fun
 });
 
 const requiredKey = Effect.fn('agent-runtime.required-key')(function* (env: object, access: AgentModelAccess, provider: AgentProvider): Effect.fn.Return<string, unknown> {
-  const read = yield* awaitPort(readAgentProviderKey(env, access, provider));
-  if (read.key !== null) return read.key;
-  throw new Error(
-    `The ${access.agent} key secret of provider ${provider.id} is not set`,
-    'storeFailure' in read ? { cause: read.storeFailure } : undefined,
-  );
+  const key = yield* awaitPort(agentProviderKey(env, access, provider));
+  if (key === null) return yield* Effect.fail(new Error(`The ${access.agent} key secret of provider ${provider.id} is not set`));
+  return key;
 });

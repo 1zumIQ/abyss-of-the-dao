@@ -17,22 +17,22 @@ const PROTAGONIST_FIELDS = [
   { key: 'spiritRoot', label: 'Spiritual root', paragraph: true },
   { key: 'identity', label: 'Identity', paragraph: true },
   { key: 'appearance', label: 'Appearance', paragraph: true },
-] as const satisfies readonly TextFieldDefinition<keyof ProtagonistFields>[];
+] as const satisfies readonly OpeningTextFieldDefinition<keyof ProtagonistFields>[];
 
 const COMPANION_FIELDS = [
   { key: 'name', label: 'Name', maxLength: OPENING_NAME_MAX_LENGTH },
   { key: 'gender', label: 'Gender' },
   { key: 'race', label: 'Race' },
-  { key: 'realm', label: 'Realm' },
   { key: 'age', label: 'Age' },
+  { key: 'realm', label: 'Realm' },
   { key: 'appearance', label: 'Appearance', paragraph: true },
   { key: 'clothing', label: 'Clothing', paragraph: true },
   { key: 'personality', label: 'Personality', paragraph: true },
   { key: 'abilities', label: 'Abilities', paragraph: true },
   { key: 'backstory', label: 'Backstory', paragraph: true },
-] as const satisfies readonly TextFieldDefinition<keyof CompanionFields>[];
+] as const satisfies readonly OpeningTextFieldDefinition<keyof CompanionFields>[];
 
-type TextFieldDefinition<Key extends string> = Readonly<{
+export type OpeningTextFieldDefinition<Key extends string> = Readonly<{
   key: Key;
   label: string;
   maxLength?: number;
@@ -50,10 +50,10 @@ export function openingValueLabel(key: string, locale: Locale = DEFAULT_LOCALE):
     : key;
 }
 
-export function getProtagonistFields(locale: Locale = DEFAULT_LOCALE) {
+export function getProtagonistFields(locale: Locale = DEFAULT_LOCALE): readonly OpeningTextFieldDefinition<typeof PROTAGONIST_FIELDS[number]['key']>[] {
   return PROTAGONIST_FIELDS.map((field) => ({ ...field, label: openingValueLabel(field.key, locale) }));
 }
 
-export function getCompanionFields(locale: Locale = DEFAULT_LOCALE) {
+export function getCompanionFields(locale: Locale = DEFAULT_LOCALE): readonly OpeningTextFieldDefinition<typeof COMPANION_FIELDS[number]['key']>[] {
   return COMPANION_FIELDS.map((field) => ({ ...field, label: openingValueLabel(field.key, locale) }));
 }

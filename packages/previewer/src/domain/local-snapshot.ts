@@ -2,9 +2,8 @@ import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import {
   workshopTavernRegexEnabledFromDisabled,
   type WorkshopTavernEnvironmentV1,
-  type WorkshopTavernExternalRegexV1,
-  type WorkshopTavernCapturedInstallationSummaryV2,
-  type WorkshopTavernCapturedComponentSelectionV1,
+  type WorkshopTavernExternalRegexLocatorV1,
+  type WorkshopTavernCapturedInstallationSummaryV3,
   type WorkshopTavernObservableEntryV2,
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernScriptExecutionV1,
@@ -173,7 +172,7 @@ export type LocalExecutionGatesV1 = Pick<
  * usable one or an unusable item the capture accounted for.
  */
 export type LocalExternalRegexV1 = Readonly<{
-  scope: WorkshopTavernExternalRegexV1['scope'];
+  scope: WorkshopTavernExternalRegexLocatorV1['scope'];
   /** 1-based position in the host collection. */
   position: number;
   /** Null when an unusable item's stored ID is not a readable identifier. */
@@ -181,25 +180,6 @@ export type LocalExternalRegexV1 = Readonly<{
   name: string | null;
   effectiveEnabled: boolean | null;
 }>;
-
-/**
- * The host position of each captured item of one collection, in captured
- * order: captured items fill the positions its unusable items leave free.
- */
-export function capturedHostPositionsV1(
-  capturedCount: number,
-  unusableItems: readonly WorkshopTavernSnapshotUnusableItemV1[],
-  scope: WorkshopTavernSnapshotUnusableItemV1['scope'],
-): readonly number[] {
-  const taken = new Set(unusableItems.flatMap((item) => (
-    item.scope === scope ? [item.position] : []
-  )));
-  const positions: number[] = [];
-  for (let position = 1; positions.length < capturedCount; position += 1) {
-    if (!taken.has(position)) positions.push(position);
-  }
-  return Object.freeze(positions);
-}
 
 type LocalRegexExecutionScopeV1 = 'character' | 'global' | 'preset';
 
@@ -257,8 +237,8 @@ export type LocalSnapshotV1 = Readonly<{
   resourceUsage: LocalSnapshotResourceUsageV1;
   tavern: Readonly<{
     snapshotId: string;
-    installation: WorkshopTavernCapturedInstallationSummaryV2 | null;
-    componentSelection: WorkshopTavernCapturedComponentSelectionV1 | null;
+    /** The captured Ledger, including the installed in-place replacements. */
+    installation: WorkshopTavernCapturedInstallationSummaryV3 | null;
     diagnostics: readonly WorkshopTavernSnapshotV4['diagnostics'][number][];
     /** Every stored item of a covered collection the capture could not use. */
     unusableItems: readonly WorkshopTavernSnapshotUnusableItemV1[];

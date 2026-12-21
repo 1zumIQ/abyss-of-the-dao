@@ -1,27 +1,37 @@
-import { workshopTavernSnapshotSchemaV4 } from '@daoyuan/domain/tavern';
+import { packageIntentCommandSchema } from '@daoyuan/previewer/domain/package-intent';
+import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
+import {
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  workshopTavernSnapshotSchemaV4,
+} from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { z } from 'zod';
 import {
   localSnapshotDecodeErrorCodes,
+  workshopPreviewFailureStageCodes,
+  type WorkshopPreviewImportStage,
   type LocalSnapshotDecodeError,
 } from '@daoyuan/previewer/domain/errors';
 
 import {
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
-  localSnapshotResourceNames,
+  localSnapshotResourceViolationSchema,
 } from '@daoyuan/previewer/domain/limits';
 import {
+  actionIdSchema,
   localPreviewDirectSwitchActionSchemaV1,
+  poolPlanSchema,
 } from '@daoyuan/previewer/domain/proposal';
 import {
   localPreviewPackageContentEntrySelectionSchemaV1,
+  packageContentOperationSchema,
 } from '@daoyuan/previewer/domain/package-release-content';
 import {
   localPreviewSolverFailureStages,
 } from '@daoyuan/previewer/domain/resolver/kernel';
 import {
   REGISTRY_PREVIEW_MAX_RELEASES,
-  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+  registryDocumentBudgetViolation,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
@@ -29,28 +39,17 @@ import {
 } from '@daoyuan/domain/registry/authority';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
-  createEmptyLocalPreviewProjectionV1,
   localPreviewProfileViolationSchemaV1,
   localPreviewProjectionSchemaV1,
   type LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
 import {
   localPreviewNoVerdictReasons,
-  type LocalPreviewNoVerdictReason,
 } from '@daoyuan/previewer/domain/verdict';
 
 import { workshopWorkerExceptionSchema } from './worker-exception';
 
-export function createEmptyWorkshopPreviewWorkerProjection(
-  reason: LocalPreviewNoVerdictReason = 'pending-card-context',
-) {
-  return createEmptyLocalPreviewProjectionV1(reason);
-}
-
-const actionIdSchema = z.string()
-  .min(1)
-  .max(128)
-  .regex(/^[A-Za-z0-9_-]+$/u);
+export { createEmptyLocalPreviewProjectionV1 as createEmptyWorkshopPreviewWorkerProjection } from '@daoyuan/previewer/view-model/empty-projection';
 
 const sessionRevisionSchema = z.number().int().nonnegative().safe();
 const releaseDocumentRequestIdSchema = actionIdSchema;
@@ -86,43 +85,16 @@ const actionMetadataShape = {
   actionId: actionIdSchema,
 } as const;
 
-const publicPackageIdSchema = z.string().min(1).max(512);
-const publicPackageVersionSchema = z.string().min(1).max(64);
-
 const releaseDocumentBytesSchema = z.object({
   bytes: releaseDocumentBytesValueSchema,
 });
 
-const releaseDocumentClosureBytesSchema = z.unknown().superRefine(
-  (input: unknown, context) => {
-    if (!Array.isArray(input)) return;
-    let totalBytes = 0;
-    for (const value of input) {
-      if (typeof value !== 'object' || value === null) continue;
-      const bytes = (value as Record<PropertyKey, unknown>).bytes;
-      if (bytes instanceof Uint8Array) totalBytes += bytes.byteLength;
-      if (totalBytes > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) {
-        context.addIssue({
-          code: 'custom',
-          message: 'ReleaseDocument closure bytes exceed the client profile',
-        });
-        return;
-      }
-    }
-  },
-).pipe(
-  z.array(releaseDocumentBytesSchema).max(REGISTRY_PREVIEW_MAX_RELEASES),
-);
-
-const packageIntentSchema = z.discriminatedUnion('operation', [
-  z.object({ operation: z.literal('add-unlocked') }),
-  z.object({
-    operation: z.literal('pin'),
-    version: publicPackageVersionSchema,
-  }),
-  z.object({ operation: z.literal('remove') }),
-  z.object({ operation: z.literal('clear') }),
-]);
+const releaseDocumentClosureBytesSchema = z.array(releaseDocumentBytesSchema).superRefine((documents, context) => {
+  const bytes = documents.reduce((total, document) => total + document.bytes.byteLength, 0);
+  if (registryDocumentBudgetViolation(documents.length, bytes)) {
+    context.addIssue({ code: 'custom', message: 'ReleaseDocument closure exceeds the client profile' });
+  }
+});
 
 const workshopPreviewWorkerBaseRequestSchema = z.discriminatedUnion(
   'kind',
@@ -141,16 +113,12 @@ const workshopPreviewWorkerBaseRequestSchema = z.discriminatedUnion(
     z.object({
       ...actionMetadataShape,
       kind: z.literal('set-package-intent'),
-      packageId: publicPackageIdSchema,
-      intent: packageIntentSchema,
+      ...packageIntentCommandSchema.shape,
     }),
     z.object({
       ...actionMetadataShape,
       kind: z.literal('set-package-intents'),
-      intents: z.array(z.object({
-        packageId: publicPackageIdSchema,
-        intent: packageIntentSchema,
-      }))
+      intents: z.array(packageIntentCommandSchema)
         .min(1)
         .max(REGISTRY_PREVIEW_MAX_RELEASES)
         .refine((intents) => (
@@ -159,16 +127,16 @@ const workshopPreviewWorkerBaseRequestSchema = z.discriminatedUnion(
     }),
     z.object({
       ...actionMetadataShape,
-      kind: z.literal('select-component'),
-      componentId: z.string().min(1).max(160).regex(/^daoyuan\.[^\s:]+$/u),
-    }),
-    z.object({
-      ...actionMetadataShape,
       kind: z.literal('undo'),
     }),
     z.object({
       ...actionMetadataShape,
       kind: z.literal('reset-changes'),
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('release-document-load-failed'),
+      requestId: releaseDocumentRequestIdSchema,
     }),
     z.object({
       ...actionMetadataShape,
@@ -183,18 +151,12 @@ const workshopPreviewWorkerBaseRequestSchema = z.discriminatedUnion(
   ],
 );
 
-const packageContentActionSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('restore-entry-original'),
-    entryId: localPreviewPackageContentEntrySelectionSchemaV1.shape.entryId,
-  }),
-  z.object({ kind: z.literal('restore-package-original') }),
-]);
+const replacementTargetSchema = z.strictObject({
+  packageId: z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+  entryId: z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+});
 
-/**
- * Actual-only verification and direct local-edit actions never invoke a
- * resolver and therefore cannot produce a verdict.
- */
+// A direct switch can trigger one optional pool solve on a supported card.
 const workshopPreviewWorkerLocalActionRequestSchema = z.union([
   workshopPreviewWorkerBaseRequestSchema,
   z.discriminatedUnion('kind', [
@@ -218,7 +180,21 @@ const workshopPreviewWorkerLocalActionRequestSchema = z.union([
       kind: z.literal('apply-package-content'),
       packageId: localPreviewPackageContentEntrySelectionSchemaV1.shape.packageId,
       version: localPreviewPackageContentEntrySelectionSchemaV1.shape.version,
-      operation: packageContentActionSchema,
+      operation: packageContentOperationSchema,
+    }),
+    // Restores entries patched in place to the content their providers
+    // expect, overwriting local edits on the next apply. Kept as an undoable
+    // intent; only a proposed target whose observed content differs counts.
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('restore-replacement-targets'),
+      targets: z.array(replacementTargetSchema)
+        .min(1)
+        .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
+        .refine((targets) => (
+          new Set(targets.map(workshopEntryPatchTargetKey)).size
+            === targets.length
+        ), 'Replacement targets must be unique'),
     }),
   ]),
 ]);
@@ -248,6 +224,22 @@ const workerPackageIntentDirectionSchema = z.enum(['install', 'uninstall']);
 const workerCardSummarySchema = z.object({
   status: z.enum(['generic', 'exact', 'unsupported-card']),
   coreVersion: z.string().nullable(),
+  bundleControls: z.object({
+    directoryChanged: z.boolean(),
+    directDirectory: z.boolean(),
+    bundles: z.array(z.object({
+      packageId: z.string().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+      /** The card's name for a preinstalled bundle; null for Workshop Injection, which the UI names. */
+      displayName: z.string().nullable(),
+      installed: z.boolean(),
+      entries: z.array(z.object({
+        entryId: z.string().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+        name: z.string(),
+        enabled: z.boolean().nullable(),
+        editable: z.boolean(),
+      })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+    })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+  }).optional(),
 });
 
 const workerReleaseDocumentFetchResourceSchema = z.object({
@@ -264,6 +256,7 @@ const workshopPreviewWorkerViewStateBaseSchema = z.object({
   // longer applies.
   baseline: z.number().int().nonnegative().safe(),
   undoDepth: z.number().int().nonnegative().safe(),
+  poolPlan: poolPlanSchema.optional(),
   // Direction of the committed package intent; null for non-package actions
   // and idempotent intents.
   packageIntentDirection: workerPackageIntentDirectionSchema.nullable(),
@@ -330,20 +323,9 @@ const workshopPreviewWorkerActionErrorCodeSchema = z.enum([
   'CLIENT_PROFILE_LIMIT_EXCEEDED',
 ]);
 
-const localSnapshotResourceViolationSchema = z.object({
-  resource: z.enum(localSnapshotResourceNames),
-  limit: z.number().int().nonnegative().safe(),
-  actual: z.number().int().nonnegative().safe(),
-  stage: z.enum(['file-preflight', 'decoded-input', 'json-structure']),
-});
-
 const workshopPreviewFailureDiagnosticSchema = z.object({
-  stage: z.enum(['snapshot-decode', 'snapshot-import', 'release-document-load', 'automatic-check']),
-  code: z.enum([
-    'TAVERN_SNAPSHOT_DECODE_FAILED', 'TAVERN_SNAPSHOT_IMPORT_FAILED',
-    'RELEASE_DOCUMENT_LOAD_FAILED', 'AUTOMATIC_CHECK_FAILED',
-    'LOCAL_PREVIEW_PROJECTION_INVALID',
-  ]).optional(),
+  stage: z.enum(Object.keys(workshopPreviewFailureStageCodes) as WorkshopPreviewImportStage[]),
+  code: z.enum([...Object.values(workshopPreviewFailureStageCodes), 'LOCAL_PREVIEW_PROJECTION_INVALID']).optional(),
   /** Present when a client profile limit actually stopped the check. */
   profileViolation: localPreviewProfileViolationSchemaV1.optional(),
 });
@@ -447,6 +429,7 @@ const workshopPreviewWorkerResponseSchema =
     z.object({
       ...actionMetadataShape,
       kind: z.literal('release-document-fetch-plan'),
+      optionalPool: z.literal(true).optional(),
       requestId: releaseDocumentRequestIdSchema,
       resources: z.array(workerReleaseDocumentFetchResourceSchema)
         .max(REGISTRY_PREVIEW_MAX_RELEASES),
@@ -464,6 +447,9 @@ export type WorkshopPreviewWorkerRequest = z.infer<
 export type WorkshopPreviewWorkerResponse = z.infer<
   typeof workshopPreviewWorkerResponseSchema
 >;
+export type ReleaseDocumentFetchPlan = Extract<WorkshopPreviewWorkerResponse, {
+  kind: 'release-document-fetch-plan';
+}>;
 export type WorkshopPreviewWorkerViewState = z.infer<
   typeof workshopPreviewWorkerViewStateSchema
 >;

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
+import { workshopAddedEntries, workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
 } from '@daoyuan/publication/domain/build-plan';
@@ -18,24 +18,25 @@ import {
 } from '@daoyuan/domain/resolution/contracts';
 import {
   projectValidationSnapshotToSubmissionContent,
+  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   encodeSubmissionContent,
   encodeValidationExecutionReport,
-  sha256CanonicalJson,
 } from '@daoyuan/validation/server/canonical';
 import {
   storedReviewSnapshot,
   createReviewTestCatalog as createValidTrustedCatalog,
   createReviewTestSnapshot as createValidValidationSnapshot,
   reviewTestIds as validationTestIds,
-} from './test-fixtures';
+} from './__fixtures__/review';
 
 import type {
   ReviewSubmissionRead,
   WorkshopReviewDecisionPersistence,
   WorkshopReviewReadPersistence,
 } from './persistence';
+import { materializeApprovalCatalog } from '@daoyuan/publication/server/approval-catalog';
 import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
 import {
   createWorkshopReviewDecisionOperation,
@@ -50,9 +51,10 @@ import {
   type ReviewDecisionAnalysisParticipant,
   type ReviewDecisionAnalysisSubject,
 } from './decision-participant';
-import { createWorkshopReviewReadOperations } from './read-operations';
+import { createWorkshopReviewReadOperations, type ReviewReplacementOriginalReader } from './read-operations';
 import { projectReviewMutationToken } from './transport';
 import {
+  createSubmissionOriginals,
   createStoredSubmissionContent,
   createTestEntryContentStore,
   createValidScriptValidationDraft,
@@ -356,7 +358,7 @@ function decisionCommand(
 
 function frozenCatalog(value = createValidTrustedCatalog()) {
   const envelope = trustedCatalogSnapshotCodec.encode(value);
-  const encoded = sha256CanonicalJson(envelope);
+  const encoded = canonicalJsonIdentity(envelope);
   return {
     envelope,
     catalogHash: encoded.sha256,
@@ -371,6 +373,8 @@ function service(
     currentRulesetVersion?: string;
     analysis?: ReviewDecisionAnalysisParticipant<null>;
     entryContent?: ReviewEntryContentResolverFactory;
+    replacementOriginals?: ReviewReplacementOriginalReader;
+    baseline?: StoredSubmissionContentData;
   }> = {},
 ) {
   const generated = [
@@ -380,7 +384,7 @@ function service(
     ids.plannedRelease,
     ids.attempt,
   ];
-  const baseline = { readBaseline: async () => null };
+  const baseline = { readBaseline: async () => options.baseline ?? null };
   const catalog = { readCurrent: async () => options.catalog ?? frozenCatalog() };
   const read = createWorkshopReviewReadOperations({
     persistence,
@@ -388,6 +392,7 @@ function service(
     catalog,
     currentRulesetVersion: options.currentRulesetVersion ?? report.rulesetVersion,
     entryContent: options.entryContent ?? (() => entryContentStore.resolver),
+    ...(options.replacementOriginals ? { replacementOriginals: options.replacementOriginals } : {}),
   });
   const decide = createWorkshopReviewDecisionOperation({
     readPersistence: persistence,
@@ -810,6 +815,8 @@ describe('Workshop review decision operation', () => {
       compatibleCoreVersions: ['5.2.0'],
       attemptCount: 1,
       failedAttemptCount: 0,
+      ineligibleReleases: [],
+      ineligibleReleaseCount: 0,
     });
     expect(detail.validation.evidence).toEqual({
       isStale: true,
@@ -858,12 +865,20 @@ describe('Workshop review decision operation', () => {
           buildProfile: PUBLICATION_BUILD_PROFILE_V1,
           publicStoreIdentity: 'workshop-preview-blob-public',
           publicOrigin: 'https://workshop-preview.public.blob.example.test',
-          approvalCatalog: catalog.envelope,
-          approvalCatalogHash: catalog.catalogHash,
+          approvalCatalogReference: expect.objectContaining({ catalogSchemaVersion: 2 }),
+          approvalCatalogHash: expect.any(String),
           frozenAt: '2026-07-19T00:00:30.000Z',
         },
       }),
     }));
+    const publication = persistDecision.mock.calls[0]![1].publication!;
+    const frozen = materializeApprovalCatalog(
+      publication.buildPlan.approvalCatalogReference!,
+      publication.buildPlan.approvalCatalogHash,
+      publication.approvalCardManifests,
+    );
+    // The candidate reaches none of catalog B's packages, so its approval freezes only B's cards.
+    expect(frozen).toEqual({ cardManifests: currentCatalog.cardManifests, packages: [] });
   });
 
   it('replays an exact rejection and conflicts on changed or opposite commands', async () => {
@@ -950,7 +965,7 @@ describe('Workshop review decision operation', () => {
           dependencies: content.dependencies,
           conflicts: content.conflicts,
           contentVersion: 1,
-          entries: Object.entries(content.entries).map(([entryId, entry]) => ({
+          entries: workshopAddedEntries(content.entries).map(([entryId, entry]) => ({
             entryId,
             kind: entry.type,
             defaultEnabled: workshopEntryDefaultEnabled(entry),
@@ -1032,7 +1047,7 @@ describe('Workshop review reads', () => {
       };
       const content = storedReviewContent({
         ...submissionRead().content,
-        entries: { ...submissionRead().content.entries, [entryId]: { type: 'regex', content: nativeRegex } },
+        entries: { ...submissionRead().content.entries, [entryId]: { type: 'regex', operation: 'add', content: nativeRegex } },
       } as never);
       const envelope = { schemaVersion: 4 as const, data: content };
       const raw = await reviewOf({
@@ -1041,7 +1056,7 @@ describe('Workshop review reads', () => {
         contentEnvelope: envelope,
         storedContent: storedContentRow(envelope),
       }).getSubmissionEntry(actor(['moderator']), null, ids.submission, entryId);
-      expect(raw.content).toMatchObject({ substituteRegex: 1, minDepth: 2 });
+      expect(raw).toMatchObject({ operation: 'add', content: { substituteRegex: 1, minDepth: 2 } });
     });
 
     it('returns the native script body through a lazily loaded package resolver', async () => {
@@ -1056,6 +1071,7 @@ describe('Workshop review reads', () => {
         contentVersion: submission.content.contentVersion,
         entryId: scriptEntryId,
         type: 'script',
+        operation: 'add',
         content: nativeScript.content,
       });
       expect(packages).toEqual([submission.queueItem.packageRecordId]);
@@ -1077,7 +1093,9 @@ describe('Workshop review reads', () => {
         enabled: boolean;
         source: Readonly<{ privateObjectId: string; blobId: string; byteLength: number }>;
       }>;
-      const original = { schemaVersion: 3, data: { entries: { [scriptEntryId]: nativeScript } } };
+      // A legacy record predates entry operations: its native body states none.
+      const legacyScript = { type: 'script', content: nativeScript.content };
+      const original = { schemaVersion: 3, data: { entries: { [scriptEntryId]: legacyScript } } };
       const marked = {
         schemaVersion: 3,
         data: {
@@ -1095,7 +1113,7 @@ describe('Workshop review reads', () => {
       await expect(reviewOf(scriptSubmission(storedContentRow(marked, original)))
         .getSubmissionEntry(moderator, null, ids.submission, scriptEntryId))
         .resolves.toMatchObject({ content: nativeScript.content });
-      const tampered = { ...nativeScript, content: { ...nativeScript.content, content: 'tampered();' } };
+      const tampered = { ...legacyScript, content: { ...nativeScript.content, content: 'tampered();' } };
       await expect(reviewOf(scriptSubmission(storedContentRow(marked, {
         ...original, data: { entries: { [scriptEntryId]: tampered } },
       }))).getSubmissionEntry(moderator, null, ids.submission, scriptEntryId))
@@ -1555,4 +1573,150 @@ describe('Workshop review submission access gate', () => {
       await expect(detail.getSubmission(admin, null, ids.submission)).rejects.toMatchObject({ code });
     },
   );
+});
+
+describe('Workshop review of in-place replacements', () => {
+  const replacementId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab4';
+  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow_field' };
+  const base = submissionRead();
+  const addedEntry = Object.values(base.content.entries)[0] as Readonly<{
+    type: 'worldbook';
+    content: Readonly<{ displayName: string; worldbook: Readonly<Record<string, unknown>>; images: readonly unknown[] }>;
+  }>;
+  /** The built-in entry's published original: a Worldbook entity whose image is already published. */
+  const original = {
+    ...addedEntry.content,
+    displayName: 'Snow field',
+    worldbook: { ...addedEntry.content.worldbook, comment: 'Snow field', content: 'An empty field.' },
+    images: [{ url: 'https://assets.example.test/snow.webp', theme: 'Snow', tags: [] }],
+  };
+
+  function withReplacement(patch: readonly Readonly<Record<string, unknown>>[] | { baseVersion: string; baseHash: string; diff: string }): ReviewSubmissionRead {
+    const replaced = storedReviewContent({
+      ...base.content,
+      entries: { ...base.content.entries, [replacementId]: {
+        type: 'worldbook', operation: 'replace', target, ...('diff' in patch ? { textPatch: patch } : { patch }),
+      } },
+    } as never);
+    const envelope = { schemaVersion: 4 as const, data: replaced };
+    return { ...base, content: replaced, contentEnvelope: envelope, storedContent: storedContentRow(envelope) };
+  }
+
+  async function readRaw(submission: ReviewSubmissionRead, replacementOriginals?: ReviewReplacementOriginalReader) {
+    const review = service(persistenceMock(contentReads(submission)), {
+      entryContent: () => {
+        throw new Error('A Worldbook replacement reads no entry resource');
+      },
+      ...(replacementOriginals ? { replacementOriginals } : {}),
+    });
+    return (await review.openSubmissionEntry(actor(['moderator']), null, ids.submission, replacementId))();
+  }
+
+  const rewrite = [
+    { op: 'test', path: '/worldbook/content', value: 'An empty field.' },
+    { op: 'replace', path: '/worldbook/content', value: 'A field of fresh snow.' },
+  ];
+
+  it('evaluates the patch on the exact original the owner range admits, after the read transaction', async () => {
+    const originals = createSubmissionOriginals([{ target, kind: 'worldbook', ownerVersion: '5.2.0', content: original }]);
+    const submission = withReplacement(rewrite);
+    const review = service(persistenceMock(contentReads(submission)), { replacementOriginals: originals });
+    const opened = await review.openSubmissionEntry(actor(['moderator']), null, ids.submission, replacementId);
+    expect(originals.requests).toEqual([]);
+
+    expect(await opened()).toEqual({
+      contentVersion: submission.content.contentVersion,
+      entryId: replacementId,
+      type: 'worldbook',
+      operation: 'replace',
+      target,
+      patch: rewrite,
+      effect: {
+        status: 'patched',
+        ownerVersion: '5.2.0',
+        original,
+        result: { ...original, worldbook: { ...original.worldbook, content: 'A field of fresh snow.' } },
+      },
+    });
+    expect(originals.requests).toEqual([{
+      submissionId: ids.submission,
+      target,
+    }]);
+  });
+
+  it('shows the effective mixed template and its exact signed text patch to the reviewer', async () => {
+    const textPatch = {
+      baseVersion: '5.2.0',
+      baseHash: 'sha256:33854b93dbe38ddffe201c011bcf9344785b10fed1aaf998b4a15a0b1fc7fc96',
+      diff: '@@ -0,0 +1 @@\n+Hello <%= name %>\n',
+    };
+    const originals = createSubmissionOriginals([{ target, kind: 'worldbook', ownerVersion: '5.2.0', content: original }]);
+    expect(await readRaw(withReplacement(textPatch), originals)).toMatchObject({
+      textPatch, effect: { status: 'patched', result: { worldbook: { content: 'Hello <%= name %>\nAn empty field.' } } },
+    });
+  });
+
+  it('states an unavailable original instead of showing the bare patch', async () => {
+    const submission = withReplacement(rewrite);
+    const unavailable = { status: 'original-unavailable' };
+    // No reader, an unknown target, a failing reader and an original of another kind.
+    expect(await readRaw(submission)).toMatchObject({ effect: unavailable });
+    expect(await readRaw(submission, createSubmissionOriginals([]))).toMatchObject({ effect: unavailable });
+    expect(await readRaw(submission, async () => {
+      throw new Error('Release content is withdrawn');
+    })).toMatchObject({ effect: unavailable });
+    expect(await readRaw(submission, createSubmissionOriginals([{
+      target, kind: 'worldbook', ownerVersion: '5.2.0', content: { name: 'Not a Worldbook entity' },
+    }]))).toMatchObject({ effect: unavailable });
+  });
+
+  it('reports a patch that does not apply, keeping the original it was evaluated on', async () => {
+    const originals = createSubmissionOriginals([{ target, kind: 'worldbook', ownerVersion: '5.2.0', content: original }]);
+    expect(await readRaw(withReplacement([
+      { op: 'test', path: '/worldbook/content', value: 'Some other text.' },
+      { op: 'replace', path: '/worldbook/content', value: 'A field of fresh snow.' },
+    ]), originals)).toMatchObject({
+      effect: {
+        status: 'patch-invalid',
+        ownerVersion: '5.2.0',
+        original,
+        failure: { reason: 'operation-failed', operationIndex: 0, pointer: '/worldbook/content' },
+      },
+    });
+    // Renaming the lookup comment changes the target's identity.
+    expect(await readRaw(withReplacement([
+      { op: 'replace', path: '/worldbook/comment', value: 'Renamed' },
+    ]), originals)).toMatchObject({
+      effect: { status: 'patch-invalid', failure: { reason: 'identity-changed' } },
+    });
+    // The reviewer sees why a signed text patch does not apply, not a generic content failure.
+    expect(await readRaw(withReplacement({
+      baseVersion: '5.1.0', baseHash: `sha256:${'0'.repeat(64)}`, diff: '@@ -0,0 +1 @@\n+Hello\n',
+    }), originals)).toMatchObject({
+      effect: {
+        status: 'patch-invalid',
+        failure: { reason: 'text-base-mismatch', pointer: '/worldbook/content', baseVersion: '5.1.0' },
+      },
+    });
+  });
+
+  it('lists a replacement in the version diff by its target', async () => {
+    const submission = withReplacement(rewrite);
+    const review = service(persistenceMock({
+      ...contentReads(submission),
+      readSubmission: async () => ({ ok: true, value: submission }),
+    }));
+    const diff = await review.getDiff(actor(['moderator']), null, ids.submission);
+    expect(diff.entryChanges.map(({ entryId }) => entryId)).toContain(replacementId);
+    expect(diff.replacements).toEqual([{ entryId: replacementId, before: null, after: { target } }]);
+  });
+
+  it('resolves a submission that holds a replacement against its frozen catalog', async () => {
+    const submission = withReplacement(rewrite);
+    const detail = await service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: submission }),
+    })).getSubmission(actor(['moderator']), null, ids.submission);
+    expect(detail.contentSummary.entryCount).toBe(2);
+    expect(detail.resolution).toMatchObject({ resolverVersion: 2, ineligibleReleaseCount: 0 });
+  });
 });

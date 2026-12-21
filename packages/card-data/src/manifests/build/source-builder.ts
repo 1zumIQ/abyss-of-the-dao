@@ -1,40 +1,43 @@
 import { createHash } from 'node:crypto';
+import type { BoundEntry } from './builtin-entry-registry';
 
+import { matchCharacterPoolSlots } from '@daoyuan/domain/tavern/character-pool';
 import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
-import {
-  observeTavernHelperScriptTreesV1,
-  readTavernHelperCharacterScriptCollectionV1,
-} from '@daoyuan/domain/tavern/helper-script';
 
 import {
   REGISTERED_VERSION_KEYS,
 } from '@daoyuan/content/versioning';
 import {
   projectWorkshopDymodRegexToTavernV1,
-  projectWorkshopDymodRegexObservableV1,
-  projectWorkshopDymodWorldbookObservableV1,
 } from '@daoyuan/rules/tavern-projection';
 import { workshopDymodRegexEntrySchemaV1 } from '@daoyuan/domain/dymod/contracts';
 import {
+  mapCharacterPoolSlots,
   workshopCharacterPoolFindRegex,
   workshopCharacterPoolReplaceString,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   workshopTavernRegexSchemaV1,
-  workshopTavernObservableHashPayloadV1,
 } from '@daoyuan/domain/tavern';
 import { z } from 'zod';
 
 import {
+  CARD_MANIFEST_CURRENT_SCHEMA_VERSION,
   CARD_SOURCE_TYPES,
+  cardSourceIdKey,
+  cardSourceLocators,
+  type CardSourceLocator,
   builtinEntryIdSchema,
   cardComponentSchemaV1,
+  cardEntryGroupSchemaV1,
   cardManifestCodec,
+  cardManifestDataSchemaV2,
+  cardManifestEnvelopeSchemaV2,
   compareCardSourceNamesBinary,
   managedEntryDefinitionSchemaV1,
-  type CardComponentV1,
   type CardManifestEnvelopeV1,
+  type CardManifestEnvelopeV2,
   type CardSourceDescriptorV1,
   type CardSourceType,
   type ManagedEntryDefinitionV1,
@@ -45,20 +48,23 @@ import {
   cardSourceNameSchema,
 } from '@daoyuan/content/versioning/card-identity';
 import {
-  canonicalizeJson,
-} from '@daoyuan/schema/canonical-json';
-import {
   validateDecodedCardManifestCatalogIntegrity,
+  validateDecodedCardManifestCoreIntegrity,
 } from '@daoyuan/rules/card-manifest-integrity';
 import {
   getCardManifestRegistration,
 } from '@daoyuan/content/versioning/cards';
 
-const sourceWorldbookEntrySchema = z.looseObject({
-  id: z.number().int().nonnegative(),
-  comment: z.string(),
-  enabled: z.boolean(),
-});
+import {
+  canonicalCardSourceRecord,
+  canonicalCardSourceTavernObservable,
+  cardSourceJsonSchema,
+  observeCardSourceScripts,
+  type SourceRegexEntry,
+  type SourceWorldbookEntry,
+} from '../../card-source/records';
+
+export { cardSourceJsonSchema };
 
 const blankSourceWorldbookPlaceholderSchema = z.looseObject({
   content: z.literal(''),
@@ -74,96 +80,98 @@ const blankSourceWorldbookPlaceholderSchema = z.looseObject({
 });
 
 /** A blank editor row stays in the exact source and has no managed identity. */
-export function isBlankSourceWorldbookPlaceholder(entry: z.infer<typeof sourceWorldbookEntrySchema>): boolean {
+function isBlankSourceWorldbookPlaceholder(entry: SourceWorldbookEntry): boolean {
   return entry.comment === '' && blankSourceWorldbookPlaceholderSchema.safeParse(entry).success;
 }
 
-const sourceRegexEntrySchema = z.looseObject({
-  id: z.uuidv4().refine((value) => value === value.toLowerCase()),
-  scriptName: z.string(),
-  disabled: z.boolean(),
-});
-
-export const cardSourceJsonSchema = z.looseObject({
-  data: z.looseObject({
-    name: z.string(),
-    character_book: z.looseObject({
-      entries: z.array(sourceWorldbookEntrySchema),
-    }),
-    extensions: z.looseObject({
-      regex_scripts: z.array(sourceRegexEntrySchema),
-    }),
-  }),
-});
-
-const sourceWorldbookLocatorSchema = z.strictObject({
-  sourceType: z.literal('worldbook'),
-  sourceId: z.number().int().nonnegative(),
-  sourceName: z.string(),
-});
-
-const sourceRegexLocatorSchema = z.strictObject({
-  sourceType: z.literal('regex'),
-  sourceId: z.uuidv4().refine((value) => value === value.toLowerCase()),
-  sourceName: z.string(),
-});
-
-const sourceScriptLocatorSchema = sourceRegexLocatorSchema.extend({ sourceType: z.literal('script') });
-
-export function readCardSourceScripts(source: z.infer<typeof cardSourceJsonSchema>) {
-  const trees = observeTavernHelperScriptTreesV1(
-    readTavernHelperCharacterScriptCollectionV1(source.data.extensions),
-  );
-  if (trees === null) throw new CardManifestSourceMappingError('Source character scripts are unreadable');
-  return trees.flatMap((item) => item.kind === 'script' ? [item.script] : []);
+function readCardSourceScripts(source: z.infer<typeof cardSourceJsonSchema>) {
+  const scripts = observeCardSourceScripts(source);
+  if (scripts === null) throw new CardManifestSourceMappingError('Source character scripts are unreadable');
+  return scripts;
 }
 
-const cardManifestSourceMappingSchema = z.union([
-  z.strictObject({
-    entryId: builtinEntryIdSchema,
-    kind: z.literal('script'),
-    provenance: z.literal('source-backed'),
-    sourceLocator: sourceScriptLocatorSchema,
-  }),
-  z.strictObject({
-    entryId: builtinEntryIdSchema,
-    kind: z.literal('worldbook'),
-    provenance: z.literal('source-backed'),
-    sourceLocator: sourceWorldbookLocatorSchema,
-  }),
-  z.strictObject({
-    entryId: builtinEntryIdSchema,
-    kind: z.literal('character'),
-    provenance: z.literal('source-backed'),
-    sourceLocator: sourceWorldbookLocatorSchema,
-  }),
-  z.strictObject({
-    entryId: builtinEntryIdSchema,
-    kind: z.literal('regex'),
-    provenance: z.literal('source-backed'),
-    sourceLocator: sourceRegexLocatorSchema,
-  }),
-  z.strictObject({
-    entryId: builtinEntryIdSchema,
-    kind: z.literal('regex'),
-    provenance: z.literal('build-generated'),
-    derivedFromEntryId: builtinEntryIdSchema,
-    tavernRegex: workshopTavernRegexSchemaV1,
-  }),
-]);
+/** The source positions available to reviewed identities, in CardManifest order. */
+export function readCardSourceLocators(
+  source: z.output<typeof cardSourceJsonSchema>,
+  includeScripts: boolean,
+): CardSourceLocator[] {
+  const records: Record<CardSourceType, CardSourceLocator[]> = {
+    worldbook: source.data.character_book.entries
+      .filter((entry) => !isBlankSourceWorldbookPlaceholder(entry))
+      .map(({ id, comment }) => ({ sourceType: 'worldbook', sourceId: id, sourceName: comment })),
+    regex: source.data.extensions.regex_scripts.map(({ id, scriptName }) => (
+      { sourceType: 'regex', sourceId: id, sourceName: scriptName }
+    )),
+    script: includeScripts ? readCardSourceScripts(source).map(({ id, name }) => (
+      { sourceType: 'script', sourceId: id, sourceName: name }
+    )) : [],
+  };
+  return CARD_SOURCE_TYPES.flatMap((type) => records[type]);
+}
 
-export const cardManifestSourcePlanSchema = z.strictObject({
+function sourceMapping<Kind extends ManagedEntryDefinitionV1['kind'], Locator extends z.ZodObject>(
+  kind: Kind,
+  sourceLocator: Locator,
+) {
+  return z.strictObject({
+    entryId: builtinEntryIdSchema,
+    kind: z.literal(kind),
+    provenance: z.literal('source-backed'),
+    sourceLocator,
+  });
+}
+
+const sourceBackedMappingSchema = z.discriminatedUnion('kind', [
+  sourceMapping('script', cardSourceLocators.script),
+  sourceMapping('worldbook', cardSourceLocators.worldbook),
+  sourceMapping('character', cardSourceLocators.worldbook),
+  sourceMapping('regex', cardSourceLocators.regex),
+]);
+const generatedMappingSchema = z.strictObject({
+  entryId: builtinEntryIdSchema,
+  kind: z.literal('regex'),
+  provenance: z.literal('build-generated'),
+  derivedFromEntryId: builtinEntryIdSchema,
+  tavernRegex: workshopTavernRegexSchemaV1,
+});
+const cardManifestSourceMappingSchema = z.union([sourceBackedMappingSchema, generatedMappingSchema]);
+
+const cardManifestSourcePlanIdentitySchema = {
   coreVersion: cardCoreVersionSchema,
   source: z.strictObject({
     catalogVersion: z.enum(REGISTERED_VERSION_KEYS),
     formalName: cardSourceNameSchema,
     aliases: z.array(cardSourceNameSchema),
   }),
+};
+
+/**
+ * The reviewed plan of a v1 manifest: components and, for character-pool
+ * cards, the build-generated Workshop Regex. Only the shipped v1 cores are
+ * built from it, as the frozen reproduction of their published bytes.
+ */
+export const cardManifestSourcePlanSchema = z.strictObject({
+  ...cardManifestSourcePlanIdentitySchema,
   components: z.array(cardComponentSchemaV1),
   entries: z.array(cardManifestSourceMappingSchema),
 });
 
 export type CardManifestSourcePlan = z.infer<typeof cardManifestSourcePlanSchema>;
+
+/**
+ * The reviewed plan of a single-core v2 manifest: source-backed entries,
+ * their optional DLC ownership and the Entry Groups players browse them by.
+ */
+export const cardManifestSourcePlanSchemaV2 = z.strictObject({
+  ...cardManifestSourcePlanIdentitySchema,
+  entryGroups: z.array(cardEntryGroupSchemaV1),
+  preinstalledDlcs: cardManifestDataSchemaV2.shape.preinstalledDlcs,
+  entries: z.array(sourceBackedMappingSchema),
+});
+
+export type CardManifestSourcePlanV2 = z.infer<typeof cardManifestSourcePlanSchemaV2>;
+
+type CardManifestSourceMapping = z.infer<typeof cardManifestSourceMappingSchema>;
 
 const WORKSHOP_CHARACTER_POOL_SOURCE_ENTRY_ID_SET = new Set<string>(
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
@@ -174,11 +182,6 @@ const WORKSHOP_CHARACTER_POOL_SOURCE_ENTRY_ID_SET = new Set<string>(
 const SUPPORTED_WORKSHOP_CHARACTER_POOL_CORE_VERSIONS = new Set<string>(
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions,
 );
-
-type SourceBackedRegexPlanEntry = Extract<
-  z.infer<typeof cardManifestSourceMappingSchema>,
-  { readonly kind: 'regex'; readonly provenance: 'source-backed' }
->;
 
 function parseLegacyCharacterPool(replaceString: string): readonly string[] {
   let names: string[];
@@ -207,39 +210,12 @@ function parseLegacyCharacterPool(replaceString: string): readonly string[] {
   return Object.freeze(names);
 }
 
-function hasCompleteUniqueCharacterMatching(
-  pools: readonly (readonly string[])[],
-): boolean {
-  const matchedSlotByName = new Map<string, number>();
-  const assign = (slotIndex: number, seenNames: Set<string>): boolean => {
-    const pool = pools[slotIndex];
-    if (!pool) return false;
-    for (const name of pool) {
-      if (seenNames.has(name)) continue;
-      seenNames.add(name);
-      const occupiedSlot = matchedSlotByName.get(name);
-      if (
-        occupiedSlot === undefined
-        || assign(occupiedSlot, seenNames)
-      ) {
-        matchedSlotByName.set(name, slotIndex);
-        return true;
-      }
-    }
-    return false;
-  };
-  return pools.every((_, slotIndex) => assign(slotIndex, new Set()));
-}
-
 export function buildWorkshopCharacterPoolArtifacts(
   source: z.infer<typeof cardSourceJsonSchema>,
   coreVersion: string,
-  sourcePlanEntries: readonly SourceBackedRegexPlanEntry[],
+  reviewed: Iterable<BoundEntry>,
 ): Readonly<{
-  generatedEntries: readonly Extract<
-    z.infer<typeof cardManifestSourceMappingSchema>,
-    { readonly provenance: 'build-generated' }
-  >[];
+  generatedEntries: readonly z.output<typeof generatedMappingSchema>[];
   legacyPools: WorkshopLegacyCharacterPools;
 }> {
   if (!SUPPORTED_WORKSHOP_CHARACTER_POOL_CORE_VERSIONS.has(coreVersion)) {
@@ -247,24 +223,24 @@ export function buildWorkshopCharacterPoolArtifacts(
       `Core ${coreVersion} does not support Workshop character-pool injection`,
     );
   }
-  const mappingsByEntryId = new Map(
-    sourcePlanEntries.map((entry) => [entry.entryId, entry] as const),
-  );
+  const regexLocators = new Map([...reviewed].flatMap(({ entryId, kind, sourceLocator }) =>
+    kind === 'regex' && sourceLocator.sourceType === 'regex' ? [[entryId, sourceLocator] as const] : [],
+  ));
   const sourceRegexById = new Map(
     source.data.extensions.regex_scripts.map((entry) => [entry.id, entry] as const),
   );
   const seenPlaceholders = new Set<string>();
-  const legacyPools: Array<readonly string[]> = [];
-  const generatedEntries = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
+  const generatedEntries: z.output<typeof generatedMappingSchema>[] = [];
+  const legacyPools = mapCharacterPoolSlots(
     ({ generatedEntryId, slot: placeholder, sourceEntryId }, slotIndex) => {
-      const mapping = mappingsByEntryId.get(sourceEntryId);
-      if (!mapping) {
+      const locator = regexLocators.get(sourceEntryId);
+      if (!locator) {
         throw new CardManifestSourceMappingError(
           `Missing reviewed character-pool source entry: ${sourceEntryId}`,
         );
       }
-      const sourceRegex = sourceRegexById.get(mapping.sourceLocator.sourceId);
-      if (!sourceRegex || sourceRegex.scriptName !== mapping.sourceLocator.sourceName) {
+      const sourceRegex = sourceRegexById.get(locator.sourceId);
+      if (!sourceRegex || sourceRegex.scriptName !== locator.sourceName) {
         throw new CardManifestSourceMappingError(
           `Character-pool source locator no longer matches: ${sourceEntryId}`,
         );
@@ -291,10 +267,7 @@ export function buildWorkshopCharacterPoolArtifacts(
         normalizedSource.id,
         !normalizedSource.disabled,
       );
-      legacyPools[slotIndex] = parseLegacyCharacterPool(
-        normalizedSource.replaceString,
-      );
-      return cardManifestSourceMappingSchema.parse({
+      generatedEntries.push(generatedMappingSchema.parse({
         entryId: generatedEntryId,
         kind: 'regex',
         provenance: 'build-generated',
@@ -304,28 +277,18 @@ export function buildWorkshopCharacterPoolArtifacts(
           findRegex: generatedFindRegex,
           replaceString: workshopCharacterPoolReplaceString(coreVersion, slotIndex),
         },
-      });
+      }));
+      return parseLegacyCharacterPool(normalizedSource.replaceString);
     },
   );
-  if (
-    seenPlaceholders.size !== WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.length
-    || legacyPools.length !== WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.length
-  ) {
-    throw new CardManifestSourceMappingError(
-      'Character-pool Regex set is not an exact eight-slot implementation',
-    );
-  }
-  if (!hasCompleteUniqueCharacterMatching(legacyPools)) {
+  if (matchCharacterPoolSlots(legacyPools).includes(undefined)) {
     throw new CardManifestSourceMappingError(
       'Character-pool Regex set cannot produce eight unique legacy names',
     );
   }
   return {
-    generatedEntries: generatedEntries as ReadonlyArray<Extract<
-      z.infer<typeof cardManifestSourceMappingSchema>,
-      { readonly provenance: 'build-generated' }
-    >>,
-    legacyPools: legacyPools as unknown as WorkshopLegacyCharacterPools,
+    generatedEntries,
+    legacyPools,
   };
 }
 
@@ -371,12 +334,13 @@ export class CardManifestSourceCoverageError extends Error {
   }
 }
 
+/** The `contentHash` a source binding states: the RFC 8785 JCS SHA-256 of the exact source record. */
 function computeCardSourceRecordHash(
   sourceRecord: Readonly<Record<string, unknown>>,
 ): string {
   let canonicalRecord: string;
   try {
-    canonicalRecord = canonicalizeJson(sourceRecord);
+    canonicalRecord = canonicalCardSourceRecord(sourceRecord);
   } catch (error) {
     throw new CardManifestSourceMappingError(
       'Source entry cannot be represented as RFC 8785 JCS JSON',
@@ -386,15 +350,17 @@ function computeCardSourceRecordHash(
   return `sha256:${createHash('sha256').update(canonicalRecord, 'utf8').digest('hex')}`;
 }
 
+/**
+ * The `tavernObservableHash` a source binding states: the hash of the
+ * behavior the normalized Tavern reader observes in a Worldbook or Regex
+ * record or body.
+ */
 function computeSourceTavernObservableHash(
   sourceType: 'worldbook' | 'regex',
   sourceRecord: Readonly<Record<string, unknown>>,
 ): string {
   try {
-    const entry = sourceType === 'worldbook'
-      ? projectWorkshopDymodWorldbookObservableV1(sourceRecord)
-      : projectWorkshopDymodRegexObservableV1(sourceRecord);
-    const canonical = canonicalizeJson(workshopTavernObservableHashPayloadV1(entry));
+    const canonical = canonicalCardSourceTavernObservable(sourceType, sourceRecord);
     return `sha256:${createHash('sha256').update(canonical, 'utf8').digest('hex')}`;
   } catch (error) {
     throw new CardManifestSourceMappingError(
@@ -404,21 +370,23 @@ function computeSourceTavernObservableHash(
   }
 }
 
-function sourceMappingKey(sourceType: CardSourceType, sourceId: number | string): string {
-  return `${sourceType}:${sourceId}`;
-}
+type ResolvableSourcePlan = Readonly<{
+  coreVersion: string;
+  source: CardManifestSourcePlan['source'];
+  entries: readonly CardManifestSourceMapping[];
+  /** Components or Entry Groups: each lists its members in source order. */
+  groupings: readonly Readonly<{ id: string; memberEntryIds: readonly string[] }>[];
+}>;
 
 function resolveSourcePlan(
   source: z.infer<typeof cardSourceJsonSchema>,
-  planInput: unknown,
+  plan: ResolvableSourcePlan,
 ): Readonly<{
-  components: readonly CardComponentV1[];
   coreVersion: string;
   entries: readonly ManagedEntryDefinitionV1[];
   source: CardSourceDescriptorV1;
   coverage: CardManifestSourceCoverage;
 }> {
-  const plan = cardManifestSourcePlanSchema.parse(planInput);
   const registration = getCardManifestRegistration(plan.coreVersion);
   if (registration?.catalogVersion !== plan.source.catalogVersion) {
     throw new CardManifestSourceMappingError(
@@ -433,7 +401,7 @@ function resolveSourcePlan(
   }
 
   const worldbooksById = new Map<number, Readonly<{
-    entry: z.infer<typeof sourceWorldbookEntrySchema>;
+    entry: SourceWorldbookEntry;
     sourceIndex: number;
   }>>();
   for (const [sourceIndex, entry] of source.data.character_book.entries.entries()) {
@@ -444,7 +412,7 @@ function resolveSourcePlan(
   }
 
   const regexById = new Map<string, Readonly<{
-    entry: z.infer<typeof sourceRegexEntrySchema>;
+    entry: SourceRegexEntry;
     sourceIndex: number;
   }>>();
   for (const [sourceIndex, entry] of source.data.extensions.regex_scripts.entries()) {
@@ -468,7 +436,7 @@ function resolveSourcePlan(
   for (const mapping of plan.entries) {
     if (mapping.provenance === 'build-generated') continue;
     const { sourceLocator } = mapping;
-    const key = sourceMappingKey(sourceLocator.sourceType, sourceLocator.sourceId);
+    const key = cardSourceIdKey(sourceLocator.sourceType, sourceLocator.sourceId);
     if (mappedSourceKeys.has(key)) {
       throw new CardManifestSourceMappingError(
         `Source entry is mapped more than once: ${key}`,
@@ -620,14 +588,14 @@ function resolveSourcePlan(
     (entry) => !isBlankSourceWorldbookPlaceholder(entry),
   );
   const unmappedWorldbooks = reviewableWorldbooks
-    .filter((entry) => !mappedSourceKeys.has(sourceMappingKey('worldbook', entry.id)))
+    .filter((entry) => !mappedSourceKeys.has(cardSourceIdKey('worldbook', entry.id)))
     .map((entry) => ({ sourceId: entry.id, sourceName: entry.comment }));
   const unmappedRegex = source.data.extensions.regex_scripts
-    .filter((entry) => !mappedSourceKeys.has(sourceMappingKey('regex', entry.id)))
+    .filter((entry) => !mappedSourceKeys.has(cardSourceIdKey('regex', entry.id)))
     .map((entry) => ({ sourceId: entry.id, sourceName: entry.scriptName }));
 
   if (plan.entries.some((entry) => entry.kind === 'script')
-    && scripts.some((entry) => !mappedSourceKeys.has(sourceMappingKey('script', entry.id)))) {
+    && scripts.some((entry) => !mappedSourceKeys.has(cardSourceIdKey('script', entry.id)))) {
     throw new CardManifestSourceMappingError('Every source character script requires a reviewed mapping');
   }
 
@@ -637,15 +605,15 @@ function resolveSourcePlan(
       { sourceIndex, sourceType },
     ]),
   );
-  for (const component of plan.components) {
+  for (const grouping of plan.groupings) {
     const previousIndex = new Map<CardSourceType, number>();
-    for (const entryId of component.memberEntryIds) {
+    for (const entryId of grouping.memberEntryIds) {
       const position = sourcePositions.get(entryId);
       if (!position) continue;
       const previous = previousIndex.get(position.sourceType);
       if (previous !== undefined && position.sourceIndex <= previous) {
         throw new CardManifestSourceMappingError(
-          `Component ${component.id} member order does not follow source ${position.sourceType} order`,
+          `${grouping.id} member order does not follow source ${position.sourceType} order`,
         );
       }
       previousIndex.set(position.sourceType, position.sourceIndex);
@@ -664,7 +632,6 @@ function resolveSourcePlan(
   });
 
   return {
-    components: plan.components,
     coreVersion: plan.coreVersion,
     entries: managedEntries.map(({ entry }) => entry),
     source: {
@@ -684,9 +651,25 @@ function resolveSourcePlan(
   };
 }
 
+function resolveCoveredSourcePlan(
+  source: z.infer<typeof cardSourceJsonSchema>,
+  plan: ResolvableSourcePlan,
+) {
+  const resolved = resolveSourcePlan(source, plan);
+  if (
+    resolved.coverage.unmappedWorldbooks.length > 0
+    || resolved.coverage.unmappedRegex.length > 0
+  ) {
+    throw new CardManifestSourceCoverageError(resolved.coverage);
+  }
+  const contentVersion = lowestWorkshopEntryContentVersion(resolved.entries.map((entry) => ({ type: entry.kind })));
+  return { ...resolved, contentVersion };
+}
+
 /**
- * Generates a publishable manifest only when every non-placeholder Worldbook
- * entry and every source Regex has one reviewed mapping.
+ * Generates a publishable v1 manifest only when every non-placeholder
+ * Worldbook entry and every source Regex has one reviewed mapping. Only the
+ * shipped v1 cores are built this way, reproducing their published bytes.
  */
 export function buildCardManifestFromSource(
   sourceInput: unknown,
@@ -699,22 +682,48 @@ export function buildCardManifestFromParsedSource(
   source: z.infer<typeof cardSourceJsonSchema>,
   planInput: unknown,
 ): CardManifestEnvelopeV1 {
-  const resolved = resolveSourcePlan(source, planInput);
-  if (
-    resolved.coverage.unmappedWorldbooks.length > 0
-    || resolved.coverage.unmappedRegex.length > 0
-  ) {
-    throw new CardManifestSourceCoverageError(resolved.coverage);
-  }
-
-  const contentVersion = lowestWorkshopEntryContentVersion(resolved.entries.map((entry) => ({ type: entry.kind })));
+  const plan = cardManifestSourcePlanSchema.parse(planInput);
+  const resolved = resolveCoveredSourcePlan(source, { ...plan, groupings: plan.components });
   const manifest = cardManifestCodec.encode({
-    ...(contentVersion === 1 ? {} : { contentVersion }),
+    ...(resolved.contentVersion === 1 ? {} : { contentVersion: resolved.contentVersion }),
     coreVersion: resolved.coreVersion,
     source: resolved.source,
-    components: [...resolved.components],
+    components: [...plan.components],
     entries: [...resolved.entries],
   });
   validateDecodedCardManifestCatalogIntegrity(manifest.data);
+  return manifest;
+}
+
+/**
+ * Generates a single-core v2 manifest under the same coverage rule: every
+ * entry is source-backed and belongs to the core, and Entry Groups list
+ * them for browsing. It has no components and no generated entries.
+ */
+export function buildCardManifestV2FromSource(
+  sourceInput: unknown,
+  planInput: unknown,
+): CardManifestEnvelopeV2 {
+  return buildCardManifestV2FromParsedSource(cardSourceJsonSchema.parse(sourceInput), planInput);
+}
+
+export function buildCardManifestV2FromParsedSource(
+  source: z.infer<typeof cardSourceJsonSchema>,
+  planInput: unknown,
+): CardManifestEnvelopeV2 {
+  const plan = cardManifestSourcePlanSchemaV2.parse(planInput);
+  const resolved = resolveCoveredSourcePlan(source, { ...plan, groupings: plan.entryGroups });
+  const manifest = cardManifestEnvelopeSchemaV2.parse({
+    schemaVersion: CARD_MANIFEST_CURRENT_SCHEMA_VERSION,
+    data: {
+      coreVersion: resolved.coreVersion,
+      source: resolved.source,
+      ...(resolved.contentVersion === 1 ? {} : { contentVersion: resolved.contentVersion }),
+      entries: [...resolved.entries],
+      entryGroups: [...plan.entryGroups],
+      ...(plan.preinstalledDlcs && { preinstalledDlcs: plan.preinstalledDlcs }),
+    },
+  });
+  validateDecodedCardManifestCoreIntegrity(manifest.data);
   return manifest;
 }

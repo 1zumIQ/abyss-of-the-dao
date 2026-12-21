@@ -1,13 +1,13 @@
 import {
   isWorkshopEntryResourceReference,
-  materializeWorkshopEntries,
   type EntryContentResolver,
 } from '@daoyuan/domain/entry-content/resource';
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { materializeWorkshopEntries } from './resource-entries';
+export { materializeWorkshopEntries } from './resource-entries';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
 import { workshopEntryArchivePath } from '@daoyuan/domain/entry-content/facts';
-import type { WorkshopDraftEntry, WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import { createDymodPayloadSizeCheck } from '@daoyuan/domain/dymod/payload-limits';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { z } from 'zod';
@@ -19,7 +19,8 @@ import {
   type StoredSubmissionContentData,
   type SubmissionContentData,
 } from './content';
-import { submissionReleasedEntry } from './kinds';
+import { submissionEntry } from './kinds';
+import { workshopReplacementDocument, workshopEntryPatchSchema } from '@daoyuan/domain/entry-patch';
 import {
   validationSnapshotDataSchemaV3,
   validationSnapshotCodec,
@@ -40,13 +41,12 @@ export function decodePinnedValidationSnapshot(input: unknown) {
   return envelope;
 }
 
-/** Count the effective submitted body, including metadata and integer normalization. */
-function admitResourceEntries(): NonNullable<Parameters<typeof materializeWorkshopEntries>[3]> {
+function submittedResourceAdmission() {
   const checkFile = createDymodPayloadSizeCheck();
-  return (entryId, entry) => checkFile(
-    workshopEntryArchivePath(entry.type, entryId),
-    canonicalJsonByteLength(submissionReleasedEntry(entry as WorkshopDraftEntry).content),
-  );
+  return (id: string, entry: ReturnType<typeof submissionEntry>) => {
+    const document = entry.operation === 'replace' ? workshopReplacementDocument(entry) : entry.content;
+    checkFile(workshopEntryArchivePath(entry.type, id), canonicalJsonByteLength(document));
+  };
 }
 
 /**
@@ -58,14 +58,18 @@ export function materializeValidationSnapshot(
   resolver: EntryContentResolver,
 ): Promise<ValidationSnapshotDataV3> {
   const draft = snapshot.draft.data;
-  return runPromise(portStep(() => materializeWorkshopEntries(draft.entries, draft.contentVersion, resolver, admitResourceEntries())).pipe(
+  const admit = submittedResourceAdmission();
+  return runPromise(materializeWorkshopEntries(draft.entries, draft.contentVersion, resolver, (id, entry) => {
+    admit(id, submissionEntry(entry));
+    return entry;
+  }).pipe(
     Effect.map((entries) => validationSnapshotWith(snapshot, entries)),
   ));
 }
 
 function validationSnapshotWith(
   snapshot: StoredValidationSnapshotData,
-  entries: Awaited<ReturnType<typeof materializeWorkshopEntries>>,
+  entries: Record<string, unknown>,
 ): ValidationSnapshotDataV3 {
   const draft = snapshot.draft.data;
   if (pinnedRuleSnapshots.has(snapshot)) {
@@ -94,27 +98,18 @@ function validationSnapshotWith(
  * take their submitted form exactly as inline Draft entries do. Inline stored
  * entries are already submitted.
  */
-export function materializeSubmittedEntries<Entry extends Readonly<{ type: string }>>(
-  entries: Readonly<Record<string, Entry>>,
+export function materializeSubmittedEntries(
+  entries: StoredSubmissionContentData['entries'],
   contentVersion: WorkshopEntryContentVersion,
   resolver: EntryContentResolver,
-  admitResourceEntry?: Parameters<typeof materializeWorkshopEntries>[3],
-): Promise<Record<string, unknown>> {
-  return runPromise(submittedEntries(entries, contentVersion, resolver, admitResourceEntry));
-}
-
-function submittedEntries<Entry extends Readonly<{ type: string }>>(
-  entries: Readonly<Record<string, Entry>>,
-  contentVersion: WorkshopEntryContentVersion,
-  resolver: EntryContentResolver,
-  admitResourceEntry?: Parameters<typeof materializeWorkshopEntries>[3],
-): Effect.Effect<Record<string, unknown>, unknown> {
-  return portStep(() => materializeWorkshopEntries(entries, contentVersion, resolver, admitResourceEntry)).pipe(
-    Effect.map((materialized) => Object.fromEntries(Object.entries(materialized).map(([entryId, entry]) => [
-      entryId,
-      isWorkshopEntryResourceReference(entries[entryId]) ? submissionReleasedEntry(entry as never) : entry,
-    ]))),
-  );
+) {
+  const admit = submittedResourceAdmission();
+  return materializeWorkshopEntries(entries, contentVersion, resolver, (id, native) => {
+    const entry = submissionEntry(native);
+    if (entry.operation === 'replace') workshopEntryPatchSchema.parse(entry.patch);
+    admit(id, entry);
+    return entry;
+  });
 }
 
 /**
@@ -125,7 +120,7 @@ export function materializeSubmissionContent(
   content: StoredSubmissionContentData,
   resolver: EntryContentResolver,
 ): Promise<SubmissionContentData> {
-  return runPromise(Effect.suspend(() => submittedEntries(content.entries, content.contentVersion, resolver, admitResourceEntries())).pipe(
+  return runPromise(materializeSubmittedEntries(content.entries, content.contentVersion, resolver).pipe(
     Effect.map((entries) => submissionContentDataSchema.parse({ ...content, entries })),
   ));
 }

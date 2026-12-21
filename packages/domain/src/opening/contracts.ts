@@ -11,6 +11,8 @@ export const OPENING_NAME_MAX_LENGTH = 256;
 export const OPENING_LINE_MAX_LENGTH = 2_048;
 export const OPENING_PARAGRAPH_MAX_LENGTH = 32_768;
 export const OPENING_TEXT_MAX_LENGTH = 65_536;
+export const OPENING_PROFICIENCY_MIN = 0;
+export const OPENING_PROFICIENCY_MAX = 100;
 export const modeSchema = z.enum(['simple', 'normal', 'hard']);
 export type Mode = z.infer<typeof modeSchema>;
 
@@ -30,13 +32,18 @@ export const techniqueSchema = z.object({
   description: paragraph,
   type: line.optional(),
   realm: line.optional(),
-  proficiency: z.number().finite().min(0).max(100).optional(),
+  proficiency: z.number().finite().min(OPENING_PROFICIENCY_MIN).max(OPENING_PROFICIENCY_MAX).optional(),
 }).strict();
 export type Fortune = z.infer<typeof fortuneSchema>;
 export type Technique = z.infer<typeof techniqueSchema>;
 
+/** The form two opening item names are compared in: names that differ only in surrounding spaces are the same. */
+export function openingNameKey(name: string): string {
+  return name.trim();
+}
+
 export function openingUniqueNames<T extends { name: string }>(items: readonly T[]): boolean {
-  return new Set(items.map((item) => item.name.trim())).size === items.length;
+  return new Set(items.map((item) => openingNameKey(item.name))).size === items.length;
 }
 
 export const protagonistFieldsSchema = z.object({

@@ -3,10 +3,11 @@
 import * as Effect from 'effect/Effect';
 import { useCallback } from 'react';
 
+import { isWorkshopScriptEntry } from '@daoyuan/domain/entry-content/facts';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-import type { ReviewSubmissionSectionQueryV2 } from '@daoyuan/review/domain';
+import { reviewedEntryContent, type ReviewSubmissionSectionQueryV2 } from '@daoyuan/review/domain';
 import { getReviewSubmissionEntry } from '@daoyuan/review/ui/data/client';
 import { SubmissionData } from '@daoyuan/review/ui/data/SubmissionData';
 import { scriptReviewViewToken } from '@daoyuan/script-review/domain/analysis-view';
@@ -27,8 +28,10 @@ export function ReviewSubmissionWithAnalysis({
   const analysis = useScriptReviewAnalysis(submissionId);
   const readScriptSource = useCallback((entryId: string) => runPromise(Effect.map(
     portStep(() => getReviewSubmissionEntry(submissionId, entryId)),
-    ({ type, content }) => {
-      const source = type === 'script' && typeof content === 'object' && content !== null && 'content' in content
+    (entry) => {
+      // A script replacement's source is its patched result, as Script Review analysed it.
+      const content = reviewedEntryContent(entry);
+      const source = isWorkshopScriptEntry(entry) && typeof content === 'object' && content !== null && 'content' in content
         ? content.content
         : null;
       return typeof source === 'string' ? source : null;

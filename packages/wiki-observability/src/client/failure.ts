@@ -14,15 +14,18 @@ export type WikiClientFailure = Readonly<{
   details?: Readonly<Record<string, unknown>>;
 }>;
 
-type ReportedWikiFailure = { failure: WikiClientFailure; logged: boolean };
+type WikiFailureState = {
+  failureId: string | null;
+  reported?: WikiClientFailure;
+  logged: boolean;
+  handle?: WikiClientFailureHandle;
+};
 
 /** A server-rendered failure's record holds its render digest; the browser sends no second event. */
 const failureChannel = createBrowserFailureChannel<WikiClientFailure>({
   isRecordedElsewhere: (error) => readRenderDigest(error) !== null,
 });
-const reportedFailures = new WeakMap<object, ReportedWikiFailure>();
-/** IDs shown before their error is reported; the report reuses them. */
-const assignedFailureIds = new WeakMap<object, string | null>();
+const failures = new WeakMap<object, WikiFailureState>();
 
 /** Installed only by the consented browser SDK bootstrap. */
 export function setWikiClientRemoteReporter(reporter: BrowserFailureReporter<WikiClientFailure>): void {
@@ -37,15 +40,17 @@ function createFailureId(): string | null {
   }
 }
 
-/**
- * The diagnostic ID an error is or will be reported under. A screen can show
- * it while rendering, before the effect that reports the error runs.
- */
+// A quiet failure still has an identity. Keep the full report only after logging or capture.
+function stateFor(error: object, failureId?: string): WikiFailureState {
+  const previous = failures.get(error);
+  if (previous) return previous;
+  const state = { failureId: failureId ?? createFailureId(), logged: false };
+  failures.set(error, state);
+  return state;
+}
+
 export function wikiClientFailureIdFor(error: object): string | null {
-  const reported = reportedFailures.get(error);
-  if (reported) return reported.failure.failureId;
-  if (!assignedFailureIds.has(error)) assignedFailureIds.set(error, createFailureId());
-  return assignedFailureIds.get(error) ?? null;
+  return stateFor(error).failureId;
 }
 
 type WikiClientFailureReportOptions = Readonly<{
@@ -61,14 +66,18 @@ type WikiClientFailureReportOptions = Readonly<{
 function prepareWikiClientFailure(
   error: unknown, operation: string, options: WikiClientFailureReportOptions,
 ) {
-  const key = typeof error === 'object' && error !== null ? error : null;
-  const previous = key === null ? undefined : reportedFailures.get(key);
-  const failure: WikiClientFailure = previous?.failure ?? {
-    failureId: options.failureId ?? (key !== null && assignedFailureIds.has(key) ? assignedFailureIds.get(key) ?? null : createFailureId()), operation, ...(options.details === undefined ? {} : { details: options.details }),
+  const state = typeof error === 'object' && error !== null ? stateFor(error, options.failureId) : null;
+  const previous = state?.reported;
+  const failure: WikiClientFailure = previous ?? {
+    failureId: state ? state.failureId : options.failureId ?? createFailureId(),
+    operation,
+    ...(options.details === undefined ? {} : { details: options.details }),
   };
-  const logToConsole = options.logToConsole !== false && !previous?.logged;
+  const logToConsole = options.logToConsole !== false && !state?.logged;
   const remember = () => {
-    if (key !== null) reportedFailures.set(key, { failure, logged: Boolean(previous?.logged || logToConsole) });
+    if (!state) return;
+    state.reported = failure;
+    if (logToConsole) state.logged = true;
   };
   return { failure, previous, logToConsole, remember };
 }
@@ -155,21 +164,18 @@ export type WikiClientFailureHandle = Readonly<{
   upload: (() => Promise<BrowserFailureUpload>) | null;
 }>;
 
-const failureHandles = new WeakMap<object, WikiClientFailureHandle>();
-
 /**
  * One handle per error, so a surface that re-renders keeps one diagnostic ID,
  * time and upload identity for the failure. Nothing is sent until `upload`
  * runs; a failure the surface already reported keeps its details.
  */
 export function wikiClientFailureHandle(error: object, operation: string): WikiClientFailureHandle {
-  const previous = failureHandles.get(error);
-  if (previous !== undefined) return previous;
-  const handle: WikiClientFailureHandle = {
-    failureId: wikiClientFailureIdFor(error),
+  const state = stateFor(error);
+  if (state.handle) return state.handle;
+  state.handle = {
+    failureId: state.failureId,
     occurredAt: Date.now(),
     upload: readRenderDigest(error) === null ? () => sendWikiClientFailure(error, operation) : null,
   };
-  failureHandles.set(error, handle);
-  return handle;
+  return state.handle;
 }

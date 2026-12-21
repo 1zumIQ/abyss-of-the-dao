@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/data/paths';
 import { renderStagedDefinitions, stagedDefinitions, unregisteredVersions } from '@daoyuan/data/testing/staged-definitions';
-import { loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 import { startStageDriver, type StageDriver } from './testing/stage-driver';
@@ -82,6 +82,7 @@ describe('new game version onboarding', () => {
         ...CARD_MANIFEST_CORE_VERSIONS.map((core) => `src/manifests/published-manifests/${core}.ts`),
         'src/manifests/published-loaders.ts',
         'src/manifests/character-pools.ts',
+        'src/bundles/generated.ts',
         'src/opening/builtin-data.json',
         'src/opening/card-identities.json',
       ]) fs.rmSync(path.join(cardDataRoot, target), { recursive: true, force: true });
@@ -109,21 +110,24 @@ export { assertVersionArtifactsCurrent as default } from './src/versions/generat
       const inspect = stage('inspect-staged-versions.ts', `
 import assert from 'node:assert/strict';
 import { getCatalogVersionRegistration, PUBLISHED_VERSION_KEYS, DEFAULT_VERSION_KEY, TERM_INDEX_LATEST_VERSION_KEY } from '@daoyuan/content/versioning';
-import { loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
 import { getOpeningBuiltinData, getOpeningCardIdentity } from '@daoyuan/card-data/opening';
 export default async function inspect() {
   for (const core of ${literal([patch.coreVersion, series.coreVersion])}) {
-    const { manifest } = await loadPublishedCardManifestSnapshot(core);
-    assert.equal(manifest.coreVersion, core);
-    assert.equal(manifest.source.formalName, '《道渊》v' + core);
+    // A newly registered core publishes the single core, without components.
+    const { published, card } = await loadPublishedCardCoreSnapshot(core);
+    assert.equal(published.schemaVersion, 2);
+    assert.equal('components' in published.data, false);
+    assert.equal(card.coreVersion, core);
+    assert.equal(card.source.formalName, '《道渊》v' + core);
     assert.equal(getWorkshopLegacyCharacterPools(core)?.length, 8);
   }
-  await assert.rejects(loadPublishedCardManifestSnapshot(${literal(absent)}));
+  await assert.rejects(loadPublishedCardCoreSnapshot(${literal(absent)}));
   assert.deepEqual(getOpeningBuiltinData(${literal(series.coreVersion)}), getOpeningBuiltinData('5.3.0'));
   assert.equal(getOpeningCardIdentity(${literal(`《道渊》v${series.coreVersion}`)})?.coreVersion, ${literal(series.coreVersion)});
-  const hashes = Object.fromEntries(await Promise.all(CARD_MANIFEST_CORE_VERSIONS.map(async core => [core, (await loadPublishedCardManifestSnapshot(core)).cardManifestHash])));
+  const hashes = Object.fromEntries(await Promise.all(CARD_MANIFEST_CORE_VERSIONS.map(async core => [core, (await loadPublishedCardCoreSnapshot(core)).cardManifestHash])));
   return {
     hashes,
     wikiCore: getCatalogVersionRegistration(${literal(patch.series)}).coreVersion,
@@ -143,7 +147,7 @@ export default async function inspect() {
       const report = reportSchema.parse(await inspect());
       expect(report).toMatchObject({ wikiCore: selected, ...previousPolicy });
       for (const core of CARD_MANIFEST_CORE_VERSIONS) {
-        expect(report.hashes[core]).toBe((await loadPublishedCardManifestSnapshot(core)).cardManifestHash);
+        expect(report.hashes[core]).toBe((await loadPublishedCardCoreSnapshot(core)).cardManifestHash);
       }
 
       // Advance the existing series selection and publish the new series without editing consumers.

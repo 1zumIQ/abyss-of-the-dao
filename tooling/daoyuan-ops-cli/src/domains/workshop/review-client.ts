@@ -5,31 +5,28 @@ import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import { z } from 'zod';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { envelope } from './client';
 
-const envelope = <Data extends z.ZodType>(version: number, data: Data) => z.object({ schemaVersion: z.literal(version), data });
-const reviewQueueCursorSchema = z.strictObject({ submittedAt: z.iso.datetime({ offset: true }), submissionId: z.uuidv7() });
+const submissionKey = { submittedAt: z.iso.datetime({ offset: true }), submissionId: z.uuidv7() };
+const reviewQueueCursorSchema = z.strictObject(submissionKey);
 // What the CLI reports of each desk row: its submission, without the fields only the desk reads.
 // @daoyuan/review keeps these and `nextCursor` compatible within v1 (packages/review/README.md).
 const queueItemSchema = z.object({
   submission: z.object({
-    submissionId: z.uuidv7(),
+    ...submissionKey,
     packageId: z.string(),
     version: z.string(),
     packageType: packageTypeSchemaV1,
     displayName: z.string(),
-    submittedAt: z.iso.datetime({ offset: true }),
   }),
 }).transform(({ submission }) => submission);
-const queueSchema = envelope(1, z.object({
+const queueSchema = envelope([1], z.object({
   items: z.array(queueItemSchema),
   // Rows the Workshop could not verify, by identity only; a Workshop deployed before it sends none.
-  unavailable: z.array(z.object({
-    submissionId: z.uuidv7(),
-    submittedAt: z.iso.datetime({ offset: true }),
-  })).default([]),
+  unavailable: z.array(z.object(submissionKey)).default([]),
   nextCursor: reviewQueueCursorSchema.nullable(),
 }));
-const diffSchema = envelope(2, z.record(z.string(), z.unknown()));
+const diffSchema = envelope([2], z.record(z.string(), z.unknown()));
 
 function encodeCursor(value: z.infer<typeof reviewQueueCursorSchema> | null) {
   return value === null ? null : Buffer.from(requireCanonicalJson(value), 'utf8').toString('base64url');

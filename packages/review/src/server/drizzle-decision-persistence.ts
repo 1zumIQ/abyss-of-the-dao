@@ -1,3 +1,4 @@
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import 'server-only';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -11,6 +12,10 @@ import {
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { publicationBuildPlanCodec } from '@daoyuan/publication/domain/build-plan';
+import {
+  materializeApprovalCatalog,
+  storeApprovalCardManifests,
+} from '@daoyuan/publication/server/approval-catalog';
 import {
   reviewDecisionDetailsCodec,
   reviewFeedbackCodec,
@@ -46,7 +51,6 @@ import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { hashPersistedReviewEnvelope } from './canonical';
 import {
-  canonicalReviewValueEqual,
   projectPersistedReviewSubmission,
   readPersistedReviewDecision,
   reviewPersistenceFailure,
@@ -261,6 +265,23 @@ const lockSubmissionContext = Effect.fn('review.lock-submission-context')(functi
   }));
 });
 
+/**
+ * The plan's approval catalog materializes from exactly the CardManifests the
+ * decision stores, so a later reader in any isolate finds every row it names.
+ */
+function approvalCatalogIsStored(
+  publication: NonNullable<PersistReviewDecisionRecord['publication']>,
+): boolean {
+  const reference = publication.buildPlan.approvalCatalogReference;
+  if (reference === undefined) return false;
+  materializeApprovalCatalog(
+    reference,
+    publication.buildPlan.approvalCatalogHash,
+    publication.approvalCardManifests,
+  );
+  return publication.approvalCardManifests.length === reference.cardManifestHashes.length;
+}
+
 const persistDecision = Effect.fn('review.persist-decision')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: PersistReviewDecisionRecord,
@@ -277,7 +298,7 @@ const persistDecision = Effect.fn('review.persist-decision')(function* (
     || (record.details.outcome === 'approved' && record.feedback.length !== 0)
     || (
       record.details.outcome === 'rejected'
-      && !canonicalReviewValueEqual(
+      && !safeCanonicalJsonEquals(
         record.details.feedback,
         record.feedback.map(({ value }) => value),
       )
@@ -295,13 +316,13 @@ const persistDecision = Effect.fn('review.persist-decision')(function* (
   try {
     if (
       record.detailsHash !== hashPersistedReviewEnvelope(record.detailsEnvelope)
-      || !canonicalReviewValueEqual(
+      || !safeCanonicalJsonEquals(
         reviewDecisionDetailsCodec.decode(record.detailsEnvelope).data,
         record.details,
       )
       || record.feedback.some((feedback) => (
         feedback.hash !== hashPersistedReviewEnvelope(feedback.envelope)
-        || !canonicalReviewValueEqual(
+        || !safeCanonicalJsonEquals(
           reviewFeedbackCodec.decode(feedback.envelope).data,
           feedback.value,
         )
@@ -309,7 +330,7 @@ const persistDecision = Effect.fn('review.persist-decision')(function* (
       || (record.publication !== null && (
         record.publication.buildPlanHash
           !== hashPersistedReviewEnvelope(record.publication.buildPlanEnvelope)
-        || !canonicalReviewValueEqual(
+        || !safeCanonicalJsonEquals(
           publicationBuildPlanCodec.decode(
             record.publication.buildPlanEnvelope,
           ).data,
@@ -321,9 +342,8 @@ const persistDecision = Effect.fn('review.persist-decision')(function* (
           !== record.decisionId
         || record.publication.buildPlan.sourceLineage.baseReleaseId
           !== record.target.baseReleaseId
-        || hashPersistedReviewEnvelope(record.publication.buildPlan.approvalCatalog)
-          !== record.publication.buildPlan.approvalCatalogHash
-        || !canonicalReviewValueEqual({
+        || !approvalCatalogIsStored(record.publication)
+        || !safeCanonicalJsonEquals({
           submissionId: record.publication.buildPlan.sourceLineage.submissionId,
           packageRecordId: record.publication.buildPlan.sourceLineage.packageRecordId,
           workItemId: record.publication.buildPlan.sourceLineage.workItemId,
@@ -388,6 +408,7 @@ const persistDecision = Effect.fn('review.persist-decision')(function* (
     if (publication === null) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
+    yield* storeApprovalCardManifests(transaction, publication.approvalCardManifests);
     yield* awaitPort(transaction.insert(workshopReleasePublications).values({
       releasePublicationId: publication.releasePublicationId,
       approvalDecisionId: record.decisionId,

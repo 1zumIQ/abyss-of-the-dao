@@ -41,8 +41,8 @@ function createWorldbookEntry() {
     },
   );
   const entry = created.draft.entries[entryId];
-  if (!entry || entry.type !== 'worldbook') {
-    throw new Error('Expected a worldbook entry fixture');
+  if (!entry || entry.type !== 'worldbook' || entry.operation !== 'add') {
+    throw new Error('Expected a worldbook addition fixture');
   }
   return entry;
 }

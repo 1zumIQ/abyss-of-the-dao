@@ -1,7 +1,7 @@
 'use client';
 
 import { DEFAULT_LOCALE, defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
-import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
+import { isWorkshopTavernLocalStateRefusal, type WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 
 import {
@@ -20,6 +20,8 @@ export type WorkshopTavernAction =
   | 'cancel'
   | 'inspect'
   | 'prepare-maintenance'
+  | 'prepare-reset'
+  | 'prepare-global-reset'
   | 'apply-maintenance';
 
 const tavernActionMessages = defineMessages({
@@ -46,6 +48,8 @@ const tavernActionMessages = defineMessages({
     'action.cancel': 'Cancel',
     'action.inspect': 'Installation check',
     'action.prepare-maintenance': 'Repair preparation',
+    'action.prepare-reset': 'Reset preparation',
+    'action.prepare-global-reset': 'Global reset preparation',
     'action.apply-maintenance': 'Repair',
     'maintenanceUnsupported': 'the DaoYuan Tavern script cannot inspect or repair installations. Update it, then reload Tavern.',
     'maintenanceInspectionExpired': 'the installation list is outdated. Check again and choose the repair again.',
@@ -104,6 +108,7 @@ const tavernActionMessages = defineMessages({
     'field.inspection': 'Installation check',
     'field.repair-selection': 'Selected repairs',
     'field.repair-target': 'Repair target',
+    'field.replacements': 'In-place replacements',
     'reason.size-limit-exceeded': 'Data exceeds the read capacity limit',
     'reason.schema-invalid': 'Data does not match the required format',
     'reason.host-capability-unavailable': 'Tavern read or save capabilities unavailable',
@@ -170,6 +175,12 @@ const tavernActionMessages = defineMessages({
     'reason.inspection-expired': 'The installation check is out of date',
     'reason.repair-unsupported': 'The selected repair is not offered for this installation',
     'reason.repair-postcondition': 'The repairs would leave the current card unresolved',
+    'reason.replacement-target-unavailable': 'An entry to replace in place is not in the installed release or card',
+    'reason.replacement-original-unavailable': 'The original of an entry to replace in place cannot be read, so it cannot be changed',
+    'reason.replacement-patch-invalid': 'An in-place replacement does not apply to its entry',
+    'reason.replacement-conflict': 'Two in-place replacements change the same field differently',
+    'reason.replacement-content-mismatch': 'The replacement record or content in Tavern differs from the preview. Read the character again.',
+    'reason.plan-unsupported': 'This plan was made by an earlier Workshop page; check again',
     'reason.conflict-cache-diverged': 'This Tavern tab\'s cached copy differs from the saved target',
     'reason.conflict-target-exists': 'A target to create already exists in Tavern',
     'reason.conflict-target-changed': 'The saved target changed after it was read',
@@ -178,6 +189,10 @@ const tavernActionMessages = defineMessages({
     'recovery.cacheDiverged': 'Save any unsaved edits or reload Tavern, then read the character again and verify the preview before applying.',
     'recovery.preview': 'Read the character again and preview before applying.',
     'recovery.verify': 'Reopen Workshop and read the character to verify before applying again.',
+    'recovery.bindingRefused': 'Wait until Tavern finishes saving its settings (reload Tavern if this keeps happening), then read the character again and apply to finish linking the Workshop worldbook.',
+    'bindingNotWritten': 'The character worldbook binding was not written. {recovery}',
+    'refusal.character-scripts-namesake': 'Tavern was not modified. Tavern Helper before 4.11 cannot tell this character from another with the same name, so its script save could reach the other card. Update Tavern Helper or rename one of the characters, then read the character again.',
+    'refusal.character-regexes-unsynchronized': 'Tavern was not modified. Character Regexes on this page differ from the saved character. Save the character or reload Tavern, then read the character again and preview before applying.',
     'field.primary-worldbooks': 'Character main worldbook entries',
     'field.snapshot-blocked': 'Character readability',
     'diagnosticPackage': ', extension: {packageId}',
@@ -221,6 +236,8 @@ const tavernActionMessages = defineMessages({
     'action.cancel': '取消',
     'action.inspect': '安装检查',
     'action.prepare-maintenance': '准备修复',
+    'action.prepare-reset': '准备初始化',
+    'action.prepare-global-reset': '准备恢复出厂设置',
     'action.apply-maintenance': '修复',
     'maintenanceUnsupported': '当前道渊酒馆脚本不支持检查或修复工坊安装，请更新后重新加载酒馆。',
     'maintenanceInspectionExpired': '安装列表已过期，请重新检查后再选择修复。',
@@ -279,6 +296,7 @@ const tavernActionMessages = defineMessages({
     'field.inspection': '安装检查结果',
     'field.repair-selection': '所选修复',
     'field.repair-target': '修复对象',
+    'field.replacements': '原位替换',
     'reason.size-limit-exceeded': '数据超过读取容量上限',
     'reason.schema-invalid': '数据格式不符合要求',
     'reason.host-capability-unavailable': '酒馆读取或保存能力不可用',
@@ -345,6 +363,12 @@ const tavernActionMessages = defineMessages({
     'reason.inspection-expired': '安装检查结果已过期',
     'reason.repair-unsupported': '此安装不提供所选修复',
     'reason.repair-postcondition': '这些修复会让当前角色仍处于未解决状态',
+    'reason.replacement-target-unavailable': '要原位替换的条目不在已安装的版本或角色卡中',
+    'reason.replacement-original-unavailable': '无法读取要原位替换的条目原文，因此不能修改它',
+    'reason.replacement-patch-invalid': '某个原位替换无法应用到它的条目',
+    'reason.replacement-conflict': '两个原位替换以不同方式修改了同一字段',
+    'reason.replacement-content-mismatch': '酒馆中的原位替换记录或内容与预览不一致，请重新读取角色卡。',
+    'reason.plan-unsupported': '此方案由较早的工坊页面生成；请重新检查',
     'reason.conflict-cache-diverged': '当前酒馆标签页中的缓存副本与已保存内容不一致',
     'reason.conflict-target-exists': '要创建的目标已存在于酒馆中',
     'reason.conflict-target-changed': '已保存的目标在读取后发生了变化',
@@ -353,6 +377,10 @@ const tavernActionMessages = defineMessages({
     'recovery.cacheDiverged': '请先保存当前修改或刷新酒馆，再重新读取当前角色，核对预览后再应用。',
     'recovery.preview': '请重新读取当前角色，核对预览后再应用。',
     'recovery.verify': '请重新打开工坊并读取当前角色，确认后再应用。',
+    'recovery.bindingRefused': '请等待酒馆保存完设置（若反复出现请刷新酒馆），然后重新读取当前角色并应用，以完成工坊世界书的绑定。',
+    'bindingNotWritten': '角色世界书绑定未写入。{recovery}',
+    'refusal.character-scripts-namesake': '酒馆未被修改。4.11 之前的 Tavern Helper 无法区分同名角色，脚本保存可能写入另一个角色。请更新 Tavern Helper 或重命名其中一个角色，然后重新读取当前角色。',
+    'refusal.character-regexes-unsynchronized': '酒馆未被修改。页面中的角色 Regex 与已保存的角色不一致。请保存角色或刷新酒馆，然后重新读取当前角色并预览后再应用。',
     'field.primary-worldbooks': '角色主世界书词条',
     'field.snapshot-blocked': '角色可读状态',
     'diagnosticPackage': '，扩展：{packageId}',
@@ -511,6 +539,11 @@ export function presentWorkshopTavernActionError(
     return failed(text('maintenanceUnsupported'));
   }
   if (!(error instanceof WorkshopTavernBridgeActionError)) return failed(text('unfinished'));
+  // A retry repeats the refusal until the user changes Tavern, so it names the change instead.
+  if (!error.partial && isWorkshopTavernLocalStateRefusal(error.diagnostic)) {
+    return failed(text(`refusal.${error.diagnostic.reason}`))
+      + formatDiagnostic({ ...error.diagnostic, reason: undefined }, text);
+  }
   const persistence = workshopTavernApplyCompletion(error);
   if (error.partial && error.diagnostic?.stage === 'apply-write'
     && error.diagnostic.reason === 'host-operation-timeout' && persistence?.completion !== 'partial-confirmed'
@@ -543,11 +576,22 @@ export function presentWorkshopTavernActionError(
     return failed(outcome) + formatDiagnostic(error.diagnostic, text);
   }
   const cacheDiverged = error.diagnostic?.reason === 'conflict-cache-diverged';
+  // The binding admission refuses while a native settings save is pending or
+  // its outcome is unknown, as well as after a changed card or link; the
+  // owner states none of these apart, and only a Tavern reload ends an unknown one.
+  // A repair's binding write unlinks, so its refusal keeps the usual guidance.
+  const bindingRefused = action === 'apply' && error.diagnostic?.field === 'worldbook-bindings'
+    && error.diagnostic.reason === 'conflict-target-changed';
   const uncertain = persistence?.completion === 'unknown' || persistence?.completion === 'partial-unknown';
-  const recovery = text(cacheDiverged ? 'recovery.cacheDiverged' : uncertain ? 'recovery.verify' : 'recovery.preview');
+  const recovery = text(cacheDiverged
+    ? 'recovery.cacheDiverged'
+    : bindingRefused ? 'recovery.bindingRefused' : uncertain ? 'recovery.verify' : 'recovery.preview');
   if (cacheDiverged && !error.partial) {
     return failed(text('cacheDivergedNotWritten', { reason: text('reason.conflict-cache-diverged'), recovery }))
       + formatDiagnostic({ ...error.diagnostic, reason: undefined }, text);
+  }
+  if (bindingRefused && !error.partial) {
+    return failed(text('bindingNotWritten', { recovery })) + formatDiagnostic(error.diagnostic, text);
   }
   const diagnostic = formatDiagnostic(error.diagnostic, text);
   const completion = formatApplyCompletion(persistence, recovery, text);
@@ -571,6 +615,7 @@ export function shouldReportWorkshopTavernActionError(
   // The frame withheld the request from a host that never offered it.
   if (error instanceof WorkshopTavernBridgeTransportError && error.reason === 'unsupported') return false;
   if (!(error instanceof WorkshopTavernBridgeActionError)) return true;
+  if (!error.partial && isWorkshopTavernLocalStateRefusal(error.diagnostic)) return false;
   switch (error.controllerCode) {
     case 'verification-failed':
       return error.partial

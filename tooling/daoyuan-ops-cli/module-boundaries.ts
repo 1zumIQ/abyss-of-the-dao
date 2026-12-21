@@ -13,6 +13,7 @@ export default {
   ],
   allowedEdges: {
     'ops-cli.domains': [
+      'domain.entry-patch',
       'app-manifest.provisions',
       'ops-cli.kernel',
       'cli.command',

@@ -825,6 +825,11 @@ export function useDraftEditorLifecycle() {
   } as const;
 }
 
+/** The Draft's editor read model, or null under a provider that carries none (section-only trees). */
+export function useOptionalDraftEditor(): WorkshopAuthoringEditorReadModelV1 | null {
+  return useContext(DraftEditorContext)?.editor ?? null;
+}
+
 /** Whether Workshop currently offers script creation, import and editing. */
 export function useDraftScriptEditingEnabled(): boolean {
   return useContext(DraftEditorContext)?.scriptEditingEnabled ?? false;

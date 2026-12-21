@@ -1,6 +1,10 @@
 import type { z } from 'zod';
 
-import type { WorkshopDraftEntry, WorkshopEntryContentVersion, workshopPublishedEntrySchemaAt } from '@daoyuan/domain/entry-content';
+import type {
+  WorkshopDraftAddedEntry,
+  WorkshopEntryContentVersion,
+  workshopPublishedEntrySchemaAt,
+} from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type { WorkshopDymodTavernProjectionFacts } from '@daoyuan/rules/tavern-projection';
 
@@ -17,7 +21,12 @@ export type AuthoringEntryFinding = Readonly<{
 
 type PublishedDocument = z.output<ReturnType<typeof workshopPublishedEntrySchemaAt>>;
 
-type RulesDraftEntry<Kind extends WorkshopEntryKind> = Extract<WorkshopDraftEntry, { type: Kind }>;
+/**
+ * The entries the per-kind hooks judge: additions, which carry their own body.
+ * A replacement has no body; its patched result is judged as the addition
+ * `patchedResultAsAddition` presents.
+ */
+export type RulesDraftEntry<Kind extends WorkshopEntryKind> = Extract<WorkshopDraftAddedEntry, { type: Kind }>;
 
 /** One signed entry document, checked against its manifest index entry. */
 type RulesSignedEntryDocument =
@@ -69,6 +78,11 @@ export type RulesEntryKind<Kind extends WorkshopEntryKind> = Readonly<{
   authoringFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
   codeFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
   recursionFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
-  /** Whether an enabled entry of this kind requires the character-pool injection component. */
-  requiresCharacterInjection?(entry: RulesDraftEntry<Kind>): boolean;
+  /**
+   * The addition the content rules judge for a replacement's patched result
+   * (or its target's original). The result has already passed the kind's
+   * patched-content schema, whose resource forms differ from an authored
+   * addition's; the hooks above judge only the remaining fields.
+   */
+  patchedResultAsAddition(content: unknown): RulesDraftEntry<Kind>;
 }>;

@@ -3,7 +3,12 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 export default {
   // Scripts that need only managed host access import the host-operations
   // entry without the installation, controller or runtime code.
-  packageEntries: { runtimeKind: 'widget', grouping: 'package', singleFileEntries: ['./host-operations'] },
+  testSupportEntries: [{
+    id: 'tavern-runtime.test.install-input',
+    entryFile: 'packages/tavern-runtime/testing/install-input.ts',
+    importPath: '@daoyuan/tavern-runtime/testing/install-input',
+  }],
+  packageEntries: { skip: key => key.startsWith('./testing/'), runtimeKind: 'widget', grouping: 'package', singleFileEntries: ['./host-operations'] },
   privateAreas: [
     // Operation scopes, deadlines, events, host-window lookups, the Tavern host
     // and Tavern Helper bridge: no installation, controller or schema code.
@@ -25,6 +30,9 @@ export default {
   ],
   allowedEdges: {
     'tavern-runtime': [
+      'card-data.character-pool-dlc',
+      'content.workshop-identity',
+      'card-data.bundles',
       'effect-kit.defect',
       'effect-kit.failure-spans',
       'effect-kit.lifetime',
@@ -36,13 +44,13 @@ export default {
       'tavern-runtime.controller.kinds',
       'tavern-runtime.controller.support',
       'tavern-runtime.domain',
-      'content.character.registry',
       'i18n.browser',
       'i18n.core',
       'shared-auth.external-auth-host',
       'embed.host',
       'crypto.sha256',
       'domain.entry-content.facts',
+      'domain.entry-content',
       'domain.entry-index',
       'domain.tavern',
       'rules.transport',
@@ -55,8 +63,19 @@ export default {
       'rules.tavern-apply',
       'content.images',
       'card-data.character-pools',
+      // In-place replacement: the registered card's built-in originals, the
+      // shared patch merge and the inverse Tavern projections.
+      'card-data.card-originals',
+      'content.versioning',
+      'domain.card-manifest',
+      'rules.entry',
+      'domain.entry-patch',
     ],
     'tavern-runtime.controller.kinds': [
+      'schema.canonical-json',
+      'domain.card-manifest',
+      'domain.entry-patch',
+      'crypto.sha256',
       'content.images',
       'domain.entry-content.facts',
       'domain.tavern',
@@ -66,7 +85,7 @@ export default {
       'tavern-runtime.controller.support',
       'tavern-runtime.domain',
     ],
-    'tavern-runtime.controller.support': ['crypto.sha256', 'domain.tavern', 'tavern-runtime.domain'],
+    'tavern-runtime.controller.support': ['domain.entry-content', 'content.workshop-identity', 'crypto.sha256', 'domain.tavern', 'tavern-runtime.domain'],
     'tavern-runtime.domain': ['content.workshop-identity', 'domain.entry-content', 'domain.tavern'],
     'tavern-runtime.host-operations': ['tavern-runtime.host-operations.kernel'],
     'tavern-runtime.host-operations.kernel': ['domain.tavern', 'effect-kit.timer-port', 'monitoring.failure-limits'],

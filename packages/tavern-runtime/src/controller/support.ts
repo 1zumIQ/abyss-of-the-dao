@@ -1,11 +1,16 @@
+import type { ReplacementTransition } from '@daoyuan/domain/tavern/installation';
+import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
+import { workshopEntryKey } from '@daoyuan/content/workshop-identity';
 import { digestSha256 } from '@daoyuan/crypto/sha256';
 import type {
-  WorkshopTavernApplyPlanV2,
+  WorkshopTavernApplyPlan,
+  WorkshopTavernPlanReleaseV1,
   WorkshopTavernFailureDiagnostic,
   WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
-import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
+import { releaseOwnedBytes } from '@daoyuan/schema/owned-bytes';
 import * as Effect from 'effect/Effect';
 
 import {
@@ -18,24 +23,24 @@ import {
 const SOURCE_TARGET_APPLY_HASH_DOMAIN =
   'daoyuan.workshop.tavern.source-target-apply.v1';
 
-export type PlanEntryIdentity = Readonly<{
-  packageId: string;
-  version: string;
-  artifactSha256: string;
-  entryId: string;
-  /** A kind the plan installs, as the host ABI names it. */
-  kind: WorkshopTavernApplyPlanV2['source']['packages'][number]['entries'][number]['kind'];
-}>;
+export type PlanEntryIdentity = Readonly<
+  Pick<WorkshopTavernPlanReleaseV1, 'packageId' | 'version' | 'artifactSha256'>
+  & Pick<WorkshopTavernApplyPlan['source']['packages'][number]['entries'][number], 'entryId' | 'kind'>
+>;
+
+export type LocatedLedgerEntry = WorkshopTavernInstallationLedger['packages'][number]['entries'][number]
+  & Pick<PlanEntryIdentity, 'packageId' | 'version' | 'artifactSha256'>;
+
+export type PackageTargetReplacement<K extends PlanEntryIdentity['kind'] = PlanEntryIdentity['kind']> =
+  ReplacementTransition<PublishedReplacement<K>['content']>;
 
 export type ResolvedWorldbookEntry = Readonly<{
   identity: PlanEntryIdentity;
   entry: WorkshopTavernHostWorldbookEntry;
 }>;
 
-export type ResolvedRegexEntry = Readonly<{
-  identity: PlanEntryIdentity & Readonly<{ kind: 'regex' }>;
+export type ResolvedRegexEntry = MaterializedSourceRegexEntry & Readonly<{
   expected: WorkshopTavernObservedRegexV1 | null;
-  regex: WorkshopTavernObservedRegexV1;
   mutation: 'none' | 'enabled' | 'content-restoring-signed';
 }>;
 
@@ -54,10 +59,8 @@ export type MaterializedSourceScriptEntry = Readonly<{
  * `enabled` changes only the switch of the stored script, keeping its
  * current body and runtime state; `content` writes the signed body.
  */
-export type ResolvedScriptEntry = Readonly<{
-  identity: PlanEntryIdentity & Readonly<{ kind: 'script' }>;
+export type ResolvedScriptEntry = MaterializedSourceScriptEntry & Readonly<{
   expected: WorkshopTavernObservedScriptV1 | null;
-  script: WorkshopTavernObservedScriptV1;
   mutation: 'none' | 'enabled' | 'content';
 }>;
 
@@ -69,8 +72,13 @@ export type MaterializedApplySource = Readonly<{
 }>;
 
 export type MaterializedApplyTarget = Readonly<{
+  installedBuiltinDlcs?: WorkshopTavernInstallationLedger['installedBuiltinDlcs'];
+  automaticBuiltinDlcs?: WorkshopTavernInstallationLedger['automaticBuiltinDlcs'];
+  coreVersion?: WorkshopTavernInstallationLedger['coreVersion'];
   managedName: string;
   packages: WorkshopTavernInstallationLedger['packages'];
+  /** The Ledger's replacement records after this apply. */
+  replacements: WorkshopTavernInstallationLedger['replacements'];
   worldbookEntries: readonly ResolvedWorldbookEntry[];
   regexes: readonly ResolvedRegexEntry[];
   regexIds: ReadonlySet<string>;
@@ -91,7 +99,6 @@ type FailureSubject = Readonly<{ packageId: string; entryId?: string }>;
 
 /** At most this many observed Regexes enter one piece of evidence. */
 const REGEX_EVIDENCE_LIMIT = 8;
-const utf8Encoder = new TextEncoder();
 
 /** One captured character Regex a check looked at; never its body. */
 type ObservedRegexEvidence = Readonly<{
@@ -147,7 +154,28 @@ type WorldbookMarkerEvidence = Readonly<{
  */
 type ScriptSynchronizationEvidence = Readonly<{ kind: 'script-synchronization' }> & CharacterScriptSynchronization;
 
-type FailureEvidence = RegexIdentityEvidence | WorldbookMarkerEvidence | ScriptSynchronizationEvidence;
+/**
+ * Console/Sentry-only: which replacement target blocked a plan, at which
+ * JSON Pointer and by which declarations, bounded. Never content.
+ */
+export type ReplacementEvidence = Readonly<{
+  kind: 'replacement';
+  target: Readonly<{ packageId: string; entryId: string }>;
+  pointer?: string;
+  line?: number;
+  /** Why an invalid patch fails. */
+  failure?: string;
+  /** The authoring version of an owner conflict or a text failure. */
+  baseVersion?: string;
+  contributors: readonly Readonly<{ packageId: string; version: string; entryId: string }>[];
+  omittedContributorCount: number;
+}>;
+
+type FailureEvidence =
+  | RegexIdentityEvidence
+  | WorldbookMarkerEvidence
+  | ScriptSynchronizationEvidence
+  | ReplacementEvidence;
 
 /** Every captured Regex carrying one of the IDs, bounded with an omitted count. */
 export function observedRegexEvidence(
@@ -179,7 +207,7 @@ export class WorkshopTavernTargetMaterializationError extends TypeError {
   constructor(
     readonly field: Extract<
       FailureField,
-      'plan' | 'regexes' | 'worldbook' | 'worldbook-bindings' | 'character-scripts'
+      'plan' | 'regexes' | 'worldbook' | 'worldbook-bindings' | 'character-scripts' | 'replacements'
     >,
     readonly reason: FailureReason,
     message: string,
@@ -244,25 +272,37 @@ export function sha256Hex(bytes: Uint8Array): Effect.Effect<string, unknown> {
     .pipe(Effect.map((digest) => bytesToHex(new Uint8Array(digest))));
 }
 
-/** SHA-256 of `value`'s canonical JSON under a fixed domain, so hashes of different purposes never collide. */
+/**
+ * SHA-256 of `value`'s canonical JSON under a fixed domain, so hashes of
+ * different purposes never collide. The encoding is as large as the value, so
+ * it is released as soon as the digest settles.
+ */
 export function domainHash(domain: string, value: unknown): Effect.Effect<string, unknown> {
   return Effect.try({
-    try: () => utf8Encoder.encode(requireCanonicalJson({ domain, value })),
+    try: () => encodeCanonicalJsonBytes({ domain, value }),
     catch: (error) => error,
-  }).pipe(Effect.flatMap(sha256Hex));
+  }).pipe(Effect.flatMap((bytes) => sha256Hex(bytes).pipe(
+    Effect.ensuring(Effect.sync(() => { releaseOwnedBytes(bytes); })),
+  )));
 }
 
 export function entryKey(
   packageId: string,
   entryId: string,
 ): string {
-  return `${packageId}\u0000${entryId}`;
+  return workshopEntryKey({ packageId, entryId });
 }
 
 function applyHashPayload(
-  plan: WorkshopTavernApplyPlanV2,
+  plan: WorkshopTavernApplyPlan,
   target: MaterializedApplyTarget,
+  writtenCoreKeys: ReadonlySet<string>,
 ) {
+  const replacements = plan.target.replacements.map(({ target, kind, declarations, contentSha256 }) => ({
+    target, kind, declarations, contentSha256,
+    // Package-owned writes are covered by the materialized entries.
+    written: writtenCoreKeys.has(workshopEntryKey(target)),
+  }));
   return {
     plan,
     target: {
@@ -271,17 +311,20 @@ function applyHashPayload(
       worldbookEntries: target.worldbookEntries,
       regexes: target.regexes.map(({ expected: _expected, ...entry }) => entry),
       scripts: target.scripts.map(({ expected: _expected, ...entry }) => entry),
+      // A plan without replacements keeps the hash an earlier runtime computed.
+      ...(replacements.length === 0 ? {} : { replacements }),
     },
   };
 }
 
 export function applyHash(
-  plan: WorkshopTavernApplyPlanV2,
+  plan: WorkshopTavernApplyPlan,
   target: MaterializedApplyTarget,
+  writtenCoreKeys: ReadonlySet<string>,
 ): Effect.Effect<string, unknown> {
   return domainHash(
     SOURCE_TARGET_APPLY_HASH_DOMAIN,
-    applyHashPayload(plan, target),
+    applyHashPayload(plan, target, writtenCoreKeys),
   );
 }
 

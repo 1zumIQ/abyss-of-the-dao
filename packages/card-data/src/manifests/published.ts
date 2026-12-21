@@ -1,3 +1,6 @@
+import * as Effect from 'effect/Effect';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
+import { validateDecodedCardManifestCoreIntegrity } from '@daoyuan/rules/card-manifest-integrity';
 import { publishedCardManifestSources } from './published-loaders';
 import {
   createPublishedCardManifestLoader,
@@ -21,6 +24,17 @@ export function isPublishedCardCoreVersion(
       coreVersion as CardManifestCoreVersion,
     );
 }
+/** The single-core snapshot of an exact published card, whatever version it was published in. */
+export function loadPublishedCardCoreSnapshot(coreVersion: unknown) {
+  return getPublishedCardManifestLoader().loadCoreSnapshot(coreVersion);
+}
+export const loadVerifiedCardCoreSnapshot = promiseFunction(Effect.fn('card-data.load-verified-core')(function* (version: unknown) {
+  const snapshot = yield* portStep(() => loadPublishedCardCoreSnapshot(version));
+  if (snapshot.published.schemaVersion === 1) yield* portStep(() => loadPublishedCardManifestSnapshot(version));
+  else validateDecodedCardManifestCoreIntegrity(snapshot.card);
+  return snapshot;
+}));
+
 export function loadPublishedCardManifest(coreVersion: unknown) {
   return getPublishedCardManifestLoader().load(coreVersion);
 }

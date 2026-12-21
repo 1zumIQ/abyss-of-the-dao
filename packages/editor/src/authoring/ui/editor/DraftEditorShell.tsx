@@ -5,6 +5,7 @@ import { messages } from './messages';
 
 import { HeaderLeading } from '@daoyuan/workshop-client/shell/HeaderActions';
 import { Badge } from '@daoyuan/ui/badge';
+import { TooltipProvider } from '@daoyuan/ui/tooltip';
 import { packageTypeBadgeVariant, workflowStageBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { MobileShellTopBarTool } from '@daoyuan/ui/mobile-shell';
 import type { ReactNode } from 'react';
@@ -73,59 +74,61 @@ function DraftEditorShellContent({ children, authoringMode, canManageRelations }
   const title = editor.draft.displayName;
   return (
     <AuthoringIssuesProvider editor={editor}>
-      <DraftEditorMobileChrome
-        groups={groups}
-        draftId={editor.draft.draftId}
-        title={title}
-      />
-      <AutosaveStatus mobileShell />
-      <MobileShellTopBarTool>
-        <AuthoringIssuesDrawer
+      <TooltipProvider delayDuration={400}>
+        <DraftEditorMobileChrome
+          groups={groups}
           draftId={editor.draft.draftId}
-          appearance="mobile-shell"
+          title={title}
         />
-      </MobileShellTopBarTool>
-      <div className="c-ed-shell l-container">
-        <aside className="c-ed-side">
-          <div className="c-ed-topbar">
-            <EditorBackLink appearance="ghost" className="c-ed-topbar__back" />
-            <EditorSectionSelect groups={groups} draftId={editor.draft.draftId} />
-            <AuthoringIssuesDrawer
-              draftId={editor.draft.draftId}
-              appearance="compact"
-            />
-            <AutosaveStatus compact />
-          </div>
-          <div className="c-ed-side__body">
-            <HeaderLeading><EditorBackLink className="c-back-button" /></HeaderLeading>
-            <header className="c-ed-heading">
-              <div className="c-ed-heading__line">
-                <h1 className="c-ed-heading__title">{title}</h1>
-                <div className="c-ed-heading__badges">
-                  <Badge variant={packageTypeBadgeVariant(editor.package.packageType)}>
-                    {editor.package.packageType === 'dlc' ? translateCopy("drafteditorshellcontent.officialDlc") : translateCopy("drafteditorshellcontent.communityMod")}
-                  </Badge>
-                  <Badge variant={workflowStageBadgeVariant(editor.stage)}>{STATUS_COPY[editor.stage]}</Badge>
-                  {editor.draft.frozen ? <Badge variant="destructive">{translateCopy("drafteditorshellcontent.readOnlyVersion")}</Badge> : null}
+        <AutosaveStatus mobileShell />
+        <MobileShellTopBarTool>
+          <AuthoringIssuesDrawer
+            draftId={editor.draft.draftId}
+            appearance="mobile-shell"
+          />
+        </MobileShellTopBarTool>
+        <div className="c-ed-shell l-container">
+          <aside className="c-ed-side">
+            <div className="c-ed-topbar">
+              <EditorBackLink appearance="ghost" className="c-ed-topbar__back" />
+              <EditorSectionSelect groups={groups} draftId={editor.draft.draftId} />
+              <AuthoringIssuesDrawer
+                draftId={editor.draft.draftId}
+                appearance="compact"
+              />
+              <AutosaveStatus compact />
+            </div>
+            <div className="c-ed-side__body">
+              <HeaderLeading><EditorBackLink className="c-back-button" /></HeaderLeading>
+              <header className="c-ed-heading">
+                <div className="c-ed-heading__line">
+                  <h1 className="c-ed-heading__title">{title}</h1>
+                  <div className="c-ed-heading__badges">
+                    <Badge variant={packageTypeBadgeVariant(editor.package.packageType)}>
+                      {editor.package.packageType === 'dlc' ? translateCopy("drafteditorshellcontent.officialDlc") : translateCopy("drafteditorshellcontent.communityMod")}
+                    </Badge>
+                    <Badge variant={workflowStageBadgeVariant(editor.stage)}>{STATUS_COPY[editor.stage]}</Badge>
+                    {editor.draft.frozen ? <Badge variant="destructive">{translateCopy("drafteditorshellcontent.readOnlyVersion")}</Badge> : null}
+                  </div>
                 </div>
-              </div>
-              <CopyPackageId packageId={editor.package.packageId} />
-            </header>
-            {readOnly ? (
-              <p className="c-workshop-notice" role="note">
-                {translateCopy("drafteditorshellcontent.theCurrentStatusDoesNotAllowEditsToThis")}</p>
-            ) : null}
-            <EditorSectionNav groups={groups} draftId={editor.draft.draftId} />
-            <footer className="c-ed-side__footer">
-              <AutosaveStatus />
-              <AuthoringIssuesDrawer draftId={editor.draft.draftId} />
-            </footer>
-          </div>
-        </aside>
-        <section className="c-ed-content" aria-label={translateCopy("drafteditorshellcontent.draftEditorContent")}>
-          {children}
-        </section>
-      </div>
+                <CopyPackageId packageId={editor.package.packageId} />
+              </header>
+              {readOnly ? (
+                <p className="c-workshop-notice" role="note">
+                  {translateCopy("drafteditorshellcontent.theCurrentStatusDoesNotAllowEditsToThis")}</p>
+              ) : null}
+              <EditorSectionNav groups={groups} draftId={editor.draft.draftId} />
+              <footer className="c-ed-side__footer">
+                <div className="c-ed-save-slot"><AutosaveStatus /></div>
+                <AuthoringIssuesDrawer draftId={editor.draft.draftId} />
+              </footer>
+            </div>
+          </aside>
+          <section className="c-ed-content" aria-label={translateCopy("drafteditorshellcontent.draftEditorContent")}>
+            {children}
+          </section>
+        </div>
+      </TooltipProvider>
     </AuthoringIssuesProvider>
   );
 }

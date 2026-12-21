@@ -13,6 +13,8 @@ import {
   canonicalizeJson,
   canonicalizeParsedJson,
   matchesCanonicalJsonText,
+  matchesParsedCanonicalJsonBytes,
+  encodeCanonicalJsonBytes,
   safeCanonicalJsonEquals,
 } from '@daoyuan/schema/canonical-json';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
@@ -184,11 +186,36 @@ describe('RFC 8785 canonical JSON & canonical base64', () => {
       fc.property(fc.array(part, { maxLength: 50 }), parts => {
         const value = [padding, padding + parts.join('') + '\t', padding + '😀'];
         const text = JSON.stringify(value);
+        const bytes = new TextEncoder().encode(text);
+        expect(Buffer.from(encodeCanonicalJsonBytes(value)).equals(bytes)).toBe(true);
+        expect(matchesParsedCanonicalJsonBytes(value, bytes)).toBe(true);
+        bytes[bytes.length - 2]! ^= 1;
+        expect(matchesParsedCanonicalJsonBytes(value, bytes)).toBe(false);
         expect(matchesCanonicalJsonText(value, text)).toBe(true);
         expect(matchesCanonicalJsonText(value, text.replaceAll('\\t', '\\u0009'))).toBe(false);
         expect(matchesCanonicalJsonText(value, JSON.stringify([...value.slice(0, 2), padding + '😁']))).toBe(false);
       }),
       { numRuns: 100, seed: 20261215 },
+    );
+  });
+
+  it('matches densely escaped long strings exactly as their only canonical spelling', () => {
+    const dense = '\n中'.repeat(8_200);
+    const part = fc.constantFrom('\n', '中', '"', '\\', '\u0001', '\t', 'a', '😀', '/', 'x'.repeat(70));
+    const spelling = fc.constantFrom('\\', '\\u000a', '\\n', 'n', '"', '\n', '中', '\\"', '\\/', '');
+    fc.assert(
+      fc.property(
+        fc.array(part, { maxLength: 400 }), fc.array(part, { maxLength: 40 }), fc.nat(), fc.nat({ max: 2 }), spelling,
+        (parts, short, at, removed, inserted) => {
+          const value = [dense + parts.join(''), parts.join('') + dense, short.join('')];
+          const text = JSON.stringify(value);
+          const index = at % text.length;
+          const edited = text.slice(0, index) + inserted + text.slice(index + removed);
+          expect(matchesCanonicalJsonText(value, text)).toBe(true);
+          expect(matchesCanonicalJsonText(value, edited)).toBe(edited === text);
+        },
+      ),
+      { numRuns: 300, seed: 20261219 },
     );
   });
 

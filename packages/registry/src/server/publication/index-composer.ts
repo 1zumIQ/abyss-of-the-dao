@@ -1,23 +1,22 @@
 import 'server-only';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
+
+import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 import { z } from 'zod';
 
-import { cardManifestDataSchemaV1, type CardManifestDataV1 } from '@daoyuan/domain/card-manifest';
+import { publishedCardManifestSchema, type PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import { workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
-  encodeRegistryIndexWire,
   encodeRegistryIndexWireAt,
+  encodeVerifiedRegistryIndex,
   identifyRegistryIndex,
   isRegistryEntryCountKey,
   registryIndexWireSchemaV1,
-  registryPackageSchemaV6,
-  registryPackageSchemaV3,
-  registryPackageSchemaV1,
-  normalizeRegistryPackageV1,
-  normalizeRegistryPackageV3,
+  decodeRegistryAvailablePackage,
+  registryWithdrawnPackageSchemaV2,
   RegistryIndexSchemaVersion,
   projectRegistryWithdrawnPackageV1,
   type RegistryAvailablePackageV6,
@@ -38,10 +37,15 @@ import {
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import {
+  diffRegistryIndexProjections,
+  unchangedRegistryIndexProjections,
+  type RegistryIndexProjectionChange,
+} from '@daoyuan/registry/domain/index-projection-change';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 const registryReleaseExecutionIdentitySchemaV1 = z.strictObject({
   releasePublicationId: z.uuidv7(),
@@ -79,12 +83,24 @@ type RegistryIndexCompositionInputV1 = Readonly<{
   sourceEnvelope: unknown;
   expectedReleaseExecutionIdentity: RegistryReleaseExecutionIdentityV1 | null;
   /**
-   * `previous` is the verified Index `index` overlays, or null for a bootstrap base. A resolver may
-   * reuse what `previous` pins, but must return exactly the directory of `index`.
+   * `previous` is the verified Index `index` overlays with what the overlay changed, or null for a
+   * bootstrap base. A resolver may reuse what `previous.index` pins, but must return exactly the
+   * directory of `index`.
    */
-  resolveOpeningDirectory?: (index: RegistryIndex, previous: RegistryIndex | null) => Promise<VerifiedOpeningDirectoryV1>;
+  resolveOpeningDirectory?: (index: RegistryIndex, previous: RegistryIndexCompositionPreviousV1 | null) => Promise<ResolvedOpeningDirectoryV1>;
   /** Recovery only: an existing building plan, never a new writer choice. */
   frozenIndexIdentity?: Pick<RegistryCanonicalIdentity, 'sha256' | 'byteLength'>;
+}>;
+
+export type ResolvedOpeningDirectoryV1 = Readonly<{
+  directory: VerifiedOpeningDirectoryV1;
+  /** True only when these exact bytes were just read back from their content address. */
+  stored: boolean;
+}>;
+
+export type RegistryIndexCompositionPreviousV1 = Readonly<{
+  index: RegistryIndex;
+  change: RegistryIndexProjectionChange;
 }>;
 
 type MaterializedRegistryIndexMutationKind = Exclude<
@@ -95,12 +111,17 @@ type MaterializedRegistryIndexMutationKind = Exclude<
 type RegistryIndexComposedPublicationV1 = Readonly<{
   kind: MaterializedRegistryIndexMutationKind;
   openingDirectory: VerifiedOpeningDirectoryV1 | null;
+  /** The directory's object was read back during this composition, so it need not be written. */
+  openingDirectoryStored: boolean;
   verifiedIndex: VerifiedRegistryIndex;
+  /** What changed from the previous Index; null over a bootstrap base, where nothing is known unchanged. */
+  change: RegistryIndexProjectionChange | null;
 }>;
 
 type RegistryIndexRenewalPublicationV1 = Readonly<{
   kind: 'snapshot_renewal';
   verifiedIndex: VerifiedRegistryIndex;
+  change: RegistryIndexProjectionChange;
 }>;
 
 export type RegistryIndexPublicationCompositionV1 =
@@ -147,9 +168,9 @@ function fail(
 
 function parseBootstrapCardManifests(
   inputs: readonly unknown[],
-): readonly CardManifestDataV1[] {
+): readonly PublishedCardManifest[] {
   return Object.freeze(inputs
-    .map((input) => cardManifestDataSchemaV1.parse(input))
+    .map((input) => publishedCardManifestSchema.parse(input))
     .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion)));
 }
 
@@ -158,10 +179,10 @@ function parseBootstrapPackages(
 ): readonly RegistryPackageV6[] {
   return Object.freeze(inputs
     .map((input) => {
-      const current = registryPackageSchemaV6.safeParse(input);
-      if (current.success) return current.data;
-      const v3 = registryPackageSchemaV3.safeParse(input);
-      return normalizeRegistryPackageV3(v3.success ? v3.data : normalizeRegistryPackageV1(registryPackageSchemaV1.parse(input)));
+      if (typeof input === 'object' && input !== null && 'availability' in input && input.availability === 'withdrawn') {
+        return registryWithdrawnPackageSchemaV2.parse(input);
+      }
+      return decodeRegistryAvailablePackage(input);
     })
     .sort((left, right) => compareBinaryText(left.packageId, right.packageId)));
 }
@@ -259,6 +280,8 @@ function overlayReleasePublished(
   previous: RegistryIndex,
   mutation: RegistryReleasePublishedMutationV5,
 ): RegistryIndex {
+  // Submission admits no card-owned identity. The signed Index never carries a new one.
+  if (isCardOwner(mutation.package.packageId)) fail('release-package-record-mismatch');
   const converged = convergePublisherProjection(previous, mutation);
   const targetPackage = mutation.targetPackage;
   const packages = [...converged.packages];
@@ -280,10 +303,11 @@ function overlayReleasePublished(
       fail('restored-package-history-mismatch');
     }
     packages.push(targetPackage);
+    packages.sort((left, right) => compareBinaryText(left.packageId, right.packageId));
   } else {
     const existing = packages[packageIndex];
     if (existing.availability === 'available'
-      && exactPackageProjection(existing, targetPackage)) {
+      && canonicalJsonEquals(existing, targetPackage)) {
       return converged;
     }
     if (existing.releases.some(({ version }) => version === mutation.release.version)) {
@@ -299,7 +323,7 @@ function overlayReleasePublished(
     const existingHistory = existing.availability === 'available'
       ? projectRegistryWithdrawnPackageV1(existing)
       : existing;
-    if (!exactPackageProjection(existingHistory, historicalTarget)) {
+    if (!canonicalJsonEquals(existingHistory, historicalTarget)) {
       fail('restored-package-history-mismatch');
     }
     if (!semver.gt(mutation.release.version, existing.releases[0].version)) {
@@ -307,14 +331,12 @@ function overlayReleasePublished(
     }
     packages[packageIndex] = targetPackage;
   }
-
-  packages.sort((left, right) => compareBinaryText(left.packageId, right.packageId));
   return { ...converged, packages };
 }
 
 function overlayCardManifests(
   previous: RegistryIndex,
-  cardManifests: readonly CardManifestDataV1[],
+  cardManifests: readonly PublishedCardManifest[],
 ): RegistryIndex {
   return {
     ...previous,
@@ -371,6 +393,7 @@ function overlayReleaseAvailability(
     return { ...previous, packages };
   }
 
+  if (isCardOwner(mutation.packageId)) fail('release-package-record-mismatch');
   const document = parseRegistryReleaseLocatorPathnameV1(
     release.releaseDocument.pathname,
   );
@@ -400,25 +423,19 @@ function overlayReleaseAvailability(
   return { ...previous, packages };
 }
 
-function exactPackageProjection(
-  left: RegistryPackageV6,
-  right: RegistryPackageV6,
-): boolean {
-  return requireCanonicalJson(left) === requireCanonicalJson(right);
-}
-
 function overlayPackageTargetState(
   previous: RegistryIndex,
   mutation: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV5,
 ): RegistryIndex {
   const targetPackage = mutation.package;
+  if (targetPackage.availability === 'available' && isCardOwner(targetPackage.packageId)) fail('release-package-record-mismatch');
   const packageIndex = previous.packages.findIndex(
     (pkg) => pkg.packageId === targetPackage.packageId,
   );
   if (packageIndex < 0) fail('package-not-found');
   const existing = previous.packages[packageIndex];
 
-  if (exactPackageProjection(existing, targetPackage)) {
+  if (canonicalJsonEquals(existing, targetPackage)) {
     if (targetPackage.availability === 'available') {
       assertPackageRecord(targetPackage, mutation.packageRecordId);
     }
@@ -430,7 +447,7 @@ function overlayPackageTargetState(
       fail('restored-package-history-mismatch');
     }
     assertPackageRecord(existing, mutation.packageRecordId);
-    if (!exactPackageProjection(
+    if (!canonicalJsonEquals(
       projectRegistryWithdrawnPackageV1(existing),
       targetPackage,
     )) {
@@ -446,7 +463,7 @@ function overlayPackageTargetState(
     const existingHistory = existing.availability === 'available'
       ? projectRegistryWithdrawnPackageV1(existing)
       : existing;
-    if (!exactPackageProjection(
+    if (!canonicalJsonEquals(
       existingHistory,
       projectRegistryWithdrawnPackageV1(targetPackage),
     )) {
@@ -519,20 +536,22 @@ function overlayMutation(
 const verifyComposedIndex = Effect.fn('registry.publication.verify-composed-index')(function* (
   input: RegistryIndex,
   kind: MaterializedRegistryIndexMutationKind,
-  openingDirectory: VerifiedOpeningDirectoryV1,
+  resolved: ResolvedOpeningDirectoryV1,
+  change: RegistryIndexProjectionChange | null,
 ): Effect.fn.Return<RegistryIndexComposedPublicationV1, unknown> {
-  const verifiedIndex = yield* materializeRegistryIndex(() => encodeRegistryIndexWire({
+  const { directory: openingDirectory, stored: openingDirectoryStored } = resolved;
+  const verifiedIndex = yield* encodeVerifiedIndex({
     ...input,
     openingDirectory: openingDirectoryLocator(openingDirectory),
-  }));
-  return Object.freeze({ kind, openingDirectory, verifiedIndex });
+  });
+  return Object.freeze({ kind, openingDirectory, openingDirectoryStored, verifiedIndex, change });
 });
 
 /**
  * Index v1-v3 releases are entry-content 1 and are not down-level
  * registrations, so their frozen-plan candidates drop the tag and the zero
  * counts of later kinds here; a later tag or a counted later kind is kept and
- * cannot match any historical identity. Compact v4/v5/v6 candidates use the
+ * cannot match any historical identity. Compact v4–v7 candidates use the
  * registered Index projections instead.
  */
 function asEntryContentV1Index(index: RegistryIndex) {
@@ -566,6 +585,15 @@ function materializeRegistryIndex(
   );
 }
 
+/** A new Index at the lowest version that represents it exactly, authenticated once. */
+function encodeVerifiedIndex(index: RegistryIndex): Effect.Effect<VerifiedRegistryIndex, RegistryIndexCompositionError> {
+  return portStep(() => encodeVerifiedRegistryIndex(index)).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.mapError((error) => new RegistryIndexCompositionError('composed-index-invalid', { cause: error })),
+    Effect.withSpan('registry.publication.encode-verified-index'),
+  );
+}
+
 /**
  * The only raw Git/DB bootstrap boundary. Callers persist this verified base
  * and reuse it for retries instead of rebuilding from mutable catalog reads.
@@ -576,10 +604,10 @@ export function composeRegistryBootstrapBaseV1(
   return runPromise(Effect.gen(function* () {
     const bootstrapIndex = createBootstrapIndex(input);
     const directory = yield* awaitPort(identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}}));
-    const verifiedIndex = yield* materializeRegistryIndex(() => encodeRegistryIndexWire({
+    const verifiedIndex = yield* encodeVerifiedIndex({
       ...bootstrapIndex,
       openingDirectory: openingDirectoryLocator(directory),
-    }));
+    });
     return Object.freeze({ kind: 'bootstrap', verifiedIndex });
   }));
 }
@@ -598,7 +626,11 @@ function renewVerifiedIndex(
   ) {
     fail('renewal-index-identity-mismatch');
   }
-  return Object.freeze({ kind: 'snapshot_renewal', verifiedIndex: base.verifiedIndex });
+  return Object.freeze({
+    kind: 'snapshot_renewal',
+    verifiedIndex: base.verifiedIndex,
+    change: unchangedRegistryIndexProjections,
+  });
 }
 
 /** Applies exactly one frozen mutation to one verified or explicit bootstrap Index. */
@@ -631,6 +663,7 @@ export function composeRegistryIndexPublicationV1(
       ? input.base.verifiedIndex.current
       : requirePreviousIndex(input.base);
     const target = overlayMutation(previous, source);
+    const change = input.base.kind === 'previous' ? diffRegistryIndexProjections(previous, target) : null;
     const sourceVersion = z.object({ schemaVersion: z.number() }).parse(input.sourceEnvelope).schemaVersion;
     if (input.frozenIndexIdentity && sourceVersion === 1
       && target.packages.every(pkg => pkg.availability === 'withdrawn' || pkg.releases.every(release => release.counts.openingPresets === 0))) {
@@ -650,13 +683,14 @@ export function composeRegistryIndexPublicationV1(
         const identity = yield* awaitPort(identifyRegistryIndex(historical.data));
         if (identity.sha256 === input.frozenIndexIdentity.sha256 && identity.byteLength === input.frozenIndexIdentity.byteLength) {
           const verifiedIndex = yield* materializeRegistryIndex(() => historical.data, input.frozenIndexIdentity);
-          return Object.freeze({ kind: source.kind, openingDirectory: null, verifiedIndex });
+          return Object.freeze({ kind: source.kind, openingDirectory: null, openingDirectoryStored: false, verifiedIndex, change });
         }
       }
     }
-    const openingDirectory = input.resolveOpeningDirectory
-      ? (yield* awaitPort(input.resolveOpeningDirectory(target, input.base.kind === 'previous' ? previous : null)))
-      : (yield* awaitPort(identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}})));
+    const resolved: ResolvedOpeningDirectoryV1 = input.resolveOpeningDirectory
+      ? (yield* awaitPort(input.resolveOpeningDirectory(target, change === null ? null : { index: previous, change })))
+      : { directory: yield* awaitPort(identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}})), stored: false };
+    const openingDirectory = resolved.directory;
     if (!input.resolveOpeningDirectory && target.packages.some(pkg => pkg.availability === 'available' && pkg.releases.some(release => release.counts.openingPresets > 0))) fail('composed-index-invalid');
     if (input.frozenIndexIdentity !== undefined) {
       // A committed plan owns exact bytes. A historical source may already have
@@ -673,13 +707,14 @@ export function composeRegistryIndexPublicationV1(
       candidates.push(
         () => encodeRegistryIndexWireAt(4, current),
         () => encodeRegistryIndexWireAt(5, current),
+        () => encodeRegistryIndexWireAt(6, current),
         () => encodeRegistryIndexWireAt(RegistryIndexSchemaVersion, current),
       );
       const causes: unknown[] = [];
       for (const candidate of candidates) {
         const attempt = yield* Effect.result(materializeRegistryIndex(candidate, input.frozenIndexIdentity));
         if (Result.isSuccess(attempt)) {
-          return Object.freeze({ kind: source.kind, openingDirectory, verifiedIndex: attempt.success });
+          return Object.freeze({ kind: source.kind, openingDirectory, openingDirectoryStored: resolved.stored, verifiedIndex: attempt.success, change });
         }
         // A different historical representation may own the frozen identity.
         const cause = attempt.failure;
@@ -689,6 +724,6 @@ export function composeRegistryIndexPublicationV1(
         cause: new AggregateError(causes, 'Frozen Registry Index representations did not match'),
       });
     }
-    return yield* verifyComposedIndex(target, source.kind, openingDirectory);
+    return yield* verifyComposedIndex(target, source.kind, resolved, change);
   }));
 }

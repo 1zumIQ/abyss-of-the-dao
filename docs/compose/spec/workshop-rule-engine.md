@@ -94,7 +94,7 @@ Import keeps warning-level publication format issues and error-level installatio
 incompatibility. These are explicit scenario differences, not separate rule
 implementations. Missing facts and partial checks never establish full eligibility.
 
-Each business invariant has one implementation, including package identity,
+Apply [data modeling](../../architecture/data-modeling.md) to package identity,
 component membership, entry inventory and resource closure. Publication and
 installation execute shared judgments independently at their trust boundaries.
 Editor approval does not replace server validation; a published artifact still

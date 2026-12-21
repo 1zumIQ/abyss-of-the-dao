@@ -163,7 +163,7 @@ for (const width of [1440, 390]) {
     test('operation success preserves the preset list and creation controls', async ({ page }) => {
       await page.goto(`${server.origin}/success`);
       const list = page.getByRole('list', { name: presets('openingpresetsworkspace.presetOrder') });
-      const create = page.getByRole('button', { name: presets('openingpresetsworkspace.newCompleteOpening'), exact: true });
+      const create = page.getByRole('button', { name: presets('presetlist.new'), exact: true });
       await expect(list).toBeVisible();
       await settleAnimations(page);
       const originalList = await bounds(list);
@@ -172,18 +172,14 @@ for (const width of [1440, 390]) {
         name: presets('openingpresetsworkspace.movePresetDown', { value1: movedPreset }),
         exact: true,
       }).click();
-      const actions = presets('openingpresetsworkspace.openingPresetActions');
-      await expect(page.getByRole('status', { name: actions })
-        .filter({ hasText: presets('openingpresetsworkspace.completed') })).toBeVisible();
+      // Phones hide the section's one-line feedback, so the text is checked rather than its visibility.
+      await expect(page.getByRole('status', { name: presets('openingpresetsworkspace.openingPresetActions'), includeHidden: true }))
+        .toHaveText(presets('openingpresetsworkspace.presetOrderUpdated'));
       await expect(list.getByRole('listitem').nth(1)).toContainText(movedPreset);
       await settleAnimations(page);
       await expectSameBounds(list, originalList);
       await expectSameBounds(create, originalButton);
       await expectNoPageOverflow(page);
-      await page.getByRole('button', { name: ui('viewFeedback', { label: actions, tone: ui('success') }), exact: true }).click();
-      await expect(page.getByRole('dialog', { name: ui('feedbackDetails', { label: actions, tone: ui('success') }), exact: true }))
-        .toContainText(presets('openingpresetsworkspace.presetOrderUpdated'));
-      await expectSameBounds(list, originalList);
     });
 
     test('dialog validation and long detail wrapping preserve dialog geometry', async ({ page }) => {

@@ -1,3 +1,4 @@
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
 import type {
   ValidationRuleFindingV1,
@@ -17,7 +18,6 @@ import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
-  sha256CanonicalJson,
 } from './canonical';
 import type { FrozenWorkshopValidationCatalog } from './catalog';
 import type {
@@ -55,7 +55,7 @@ afterEach(() => {
 const snapshot = createValidStoredValidationSnapshot();
 const encodedSnapshot = encodeValidationSnapshot(snapshot);
 const trustedCatalog = trustedCatalogSnapshotCodec.encode(createValidTrustedCatalog());
-const catalogIdentity = sha256CanonicalJson(trustedCatalog);
+const catalogIdentity = canonicalJsonIdentity(trustedCatalog);
 const frozenCatalog: FrozenWorkshopValidationCatalog = {
   envelope: trustedCatalog,
   catalogHash: catalogIdentity.sha256,
@@ -173,7 +173,7 @@ function additiveCurrentVersionReportHash(
   report: ReturnType<typeof passingReport>,
 ): string {
   const encoded = encodeValidationExecutionReport(report);
-  return sha256CanonicalJson({
+  return canonicalJsonIdentity({
     ...encoded.envelope,
     envelopeExtension: true,
     data: {

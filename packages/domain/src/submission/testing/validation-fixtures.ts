@@ -1,3 +1,4 @@
+import { workshopEntryPatchTargetKey, type WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   legacyAuthoringDraftCodecV3,
@@ -6,6 +7,7 @@ import {
 } from '@daoyuan/domain/mod-content/draft';
 import {
   isWorkshopEntryResourceKind,
+  patchResourceSchema,
   seedWorkshopEntryResourceMetadata,
   type EntryContentResolver,
   type EntryContentResourceV1,
@@ -20,7 +22,13 @@ import {
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, type WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  isPublishedOriginalContent,
+  workshopEntryBodyVersion,
+  type WorkshopEntryKind,
+  type WorkshopEntryContentVersion,
+} from '@daoyuan/domain/entry-content';
 
 import {
   storedValidationSnapshotDataSchema,
@@ -33,6 +41,8 @@ import {
   projectValidationSnapshotToSubmissionContent,
   storedSubmissionContentDataSchema,
   submissionContentCodec,
+  type SubmissionOriginalReader,
+  type SubmissionOriginalRequest,
   type StoredSubmissionContentData,
   type SubmissionContentData,
 } from '../content';
@@ -56,7 +66,7 @@ export const validationTestIds = Object.freeze({
   packageId: `mod:pub_v1_${'a'.repeat(32)}.snow`,
 });
 
-function validWorldbook() {
+export function validWorldbook() {
   return {
     id: 0,
     keys: [],
@@ -117,6 +127,7 @@ export function createValidValidationDraft(): MaterializedAuthoringDraftData {
     entries: {
       [validationTestIds.entryId]: {
         type: 'worldbook',
+        operation: 'add',
         content: {
           displayName: 'Snow',
           worldbook: validWorldbook(),
@@ -147,6 +158,7 @@ export function createValidScriptValidationDraft(): MaterializedAuthoringDraftDa
       ...draft.entries,
       [validationTestIds.scriptEntryId]: {
         type: 'script',
+        operation: 'add',
         content: {
           name: 'Round counter',
           enabled: true,
@@ -162,23 +174,23 @@ export function createValidScriptValidationDraft(): MaterializedAuthoringDraftDa
   });
 }
 
+/**
+ * The fixture card as a single core that owns the eight character-pool
+ * Regex, and the official DLC release that patches them in place.
+ */
 export function createValidTrustedCatalog(): TrustedCatalogSnapshotDataV2 {
+  const coreVersion = '5.2.0';
+  const poolRegexIds = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(({ sourceEntryId }) => sourceEntryId);
   return trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: [{
-      coreVersion: '5.2.0',
+      coreVersion,
       cardManifestHash: `sha256:${'c'.repeat(64)}`,
       components: [{
         id: 'daoyuan.core',
         required: true,
         dependencies: {},
         conflicts: {},
-        entries: [],
-      }, {
-        id: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
-        required: false,
-        dependencies: { 'daoyuan.core': '^5.2.0' },
-        conflicts: {},
-        entries: [],
+        entries: poolRegexIds.map((entryId) => ({ entryId, kind: 'regex', defaultEnabled: true })),
       }],
     }],
     packages: [],
@@ -340,20 +352,34 @@ export function createTestEntryContentStore() {
 
 type TestEntryContentStore = ReturnType<typeof createTestEntryContentStore>;
 
-/** Moves every inline Regex/script entry into the store, keeping its metadata on a reference. */
-export function referenceTestEntries<Entry extends Readonly<{ type: string }>>(
+/**
+ * Moves every inline Regex/script entry into the store, keeping its
+ * metadata and operation on a reference. The resource is tagged with the
+ * carrier's body vocabulary, as stored resources are; patches use the operation version.
+ */
+export function referenceTestEntries<Entry extends Readonly<{ type: string; operation?: string }>>(
   entries: Readonly<Record<string, Entry>>,
   contentVersion: WorkshopEntryContentVersion,
   store: TestEntryContentStore,
 ): Record<string, unknown> {
   return Object.fromEntries(Object.entries(entries).map(([entryId, entry]): [string, unknown] => {
     if (!isWorkshopEntryResourceKind(entry.type) || 'source' in entry) return [entryId, entry];
-    const resource = { contentVersion, ...entry } as unknown as WorkshopEntryResourceContent<WorkshopEntryResourceKind>;
+    if (entry.operation === 'replace' && 'patch' in entry && 'target' in entry) {
+      const source = store.store(patchResourceSchema.parse({ contentVersion, type: entry.type, patch: entry.patch }));
+      return [entryId, { type: entry.type, operation: entry.operation, target: entry.target, source }];
+    }
+    if (!('content' in entry)) return [entryId, entry];
+    const resource = {
+      contentVersion: workshopEntryBodyVersion(contentVersion),
+      type: entry.type,
+      content: entry.content,
+    } as unknown as WorkshopEntryResourceContent<WorkshopEntryResourceKind>;
     const metadata = seedWorkshopEntryResourceMetadata(resource);
     const source = store.store(resource as unknown as EntryContentResourceV1);
+    const operation = entry.operation === undefined ? {} : { operation: entry.operation };
     return [entryId, entry.type === 'regex'
-      ? { type: entry.type, name: metadata.name, enabled: metadata.enabled, localId: metadata.localId, source }
-      : { type: entry.type, name: metadata.name, enabled: metadata.enabled, source }];
+      ? { type: entry.type, ...operation, name: metadata.name, enabled: metadata.enabled, localId: metadata.localId, source }
+      : { type: entry.type, ...operation, name: metadata.name, enabled: metadata.enabled, source }];
   }));
 }
 
@@ -437,4 +463,23 @@ export function createReleaseBaselineTestFixture() {
       releaseEnvironment: 'preview',
     }),
   };
+}
+
+/** Frozen submission originals shared by Review and Script Review tests. */
+export function createSubmissionOriginals(originals: readonly Readonly<{
+  target: WorkshopEntryPatchTarget;
+  kind: WorkshopEntryKind;
+  ownerVersion: string;
+  content: unknown;
+}>[]) {
+  const byTarget = new Map(originals.map((original) => [workshopEntryPatchTargetKey(original.target), original]));
+  const requests: SubmissionOriginalRequest[] = [];
+  const read: SubmissionOriginalReader = async (request) => {
+    requests.push(request);
+    const original = byTarget.get(workshopEntryPatchTargetKey(request.target));
+    return original === undefined || !isPublishedOriginalContent(original.kind, original.content)
+      ? { status: 'unavailable' }
+      : { status: 'available', kind: original.kind, ownerVersion: original.ownerVersion, content: structuredClone(original.content) };
+  };
+  return Object.assign(read, { requests });
 }

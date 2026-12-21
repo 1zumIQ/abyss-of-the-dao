@@ -35,35 +35,25 @@ for (const [width, cover] of cases) {
             image.addEventListener('error', () => resolve(), { once: true });
           })));
     });
-    await expect(page.getByText(/Selected\s+0 \/ 5/u)).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Tags', exact: true })).toBeVisible();
     const coverBox = await page.getByRole('region', { name: 'Cover', exact: true }).boundingBox();
-    for (const name of cover ? ['Remove', 'Upload'] : ['Upload']) {
+    for (const name of cover ? ['Choose from images', 'Upload cover', 'Remove cover'] : ['Choose from images', 'Upload cover']) {
       const buttonBox = await page.getByRole('button', { name, exact: true }).boundingBox();
       expect(buttonBox!.x).toBeGreaterThanOrEqual(coverBox!.x);
       expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(coverBox!.x + coverBox!.width);
     }
     if (cover) {
-      const removeBox = await page.getByRole('button', { name: 'Remove', exact: true }).boundingBox();
-      const uploadBox = await page.getByRole('button', { name: 'Upload', exact: true }).boundingBox();
-      expect(Math.abs(removeBox!.height - uploadBox!.height)).toBeLessThan(1);
+      // The preview keeps the cover's own shape: nothing is cropped.
+      const imageBox = await page.locator('.c-basic-cover__img').boundingBox();
+      expect(Math.abs(imageBox!.width / imageBox!.height - 1600 / 900)).toBeLessThan(0.02);
     }
+    // The directory card shows what is being edited.
+    await expect(page.getByRole('article').getByRole('heading', { name: 'A thoughtfully edited work' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({
       path: test.info().outputPath(`${width}-${cover ? 'cover' : 'empty'}.png`),
       fullPage: true,
     });
-    if (!cover && (width === 390 || width === 1440)) {
-      await page.getByRole('button', { name: 'Upload', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: 'Upload cover', exact: true });
-      await expect(dialog.getByRole('button', { name: 'Select image', exact: true })).toBeVisible();
-      await expect(dialog.getByRole('button', { name: 'Upload', exact: true })).toBeDisabled();
-      await page.evaluate(async () => {
-        await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
-      });
-      await dialog.screenshot({ path: test.info().outputPath(`${width}-upload-dialog.png`) });
-      await page.keyboard.press('Escape');
-      await expect(dialog).toBeHidden();
-    }
   });
 }
 

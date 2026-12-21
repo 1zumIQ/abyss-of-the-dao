@@ -323,6 +323,27 @@
       "when": 1797259386019,
       "tag": "20261214144306_contract_publisher_name_length",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797338770844,
+      "tag": "20261215124610_contract_release_entry_replacements",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797718664108,
+      "tag": "20261219221744_expand_approval_card_manifests",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797722302291,
+      "tag": "20261219231822_expand_registry_publisher_projection_change",
+      "breakpoints": true
     }
   ]
 }
