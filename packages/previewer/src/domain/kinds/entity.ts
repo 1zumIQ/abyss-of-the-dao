@@ -96,18 +96,12 @@ export function entityPreviewerKind(
           return null;
         }
       },
-      compare(capture, expected) {
+      comparable(capture, expected) {
         if (capture.kind !== 'tavern-observable' || capture.value.kind !== 'worldbook') return null;
-        try {
-          const projected = projectWorkshopDymodWorldbookObservableV2(
-            (expected as Readonly<{ worldbook?: unknown }>).worldbook,
-          );
-          return projected.kind === 'worldbook'
-            ? compareInstalledContent(capture.value.content, projected.content)
-            : 'modified';
-        } catch {
-          return 'modified';
-        }
+        const projected = projectWorkshopDymodWorldbookObservableV2(
+          (expected as Readonly<{ worldbook?: unknown }>).worldbook,
+        );
+        return { observed: capture.value.content, expected: projected.content };
       },
     },
     reusesLedgerMetadata: (entry, definition) => (

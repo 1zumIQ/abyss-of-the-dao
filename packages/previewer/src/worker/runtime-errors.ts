@@ -29,6 +29,8 @@ export class SnapshotReadOnlyError extends Error {}
 export class CardAnalysisError extends Error {}
 export class PackageSelectionError extends Error {}
 export class PresetOnlyPackageSelectionError extends PackageSelectionError {}
+/** No verified original could be read for an entry the player asked to restore. */
+export class OriginalUnavailableError extends PackageSelectionError {}
 export class UndoUnavailableError extends Error {}
 export class StaleActionCommitError extends Error {}
 
@@ -135,6 +137,14 @@ function classifyWorkshopPreviewWorkerError(
       code: 'PACKAGE_SELECTION_INVALID',
       stage: null,
       reason: 'preset-only-package',
+    };
+  }
+  if (error instanceof OriginalUnavailableError) {
+    return {
+      category: 'action',
+      code: 'PACKAGE_SELECTION_INVALID',
+      stage: null,
+      reason: 'original-unavailable',
     };
   }
   if (error instanceof PackageSelectionError) {

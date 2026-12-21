@@ -238,7 +238,7 @@ type WorkshopLocalPreviewNodeDetailV1 = Extract<
 
 type WorkshopLocalPreviewEntryContentDetailV1 = Extract<
   WorkshopLocalPreviewDetailSuccessV1,
-  { kind: 'package-entry-content' | 'replacement-body' }
+  { kind: 'package-entry-content' | 'replacement-body' | 'restore-changes' }
 >['detail'];
 
 // Distribute over the request union to keep the payload of each kind.
@@ -262,7 +262,10 @@ function localPreviewDetailMatchesExpectation(
     return result.node.kind === expected.nodeKind
       && result.node.ownerId === expected.ownerId;
   }
-  if (expected.kind === 'replacement-body' && result.kind === 'replacement-body') {
+  if (
+    (expected.kind === 'replacement-body' && result.kind === 'replacement-body')
+    || (expected.kind === 'restore-changes' && result.kind === 'restore-changes')
+  ) {
     return result.detail.target.packageId === expected.target.packageId && result.detail.target.entryId === expected.target.entryId;
   }
   if (
@@ -839,13 +842,16 @@ export class WorkshopPreviewSession {
   }
 
   loadLocalPreviewEntryContentDetail(
-    input: Readonly<WithoutContext<Exclude<LocalPreviewDetailExpectation, { kind: 'node' }>, 'kind'>>,
+    input: Readonly<
+      | WithoutContext<Extract<LocalPreviewDetailExpectation, { kind: 'package-entry-content' }>, 'kind'>
+      | WithoutContext<Extract<LocalPreviewDetailExpectation, { kind: 'restore-changes' }>, 'kind'> & { restore?: boolean }
+    >,
     options: WorkshopLocalPreviewDetailRequestOptions = {},
   ): Promise<WorkshopLocalPreviewEntryContentDetailV1> {
     return runPromise(Effect.gen({ self: this }, function* () {
       yield* this.#prepareImport();
       const result = yield* this.#dispatchLocalPreviewDetail('target' in input
-        ? { kind: 'replacement-body', target: input.target }
+        ? { kind: input.restore ? 'restore-changes' : 'replacement-body', target: input.target }
         : { kind: 'package-entry-content', ...input }, options);
       if (result.kind === 'node') {
         return yield* Effect.fail(new WorkshopPreviewWorkerProtocolError());

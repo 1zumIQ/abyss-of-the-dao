@@ -166,6 +166,7 @@ export const previewDetails: WorkshopPreviewContextValue['localDetails'] = {
           detailAvailable: false,
           canRestoreOriginal: false,
         },
+        originalRestore: null,
         replacement: null,
       })) : [],
       entryGroups: [],

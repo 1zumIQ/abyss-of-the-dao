@@ -15,6 +15,7 @@ import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
 import type { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
+import { cardEntryOwner } from '@daoyuan/domain/card-manifest';
 import { capturedInstallationIndex } from '@daoyuan/previewer/domain/installed-package-recognition';
 import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
@@ -219,6 +220,29 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
   return observed;
 }
 
+/**
+ * The built-in targets no installed or proposed patch writes whose local edit
+ * a restore can replace. An entry of a built-in DLC counts only while the
+ * proposal keeps that DLC.
+ */
+function restorableOriginals(
+  core: WorkshopPreviewReplacementSession['core'],
+  proposal: LocalPreviewProposalStateV1 | null,
+  comparisons: LocalPreviewReplacementPreview['comparisons'],
+): ReadonlyMap<string, WorkshopEntryPatchTarget> {
+  const restorable = new Map<string, WorkshopEntryPatchTarget>();
+  if (!core || !proposal?.core) return restorable;
+  for (const entryId of core.modifiedEntries()) {
+    const target = { packageId: cardEntryOwner(core, entryId), entryId };
+    const key = localPreviewReplacementTargetKey(target);
+    if (comparisons.has(key)) continue;
+    if (target.packageId === DAOYUAN_CORE_ID || proposal.core.installedBuiltinDlcs?.includes(target.packageId)) {
+      restorable.set(key, target);
+    }
+  }
+  return restorable;
+}
+
 type HashedReplacement = Pick<LocalPreviewReplacementTarget, 'target' | 'kind' | 'declarations'>
   & Readonly<Pick<WorkshopTavernApplyPlan['target']['replacements'][number], 'contentSha256'>>
   & Readonly<{ write?: 'restore' }>;
@@ -235,6 +259,8 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
   source: readonly WorkshopPreviewLedgerReplacement[];
   releases: readonly LocalPreviewReplacementRelease[] | null;
   analysis: LocalPreviewReplacementAnalysis | null;
+  /** Unpatched built-in targets the player asked to restore. */
+  restored?: readonly WorkshopEntryPatchTarget[];
 }>): Promise<ReplacementPlan> {
   const { source, releases, analysis } = input;
   if (!analysis || !releases) {
@@ -261,14 +287,18 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
     declarations.some(({ packageId }) => packageId === injectionId)
   ));
   const historical = injectionSelected ? [] : input.core?.historicalInjections?.() ?? [];
-  if (historical.length) {
+  const originals = [
+    ...historical.map(entryId => ({ packageId: DAOYUAN_CORE_ID, entryId })),
+    ...input.restored ?? [],
+  ];
+  if (originals.length) {
     const pendingKeys = new Set(pending.map(({ target }) => localPreviewReplacementTargetKey(target)));
-    for (const entryId of historical) {
-      const target = { packageId: DAOYUAN_CORE_ID, entryId };
+    for (const target of originals) {
       if (pendingKeys.has(localPreviewReplacementTargetKey(target))) continue;
-      const content = input.core!.original(entryId);
-      if (content === null) return { status: 'blocked', target };
-      pending.push({ target, kind: 'regex', declarations: [], write: 'restore', content });
+      const content = input.core!.original(target.entryId);
+      const kind = input.core!.definitions.get(target.entryId)?.kind;
+      if (content === null || !kind) return { status: 'blocked', target };
+      pending.push({ target, kind, declarations: [], write: 'restore', content });
     }
   }
   if (!pending.length) return emptyPlan;
@@ -319,8 +349,11 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
 }>): Promise<WorkshopPreviewReplacementView> {
   const { core, installed, restores } = input.replacements;
   const { previous, proposal, snapshot, binding, evidenceClosure } = input;
-  const effectiveRestores = (observed: LocalPreviewReplacementPreview['observed'], plan: ReplacementPlan) => {
-    const keys = new Set([...restores].filter(key => canRestoreObservedContent(observed.get(key))));
+  const effectiveRestores = (
+    { observed, restorable }: Pick<LocalPreviewReplacementPreview, 'observed' | 'restorable'>,
+    plan: ReplacementPlan,
+  ) => {
+    const keys = new Set([...restores].filter(key => restorable.has(key) || canRestoreObservedContent(observed.get(key))));
     // Historical injection effects are physical restores without a recorded provider to compare.
     if (plan.status === 'planned') {
       for (const item of plan.replacements) {
@@ -339,9 +372,11 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
     && previous.replacementView) {
     const view = previous.replacementView;
     if (previous.replacements.restores === restores) return view;
-    const nextRestores = effectiveRestores(view.observed, view.plan);
-    // Restoring a slot, controller or directory changes the effective injection.
-    const recheck = view.proposed?.injectionReads?.some(key => view.restores.has(key) !== nextRestores.has(key));
+    const nextRestores = effectiveRestores(view, view.plan);
+    // Restoring a slot, controller or directory changes the effective injection,
+    // and an unpatched entry enters the plan only while its restore is asked for.
+    const recheck = [...view.proposed?.injectionReads ?? [], ...view.restorable]
+      .some(key => previous.replacements.restores.has(key) !== restores.has(key));
     if (!recheck) return { ...view, restores: nextRestores };
   }
   const installedPackages = binding?.status === 'unsupported-card' ? snapshot?.tavern?.installation?.packages : undefined;
@@ -357,6 +392,8 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
   const observed = workshopPreviewReplacementObservations({
     snapshot, core, installed, comparisons, packageContent: input.packageContent,
   });
+  const originals = restorableOriginals(proposed ? core : null, proposal, comparisons);
+  const restorable = new Set(originals.keys());
   const source = workshopPreviewRemovalSource(snapshot, removing);
   const plan = binding?.status === 'exact' || removing
     ? await planWorkshopPreviewReplacements({
@@ -364,7 +401,8 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
         source,
         releases,
         analysis: proposed,
+        restored: [...originals].flatMap(([key, target]) => restores.has(key) ? [target] : []),
       })
     : emptyPlan;
-  return { proposed, comparisons, observed, restores: effectiveRestores(observed, plan), plan };
+  return { proposed, comparisons, observed, restorable, restores: effectiveRestores({ observed, restorable }, plan), plan };
 }

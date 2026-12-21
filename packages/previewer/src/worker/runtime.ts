@@ -76,6 +76,7 @@ import {
 } from './runtime-actual-state';
 import { respondToLocalPreviewDetailRequest } from './runtime-detail';
 import {
+  OriginalUnavailableError,
   PackageSelectionError,
   RegistryAcceptanceError,
   RegistryNotReadyError,
@@ -436,6 +437,11 @@ export class WorkshopPreviewWorkerRuntime {
           target,
         });
       },
+      restoreChanges: (entryId, content) => {
+        const { core } = this.#replacements;
+        const expected = content ?? core?.original(entryId) ?? null;
+        return expected === null ? null : core?.changes(entryId, expected) ?? null;
+      },
       interactionNode: ({ nodeKind, ownerId }) => this.#projections.interactionNode(
         this.#projectionState(), nodeKind, ownerId,
       ),
@@ -587,7 +593,7 @@ export class WorkshopPreviewWorkerRuntime {
       return this.#applyDirectSwitch(request, request.action, actionEpoch);
     }
     if (request.kind === 'restore-replacement-targets') {
-      this.#restoreReplacementTargets(request.targets);
+      await this.#restoreReplacementTargets(request, actionEpoch);
       return { kind: 'state' };
     }
     if (request.kind === 'repair') {
@@ -790,19 +796,33 @@ export class WorkshopPreviewWorkerRuntime {
 
   /**
    * Records the player's request to restore patched entries to the content
-   * their providers expect. Each target must be one the proposal patches whose
-   * captured content differs; the intent is undone like a switch edit.
+   * their providers expect, and unpatched built-in entries to their original.
+   * Each target must be one whose captured content differs; the intent is
+   * undone like a switch edit. An original no capture or earlier read proves
+   * is read and verified first, and none leaves everything as it was.
    */
-  #restoreReplacementTargets(
-    targets: readonly Readonly<{ packageId: string; entryId: string }>[],
-  ): void {
-    const observed = this.#replacementView?.observed;
-    const keys = targets.map((target) => localPreviewReplacementTargetKey(target));
-    if (observed === undefined || keys.some((key) => !canRestoreObservedContent(observed.get(key)))) {
+  async #restoreReplacementTargets(
+    request: Extract<WorkshopPreviewWorkerRequest, { kind: 'restore-replacement-targets' }>,
+    epoch: number,
+  ): Promise<void> {
+    const view = this.#replacementView;
+    const keys = request.targets.map((target) => localPreviewReplacementTargetKey(target));
+    const originals = request.targets.filter((_, index) => view?.restorable.has(keys[index]!));
+    if (!view || keys.some((key) => !view.restorable.has(key) && !canRestoreObservedContent(view.observed.get(key)))) {
       throw new PackageSelectionError();
     }
     const previous = this.#replacements.restores;
     if (keys.every((key) => previous.has(key))) return;
+    if (originals.some(({ entryId }) => this.#replacements.core?.original(entryId) == null)) {
+      const registry = this.#registry;
+      const core = await this.#resolveCore(this.#binding, this.#snapshot, null, this.#replacements.core, undefined,
+        originals.map(({ entryId }) => entryId));
+      this.#assertCommitFence(request, epoch, registry);
+      if (!core || originals.some(({ entryId }) => core.original(entryId) === null)) throw new OriginalUnavailableError();
+      const edited = new Set(core.modifiedEntries());
+      if (originals.some(({ entryId }) => !edited.has(entryId))) throw new PackageSelectionError();
+      this.#replacements = { ...this.#replacements, core };
+    }
     this.#undo.push(Object.freeze({ kind: 'replacement-restore', previousRestores: previous }));
     this.#replacements = Object.freeze({
       ...this.#replacements,
@@ -1016,6 +1036,7 @@ export class WorkshopPreviewWorkerRuntime {
     closure: ProposalCandidate['closure'],
     current = binding === this.#binding && snapshot === this.#snapshot ? this.#replacements.core : null,
     selected?: readonly string[],
+    restored: readonly string[] = [],
   ): Promise<WorkshopPreviewReplacementSession['core']> {
     if (binding?.status !== 'exact' || !snapshot) return null;
     if (!this.#readCoreOriginals) return current ?? createLocalPreviewCoreReplacementSource(binding, snapshot);
@@ -1024,6 +1045,7 @@ export class WorkshopPreviewWorkerRuntime {
     const targets = new Set(binding.entries
       .filter(entry => entry.kind === 'script' && entry.status === 'modified')
       .map(entry => entry.entryId));
+    for (const entryId of restored) targets.add(entryId);
     if (selected?.includes(injectionId)) {
       for (const { target } of injectionReplacements(binding.coreVersion)) targets.add(target.entryId);
     }

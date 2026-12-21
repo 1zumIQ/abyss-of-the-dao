@@ -728,7 +728,7 @@ function actionPorts(
 }
 
 const noReplacements = {
-  proposed: null, comparisons: new Map(), observed: new Map(), restores: new Set<string>(),
+  proposed: null, comparisons: new Map(), observed: new Map(), restores: new Set<string>(), restorable: new Set<string>(),
   plan: { status: 'planned', replacements: [] },
 } as const;
 

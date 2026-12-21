@@ -389,20 +389,25 @@ describe('native whole-file settings saves', () => {
     const disk = file();
     const a = settingsTab(disk, 'A');
     const b = settingsTab(disk, 'B');
-    const captured = gate();
-    const release = gate();
-    const respond = a.host.hooks.respond!;
-    a.host.hooks.respond = async request => {
-      const snapshot = await respond(request);
-      if (request.pathname === '/api/settings/get') { captured.open(); await release.promise; }
-      return snapshot!;
-    };
-    const first = settle(a.bind(a.writers()));
-    await captured.promise;
-    const second = settle(b.bind(b.writers('apply')));
-    release.open();
-    const outcomes = await Promise.all([first, second]);
+    // Neither tab claims the write before both have prepared it and read the file.
+    const bothRead = gate();
     const tabs = [a, b];
+    const read = new Set<typeof a>();
+    for (const tab of tabs) {
+      const respond = tab.host.hooks.respond!;
+      tab.host.hooks.respond = async request => {
+        const snapshot = await respond(request);
+        if (request.pathname === '/api/settings/get') {
+          read.add(tab);
+          if (read.size === tabs.length) bothRead.open();
+          await bothRead.promise;
+        }
+        return snapshot!;
+      };
+    }
+    const first = settle(a.bind(a.writers()));
+    const second = settle(b.bind(b.writers('apply')));
+    const outcomes = await Promise.all([first, second]);
     const winnerIndex = outcomes.findIndex(result => Object.hasOwn(result as object, 'value'));
     const loserIndex = 1 - winnerIndex;
     // Both read the same saved links, so the write claim decides, not a changed target.

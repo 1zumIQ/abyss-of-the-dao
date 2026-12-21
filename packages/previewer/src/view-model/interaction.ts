@@ -10,6 +10,7 @@ import {
 import { isWorkshopReplacementEntry, workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 
 import {
+  localPreviewContentChangeSchema,
   localPreviewPackageContentEntryDetailSchemaV1,
   localPreviewPackageContentKeyV1,
   type LocalPreviewPackageContentOperationV1,
@@ -17,7 +18,7 @@ import {
   type LocalPreviewPackageContentSelectedEntryDetailV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import { summarizeCardEntryGroup, planCardEntryGroupSwitches } from '@daoyuan/domain/card-manifest';
-import { localPreviewReplacementTargetKey } from '@daoyuan/previewer/domain/replacements';
+import { localPreviewReplacementTargetKey, type LocalPreviewReplacementPreview } from '@daoyuan/previewer/domain/replacements';
 import { localPreviewEntryTarget, type LocalPreviewActualEntryV1 } from '@daoyuan/previewer/domain/actual-state';
 import {
   isAutomaticDependency,
@@ -90,6 +91,14 @@ const localPreviewInteractionEntrySchemaV1 = z.object({
     detailAvailable: z.boolean(),
     canRestoreOriginal: z.boolean(),
   }),
+  /**
+   * The local edit of a built-in entry no patch touches, which a restore
+   * replaces with the published original. Null when there is none.
+   */
+  originalRestore: z.object({
+    target: graphReplacementTargetSchema.shape.target,
+    pending: z.boolean(),
+  }).nullable(),
   /**
    * The entry is an in-place replacement target: other packages' patches set
    * its content. Null for an entry no patch touches, in either configuration.
@@ -254,6 +263,13 @@ export const localPreviewReplacementBodySchema = z.object({
 });
 export type LocalPreviewReplacementBody = z.infer<typeof localPreviewReplacementBodySchema>;
 
+/** What a planned restore of one built-in entry changes in the captured content, by controlled field. */
+export const localPreviewRestoreChangesSchema = z.object({
+  target: graphReplacementTargetSchema.shape.target,
+  changes: z.array(localPreviewContentChangeSchema).readonly(),
+});
+export type LocalPreviewRestoreChanges = z.infer<typeof localPreviewRestoreChangesSchema>;
+
 export type LocalPreviewInteractionEntryContentDetailV1 =
   LocalPreviewPackageContentSelectedEntryDetailV1;
 export const localPreviewInteractionEntryContentDetailSchemaV1 =
@@ -265,6 +281,7 @@ type LocalPreviewInteractionProjectionInputV1 = Readonly<{
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
   closure?: HydratedReleaseDocumentClosureV1 | null;
   registryIndex?: VerifiedPinnedRegistryIndexV1 | null;
+  originals?: Pick<LocalPreviewReplacementPreview, 'restorable' | 'restores'> | null;
   readOnly: boolean;
 }>;
 
@@ -318,10 +335,11 @@ function coreNextContentStatus(
   installedStatus: LocalPreviewInteractionEntryV1['content']['installedStatus'],
   proposedEntry: LocalPreviewProposedEntryV1 | undefined,
   replacement: LocalPreviewReplacementTargetViewModel | undefined,
+  restoring: boolean,
 ): LocalPreviewInteractionEntryV1['content']['nextStatus'] {
   if (!proposedEntry) return 'not-applicable';
   if (installedStatus === 'not-applicable') return 'exact';
-  if (replacement?.restorePending || (replacement !== undefined && replacement.change !== 'preserved')) {
+  if (restoring || replacement?.restorePending || (replacement !== undefined && replacement.change !== 'preserved')) {
     return 'exact';
   }
   return installedStatus;
@@ -408,7 +426,11 @@ function nodeEntries(
     const proposed = proposedEntries.get(entryId);
     const content = contentByEntryId.get(entryId);
     const target = localPreviewEntryTarget(input.state.actual?.core, node.ownerId, entryId);
-    const replacement = input.replacements.get(localPreviewReplacementTargetKey(target));
+    const targetKey = localPreviewReplacementTargetKey(target);
+    const replacement = input.replacements.get(targetKey);
+    const originalRestore = node.kind === 'core' && !input.readOnly && input.originals?.restorable.has(targetKey)
+      ? { target: { packageId: target.packageId, entryId: target.entryId }, pending: input.originals.restores.has(targetKey) }
+      : null;
     const releaseEntry = release?.document.entries[entryId];
     // A replacement names no physical entry of its own release.
     const releaseTitle = releaseEntry === undefined || isWorkshopReplacementEntry(releaseEntry)
@@ -426,7 +448,7 @@ function nodeEntries(
         ? publicContentStatus(content.actualContentStatus)
         : packageFallbackContentStatus(node.availability.actual);
     const nextStatus = restoringMissing ? 'exact' : missing ? 'missing' : node.kind === 'core'
-      ? coreNextContentStatus(installedStatus, proposed, replacement)
+      ? coreNextContentStatus(installedStatus, proposed, replacement, originalRestore?.pending === true)
       : content
         ? publicContentStatus(content.proposedContentStatus)
         : packageFallbackContentStatus(node.availability.proposed);
@@ -477,6 +499,7 @@ function nodeEntries(
         detailAvailable,
         canRestoreOriginal,
       },
+      originalRestore,
       replacement: replacement === undefined ? null : {
         target: replacement.target,
         status: replacement.status,
