@@ -1,3 +1,4 @@
+import { omitTavernHelperScriptRuntimeStateV1 as withoutRuntimeState } from '@daoyuan/domain/tavern/helper-script';
 import { getCardManifestRegistration, OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -86,7 +87,15 @@ async function connect(page: Page) {
     try { return frame.id.endsWith(`--${id}`) && typeof Reflect.get(frame.contentWindow!, 'getScriptTrees') === 'function'; } catch { return false; }
   }), realmId, { timeout: 30_000 });
   if (!await page.evaluate(() => 'ScriptInstallHarness' in window)) await page.addScriptTag({ content: javascript });
-  await page.evaluate(({ input, workerSource, realmId }) => {
+  // Transfer validated JSON in bounded messages. Playwright's per-element
+  // encoding of the signed byte arrays can exhaust the Node worker heap.
+  const raw = JSON.stringify(input);
+  const parts = await page.evaluateHandle((): string[] => []);
+  for (let offset = 0; offset < raw.length; offset += 4_000_000) {
+    await page.evaluate(({ parts, chunk }) => parts.push(chunk), { parts, chunk: raw.slice(offset, offset + 4_000_000) });
+  }
+  await page.evaluate(({ parts, workerSource, realmId }) => {
+    const input = JSON.parse(parts.join('')) as ScriptFixture;
     const realm = () => {
       const frame = Array.from(document.querySelectorAll('iframe')).find(candidate => candidate.id.endsWith(`--${realmId}`));
       if (!frame?.contentWindow) throw new Error('Native JS-Slash-Runner script realm unavailable');
@@ -94,7 +103,8 @@ async function connect(page: Page) {
     };
     const target = window as unknown as TestWindow;
     target.__scriptInstallHarness = target.ScriptInstallHarness.createScriptInstallHarness(realm, input, workerSource);
-  }, { input, workerSource, realmId });
+  }, { parts, workerSource, realmId });
+  await parts.dispose();
 }
 
 const capture = (page: Page) => page.evaluate(() => (window as unknown as TestWindow).__scriptInstallHarness.capture());
@@ -129,21 +139,20 @@ const expectApplied = (result: ApplyResult) => {
 function signed(key: string, entryId: string) {
   return object.parse(input.packages.find(item => item.key === key)!.entries.find(item => item.entryId === entryId)!.content);
 }
-/** Helper's own runtime state (`data`, `info`, buttons) may change after start; everything else is the signed body. */
-function withoutRuntimeState({ data: _data, info: _info, button, ...script }: Record<string, unknown>) {
-  return { ...script, buttonEnabled: object.parse(button).enabled };
-}
 const expectSignedBody = (actual: Record<string, unknown> | undefined, key: string, entryId: string, id: string, enabled: boolean) => {
   expect(actual && withoutRuntimeState(actual)).toEqual(withoutRuntimeState({ type: 'script', id, ...signed(key, entryId), enabled }));
 };
 
 /** Opens the card with the Workshop realm running; `allowRegexes` stands for the user's earlier consent to its scoped Regexes. */
-async function openCard(page: Page, avatar: string, allowRegexes: boolean) {
+async function openCard(page: Page, avatar: string, {
+  allowRegexes = true, consent = false, switches,
+}: { allowRegexes?: boolean; consent?: boolean; switches?: { other: string; switchedOff: string } } = {}) {
   await page.goto(fixture.url);
-  await page.waitForFunction(avatar => {
+  await page.waitForFunction(avatars => {
     const context = Reflect.get(window, 'SillyTavern')?.getContext?.();
-    return Reflect.get(window, 'TavernHelper') && context?.characters.some((character: { avatar: string }) => character.avatar === avatar);
-  }, avatar);
+    return avatars.every(id => context?.characters.some((character: { avatar: string }) => character.avatar === id)) && Reflect.get(window, 'TavernHelper');
+  }, switches ? [avatar, switches.other, switches.switchedOff] : [avatar], { timeout: 30_000 });
+  // The global realm survives character switches and persists in this fixture's settings.
   await page.evaluate(async ({ avatar, realm, allowRegexes }) => {
     const context = Reflect.get(window, 'SillyTavern').getContext();
     if (allowRegexes) {
@@ -154,7 +163,10 @@ async function openCard(page: Page, avatar: string, allowRegexes: boolean) {
     helper.replaceScriptTrees([...helper.getScriptTrees({ type: 'global' }).filter((tree: { name: string }) => (
       tree.name !== realm.name && tree.name !== 'Imported global')), realm], { type: 'global' });
   }, { avatar, realm: nativeScript(realmId, 'Workshop realm', { content: '' }), allowRegexes });
+  if (consent) await expectHelperConsentPending(page, { avatar });
+  if (switches) await expectHelperConsentPending(page, { avatar: switches.switchedOff });
   await selectCharacter(page, avatar);
+  if (consent) await answerHelperScriptConsent(page, { avatar, name: scriptCardName }, 'confirm');
   await connect(page);
 }
 
@@ -223,19 +235,14 @@ const allowsCardRegexes = (page: Page, avatar: string) => page.evaluate(avatar =
 test('first installation keeps its scripts and unsaved chat messages through a busy chat save, the native Worldbook binding save and the chat refresh', async ({ page }) => {
   test.setTimeout(300_000);
   const avatar = await importCard(page, scriptCardName, { scripts: [], variables: {} });
-  await page.goto(fixture.url);
-  await page.waitForFunction(avatar => {
-    const context = Reflect.get(window, 'SillyTavern')?.getContext?.();
-    return Reflect.get(window, 'TavernHelper') && context?.characters.some((character: { avatar: string }) => character.avatar === avatar);
-  }, avatar);
-  await page.evaluate(async ({ avatar, realm }) => {
+  await openCard(page, avatar);
+  // The realm and scoped Regex consent schedule a settings save. Finish that
+  // setup through Tavern's debounce before counting installation requests.
+  await page.evaluate(() => new Promise<void>(resolve => {
     const context = Reflect.get(window, 'SillyTavern').getContext();
-    const regex = await import(new URL('/scripts/extensions/regex/engine.js', location.href).href);
-    regex.allowScopedScripts(context.characters.find((character: { avatar: string }) => character.avatar === avatar));
-    Reflect.get(window, 'TavernHelper').replaceScriptTrees([realm], { type: 'global' });
-  }, { avatar, realm: nativeScript(realmId, 'Workshop realm', { content: '' }) });
-  await selectCharacter(page, avatar);
-  await connect(page);
+    context.eventSource.once(context.eventTypes.SETTINGS_UPDATED, () => resolve());
+    context.saveSettingsDebounced();
+  }));
 
   const { worldbook, regex, mixedScript } = input.entryIds;
   // SillyTavern refuses a character selection while a chat save runs and says so in a toast.
@@ -330,7 +337,7 @@ test('a Regex install and its removal each end with one chat refresh that re-ren
   test.setTimeout(300_000);
   // A card without Regexes, so SillyTavern has never asked about them.
   const avatar = await importCard(page, scriptCardName, { scripts: [], variables: {} });
-  await openCard(page, avatar, false);
+  await openCard(page, avatar, { allowRegexes: false });
   // Replies the package's Regex rewrites on display, shown before it is installed.
   const replies = ['[MIXED] first reply', '[MIXED] second reply'] as const;
   await page.evaluate(async replies => {
@@ -391,7 +398,7 @@ test('after a Regex install the native Regex panel lists every row, so reorderin
   const a = scoped('6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c01', 'ALPHA');
   const b = scoped('6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c02', 'BETA');
   const avatar = await importCard(page, scriptCardName, { scripts: [], variables: {} }, { regex_scripts: [a, b] });
-  await openCard(page, avatar, true);
+  await openCard(page, avatar);
   const panelRows = () => page.evaluate(() => Array.from(
     document.querySelectorAll('#saved_scoped_scripts > .regex-script-label'), row => row.id,
   ));
@@ -431,35 +438,18 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
   // The registered name enables Preview resolution. Fresh avatars isolate Helper consent.
   const mainName = scriptCardName;
   const switchedOffName = scriptCardName;
-  const main = await importCard(page, mainName, { scripts: [unrelated, folder], variables: { affection: 3 } });
+  const extensions: Record<string, unknown> = {};
+  if (process.env.DAOYUAN_BENCHMARK_CARD_REGEXES === 'true') {
+    const source = path.resolve(packageRoot, '../data/data/cards', OPENING_CORE_VERSIONS[0]!, 'source.json');
+    const { data } = object.parse(JSON.parse(await readFile(source, 'utf8')));
+    extensions.regex_scripts = z.array(object).nonempty().parse(object.parse(object.parse(data).extensions).regex_scripts);
+  }
+  const main = await importCard(page, mainName, { scripts: [unrelated, folder], variables: { affection: 3 } }, extensions);
   const other = await importCard(page, `Script switch ${stamp}`, null);
   const switchedOff = await importCard(page, switchedOffName, { scripts: [nativeScript('5f0b3c1d-2e4a-4b6c-8d0e-1f2a3b4c5d64', 'Declined')] });
   expect((await storedScripts(page, main))[0]).toEqual(unrelated);
 
-  await page.goto(fixture.url);
-  await page.waitForFunction(avatars => {
-    const context = Reflect.get(window, 'SillyTavern')?.getContext?.();
-    return avatars.every(avatar => context?.characters.some((character: { avatar: string }) => character.avatar === avatar)) && Reflect.get(window, 'TavernHelper');
-  }, [main, other, switchedOff], { timeout: 30_000 });
-  // The Scripts runtime runs inside a Helper script realm; a global script supplies one independent of the character switch.
-  // Global scripts persist in the fixture's settings; earlier runs leave only these two names.
-  await page.evaluate(realm => {
-    const helper = Reflect.get(window, 'TavernHelper');
-    helper.replaceScriptTrees([...helper.getScriptTrees({ type: 'global' }).filter((tree: { name: string }) => (
-      tree.name !== realm.name && tree.name !== 'Imported global')), realm], { type: 'global' });
-  }, nativeScript(realmId, 'Workshop realm', { content: '' }));
-  // Like the creator acceptance, the user has allowed this card's scoped Regex. Otherwise the
-  // first Regex install's chat refresh opens SillyTavern's embedded-Regex confirmation.
-  await page.evaluate(async avatar => {
-    const context = Reflect.get(window, 'SillyTavern').getContext();
-    const regex: { allowScopedScripts(character: unknown): void } = await import(new URL('/scripts/extensions/regex/engine.js', location.href).href);
-    regex.allowScopedScripts(context.characters.find((character: { avatar: string }) => character.avatar === avatar));
-  }, main);
-  await expectHelperConsentPending(page, { avatar: main });
-  await expectHelperConsentPending(page, { avatar: switchedOff });
-  await selectCharacter(page, main);
-  await answerHelperScriptConsent(page, { avatar: main, name: mainName }, 'confirm');
-  await connect(page);
+  await openCard(page, main, { consent: true, switches: { other, switchedOff } });
   await expect.poll(() => running(page)).toEqual([foldedId, realmId, unrelatedId].sort());
 
   const initial = await capture(page);
@@ -623,25 +613,8 @@ test('a script switch stored after its write deadline is reported, then loaded i
   // An existing character script makes Helper ask for consent on selection;
   // without it Helper never runs the installed script.
   const notes = nativeScript('5f0b3c1d-2e4a-4b6c-8d0e-1f2a3b4c5d81', 'Player notes', { enabled: false, content: '' });
-  const name = scriptCardName;
-  const avatar = await importCard(page, name, { scripts: [notes], variables: {} });
-  await page.goto(fixture.url);
-  await page.waitForFunction(avatar => {
-    const context = Reflect.get(window, 'SillyTavern')?.getContext?.();
-    return Reflect.get(window, 'TavernHelper') && context?.characters.some((character: { avatar: string }) => character.avatar === avatar);
-  }, avatar);
-  await page.evaluate(async ({ avatar, realm }) => {
-    const context = Reflect.get(window, 'SillyTavern').getContext();
-    const regex = await import(new URL('/scripts/extensions/regex/engine.js', location.href).href);
-    regex.allowScopedScripts(context.characters.find((character: { avatar: string }) => character.avatar === avatar));
-    const helper = Reflect.get(window, 'TavernHelper');
-    helper.replaceScriptTrees([...helper.getScriptTrees({ type: 'global' }).filter((tree: { name: string }) => (
-      tree.name !== realm.name && tree.name !== 'Imported global')), realm], { type: 'global' });
-  }, { avatar, realm: nativeScript(realmId, 'Workshop realm', { content: '' }) });
-  await expectHelperConsentPending(page, { avatar });
-  await selectCharacter(page, avatar);
-  await answerHelperScriptConsent(page, { avatar, name }, 'confirm');
-  await connect(page);
+  const avatar = await importCard(page, scriptCardName, { scripts: [notes], variables: {} });
+  await openCard(page, avatar, { consent: true });
   const { worldbook, regex, mixedScript } = input.entryIds;
   const target = (scriptEnabled: boolean): ScriptInstallTarget => [{
     release: 'mixed@1.0.0',
@@ -712,25 +685,8 @@ async function openHelperSaveCase(page: Page) {
   const { worldbook, regex, mixedScript } = input.entryIds;
   const notesId = '5f0b3c1d-2e4a-4b6c-8d0e-1f2a3b4c5d71';
   const notes = nativeScript(notesId, 'Player notes', { enabled: false, content: '', data: { mood: 'calm' } });
-  const name = scriptCardName;
-  const avatar = await importCard(page, name, { scripts: [notes], variables: {} });
-  await page.goto(fixture.url);
-  await page.waitForFunction(avatar => {
-    const context = Reflect.get(window, 'SillyTavern')?.getContext?.();
-    return Reflect.get(window, 'TavernHelper') && context?.characters.some((character: { avatar: string }) => character.avatar === avatar);
-  }, avatar);
-  await page.evaluate(async ({ avatar, realm }) => {
-    const context = Reflect.get(window, 'SillyTavern').getContext();
-    const regex = await import(new URL('/scripts/extensions/regex/engine.js', location.href).href);
-    regex.allowScopedScripts(context.characters.find((character: { avatar: string }) => character.avatar === avatar));
-    const helper = Reflect.get(window, 'TavernHelper');
-    helper.replaceScriptTrees([...helper.getScriptTrees({ type: 'global' }).filter((tree: { name: string }) => (
-      tree.name !== realm.name && tree.name !== 'Imported global')), realm], { type: 'global' });
-  }, { avatar, realm: nativeScript(realmId, 'Workshop realm', { content: '' }) });
-  await expectHelperConsentPending(page, { avatar });
-  await selectCharacter(page, avatar);
-  await answerHelperScriptConsent(page, { avatar, name }, 'confirm');
-  await connect(page);
+  const avatar = await importCard(page, scriptCardName, { scripts: [notes], variables: {} });
+  await openCard(page, avatar, { consent: true });
   const regexesBefore = await storedRegexes(page, avatar);
   const target: ScriptInstallTarget = [{
     release: 'mixed@1.0.0',
@@ -757,17 +713,18 @@ test('a Helper save held across a mixed apply cannot undo a reported success', a
   });
   const helperSave = page.waitForRequest('**/api/characters/edit');
   await changeMood('cheerful');
-  await helperSave;
+  const firstSave = await helperSave;
   // The loaded settings now match storage again, but both saves are outstanding.
   await changeMood('calm');
 
   // Held request: Workshop must not report a result the save can still undo.
   const refused = await apply(page, target);
   expect(refused.terminal, JSON.stringify(refused.terminal)).toMatchObject({ type: 'failure', code: 'stale', partial: false });
-  const delivered = page.waitForResponse('**/api/characters/edit');
+  // Keep interception installed until teardown. Removing it as the second
+  // request leaves the queue can strand a paused Chromium request.
+  const delivered = page.waitForResponse(response => response.url() === firstSave.url() && response.request() !== firstSave);
   releaseSave();
   expect((await delivered).ok()).toBe(true);
-  await page.unroute('**/api/characters/edit');
   // What the refusal reported is what storage holds: Helper's value and no Workshop write.
   expect(await storedRegexes(page, avatar)).toEqual(regexesBefore);
   await expect.poll(() => storedScripts(page, avatar)).toEqual([notes]);

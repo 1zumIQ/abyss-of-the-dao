@@ -6,6 +6,7 @@
  */
 import { digestSha256HexSync } from '@daoyuan/crypto/sha256';
 import { isHostRecord as isRecord } from '../host-operations/values';
+import type { EditRequest, QueuedEditCoverage } from '../host-operations/worldbook-persistence';
 import {
   WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT,
   sameHostValue,
@@ -1218,6 +1219,54 @@ export function loadedHelperSettingsMatch(
   if (loaded === undefined || stored === undefined) return loaded === stored;
   return samePersistedHostValue(loaded, stored);
 }
+
+/** Compare only a burst that has already queued behind an in-flight edit.
+ * The last snapshot must retain every earlier change verbatim. Only runtime
+ * updates to other scripts may be added. Never combine editor submissions. */
+function helperSnapshot([, init]: EditRequest) {
+  const body = init?.body;
+  if (init?.signal || !body || typeof body !== 'object' || !('get' in body)) return;
+  const raw = body.get('extensions');
+  if (typeof raw !== 'string' || body.getAll('extensions').length !== 1) return;
+  const extensions: unknown = JSON.parse(raw);
+  if (!isRecord(extensions) || !isRecord(extensions.tavern_helper)) return;
+  const { scripts, ...settings } = extensions.tavern_helper;
+  if (!Array.isArray(scripts)) return;
+  const fields = [...body].filter(([key]) => key !== 'extensions');
+  if (fields.some(([, value]) => typeof value !== 'string')) return;
+  return { scripts, rest: { fields, headers: [...new Headers(init.headers)], extensions: { ...extensions, tavern_helper: settings } } };
+}
+
+export const coversQueuedScripts: QueuedEditCoverage = (first, queued, next) => {
+  try {
+    const base = helperSnapshot(first);
+    const before = helperSnapshot(queued);
+    const after = helperSnapshot(next);
+    if (!base || !before || !after || base.scripts.length !== before.scripts.length
+      || before.scripts.length !== after.scripts.length
+      || !sameHostValue(base.rest, before.rest) || !sameHostValue(before.rest, after.rest)) return false;
+    let retained = false;
+    let added = false;
+    for (const [i, item] of before.scripts.entries()) {
+      const original: unknown = base.scripts[i];
+      const updated: unknown = after.scripts[i];
+      // Each script may change in only one of the two pending snapshots.
+      if (sameHostValue(original, item)) {
+        if (sameHostValue(item, updated)) continue;
+        added = true;
+      } else {
+        if (!sameHostValue(item, updated)) return false;
+        retained = true;
+      }
+      if (!isRecord(item) || item.type !== 'script'
+        || !sameHostValue(omitTavernHelperScriptRuntimeStateV1(original), omitTavernHelperScriptRuntimeStateV1(updated))) return false;
+    }
+    return retained && added;
+  } catch {
+    // Unrecognized forms are submitted individually, unchanged.
+    return false;
+  }
+};
 
 /** The raw script collection Helper loads for a character, or a schema failure. */
 export function readCharacterScriptTrees(input: unknown): readonly unknown[] {

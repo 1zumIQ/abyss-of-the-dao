@@ -44,7 +44,12 @@ Another tab can save links through the native UI while the list downloads.
 Those saves bypass this page's observer and the Workshop reservation. After
 the reload, the owner starts a new write check and reads settings independently.
 A local save that finished during the refresh is part of that fresh snapshot.
-A pending save or one that overlaps the read still blocks a stock binding.
+A save already pending at admission blocks a stock binding. When a local
+settings save crosses the read or the IndexedDB claim, the owner waits for
+its receipt under the host read deadline and rereads settings once while
+holding the claim. Every binding row must still match. A lost response,
+a changed row or another overlapping save prevents submission. The binding
+setter is never replayed.
 Standalone creation and hosts without a list reader keep the best-effort refresh.
 
 Binding is the last apply write. Only its matching post-save read with a

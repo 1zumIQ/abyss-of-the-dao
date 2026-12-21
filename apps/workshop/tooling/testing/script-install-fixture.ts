@@ -1,4 +1,5 @@
 /** Local CLI fixture: signed script packages for the real Scripts controller; no remote writes. */
+import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
@@ -17,8 +18,8 @@ import { submissionContentDataSchema, type SubmissionContentData } from '@daoyua
 import { createDymodTestBuild } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
-const [outputPath] = process.argv.slice(2);
-if (!outputPath) throw new Error('Usage: script-install-fixture.ts <output JSON>');
+const [outputPath, size] = process.argv.slice(2);
+if (!outputPath || (size && size !== '--heavy')) throw new Error('Usage: script-install-fixture.ts <output JSON> [--heavy]');
 
 /**
  * Each script records when Helper started it, then changes its own `data`
@@ -32,6 +33,8 @@ function script(name: string, release: string, enabled: boolean, columns: number
       `(window.parent.__daoyuanScriptStarts ??= []).push({ id: getScriptId(), release: '${release}', at: performance.timeOrigin + performance.now() });`,
       `insertOrAssignVariables({ startup: { release: '${release}' } }, { type: 'script' });`,
       `replaceScriptButtons([{ name: 'Started ${release}', visible: true }]);`,
+      // Reproducible, high-entropy script payload for the #1308 large installation.
+      ...(size === '--heavy' ? [`/*${createHash('shake256', { outputLength: 3_375_000 }).update(name + release).digest('base64url')}*/`] : []),
     ].join('\n'),
     info: `${name} ${release}`,
     button: { enabled: true, buttons: [{ name: `Refresh ${release}`, visible: true }] },

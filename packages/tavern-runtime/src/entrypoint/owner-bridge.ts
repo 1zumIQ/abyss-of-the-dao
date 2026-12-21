@@ -113,6 +113,7 @@ import {
   helperSavesCurrentCard,
   loadedHelperSettingsMatch,
   sameCharacterScriptsIgnoringRuntimeState,
+  coversQueuedScripts,
 } from './owner-host';
 
 const worldbookWriteOptionsSchema = z.strictObject({
@@ -1754,6 +1755,7 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
   const written = yield* Effect.exit(writes.run('character binding write', (write) => withMutationSubmission(
     assertCanSubmit,
     (submitted) => Effect.gen(function* () {
+      const initiallyIdle = saves.settingsGeneration?.() !== undefined;
       // Stock needs the generation from before the GET. Only the GET tells
       // us whether the host already implements conditional writes.
       let storageError: unknown;
@@ -1772,10 +1774,13 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
       const live = yield* writes.read(write, 'loadCharacterBindingRows', hostCall(() => frame.loadCharacterBindings()));
       // A different tab can save links while the native list is downloading.
       // Fence this page's writes around a fresh read after the list settles.
-      const checkWrites = yield* writes.read(write, 'checkSettingsWrites', hostCall(saves.checkSettingsWrites));
-      const settings = yield* writes.read(
+      const readSettings = () => writes.read(
         write, 'readPersistedSettings', hostCall((signal) => readPersistedTavernSettings(frame, signal)),
       );
+      const fence = (drain: boolean) => writes.read(write, 'checkSettingsWrites', hostCall(() => saves.checkSettingsWrites(drain)));
+      let checkWrites = yield* fence(initiallyIdle);
+      const generation = saves.settingsGeneration?.();
+      const settings = yield* readSettings();
       // This top-level revision is supplied by the Tauri settings endpoint, outside the user settings JSON.
       const revisionAware = isRecord(settings) && settings.tauritavern_settings_revision != null;
       if (!revisionAware && !slot) {
@@ -1783,10 +1788,27 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
         throwMutationConflict('Exclusive access to Tavern settings is unavailable');
       }
       const rows = decodePersistedCharLore(settings);
-      const persistedNames = isRecord(settings) ? settings.world_names : undefined;
+      let persistedNames = isRecord(settings) ? settings.world_names : undefined;
       const additional = additionalBindingsFromRows(rows, expectedCharacterId);
       if (!sameHostValue(distinctWorldbookNames(additional), expectedBindings.additional)) {
         throwMutationConflict('Workshop character bindings changed');
+      }
+      if (slot && !revisionAware) {
+        const pending = slot.pending;
+        const readback = pending ? yield* hostCall(() => bindingDigest(rows, pending.characterId)) : undefined;
+        const digest = yield* hostCall(() => bindingDigest(rows, expectedCharacterId, targetBindings.additional));
+        yield* slot.claim({ characterId: expectedCharacterId, digest }, readback);
+        claimed = true;
+        // A stock settings POST can cross the GET or the IndexedDB claim. Keep
+        // the claim and refresh once before submission, never replay the setter.
+        if (generation !== undefined && generation !== saves.settingsGeneration?.()) {
+          checkWrites = yield* fence(true);
+          const fresh = yield* readSettings();
+          if (!sameHostValue(decodePersistedCharLore(fresh), rows)) {
+            throwMutationConflict('Workshop character bindings changed');
+          }
+          persistedNames = isRecord(fresh) ? fresh.world_names : undefined;
+        }
       }
       // SillyTavern selects another card before announcing the chat change.
       // Check the current target immediately before calling either setter.
@@ -1828,13 +1850,6 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
           return native.set(key, target);
         });
       });
-      if (slot && !revisionAware) {
-        const pending = slot.pending;
-        const readback = pending ? yield* hostCall(() => bindingDigest(rows, pending.characterId)) : undefined;
-        const digest = yield* hostCall(() => bindingDigest(rows, expectedCharacterId, targetBindings.additional));
-        yield* slot.claim({ characterId: expectedCharacterId, digest }, readback);
-        claimed = true;
-      }
       const deadline = write.timers.now() + HOST_READ_TIMEOUT_MS;
       const confirmed = yield* saveAndConfirmAdditionalBindings(
         writes,
@@ -1901,7 +1916,7 @@ export function createWorkshopTavernOwnerBridge(
     getCurrentCharacterId: () => frame.readCurrentCharacterId(),
     getCurrentCharacterName: () => frame.readCurrentCharacterName(),
   };
-  const nativeSaves = frame.observeNativeSaves();
+  const nativeSaves = frame.observeNativeSaves(coversQueuedScripts);
   const persistedWorldbooks = createPersistedWorldbookStore(frame);
   let globalResetPlan: GlobalResetHostPlan | null = null;
   Object.assign(bridge, createWorkshopReadBridge(frame, persistedWorldbooks, runner));
