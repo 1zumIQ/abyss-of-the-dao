@@ -6,6 +6,7 @@ import {
 } from '@daoyuan/registry/domain/snapshot-publication';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import { composeRegistryIndexPublicationV1 } from './index-composer';
 import {
@@ -270,7 +271,7 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
       return undefined;
     });
     const settled = yield* compose.pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((cause) => Effect.gen(function* (): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
         const { failure } = classifyRegistryPublicationFailure(publicationBusiness, cause);
         if (failure.retryable) return yield* Effect.fail(cause);

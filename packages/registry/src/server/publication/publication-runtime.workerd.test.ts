@@ -33,7 +33,7 @@ async function sampleRetainedMemory() {
 beforeAll(async () => {
   const bundled = await build({
     bundle: true, platform: 'browser', format: 'esm', write: false,
-    conditions: ['cloudflare', 'react-server', 'workerd'], external: ['node:*'], logLevel: 'silent',
+    conditions: ['cloudflare', 'react-server', 'workerd'], external: ['node:*', 'cloudflare:*'], logLevel: 'silent',
     plugins: [{ name: 'server-marker', setup(esbuild) {
       esbuild.onResolve({ filter: new RegExp('^server-only$') }, () => ({ path: 'server-only', namespace: 'marker' }));
       esbuild.onLoad({ filter: new RegExp('.*'), namespace: 'marker' }, () => ({ contents: 'export {};', loader: 'js' }));

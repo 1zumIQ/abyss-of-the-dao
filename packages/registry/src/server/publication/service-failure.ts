@@ -93,10 +93,16 @@ export function snapshotNotReady() {
   );
 }
 
+/**
+ * The value of a Publication persistence result, or the Registry service error
+ * its failure becomes, with the persistence diagnostic (a decode, hash or
+ * canonicalization failure) kept as `cause`.
+ */
 export function unwrapPublicationResult<Value>(
   result: PublicationPersistenceResult<Value>,
 ): Value {
   if (result.ok) return result.value;
+  const options = result.cause === undefined ? undefined : { cause: result.cause };
   switch (result.code) {
     case 'not_found':
     case 'fence_lost':
@@ -105,6 +111,7 @@ export function unwrapPublicationResult<Value>(
         'publication_terminated',
         false,
         'This publication attempt no longer owns execution',
+        options,
       );
     case 'state_conflict':
     case 'data_integrity':
@@ -114,6 +121,7 @@ export function unwrapPublicationResult<Value>(
         'finalization',
         false,
         'Frozen publication facts cannot be finalized safely',
+        options,
       );
     case 'infrastructure':
       throw serviceError(
@@ -121,6 +129,7 @@ export function unwrapPublicationResult<Value>(
         'infrastructure',
         true,
         'Registry publication infrastructure is temporarily unavailable',
+        options,
       );
   }
 }

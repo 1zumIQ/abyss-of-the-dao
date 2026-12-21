@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 
 import {
   projectWorkshopCloudflareQueueApiFailure,
@@ -118,5 +119,35 @@ describe('a Cloudflare Queue API redirect', () => {
     expect(projectWorkshopCloudflareQueueApiFailure(error)).toEqual({
       kind: 'WorkshopCloudflareQueueApiError', phase: 'inventory', code: 'QUEUE_INVENTORY_REQUEST_FAILED', providerStatus: 302,
     });
+  });
+});
+
+describe('a failed Cloudflare Queue API exchange', () => {
+  it.each([
+    ['request', () => Promise.reject(new TypeError(`fetch failed for ${configuration.apiToken}`)), { code: 'QUEUE_INVENTORY_REQUEST_FAILED' }],
+    ['JSON body', async () => new Response('{"private provider message":', { status: 200 }), { code: 'QUEUE_INVENTORY_RESPONSE_INVALID', providerStatus: 200 }],
+  ] as const)('keeps the %s failure as the cause and out of the sanitized record', async (_label, answer, failure) => {
+    let original: unknown;
+    const fetchImplementation = (async () => answer().catch((error: unknown) => {
+      original = error;
+      throw error;
+    })) as typeof fetch;
+
+    const error = await resolveWorkshopCloudflareQueueId(configuration, 'daoyuan-workshop-preview-cleanup', fetchImplementation)
+      .catch((thrown: unknown) => thrown);
+
+    const cause = (error as Error).cause;
+    if (original !== undefined) expect(cause).toBe(original);
+    else expect(cause).toBeInstanceOf(SyntaxError);
+    expect(projectWorkshopCloudflareQueueApiFailure(error)).toEqual({
+      kind: 'WorkshopCloudflareQueueApiError', phase: 'inventory', ...failure,
+    });
+    const record = JSON.stringify(createSanitizedWorkshopFailure(error, 'cloudflare-worker', {
+      boundary: 'maintenance', subsystem: 'administration', operation: 'resolve_queue',
+      errorProjection: projectWorkshopCloudflareQueueApiFailure(error),
+    }));
+    expect(record).toContain(failure.code);
+    expect(record).not.toContain(configuration.apiToken);
+    expect(record).not.toContain('private provider message');
   });
 });

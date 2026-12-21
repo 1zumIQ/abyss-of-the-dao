@@ -10,6 +10,7 @@ import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import { z } from 'zod';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import type { RegistryQueueWriteResult } from './metadata-queue';
 import { composeRegistryIndexPublicationV1 } from './index-composer';
@@ -329,7 +330,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     // a retryable one propagates for redelivery.
     const sealFailure = yield* sealRegistrySnapshot(request, fence, next => { phase = next; }).pipe(
       Effect.as(undefined),
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((cause) => Effect.gen(function* (): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
         const { failure } = classifyRegistryPublicationFailure(publicationBusiness, cause);
         if (failure.retryable) return yield* Effect.fail(cause);

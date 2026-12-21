@@ -38,10 +38,6 @@ class PackageDraftCreationRollback extends Error {
   }
 }
 
-function rollbackPackageDraftCreation(code: PersistenceFailure['code']): never {
-  throw new PackageDraftCreationRollback(code);
-}
-
 export const persistWorkshopPackageDraft = Effect.fn('editor.persist-workshop-package-draft')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: CreatePackageDraftRecord,
@@ -118,12 +114,13 @@ export const persistWorkshopPackageDraft = Effect.fn('editor.persist-workshop-pa
         .from(workshopProfileUsage)
         .where(eq(workshopProfileUsage.profileId, actor.profileId))
         .for('update'));
-      if (!usage) rollbackPackageDraftCreation('PROFILE_USAGE_NOT_FOUND');
+      // A declared failure rolls the savepoint back and is answered below; a throw would be a defect.
+      if (!usage) return yield* Effect.fail(new PackageDraftCreationRollback('PROFILE_USAGE_NOT_FOUND'));
 
       const nextUnpublishedContentBytes = usage.unpublishedContentBytes
         + encodedDraft.payloadBytes;
       if (nextUnpublishedContentBytes > WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES) {
-        rollbackPackageDraftCreation('MUTABLE_DRAFT_QUOTA_EXCEEDED');
+        return yield* Effect.fail(new PackageDraftCreationRollback('MUTABLE_DRAFT_QUOTA_EXCEEDED'));
       }
     }
 

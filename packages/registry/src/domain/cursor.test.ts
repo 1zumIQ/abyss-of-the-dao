@@ -13,7 +13,7 @@ import {
   fingerprintPackageListQuery,
   fingerprintRegistryTargetsQuery,
 } from '.';
-import { packageListCursorCodec, registryTargetsCursorCodec } from './cursor';
+import { packageListCursorCodec, RegistryCursorDigestFailed, registryTargetsCursorCodec } from './cursor';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 const position = {
@@ -40,6 +40,35 @@ describe('Workshop registry opaque cursor', () => {
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
     await expect(runPromise(fingerprintPackageListQuery(query))).resolves.toBe(fingerprint);
     await expect(runPromise(encodePackageListCursor(position, query))).resolves.toBe(cursor);
+  });
+
+  it('keeps a failed digest the Registry\'s outage, not the client\'s invalid cursor', async () => {
+    const cursor = await runPromise(encodePackageListCursor(position, query));
+    const targetCursor = await runPromise(encodeRegistryTargetsCursor({ targetId: 'daoyuan.core' }, { query: 'core' }));
+    const outage = new DOMException('The digest operation failed.', 'OperationError');
+    vi.stubGlobal('crypto', {
+      getRandomValues: crypto.getRandomValues.bind(crypto),
+      subtle: { digest: () => Promise.reject(outage) },
+    });
+
+    const errors = await Promise.all([
+      runPromise(decodePackageListCursor(cursor, { ...query, query: 'digest outage' })),
+      runPromise(encodePackageListCursor(position, { ...query, query: 'another outage' })),
+      runPromise(decodeRegistryTargetsCursor(targetCursor, { query: 'core' })),
+    ].map((pending) => pending.catch((caught: unknown) => caught)));
+
+    for (const error of errors) {
+      expect(error).toBeInstanceOf(RegistryCursorDigestFailed);
+      expect(error).toMatchObject({ cause: { code: 'CRYPTO_FAILED', cause: outage } });
+      expect(error).not.toHaveProperty('code');
+    }
+  });
+
+  it('keeps a defect while minting a cursor out of the client\'s cursor errors', async () => {
+    const error = await runPromise(encodePackageListCursor({ ...position, latestPublishedAt: 'not a time' }, query))
+      .catch((caught: unknown) => caught);
+
+    expect(error).not.toHaveProperty('code');
   });
 
   it('roundtrips deterministic V1 JCS with canonical unpadded Base64URL', async () => {

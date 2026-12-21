@@ -1,5 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { createWorkshopEntryPreviewHttpHandler } from './entry-preview-http';
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { createWorkshopModalTestDocument, workshopModalTestIds } from '@daoyuan/registry/testing/modal-asset-fixture';
@@ -65,6 +68,39 @@ describe('authenticated entry preview HTTP', () => {
     const response = await createWorkshopEntryPreviewHttpHandler({ environment, authorize: async () => ({ kind }), loadEntry })(new Request(`https://daoyuan.example${pathname}`), params);
     expect(response.status).toBe(status);
     expect(loadEntry).not.toHaveBeenCalled();
+  });
+  it.each(['GET', 'HEAD'])('reports a failed %s read once and correlates its sanitized 503 with the record', async method => {
+    const events: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const event = createSanitizedWorkshopFailure(error, 'cloudflare-worker', context);
+      if (event) events.push(event);
+      return event;
+    });
+    onTestFinished(() => installWorkshopFailureReporter(() => undefined));
+    const response = await createWorkshopEntryPreviewHttpHandler({
+      environment,
+      authorize: async () => ({ kind: 'allowed' }),
+      loadEntry: async () => { throw new Error('private provider URL and credentials'); },
+    })(new Request(`https://daoyuan.example${pathname}`, { method }), params);
+    expect(response.status).toBe(503);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ boundary: 'http', subsystem: 'registry', operation: 'read_entry_preview', httpStatus: 503, method });
+    expect(JSON.stringify(events)).not.toContain('credentials');
+    expect(response.headers.get('x-workshop-failure-id')).toBe(events[0]?.failureId);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.text()).toBe('');
+  });
+  it('forwards the access check failure identity without reporting it twice', async () => {
+    const report = vi.fn();
+    installWorkshopFailureReporter(report);
+    onTestFinished(() => installWorkshopFailureReporter(() => undefined));
+    const failureId = '6f1c2a54-9a7e-4c8b-8d2e-3f4a5b6c7d8e';
+    const response = await createWorkshopEntryPreviewHttpHandler({
+      environment, authorize: async () => ({ kind: 'unavailable', failureId }), loadEntry: vi.fn(),
+    })(new Request(`https://daoyuan.example${pathname}`), params);
+    expect(response.status).toBe(503);
+    expect(response.headers.get('x-workshop-failure-id')).toBe(failureId);
+    expect(report).not.toHaveBeenCalled();
   });
   it.each(['?other=1', '/private', '/'])('rejects noncanonical path %s before authorization', async suffix => {
     const authorize = vi.fn();

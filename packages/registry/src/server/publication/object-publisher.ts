@@ -288,7 +288,8 @@ const publishPreparedObject = Effect.fn('registry.publication.publish-prepared-o
   // A missing object preserves the original PUT error on the recovery path.
   const object = yield* awaitPort(store.get(prepared.pathname, { signal, bodyTimeoutMs: 45_000 }));
   if (object === null) {
-    if (putFailure !== undefined) throw putFailure;
+    // The provider's own failure, which a retry may settle: it stays declared, not a defect.
+    if (putFailure !== undefined) return yield* Effect.fail(putFailure);
     return fail('readback-missing');
   }
   const destination = yield* verifyReadback(object, prepared, written);
