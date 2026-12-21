@@ -145,6 +145,15 @@ silently.
 - **Do not catch what you cannot handle.** `Effect.catchTag` selects the
   failures a function recovers from; the rest stay in its type. A bug is a
   defect: let it propagate to the boundary, which reports it.
+- **Never retry a defect.** A capability decides which of its declared
+  failures are worth a retry; a defect no classifier recognizes is terminal,
+  because running the work again fails the same way. A step that settles
+  every failure inside Effect, such as a Queue delivery that records a
+  terminal failure or redelivers, wraps its work in `failWithRecordedDefects`
+  from `@daoyuan/monitoring/effect` instead of `Effect.catchDefect(Effect.fail)`:
+  the defect becomes a failure of the same value, and `readFailureKind` from
+  `@daoyuan/monitoring/failure-phase` still says it was a defect. A step that
+  returns a Promise leaves through `runServerEffect`, which records the same.
 - **Never drop a failure quietly.** `Effect.ignore`, an empty `catch` and
   `.catch(() => undefined)` need a comment that says why losing this failure
   is correct. Prefer logging it at the level it deserves.
@@ -156,7 +165,9 @@ silently.
 At the boundary, `runPromise` rejects with the failure as raised, so existing
 `instanceof` checks, `code` fields and cause chains keep working, and
 `readFailureSpans(error)` from `@daoyuan/effect-kit/failure-spans` returns the
-span names for the report. That module and `reportDefect` in
+span names for the report. `fork` raises each failure of a run it was not
+given a handler for, the declared one and a finalizer's alike; `raiseDefects`
+raises only the defects, for work whose joiners handle its declared failures. That module and `reportDefect` in
 `@daoyuan/effect-kit/defect` import nothing, so a reporter in an Effect-free
 entry can use them. The [failure reporting contract](../decisions/2026-12-08-failure-reporting-contract.md)
 still decides IDs, tags and what is sent.
