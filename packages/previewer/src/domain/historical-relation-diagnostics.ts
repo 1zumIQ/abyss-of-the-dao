@@ -81,7 +81,8 @@ export type LocalPreviewHistoricalRelationV1 = Readonly<{
   /**
    * The card components a release published before the single core declared
    * where this card reads them as `target`: the signed declarations, kept
-   * beside their interpretation. Absent when the release names the target.
+   * beside their interpretation, also when the release names the target too.
+   * Absent when only the target itself was declared.
    */
   declaredAs?: readonly string[];
   presence: LocalPreviewHistoricalRelationPresenceV1;
@@ -189,23 +190,22 @@ function relationMaps(
   const registryPackage = lookup.registryPackage(node.id);
   const release = registryPackage && lookup.release(registryPackage, node.version);
   if (!release) return null;
-  // Identical constraints count once, as resolution counts them. A target the
-  // release names itself needs no component to explain it.
-  const relations = new Map<string, { kind: LocalPreviewHistoricalRelationKindV1; targetId: string; range: string; declaredAs?: string[] }>();
+  // Identical constraints count once, as resolution counts them, with every
+  // component that declared them.
+  const relations = new Map<string, { kind: LocalPreviewHistoricalRelationKindV1; targetId: string; range: string; declaredAs: string[] }>();
   const ineligible: ResolutionRelation[] = [];
   for (const { kind, declaredId, range, targetIds } of interpretReleaseRelations(release, coreVersion ? { coreVersion } : undefined)) {
     if (!targetIds.length) ineligible.push({ targetId: declaredId, range });
     for (const targetId of targetIds) {
       const key = [kind, targetId, range].join('\u0000');
       const relation = relations.get(key) ?? { kind, targetId, range, declaredAs: [] };
-      if (targetId === declaredId) delete relation.declaredAs;
-      else relation.declaredAs?.push(declaredId);
+      if (targetId !== declaredId) relation.declaredAs.push(declaredId);
       relations.set(key, relation);
     }
   }
   return {
     relations: [...relations.values()].map(({ declaredAs, ...relation }) => ({
-      ...relation, ...(declaredAs?.length && { declaredAs: declaredAs.sort(compareUtf16CodeUnits) }),
+      ...relation, ...(declaredAs.length && { declaredAs: declaredAs.sort(compareUtf16CodeUnits) }),
     })),
     ineligible,
   };
