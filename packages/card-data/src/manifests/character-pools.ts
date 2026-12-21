@@ -1250,6 +1250,7 @@ export const WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION = Object.freeze({
   '5.5.7': pools5,
   '5.6.0': pools5,
   '5.7.0': pools5,
+  '5.7.1': pools5,
 } satisfies Record<WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools>);
 
 export function getWorkshopLegacyCharacterPools(

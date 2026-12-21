@@ -70,5 +70,10 @@
     "coreVersion": "5.7.0",
     "formalName": "《道渊》v5.7",
     "aliases": []
+  },
+  {
+    "coreVersion": "5.7.1",
+    "formalName": "《道渊》v5.7.1",
+    "aliases": []
   }
 ]
