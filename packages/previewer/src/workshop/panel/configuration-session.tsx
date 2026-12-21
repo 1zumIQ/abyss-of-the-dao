@@ -9,7 +9,6 @@ import { useMemo } from 'react';
 import type { ConfigurationWorkbenchProps } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
-import { PreinstalledBundles } from './PreinstalledBundles';
 import styles from './workshop-preview-panel.module.css';
 import type { WorkshopPreviewHeaderStat } from './presentation';
 
@@ -26,6 +25,7 @@ type ConfigurationSessionProps = Pick<
   ConfigurationWorkbenchProps,
   | 'applyPackageContentAction'
   | 'applySwitchAction'
+  | 'bundles'
   | 'checking'
   | 'diff'
   | 'graph'
@@ -63,9 +63,8 @@ export function useConfigurationSession(
   const mutationDisabled = busy || state.readOnly || state.analysis.status === 'checking';
   const controls = card?.bundleControls;
   const notice = injectionNotice(state);
-  const poolNotice = (controls || notice) && (
+  const poolNotice = (controls?.directDirectory || notice) && (
     <div className={styles.injectionBar}>
-      {controls && <PreinstalledBundles controls={controls} actions={actions} disabled={mutationDisabled} />}
       {controls?.directDirectory && <span role="alert">{t('bundle.direct')}</span>}
       {notice && <span role="status">{t(notice)}</span>}
       {poolPlan === 'suggested' && (
@@ -86,6 +85,7 @@ export function useConfigurationSession(
   return {
     applyPackageContentAction: actions.applyPackageContent,
     applySwitchAction: actions.applyDirectSwitch,
+    bundles: controls?.bundles,
     checking: busy || state.analysis.status === 'checking',
     diff: projection.diff,
     graph: projection.graph,

@@ -285,9 +285,9 @@ function emptyCounts(): { -readonly [Key in keyof ConfigurationGroupCountsV1]: n
 }
 
 /** The key a publisher facet groups by: the MOD's publisher ID, `official` for DLC, null for the core. */
-export function configurationPublisherKey(node: Pick<LocalPreviewGraphNodeViewModelV1, 'kind' | 'packageType' | 'ownerId'>): string | null {
+export function configurationPublisherKey(node: Pick<LocalPreviewGraphNodeViewModelV1, 'kind' | 'packageType' | 'ownerId'> | 'dlc'): string | null {
+  if (node === 'dlc' || node.packageType === 'dlc') return 'official';
   if (node.kind !== 'package') return null;
-  if (node.packageType === 'dlc') return 'official';
   return workshopPublisherIdOf(node.ownerId);
 }
 
@@ -613,6 +613,7 @@ export type ConfigurationCategoriesV1 = Readonly<{
 export function configurationCategories(
   graph: ConfigurationGraphInput,
   overview: Pick<ConfigurationOverviewV1, 'nodes'>,
+  availableDlcs: readonly string[] = [],
 ): ConfigurationCategoriesV1 {
   const statuses = configurationItemStatuses(graph);
   const nodes = [...graph.nodes].sort((left, right) => compareUtf16CodeUnits(left.nodeId, right.nodeId));
@@ -623,28 +624,29 @@ export function configurationCategories(
     let bar: ConfigurationStatusBarV1 | null = null;
     if (withBar) {
       const counts = { action: 0, changed: 0, warning: 0, inactive: 0, ok: 0 };
-      for (const nodeId of nodeIds) counts[statuses.get(nodeId) ?? 'ok'] += 1;
+      for (const nodeId of nodeIds) counts[statuses.get(nodeId) ?? 'inactive'] += 1;
       bar = counts;
     }
     return { id, nodeIds, count: nodeIds.length, bar };
   };
   const publishers = new Map<string, string[]>();
-  for (const node of nodes) {
-    const key = configurationPublisherKey(node);
-    if (key === null) continue;
+  function addPublisher(key: string | null, id: string) {
+    if (key === null) return;
     const nodeIds = publishers.get(key);
-    if (nodeIds === undefined) publishers.set(key, [node.nodeId]);
-    else nodeIds.push(node.nodeId);
+    if (nodeIds === undefined) publishers.set(key, [id]);
+    else nodeIds.push(id);
   }
+  for (const node of nodes) addPublisher(configurationPublisherKey(node), node.nodeId);
+  for (const id of availableDlcs) addPublisher(configurationPublisherKey('dlc'), id);
   const groups = overview.nodes.filter((node) => node.kind === 'group');
   return {
     needsYou: [
       category('action', ids((node) => statuses.get(node.nodeId) === 'action'), false),
       category('changed', ids(configurationItemChanged), false),
-      category('inactive', ids(configurationItemInactive), false),
+      category('inactive', [...ids(configurationItemInactive), ...availableDlcs], false),
     ],
     byType: (['core', 'dlc', 'mod'] as const).map((type) => (
-      category(type, ids((node) => configurationItemType(node) === type), true)
+      category(type, [...ids((node) => configurationItemType(node) === type), ...(type === 'dlc' ? availableDlcs : [])], true)
     )),
     groupedBy: [
       { id: 'publisher', nodeIds: [...publishers.values()].flat(), count: publishers.size, bar: null },
@@ -749,6 +751,7 @@ export function normalizeConfigurationSearchText(text: string): string {
 export function createConfigurationSearchIndex(input: Readonly<{
   graph: ConfigurationGraphInput;
   overview: Pick<ConfigurationOverviewV1, 'nodes'>;
+  availableDlcs?: ReadonlyMap<string, string>;
   itemTitle(node: LocalPreviewGraphNodeViewModelV1): string;
   groupTitle(group: ConfigurationOverviewGroupNodeV1): string;
   entries: ReadonlyMap<string, readonly ConfigurationEntryTitleV1[]>;
@@ -756,19 +759,18 @@ export function createConfigurationSearchIndex(input: Readonly<{
   const statuses = configurationItemStatuses(input.graph);
   const nodeIds = new Set(input.graph.nodes.map(({ nodeId }) => nodeId));
   const records: ConfigurationSearchRecord[] = [];
-  for (const node of input.graph.nodes) {
-    const title = input.itemTitle(node);
+  function indexItem(targetId: string, kind: ConfigurationItemTypeV1, title: string, alias: string) {
     records.push({
-      scope: 'item',
-      targetId: node.nodeId,
-      entryId: null,
-      kind: configurationItemType(node),
-      title,
+      scope: 'item', targetId, entryId: null, kind, title,
       normalizedTitle: normalizeConfigurationSearchText(title),
-      normalizedAlias: normalizeConfigurationSearchText(node.ownerId),
-      status: statuses.get(node.nodeId) ?? null,
+      normalizedAlias: normalizeConfigurationSearchText(alias),
+      status: statuses.get(targetId) ?? 'inactive',
     });
   }
+  for (const node of input.graph.nodes) {
+    indexItem(node.nodeId, configurationItemType(node), input.itemTitle(node), node.ownerId);
+  }
+  for (const [id, title] of input.availableDlcs ?? []) indexItem(id, 'dlc', title, id);
   for (const node of input.overview.nodes) {
     if (node.kind !== 'group') continue;
     const title = input.groupTitle(node);

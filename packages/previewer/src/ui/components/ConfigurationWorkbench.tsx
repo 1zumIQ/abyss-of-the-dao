@@ -36,6 +36,7 @@ import {
   createConfigurationSearchIndex,
   focusConfigurationGraph,
   foldConfigurationGraph,
+  localPreviewViewModelNodeId,
   searchConfiguration,
   type ConfigurationCategoryIdV1,
   type ConfigurationEntryTitleV1,
@@ -45,6 +46,7 @@ import {
   type ConfigurationOverviewNodeV1,
   type ConfigurationOverviewV1,
   type ConfigurationSearchHitV1,
+  type LocalPreviewBundle,
   type LocalPreviewDiagnosticOverlayViewModelV1,
   type ConfigurationItemStatusV1,
   type LocalPreviewGraphEdgeViewModelV1,
@@ -304,6 +306,7 @@ const noRailToggle = (): void => undefined;
 const publisherLabelCollator = new Intl.Collator();
 
 export interface ConfigurationWorkbenchProps extends DetailProps {
+  bundles?: readonly LocalPreviewBundle[];
   poolNotice?: ReactNode;
   graph: LocalPreviewGraphViewModelV1;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
@@ -441,10 +444,18 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   const focusSearchOnExpand = useRef(false);
 
   const nodesById = useMemo(() => new Map(graph.nodes.map((node) => [node.nodeId, node] as const)), [graph.nodes]);
+  // Offers without a graph node are browsable, but never participate in dependency layout or checks.
+  const bundles = useMemo(() => new Map(props.bundles?.map(bundle => [
+    localPreviewViewModelNodeId('package', bundle.packageId), bundle,
+  ])), [props.bundles]);
+  const availableDlcs = useMemo(() => [...bundles.keys()].filter(id => !nodesById.has(id)), [bundles, nodesById]);
+  const browseCount = graph.nodes.length + availableDlcs.length;
   const labelOf = useCallback((nodeId: string) => {
     const node = nodesById.get(nodeId);
+    const bundle = bundles.get(nodeId);
+    if (bundle) return bundle.displayName ?? graphT('injection.name');
     return node ? localPreviewNodeLabelText(node.label, graphT) : nodeId;
-  }, [graphT, nodesById]);
+  }, [bundles, graphT, nodesById]);
   const isCore = useCallback((nodeId: string) => {
     const node = nodesById.get(nodeId);
     return node !== undefined && configurationItemType(node) === 'core';
@@ -484,7 +495,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
 
   const statuses = useMemo(() => configurationItemStatuses(graph), [graph]);
   const overview = useMemo(() => foldConfigurationGraph(graph), [graph]);
-  const categories = useMemo(() => configurationCategories(graph, overview), [graph, overview]);
+  const categories = useMemo(() => configurationCategories(graph, overview, availableDlcs), [availableDlcs, graph, overview]);
   const groupsById = useMemo(() => new Map(
     overview.nodes.filter((node): node is ConfigurationOverviewGroupNodeV1 => node.kind === 'group').map((group) => [group.id, group] as const),
   ), [overview]);
@@ -494,7 +505,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     return representative && representative !== nodeId ? groupsById.get(representative) ?? null : null;
   }, [groupsById, overview.representativeByNodeId]);
 
-  // A selection that left the graph reads as none.
+  const selectedBundle = selection?.kind === 'item' ? bundles.get(selection.id) : undefined;
   const selectedItem = selection?.kind === 'item' ? nodesById.get(selection.id) ?? null : null;
   const focus = useMemo<ConfigurationOverviewV1 | null>(() => (
     selectedItem ? focusConfigurationGraph(graph, selectedItem.nodeId, depth) : null
@@ -509,7 +520,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   }, []);
   const selectedGroup = selection?.kind === 'group' ? groupsById.get(selection.id) ?? selection.group : null;
   const selectedMissing = selection?.kind === 'missing' ? selection.missing : null;
-  const selectedNodeId = selectedItem?.nodeId ?? null;
+  const selectedNodeId = selection?.kind === 'item' && (selectedBundle || selectedItem) ? selection.id : null;
   useEffect(() => {
     onSelectedNodeIdChange?.(selectedNodeId);
   }, [onSelectedNodeIdChange, selectedNodeId]);
@@ -526,10 +537,11 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   const searchIndex = useMemo(() => createConfigurationSearchIndex({
     graph,
     overview,
-    itemTitle: (node) => localPreviewNodeLabelText(node.label, graphT),
+    availableDlcs: new Map(availableDlcs.map(id => [id, labelOf(id)])),
+    itemTitle: (node) => labelOf(node.nodeId),
     groupTitle,
     entries,
-  }), [entries, graph, graphT, groupTitle, overview]);
+  }), [availableDlcs, entries, graph, groupTitle, labelOf, overview]);
   const searchResult = useMemo(() => searchConfiguration(searchIndex, query), [query, searchIndex]);
   const visibleHits = useMemo(() => configurationVisibleHits(searchResult, scope), [scope, searchResult]);
   const resultsShown = hasCard && searchOpen && query.trim().length > 0;
@@ -551,12 +563,12 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   ), [loadNodeDetail]);
 
   const selectItem = useCallback((nodeId: string) => {
-    if (!nodesById.has(nodeId)) return;
+    if (!nodesById.has(nodeId) && !bundles.has(nodeId)) return;
     setSelection({ kind: 'item', id: nodeId });
     setTab('details');
     setPanel(null);
     setPhoneSheet(null);
-  }, [nodesById]);
+  }, [bundles, nodesById]);
   // The desktop opens a group's list beside its breakdown; a phone shows the breakdown, whose Open list opens it.
   const selectGroup = useCallback((group: ConfigurationOverviewGroupNodeV1) => {
     setSelection({ kind: 'group', id: group.id, group });
@@ -659,7 +671,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     if (hit.scope === 'entry') {
       return { end: entryKindLabel(hit.kind ?? '', explorerT), sub: t('search.entryHit', { item: labelOf(hit.targetId) }) };
     }
-    if (!node) return { end: '', sub: '' };
+    if (!node) return { end: '', sub: t('bundle.title'), status: 'inactive' as const };
     const status = statuses.get(node.nodeId) ?? 'ok';
     const representative = overview.representativeByNodeId.get(node.nodeId);
     const group = representative && representative !== node.nodeId ? groupsById.get(representative) : undefined;
@@ -689,22 +701,26 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
 
   const itemRow = useCallback((nodeId: string): ConfigurationListRow | null => {
     const node = nodesById.get(nodeId);
-    if (!node) return null;
-    const type = configurationItemType(node);
-    const publisher = configurationPublisherKey(node);
-    const status = statuses.get(nodeId) ?? 'ok';
+    const bundle = bundles.get(nodeId);
+    if (!node && !bundle) return null;
+    const type = node ? configurationItemType(node) : 'dlc';
+    const publisher = configurationPublisherKey(node ?? 'dlc');
+    const status = statuses.get(nodeId) ?? 'inactive';
     return {
       id: nodeId,
       name: labelOf(nodeId),
-      by: publisher ? configurationPublisherName(publisher, node.publisherName, t) : configurationTypeText(type, t),
+      by: publisher ? configurationPublisherName(publisher, node?.publisherName ?? null, t) : configurationTypeText(type, t),
       status,
       type,
-      end: listRowEnd(node, status),
-      hasUpdate: node.availableUpdateVersion !== null,
+      builtin: !!bundle,
+      end: bundle && !bundle.installed ? t('bundle.absent')
+        : bundle ? t('adjustments.entries', { count: bundle.entries.length })
+          : node ? listRowEnd(node, status) : '',
+      hasUpdate: !!node?.availableUpdateVersion,
       publisherKey: publisher,
-      removing: configurationItemRemoving(node, status),
+      removing: node && configurationItemRemoving(node, status),
     };
-  }, [labelOf, nodesById, statuses, t]);
+  }, [bundles, labelOf, nodesById, statuses, t]);
   const listView = useMemo(() => {
     if (panel === null) return null;
     if (panel.kind === 'group') {
@@ -776,7 +792,9 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     setPackageIntent(action.packageId, action.kind === 'remove-package' ? { operation: 'remove' } : { operation: 'clear' })
   ), [setPackageIntent]);
 
-  const inspectorSelection: ConfigurationInspectorSelection = selectedItem
+  const inspectorSelection: ConfigurationInspectorSelection = selectedBundle && selectedNodeId
+    ? { kind: 'bundle', bundle: selectedBundle, node: selectedItem, title: labelOf(selectedNodeId) }
+    : selectedItem
     ? { kind: 'item', node: selectedItem }
     : selectedGroup ? { kind: 'group', group: selectedGroup }
       : selectedMissing ? { kind: 'missing', missing: selectedMissing } : null;
@@ -875,7 +893,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       } else if (listView) setPanel(null);
       else toOverview();
     };
-    const itemTitle = selectedItem ? labelOf(selectedItem.nodeId)
+    const itemTitle = selectedNodeId ? labelOf(selectedNodeId)
       : selectedGroup ? groupTitle(selectedGroup)
         : selectedMissing ? selectedMissing.targetOwnerId : null;
     return (
@@ -927,12 +945,14 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           hasCard={hasCard}
           item={itemTitle !== null ? {
             title: itemTitle,
-            identity: selectedItem ? configurationItemSheetIdentity(selectedItem, t) : undefined,
+            identity: inspectorSelection?.kind === 'item' || inspectorSelection?.kind === 'bundle'
+              ? configurationItemSheetIdentity(inspectorSelection, t) : undefined,
             details: (
               <ConfigurationDetails
                 applyPackageContentAction={props.applyPackageContentAction}
                 applySwitchAction={applySwitchAction}
                 checking={props.checking}
+                mutationDisabled={props.mutationDisabled}
                 conflictsOf={conflictsOf}
                 dependentsOf={dependentsOf}
                 graph={graph}
@@ -961,7 +981,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
               />
             ),
           } : null}
-          itemCount={overview.itemCount}
+          itemCount={browseCount}
           map={(
             <ConfigurationMap
               focus={selectedItem && focus ? {
@@ -1020,7 +1040,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
         <ConfigurationBrowseRail
           categories={hasCard ? categories : null}
           expanded={railExpanded}
-          itemCount={overview.itemCount}
+          itemCount={browseCount}
           onOpenCategory={(id) => {
             setPanel((current) => (current?.kind === 'category' && current.id === id ? null : { kind: 'category', id }));
             setSelection(null);

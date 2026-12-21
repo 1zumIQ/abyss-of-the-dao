@@ -2121,6 +2121,10 @@
   padding: 0.3125rem 0.625rem;
 }
 
+.ent[data-bundle] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .ent + .ent {
   border-top: 0.0625rem solid var(--line);
 }
@@ -2553,22 +2557,17 @@
   visibility: hidden;
 }
 
-.phone {
-  --phone-map-foot: calc(
-    var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, 0rem)
-    + var(--mobile-shell-float-gap, 0.625rem) + var(--mobile-shell-float-size, 2.5rem) + 0.75rem
-  );
+.phone,
+.phoneSheet {
+  --phone-nav-foot: calc(var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, 0rem));
+  --phone-dock-foot: calc(var(--mobile-shell-float-clearance, 0rem) + 0.75rem);
+  --phone-map-foot: calc(var(--phone-nav-foot) + var(--phone-dock-foot));
+  --phone-half-height: min(calc(var(--phone-nav-foot) + var(--phone-dock-foot) + 22.5rem), calc(100dvh - 8rem));
 }
 
 /* A half-height item sheet covers the map's foot up to its own top. */
 .phone[data-sheet="item"] {
-  --phone-map-foot: min(
-    calc(
-      var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, 0rem)
-      + var(--mobile-shell-float-gap, 0.625rem) + var(--mobile-shell-float-size, 2.5rem) + 0.75rem + 22.5rem
-    ),
-    calc(100dvh - 8rem)
-  );
+  --phone-map-foot: var(--phone-half-height);
 }
 
 /* The phone map draws no view controls: Fit view sits in the shell's float slot, on the ⋯ axis. */
@@ -2659,19 +2658,12 @@
   scrollbar-width: thin;
 }
 
-/*
- * Phone sheets sit under the shell's top bar, dock and tab bar, which float over the sheet's clear foot. A sheet
- * reaches up to the find row; an item's rests at half height until it is pulled up.
- */
+/* Only the navigation bounds the sheet. Content scrolls behind the floating actions. */
 .phoneSheet {
-  --phone-sheet-foot: calc(
-    var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, 0rem)
-    + var(--mobile-shell-float-gap, 0.625rem) + var(--mobile-shell-float-size, 2.5rem) + 0.75rem
-  );
   z-index: calc(var(--mobile-shell-z, 40) - 2);
   block-size: calc(100dvh - var(--mobile-shell-topbar-size, 4rem) - var(--mobile-shell-safe-area-top, 0rem) - 3.25rem);
   max-height: none;
-  padding-block-end: var(--phone-sheet-foot);
+  padding-block-end: var(--phone-nav-foot);
   border: 0.0625rem solid var(--line-strong);
   border-block-end: 0;
   border-radius: 1.25rem 1.25rem 0 0;
@@ -2679,7 +2671,7 @@
 }
 
 .phoneSheet[data-size="half"] {
-  block-size: min(calc(var(--phone-sheet-foot) + 22.5rem), calc(100dvh - 8rem));
+  block-size: var(--phone-half-height);
 }
 
 /* The sheet's own grip replaces the drawer's handle, so it can raise as well as lower. */
@@ -3149,7 +3141,7 @@
 }
 
 .sheet[data-variant="sheet"] .sheet__list {
-  padding: 0 1rem;
+  padding: 0 1rem var(--phone-dock-foot);
 }
 
 .sheet[data-variant="sheet"] .sheet__list ul {
@@ -3358,12 +3350,18 @@
 
 .phoneSheet__body {
   gap: 0.75rem;
-  padding: 0 1rem 0.875rem;
+  padding: 0 1rem var(--phone-dock-foot);
 }
 
-/* A category's list sets its own 16px inset, so the body adds none of its own around it. */
-.phoneSheet__body:has(> .sheet[data-variant="sheet"]) {
-  padding-inline: 0;
+.phoneSheet__body,
+.phoneSheet__content,
+.sheet[data-variant="sheet"] .sheet__list {
+  scroll-padding-block-end: var(--phone-dock-foot);
+}
+
+/* The category list owns its insets. */
+.phoneSheet__body[data-fill] {
+  padding: 0;
 }
 
 .phoneSheet__body > .pane,

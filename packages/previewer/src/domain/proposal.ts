@@ -1,4 +1,5 @@
-import { workshopTavernMigrationSwitchesSchema } from '@daoyuan/domain/tavern';
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
+import { WORKSHOP_TAVERN_PROTOCOL_LIMITS, workshopTavernMigrationSwitchesSchema } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
@@ -169,6 +170,21 @@ export type LocalPreviewProposalResolutionStateV1 =
     diagnosticCodes: readonly LocalPreviewResolutionDiagnosticCode[];
     incompleteReason: LocalPreviewResolutionIncompleteReason;
   }>;
+
+export const localPreviewBundleSchema = z.object({
+  packageId: z.string().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+  /** The card's name for a preinstalled bundle; null for Workshop Injection, which the UI names. */
+  displayName: z.string().nullable(),
+  installed: z.boolean(),
+  entries: z.array(z.object({
+    entryId: z.string().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+    name: z.string(),
+    enabled: z.boolean().nullable(),
+    editable: z.boolean(),
+  })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+});
+
+export type LocalPreviewBundle = ReadonlyData<z.infer<typeof localPreviewBundleSchema>>;
 
 export const poolPlanSchema = z.enum(['suggested', 'static']);
 

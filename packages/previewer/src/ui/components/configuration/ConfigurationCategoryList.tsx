@@ -31,9 +31,11 @@ export type ConfigurationListRow = Readonly<{
   publisherKey: string | null;
   /** An item the adjustments take out: its dot reads muted, its end keeps the adjusted gold. */
   removing?: boolean;
+  builtin?: boolean;
 }>;
 
-type Chip = 'all' | 'action' | 'changed' | 'updates';
+const chips = ['all', 'builtin', 'external', 'action', 'changed', 'updates'] as const;
+type Chip = typeof chips[number];
 type Sort = 'attention' | 'name' | 'type';
 
 /** Row pitch: 40px over the desktop map, 52px two-line rows in a phone sheet. */
@@ -47,6 +49,8 @@ const TYPE_RANK = { core: 0, dlc: 1, mod: 2, group: 3 } as const;
 const rowNameCollator = new Intl.Collator();
 
 function chipMatches(row: ConfigurationListRow, chip: Chip): boolean {
+  if (chip === 'builtin') return !!row.builtin;
+  if (chip === 'external') return row.type === 'dlc' && !row.builtin;
   if (chip === 'action') return row.status === 'action';
   if (chip === 'changed') return row.status === 'changed';
   if (chip === 'updates') return row.hasUpdate;
@@ -104,11 +108,19 @@ export function ConfigurationCategoryList({
 
   const chipCounts = useMemo(() => ({
     all: rows.length,
+    builtin: rows.filter(row => chipMatches(row, 'builtin')).length,
+    external: rows.filter(row => chipMatches(row, 'external')).length,
     action: rows.filter((row) => chipMatches(row, 'action')).length,
     changed: rows.filter((row) => chipMatches(row, 'changed')).length,
     updates: rows.filter((row) => chipMatches(row, 'updates')).length,
   }), [rows]);
 
+  const builtinList = chipCounts.builtin > 0 && rows.every(row => row.type === 'dlc');
+  const visibleChips = chips.filter(candidate => {
+    if (candidate === 'all' || candidate === chip) return true;
+    if (candidate === 'builtin' || candidate === 'external') return builtinList && chipCounts.external > 0;
+    return chipCounts[candidate] > 0 || (sheet && !builtinList);
+  });
   const visibleRows = useMemo(() => {
     const needle = normalizeConfigurationSearchText(filter.trim());
     return rows
@@ -171,19 +183,16 @@ export function ConfigurationCategoryList({
           />
         </InputGroup>
         <div aria-label={t('list.chips')} className={styles.sheet__chips} role="group">
-          {(['all', 'action', 'changed', 'updates'] as const).map((candidate) => (
-            // A phone sheet keeps every chip, at zero too, so the row never shifts.
-            chipCounts[candidate] > 0 || candidate === 'all' || sheet ? (
-              <button
-                aria-pressed={chip === candidate}
-                className={styles.chip}
-                key={candidate}
-                onClick={() => changeChip(candidate)}
-                type="button"
-              >
-                {t(`list.chip.${candidate}`)} <b>{chipCounts[candidate]}</b>
-              </button>
-            ) : null
+          {visibleChips.map((candidate) => (
+            <button
+              aria-pressed={chip === candidate}
+              className={styles.chip}
+              key={candidate}
+              onClick={() => changeChip(candidate)}
+              type="button"
+            >
+              {t(`list.chip.${candidate}`)} <b>{chipCounts[candidate]}</b>
+            </button>
           ))}
           {/* A phone sheet sorts from a chip at the row's end: "Sort: attention ▾". */}
           {sheet ? (
@@ -252,21 +261,22 @@ export function ConfigurationCategoryList({
                   {sheet ? (
                     <span className={styles.row__main}>
                       <span className={styles.row__name}>{row.name}</span>
-                      {row.by ? <span className={styles.row__sub}>{row.by}</span> : null}
+                      {row.by ? <span className={styles.row__sub}>{row.builtin ? t('list.chip.builtin') : row.by}</span> : null}
                     </span>
-                  ) : <span className={styles.row__name}>{row.name}{row.by ? <small>{row.by}</small> : null}</span>}
+                  ) : <span className={styles.row__name}>{row.name}{row.by ? <small>{row.builtin ? t('list.chip.builtin') : row.by}</small> : null}</span>}
                   <span className={styles.row__end} data-tone={row.status === 'ok' && row.hasUpdate ? 'changed' : row.status}>{row.end}</span>
                 </button>
               </li>
             ))}
           </ul>
         )}
+        {sheet && (
+          <p className={styles.sheet__foot}>
+            {t(range.end < range.total ? 'list.rangeMore' : 'list.range', range)}
+          </p>
+        )}
       </div>
-      {sheet ? (
-        <p className={styles.sheet__foot}>
-          {t(range.end < range.total ? 'list.rangeMore' : 'list.range', range)}
-        </p>
-      ) : (
+      {!sheet && (
         <div className={styles.sheet__foot}>
           <span>{t(range.end < range.total ? 'list.rangeMore' : 'list.range', range)}</span>
           <span>{t('list.selectToFocus')}</span>

@@ -163,8 +163,6 @@ export default {
       'effect-kit.run',
     ],
     'previewer.workshop.panel': [
-      'content.workshop-identity',
-      'ui.dialog',
       'domain.tavern',
       'effect-kit.ports',
       'effect-kit.react',

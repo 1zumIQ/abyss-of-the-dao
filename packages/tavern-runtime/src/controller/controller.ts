@@ -801,11 +801,9 @@ export class WorkshopTavernController {
   /** Keep the consumed action identity, but release the replay tree at the matching ACK. */
   acknowledgeResult(actionId: string): void {
     const outcome = this.#outcomeOf(actionId);
-    if (outcome?.kind === 'result') {
+    if (outcome?.kind === 'result' && outcome.encode !== null) {
+      // The next plan still needs the host capture matching the imported snapshot.
       this.#recordOutcome(actionId, { ...outcome, encode: null });
-      // The imported snapshot is now owned by the Worker. Keeping the full
-      // capture here only extends the lifetime of every host entry and script.
-      this.#capture = null;
       this.#benchmarkStage('result-acknowledged');
     }
   }
