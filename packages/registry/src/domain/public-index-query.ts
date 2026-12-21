@@ -67,7 +67,7 @@ import {
 } from './cursor';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-import { WorkshopRegistryError } from './errors';
+import { RegistryPackageNotFound, RegistryReleaseNotFound, WorkshopRegistryError } from './errors';
 
 import {
   registryPackageById,
@@ -646,27 +646,25 @@ type DirectoryCandidate = Readonly<{
   latestRelease: AvailableIndexRelease;
 }>;
 
-function registryNotFound(
-  code: 'PACKAGE_NOT_FOUND' | 'RELEASE_NOT_FOUND' | 'PUBLISHER_NOT_FOUND',
-): WorkshopRegistryError {
-  return new WorkshopRegistryError(code, code.replaceAll('_', ' ').toLowerCase());
+function publisherNotFound(): WorkshopRegistryError {
+  return new WorkshopRegistryError('PUBLISHER_NOT_FOUND', 'publisher not found');
 }
 
 function parsePackageId(value: string): string {
   const parsed = packageIdSchemaV1.safeParse(value);
-  if (!parsed.success) throw registryNotFound('PACKAGE_NOT_FOUND');
+  if (!parsed.success) throw new RegistryPackageNotFound();
   return parsed.data;
 }
 
 function parseVersion(value: string): string {
   const parsed = packageVersionSchema.safeParse(value);
-  if (!parsed.success) throw registryNotFound('RELEASE_NOT_FOUND');
+  if (!parsed.success) throw new RegistryReleaseNotFound();
   return parsed.data;
 }
 
 function parsePublisherId(value: string): string {
   const parsed = publisherIdSchema.safeParse(value);
-  if (!parsed.success) throw registryNotFound('PUBLISHER_NOT_FOUND');
+  if (!parsed.success) throw publisherNotFound();
   return parsed.data;
 }
 
@@ -1151,14 +1149,14 @@ export function createPublicIndexQuery(
   const requirePackage = (rawPackageId: string): RegistryAvailablePackageV6 => {
     const packageId = parsePackageId(rawPackageId);
     const workshopPackage = registryPackageById(index, packageId);
-    if (workshopPackage?.availability !== 'available') throw registryNotFound('PACKAGE_NOT_FOUND');
+    if (workshopPackage?.availability !== 'available') throw new RegistryPackageNotFound();
     return workshopPackage;
   };
 
   const requirePublisher = (rawPublisherId: string): PublicPublisherDetailV1 => {
     const publisherId = parsePublisherId(rawPublisherId);
     const publisher = getPublisher(publisherId);
-    if (!publisher) throw registryNotFound('PUBLISHER_NOT_FOUND');
+    if (!publisher) throw publisherNotFound();
     return { publisherId, currentDisplayName: publisher.currentDisplayName, currentAvatarUrl: publisher.currentAvatarUrl };
   };
 
@@ -1216,7 +1214,7 @@ export function createPublicIndexQuery(
   ): RegistryAvailablePackageReleaseV6 => {
     const version = parseVersion(rawVersion);
     const release = registryReleaseByVersion(workshopPackage, version);
-    if (!release) throw registryNotFound('RELEASE_NOT_FOUND');
+    if (!release) throw new RegistryReleaseNotFound();
     return release;
   };
 
