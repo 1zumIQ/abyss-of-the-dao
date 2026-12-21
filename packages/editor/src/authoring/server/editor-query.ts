@@ -587,6 +587,7 @@ const readEditorShell = Effect.fn('editor.read-editor-shell')(function* (
   if (Result.isFailure(validation)) {
     yield* awaitPort(transaction.execute(sql`select 1`)).pipe(
       Effect.catchDefect(Effect.fail),
+      // oxlint-disable-next-line daoyuan-errors/map-error-keeps-cause -- the probe fails because the validation read aborted the transaction, and that failure is the one raised.
       Effect.mapError(() => validation.failure),
     );
     options.reportValidationUnavailable?.(validation.failure);

@@ -1,0 +1,5 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/ui/actions/cleanup-reprocess-action.tsx": 1
+  }
+}

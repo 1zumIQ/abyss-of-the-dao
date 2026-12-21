@@ -1,0 +1,6 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/dymod-archive/reader.ts": 1,
+    "src/transport/verifier.ts": 2
+  }
+}

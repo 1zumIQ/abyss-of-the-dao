@@ -1,0 +1,11 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/server/analysis-read.ts": 1,
+    "src/server/drizzle-persistence.ts": 2,
+    "src/server/replacement-sources.ts": 1,
+    "src/server/report-cleanup.ts": 1,
+    "src/server/retry.ts": 1,
+    "src/workflow/analysis.ts": 5,
+    "src/workflow/classification-stage.ts": 1
+  }
+}
