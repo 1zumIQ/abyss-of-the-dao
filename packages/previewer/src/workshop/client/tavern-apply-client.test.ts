@@ -100,6 +100,51 @@ describe('Workshop Tavern apply preparation', () => {
     expect(() => createWorkshopTavernApplyPreparation(invalidDraft)).toThrow();
   });
 
+  it('counts what a retiring plan restores and removes', () => {
+    const baseline = removalDraft();
+    const { plan } = baseline.workerResponse;
+    const recorded = { packageId: 'daoyuan.core', entryId: 'entry_018f0000-0000-7000-8000-000000000010' };
+    const unrecorded = { packageId: 'daoyuan.core', entryId: 'entry_018f0000-0000-7000-8000-000000000011' };
+    const restore = (target: typeof recorded) => ({
+      target, kind: 'worldbook' as const, declarations: [], contentSha256: 'd'.repeat(64), write: 'reconcile' as const,
+    });
+    const draft: WorkshopTavernApplyPlanDraftV1 = {
+      ...baseline,
+      workerResponse: {
+        ...baseline.workerResponse,
+        plan: {
+          ...plan,
+          retire: true,
+          source: {
+            ...plan.source,
+            packages: plan.source.packages.map((pkg) => ({
+              ...pkg,
+              entries: [
+                ...pkg.entries,
+                { entryId: 'entry_018f0000-0000-7000-8000-000000000002', kind: 'script' as const, enabled: true },
+                { entryId: 'entry_018f0000-0000-7000-8000-000000000003', kind: 'worldbook' as const, enabled: true },
+              ],
+            })),
+            replacements: [{
+              target: recorded,
+              kind: 'worldbook',
+              ownerVersion: '5.7.0',
+              declarations: [{ packageId: 'mod:publisher.example', version: '1.0.0', entryId: recorded.entryId }],
+            }],
+          },
+          target: { ...plan.target, replacements: [restore(recorded), restore(unrecorded)] },
+        },
+      },
+    };
+
+    // One Regex and one Script leave with the package; only the Ledger-recorded replacement is restored.
+    expect(createWorkshopTavernApplyPreparation(draft).retirement).toEqual({
+      replacementRestores: 1,
+      extensionRemovals: 2,
+    });
+    expect(createWorkshopTavernApplyPreparation(baseline).retirement).toBeNull();
+  });
+
   it('downloads signed evidence for a source-only marker Regex', () => {
     const release = {
       packageId: 'mod:publisher.example',

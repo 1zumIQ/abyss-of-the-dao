@@ -92,6 +92,7 @@ function createBridgeFixture(): Readonly<{
     cancelPrepared: vi.fn(),
     inspectInstallations: vi.fn(),
     prepareMaintenance: vi.fn(),
+    prepareReset: vi.fn(),
     applyMaintenance: vi.fn(),
     subscribeMutationTerminals: vi.fn(() => () => undefined),
     subscribeCancellations: vi.fn(() => () => undefined),

@@ -11,6 +11,8 @@ import type { Locale } from '@daoyuan/i18n/core';
 import type { WorkshopPreviewUiMessage } from './failure-messages';
 import type { WorkshopPreviewPackageSelection } from './package-selection';
 import type { WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
+import type { WorkshopInstallationDeletionHandoff } from '@daoyuan/previewer/workshop/client/installation-deletion-handoff';
+import type { WorkshopTavernRetirementCounts } from '@daoyuan/previewer/workshop/client/tavern-apply-client';
 
 /** Visible automatic resolution outcome: whether the preview actually changed. */
 export type WorkshopPreviewRepairOutcome = 'applied' | 'unchanged' | 'failed';
@@ -53,6 +55,8 @@ export type WorkshopPreviewTavernOperation =
   | Readonly<{
       status: 'prepared';
       preview: WorkshopTavernPreparedApplyV1;
+      /** Present when confirming also deletes the card's Workshop installation. */
+      retirement?: WorkshopTavernRetirement;
     }>
   | Readonly<{
       status: 'applying';
@@ -65,6 +69,15 @@ export type WorkshopPreviewTavernOperation =
       action: WorkshopTavernAction;
       diagnostic?: WorkshopLocalPreviewFailureDetails;
     }> & WorkshopTavernFailure);
+
+/** A prepared save that deletes the installation: the worldbook it deletes and what it changes first. */
+type WorkshopTavernRetirement = WorkshopTavernRetirementCounts & WorkshopPreviewInstallationDeletionMode;
+
+/**
+ * The session is deleting the current card's installation: a save whose
+ * target installs nothing also deletes this Workshop worldbook.
+ */
+export type WorkshopPreviewInstallationDeletionMode = Pick<WorkshopInstallationDeletionHandoff, 'worldbookName'>;
 
 /** Failures stay locale-free so the UI presents them in the viewer's locale. */
 export type WorkshopTavernFailure = Readonly<{ message: WorkshopPreviewUiMessage }> | Readonly<{ error: unknown }>;
@@ -153,8 +166,26 @@ export type WorkshopPreviewMigration = Readonly<{
   migratePackages(handoff: WorkshopMigrationHandoff): Promise<WorkshopPreviewMigrationOutcome>;
 }>;
 
+/**
+ * An installation deletion's result in Local Preview: how many extensions
+ * left the preview and how many remain. `blocked` changed nothing.
+ */
+export type WorkshopPreviewInstallationDeletionOutcome =
+  | Readonly<{
+      status: 'completed';
+      removed: number;
+      remaining: number;
+      failure?: WorkshopPreviewUiError;
+    }>
+  | Extract<WorkshopPreviewMigrationOutcome, { status: 'blocked' }>;
+
+export type WorkshopPreviewInstallationDeletion = Readonly<{
+  deleteInstallation(handoff: WorkshopInstallationDeletionHandoff): Promise<WorkshopPreviewInstallationDeletionOutcome>;
+}>;
+
 // Provider and hooks share these identities across provider Fast Refresh updates.
 export const WorkshopPreviewContext = createContext<WorkshopPreviewContextValue | null>(null);
 export const WorkshopPreviewClientContext = createContext<WorkshopPreviewClient | null>(null);
 export const WorkshopPreviewPackageStoreContext = createContext<WorkshopPreviewPackageStore | null>(null);
 export const WorkshopPreviewMigrationContext = createContext<WorkshopPreviewMigration | null>(null);
+export const WorkshopPreviewInstallationDeletionContext = createContext<WorkshopPreviewInstallationDeletion | null>(null);

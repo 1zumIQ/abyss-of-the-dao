@@ -41,6 +41,12 @@ export function TavernApplyFeedback({ preview }: Readonly<{
   const diffSummary = preview.state.projection.diff.summary;
   const message = failed
     ? 'error' in operation ? presentWorkshopTavernActionError(operation.action, operation.error, locale) : preview.presentMessage(operation.message, locale)
+    : operation.status === 'prepared' && operation.retirement
+      ? t('retire_confirmation', {
+          name: operation.retirement.worldbookName,
+          replacements: operation.retirement.replacementRestores,
+          extensions: operation.retirement.extensionRemovals,
+        })
     : operation.status === 'prepared'
       ? t("value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen", {
           value1: diffSummary.hasChanges

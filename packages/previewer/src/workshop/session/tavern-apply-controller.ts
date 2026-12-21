@@ -51,6 +51,7 @@ import {
 import { workshopPreviewUiFailureDetails } from './failure-details';
 
 import type {
+  WorkshopPreviewInstallationDeletionMode,
   WorkshopPreviewTavernOperation,
   WorkshopPreviewTavernState,
   WorkshopTavernFailure,
@@ -93,6 +94,7 @@ const TAVERN_FAILURE_OPERATIONS: Record<
   prepare: 'tavern_prepare_apply',
   inspect: 'tavern_inspect_installations',
   'prepare-maintenance': 'tavern_prepare_maintenance',
+  'prepare-reset': 'tavern_prepare_reset',
   'apply-maintenance': 'tavern_apply_maintenance',
 };
 
@@ -119,6 +121,8 @@ type WorkshopTavernApplyHost<Session> = Readonly<{
   clearActionError(): void;
   reportFailure(error: unknown, operation: string): WorkshopPreviewFailureUi | null;
   publish(state: WorkshopPreviewTavernState): void;
+  /** Whether the session is deleting the current card's installation, which a save may retire. */
+  installationDeletion(): WorkshopPreviewInstallationDeletionMode | null;
 }>;
 
 type StoredPreparation = Readonly<{
@@ -599,8 +603,9 @@ export class WorkshopTavernApplyController<
           bridgeState,
         );
         preparationStage = 'plan-generation';
+        const deletion = this.#host.installationDeletion();
         const draft = yield* settleBeforeTavernPreparationAbort(
-          session.createTavernApplyPlan(snapshotId),
+          session.createTavernApplyPlan(snapshotId, deletion ? { retire: true } : {}),
           signal,
         );
         this.#assertPreSendCurrent(
@@ -724,9 +729,13 @@ export class WorkshopTavernApplyController<
           bridgeGeneration: bridgeState.generation,
           bridge,
         });
+        const { retirement } = preparation;
         this.#setOperation(Object.freeze({
           status: 'prepared',
           preview,
+          ...(deletion && retirement && {
+            retirement: Object.freeze({ ...retirement, worldbookName: deletion.worldbookName }),
+          }),
         }));
         return preview;
       }).pipe(

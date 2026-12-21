@@ -7,6 +7,7 @@ import type {
   WorkshopTavernInstallationStatusV1,
   WorkshopTavernMaintenanceRepairV1,
   WorkshopTavernMaintenanceSummaryV1,
+  WorkshopTavernResetSummaryV1,
 } from '@daoyuan/domain/tavern';
 import {
   ArrowRight,
@@ -20,6 +21,7 @@ import {
 import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { publishWorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
+import { publishWorkshopInstallationDeletionHandoff } from '@daoyuan/previewer/workshop/client/installation-deletion-handoff';
 import { presentWorkshopTavernActionError } from '@daoyuan/previewer/workshop/client/tavern-action-error';
 import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 import { Badge } from '@daoyuan/ui/badge';
@@ -43,7 +45,9 @@ import {
 } from './doctor-model';
 import {
   getBrowserWorkshopTavernMaintenanceStore,
-  type WorkshopMaintenanceIntent,
+  isWorkshopPreparedReset,
+  type WorkshopCardManifestLoader,
+  type WorkshopRepairIntent,
   type WorkshopMaintenanceState,
   type WorkshopMaintenanceStore,
 } from './maintenance-store';
@@ -597,36 +601,67 @@ function MigrateView({
   );
 }
 
+const RESET_COUNTS = [
+  'worldbooks',
+  'coreWorldbookEntries',
+  'coreRegexes',
+  'coreScripts',
+  'regexes',
+  'scripts',
+  'replacements',
+] as const satisfies readonly Exclude<keyof WorkshopTavernResetSummaryV1, 'coreRestore'>[];
+
+function resetChanges(summary: WorkshopTavernResetSummaryV1): number {
+  return RESET_COUNTS.reduce((total, key) => total + summary[key], 0);
+}
+
+function formatResetSummary(summary: WorkshopTavernResetSummaryV1, t: Translate): string {
+  return RESET_COUNTS
+    .filter((key) => summary[key] > 0)
+    .map((key) => t(`reset.count.${key}`, { count: summary[key] }))
+    .join(t('summary.separator'));
+}
+
 function ResetView({
-  doctor,
   busy,
-  onReset,
+  summary,
+  onPrepare,
+  onDismiss,
   t,
 }: Readonly<{
-  doctor: WorkshopDoctorModel;
   busy: boolean;
-  onReset(): void;
+  /** The prepared reset's counts, once prepared. */
+  summary: WorkshopTavernResetSummaryV1 | null;
+  onPrepare(): void;
+  onDismiss(): void;
   t: Translate;
 }>) {
-  const currentInstallations = doctor.deletable.filter(({ record }) => concernsCurrentCard(record));
-  const deletions = currentInstallations.filter(({ repairs }) => repairs !== null);
-  const blocked = currentInstallations.length - deletions.length;
-  const replacementCount = deletions.reduce((total, { record }) => total + (record.installation?.replacementCount ?? 0), 0);
+  const empty = summary !== null && resetChanges(summary) === 0;
   return (
     <>
       <p className={styles.intro}>{t('reset.description')}</p>
-      <Group title={t('reset.previewTitle')} description={t('reset.previewDescription', { count: deletions.length, replacements: replacementCount })}>
-        {deletions.length === 0 ? <EmptyState description={t('reset.none')} icon={<ShieldCheck />} title={t('reset.noneTitle')} /> : (
-          <ul className={styles.rows}>
-            {deletions.map(({ record }) => <RecordRow cardName="" current={record.owner.linkedByCurrentCard} key={record.handle} record={record} t={t} />)}
-          </ul>
+      {summary === null ? null : (
+        <Group title={t('reset.previewTitle')}>
+          {resetChanges(summary) === 0 ? (
+            <EmptyState description={t('reset.none')} icon={<ShieldCheck />} title={t('reset.noneTitle')} />
+          ) : (
+            <ul className={styles.rows}>
+              {RESET_COUNTS.filter((key) => summary[key] > 0).map((key) => (
+                <li key={key}>{t(`reset.count.${key}`, { count: summary[key] })}</li>
+              ))}
+            </ul>
+          )}
+          {summary.coreRestore ? null : <p className={styles.rowNote}>{t('reset.coreUnavailable')}</p>}
+        </Group>
+      )}
+      <ActionBar>
+        {empty ? (
+          <Button onClick={onDismiss} type="button" variant="outline">{t('reset.dismiss')}</Button>
+        ) : (
+          <Button disabled={busy} onClick={onPrepare} type="button" variant="destructive">
+            <Trash2 aria-hidden="true" data-icon="inline-start" />{t('reset.prepare')}
+          </Button>
         )}
-        {blocked > 0 ? <p className={styles.rowNote}>{t('reset.blocked', { count: blocked })}</p> : null}
-      </Group>
-      <ActionBar hint={t('reset.hint')}>
-        <Button disabled={busy || deletions.length === 0 || blocked > 0} onClick={onReset} type="button" variant="destructive">
-          <Trash2 aria-hidden="true" data-icon="inline-start" />{t('reset.button')}
-        </Button>
       </ActionBar>
     </>
   );
@@ -661,10 +696,13 @@ function LoadingRows({ label }: Readonly<{ label: string }>) {
 export function TavernMigrationSection({
   store,
   onNavigateToPreview,
+  loadCardManifest,
 }: Readonly<{
   store: WorkshopMaintenanceStore;
   /** Called after a migration was handed to Local Preview, before navigation. */
   onNavigateToPreview?: () => void;
+  /** Reads the current card's manifest from the pinned Registry Index for a reset. */
+  loadCardManifest?: WorkshopCardManifestLoader;
 }>) {
   const t = useTranslations(tavernMigrationMessages);
   const { locale } = useLocale();
@@ -703,16 +741,18 @@ export function TavernMigrationSection({
     return <Notice tone="warning" title={t('unsupportedTitle')}>{t('unsupportedDescription')}</Notice>;
   }
 
-  const prepare = (intent: WorkshopMaintenanceIntent, repairs: readonly WorkshopTavernMaintenanceRepairV1[] | null) => {
+  const prepare = (intent: WorkshopRepairIntent, repairs: readonly WorkshopTavernMaintenanceRepairV1[] | null) => {
     if (repairs !== null) void store.prepare(intent, repairs);
   };
   const pending = operation.status === 'prepared' || operation.status === 'applying' ? operation : null;
+  const resetSummary = pending !== null && isWorkshopPreparedReset(pending) ? pending.prepared.summary : null;
+  const repairSummary = pending === null || isWorkshopPreparedReset(pending) ? '' : formatSummary(pending.prepared.summary, t);
   const progress = phaseText(state, t);
   const counts: Readonly<Record<View, number | null>> = {
     installations: inspection?.records.length ?? null,
     doctor: inspection === null || doctor === null ? null : problemCount(inspection, doctor),
     migrate: null,
-    reset: doctor === null ? null : doctor.deletable.length,
+    reset: null,
   };
 
   return (
@@ -779,25 +819,30 @@ export function TavernMigrationSection({
               busy={busy}
               doctor={doctor}
               inspection={inspection}
-              onDelete={(record, repairs) => prepare(
-                { kind: 'delete', handle: record.handle, worldbookName: record.worldbookName },
-                repairs,
-              )}
+              onDelete={(record, repairs) => {
+                // The card's own installation is deleted by Local Preview's
+                // verified apply, which first restores what its Ledger records.
+                if (record.handle === inspection.currentCard.managedHandle) {
+                  publishWorkshopInstallationDeletionHandoff({
+                    worldbookName: record.worldbookName,
+                    bridgeReleaseId: bridge.releaseId,
+                    bridgeGeneration: bridge.generation,
+                  });
+                  onNavigateToPreview?.();
+                  return;
+                }
+                prepare({ kind: 'delete', handle: record.handle, worldbookName: record.worldbookName }, repairs);
+              }}
               onRepair={(option) => prepare({ kind: 'repair', keepHandle: option.keep?.handle ?? null }, option.repairs)}
               t={t}
             />
           ) : null}
-          {view === 'reset' && doctor !== null ? (
+          {view === 'reset' ? (
             <ResetView
               busy={busy}
-              doctor={doctor}
-              onReset={() => {
-                const selected = new Map<string, WorkshopTavernMaintenanceRepairV1>();
-                for (const item of doctor.deletable.filter(({ record }) => concernsCurrentCard(record))) {
-                  for (const repair of item.repairs ?? []) selected.set(repair.handle, repair);
-                }
-                prepare({ kind: 'reset' }, [...selected.values()]);
-              }}
+              onDismiss={store.discardPrepared}
+              onPrepare={() => void store.prepareReset(loadCardManifest)}
+              summary={resetSummary}
               t={t}
             />
           ) : null}
@@ -824,7 +869,7 @@ export function TavernMigrationSection({
       <ConfirmDialog
         busy={operation.status === 'applying'}
         confirmLabel={t('confirm.apply')}
-        description={pending === null ? '' : t('confirm.description', { summary: formatSummary(pending.prepared.summary, t) })}
+        description={t('confirm.description', { summary: repairSummary })}
         onConfirm={() => void store.apply()}
         onOpenChange={(open) => {
           if (!open) store.discardPrepared();
@@ -836,12 +881,15 @@ export function TavernMigrationSection({
         busy={operation.status === 'applying'}
         onConfirm={() => void store.apply()}
         onOpenChange={(open) => { if (!open) store.discardPrepared(); }}
-        open={pending !== null && pending.intent.kind === 'reset'}
+        open={resetSummary !== null && resetChanges(resetSummary) > 0}
         policy={{
           title: t('reset.confirmTitle'),
           confirmLabel: t('reset.confirm'),
-          targetLabel: bridge.status === 'ready' ? bridge.releaseId : '',
-          consequence: t('reset.consequence', { summary: pending === null ? '' : formatSummary(pending.prepared.summary, t) }),
+          targetLabel: inspection?.currentCard.displayName ?? '',
+          consequence: resetSummary === null ? '' : t(
+            resetSummary.coreRestore ? 'reset.consequence' : 'reset.consequenceArtifacts',
+            { summary: formatResetSummary(resetSummary, t) },
+          ),
           irreversibility: t('reset.irreversible'),
         }}
       />
@@ -856,9 +904,7 @@ export function TavernMigrationSection({
           title: t('delete.title'),
           confirmLabel: t('delete.confirm'),
           targetLabel: pending?.intent.kind === 'delete' ? pending.intent.worldbookName : '',
-          consequence: t('delete.consequence', {
-            summary: pending === null ? '' : formatSummary(pending.prepared.summary, t),
-          }),
+          consequence: t('delete.consequence', { summary: repairSummary }),
           irreversibility: t('delete.irreversible'),
         }}
       />
@@ -930,8 +976,11 @@ function CoverageNotices({ inspection, busy, onRetry, onContinue, t }: Readonly<
 }
 
 /** The lazily loaded section content, bound to the document's bridge. */
-export function TavernMigrationSettingsContent({ reportingAvailable }: Readonly<{ reportingAvailable: boolean }>) {
+export function TavernMigrationSettingsContent({ reportingAvailable, loadCardManifest }: Readonly<{
+  reportingAvailable: boolean;
+  loadCardManifest?: WorkshopCardManifestLoader;
+}>) {
   const [store] = useState(() => getBrowserWorkshopTavernMaintenanceStore(reportingAvailable));
   const auth = useWorkshopBrowserAuth();
-  return <TavernMigrationSection onNavigateToPreview={auth.closeDialog} store={store} />;
+  return <TavernMigrationSection loadCardManifest={loadCardManifest} onNavigateToPreview={auth.closeDialog} store={store} />;
 }

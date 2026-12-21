@@ -2,15 +2,12 @@
 
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
 import { defineMessages } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import {
-  hasWorkshopMigrationHandoff,
-  subscribeWorkshopMigrationHandoff,
-  takeWorkshopMigrationHandoff,
+  workshopMigrationHandoff,
+  type WorkshopMigrationHandoff,
 } from '@daoyuan/previewer/workshop/client/migration-handoff';
 import { useToast } from '@daoyuan/ui/toast';
 
@@ -21,6 +18,7 @@ import {
 } from './WorkshopPreviewSession';
 import { LocalPreviewCopyFailureButton } from './WorkshopPreviewFailureNotices';
 import { workshopPreviewUiFailureDetails } from './failure-details';
+import { useWorkshopHandoffRuns } from './useWorkshopHandoffRuns';
 
 export const workshopMigrationHandoffMessages = defineMessages({
   en: {
@@ -71,26 +69,8 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
   const { locale } = useLocale();
   const migration = useWorkshopPreviewMigration();
   const { showToast, closeToast } = useToast();
-  const pending = useSyncExternalStore(
-    subscribeWorkshopMigrationHandoff,
-    hasWorkshopMigrationHandoff,
-    () => false,
-  );
-  // Claim each run synchronously; settling it wakes the effect to take the next source.
-  const startedRun = useRef(-1);
-  const [completedRuns, setCompletedRuns] = useState(0);
-  const { analysis } = preview.state;
-  const { bridge, operation } = preview.tavern;
-  const sessionReady = bridge.status === 'ready'
-    && analysis.reason !== 'initializing'
-    && operation.status !== 'preparing'
-    && operation.status !== 'applying';
 
-  useEffect(() => {
-    if (!pending || !sessionReady || migration === null || startedRun.current === completedRuns) return;
-    const handoff = takeWorkshopMigrationHandoff();
-    if (handoff === null) return;
-    startedRun.current = completedRuns;
+  useWorkshopHandoffRuns(workshopMigrationHandoff, preview, migration && ((handoff: WorkshopMigrationHandoff) => {
     const source = handoff.sourceLabel;
     const total = handoff.packages.length;
     const toastId = showToast({
@@ -144,16 +124,11 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
         persistent: true,
       });
     };
-    void runPromise(portStep(() => migration.migratePackages(handoff)).pipe(
-      Effect.match({
-        onSuccess: present,
-        onFailure: () => present({ status: 'blocked', reason: 'read-failed' }),
-      }),
-      Effect.ensuring(Effect.sync(() => {
-        setCompletedRuns((count) => count + 1);
-      })),
-    ));
-  }, [completedRuns, migration, pending, sessionReady, showToast, closeToast, t, locale, preview.presentMessage]);
+    return portStep(() => migration.migratePackages(handoff)).pipe(Effect.match({
+      onSuccess: present,
+      onFailure: () => present({ status: 'blocked', reason: 'read-failed' }),
+    }));
+  }));
 
   return null;
 }

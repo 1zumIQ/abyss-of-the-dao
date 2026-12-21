@@ -3,7 +3,9 @@
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import * as Effect from 'effect/Effect';
 import pMap from 'p-map';
+import { workshopEntryKey } from '@daoyuan/content/workshop-identity';
 import {
+  type WorkshopTavernApplyPlan,
   type WorkshopTavernArtifactTransferV1,
   workshopTavernReleaseCoordinateKeyV1 as releaseKey,
   type WorkshopTavernReleaseIdentityV1,
@@ -17,6 +19,25 @@ type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
   release: WorkshopTavernReleaseIdentityV1;
   releaseDocumentBytes: Uint8Array;
 }>;
+
+/** What a save that deletes the installation restores and removes, for its confirmation. */
+export type WorkshopTavernRetirementCounts = Readonly<{
+  /** Replaced entries the Ledger recorded, which return to their original. */
+  replacementRestores: number;
+  /** The installation's managed Regexes and Scripts. */
+  extensionRemovals: number;
+}>;
+
+/** Counts what a retiring plan changes; its target installs nothing, so every source extension leaves. */
+function retirementCounts(plan: WorkshopTavernApplyPlan): WorkshopTavernRetirementCounts {
+  const recorded = new Set(plan.source.replacements.map(({ target }) => workshopEntryKey(target)));
+  return Object.freeze({
+    replacementRestores: plan.target.replacements.filter(({ target }) => recorded.has(workshopEntryKey(target))).length,
+    extensionRemovals: plan.source.packages.reduce((count, { entries }) => (
+      count + entries.filter(({ kind }) => kind === 'regex' || kind === 'script').length
+    ), 0),
+  });
+}
 
 /**
  * Prepares the Worker-owned final plan after Session decodes its response. The
@@ -66,6 +87,7 @@ export function createWorkshopTavernApplyPreparation(
   }
   return Object.freeze({
     plan: response.plan,
+    retirement: response.plan.retire ? retirementCounts(response.plan) : null,
     copyRegistrySnapshot: draft.copyRegistrySnapshot,
     downloads: Object.freeze(downloads),
     historicalDocuments: response.historicalDocuments,

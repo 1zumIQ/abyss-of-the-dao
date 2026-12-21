@@ -176,10 +176,12 @@ import {
   useWorkshopPreviewClient,
   useWorkshopPreviewPackage,
   useWorkshopPreviewMigration,
+  useWorkshopPreviewInstallationDeletion,
   type WorkshopPreviewActions,
   type WorkshopPreviewClient,
   type WorkshopPreviewContextValue,
   type WorkshopPreviewMigrationOutcome,
+  type WorkshopPreviewInstallationDeletionOutcome,
   type WorkshopPreviewSessionFactory,
 } from './WorkshopPreviewSession';
 import { WorkshopMigrationHandoffConsumer } from './WorkshopMigrationHandoffConsumer';
@@ -2243,5 +2245,141 @@ describe('Workshop preview package migration', () => {
     await act(async () => fireEvent.click(within(toast).getByLabelText(uiText('close'))));
     expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument();
+  });
+});
+
+describe('Workshop preview installation deletion', () => {
+  beforeEach(() => resetTavernBridgeTestClient());
+
+  const handoff = { worldbookName: 'Workshop · Alice', bridgeReleaseId: 'release-test', bridgeGeneration: 1 };
+
+  function selection(packageId: string, proposed: boolean) {
+    return {
+      packageId, actualVersion: '1.0.0', proposedVersion: proposed ? '1.0.0' : null,
+      actual: true, proposed, hardPinned: false, intent: proposed ? null : { operation: 'remove', version: null },
+    };
+  }
+
+  /** A card with a package and a built-in DLC installed, and one package the preview already removed. */
+  const INSTALLED = {
+    ...READY_STATE,
+    card: { status: 'exact', coreVersion: '5.7.0' },
+    projection: {
+      ...READY_STATE.projection,
+      packages: [
+        selection('dlc:daoyuan.taohuazhuozhuo', true),
+        selection('mod:pub.one', true),
+        selection('mod:pub.gone', false),
+      ],
+    },
+  } as unknown as typeof READY_STATE;
+
+  /** A port whose batch applies each removal it receives and publishes the new state. */
+  function deletingPort() {
+    let state = INSTALLED;
+    let publish = () => undefined as void;
+    const batches: unknown[] = [];
+    const createTavernApplyPlan = vi.fn<TestPreviewSessionPort['createTavernApplyPlan']>(async () => tavernApplyDraft());
+    const port: Partial<TestPreviewSessionPort> = {
+      getSnapshot: () => state,
+      subscribe: (listener) => {
+        publish = listener;
+        return () => undefined;
+      },
+      setPackageIntents: async (intents) => {
+        batches.push(intents);
+        const removed = new Set(intents.map(({ packageId }) => packageId));
+        state = {
+          ...state,
+          projection: {
+            ...state.projection,
+            packages: state.projection.packages.map((item) => (
+              removed.has(item.packageId) ? selection(item.packageId, false) : item
+            )),
+          },
+        } as typeof INSTALLED;
+        publish();
+        return state;
+      },
+      createTavernApplyPlan,
+    };
+    return {
+      port,
+      batches,
+      createTavernApplyPlan,
+      replaceCard: () => act(() => {
+        state = { ...state, baseline: state.baseline + 1 };
+        publish();
+      }),
+    };
+  }
+
+  const deletion: { current: ReturnType<typeof useWorkshopPreviewInstallationDeletion> } = { current: null };
+  function DeletionConsumer() {
+    deletion.current = useWorkshopPreviewInstallationDeletion();
+    return null;
+  }
+
+  function renderDeletion(session: Partial<TestPreviewSessionPort>) {
+    renderWithNotices(boundary(() => createTestPreviewSessionPort(session), <>
+      <PreviewConsumer />
+      <DeletionConsumer />
+    </>));
+  }
+
+  function startDeletion(): Promise<WorkshopPreviewInstallationDeletionOutcome> {
+    let outcome!: Promise<WorkshopPreviewInstallationDeletionOutcome>;
+    act(() => {
+      outcome = deletion.current!.deleteInstallation(handoff);
+    });
+    return outcome;
+  }
+
+  async function prepareSave() {
+    run((actions) => actions.prepareTavernApply());
+    await waitFor(() => expect(preview().tavern.operation.status).toBe('prepared'));
+  }
+
+  it('reads the card again and removes every extension and built-in DLC in one batch', async () => {
+    const { port, batches } = deletingPort();
+    renderDeletion(port);
+
+    expect(await settle(startDeletion())).toEqual({ status: 'completed', removed: 2, remaining: 0 });
+    expect(tavernBridge.client.captureSnapshot).toHaveBeenCalled();
+    expect(batches).toEqual([[
+      { packageId: 'dlc:daoyuan.taohuazhuozhuo', intent: { operation: 'remove' } },
+      { packageId: 'mod:pub.one', intent: { operation: 'remove' } },
+    ]]);
+  });
+
+  it('asks Save to retire the installation and confirms the worldbook it deletes', async () => {
+    const { port, createTavernApplyPlan } = deletingPort();
+    const draft = tavernApplyDraft();
+    createTavernApplyPlan.mockResolvedValue({
+      ...draft,
+      workerResponse: { ...draft.workerResponse, plan: { ...draft.workerResponse.plan, retire: true } },
+    });
+    renderDeletion(port);
+    await settle(startDeletion());
+
+    await prepareSave();
+
+    expect(createTavernApplyPlan).toHaveBeenCalledExactlyOnceWith('snapshot-test', { retire: true });
+    expect(preview().tavern.operation).toMatchObject({
+      status: 'prepared',
+      retirement: { worldbookName: handoff.worldbookName, replacementRestores: 0, extensionRemovals: 0 },
+    });
+  });
+
+  it('saves normally once the Worker replaces the card the deletion read', async () => {
+    const { port, createTavernApplyPlan, replaceCard } = deletingPort();
+    renderDeletion(port);
+    await settle(startDeletion());
+    replaceCard();
+
+    await prepareSave();
+
+    expect(createTavernApplyPlan).toHaveBeenCalledExactlyOnceWith('snapshot-test', {});
+    expect(preview().tavern.operation).not.toHaveProperty('retirement');
   });
 });
