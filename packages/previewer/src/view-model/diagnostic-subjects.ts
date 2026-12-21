@@ -1,4 +1,5 @@
 import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './contracts';
+import { injectionId } from '@daoyuan/content/workshop-identity';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 import type { LocalPreviewDiagnosticSubjectV1 } from '@daoyuan/previewer/domain/actual-state';
 import { matchesCardEntrySourceName } from '@daoyuan/previewer/domain/card-entry-name';
@@ -8,10 +9,15 @@ import {
   type WorkshopTavernApplyPlanFailureEvidenceV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 
-import { workshopEntryPatchFailureLocation, type LocalPreviewReplacementAnalysis } from '@daoyuan/previewer/domain/replacements';
-import { replacementDiagnosticCode } from '@daoyuan/previewer/domain/verdict';
+import {
+  workshopEntryPatchFailureLocation,
+  type LocalPreviewReplacementAnalysis,
+  type LocalPreviewReplacementIssue,
+} from '@daoyuan/previewer/domain/replacements';
+import { replacementDiagnosticCode, replacementIssueCode } from '@daoyuan/previewer/domain/verdict';
 
 import {
+  LOCAL_PREVIEW_DIRECTORY_ROW_LIMIT,
   LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS,
   localPreviewDiagnosticDetailValueMaxLengthV1,
   localPreviewViewModelProfileV1,
@@ -19,19 +25,22 @@ import {
 
 export type LocalPreviewDiagnosticDetailV1 =
   LocalPreviewDiagnosticOverlayViewModelV1['items'][number]['details'][number];
-type LocalPreviewReplacementDetailReasonV1 = Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>['reason'];
-type LocalPreviewDetailContributorV1 =
-  Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>['contributors'][number];
+type LocalPreviewReplacementDetailV1 = Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>;
+type LocalPreviewDetailContributorV1 = LocalPreviewReplacementDetailV1['contributors'][number];
 type LocalPreviewTavernApplyEvidenceFactV1 =
   Extract<LocalPreviewDiagnosticDetailV1, { kind: 'tavern-apply-evidence' }>['fact'];
 
-function boundedFact<Value>(values: readonly Value[], omitted: number): Readonly<{
+function boundedFact<Value>(
+  values: readonly Value[],
+  omitted: number,
+  limit: number = LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS,
+): Readonly<{
   items: Value[];
   omittedCount: number;
 }> {
   return {
-    items: values.slice(0, LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS),
-    omittedCount: omitted + Math.max(0, values.length - LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS),
+    items: values.slice(0, limit),
+    omittedCount: omitted + Math.max(0, values.length - limit),
   };
 }
 
@@ -192,12 +201,13 @@ export function presentLocalPreviewIneligibleReleases(
 }
 
 function replacementDetail(
-  reason: LocalPreviewReplacementDetailReasonV1,
+  reason: LocalPreviewReplacementDetailV1['reason'],
   target: Readonly<{ packageId: string; entryId: string }>,
   ownerVersion: string | null,
   pointer: string | null,
   contributors: readonly LocalPreviewDetailContributorV1[],
-  location?: Pick<Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>, 'line' | 'failure' | 'baseVersion'>,
+  evidence?: Omit<LocalPreviewReplacementDetailV1,
+    'kind' | 'reason' | 'packageId' | 'entryId' | 'ownerVersion' | 'pointer' | 'contributors' | 'omittedContributorCount'>,
 ): LocalPreviewDiagnosticDetailV1 {
   const listed = boundedFact(contributors.map(({ packageId, version, entryId }) => Object.freeze({
     packageId: bounded(packageId),
@@ -206,7 +216,7 @@ function replacementDetail(
   })), 0);
   return Object.freeze({
     kind: 'replacement',
-    ...location,
+    ...evidence,
     reason,
     packageId: bounded(target.packageId),
     entryId: bounded(target.entryId),
@@ -215,6 +225,32 @@ function replacementDetail(
     contributors: Object.freeze(listed.items),
     omittedContributorCount: listed.omittedCount,
   });
+}
+
+/** What injection found wrong with one entry, and the other packages that patch it. */
+function characterPoolDetail(
+  issue: Exclude<LocalPreviewReplacementIssue, { kind: 'target' }>,
+  targets: LocalPreviewReplacementAnalysis['targets'],
+): LocalPreviewDiagnosticDetailV1 {
+  const target = { packageId: DAOYUAN_CORE_ID, entryId: issue.entryId };
+  const patched = targets.find((item) => item.target.packageId === target.packageId && item.target.entryId === target.entryId);
+  const rows = issue.reason === 'directory' ? boundedFact(issue.rows, 0, LOCAL_PREVIEW_DIRECTORY_ROW_LIMIT) : null;
+  return replacementDetail(
+    issue.reason, target, issue.coreVersion, null,
+    patched?.declarations.filter(({ packageId }) => packageId !== injectionId) ?? [],
+    {
+      ...(issue.source && { source: { ...issue.source, title: bounded(issue.source.title) } }),
+      ...(issue.reason === 'directory-binding' && issue.observedTitle !== null
+        && { observedTitle: bounded(issue.observedTitle) }),
+      ...(rows && {
+        rows: rows.items.map(({ name, lines }) => {
+          const listed = boundedFact(lines, 0);
+          return { name: bounded(name), lines: listed.items, omittedLineCount: listed.omittedCount };
+        }),
+        omittedRowCount: rows.omittedCount,
+      }),
+    },
+  );
 }
 
 type LocalPreviewReplacementCheckCodeV1 = typeof replacementDiagnosticCode[keyof typeof replacementDiagnosticCode];
@@ -234,17 +270,9 @@ export function presentLocalPreviewReplacementDetails(
     byCode.set(code, details);
   };
   for (const issue of analysis?.issues ?? []) {
-    if (issue.kind === 'target') {
-      add(replacementDiagnosticCode[issue.kind], replacementDetail(issue.reason, issue.target, issue.ownerVersion, null, [issue.declaration]));
-    } else {
-      add(replacementDiagnosticCode[issue.kind], replacementDetail(
-        'character-pool-slot',
-        { packageId: DAOYUAN_CORE_ID, entryId: issue.entryId },
-        issue.coreVersion,
-        null,
-        [],
-      ));
-    }
+    add(replacementIssueCode(issue), issue.kind === 'target'
+      ? replacementDetail(issue.reason, issue.target, issue.ownerVersion, null, [issue.declaration])
+      : characterPoolDetail(issue, analysis!.targets));
   }
   for (const target of analysis?.targets ?? []) {
     switch (target.status) {

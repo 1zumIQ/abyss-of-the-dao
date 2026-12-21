@@ -163,7 +163,7 @@ export type ReplacementEvidence = Readonly<{
   target: Readonly<{ packageId: string; entryId: string }>;
   pointer?: string;
   line?: number;
-  /** Why an invalid patch fails. */
+  /** Why an invalid patch fails, or why injection cannot run. */
   failure?: string;
   /** The authoring version of an owner conflict or a text failure. */
   baseVersion?: string;

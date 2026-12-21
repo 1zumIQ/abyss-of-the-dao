@@ -7,6 +7,9 @@ const names = {
 } as const;
 export type WorkshopDirectory = keyof typeof names;
 
+/** A controlled name without exactly one row of its own, and the 1-based lines that list it. */
+export type DirectoryRowIssue = Readonly<{ name: string; lines: readonly number[] }>;
+
 // Embedded in the signed template because fallback also runs without the Scripts bundle.
 const fallbackNotice = {
   en: 'Workshop directory filtering is unavailable. Disabled entries may appear in the prompt.',

@@ -421,7 +421,8 @@ describe('local preview verdict', () => {
             declaration: { packageId: PACKAGE_ID, version: '1.0.0', entryId: ENTRY_ID },
             target: { packageId: 'dlc:daoyuan.owner', entryId: ENTRY_ID }, ownerVersion: '1.0.0',
           },
-          { kind: 'character-pool-slot', entryId: 'daoyuan.regex.character_pool_1', coreVersion: '5.2.0' },
+          ...['template', 'directory-binding', 'directory'].map(reason => (
+            { kind: 'character-pool', reason, entryId: 'daoyuan.regex.character_pool_1', coreVersion: '5.2.0' })),
         ],
       } as unknown as LocalPreviewReplacementAnalysis;
 
@@ -433,6 +434,8 @@ describe('local preview verdict', () => {
         'REPLACEMENT_PATCH_INVALID',
         'REPLACEMENT_RESULT_INVALID',
         'REPLACEMENT_TARGET_INVALID',
+        'WORLDBOOK_DIRECTORY_INVALID',
+        'WORLDBOOK_DIRECTORY_MISSING',
       ]);
       for (const { code } of checks) {
         expect(localPreviewVerdictDiagnosticEffectV1(code)).toBe('blocking');
