@@ -196,7 +196,8 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
       const key = workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId });
       const before = installed.get(key);
       const after = targets.find(item => item.target.packageId === DAOYUAN_CORE_ID && item.target.entryId === entryId);
-      if (!before && !after) return record;
+      const restored = input.restores?.has(key) === true;
+      if (!before && !after && !restored) return record;
       const original = before && after ? null : core.original(entryId);
       const content = after ? after.content : original;
       if (!content) return;
@@ -207,7 +208,8 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
       const project = (value: WorkshopEntryPatchJson) =>
         observable(kind === 'regex' ? value : (value as { worldbook: unknown }).worldbook);
       const written = replacementWrite({
-        write: after && input.restores?.has(key) ? 'restore' : 'reconcile',
+        // An entry that only loses its patches returns to the original by itself.
+        write: restored && (after || !before) ? 'restore' : 'reconcile',
         content,
         sourceContent: replacementOwnerChanged(before?.ownerVersion, core.version) ? undefined : previous ?? undefined,
       }, record.observable, project, value => value);
@@ -350,4 +352,6 @@ export type LocalPreviewReplacementPreview = Readonly<{
   observed: ReadonlyMap<string, InstalledContentObservation>;
   /** Targets the player asked to restore to their expected content. */
   restores: ReadonlySet<string>;
+  /** Built-in targets no patch writes whose local edit a restore can replace with the original. */
+  restorable: ReadonlySet<string>;
 }>;

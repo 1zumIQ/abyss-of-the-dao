@@ -8,9 +8,12 @@ import { workshopEntryPatchTargetKey, type WorkshopEntryPatchJson } from '@daoyu
 
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
 import type { InstalledContentComparison } from './installed-content';
-import { previewerEntryKind } from './kinds';
+import { previewerEntryKind, type PreviewerContentField } from './kinds';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
+import type { WorkshopTavernObservableEntryV2 } from '@daoyuan/domain/tavern';
+import { canonicalizeJson, safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type { LocalSnapshotV1 } from './local-snapshot';
+import { projectWorkshopTavernObservableToCompatibilityContentV1 } from './tavern-content-compatibility';
 
 const poolSlots = new Map<string, number>(
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(({ sourceEntryId }, slot) => [sourceEntryId, slot]),
@@ -86,6 +89,19 @@ export function capturedBuiltinRecord(
   };
 }
 
+/** One controlled field a restore changes, as text a line diff can show. */
+export type LocalPreviewContentChange = Readonly<{
+  fieldId: PreviewerContentField['fieldId'];
+  before: string;
+  after: string;
+}>;
+
+function fieldText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  // Sorted keys, so a reordered object shows only what changed.
+  return value === undefined ? '' : JSON.stringify(JSON.parse(canonicalizeJson(value)), null, 2);
+}
+
 /**
  * One source per capture. Verified document originals take precedence, even
  * after a local edit. A capture can supply only an exact original.
@@ -103,6 +119,7 @@ export function createLocalPreviewCoreReplacementSource(
   const version = binding.coreVersion;
   const candidates = historicalInjectionCandidates(binding, snapshot);
   let effects: readonly string[] | undefined;
+  let edits: readonly string[] | undefined;
 
   function compare(entryId: string, expected: WorkshopEntryPatchJson) {
     const entry = definitions.get(entryId);
@@ -134,17 +151,37 @@ export function createLocalPreviewCoreReplacementSource(
     return effects;
   }
 
+  function canReplace(entryId: string) {
+    const entry = definitions.get(entryId);
+    const record = entry && capturedBuiltinRecord(entry, snapshot!, bindings.get(entryId)?.sourceIndex);
+    return !!record && matchesBuiltinBinding(entry.sourceBinding, record);
+  }
+  /**
+   * How the capture of a built-in target compares with what the installed
+   * configuration expects of it: the recorded provider result, or the
+   * original when no provider is recorded. Injection's reviewed templates
+   * in a pool slot are no local edit where a recorded injection declaration
+   * or a historical injection effect explains them. Null when no expected
+   * content is known or its kind cannot compare.
+   */
+  function observe(entryId: string, recorded?: RecordedCoreContent): InstalledContentComparison | null {
+    const expected = recorded ? recorded.content : original(entryId);
+    const comparison = expected === null ? null : compare(entryId, expected);
+    if (comparison !== 'modified') return comparison;
+    const explained = recorded
+      ? recorded.declarations.some(({ packageId }) => packageId === injectionId)
+        && holdsPoolTemplate(entryId, recorded.ownerVersion, recorded.content)
+      : historicalInjections().includes(entryId);
+    return explained ? 'exact' : comparison;
+  }
+
   return Object.freeze({
     version,
     preinstalledDlcs: binding.manifest.preinstalledDlcs,
     definitions,
     verified,
     history,
-    canReplace(entryId: string) {
-      const entry = definitions.get(entryId);
-      const record = entry && capturedBuiltinRecord(entry, snapshot, bindings.get(entryId)?.sourceIndex);
-      return !!record && matchesBuiltinBinding(entry.sourceBinding, record);
-    },
+    canReplace,
     observed(entryId: string) {
       const entry = definitions.get(entryId);
       const capture = entry && capturedBuiltinRecord(entry, snapshot, bindings.get(entryId)?.sourceIndex);
@@ -162,23 +199,36 @@ export function createLocalPreviewCoreReplacementSource(
     compare,
     original,
     historicalInjections,
+    observe,
     /**
-     * How the capture of a built-in target compares with what the installed
-     * configuration expects of it: the recorded provider result, or the
-     * original when no provider is recorded. Injection's reviewed templates
-     * in a pool slot are no local edit where a recorded injection declaration
-     * or a historical injection effect explains them. Null when no expected
-     * content is known or its kind cannot compare.
+     * The entries whose captured content differs from the original while UID,
+     * title and ownership still identify one record, so a restore can write
+     * the original in place. An original that has not been read yet counts:
+     * the restore reads and verifies it.
      */
-    observe(entryId: string, recorded?: RecordedCoreContent): InstalledContentComparison | null {
-      const expected = recorded ? recorded.content : original(entryId);
-      const comparison = expected === null ? null : compare(entryId, expected);
-      if (comparison !== 'modified') return comparison;
-      const explained = recorded
-        ? recorded.declarations.some(({ packageId }) => packageId === injectionId)
-          && holdsPoolTemplate(entryId, recorded.ownerVersion, recorded.content)
-        : historicalInjections().includes(entryId);
-      return explained ? 'exact' : comparison;
+    modifiedEntries(): readonly string[] {
+      edits ??= Object.freeze(binding.entries.flatMap(({ entryId, status }) => (
+        status === 'modified' && canReplace(entryId)
+          && (original(entryId) === null || observe(entryId) === 'modified') ? [entryId] : [])));
+      return edits;
+    },
+    /** The controlled fields writing `expected` over the capture changes, or null when they cannot compare. */
+    changes(entryId: string, expected: WorkshopEntryPatchJson): readonly LocalPreviewContentChange[] | null {
+      const entry = definitions.get(entryId);
+      const capture = entry && capturedBuiltinRecord(entry, snapshot, bindings.get(entryId)?.sourceIndex);
+      if (!entry || !capture) return null;
+      const kind = previewerEntryKind(entry.kind);
+      const sides = kind.core?.comparable(capture.identity, expected);
+      if (!sides) return null;
+      const fields = (content: unknown) => (kind.tavern
+        ? projectWorkshopTavernObservableToCompatibilityContentV1({
+            kind: kind.source.kind, content,
+          } as WorkshopTavernObservableEntryV2)
+        : content) as Readonly<Record<string, unknown>>;
+      const [observed, next] = [fields(sides.observed), fields(sides.expected)];
+      return kind.fields.flatMap(({ key, fieldId }) => (
+        safeCanonicalJsonEquals(observed[key], next[key]) ? []
+          : [{ fieldId, before: fieldText(observed[key]), after: fieldText(next[key]) }]));
     },
   });
 }
@@ -195,5 +245,13 @@ export function compareLocalPreviewCoreContent(
   expected: WorkshopEntryPatchJson,
 ) {
   const capture = capturedBuiltinRecord(entry, snapshot, sourceIndex);
-  return capture === null ? null : previewerEntryKind(entry.kind).core?.compare(capture.identity, expected) ?? null;
+  if (capture === null) return null;
+  const kind = previewerEntryKind(entry.kind);
+  try {
+    const sides = kind.core?.comparable(capture.identity, expected);
+    return sides ? kind.compareContent(sides.observed, sides.expected) : null;
+  } catch {
+    // Content that cannot be projected cannot prove a match.
+    return 'modified';
+  }
 }

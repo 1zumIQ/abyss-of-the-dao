@@ -185,8 +185,10 @@ const fieldPreviewSchemaV1 = z.discriminatedUnion('status', [
   z.object({ status: z.literal('unavailable') }),
 ]);
 
+export const packageContentFieldIdSchema = z.enum(packageContentFieldIds);
+
 const packageContentFieldDetailSchemaV1 = z.object({
-  fieldId: z.enum(packageContentFieldIds),
+  fieldId: packageContentFieldIdSchema,
   label: z.string().min(1).max(64),
   actual: fieldPreviewSchemaV1,
   original: fieldPreviewSchemaV1,

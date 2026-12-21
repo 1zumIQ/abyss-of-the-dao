@@ -21,6 +21,7 @@ import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import {
   type LocalPreviewReplacementBody,
+  type LocalPreviewRestoreChanges,
   type LocalPreviewInteractionEntryContentDetailV1,
 } from '@daoyuan/previewer/view-model';
 
@@ -33,9 +34,12 @@ type LocalPreviewEntryContentDetailRequestV1 = Readonly<{
   packageId: string;
   version: string;
   entryId: string;
-}> | Pick<LocalPreviewReplacementBody, 'target'>;
+}> | LocalPreviewTargetChangesRequest;
 
-type LocalPreviewPackageEntryRequestV1 = Exclude<LocalPreviewEntryContentDetailRequestV1, Pick<LocalPreviewReplacementBody, 'target'>>;
+/** A built-in or patched entry: its combined body against the original, or what its planned restore changes. */
+type LocalPreviewTargetChangesRequest = Pick<LocalPreviewReplacementBody, 'target'> & Readonly<{ restore?: boolean }>;
+
+type LocalPreviewPackageEntryRequestV1 = Exclude<LocalPreviewEntryContentDetailRequestV1, LocalPreviewTargetChangesRequest>;
 
 export interface LocalPreviewEntryContentDiffProps {
   /** A package entry's content against its installed version and original; a combined body opens elsewhere. */
@@ -43,14 +47,14 @@ export interface LocalPreviewEntryContentDiffProps {
   loadDetail(
     request: LocalPreviewEntryContentDetailRequestV1,
     options: Readonly<{ signal: AbortSignal }>,
-  ): Promise<LocalPreviewInteractionEntryContentDetailV1 | LocalPreviewReplacementBody>;
+  ): Promise<LocalPreviewInteractionEntryContentDetailV1 | LocalPreviewReplacementBody | LocalPreviewRestoreChanges>;
   /** Human-readable entry title; the raw entryId is not a display title. */
   title: string;
   onClose(): void;
 }
 
 
-const contentFieldLabelKeys = {
+export const contentFieldLabelKeys = {
   "worldbook.keys": "field_worldbook_keys",
   "character.worldbook.keys": "field_worldbook_keys",
   "worldbook.secondary_keys": "field_worldbook_secondary_keys",
@@ -168,9 +172,9 @@ export function LocalPreviewEntryContentDiff({
     onSuccess: (detail) => {
       startTransition(() => {
         React.addTransitionType('preview-entry');
-        setState('body' in detail
-          ? { requestKey, status: 'failed', detail: null }
-          : { requestKey, status: 'ready', detail });
+        setState('fields' in detail
+          ? { requestKey, status: 'ready', detail }
+          : { requestKey, status: 'failed', detail: null });
       });
     },
     // The panel shows the failed state, as before.

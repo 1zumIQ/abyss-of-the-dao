@@ -582,6 +582,7 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
           editable: true,
           canResetSwitchDefault: false,
           content: { installedStatus: 'exact', nextStatus: 'exact', changedFromInstalled: false, detailAvailable: false, canRestoreOriginal: false },
+          originalRestore: null,
           replacement: null,
           ...fields,
         };
@@ -777,6 +778,52 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
           await act(async () => { fireEvent.click(button); });
         }
         expect(restoreReplacementTargets.mock.calls).toEqual([[[target]], [[target]]]);
+      });
+
+      it('restores an edited entry no patch touches, then shows what that changes', async () => {
+        const target = { packageId: 'daoyuan.core', entryId: CONTROLLER };
+        const restoreReplacementTargets = vi.fn(async () => true);
+        const loadEntryContentDetail = vi.fn(async () => ({
+          target, changes: [{ fieldId: 'worldbook.content' as const, before: '玄天名录', after: '玄天名录\n孟婆' }],
+        }));
+        const detail = (pending: boolean) => async () => coreDetail({
+          entries: [detailEntry(CONTROLLER, '玄天总控', true, { originalRestore: { target, pending } })], entryGroups: [],
+        });
+        const view = { initialSelectedNodeId: ids.core, restoreReplacementTargets, loadEntryContentDetail };
+        const { rerender, props } = renderWorkbench({ ...view, loadNodeDetail: detail(false) });
+        const row = async () => (await screen.findByText('玄天总控')).closest('li')!;
+        expect(within(await row()).queryByRole('button', { name: t('restore.showChanges') })).not.toBeInTheDocument();
+        await act(async () => {
+          fireEvent.click(within(await row()).getByRole('button', { name: graphT('restore_original') }));
+        });
+        expect(restoreReplacementTargets.mock.calls).toEqual([[[target]]]);
+        expect(screen.getByText(t('restore.planned'))).toBeInTheDocument();
+
+        rerender(<ConfigurationWorkbench {...props} loadNodeDetail={detail(true)} revision={2} />);
+        fireEvent.click(await screen.findByRole('button', { name: t('restore.showChanges') }));
+        const panel = await screen.findByRole('region', { name: t('restore.changesTitle', { name: '玄天总控' }) });
+        expect(await within(panel).findByRole('heading', { name: graphT('field_worldbook_content') })).toBeInTheDocument();
+        expect(within(panel).getByRole('group', { name: 'Line changes' })).toHaveTextContent('孟婆');
+        expect(loadEntryContentDetail).toHaveBeenCalledWith({ target, restore: true }, expect.anything());
+        expect(within(await row()).queryByRole('button', { name: graphT('restore_original') })).not.toBeInTheDocument();
+      });
+
+      it('opens the entry a blocking check names, on its page of the list', async () => {
+        const entryId = RESOURCES[7]!;
+        renderWorkbench({
+          loadNodeDetail: async () => coreDetail(),
+          overlay: { ...empty.overlay, state: 'blocked', items: [{
+            code: 'CHARACTER_POOL_SLOT_INVALID', severity: 'blocked', nodeIds: [ids.core], edgeIds: [], unresolvedRelationIds: [],
+            details: [{
+              kind: 'replacement', reason: 'character-pool-slot', packageId: 'daoyuan.core', entryId, ownerVersion: '5.7.0',
+              pointer: null, contributors: [], omittedContributorCount: 0,
+            }],
+            omittedDetailCount: 0, explanations: [],
+          }] },
+        });
+        fireEvent.click(screen.getByRole('button', { name: t('checks.openEntry') }));
+        expect((await screen.findByText('玄天资源 8')).closest('li')).toHaveFocus();
+        expect(screen.queryByText('玄天总控')).not.toBeInTheDocument();
       });
 
       it('restores local edits to a patched built-in entry, by entry and for the core', async () => {
