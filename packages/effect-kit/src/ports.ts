@@ -1,3 +1,4 @@
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -20,7 +21,9 @@ export function portStep<A>(call: (signal: AbortSignal) => A | PromiseLike<A>): 
  * aborts `signal`; unlike `portStep`, the interruption then waits until the
  * call has settled, so the caller releases the resource only after the call
  * has stopped using it. A call that ignores `signal` keeps the interruption
- * waiting until it finishes.
+ * waiting until it finishes. A call that then fails with anything but the
+ * abort reason keeps that failure as a defect of the interruption: its write
+ * or RPC may have done part of its work.
  */
 export function settledPortStep<A>(call: (signal: AbortSignal) => A | PromiseLike<A>): Effect.Effect<A, unknown> {
   return Effect.callback<A, unknown>((resume) => {
@@ -29,9 +32,18 @@ export function settledPortStep<A>(call: (signal: AbortSignal) => A | PromiseLik
     void called.then((outcome) => resume(outcome.ok ? Effect.succeed(outcome.value) : Effect.fail(outcome.error)));
     return Effect.suspend(() => {
       controller.abort();
-      return Effect.asVoid(Effect.promise(() => called));
+      return Effect.flatMap(Effect.promise(() => called), (outcome) => lateFailure(outcome, controller.signal));
     });
   });
+}
+
+/**
+ * What a call that settled after its interruption adds to the interruption:
+ * nothing when it succeeded or failed with the abort reason, otherwise its own
+ * failure as a defect.
+ */
+function lateFailure(outcome: Settled<unknown>, signal: AbortSignal): Effect.Effect<void> {
+  return outcome.ok || outcome.error === signal.reason ? Effect.void : Effect.die(outcome.error);
 }
 
 /**
@@ -64,7 +76,11 @@ export function promiseFunction<Args extends readonly unknown[], A>(
  * Runs `operation` inside a callback API that lends a resource for the length
  * of the callback, such as a connection pool or a transaction. The callback
  * runs the Effect, and its failure rejects the callback as raised, so the
- * lender rolls back or releases.
+ * lender rolls back or releases. A lender that rejects with that failure
+ * resumes with the operation's whole Cause, so a defect stays a defect and a
+ * finalizer's failure stays beside it; a lender that rejects with its own
+ * error (a failed rollback) fails with it, and the operation's Cause stays
+ * beside it too.
  *
  * Interrupting the step interrupts the operation and then waits until the
  * lender has settled, so a caller never resumes while a rollback or release
@@ -80,19 +96,36 @@ export function withLent<Resource, A>(
   return Effect.callback<A, unknown>((resume) => {
     const controller = new AbortController();
     const { signal } = controller;
+    // The operation's last failure: the error the callback rejected with, and the Cause behind it.
+    let failed: Readonly<{ error: unknown; cause: Cause.Cause<unknown> }> | undefined;
     const use = async (resource: Resource): Promise<A> => {
       signal.throwIfAborted();
-      return runPromise(operation(resource), { signal });
+      let cause: Cause.Cause<unknown> | undefined;
+      const run = operation(resource).pipe(Effect.onError((raised) => Effect.sync(() => { cause = raised; })));
+      try {
+        return await runPromise(run, { signal });
+      } catch (error) {
+        if (cause !== undefined) failed = { error, cause };
+        throw error;
+      }
     };
     const lent = settle(() => lend(use, signal));
-    void lent.then((outcome) => resume(outcome.ok ? Effect.succeed(outcome.value) : Effect.fail(outcome.error)));
+    void lent.then((outcome) => resume(outcome.ok ? Effect.succeed(outcome.value) : lenderFailure(outcome.error, failed)));
     return Effect.suspend(() => {
       controller.abort();
-      return Effect.flatMap(Effect.promise(() => lent), (outcome) => (
-        outcome.ok || outcome.error === signal.reason ? Effect.void : Effect.die(outcome.error)
-      ));
+      return Effect.flatMap(Effect.promise(() => lent), (outcome) => lateFailure(outcome, signal));
     });
   });
+}
+
+/** The lender's rejection, with the operation's own Cause when the operation failed in the callback. */
+function lenderFailure(
+  error: unknown,
+  failed: Readonly<{ error: unknown; cause: Cause.Cause<unknown> }> | undefined,
+): Effect.Effect<never, unknown> {
+  if (failed === undefined) return Effect.fail(error);
+  if (failed.error === error) return Effect.failCause(failed.cause);
+  return Effect.failCause(Cause.combine(Cause.fail(error), failed.cause));
 }
 
 type Settled<A> = Readonly<{ ok: true; value: A }> | Readonly<{ ok: false; error: unknown }>;

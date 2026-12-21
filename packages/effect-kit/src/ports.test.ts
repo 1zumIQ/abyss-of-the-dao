@@ -15,6 +15,7 @@ import {
   type DatabaseExecutor,
   type TransactionalDatabase,
 } from '@daoyuan/effect-kit/ports';
+import { causeReport } from '@daoyuan/effect-kit/failure';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 
 class PortClosed extends Error {
@@ -87,6 +88,25 @@ describe('settledPortStep', () => {
     await interrupted;
 
     expect(events).toEqual(['aborted', 'settled', 'interrupted']);
+  });
+
+  it('keeps a failure the call raises while it is interrupted as a defect, and stays silent for the abort reason', async () => {
+    const late = new PortClosed('write outcome unknown');
+    const interrupted = async (settleWith: (signal: AbortSignal) => unknown) => {
+      const fiber = fork(settledPortStep((signal) => new Promise<never>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(settleWith(signal)), { once: true });
+      })), { onFailure: () => undefined });
+      await settleTasks();
+      await runPromise(Fiber.interrupt(fiber));
+      return runPromise(Fiber.await(fiber));
+    };
+
+    const lateExit = await interrupted(() => late);
+    const abortedExit = await interrupted((signal) => signal.reason);
+
+    expect(Exit.isFailure(lateExit) && Cause.hasInterrupts(lateExit.cause)).toBe(true);
+    expect(Exit.isFailure(lateExit) && causeReport(lateExit.cause)).toMatchObject({ kind: 'defect', primary: { error: late } });
+    expect(Exit.isFailure(abortedExit) && Cause.hasInterruptsOnly(abortedExit.cause)).toBe(true);
   });
 });
 
@@ -204,6 +224,45 @@ describe('lent resources', () => {
     await interrupted;
 
     expect(events).toEqual(['begin', 'rollback', 'interrupt returned']);
+  });
+
+  it('keeps the operation\'s Cause when the lender rejects with its failure', async () => {
+    const defect = new RangeError('unexpected row');
+    const expected = new PortClosed('closed');
+    const cleanup = new TypeError('release failed');
+    const transparent = <Result>(use: (resource: 'connection') => Promise<Result>) => use('connection');
+
+    const died = await runPromise(Effect.exit(withLent(transparent, () => Effect.die(defect))));
+    const failedTwice = await runPromise(Effect.exit(withLent(transparent, () => Effect.fail(expected).pipe(
+      Effect.ensuring(Effect.die(cleanup)),
+    ))));
+
+    expect(Exit.isFailure(died) && causeReport(died.cause)).toEqual({
+      kind: 'defect', primary: expect.objectContaining({ kind: 'defect', error: defect }), others: [],
+    });
+    // A finalizer that fails turns the run's failure into a defect too; both stay in the Cause.
+    expect(Exit.isFailure(failedTwice) && causeReport(failedTwice.cause)).toEqual({
+      kind: 'defect',
+      primary: expect.objectContaining({ kind: 'defect', error: expected }),
+      others: [expect.objectContaining({ kind: 'defect', error: cleanup })],
+    });
+  });
+
+  it('fails with the lender\'s own error and keeps the operation\'s Cause beside it', async () => {
+    const defect = new RangeError('unexpected row');
+    const rollbackFailed = new PortClosed('rollback failed');
+    const replacing = async <Result>(use: (resource: 'connection') => Promise<Result>): Promise<Result> => {
+      await use('connection').catch(() => undefined);
+      throw rollbackFailed;
+    };
+
+    const exit = await runPromise(Effect.exit(withLent(replacing, () => Effect.die(defect))));
+
+    expect(Exit.isFailure(exit) && causeReport(exit.cause)).toEqual({
+      kind: 'failure',
+      primary: expect.objectContaining({ kind: 'failure', error: rollbackFailed }),
+      others: [expect.objectContaining({ kind: 'defect', error: defect })],
+    });
   });
 
   it('keeps a failed cleanup as a defect of the interruption', async () => {
