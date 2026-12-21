@@ -379,14 +379,18 @@ it('keeps bundle installation independent from native switches and warns when a 
   renderPage(preview, 'phone');
   expect(screen.getByText(t('bundle.direct'))).toBeVisible();
   expect(screen.getByText(t('injection.suggested'))).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: t('bundle.title') }));
+  fireEvent.click(screen.getByRole('button', { name: t('rail.title') }));
+  fireEvent.click(screen.getByRole('button', { name: t('rail.categoryLabel', { label: t('category.dlc'), count: 1 }) }));
+  fireEvent.click(screen.getByRole('button', { name: /桃花灼灼/u }));
   const dialog = within(await screen.findByRole('dialog'));
-  expect(dialog.getByRole('switch', { name: '桃花宗' })).not.toBeChecked();
-  fireEvent.click(dialog.getByRole('switch', { name: '桃幽' }));
+  expect(dialog.getByRole('switch', { name: graphT('value_toggle', { value1: '桃花宗' }) })).not.toBeChecked();
+  await act(async () => { fireEvent.click(dialog.getByRole('switch', { name: graphT('value_toggle', { value1: '桃幽' }) })); });
   expect(preview.actions.applyDirectSwitch).toHaveBeenCalledExactlyOnceWith({
     kind: 'set-entry-enabled', owner: { kind: 'core', id: DAOYUAN_CORE_ID },
     entryId: 'daoyuan.character.桃幽', enabled: false,
   });
-  fireEvent.click(dialog.getByRole('switch', { name: t('bundle.install', { name: '桃花灼灼' }) }));
+  await act(async () => {
+    fireEvent.click(dialog.getByRole('switch', { name: t('bundle.install', { name: '桃花灼灼' }) }));
+  });
   expect(preview.actions.setPackageIntent).toHaveBeenCalledExactlyOnceWith('dlc:daoyuan.taohuazhuozhuo', { operation: 'remove' });
 });

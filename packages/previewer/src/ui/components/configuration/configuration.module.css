@@ -2121,6 +2121,10 @@
   padding: 0.3125rem 0.625rem;
 }
 
+.ent[data-bundle] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .ent + .ent {
   border-top: 0.0625rem solid var(--line);
 }
