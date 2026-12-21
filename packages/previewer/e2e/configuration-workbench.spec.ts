@@ -586,7 +586,7 @@ test.describe('phone', () => {
     expectAbove(chipBox, halfBox);
     // Fit view leaves the float slot while a sheet is open.
     await expect(page.getByRole('button', { name: workbench('map.fit') })).toHaveCount(0);
-    // Dock and tab bar float over the sheet's clear foot.
+    // The dock and tab bar remain usable above the sheet.
     expect(await covered(dock(page).getByRole('button', { includeHidden: true }).first())).toBeNull();
     expect(await covered(tabBar(page).getByRole('link', { includeHidden: true }).first())).toBeNull();
     // The map still selects under the half sheet: another item takes the sheet.
@@ -600,6 +600,25 @@ test.describe('phone', () => {
     await shot(page, 'phone-item-full');
     await sheet.getByRole('button', { name: workbench('phone.closeSheet', { title: qingyun }) }).click();
     await expect(sheet).toBeHidden();
+  });
+
+  test('entries scroll behind the Tavern dock and the last controls clear it', async ({ page }) => {
+    await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=tavern&step=loaded`);
+    await node(page, qingyun).click();
+    const sheet = sheetFor(page, qingyun);
+    await sheet.getByRole('tab', { name: startingWith(workbench('search.scope.entry')) }).click();
+    await settleAnimations(page);
+    const actions = await bounds(dock(page));
+    const entries = sheet.getByRole('list', { name: startingWith(workbench('search.scope.entry')) });
+    expect(await entries.evaluate((list, { x, y, width, height }) => (
+      document.elementsFromPoint(x + width / 2, y + height / 2).includes(list)
+    ), actions)).toBe(true);
+    await shot(page, 'phone-dock-entries');
+    const next = sheet.getByRole('button', { name: workbench('inspector.nextPage') });
+    await next.evaluate(button => button.scrollIntoView({ block: 'end' }));
+    expectAbove(await bounds(next), actions);
+    await next.click();
+    await expect(next).toBeDisabled();
   });
 
   test('a text-patched Core entry opens its line diff inside the item sheet', async ({ page }) => {
