@@ -4,15 +4,57 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 /**
+ * Declares which failures of a port its caller can act on. It is given each
+ * value as raised and returns the declared failure for it: the value itself
+ * once `instanceof` recognized it, or a tagged error with it as `cause`. It
+ * returns `undefined` for a value it does not recognize, which stays a defect.
+ */
+export type DeclareFailure<E extends Error> = (raised: unknown) => E | undefined;
+
+/**
  * A Promise port (a provider, a store, a Drizzle query) as one step. Its
  * rejection and a synchronous throw of the call both stay the failure as
  * raised, so callers keep their `instanceof` and `code` checks and a local
  * handler sees either, as a `try` around `await port()` did. Interrupting the
  * step aborts `signal`. A port that may answer without a Promise
  * (`void | Promise<void>`) is called the same way.
+ *
+ * With `declare`, the step's error type is what `declare` returns; see
+ * {@link declareFailures}. Without it nothing is known about the failure, so
+ * its type stays `unknown`.
  */
-export function portStep<A>(call: (signal: AbortSignal) => A | PromiseLike<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({ try: async (signal) => call(signal), catch: (cause) => cause });
+export function portStep<A>(call: (signal: AbortSignal) => A | PromiseLike<A>): Effect.Effect<A, unknown>;
+export function portStep<A, E extends Error>(
+  call: (signal: AbortSignal) => A | PromiseLike<A>,
+  declare: DeclareFailure<E>,
+): Effect.Effect<A, E>;
+export function portStep<A, E extends Error>(
+  call: (signal: AbortSignal) => A | PromiseLike<A>,
+  declare?: DeclareFailure<E>,
+): Effect.Effect<A, unknown> {
+  const step = Effect.tryPromise({ try: async (signal) => call(signal), catch: (cause) => cause });
+  return declare === undefined ? step : declareFailures(step, declare);
+}
+
+/**
+ * Gives a step that fails with `unknown` (any port step above or below, a
+ * transaction, an `Effect.try`) the error type its caller can act on. A
+ * failure `declare` does not recognize becomes a defect of the same value, so
+ * no recovery mistakes it for a declared one and the boundary reports it.
+ * Defects, interruption and the failure's spans stay as they are.
+ */
+export function declareFailures<A, E extends Error, R>(
+  self: Effect.Effect<A, unknown, R>,
+  declare: DeclareFailure<E>,
+): Effect.Effect<A, E, R> {
+  return Effect.catchCause(self, (cause) => Effect.failCause(Cause.fromReasons(
+    cause.reasons.map((reason): Cause.Reason<E> => {
+      if (!Cause.isFailReason(reason)) return reason;
+      const declared = declare(reason.error);
+      return (declared === undefined ? Cause.makeDieReason(reason.error) : Cause.makeFailReason(declared))
+        .annotate(Cause.reasonAnnotations(reason));
+    }),
+  )));
 }
 
 /**
