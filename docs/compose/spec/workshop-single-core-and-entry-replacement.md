@@ -1,7 +1,7 @@
 # Workshop single core and entry replacement
 
 > Status: Single core and replacement implemented. The [built-in injection amendment](../../decisions/2026-12-19-workshop-builtin-injection.md)
-> includes per-card historical relations and a deployment gate. Implementation is pending.
+> includes per-card historical relations and a deployment gate. The implementation is in the current tree.
 > See the [card core](../../architecture/workshop-card-core.md) for current behavior.
 >
 > Decision: [One Workshop core and in-place entry replacement](../../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md).

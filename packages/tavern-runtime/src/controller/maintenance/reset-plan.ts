@@ -179,8 +179,9 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
         if (current && content !== undefined && read.primary) {
           const record: CoreReplacementRecord = { kind: 'worldbook', worldbookName: read.primary.name, entry: current };
           const written = (writtenCoreRecord(record, content) as Extract<CoreReplacementRecord, { kind: 'worldbook' }>).entry;
-          const entries = read.primary.entries.map((entry) => entry.uid === current.uid ? written : entry);
           const existing = coreWorldbooks.find((item) => item.name === read.primary!.name);
+          const entries = (existing?.entries ?? read.primary.entries)
+            .map((entry) => entry.uid === current.uid ? written : entry);
           if (existing) {
             coreWorldbooks.splice(coreWorldbooks.indexOf(existing), 1, { ...existing, entries, entryUids: [...existing.entryUids, current.uid] });
           } else {

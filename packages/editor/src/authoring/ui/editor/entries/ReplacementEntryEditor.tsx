@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { FeedbackHint } from '@daoyuan/ui/feedback';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 import { Input } from '@daoyuan/ui/input';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Notice } from '@daoyuan/ui/notice';
@@ -244,8 +245,12 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   }
 
   const dependencyMissing = relations !== undefined && declaredRange === undefined;
-  const needsPin = declaredRange !== undefined && ownerVersion !== null
-    && (ownerVersion !== baseline || replacementOwnerNeedsPin(value, declaredRange));
+  const exactOwnerPinRequired = declaredRange !== undefined
+    && replacementOwnerNeedsPin(value, declaredRange);
+  const reviewBaselineChanged = declaredRange !== undefined
+    && ownerVersion !== null
+    && ownerVersion !== baseline;
+  const needsPin = reviewBaselineChanged || exactOwnerPinRequired;
 
   return (
     <article className="c-editor c-panel" aria-labelledby="entry-editor-title">
@@ -294,14 +299,42 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
           action={(
             <Button type="button" size="sm" variant="outline" disabled={dependencyPending || ownerVersion === null} onClick={addOwnerDependency}>
               {dependencyPending ? <LoadingIcon data-icon="inline-start" /> : null}
-              {dependencyPending ? translateCopy('replacemententry.addingDependency') : translateCopy(needsPin ? 'replacemententry.pin' : 'replacemententry.addDependency')}
+              {dependencyPending ? translateCopy('replacemententry.addingDependency') : translateCopy(
+                needsPin
+                  ? exactOwnerPinRequired
+                    ? 'replacemententry.exactOwnerPinAction'
+                    : 'replacemententry.reviewBaselineAction'
+                  : 'replacemententry.addDependency',
+              )}
             </Button>
           )}
           role="status"
-          title={translateCopy(needsPin ? 'replacemententry.pinTitle' : 'replacemententry.dependencyMissingTitle')}
+          title={translateCopy(
+            exactOwnerPinRequired
+              ? 'replacemententry.exactOwnerPinTitle'
+              : reviewBaselineChanged
+                ? 'replacemententry.reviewBaselineTitle'
+                : 'replacemententry.dependencyMissingTitle',
+          )}
           tone="warning"
         >
-          {needsPin ? translateCopy('replacemententry.pinHelp', { value1: target.packageId, value2: ownerVersion })
+          {needsPin ? (
+            <>
+              {translateCopy(
+                exactOwnerPinRequired
+                  ? 'replacemententry.exactOwnerPin'
+                  : 'replacemententry.reviewBaseline',
+                { value1: target.packageId, value2: ownerVersion },
+              )}
+              <HelpHint label={translateCopy('replacemententry.pinWhy')} size="compact">
+                {translateCopy(
+                  exactOwnerPinRequired
+                    ? 'replacemententry.exactOwnerPinHelp'
+                    : 'replacemententry.reviewBaselineHelp',
+                )}
+              </HelpHint>
+            </>
+          )
             : translateCopy('replacemententry.dependencyMissing', { value1: target.packageId })}
           {dependencyError !== null ? (
             <p role="alert">{presentAuthoringFailureNotice({ error: dependencyError, fallbackKey: 'replacemententry.dependencyFailed' }, messages, locale)}</p>
