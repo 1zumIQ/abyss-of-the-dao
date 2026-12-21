@@ -2,6 +2,8 @@
 
 import type { WorkshopTavernMigrationPackages, WorkshopTavernInstallationInspectionV1 } from '@daoyuan/domain/tavern';
 
+import { createOneShotHandoff } from './one-shot-handoff';
+
 /**
  * A copy migration handed from the Settings dialog to Local Preview. It
  * carries manual packages, any requested native switches and the bridge
@@ -16,32 +18,16 @@ export type WorkshopMigrationHandoff = Readonly<{
   bridgeGeneration: number;
 }>;
 
-let pending: WorkshopMigrationHandoff | null = null;
-const listeners = new Set<() => void>();
-
-function notifyListeners(): void {
-  for (const listener of [...listeners]) listener();
-}
+/** The page's one pending handoff of this kind; Local Preview consumes it. */
+export const workshopMigrationHandoff = createOneShotHandoff<WorkshopMigrationHandoff>();
+const handoff = workshopMigrationHandoff;
 
 /** Replaces any handoff not yet taken. */
-export function publishWorkshopMigrationHandoff(handoff: WorkshopMigrationHandoff): void {
-  pending = handoff;
-  notifyListeners();
-}
+export const publishWorkshopMigrationHandoff = handoff.publish;
 
 /** One-shot: the first consumer owns the handoff and later reads see none. */
-export function takeWorkshopMigrationHandoff(): WorkshopMigrationHandoff | null {
-  const taken = pending;
-  pending = null;
-  if (taken !== null) notifyListeners();
-  return taken;
-}
+export const takeWorkshopMigrationHandoff = handoff.take;
 
-export function hasWorkshopMigrationHandoff(): boolean {
-  return pending !== null;
-}
+export const hasWorkshopMigrationHandoff = handoff.has;
 
-export function subscribeWorkshopMigrationHandoff(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+export const subscribeWorkshopMigrationHandoff = handoff.subscribe;

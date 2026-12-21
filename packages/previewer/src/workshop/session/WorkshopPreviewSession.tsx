@@ -2,10 +2,12 @@
 
 import { injectionId } from '@daoyuan/content/workshop-identity';
 import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext, WorkshopPreviewMigrationContext,
+  WorkshopPreviewInstallationDeletionContext,
   type WorkshopPreviewMigration, type WorkshopPreviewMigrationOutcome,
+  type WorkshopPreviewInstallationDeletion, type WorkshopPreviewInstallationDeletionMode, type WorkshopPreviewInstallationDeletionOutcome,
   type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
 } from './WorkshopPreviewContexts';
-export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewActions, WorkshopPreviewContextValue, WorkshopPreviewClient, WorkshopPreviewMigration, WorkshopPreviewMigrationOutcome } from './WorkshopPreviewContexts';
+export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewActions, WorkshopPreviewContextValue, WorkshopPreviewClient, WorkshopPreviewMigration, WorkshopPreviewMigrationOutcome, WorkshopPreviewInstallationDeletion, WorkshopPreviewInstallationDeletionOutcome } from './WorkshopPreviewContexts';
 
 import {
   useCallback,
@@ -26,6 +28,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Result from 'effect/Result';
 import { samePackageIntent, type PackageIntentCommand } from '@daoyuan/previewer/domain/package-intent';
 import type { WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
+import type { WorkshopInstallationDeletionHandoff } from '@daoyuan/previewer/workshop/client/installation-deletion-handoff';
 import type {
   WorkshopPreviewSession,
 } from '@daoyuan/previewer/workshop/client/session';
@@ -109,6 +112,13 @@ type ActivePackageIntentCommand = Readonly<{
   packageIds: readonly string[];
 }>;
 
+/** The bridge session a Settings handoff was decided in. */
+type WorkshopPreviewHandoffSession = Pick<WorkshopMigrationHandoff, 'bridgeReleaseId' | 'bridgeGeneration'>;
+
+type WorkshopPreviewHandoffBlocked = Extract<WorkshopPreviewMigrationOutcome, { status: 'blocked' }>;
+
+type WorkshopPreviewHandoffCard = NonNullable<WorkshopPreviewWorkerViewState['card']>;
+
 /**
  * A command that failed against a card the Worker has since replaced: the
  * Worker discarded that card's plan, so the command has nothing to retry and
@@ -190,10 +200,13 @@ class WorkshopPreviewReactStore {
   #reportedProfileWatermarks = new Set<string>();
   #packageSelections = new Map<string, WorkshopPreviewPackageSelection>();
   #unsupportedCard = false;
+  /** Holds while the Worker keeps the card read the deletion removed everything from. */
+  #installationDeletion: Readonly<{ baseline: number; mode: WorkshopPreviewInstallationDeletionMode }> | null = null;
   readonly #tavern: WorkshopTavernApplyController<WorkshopPreviewSessionPort>;
   readonly actions: WorkshopPreviewActions;
   readonly localDetails: WorkshopLocalPreviewDetailsClient;
   readonly migration: WorkshopPreviewMigration;
+  readonly installationDeletion: WorkshopPreviewInstallationDeletion;
 
   constructor(
     createSession: WorkshopPreviewSessionFactory,
@@ -216,6 +229,11 @@ class WorkshopPreviewReactStore {
         this.#snapshot = Object.freeze({ ...this.#snapshot, tavern });
         this.#notify();
       },
+      installationDeletion: () => (
+        this.#installationDeletion?.baseline === this.#snapshot.state.baseline
+          ? this.#installationDeletion.mode
+          : null
+      ),
     }, artifactAuthorization, reportingAvailable, runner);
     this.actions = Object.freeze({
       activateTavernBridge: () => this.#tavern.activateBridge(),
@@ -260,6 +278,9 @@ class WorkshopPreviewReactStore {
     });
     this.migration = Object.freeze({
       migratePackages: (handoff) => this.#migratePackages(handoff),
+    });
+    this.installationDeletion = Object.freeze({
+      deleteInstallation: (handoff) => this.#deleteInstallation(handoff),
     });
     this.localDetails = Object.freeze({
       loadNode: (input, options) => runPromise(Effect.flatMap(
@@ -917,11 +938,39 @@ class WorkshopPreviewReactStore {
     this.#notifyPackages([packageId]);
   }
 
-  #isHandoffSession(handoff: WorkshopMigrationHandoff): boolean {
+  #isHandoffSession(handoff: WorkshopPreviewHandoffSession): boolean {
     const bridge = this.#snapshot.tavern.bridge;
     return bridge.status === 'ready'
       && bridge.releaseId === handoff.bridgeReleaseId
       && bridge.generation === handoff.bridgeGeneration;
+  }
+
+  /**
+   * Reads the current card again for a Settings handoff, in the bridge
+   * session it was decided in. Resolves to the card read, or to why the
+   * handoff changes nothing.
+   */
+  #readHandoffCard(
+    handoff: WorkshopPreviewHandoffSession,
+  ): Effect.Effect<Readonly<{ status: 'read'; card: WorkshopPreviewHandoffCard }> | WorkshopPreviewHandoffBlocked, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const activated = yield* Effect.result(portStep(() => this.#tavern.activateBridge()));
+      if (Result.isFailure(activated) || !this.#isHandoffSession(handoff)) {
+        return { status: 'blocked', reason: 'session-changed' } as const;
+      }
+      // The page's own first read started after the handoff; the handoff joins it.
+      const captured = yield* awaitPort(this.#tavern.captureCurrent());
+      if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' } as const;
+      const { card } = this.#snapshot.state;
+      if (!captured || card === null) return {
+        status: 'blocked',
+        reason: 'read-failed',
+        feedbackReported: this.#snapshot.tavern.operation.status === 'failed'
+          || this.#snapshot.registry.status === 'unavailable',
+      } as const;
+      if (card.status === 'unsupported-card') return { status: 'blocked', reason: 'card-unsupported' } as const;
+      return { status: 'read', card } as const;
+    });
   }
 
   /**
@@ -933,28 +982,9 @@ class WorkshopPreviewReactStore {
     handoff: WorkshopMigrationHandoff,
   ): Promise<WorkshopPreviewMigrationOutcome> {
     return runPromise(Effect.gen({ self: this }, function* () {
-      const activated = yield* Effect.result(portStep(() => this.#tavern.activateBridge()));
-      if (Result.isFailure(activated)) return { status: 'blocked', reason: 'session-changed' };
-      return yield* this.#migrateActivatedPackages(handoff);
-    }));
-  }
-
-  #migrateActivatedPackages(
-    handoff: WorkshopMigrationHandoff,
-  ): Effect.Effect<WorkshopPreviewMigrationOutcome, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
-      // The page's own first read started after the handoff; migration joins it.
-      const captured = yield* awaitPort(this.#tavern.captureCurrent());
-      if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
-      const { card } = this.#snapshot.state;
-      if (!captured || card === null) return {
-        status: 'blocked',
-        reason: 'read-failed',
-        feedbackReported: this.#snapshot.tavern.operation.status === 'failed'
-          || this.#snapshot.registry.status === 'unavailable',
-      };
-      if (card.status === 'unsupported-card') return { status: 'blocked', reason: 'card-unsupported' };
+      const read = yield* this.#readHandoffCard(handoff);
+      if (read.status === 'blocked') return read;
+      const { card } = read;
       // Keep versions and pins for packages already selected on the target.
       const removed = new Set(card.bundleControls?.bundles.filter(bundle => !bundle.installed && bundle.packageId !== injectionId).map(bundle => bundle.packageId));
       const members = new Set(card.bundleControls?.bundles.flatMap(bundle =>
@@ -995,7 +1025,50 @@ class WorkshopPreviewReactStore {
       }
       return { status: 'completed', added, failed, ...(failure ? { failure } : {}),
         ...(dependencyConflict && { dependencyConflict }), ...(switchPreview !== undefined && { switchPreview }) };
-    });
+    }));
+  }
+
+  /**
+   * Removes every extension and built-in DLC from a freshly read card's
+   * preview as one batch, and marks the session as deleting the card's
+   * installation for as long as the Worker keeps that read. The user still
+   * reviews and saves; a save that then installs nothing also deletes the
+   * Workshop worldbook.
+   */
+  #deleteInstallation(
+    handoff: WorkshopInstallationDeletionHandoff,
+  ): Promise<WorkshopPreviewInstallationDeletionOutcome> {
+    return runPromise(Effect.gen({ self: this }, function* () {
+      const read = yield* this.#readHandoffCard(handoff);
+      if (read.status === 'blocked') return read;
+      this.#installationDeletion = Object.freeze({
+        baseline: this.#snapshot.state.baseline,
+        mode: Object.freeze({ worldbookName: handoff.worldbookName }),
+      });
+      // Selections list built-in DLCs, Workshop Injection among them, beside packages.
+      const commands = [...this.#packageSelections]
+        .filter(([, selection]) => selection.proposed)
+        .map(([packageId]) => ({ packageId, intent: { operation: 'remove' as const } }));
+      let failure: WorkshopPreviewUiError | undefined;
+      const settled = yield* this.#runPackageIntentCommands(
+        commands,
+        'delete_installation',
+        (session) => session.setPackageIntents(commands),
+        true,
+        (error) => {
+          const reported = this.#reportFailure(error, 'delete_installation');
+          // Deletion owns the batch's feedback, as migration does.
+          if (reported?.target === 'action') failure = reported.error;
+        },
+      );
+      const remaining = [...this.#packageSelections.values()].filter(({ proposed }) => proposed).length;
+      return {
+        status: 'completed',
+        removed: settled?.filter(Boolean).length ?? 0,
+        remaining,
+        ...(failure ? { failure } : {}),
+      } as const;
+    }));
   }
 
   /**
@@ -1087,11 +1160,13 @@ export function WorkshopPreviewSessionBoundary({
   return (
     <WorkshopPreviewPackageStoreContext.Provider value={store}>
       <WorkshopPreviewMigrationContext.Provider value={store.migration}>
-        <WorkshopPreviewClientContext.Provider value={client}>
-          <WorkshopPreviewContext.Provider value={value}>
-            {children}
-          </WorkshopPreviewContext.Provider>
-        </WorkshopPreviewClientContext.Provider>
+        <WorkshopPreviewInstallationDeletionContext.Provider value={store.installationDeletion}>
+          <WorkshopPreviewClientContext.Provider value={client}>
+            <WorkshopPreviewContext.Provider value={value}>
+              {children}
+            </WorkshopPreviewContext.Provider>
+          </WorkshopPreviewClientContext.Provider>
+        </WorkshopPreviewInstallationDeletionContext.Provider>
       </WorkshopPreviewMigrationContext.Provider>
     </WorkshopPreviewPackageStoreContext.Provider>
   );
@@ -1120,6 +1195,11 @@ export function useWorkshopPreviewClient(): WorkshopPreviewClient {
 /** Null outside a Preview session, where no migration can be consumed. */
 export function useWorkshopPreviewMigration(): WorkshopPreviewMigration | null {
   return useContext(WorkshopPreviewMigrationContext);
+}
+
+/** Null outside a Preview session, where no installation deletion can be consumed. */
+export function useWorkshopPreviewInstallationDeletion(): WorkshopPreviewInstallationDeletion | null {
+  return useContext(WorkshopPreviewInstallationDeletionContext);
 }
 
 type WorkshopPreviewPackageCommand = Readonly<{

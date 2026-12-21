@@ -7,6 +7,9 @@ import {
   useNotificationUnreadCount,
 } from '@daoyuan/notifications/ui/notification-center';
 import { useTavernMigrationSettingsSection } from '@daoyuan/previewer/workshop/maintenance/useTavernMigrationSettingsSection';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import * as Effect from 'effect/Effect';
 import { HeaderSearch } from '@daoyuan/registry/ui/client/directory/HeaderSearch';
 import { WorkshopShell } from '@daoyuan/workshop-client/shell/WorkshopShell';
 import type { Route } from 'next';
@@ -17,6 +20,12 @@ import {
   useWorkshopSiteNavigation,
   useWorkshopSitePathname,
 } from './site-navigation';
+
+/** A reset reads the current card's manifest from the pinned Registry Index; the Registry client loads only then. */
+const loadRegistryCardManifest: NonNullable<Parameters<typeof useTavernMigrationSettingsSection>[1]> = (coreVersion) => runPromise(Effect.flatMap(
+  portStep(() => import('@daoyuan/registry/client/consumer-session')),
+  (registry) => portStep(() => registry.readWorkshopRegistryCardManifest(coreVersion)),
+));
 
 /** Workshop's shell with its site navigation, directory search and notifications. */
 export function WorkshopSiteShell({
@@ -33,7 +42,7 @@ export function WorkshopSiteShell({
   const mobileMenuItems = useMemo(() => [notificationMenuItem], [notificationMenuItem]);
   const reportingAvailable = isWorkshopBrowserReportingAvailable();
   // Tavern embeds manage Workshop installations from Settings; elsewhere there is no section.
-  const migrationSection = useTavernMigrationSettingsSection(reportingAvailable);
+  const migrationSection = useTavernMigrationSettingsSection(reportingAvailable, loadRegistryCardManifest);
   const accountSettingsSections = useMemo(
     () => (migrationSection === null ? undefined : [migrationSection]),
     [migrationSection],

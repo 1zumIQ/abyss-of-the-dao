@@ -6,9 +6,11 @@ import type {
   WorkshopTavernMaintenanceRepairV1,
 } from '@daoyuan/domain/tavern';
 
+import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
+import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import * as Effect from 'effect/Effect';
 
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { WorkshopTavernBridgeActionError } from '@daoyuan/previewer/workshop/client/errors';
 import {
@@ -21,6 +23,7 @@ import {
   type WorkshopTavernBridgeClient,
   type WorkshopTavernBridgeState,
   type WorkshopTavernPreparedMaintenanceV1,
+  type WorkshopTavernPreparedResetV1,
 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import {
   describeWorkshopTavernClientFailure,
@@ -31,30 +34,38 @@ import {
   type WorkshopTavernClientFailureOperation,
 } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 
-/** What the user asked to repair; the UI presents the prepared plan by it. */
-export type WorkshopMaintenanceIntent =
+export type WorkshopRepairIntent =
   | Readonly<{ kind: 'repair'; keepHandle: string | null }>
-  | Readonly<{ kind: 'delete'; handle: string; worldbookName: string }>
-  | Readonly<{ kind: 'reset' }>;
+  | Readonly<{ kind: 'delete'; handle: string; worldbookName: string }>;
+const RESET_INTENT = Object.freeze({ kind: 'reset' as const });
+
+/** What the user asked to repair or reset; the UI presents the prepared plan by it. */
+type WorkshopMaintenanceIntent = WorkshopRepairIntent | typeof RESET_INTENT;
+
+/** A prepared plan with the intent it answers: a reset carries its own summary. */
+type WorkshopPreparedMaintenance =
+  | Readonly<{ intent: WorkshopRepairIntent; prepared: WorkshopTavernPreparedMaintenanceV1 }>
+  | Readonly<{ intent: typeof RESET_INTENT; prepared: WorkshopTavernPreparedResetV1 }>;
+
+type WorkshopPreparedReset = Extract<WorkshopPreparedMaintenance, Readonly<{ intent: typeof RESET_INTENT }>>;
+
+/** Whether a prepared or applying plan is a reset, which carries its own counts. */
+export function isWorkshopPreparedReset(prepared: WorkshopPreparedMaintenance): prepared is WorkshopPreparedReset {
+  return prepared.intent.kind === 'reset';
+}
+
+/** The current card's manifest from the pinned Registry Index, or null when it has none. */
+export type WorkshopCardManifestLoader = (coreVersion: string) => Promise<PublishedCardManifest | null>;
 
 type WorkshopMaintenanceOperation =
   | Readonly<{ status: 'idle' }>
   | Readonly<{ status: 'inspecting' }>
   | Readonly<{ status: 'preparing'; intent: WorkshopMaintenanceIntent }>
-  | Readonly<{
-      status: 'prepared';
-      intent: WorkshopMaintenanceIntent;
-      prepared: WorkshopTavernPreparedMaintenanceV1;
-    }>
-  | Readonly<{
-      status: 'applying';
-      intent: WorkshopMaintenanceIntent;
-      prepared: WorkshopTavernPreparedMaintenanceV1;
-      phase: WorkshopTavernApplyPhaseV1 | null;
-    }>;
+  | WorkshopPreparedMaintenance & Readonly<{ status: 'prepared' }>
+  | WorkshopPreparedMaintenance & Readonly<{ status: 'applying'; phase: WorkshopTavernApplyPhaseV1 | null }>;
 
 type WorkshopMaintenanceFailure = Readonly<{
-  action: Extract<WorkshopTavernAction, 'inspect' | 'prepare-maintenance' | 'apply-maintenance'>;
+  action: Extract<WorkshopTavernAction, 'inspect' | 'prepare-maintenance' | 'prepare-reset' | 'apply-maintenance'>;
   error: unknown;
   diagnostic: WorkshopLocalPreviewFailureDetails;
 }>;
@@ -76,9 +87,11 @@ export type WorkshopMaintenanceStore = Readonly<{
   activate(): void;
   inspect(): Promise<void>;
   prepare(
-    intent: WorkshopMaintenanceIntent,
+    intent: WorkshopRepairIntent,
     repairs: readonly WorkshopTavernMaintenanceRepairV1[],
   ): Promise<void>;
+  /** Prepares a reset of the current card, restoring its core when its manifest can be loaded. */
+  prepareReset(loadCardManifest: WorkshopCardManifestLoader | undefined): Promise<void>;
   apply(): Promise<void>;
   /** Forgets a prepared repair locally; the host replaces it on the next action. */
   discardPrepared(): void;
@@ -86,11 +99,32 @@ export type WorkshopMaintenanceStore = Readonly<{
 }>;
 
 const IDLE: WorkshopMaintenanceOperation = Object.freeze({ status: 'idle' });
+
+/**
+ * The inspected card's manifest from the pinned Registry Index. The host pins
+ * it to the card it registers, so an unrecognized name or a missing manifest
+ * only means the reset restores no core original.
+ */
+const currentCardManifest = Effect.fn('previewer.maintenance.reset-card-manifest')(function* (
+  inspection: WorkshopTavernInstallationInspectionV1,
+  loadCardManifest: WorkshopCardManifestLoader | undefined,
+): Effect.fn.Return<PublishedCardManifest | undefined> {
+  const coreVersion = registeredCardByName(inspection.currentCard.displayName)?.coreVersion;
+  if (coreVersion === undefined || loadCardManifest === undefined) return undefined;
+  return yield* portStep(() => loadCardManifest(coreVersion)).pipe(
+    Effect.map((manifest) => manifest ?? undefined),
+    // Reset is the recovery path when the Registry is unavailable, which the
+    // Registry client reports itself: without the manifest the reset removes
+    // Workshop artifacts alone and its summary says so.
+    Effect.orElseSucceed(() => undefined),
+  );
+});
 const UNAVAILABLE: WorkshopTavernBridgeState = Object.freeze({ status: 'unavailable' });
 
 const FAILURE_OPERATIONS = {
   inspect: 'tavern_inspect_installations',
   'prepare-maintenance': 'tavern_prepare_maintenance',
+  'prepare-reset': 'tavern_prepare_reset',
   'apply-maintenance': 'tavern_apply_maintenance',
 } as const satisfies Record<WorkshopMaintenanceFailure['action'], WorkshopTavernClientFailureOperation>;
 
@@ -248,16 +282,32 @@ export function createWorkshopTavernMaintenanceStore(
         fail('prepare-maintenance', error);
       });
     },
+    prepareReset(loadCardManifest): Promise<void> {
+      const inspection = state.inspection;
+      if (inspection === null || isWorking(state.operation)) return Promise.resolve();
+      const current = ++generation;
+      publish({ operation: Object.freeze({ status: 'preparing', intent: RESET_INTENT }), failure: null, completed: null });
+      return runBridgeCall(() => runPromise(currentCardManifest(inspection, loadCardManifest).pipe(
+        Effect.flatMap((cardManifest) => portStep(() => bridge.prepareReset(inspection.inspectionId, cardManifest))),
+      )), (prepared) => {
+        if (current !== generation) return;
+        publish({ operation: Object.freeze({ status: 'prepared', intent: RESET_INTENT, prepared }) });
+      }, (error) => {
+        if (current !== generation) return;
+        fail('prepare-reset', error);
+      });
+    },
     apply(): Promise<void> {
       const operation = state.operation;
       if (operation.status !== 'prepared') return Promise.resolve();
-      const { intent, prepared } = operation;
+      const { status: _status, ...prepared } = operation;
+      const { intent } = prepared;
       const session = state.bridge;
       const current = ++generation;
-      publish({ operation: Object.freeze({ status: 'applying', intent, prepared, phase: null }) });
-      return runBridgeCall(() => bridge.applyMaintenance(prepared.previewId, prepared.planHash, ({ state: phase }) => {
+      publish({ operation: Object.freeze({ ...prepared, status: 'applying', phase: null }) });
+      return runBridgeCall(() => bridge.applyMaintenance(prepared.prepared.previewId, prepared.prepared.planHash, ({ state: phase }) => {
         if (current !== generation) return;
-        publish({ operation: Object.freeze({ status: 'applying', intent, prepared, phase }) });
+        publish({ operation: Object.freeze({ ...prepared, status: 'applying', phase }) });
       }), (result) => {
         if (current !== generation) return;
         publish({ inspection: result.inspection, operation: IDLE, completed: intent });

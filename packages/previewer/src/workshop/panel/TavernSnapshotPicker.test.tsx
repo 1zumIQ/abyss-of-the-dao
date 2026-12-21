@@ -289,6 +289,22 @@ describe('TavernSnapshotPicker save', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent(t('diff.summary.counts', { adjustments: 2, entries: 2 }));
   });
 
+  it('confirms a save that deletes the installation by the worldbook and what it restores and removes', () => {
+    const retirement = { worldbookName: 'Workshop · Alice', replacementRestores: 2, extensionRemovals: 3 };
+    renderPicker(createPreview({
+      applicable: true,
+      snapshotAvailable: true,
+      hasCard: true,
+      operation: { status: 'prepared', preview: PREPARED_PREVIEW, retirement },
+    }));
+
+    const notice = screen.getByRole('dialog');
+    expect(notice).toHaveTextContent(t('retire_confirmation', {
+      name: retirement.worldbookName, replacements: 2, extensions: 3,
+    }));
+    expect(notice).not.toHaveTextContent(t('diff.summary.counts', { adjustments: 2, entries: 2 }));
+  });
+
   it('keeps a prepared save when its notice is closed', () => {
     const preview = prepared();
     renderPicker(preview);

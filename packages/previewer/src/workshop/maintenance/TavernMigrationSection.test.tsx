@@ -1,8 +1,11 @@
 /** @vitest-environment jsdom */
 
+import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
+import { CARD_MANIFEST_REGISTRY } from '@daoyuan/content/versioning/cards';
 import type {
   WorkshopTavernInstallationInspectionV1,
   WorkshopTavernInstallationRecordV1,
+  WorkshopTavernResetSummaryV1,
 } from '@daoyuan/domain/tavern';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
@@ -19,6 +22,7 @@ import { forgetRememberedState } from '@daoyuan/workshop-client/shell/use-rememb
 import {
   takeWorkshopMigrationHandoff,
 } from '@daoyuan/previewer/workshop/client/migration-handoff';
+import { takeWorkshopInstallationDeletionHandoff } from '@daoyuan/previewer/workshop/client/installation-deletion-handoff';
 import { WorkshopTavernBridgeActionError } from '@daoyuan/previewer/workshop/client/errors';
 import type {
   WorkshopTavernBridgeClient,
@@ -26,7 +30,7 @@ import type {
   WorkshopTavernMutationTerminal,
 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 
-import { createWorkshopTavernMaintenanceStore } from './maintenance-store';
+import { createWorkshopTavernMaintenanceStore, type WorkshopCardManifestLoader } from './maintenance-store';
 import { tavernMigrationMessages } from './messages';
 import { TavernMigrationSection } from './TavernMigrationSection';
 
@@ -96,10 +100,26 @@ const READY: WorkshopTavernBridgeState = {
   installationMaintenance: true,
 };
 
+const RESET_SUMMARY = {
+  worldbooks: 1,
+  coreWorldbookEntries: 2,
+  coreRegexes: 0,
+  coreScripts: 1,
+  regexes: 3,
+  scripts: 0,
+  replacements: 2,
+  coreRestore: true,
+} satisfies WorkshopTavernResetSummaryV1;
+
 function renderSection(
   current: WorkshopTavernInstallationInspectionV1,
   bridgeState: WorkshopTavernBridgeState = READY,
-  options: Readonly<{ inspectFailure?: Error; reportingAvailable?: boolean }> = {},
+  options: Readonly<{
+    inspectFailure?: Error;
+    reportingAvailable?: boolean;
+    resetSummary?: WorkshopTavernResetSummaryV1;
+    loadCardManifest?: WorkshopCardManifestLoader;
+  }> = {},
 ) {
   const terminals = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
   const cancellations = new Set<() => void>();
@@ -126,6 +146,12 @@ function renderSection(
         delete: repairs.filter(({ op }) => op === 'delete').length,
       },
     })),
+    prepareReset: vi.fn(async (inspectionId: string) => ({
+      inspectionId,
+      previewId: 'preview_reset_0123',
+      planHash: 'd'.repeat(64),
+      summary: options.resetSummary ?? RESET_SUMMARY,
+    })),
     applyMaintenance: vi.fn(async (previewId: string) => ({ previewId, inspection: current })),
   };
   if (options.inspectFailure !== undefined) fake.inspectInstallations.mockRejectedValueOnce(options.inspectFailure);
@@ -133,7 +159,11 @@ function renderSection(
   const onNavigateToPreview = vi.fn();
   const { unmount } = render(
     <DiagnosticsUploadAvailability available={options.reportingAvailable ?? false}>
-      <TavernMigrationSection onNavigateToPreview={onNavigateToPreview} store={store} />
+      <TavernMigrationSection
+        loadCardManifest={options.loadCardManifest}
+        onNavigateToPreview={onNavigateToPreview}
+        store={store}
+      />
     </DiagnosticsUploadAvailability>,
   );
   return {
@@ -152,16 +182,52 @@ function openView(view: 'view.doctor' | 'view.migrate' | 'view.reset') {
 }
 
 describe('Settings › Migration section', () => {
-  it('previews a reset for the current card and prepares its deletions', async () => {
-    const current = record('reset_012345', { actions: ['delete'] });
-    const { fake } = renderSection(inspection([current], current.handle));
+  it('prepares a reset with the registered card\'s manifest and confirms it at high risk', async () => {
+    const card = CARD_MANIFEST_REGISTRY.at(-1)!;
+    const manifest = { coreVersion: card.coreVersion } as unknown as PublishedCardManifest;
+    const loadCardManifest = vi.fn(async () => manifest);
+    const { fake } = renderSection({ ...inspection([]), currentCard: { displayName: card.formalName, managedHandle: null, ownershipBlocked: false } }, READY, { loadCardManifest });
     openView('view.reset');
-    await screen.findByText(t('reset.previewTitle'));
-    fireEvent.click(screen.getByRole('button', { name: t('reset.button') }));
-    await screen.findByRole('button', { name: t('reset.confirm') });
-    expect(fake.prepareMaintenance).toHaveBeenCalledWith('inspection_0123456789', [
-      { op: 'delete', handle: current.handle },
-    ]);
+    fireEvent.click(await screen.findByRole('button', { name: t('reset.prepare') }));
+    const dialog = await screen.findByRole('dialog', { name: t('reset.confirmTitle') });
+    expect(loadCardManifest).toHaveBeenCalledWith(card.coreVersion);
+    expect(fake.prepareReset).toHaveBeenCalledWith('inspection_0123456789', manifest);
+    expect(within(dialog).getByText(new RegExp(t('reset.count.regexes', { count: 3 }), 'u'))).toBeInTheDocument();
+  });
+
+  it('applies a confirmed reset through the prepared maintenance plan', async () => {
+    const { fake } = renderSection(inspection([]));
+    openView('view.reset');
+    fireEvent.click(await screen.findByRole('button', { name: t('reset.prepare') }));
+    const dialog = await screen.findByRole('dialog', { name: t('reset.confirmTitle') });
+    fireEvent.click(within(dialog).getByRole('button', { name: t('reset.confirm') }));
+    await screen.findByText(t('completed'));
+    expect(fake.applyMaintenance).toHaveBeenCalledWith('preview_reset_0123', 'd'.repeat(64), expect.any(Function));
+  });
+
+  it('still prepares a reset when the card manifest cannot be loaded, and says the core stays', async () => {
+    const card = CARD_MANIFEST_REGISTRY.at(-1)!;
+    const { fake } = renderSection(
+      { ...inspection([]), currentCard: { displayName: card.formalName, managedHandle: null, ownershipBlocked: false } },
+      READY,
+      { loadCardManifest: async () => { throw new Error('Registry unavailable'); }, resetSummary: { ...RESET_SUMMARY, coreRestore: false } },
+    );
+    openView('view.reset');
+    fireEvent.click(await screen.findByRole('button', { name: t('reset.prepare') }));
+    await screen.findByRole('dialog', { name: t('reset.confirmTitle') });
+    expect(fake.prepareReset).toHaveBeenCalledWith('inspection_0123456789', undefined);
+    expect(screen.getByText(t('reset.coreUnavailable'))).toBeInTheDocument();
+  });
+
+  it('reports nothing to reset without asking for confirmation', async () => {
+    const empty = Object.fromEntries(Object.entries(RESET_SUMMARY).map(([key, value]) => [key, typeof value === 'number' ? 0 : value]));
+    renderSection(inspection([]), READY, { resetSummary: empty as WorkshopTavernResetSummaryV1 });
+    openView('view.reset');
+    fireEvent.click(await screen.findByRole('button', { name: t('reset.prepare') }));
+    await screen.findByText(t('reset.noneTitle'));
+    expect(screen.queryByRole('dialog', { name: t('reset.confirmTitle') })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t('reset.dismiss') }));
+    expect(screen.getByRole('button', { name: t('reset.prepare') })).toBeEnabled();
   });
 
   it('asks for a script update when the host cannot maintain installations', () => {
@@ -369,6 +435,23 @@ describe('Settings › Migration section', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: translate(uiMessages, 'en', 'cancel') }));
       expect(fake.applyMaintenance).not.toHaveBeenCalled();
     });
+  });
+
+  it('hands deletion of the card’s own installation to Local Preview instead of deleting its worldbook', async () => {
+    const current = record('managed_0123', { actions: ['delete'] });
+    const { fake, onNavigateToPreview } = renderSection(inspection([current], current.handle));
+    await screen.findByText(worldbook('managed_0123'));
+    openView('view.doctor');
+    fireEvent.click(screen.getByText(t('doctor.deleteTitle')));
+    fireEvent.click(screen.getByRole('button', { name: t('doctor.deleteLabel', { name: worldbook('managed_0123') }) }));
+
+    expect(onNavigateToPreview).toHaveBeenCalledOnce();
+    expect(takeWorkshopInstallationDeletionHandoff()).toEqual({
+      worldbookName: worldbook('managed_0123'),
+      bridgeReleaseId: 'release-1',
+      bridgeGeneration: 3,
+    });
+    expect(fake.prepareMaintenance).not.toHaveBeenCalled();
   });
 
   it('hands a source’s manual packages to Local Preview', async () => {

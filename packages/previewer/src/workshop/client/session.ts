@@ -54,6 +54,7 @@ import {
   encodeWorkshopTavernApplyWorkerRequest,
   isWorkshopTavernApplyWorkerMessage,
   type WorkshopTavernApplyPlanWorkerResponse,
+  type WorkshopTavernApplyWorkerRequest,
 } from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import {
   WorkshopLocalPreviewDetailCancelledError,
@@ -764,8 +765,10 @@ export class WorkshopPreviewSession {
     }));
   }
 
+  /** `retire` asks for a plan that also deletes the installation once its target installs nothing. */
   createTavernApplyPlan(
     snapshotId: string,
+    { retire }: Pick<WorkshopTavernApplyWorkerRequest, 'retire'> = {},
   ): Promise<WorkshopTavernApplyPlanDraftV1> {
     return runPromise(Effect.gen({ self: this }, function* () {
       yield* this.#started();
@@ -796,6 +799,7 @@ export class WorkshopPreviewSession {
           requestId,
           snapshotId,
           sessionRevision,
+          ...(retire && { retire }),
         }));
       } catch (error) {
         const pending = this.#pendingTavernApplyPlans.get(requestId);

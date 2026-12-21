@@ -16,8 +16,10 @@ import {
   type WorkshopTavernInstallationInspectionV1,
   type WorkshopTavernMaintenanceRepairV1,
   type WorkshopTavernMaintenanceSummaryV1,
+  type WorkshopTavernResetSummaryV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
+import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import {
   WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
   workshopTavernReportingMessageCodec,
@@ -104,6 +106,15 @@ export type WorkshopTavernBridgeClient = Readonly<{
     inspectionId: string,
     repairs: readonly WorkshopTavernMaintenanceRepairV1[],
   ): Promise<WorkshopTavernPreparedMaintenanceV1>;
+  /**
+   * Prepares a reset of the current card from an inspection. `cardManifest`
+   * is the card's manifest from the pinned Registry Index, if the page has
+   * one; the host applies the prepared reset through `applyMaintenance`.
+   */
+  prepareReset(
+    inspectionId: string,
+    cardManifest: PublishedCardManifest | undefined,
+  ): Promise<WorkshopTavernPreparedResetV1>;
   applyMaintenance(
     previewId: string,
     planHash: string,
@@ -127,6 +138,10 @@ export type WorkshopTavernPreparedMaintenanceV1 = Readonly<{
   previewId: string;
   planHash: string;
   summary: WorkshopTavernMaintenanceSummaryV1;
+}>;
+
+export type WorkshopTavernPreparedResetV1 = Omit<WorkshopTavernPreparedMaintenanceV1, 'summary'> & Readonly<{
+  summary: WorkshopTavernResetSummaryV1;
 }>;
 
 export type WorkshopTavernMaintenanceResultV1 = Readonly<{
@@ -218,6 +233,10 @@ type PendingAction =
   | (PendingActionBase & Readonly<{
     kind: 'prepare-maintenance';
     resolve(prepared: WorkshopTavernPreparedMaintenanceV1): void;
+  }>)
+  | (PendingActionBase & Readonly<{
+    kind: 'prepare-reset';
+    resolve(prepared: WorkshopTavernPreparedResetV1): void;
   }>)
   | (PendingActionBase & {
     kind: 'apply-maintenance';
@@ -618,7 +637,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
 
   /** Maintenance commands fail the connection of a host that does not know them. */
   function dispatchMaintenanceAction<TResult>(
-    operation: 'inspect' | 'prepare-maintenance' | 'apply-maintenance',
+    operation: 'inspect' | 'prepare-maintenance' | 'prepare-reset' | 'apply-maintenance',
     createPending: Parameters<typeof dispatchAction<TResult>>[1],
     createDelivery: Parameters<typeof dispatchAction<TResult>>[2],
   ): Promise<TResult> {
@@ -1012,6 +1031,18 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     ) {
       settlePending(message.actionId, pending, (current) => {
         if (current.kind !== 'prepare-maintenance') return;
+        current.resolve(Object.freeze({
+          inspectionId: message.inspectionId,
+          previewId: message.previewId,
+          planHash: message.planHash,
+          summary: message.summary,
+        }));
+      });
+      return;
+    }
+    if (message.type === 'reset-prepared' && pending.kind === 'prepare-reset') {
+      settlePending(message.actionId, pending, (current) => {
+        if (current.kind !== 'prepare-reset') return;
         current.resolve(Object.freeze({
           inspectionId: message.inspectionId,
           previewId: message.previewId,
@@ -1485,6 +1516,31 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         }),
       );
     },
+    prepareReset(
+      inspectionId: string,
+      cardManifest: PublishedCardManifest | undefined,
+    ): Promise<WorkshopTavernPreparedResetV1> {
+      return dispatchMaintenanceAction<WorkshopTavernPreparedResetV1>(
+        'prepare-reset',
+        (resolve, reject) => ({
+          kind: 'prepare-reset',
+          timer: null,
+          resolve,
+          reject,
+        }),
+        (actionId, active) => ({
+          message: workshopTavernFrameMessageCodec.encode({
+            source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+            channelId: active.channelId,
+            sessionNonce: active.sessionNonce,
+            type: 'prepare-reset',
+            actionId,
+            inspectionId,
+            ...(cardManifest && { cardManifest }),
+          }),
+        }),
+      );
+    },
     applyMaintenance(
       previewId: string,
       planHash: string,
@@ -1558,6 +1614,10 @@ const SERVER_BRIDGE_CLIENT: WorkshopTavernBridgeClient = Object.freeze({
   )),
   prepareMaintenance: () => Promise.reject(new WorkshopTavernBridgeTransportError(
     'prepare-maintenance',
+    'unavailable',
+  )),
+  prepareReset: () => Promise.reject(new WorkshopTavernBridgeTransportError(
+    'prepare-reset',
     'unavailable',
   )),
   applyMaintenance: () => Promise.reject(new WorkshopTavernBridgeTransportError(

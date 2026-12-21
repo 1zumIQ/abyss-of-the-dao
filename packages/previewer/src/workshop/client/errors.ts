@@ -256,6 +256,7 @@ export type WorkshopTavernBridgeOperation =
   | 'cancel'
   | 'inspect'
   | 'prepare-maintenance'
+  | 'prepare-reset'
   | 'apply-maintenance';
 
 /** The operations that may write to Tavern once the controller admits them. */

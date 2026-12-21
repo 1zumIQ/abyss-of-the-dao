@@ -8,6 +8,7 @@ import { useMemo } from 'react';
 import type { AccountSettingsSection } from '@daoyuan/ui/account-settings-dialog';
 import { useEmbedMode } from '@daoyuan/workshop-client/shell/use-embed-mode';
 
+import type { WorkshopCardManifestLoader } from './maintenance-store';
 import { tavernMigrationMessages } from './messages';
 
 function TavernMigrationLoading() {
@@ -30,6 +31,7 @@ const LazyTavernMigrationSettingsContent = dynamic(
  */
 export function useTavernMigrationSettingsSection(
   reportingAvailable: boolean,
+  loadCardManifest?: WorkshopCardManifestLoader,
 ): AccountSettingsSection | null {
   const t = useTranslations(tavernMigrationMessages);
   const embedMode = useEmbedMode();
@@ -39,6 +41,6 @@ export function useTavernMigrationSettingsSection(
     icon: <ArrowRightLeft aria-hidden="true" />,
     eyebrow: t('eyebrow'),
     title: t('title'),
-    content: <LazyTavernMigrationSettingsContent reportingAvailable={reportingAvailable} />,
-  }), [embedMode, reportingAvailable, t]);
+    content: <LazyTavernMigrationSettingsContent loadCardManifest={loadCardManifest} reportingAvailable={reportingAvailable} />,
+  }), [embedMode, loadCardManifest, reportingAvailable, t]);
 }

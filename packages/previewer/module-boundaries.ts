@@ -145,6 +145,8 @@ export default {
     ],
     // Settings › Migration: the light section hook and its lazily loaded content.
     'previewer.workshop.maintenance': [
+      'content.versioning',
+      'domain.card-manifest',
       'domain.tavern',
       'i18n.core',
       'i18n.react',
@@ -189,7 +191,9 @@ export default {
       'workshop-client.shell',
     ],
     'previewer.workshop.client': [
+      'content.workshop-identity',
       'previewer.view-model',
+      'domain.card-manifest',
       'effect-kit.defect',
       'effect-kit.dom',
       'effect-kit.lifetime',
