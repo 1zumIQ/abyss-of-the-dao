@@ -48,6 +48,7 @@ import {
 } from './replacements';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import { availablePackageUpdateVersion } from './package-update';
+import { releaseSupportsCoreVersion } from '@daoyuan/previewer/domain';
 
 export type LocalPreviewGraphEdgeViewModelV1 = LocalPreviewGraphViewModelV1['edges'][number];
 export type LocalPreviewGraphUnresolvedRelationV1 = LocalPreviewGraphViewModelV1['unresolvedRelations'][number];
@@ -771,8 +772,13 @@ export function createLocalPreviewGraphViewModelV1(
     const registryPackage = diff.kind === 'package'
       ? registryLookup?.registryPackage(diff.id)
       : undefined;
+    const coreVersion = input.state.actual?.coreVersion ?? null;
     const latestAvailableVersion = registryPackage?.availability === 'available'
-      ? registryPackage.releases.find((release) => release.availability === 'available')?.version ?? null
+      ? registryPackage.releases.find((release) => {
+        if (release.availability !== 'available') return false;
+        if (coreVersion === null) return true;
+        return releaseSupportsCoreVersion(release, coreVersion);
+      })?.version ?? null
       : null;
     const availableUpdateVersion = input.state.actual?.cardContext === 'unsupported-card'
       ? null

@@ -5,7 +5,7 @@ import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-  workshopCharacterPoolSupersededReplaceStrings,
+  workshopCharacterPoolLegacyReplaceStrings,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { isWorkshopReplacementEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
@@ -235,14 +235,7 @@ function legacyPoolTemplates(
   const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(member => member.sourceEntryId === target.target.entryId);
   if (slot < 0 || !target.content || !target.declarations.some(({ packageId }) => packageId === injectionId)) return [];
   const content = target.content;
-  const currentReplaceString = typeof content === 'object' && content !== null && !Array.isArray(content)
-    && 'replaceString' in content && typeof content.replaceString === 'string'
-    ? content.replaceString
-    : undefined;
-  const replaceStrings = [
-    ...(currentReplaceString === undefined ? [] : [currentReplaceString]),
-    ...workshopCharacterPoolSupersededReplaceStrings(target.ownerVersion, slot),
-  ];
+  const replaceStrings = workshopCharacterPoolLegacyReplaceStrings(content, target.ownerVersion, slot);
   const originalObject = original && typeof original === 'object' && !Array.isArray(original)
     ? original as Record<string, unknown>
     : null;

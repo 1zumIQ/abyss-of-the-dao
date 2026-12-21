@@ -360,6 +360,16 @@ describe('entry replacement rule', () => {
     expect(workshopReplacementOriginalRequests(input)).toEqual([]);
   });
 
+  it('allows an unpinned script target when the patch replaces its full content', async () => {
+    const input = withOriginals(snapshotWith({
+      entries: {
+        [firstId]: replacement('script', coreScript, [{ op: 'replace', path: '/content', value: scriptOriginal() }]),
+      },
+    }));
+
+    expect(await codes(input)).not.toContain('replacement_script_target_invalid');
+  });
+
   it.each([
     ['/worldbook/comment', 'Thaw'],
     ['/worldbook/id', 9],

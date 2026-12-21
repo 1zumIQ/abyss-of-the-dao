@@ -141,6 +141,18 @@ export function workshopCharacterPoolSupersededReplaceStrings(
   ];
 }
 
+/** Replace strings accepted as the reviewed current or historical pool template. */
+export function workshopCharacterPoolLegacyReplaceStrings(
+  content: unknown,
+  ownerVersion: string,
+  slotIndex: number,
+): readonly string[] {
+  const current = typeof content === 'object' && content !== null && !Array.isArray(content)
+    && 'replaceString' in content && typeof content.replaceString === 'string'
+    ? [content.replaceString] : [];
+  return [...current, ...workshopCharacterPoolSupersededReplaceStrings(ownerVersion, slotIndex)];
+}
+
 /**
  * The current reviewed form of an installed generated character-pool Regex
  * whose replacement is one of the slot's superseded templates, or null when it

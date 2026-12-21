@@ -7,12 +7,25 @@ import {
   type ResolutionRelation,
 } from '@daoyuan/domain/resolution/historical-relations';
 import semver from 'semver';
+import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   pinnedRegistryLookupV1,
   type VerifiedPinnedRegistryIndexV1,
 } from './pinned-registry';
+
+export function releaseSupportsCoreVersion(
+  release: { counts: Readonly<Record<string, number>>; dependencies: Readonly<Record<string, string>>; conflicts: Readonly<Record<string, string>> },
+  coreVersion: string,
+): boolean {
+  if (registryReleaseRuntimeEntryCount(release.counts) === 0) return false;
+  const relations = normalizeReleaseRelations(release, { coreVersion });
+  return relations.ineligibleComponentIds.length === 0
+    && relations.dependencies
+      .filter(({ targetId }) => targetId === DAOYUAN_CORE_ID)
+      .every(({ range }) => semver.satisfies(coreVersion, range));
+}
 import type { LocalPreviewProposalStateV1 } from './proposal';
 import { deepFreezeLocalPreviewValue } from './actual-state';
 

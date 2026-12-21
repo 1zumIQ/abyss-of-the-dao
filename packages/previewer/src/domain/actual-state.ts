@@ -16,6 +16,10 @@ import {
 import { DAOYUAN_CORE_ID, type CardBuiltinEntry, type CardEntryGroup } from '@daoyuan/domain/card-manifest';
 import { workshopEntriesById, type WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  workshopCharacterPoolLegacyReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 
 
 import type {
@@ -427,7 +431,23 @@ function coreState(
           && code !== 'CARD_MANIFEST_ENTRY_RECURSION_DELAY_CLEARED'
           && code !== 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING'
         ));
-        if (matchesInstalledContent(comparison)) {
+        const legacyPoolTemplate = comparison === 'modified'
+          && replacement !== undefined
+          && replacement.declarations.some(({ packageId }) => packageId === 'dlc:daoyuan.workshop_character_pool')
+          && (() => {
+            const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(
+              member => member.sourceEntryId === definition.entryId,
+            );
+            if (slot < 0) return false;
+            const replaceStrings = workshopCharacterPoolLegacyReplaceStrings(
+              replacement.content, replacement.ownerVersion, slot,
+            );
+            return replaceStrings.some(replaceString => {
+              const candidate = { ...replacement.content, replaceString };
+              return compareLocalPreviewCoreContent(definition, snapshot, localBinding.sourceIndex!, candidate) === 'exact';
+            });
+          })();
+        if (matchesInstalledContent(comparison) || legacyPoolTemplate) {
           bindingStatus = 'exact';
           diagnostics = others;
         } else if (comparison === 'modified') {
