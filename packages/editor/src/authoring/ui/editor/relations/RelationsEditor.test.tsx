@@ -364,6 +364,14 @@ describe('relations that still name a card component', () => {
     },
   );
 
+  it('names the replacement locally without searching the directory for it', async () => {
+    renderEditor({ dependencies: { 'daoyuan.core': '^5.6.0' }, conflicts: { [creatorId]: '*' } });
+    expect(within(row(conflictList(), creatorId)).getByRole('button', { name: t('row.replaceWith', { name: creatorDlcId }) })).toBeVisible();
+    await clock.advance(SEARCH_DEBOUNCE_MS);
+
+    expect(api.searchRegistryTargets).not.toHaveBeenCalledWith(creatorDlcId);
+  });
+
   it('offers no one-step fix where the meaning depends on the card', () => {
     // Without a core range, cards before the creator DLC read the dependency as the core.
     renderEditor({ dependencies: { [creatorId]: '*' }, conflicts: {} });

@@ -52,7 +52,6 @@ import {
   relationTargetName,
   targetLabel,
   useRelationTarget,
-  useRelationTargetName,
 } from './CommonRelationShortcuts';
 import { RelationsPreview } from './RelationsPreview';
 import {
@@ -300,7 +299,9 @@ function RetiredRelationNotice({
   onFix: () => void;
 }>) {
   const translateCopy = useTranslations(messages);
-  const replacementName = useRelationTargetName(fix.kind === 'review' ? '' : fix.targetId);
+  const { locale } = useLocale();
+  // Named locally: the repair never looks a target up in the directory.
+  const replacementName = fix.kind === 'review' ? '' : relationTargetName(fix.targetId, undefined, locale);
   const message = fix.kind === 'replace' ? translateCopy('row.componentRetired', { name: replacementName })
     : fix.kind === 'remove' ? translateCopy('row.componentReplacementDeclared', { name: replacementName })
       : fix.targetIds.length ? translateCopy('row.componentCardDependent', { targets: fix.targetIds.join(', ') })
