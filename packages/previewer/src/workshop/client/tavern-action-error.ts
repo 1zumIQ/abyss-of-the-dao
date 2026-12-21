@@ -189,14 +189,14 @@ const tavernActionMessages = defineMessages({
     'reason.conflict-target-exists': 'A target to create already exists in Tavern',
     'reason.conflict-target-changed': 'The saved target changed after it was read',
     'reason.conflict-unclassified': 'Tavern refused the write without naming the changed check',
-    'cacheDivergedNotWritten': '{reason}, so nothing was written. {recovery}',
+    'refusalNotWritten': '{reason}, so nothing was written. {recovery}',
     'recovery.cacheDiverged': 'Save any unsaved edits or reload Tavern, then read the character again and verify the preview before applying.',
     'recovery.preview': 'Read the character again and preview before applying.',
     'recovery.verify': 'Reopen Workshop and read the character to verify before applying again.',
     'recovery.bindingRefused': 'Wait until Tavern finishes saving its settings (reload Tavern if this keeps happening), then read the character again and apply to finish linking the Workshop worldbook.',
     'recovery.savePending': 'Wait until Tavern finishes saving, then read the character again and verify the preview before applying.',
     'recovery.saveUnconfirmed': 'Tavern could not confirm an earlier save. Reload Tavern, then read the character again and verify the preview before applying.',
-    'recovery.otherWriter': 'Another Workshop tab wrote to this Tavern first. Let it finish or close it, then read the character again and verify the preview before applying.',
+    'recovery.otherWriter': 'Another Workshop tab tried to change Tavern settings at the same time. Wait until it is done, then read the character again and verify the preview before applying.',
     'recovery.newCharacter': 'Tavern is creating a new character. Save it and open it, then read the character again and apply.',
     'recovery.exclusiveWrite': 'This browser blocks the storage Workshop needs to write Tavern settings safely. Allow site storage for Tavern, reload it, then apply again.',
     'bindingNotWritten': 'The character worldbook binding was not written. {recovery}',
@@ -382,14 +382,14 @@ const tavernActionMessages = defineMessages({
     'reason.conflict-target-exists': '要创建的目标已存在于酒馆中',
     'reason.conflict-target-changed': '已保存的目标在读取后发生了变化',
     'reason.conflict-unclassified': '酒馆拒绝了写入，但未说明是哪项检查发生变化',
-    'cacheDivergedNotWritten': '{reason}，未写入任何修改。{recovery}',
+    'refusalNotWritten': '{reason}，未写入任何修改。{recovery}',
     'recovery.cacheDiverged': '请先保存当前修改或刷新酒馆，再重新读取当前角色，核对预览后再应用。',
     'recovery.preview': '请重新读取当前角色，核对预览后再应用。',
     'recovery.verify': '请重新打开工坊并读取当前角色，确认后再应用。',
     'recovery.bindingRefused': '请等待酒馆保存完设置（若反复出现请刷新酒馆），然后重新读取当前角色并应用，以完成工坊世界书的绑定。',
     'recovery.savePending': '请等待酒馆保存完成，然后重新读取当前角色，核对预览后再应用。',
     'recovery.saveUnconfirmed': '酒馆无法确认之前的一次保存。请刷新酒馆，然后重新读取当前角色，核对预览后再应用。',
-    'recovery.otherWriter': '另一个工坊标签页已先写入此酒馆。请等它完成或将其关闭，然后重新读取当前角色，核对预览后再应用。',
+    'recovery.otherWriter': '另一个工坊标签页同时尝试修改酒馆设置。请等待其完成，然后重新读取当前角色，核对预览后再应用。',
     'recovery.newCharacter': '酒馆正在创建新角色。请先保存并打开该角色，然后重新读取当前角色并应用。',
     'recovery.exclusiveWrite': '此浏览器阻止了工坊安全写入酒馆设置所需的存储。请允许酒馆使用站点存储并刷新酒馆，然后再次应用。',
     'bindingNotWritten': '角色世界书绑定未写入。{recovery}',
@@ -627,17 +627,25 @@ export function presentWorkshopTavernActionError(
   const bindingRefused = action === 'apply' && error.diagnostic?.field === 'worldbook-bindings'
     && error.diagnostic.reason === 'conflict-target-changed';
   const uncertain = persistence?.completion === 'unknown' || persistence?.completion === 'partial-unknown';
-  const recovery = text(conflictRecovery(error) ?? (cacheDiverged
+  const named = conflictRecovery(error);
+  const recovery = text(named ?? (cacheDiverged
     ? 'recovery.cacheDiverged'
     : bindingRefused && !conflictAttributed(error)
       ? 'recovery.bindingRefused'
       : uncertain ? 'recovery.verify' : 'recovery.preview'));
   if (cacheDiverged && !error.partial) {
-    return failed(text('cacheDivergedNotWritten', { reason: text('reason.conflict-cache-diverged'), recovery }))
+    return failed(text('refusalNotWritten', { reason: text('reason.conflict-cache-diverged'), recovery }))
       + formatDiagnostic({ ...error.diagnostic, reason: undefined }, text);
   }
   if (bindingRefused && !error.partial) {
     return failed(text('bindingNotWritten', { recovery })) + formatDiagnostic(error.diagnostic, text);
+  }
+  // A guard with its own recovery keeps it when nothing was written, as when
+  // a repair's first write meets a settings save; re-previewing alone cannot
+  // clear a save whose outcome is unknown.
+  if (named !== null && !error.partial && error.diagnostic?.reason !== undefined) {
+    return failed(text('refusalNotWritten', { reason: text(`reason.${error.diagnostic.reason}`), recovery }))
+      + formatDiagnostic({ ...error.diagnostic, reason: undefined }, text);
   }
   const diagnostic = formatDiagnostic(error.diagnostic, text);
   const completion = formatApplyCompletion(persistence, recovery, text);
