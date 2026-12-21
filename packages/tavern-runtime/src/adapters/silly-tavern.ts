@@ -19,7 +19,11 @@ import {
   workshopTavernLocatorName,
   type WorkshopTavernFailureDiagnostic,
   boundWorkshopTavernFailureEvidenceV3,
+  workshopTavernConflictCheckpointSchemaV1,
+  workshopTavernConflictOriginSchemaV1,
   workshopTavernFailureDiagnosticSchemaV6,
+  type WorkshopTavernConflictCheckpoint,
+  type WorkshopTavernConflictOrigin,
   workshopTavernGlobalResetSummarySchemaV1,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernCacheConflictEvidenceV1,
@@ -66,6 +70,7 @@ import { withHostReadDeadline } from '../host-operations/deadline';
 import {
   isMutationConflict,
   readMutationConflict,
+  readMutationConflictAttribution,
   readMutationConflictCacheEvidence,
   WorkshopTavernHostError,
   type MutationConflict,
@@ -468,19 +473,43 @@ export class WorkshopTavernAdapterError extends Error {
 
 export type WorkshopTavernMutationConflict = MutationConflict;
 
+/** What the refusing guard found and where; null from an owner that named neither. */
+export type WorkshopTavernMutationConflictAttribution = Readonly<{
+  origin: WorkshopTavernConflictOrigin;
+  checkpoint: WorkshopTavernConflictCheckpoint;
+}>;
+
+/**
+ * The origin and checkpoint a refusal names. Both must be in the protocol
+ * vocabulary: a bridge or native save observer released before refusals
+ * named them, or one naming a value this release does not know, gives null.
+ */
+function readConflictAttribution(cause: unknown): WorkshopTavernMutationConflictAttribution | null {
+  const { origin, checkpoint } = readMutationConflictAttribution(cause);
+  const parsedOrigin = workshopTavernConflictOriginSchemaV1.safeParse(origin);
+  const parsedCheckpoint = workshopTavernConflictCheckpointSchemaV1.safeParse(checkpoint);
+  return parsedOrigin.success && parsedCheckpoint.success
+    ? Object.freeze({ origin: parsedOrigin.data, checkpoint: parsedCheckpoint.data })
+    : null;
+}
+
 /** A write refused before submission because its admitted target no longer holds. */
 export class WorkshopTavernMutationConflictError extends Error {
   /** The comparison that refused it; null when an owner from an older bundle did not name one. */
   readonly conflict: WorkshopTavernMutationConflict | null;
+  /** The refusing guard's origin and checkpoint; null when its owner did not name them. */
+  readonly attribution: WorkshopTavernMutationConflictAttribution | null;
   /** Bounded Worldbook cache-conflict differences, when the owner reported them. */
   readonly cacheConflict: WorkshopTavernCacheConflictEvidenceV1 | undefined;
 
   constructor(options?: ErrorOptions & Readonly<{
     conflict?: WorkshopTavernMutationConflict;
+    attribution?: WorkshopTavernMutationConflictAttribution;
   }>) {
     super('Workshop Tavern mutation target changed', options);
     this.name = 'WorkshopTavernMutationConflictError';
     this.conflict = options?.conflict ?? readMutationConflict(options?.cause);
+    this.attribution = options?.attribution ?? readConflictAttribution(options?.cause);
     const raw = readMutationConflictCacheEvidence(options?.cause);
     this.cacheConflict = raw === undefined ? undefined : boundWorkshopTavernFailureEvidenceV3({ cacheConflict: raw }).cacheConflict;
   }
@@ -1700,11 +1729,19 @@ function createReadAdapter(
   });
 }
 
+/** A write that does not name the target it was built from, refused before the owner sees it. */
+function inadmissibleMutation(
+  origin: 'mutation-incompatible' | 'target-exists' = 'mutation-incompatible',
+): WorkshopTavernMutationConflictError {
+  return new WorkshopTavernMutationConflictError({
+    conflict: origin === 'target-exists' ? 'target-exists' : 'target-changed',
+    attribution: { origin, checkpoint: 'mutation-admission' },
+  });
+}
+
 /** A book observed without a write precondition must never authorize creation or replacement. */
 function writeFingerprint(expected: WorkshopTavernWorldbookProjection): string {
-  if (expected.rawFingerprint === undefined) {
-    throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
-  }
+  if (expected.rawFingerprint === undefined) throw inadmissibleMutation();
   return expected.rawFingerprint;
 }
 
@@ -1744,7 +1781,7 @@ export function createSillyTavernWorkshopAdapter(
       }
       const parsedName = workshopTavernWorldbookNameSchema.parse(name);
       if (!parsedName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) || expected.name !== parsedName) {
-        throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
+        throw inadmissibleMutation();
       }
       return mutate(parsedName, writeFingerprint(expected), assertCanSubmit);
     });
@@ -1824,7 +1861,7 @@ export function createSillyTavernWorkshopAdapter(
         const exactTarget = (expected: WorkshopTavernObservedRegexV1) => {
           const observed = capture.byId.get(expected.id);
           if (!observed || (observed.regex !== expected && !canonicalJsonEquals(observed.regex, expected))) {
-            throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
+            throw inadmissibleMutation();
           }
           return { expected, raw: observed.raw };
         };
@@ -1852,9 +1889,7 @@ export function createSillyTavernWorkshopAdapter(
           const target = update.expected === null
             ? null
             : exactTarget(update.expected);
-          if (target === null && capture.byId.has(regex.id)) {
-            throw new WorkshopTavernMutationConflictError({ conflict: 'target-exists' });
-          }
+          if (target === null && capture.byId.has(regex.id)) throw inadmissibleMutation('target-exists');
           return {
             id: regex.id,
             scriptName: regex.scriptName,
@@ -1913,9 +1948,7 @@ export function createSillyTavernWorkshopAdapter(
       if (check === undefined) return Effect.void;
       return attempt(() => {
         const parsedName = workshopTavernWorldbookNameSchema.parse(name);
-        if (expected !== null && expected.name !== parsedName) {
-          throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
-        }
+        if (expected !== null && expected.name !== parsedName) throw inadmissibleMutation();
         return parsedName;
       }).pipe(Effect.flatMap((parsedName) => withDiagnostic(
         { stage: 'apply-preflight', field: 'worldbook' },
@@ -1936,9 +1969,7 @@ export function createSillyTavernWorkshopAdapter(
       const applyWrites = expected === undefined ? undefined : host.applyWorldbookWrites;
       const rewrites = changes.some(({ entry }) => entry !== undefined);
       return attempt(() => {
-        if (expected !== undefined && expected.name !== name) {
-          throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
-        }
+        if (expected !== undefined && expected.name !== name) throw inadmissibleMutation();
         return worldbookEnabledChangesSchema.parse(changes);
       }).pipe(
         Effect.flatMap((parsedChanges) => write('worldbook-entry', () => {
@@ -1978,9 +2009,7 @@ export function createSillyTavernWorkshopAdapter(
     ): Effect.Effect<WorkshopTavernWriteResult, unknown> {
       return attempt(() => {
         const parsedName = workshopTavernWorldbookNameSchema.parse(name);
-        if (expected !== null && expected.name !== parsedName) {
-          throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
-        }
+        if (expected !== null && expected.name !== parsedName) throw inadmissibleMutation();
         return parsedName;
       }).pipe(
         // Apply preflight already read the target. Older owners retain their

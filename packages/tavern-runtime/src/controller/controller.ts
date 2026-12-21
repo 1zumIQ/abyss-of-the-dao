@@ -12,7 +12,7 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   isWorkshopTavernLocalStateRefusal,
   type WorkshopTavernFailureDiagnostic,
-  type WorkshopTavernFailureEvidenceV3,
+  type WorkshopTavernFailureEvidence,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernInstallationInspectionV1,
@@ -296,7 +296,7 @@ type ApplyOutcome =
     code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'];
     partial: boolean;
     diagnostic?: WorkshopTavernFailureDiagnostic;
-    evidence: WorkshopTavernFailureEvidenceV3;
+    evidence: WorkshopTavernFailureEvidence;
   }>;
 
 /** Changes nothing: the writer only has Tavern Helper load the stored collection. */
@@ -1715,6 +1715,7 @@ export class WorkshopTavernController {
         verification,
         ...(firstReadback === undefined ? {} : { firstReadback }),
         ...(evidence.cacheConflict === undefined ? {} : { cacheConflict: evidence.cacheConflict }),
+        ...(evidence.conflict === undefined ? {} : { conflict: evidence.conflict }),
       });
     }
     const outcome: ApplyOutcome = {
@@ -2315,7 +2316,7 @@ export class WorkshopTavernController {
     code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'],
     partial: boolean,
     diagnostic?: WorkshopTavernFailureDiagnostic,
-    evidence: WorkshopTavernFailureEvidenceV3 = {},
+    evidence: WorkshopTavernFailureEvidence = {},
   ): void {
     this.#emit(emit, {
       type: 'failure',

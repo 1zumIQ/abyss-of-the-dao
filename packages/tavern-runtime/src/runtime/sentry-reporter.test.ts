@@ -248,6 +248,32 @@ describe('Tavern Sentry reporter', () => {
     });
   });
 
+  it('tags a refusal in a reported failure\'s causes with its named guard, never with free text', async () => {
+    const { throwMutationConflict } = await import('../host-operations/errors');
+    const refusal = (origin: string) => {
+      try {
+        throwMutationConflict('An earlier Tavern save is unconfirmed', {
+          origin: origin as 'settings-save-indeterminate', checkpoint: 'settings-admission',
+        });
+      } catch (error) {
+        return new Error('Binding failed', { cause: error });
+      }
+      throw new Error('Expected a refusal');
+    };
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+    send(reporter, 'apply', refusal('settings-save-indeterminate'));
+    send(reporter, 'apply', refusal('Private Character'));
+    await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(2));
+    const [named, unnamed] = delivery.envelopes.map(envelope => sentSentryEvent(envelope));
+    expect(named?.tags).toMatchObject({
+      'workshop.origin': 'settings-save-indeterminate',
+      'workshop.checkpoint': 'settings-admission',
+    });
+    expect(unnamed?.tags).not.toHaveProperty('workshop.origin');
+    expect(JSON.stringify(unnamed?.tags)).not.toContain('Private');
+  });
+
   it('keeps host and browser context ahead of a large failing entry on the serialized wire', async () => {
     vi.stubGlobal('SillyTavern', undefined);
     vi.stubGlobal('TavernHelper', {

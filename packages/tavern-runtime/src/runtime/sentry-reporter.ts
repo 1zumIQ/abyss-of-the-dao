@@ -274,8 +274,12 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
       scope.setTag('workshop.reason', report.reason);
       scope.setTag('workshop.trace_id', report.traceId);
       if (report.actionId !== undefined) scope.setTag('workshop.action_id', report.actionId);
-      const { hostOperation } = report.evidence;
+      const { hostOperation, conflictOrigin, conflictCheckpoint } = report.evidence;
       if (hostOperation !== undefined) scope.setTag('workshop.host_operation', hostOperation);
+      // The same searchable origin and checkpoint the Workshop page's event
+      // carries; the evidence reader admits only fixed-vocabulary labels.
+      if (conflictOrigin !== undefined) scope.setTag('workshop.origin', conflictOrigin);
+      if (conflictCheckpoint !== undefined) scope.setTag('workshop.checkpoint', conflictCheckpoint);
       // Unclassified failures keep the SDK's grouping, so distinct defects stay apart.
       if (report.fingerprint !== undefined) scope.setFingerprint([...report.fingerprint]);
       scope.setContext('tavern_workload', workload ?? { source: 'unavailable' });

@@ -1,4 +1,6 @@
 import { withHostReadDeadline } from './deadline';
+import type { WorkshopTavernConflictCheckpoint } from '@daoyuan/domain/tavern';
+
 import { readAbortReason, throwMutationConflict, WorkshopTavernHostError } from './errors';
 import { hostCapabilityUnavailable, requireHostFunction } from './host-function';
 import { postTavernJson } from './http';
@@ -159,8 +161,16 @@ export function observeNativeSaves(
     return { tail, finish };
   }
   function assertCharacterIdle(avatar: string) {
-    if (characterWrites.has(avatar) || unconfirmedCharacters.has(avatar)) {
-      throwMutationConflict('An earlier character write is unconfirmed', 'cache-diverged');
+    // An unconfirmed write stays until a reload, so it is named before a pending one.
+    if (unconfirmedCharacters.has(avatar)) {
+      throwMutationConflict('An earlier character write is unconfirmed', {
+        origin: 'character-save-indeterminate', checkpoint: 'character-save-fence', conflict: 'cache-diverged',
+      });
+    }
+    if (characterWrites.has(avatar)) {
+      throwMutationConflict('An earlier character write is pending', {
+        origin: 'character-save-pending', checkpoint: 'character-save-fence', conflict: 'cache-diverged',
+      });
     }
   }
   const characterSaves = new Set<CharacterSaveListener>();
@@ -230,10 +240,15 @@ export function observeNativeSaves(
       throw error;
     }
   };
-  const assertIdle = (name: string | null | typeof conditionalSettings) => {
+  const assertIdle = (name: string | null | typeof conditionalSettings, checkpoint: WorkshopTavernConflictCheckpoint) => {
     const blocks = (target: SaveTarget) => target === name || (typeof name === 'string' && target === allBooks);
-    if ([...uncertain, ...pending.values()].some(blocks)) {
-      throwMutationConflict('An earlier Tavern save is unconfirmed');
+    const subject = typeof name === 'string' ? 'worldbook' : 'settings';
+    // An outcome-unknown save holds until a reload; a pending one ends when its response arrives.
+    if ([...uncertain].some(blocks)) {
+      throwMutationConflict('An earlier Tavern save is unconfirmed', { origin: `${subject}-save-indeterminate`, checkpoint });
+    }
+    if ([...pending.values()].some(blocks)) {
+      throwMutationConflict('An earlier Tavern save is pending', { origin: `${subject}-save-pending`, checkpoint });
     }
   };
   return page[nativeSaves] = {
@@ -243,7 +258,7 @@ export function observeNativeSaves(
       characterSaves.add(listener);
       return () => { characterSaves.delete(listener); };
     },
-    assertWorldbookIdle: assertIdle,
+    assertWorldbookIdle: (name) => assertIdle(name, 'worldbook-save-fence'),
     settingsGeneration: () => pending.size || compressions.size || uncertain.size ? undefined : saveRevision,
     beginBindingSave() {
       const receipts = new Set<Promise<void>>();
@@ -266,8 +281,8 @@ export function observeNativeSaves(
             // Keep tracking arrivals until the last observed request settles.
             while (receipts.size || compressions.size) await Promise.all([...receipts, ...compressions.keys()]);
             if (!dispatched) throw new WorkshopTavernHostError('readback-mismatch', 'The native settings POST was not observed');
-            assertIdle(null);
-            assertIdle(conditionalSettings);
+            assertIdle(null, 'settings-receipt');
+            assertIdle(conditionalSettings, 'settings-receipt');
           } finally { bindingSaves.delete(track); }
         })();
       };
@@ -275,17 +290,23 @@ export function observeNativeSaves(
     async checkSettingsWrites(drain = false) {
       await Promise.all([...compressions].filter(([, phase]) => drain || phase === 'dispatching').map(([done]) => done));
       if (drain) await Promise.all([...pending].filter(([, target]) => target === null).map(([done]) => done));
-      assertIdle(null);
+      assertIdle(null, 'settings-admission');
       const before = settingsRevision;
       const conditionalBefore = conditionalRevision;
       return (revisionAware) => {
-        assertIdle(null);
+        assertIdle(null, 'settings-pre-setter');
         if (!revisionAware) {
-          assertIdle(conditionalSettings);
-          if (compressions.size) throwMutationConflict('A native Tavern settings request is being compressed');
+          assertIdle(conditionalSettings, 'settings-pre-setter');
+          if (compressions.size) {
+            throwMutationConflict('A native Tavern settings request is being compressed', {
+              origin: 'settings-save-compressing', checkpoint: 'settings-pre-setter',
+            });
+          }
         }
         if (before !== settingsRevision || (!revisionAware && conditionalBefore !== conditionalRevision)) {
-          throwMutationConflict('Tavern settings changed during binding admission');
+          throwMutationConflict('Tavern settings changed during binding admission', {
+            origin: 'settings-changed', checkpoint: 'settings-pre-setter',
+          });
         }
       };
     },
@@ -460,7 +481,9 @@ function assertActiveCacheMatches(
   if (has.call(cache, name) !== true) return false;
   const conflict = checkCached(get.call(cache, name));
   if (conflict != null) {
-    throwMutationConflict('Workshop Worldbook cache differs from persisted book', 'cache-diverged', conflict);
+    throwMutationConflict('Workshop Worldbook cache differs from persisted book', {
+      origin: 'working-copy-diverged', checkpoint: 'worldbook-cache', conflict: 'cache-diverged', cacheConflict: conflict,
+    });
   }
   return true;
 }
@@ -546,7 +569,11 @@ export async function loadWorldbookDeletion(
   owner: Window, context: Record<string, unknown>, load: WorldInfoModuleLoader, name: string,
 ) {
   const identity = typeof context.loadWorldInfo === 'function' ? 'loadWorldInfo' : 'updateWorldInfoList';
-  if (typeof context[identity] !== 'function') throwMutationConflict('The native Worldbook save state is unavailable');
+  if (typeof context[identity] !== 'function') {
+    throwMutationConflict('The native Worldbook save state is unavailable', {
+      origin: 'host-api-unavailable', checkpoint: 'worldbook-deletion-admission',
+    });
+  }
   const active = activeCache(await loadActiveWorldInfoModule(owner, context, load, identity));
   const flush = active.module.flushWorldInfoSaves;
   const check = (checkCached: WorldbookCacheChecker) => assertActiveCacheMatches(active, name, checkCached);

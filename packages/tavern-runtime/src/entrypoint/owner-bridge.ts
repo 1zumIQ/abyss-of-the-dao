@@ -207,7 +207,9 @@ function applyCharacterScriptMutation(
   const topLevelScriptIndex = (id: string): number => {
     const index = positions.get(id);
     if (index == null) {
-      throwMutationConflict('Workshop character script target changed');
+      throwMutationConflict('Workshop character script target changed', {
+        origin: 'mutation-incompatible', checkpoint: 'script-mutation',
+      });
     }
     return index;
   };
@@ -218,7 +220,9 @@ function applyCharacterScriptMutation(
   for (const update of mutation.updates) {
     if (update.mode === 'replace' && !update.existing) {
       if (positions.has(update.id)) {
-        throwMutationConflict('Workshop character script target changed', 'target-exists');
+        throwMutationConflict('Workshop character script target changed', {
+          origin: 'target-exists', checkpoint: 'script-mutation', conflict: 'target-exists',
+        });
       }
       appended.push(update.fields);
       continue;
@@ -281,7 +285,9 @@ function mutateWorkshopCharacterScripts(
       !Object.is(initialState.characterId, mutation.target.sessionIndex)
       || initialState.avatar !== mutation.target.avatar
     ) {
-      throwMutationConflict('Workshop character script mutation is incompatible');
+      throwMutationConflict('Workshop character script mutation is incompatible', {
+        origin: 'character-changed', checkpoint: 'script-admission',
+      });
     }
     // Helper would save the collection into whichever namesake its store holds.
     // The capture reports this case so a current controller refuses it while
@@ -298,19 +304,25 @@ function mutateWorkshopCharacterScripts(
     // Running scripts may have saved their own data, buttons or info since the
     // capture; any other change means the reviewed collection is stale.
     if (!sameCharacterScriptsIgnoringRuntimeState(stored, mutation.expectedRawTrees)) {
-      throwMutationConflict('Workshop character script target changed');
+      throwMutationConflict('Workshop character script target changed', {
+        origin: 'persisted-target-changed', checkpoint: 'script-persisted-read',
+      });
     }
     const writeState = getCurrentCharacterRegexState(frame);
     if (
       !Object.is(writeState.characterId, mutation.target.sessionIndex)
       || writeState.avatar !== mutation.target.avatar
     ) {
-      throwMutationConflict('Workshop character script mutation is incompatible');
+      throwMutationConflict('Workshop character script mutation is incompatible', {
+        origin: 'character-changed', checkpoint: 'script-pre-write',
+      });
     }
     // A Helper save still in flight would later overwrite this write with the
     // collection it loaded, so the loaded card must equal persistence exactly.
     if (!samePersistedHostValue(readCharacterScriptTrees(writeState.character), stored)) {
-      throwMutationConflict('Tavern Helper character scripts have unsaved changes', 'cache-diverged');
+      throwMutationConflict('Tavern Helper character scripts have unsaved changes', {
+        origin: 'working-copy-diverged', checkpoint: 'script-pre-write', conflict: 'cache-diverged',
+      });
     }
     const assertNoHelperSaveSince = admitCharacterWriteAgainstHelperSaves(frame, writeState, persistedBefore);
     // Stored items come from this write's own readback; the target reuses
@@ -730,7 +742,9 @@ const applyGlobalReset = Effect.fn('tavern.apply-global-reset')(function* (
   expectedPlanHash: string,
   assertCanSubmit?: () => void,
 ): Effect.fn.Return<void, unknown> {
-  if (plan.planHash !== expectedPlanHash) throwMutationConflict('Global Reset plan changed');
+  if (plan.planHash !== expectedPlanHash) {
+    throwMutationConflict('Global Reset plan changed', { origin: 'plan-changed', checkpoint: 'global-reset-admission' });
+  }
   let failures = plan.summary.failures;
   for (const character of plan.characters) {
     const targetRegexes = globalResetRegexes(character.regexes);
@@ -1045,12 +1059,16 @@ function durableWorldbookWriter(
           const nameKey = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLowerCase();
           const key = nameKey(worldbookName);
           if (names.some((name) => nameKey(name) === key)) {
-            throwMutationConflict('Workshop Worldbook name already exists', 'target-exists');
+            throwMutationConflict('Workshop Worldbook name already exists', {
+              origin: 'target-exists', checkpoint: 'worldbook-create', conflict: 'target-exists',
+            });
           }
         } else if (!applyPreflightCaptured) {
           const state = yield* readWorldbookBeforeWrite(writes, write, store, worldbookName);
           if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, precondition)) {
-            throwMutationConflict('Workshop Worldbook target changed');
+            throwMutationConflict('Workshop Worldbook target changed', {
+              origin: 'persisted-target-changed', checkpoint: 'worldbook-persisted-read',
+            });
           }
         }
         // One parse of the precondition serves the target, the history and
@@ -1183,7 +1201,9 @@ const deleteWorkshopWorldbook = Effect.fn('tavern.delete-worldbook')(function* (
     const readExpected = Effect.gen(function* () {
       const state = yield* readWorldbookBeforeWrite(writes, write, store, worldbookName);
       if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, precondition)) {
-        throwMutationConflict('Workshop Worldbook target changed');
+        throwMutationConflict('Workshop Worldbook target changed', {
+          origin: 'persisted-target-changed', checkpoint: 'worldbook-persisted-read',
+        });
       }
       return state.raw;
     });
@@ -1258,7 +1278,9 @@ const detachWorkshopWorldbookBinding = Effect.fn('tavern.detach-worldbook-bindin
         || !isRecord(state.raw)
         || !isRecord(state.raw.entries)
       ) {
-        throwMutationConflict('Workshop Worldbook target changed');
+        throwMutationConflict('Workshop Worldbook target changed', {
+          origin: 'persisted-target-changed', checkpoint: 'worldbook-persisted-read',
+        });
       }
       return withoutBindingEntries({ ...state.raw, entries: state.raw.entries });
     }).pipe(
@@ -1306,7 +1328,9 @@ function applyCharacterRegexMutation(
   stored: readonly unknown[],
   mutation: CharacterRegexMutation,
 ): readonly unknown[] {
-  const incompatible = (): never => throwMutationConflict('Workshop character Regex mutation is incompatible');
+  const incompatible = (): never => throwMutationConflict('Workshop character Regex mutation is incompatible', {
+    origin: 'mutation-incompatible', checkpoint: 'regex-mutation',
+  });
   const positions = new Map<unknown, number | null>();
   stored.forEach((raw, index) => {
     if (isRecord(raw)) positions.set(raw.id, positions.has(raw.id) ? null : index);
@@ -1336,7 +1360,9 @@ function applyCharacterRegexMutation(
     const existing = index === undefined ? undefined : stored[index] as Record<string, unknown>;
     if (update.expected === null) {
       if (existing !== undefined) {
-        throwMutationConflict('Workshop character Regex mutation is incompatible', 'target-exists');
+        throwMutationConflict('Workshop character Regex mutation is incompatible', {
+          origin: 'target-exists', checkpoint: 'regex-mutation', conflict: 'target-exists',
+        });
       }
     } else if (
       existing === undefined
@@ -1394,7 +1420,9 @@ function admitCharacterWriteAgainstHelperSaves(
   frame.observeNativeSaves().assertCharacterIdle?.(avatar);
   if (helperSavesCurrentCard(frame, character, avatar) === false) return () => undefined;
   if (!loadedHelperSettingsMatch(character, persistedBefore)) {
-    throwMutationConflict('Tavern Helper has not saved its character settings yet', 'cache-diverged');
+    throwMutationConflict('Tavern Helper has not saved its character settings yet', {
+      origin: 'working-copy-diverged', checkpoint: 'helper-save-fence', conflict: 'cache-diverged',
+    });
   }
   return (persistedAfter) => {
     if (
@@ -1433,16 +1461,28 @@ function mutateWorkshopCharacterRegexes(
     const mutation = parseMutation(
       characterRegexMutationSchema, input, 'Workshop character Regex mutation is invalid',
     );
-    const sessionMatches = (state: ReturnType<typeof getCurrentCharacterRegexState>, regexes = mutation.expectedRawRegexes) => (
-      Object.is(state.characterId, mutation.target.sessionIndex)
-      && state.avatar === mutation.target.avatar
-      && samePersistedHostValue(
-        withoutHostAssignedRegexIds(state.regexes, regexes), regexes,
-      )
+    const isTargetCharacter = (state: ReturnType<typeof getCurrentCharacterRegexState>) => (
+      Object.is(state.characterId, mutation.target.sessionIndex) && state.avatar === mutation.target.avatar
     );
-    if (!sessionMatches(getCurrentCharacterRegexState(frame))) {
-      throwMutationConflict('Workshop character Regex mutation is incompatible');
-    }
+    const loadsRegexes = (state: ReturnType<typeof getCurrentCharacterRegexState>, regexes: readonly unknown[]) => (
+      samePersistedHostValue(withoutHostAssignedRegexIds(state.regexes, regexes), regexes)
+    );
+    const sessionMatches = (state: ReturnType<typeof getCurrentCharacterRegexState>, regexes = mutation.expectedRawRegexes) => (
+      isTargetCharacter(state) && loadsRegexes(state, regexes)
+    );
+    // The current card, then its loaded Regexes, against the reviewed collection.
+    const assertSessionMatches = (
+      state: ReturnType<typeof getCurrentCharacterRegexState>,
+      checkpoint: 'regex-admission' | 'regex-pre-write',
+    ) => {
+      if (!isTargetCharacter(state)) {
+        throwMutationConflict('Workshop character Regex mutation is incompatible', { origin: 'character-changed', checkpoint });
+      }
+      if (!loadsRegexes(state, mutation.expectedRawRegexes)) {
+        throwMutationConflict('Workshop character Regex mutation is incompatible', { origin: 'working-copy-diverged', checkpoint });
+      }
+    };
+    assertSessionMatches(getCurrentCharacterRegexState(frame), 'regex-admission');
     // The one detached persisted copy of the reviewed collection. It and the
     // target sharing its unchanged items are frozen, so a host that mutates
     // the submitted payload cannot change what the readback is compared with.
@@ -1454,12 +1494,12 @@ function mutateWorkshopCharacterRegexes(
 
     const persistedBefore = yield* readPersistedCharacterForWrite(writes, write, frame, mutation.target.avatar);
     if (!sameHostValue(readCharacterRegexesFromPayload(persistedBefore), expected)) {
-      throwMutationConflict('Workshop character Regex target changed');
+      throwMutationConflict('Workshop character Regex target changed', {
+        origin: 'persisted-target-changed', checkpoint: 'regex-persisted-read',
+      });
     }
     const writeState = getCurrentCharacterRegexState(frame);
-    if (!sessionMatches(writeState)) {
-      throwMutationConflict('Workshop character Regex mutation is incompatible');
-    }
+    assertSessionMatches(writeState, 'regex-pre-write');
     // The form is reconciled after the write; without one, nothing is written.
     findCharacterEditor(frame.window);
     const { avatar } = mutation.target;
@@ -1534,17 +1574,32 @@ function mutateWorkshopCharacterRegexes(
 /** Captured JSON and its parse, which a target built from it has proven a Worldbook's shape. */
 function capturedWorldbookBaseline(json: string, book: unknown): ParsedWorldbookBaseline {
   const baseline = parsedWorldbookBaseline(json, book);
-  if (baseline === null) throwMutationConflict('SillyTavern Worldbook target changed');
+  if (baseline === null) {
+    throwMutationConflict('SillyTavern Worldbook target changed', {
+      origin: 'persisted-target-changed', checkpoint: 'worldbook-preflight',
+    });
+  }
   return baseline;
 }
 
-/** The current book with each change applied, or a conflict when it no longer matches the capture. */
+/**
+ * The current book with each change applied, or a conflict when it no longer
+ * matches the capture. Against the apply's preflight capture a mismatch means
+ * the changes do not fit the book they were built from; against a fresh read,
+ * that the stored book changed.
+ */
 function worldbookWithEntriesEnabled(
   currentData: unknown,
   changes: readonly z.output<typeof worldbookSwitchSchema>[],
+  basis: 'preflight' | 'persisted-read',
 ): Record<string, unknown> {
+  function changed(message: string): never {
+    return throwMutationConflict(message, basis === 'preflight'
+      ? { origin: 'mutation-incompatible', checkpoint: 'worldbook-preflight' }
+      : { origin: 'persisted-target-changed', checkpoint: 'worldbook-persisted-read' });
+  }
   if (!isRecord(currentData) || !isRecord(currentData.entries)) {
-    throwMutationConflict('SillyTavern Worldbook target changed');
+    changed('SillyTavern Worldbook target changed');
   }
 
   const byUid = new Map<number, readonly [string, Readonly<Record<string, unknown>>] | null>();
@@ -1557,11 +1612,11 @@ function worldbookWithEntriesEnabled(
   const targetEntries = { ...currentData.entries };
   for (const change of changes) {
     const match = byUid.get(change.uid);
-    if (match == null) throwMutationConflict('SillyTavern Worldbook target changed');
+    if (match == null) changed('SillyTavern Worldbook target changed');
     const [key, entry] = match;
     const currentEnabled = !entry.disable;
     if (currentEnabled !== change.expectedEnabled) {
-      throwMutationConflict('SillyTavern Worldbook state changed');
+      changed('SillyTavern Worldbook state changed');
     }
     targetEntries[key] = { ...entry, disable: !change.enabled };
   }
@@ -1587,7 +1642,7 @@ const setWorkshopWorldbookEntriesEnabled = Effect.fn('tavern.set-worldbook-entri
       if (captured === undefined) {
         const state = yield* readWorldbookBeforeWrite(writes, write, store, name);
         const expected = state.status === 'present' ? state.raw : null;
-        return { expectedRaw: expected, data: worldbookWithEntriesEnabled(expected, changes) };
+        return { expectedRaw: expected, data: worldbookWithEntriesEnabled(expected, changes, 'persisted-read') };
       }
       if (typeof captured.rawFingerprint !== 'string') {
         throw new TypeError('Workshop Worldbook preflight raw is invalid');
@@ -1595,7 +1650,7 @@ const setWorkshopWorldbookEntriesEnabled = Effect.fn('tavern.set-worldbook-entri
       // One parse of the captured bytes serves the target, the history and
       // a conflicting cache; the target copies only what it changes.
       const expected: unknown = JSON.parse(captured.rawFingerprint);
-      const data = worldbookWithEntriesEnabled(expected, changes);
+      const data = worldbookWithEntriesEnabled(expected, changes, 'preflight');
       return { expectedRaw: capturedWorldbookBaseline(captured.rawFingerprint, expected), data };
     }).pipe(
       thrownAsFailure,
@@ -1637,7 +1692,11 @@ const rewriteWorkshopWorldbookEntries = Effect.fn('tavern.rewrite-worldbook-entr
       }
       const expected: unknown = JSON.parse(rawFingerprint);
       const rewritten = rewriteWorkshopWorldbookEntriesRaw(expected, changes);
-      if (rewritten === null) throwMutationConflict('SillyTavern Worldbook target changed');
+      if (rewritten === null) {
+        throwMutationConflict('SillyTavern Worldbook target changed', {
+          origin: 'mutation-incompatible', checkpoint: 'worldbook-preflight',
+        });
+      }
       return { expectedRaw: capturedWorldbookBaseline(rawFingerprint, expected), data: rewritten };
     }).pipe(
       thrownAsFailure,
@@ -1737,13 +1796,21 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
     !frame.has('getCurrentCharacterId')
     || !frame.has('getCharWorldbookNames')
     || !frame.has('setCurrentCharLorebooks')
-    || frame.readCurrentCharacterId() !== expectedCharacterId
   ) {
-    throwMutationConflict('Workshop character binding target changed');
+    throwMutationConflict('Workshop character binding target is unavailable', {
+      origin: 'host-api-unavailable', checkpoint: 'binding-admission',
+    });
+  }
+  if (frame.readCurrentCharacterId() !== expectedCharacterId) {
+    throwMutationConflict('Workshop character binding target changed', {
+      origin: 'character-changed', checkpoint: 'binding-admission',
+    });
   }
   const currentBindings: unknown = frame.readCharacterWorldbooks();
   if (!sameHostValue(distinctBindings(currentBindings), expectedBindings)) {
-    throwMutationConflict('Workshop character bindings changed');
+    throwMutationConflict('Workshop character bindings changed', {
+      origin: 'working-copy-diverged', checkpoint: 'binding-admission',
+    });
   }
   if (targetBindings.primary !== expectedBindings.primary) {
     throw new TypeError('Workshop character primary binding is immutable');
@@ -1785,13 +1852,17 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
       const revisionAware = isRecord(settings) && settings.tauritavern_settings_revision != null;
       if (!revisionAware && !slot) {
         if (storageError !== undefined) throw new Error('Binding storage is unavailable', { cause: storageError });
-        throwMutationConflict('Exclusive access to Tavern settings is unavailable');
+        throwMutationConflict('Exclusive access to Tavern settings is unavailable', {
+          origin: 'exclusive-write-unavailable', checkpoint: 'binding-settings-read',
+        });
       }
       const rows = decodePersistedCharLore(settings);
       let persistedNames = isRecord(settings) ? settings.world_names : undefined;
       const additional = additionalBindingsFromRows(rows, expectedCharacterId);
       if (!sameHostValue(distinctWorldbookNames(additional), expectedBindings.additional)) {
-        throwMutationConflict('Workshop character bindings changed');
+        throwMutationConflict('Workshop character bindings changed', {
+          origin: 'persisted-target-changed', checkpoint: 'binding-settings-read',
+        });
       }
       if (slot && !revisionAware) {
         const pending = slot.pending;
@@ -1805,7 +1876,9 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
           checkWrites = yield* fence(true);
           const fresh = yield* readSettings();
           if (!sameHostValue(decodePersistedCharLore(fresh), rows)) {
-            throwMutationConflict('Workshop character bindings changed');
+            throwMutationConflict('Workshop character bindings changed', {
+              origin: 'persisted-target-changed', checkpoint: 'binding-settings-refresh',
+            });
           }
           persistedNames = isRecord(fresh) ? fresh.world_names : undefined;
         }
@@ -1814,12 +1887,18 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
       // Check the current target immediately before calling either setter.
       const assertTargetCanSubmit = () => {
         checkWrites(revisionAware);
+        if (frame.readCurrentCharacterId() !== expectedCharacterId) {
+          throwMutationConflict('Workshop character binding target changed', {
+            origin: 'character-changed', checkpoint: 'binding-pre-setter',
+          });
+        }
         if (
           !sameHostValue(live.rows(), rows)
-          || frame.readCurrentCharacterId() !== expectedCharacterId
           || !sameHostValue(distinctBindings(frame.readCharacterWorldbooks()), expectedBindings)
         ) {
-          throwMutationConflict('Workshop character binding target changed');
+          throwMutationConflict('Workshop character binding target changed', {
+            origin: 'working-copy-diverged', checkpoint: 'binding-pre-setter',
+          });
         }
         assertTargetWorldbooksListed(frame, targetBindings.additional);
         submitted();
@@ -1829,7 +1908,9 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
         const native = live.nativeSetter();
         const target = targetBindings.additional;
         if (native?.menuType === 'create') {
-          throwMutationConflict('SillyTavern is editing a new character');
+          throwMutationConflict('SillyTavern is editing a new character', {
+            origin: 'new-character-editor', checkpoint: 'binding-native-setter',
+          });
         }
         // The native setter trims names. Keep Helper's exact names on hosts
         // where the native operation is absent or would change the target.
@@ -1843,7 +1924,9 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
         const nonempty = target.filter(Boolean);
         const listed = (names: unknown) => Array.isArray(names) && listsAllWorldbooks(names, nonempty);
         if (!key || !listed(native.worldNames) || !listed(persistedNames)) {
-          throwMutationConflict('Workshop character binding target is unavailable');
+          throwMutationConflict('Workshop character binding target is unavailable', {
+            origin: 'target-unlisted', checkpoint: 'binding-native-setter',
+          });
         }
         yield* hostCall(() => {
           assertTargetCanSubmit();
