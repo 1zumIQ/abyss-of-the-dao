@@ -1,6 +1,5 @@
 import { cardDlcs, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { releaseSupportsCoreVersion } from '@daoyuan/previewer/domain';
-import { installedCardBundles } from '@daoyuan/previewer/domain/actual-state';
 import { pinnedRegistryLookupV1, releaseSelection } from '@daoyuan/previewer/domain/pinned-registry';
 import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
 import type { PackageIntentCommand } from '@daoyuan/previewer/domain/package-intent';
@@ -202,7 +201,7 @@ function resolvePackageIntentAction(
     && cardDlcs(context.binding.coreVersion).some(dlc => dlc.packageId === packageId)) {
     if (intent.operation === 'pin') throw new PackageSelectionError();
     const install = intent.operation === 'clear'
-      ? core && installedCardBundles(core).includes(packageId)
+      ? core?.installedBuiltinDlcs?.includes(packageId)
       : intent.operation === 'add-unlocked';
     return install ? { kind: 'add-package', packageId, packageType: 'dlc' } : { kind: 'remove-package', packageId };
   }

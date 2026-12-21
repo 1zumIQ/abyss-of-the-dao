@@ -1,7 +1,7 @@
 import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
-import { injectionForCard, injectionId, installedBuiltinDlcsOn, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { effectiveBuiltinDlcs, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
-import type { WorkshopEntryPatchJson, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
+import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
   workshopTavernReleaseCoordinateKeyV1,
   workshopTavernOwnershipEvidenceSchema,
@@ -16,11 +16,6 @@ import {
 import { DAOYUAN_CORE_ID, type CardBuiltinEntry, type CardEntryGroup } from '@daoyuan/domain/card-manifest';
 import { workshopEntriesById, type WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-  workshopCharacterPoolLegacyReplaceStrings,
-} from '@daoyuan/domain/tavern/character-regex-contract';
-
 
 import type {
   LocalCardManifestBindingDiagnostic,
@@ -28,7 +23,7 @@ import type {
   LocalCardManifestBindingV1,
   LocalManagedEntryBindingStatus,
 } from './card-manifest-binding';
-import { compareLocalPreviewCoreContent, matchesLegacyPoolSlot } from './core-originals';
+import { createLocalPreviewCoreReplacementSource } from './core-originals';
 import { deepFreezeLocalPreviewValue } from './deep-freeze';
 import {
   localPreviewReplacementEffectiveDefaults,
@@ -54,7 +49,7 @@ import {
   type LocalSnapshotV1,
 } from './local-snapshot';
 import { matchesInstalledContent } from './installed-content';
-import { previewerEntryKind, previewerEntrySource } from './kinds';
+import { previewerEntrySource } from './kinds';
 import {
   hydratedReleaseLookup,
   previewReleaseEntries,
@@ -199,6 +194,11 @@ export type LocalPreviewActualCoreV1 = Readonly<{
   entryGroups: readonly LocalPreviewEntryGroupV1[];
   /** Physical switches stay in the primary book when a bundle owns the entry. */
   bundleOwners?: Readonly<Record<string, WorkshopEntryPatchTarget>>;
+  /**
+   * The effective membership on this card, derived once from the captured
+   * Ledger, the card's offers and historical injection evidence. Absent only
+   * where nothing is recorded or installed: see `effectiveBuiltinDlcs`.
+   */
   installedBuiltinDlcs?: readonly string[];
   /** The installed built-ins that only a dependency requires. */
   automaticBuiltinDlcs?: readonly string[];
@@ -251,11 +251,6 @@ export type LocalPreviewActualStateV1 = Readonly<{
   packages: readonly LocalPreviewActualPackageV1[];
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
-
-/** An absent Ledger choice preserves the exact card's initial membership. */
-export function installedCardBundles(core: LocalPreviewActualCoreV1) {
-  return core.installedBuiltinDlcs ?? [...new Set(Object.values(core.bundleOwners ?? {}).map(owner => owner.packageId))];
-}
 
 export const localPreviewActualDiagnosticEffectsV1 = {
   CARD_MANIFEST_NAME_MISMATCH: 'no-verdict',
@@ -389,14 +384,16 @@ export function localPreviewRuntimeStatusV1(
   return 'mixed';
 }
 
+type CoreSource = NonNullable<ReturnType<typeof createLocalPreviewCoreReplacementSource>>;
+
 function coreState(
   binding: LocalCardManifestBindingV1,
   snapshot: LocalSnapshotV1,
   replacements: LocalPreviewReplacementAnalysis | null,
-  verifiedOriginals: ReadonlyMap<string, WorkshopEntryPatchJson> | undefined,
+  source: CoreSource | null,
   defaults: ReadonlyMap<string, boolean> | undefined,
 ): LocalPreviewActualCoreV1 | null {
-  if (binding.status !== 'exact') return null;
+  if (binding.status !== 'exact' || !source) return null;
   const bindings = workshopEntriesById(binding.entries);
   const owners: Record<string, WorkshopEntryPatchTarget> = {};
   for (const { packageId, memberEntryIds } of binding.manifest.preinstalledDlcs ?? []) {
@@ -405,10 +402,7 @@ function coreState(
   const expected = new Map(replacements?.targets.map(target => (
     [localPreviewReplacementTargetKey(target.target), target] as const
   )));
-  const installation = snapshot.tavern?.installation;
-  // A recorded external provider keeps its source identity, even before hydration.
-  const unrecordedPool = !installation?.packages.some(pkg => pkg.packageId === injectionId);
-  let legacyPoolDetected = false;
+  const historical = new Set(source.historicalInjections());
   const entries = Object.freeze([...binding.manifest.entries]
     .sort((left, right) => compareUtf16CodeUnits(left.entryId, right.entryId))
     .map((definition): LocalPreviewActualEntryV1 => {
@@ -422,34 +416,19 @@ function coreState(
       const replacement = expected.get(localPreviewReplacementTargetKey(target));
       // The full source hash remains the admission check. It also covers
       // runtime fields that are outside a script's installed behavior.
-      const expectedBody = replacement !== undefined ? replacement.content
-        : definition.kind === 'script' && localBinding?.status === 'modified'
-          ? verifiedOriginals?.get(definition.entryId) ?? null
-          : undefined;
-      if (expectedBody !== undefined && localBinding && localBinding.sourceIndex !== null) {
-        const comparison = expectedBody === null
-          ? null
-          : compareLocalPreviewCoreContent(definition, snapshot, localBinding.sourceIndex, expectedBody);
+      const judged = replacement !== undefined
+        || (definition.kind === 'script' && localBinding?.status === 'modified')
+        || historical.has(definition.entryId);
+      if (judged && localBinding && localBinding.sourceIndex !== null) {
+        const comparison = replacement === undefined
+          ? definition.kind === 'script' && !source.verified.has(definition.entryId) ? null : source.observe(definition.entryId)
+          : replacement.content === null ? null : source.observe(definition.entryId, replacement);
         const others = diagnostics.filter(({ code }) => (
           code !== 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'
           && code !== 'CARD_MANIFEST_ENTRY_RECURSION_DELAY_CLEARED'
           && code !== 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING'
         ));
-        const legacyPoolTemplate = comparison === 'modified'
-          && replacement !== undefined
-          && replacement.declarations.some(({ packageId }) => packageId === injectionId)
-          && (() => {
-            const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(
-              member => member.sourceEntryId === definition.entryId,
-            );
-            if (slot < 0) return false;
-            const replaceStrings = workshopCharacterPoolLegacyReplaceStrings(replacement.ownerVersion, slot);
-            return replaceStrings.some(replaceString => {
-              const candidate = { ...replacement.content, replaceString };
-              return compareLocalPreviewCoreContent(definition, snapshot, localBinding.sourceIndex!, candidate) === 'exact';
-            });
-          })();
-        if (matchesInstalledContent(comparison) || legacyPoolTemplate) {
+        if (matchesInstalledContent(comparison)) {
           bindingStatus = 'exact';
           diagnostics = others;
         } else if (comparison === 'modified') {
@@ -458,25 +437,6 @@ function coreState(
         } else {
           bindingStatus = 'unverified';
           diagnostics = others;
-        }
-      } else if (
-        unrecordedPool && replacement === undefined
-        && definition.kind === 'regex'
-        && localBinding?.status === 'modified'
-        && localBinding.sourceIndex !== null
-      ) {
-        const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(
-          member => member.sourceEntryId === definition.entryId,
-        );
-        const original = slot >= 0
-          ? verifiedOriginals?.get(definition.entryId) ?? previewerEntryKind('regex').core?.original(definition, null)
-          : null;
-        const legacy = slot >= 0 && matchesLegacyPoolSlot(binding.coreVersion, slot, original, candidate =>
-          compareLocalPreviewCoreContent(definition, snapshot, localBinding.sourceIndex!, candidate) === 'exact');
-        if (legacy) {
-          legacyPoolDetected = true;
-          bindingStatus = 'exact';
-          diagnostics = diagnostics.filter(({ code }) => code !== 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED');
         }
       }
       const enabled = localBinding?.enabled ?? null;
@@ -493,15 +453,8 @@ function coreState(
       });
     }));
   const memberIds = new Set(entries.map(({ entryId }) => entryId));
-  const recorded = installation?.installedBuiltinDlcs;
-  const recordedOn = installation?.coreVersion;
-  const injection = injectionForCard(binding.coreVersion);
-  const installed = recorded && recordedOn
-    ? installedBuiltinDlcsOn(binding.coreVersion, recorded, recordedOn)
-    : legacyPoolDetected && injection
-      ? [...new Set([...Object.values(owners).map(owner => owner.packageId), injection.packageId])]
-        .sort(compareUtf16CodeUnits)
-      : undefined;
+  const installation = snapshot.tavern?.installation;
+  const installed = effectiveBuiltinDlcs(binding.coreVersion, installation, historical.size > 0);
   const automatic = installation?.automaticBuiltinDlcs?.filter(id => installed?.includes(id));
   return Object.freeze({
     kind: 'core',
@@ -509,7 +462,7 @@ function coreState(
     version: binding.coreVersion,
     entries,
     ...(Object.keys(owners).length && { bundleOwners: owners }),
-    ...((Object.keys(owners).length || injection) && {
+    ...(installed && {
       installedBuiltinDlcs: installed,
       ...(automatic?.length && { automaticBuiltinDlcs: automatic }),
     }),
@@ -957,12 +910,14 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
   closure: HydratedReleaseDocumentClosureV1 | null;
   /** The installed configuration's in-place replacements, when its releases are verified. */
   replacements?: LocalPreviewReplacementAnalysis | null;
-  verifiedOriginals?: ReadonlyMap<string, WorkshopEntryPatchJson>;
+  /** The capture's core source, with the originals verified so far. */
+  core?: CoreSource | null;
 }>): LocalPreviewActualStateV1 {
   const defaults = input.replacements?.targets.length
     ? localPreviewReplacementEffectiveDefaults(input.replacements)
     : undefined;
-  const core = coreState(input.binding, input.snapshot, input.replacements ?? null, input.verifiedOriginals, defaults);
+  const source = input.core ?? createLocalPreviewCoreReplacementSource(input.binding, input.snapshot);
+  const core = coreState(input.binding, input.snapshot, input.replacements ?? null, source, defaults);
   const packageProjection = packageStates(
     core?.version,
     input.snapshot,

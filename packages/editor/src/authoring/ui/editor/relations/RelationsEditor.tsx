@@ -52,12 +52,10 @@ import {
   relationTargetName,
   targetLabel,
   useRelationTarget,
-  useRelationTargetName,
 } from './CommonRelationShortcuts';
 import { RelationsPreview } from './RelationsPreview';
 import {
   applyRetiredComponentRelationFix,
-  CHARACTER_POOL_DLC_ID,
   declaredRelationKind,
   isRetiredComponentRelation,
   retiredComponentRelationFix,
@@ -284,7 +282,11 @@ function RelationRow({
   );
 }
 
-/** Why a relation that still names a card component is no longer valid, with its one-step fix. */
+/**
+ * Why a relation that still names a card component is no longer valid, and
+ * what it means on the cards the Draft supports. Only an equivalent target
+ * gets a one-step fix; anything else is the author's edit.
+ */
 function RetiredRelationNotice({
   editable,
   fix,
@@ -297,10 +299,13 @@ function RetiredRelationNotice({
   onFix: () => void;
 }>) {
   const translateCopy = useTranslations(messages);
-  const replacementName = useRelationTargetName(fix.targetId ?? '');
-  const message = fix.kind === 'replace' ? translateCopy('row.componentRetired')
-    : fix.reason === 'conflict' ? translateCopy('row.componentConflictRetired')
-      : translateCopy('row.componentReplacementDeclared', { name: replacementName });
+  const { locale } = useLocale();
+  // Named locally: the repair never looks a target up in the directory.
+  const replacementName = fix.kind === 'review' ? '' : relationTargetName(fix.targetId, undefined, locale);
+  const message = fix.kind === 'replace' ? translateCopy('row.componentRetired', { name: replacementName })
+    : fix.kind === 'remove' ? translateCopy('row.componentReplacementDeclared', { name: replacementName })
+      : fix.targetIds.length ? translateCopy('row.componentCardDependent', { targets: fix.targetIds.join(', ') })
+        : translateCopy('row.componentConflictRetired');
   return (
     <div className="c-relations-row__retired">
       <p id={id}>{message}</p>
@@ -313,7 +318,7 @@ function RetiredRelationNotice({
           type="button"
           variant="outline"
         >
-          {translateCopy(fix.targetId === CHARACTER_POOL_DLC_ID ? 'row.replaceWithCharacterPool' : 'row.replaceWithCore')}
+          {translateCopy('row.replaceWith', { name: replacementName })}
         </Button>
       ) : null}
     </div>

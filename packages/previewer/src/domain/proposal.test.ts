@@ -287,7 +287,8 @@ describe('local preview proposal state', () => {
       coreEntry('daoyuan.worldbook.faction'),
     ] });
     const packageId = 'dlc:daoyuan.example';
-    const core = { ...card.core!, bundleOwners: {
+    // Without a recorded choice, the actual state derives the card's initial membership.
+    const core = { ...card.core!, installedBuiltinDlcs: [packageId], bundleOwners: {
       [PEACH_ENTRY_ID]: { packageId, entryId: PEACH_ENTRY_ID },
       'daoyuan.worldbook.faction': { packageId, entryId: 'daoyuan.worldbook.faction' },
     } };
@@ -327,7 +328,7 @@ describe('local preview proposal state', () => {
       'daoyuan.worldbook.faction': { packageId, entryId: 'daoyuan.worldbook.faction' },
     } };
     const migrate = (removed: boolean) => applyLocalPreviewDirectSwitchActionV1(
-      createLocalPreviewProposalStateV1({ ...card, core: { ...core, installedBuiltinDlcs: removed ? [] : undefined } }),
+      createLocalPreviewProposalStateV1({ ...card, core: { ...core, installedBuiltinDlcs: removed ? [] : [packageId] } }),
       { actionId: 'copy', action: { kind: 'migrate-switches', switches: [
         { entryId: 'daoyuan.worldbook.faction', enabled: false },
         { entryId: PEACH_ENTRY_ID, enabled: true },

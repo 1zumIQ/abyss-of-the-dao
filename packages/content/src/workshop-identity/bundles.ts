@@ -86,6 +86,28 @@ export function isBuiltinDlc(packageId: string): boolean {
   return packageId === injectionId || builtinDlcDefinitions.some(bundle => bundle.packageId === packageId);
 }
 
+/**
+ * The built-in DLCs installed on a card. A recorded membership is read on
+ * this card as `installedBuiltinDlcsOn` reads it. Without a record, the
+ * card's preinstalled DLCs are installed, and on-demand injection only where
+ * the caller's evidence proves a historical effect of it. Undefined when the
+ * card offers no built-in DLC, or records none and has nothing installed: an
+ * apply then records a membership only once one is chosen.
+ */
+export function effectiveBuiltinDlcs(
+  version: string,
+  recorded: Readonly<{ installedBuiltinDlcs?: readonly string[]; coreVersion?: string }> | null | undefined,
+  historicalInjection = false,
+): readonly string[] | undefined {
+  if (!cardDlcs(version).length) return undefined;
+  if (recorded?.installedBuiltinDlcs && recorded.coreVersion) {
+    return installedBuiltinDlcsOn(version, recorded.installedBuiltinDlcs, recorded.coreVersion);
+  }
+  const installed = cardBundles(version).map(({ packageId }) => packageId);
+  if (historicalInjection && injectionForCard(version)) installed.push(injectionId);
+  return installed.length ? installed.sort() : undefined;
+}
+
 export function builtinDlcsForManifest(version: string, hash: string) {
   if (cardBundles(version).length && hash !== registeredCardHash(version)) {
     throw new Error('Unexpected CardManifest hash for built-in DLCs');

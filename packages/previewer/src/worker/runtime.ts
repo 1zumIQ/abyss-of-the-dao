@@ -1,10 +1,11 @@
-import { injectionForCard, injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { planCharacterPool } from '@daoyuan/previewer/domain/character-pool';
 import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registry/snapshot';
-import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
+import { createLocalPreviewCoreReplacementSource, historicalInjectionCandidates } from '@daoyuan/previewer/domain/core-originals';
 import { cardEntryOwner, matchesCardReplacement, type CardBuiltinEntry, type SourceContentHash } from '@daoyuan/domain/card-manifest';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { decodeWorkshopTavernSnapshotBytes, type WorkshopTavernSnapshot } from '@daoyuan/domain/tavern';
 import { CanonicalJsonTextIndex } from '@daoyuan/schema/canonical-json';
 
@@ -1026,24 +1027,12 @@ export class WorkshopPreviewWorkerRuntime {
     if (selected?.includes(injectionId)) {
       for (const { target } of injectionReplacements(binding.coreVersion)) targets.add(target.entryId);
     }
-    // Captures without recorded built-in DLC membership (Ledger v2-v4, no
-    // Ledger, or card files) did not record character-pool replacements. A
-    // modified pool Regex whose CardManifest lacks an embedded tavernRegex
-    // needs its signed original so actual-state can recognize legacy templates.
-    if (injectionForCard(binding.coreVersion) && snapshot.tavern?.installation?.installedBuiltinDlcs === undefined) {
-      const poolEntries = new Set(injectionReplacements(binding.coreVersion).map(({ target }) => target.entryId));
-      const manifestEntries = new Map(binding.manifest.entries.map(entry => [entry.entryId, entry]));
-      for (const entry of binding.entries) {
-        const manifestEntry = manifestEntries.get(entry.entryId);
-        if (
-          entry.kind === 'regex'
-          && entry.status === 'modified'
-          && poolEntries.has(entry.entryId)
-          && !(manifestEntry?.kind === 'regex' && manifestEntry.tavernRegex !== undefined)
-        ) {
-          targets.add(entry.entryId);
-        }
-      }
+    // Only a verified original can tell a historical injection effect from an
+    // edit. A Manifest that embeds the original Regex needs no read.
+    const manifestEntries = workshopEntriesById(binding.manifest.entries);
+    for (const entryId of historicalInjectionCandidates(binding, snapshot)) {
+      const entry = manifestEntries.get(entryId);
+      if (!(entry?.kind === 'regex' && entry.tavernRegex !== undefined)) targets.add(entryId);
     }
     for (const { target } of snapshot.tavern?.installation?.replacements ?? []) {
       if (isCardOwner(target.packageId)) targets.add(target.entryId);

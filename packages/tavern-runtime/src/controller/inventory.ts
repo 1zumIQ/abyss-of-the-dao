@@ -1,5 +1,5 @@
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
-import { hasFullBuiltinDlcs, installedBuiltinDlcsOn } from '@daoyuan/content/workshop-identity';
+import { effectiveBuiltinDlcs, hasFullBuiltinDlcs } from '@daoyuan/content/workshop-identity';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { cardBundles, bundleUid, compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
 import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
@@ -587,10 +587,8 @@ function projectRuntimeContent(
     if (entry.enabled) builtins.set(entry.uid, { primaryKeys: entry.strategy.keys });
   }
   const card = registeredCardByName(cardName);
-  const recorded = managed?.ledger.installedBuiltinDlcs;
-  const recordedOn = managed?.ledger.coreVersion;
-  if (recorded && recordedOn && card) {
-    const installed = new Set(installedBuiltinDlcsOn(card.coreVersion, recorded, recordedOn));
+  if (card) {
+    const installed = new Set(effectiveBuiltinDlcs(card.coreVersion, managed?.ledger));
     for (const bundle of cardBundles(card.coreVersion)) {
       if (!installed.has(bundle.packageId)) for (const uid of bundle.uids) builtins.delete(uid);
     }

@@ -1,6 +1,6 @@
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 
-import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
+import { interpretReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
 import type { ConsumerExactReleaseV1 } from './public-index-query';
 import type { Route } from 'next';
 import { registryPresentationMessages } from './translations';
@@ -19,6 +19,11 @@ import {
   workshopPublisherPagePath,
 } from './routes';
 
+/**
+ * The owners one signed relation constrains on the chosen card, when they
+ * differ from the declared target. Without a card, the published no-card
+ * reading stands.
+ */
 export function interpretedReleaseTarget(
   kind: 'dependency' | 'conflict',
   relation: ConsumerExactReleaseV1['relations']['dependencies'][number],
@@ -26,11 +31,10 @@ export function interpretedReleaseTarget(
 ) {
   if (!coreVersion) return relation.interpretedTargetId;
   const declared = { [relation.targetId]: relation.range };
-  const relations = normalizeReleaseRelations({
+  const [interpreted] = interpretReleaseRelations({
     dependencies: kind === 'dependency' ? declared : {}, conflicts: kind === 'conflict' ? declared : {},
   }, { coreVersion });
-  const owners = kind === 'dependency' ? relations.dependencies : relations.conflicts;
-  return owners.map(item => item.targetId).filter(id => id !== relation.targetId).join(', ');
+  return interpreted!.targetIds.filter(id => id !== relation.targetId).join(', ');
 }
 
 export type PublicDirectoryQuery = ReturnType<

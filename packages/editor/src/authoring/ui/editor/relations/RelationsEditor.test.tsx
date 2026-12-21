@@ -319,14 +319,17 @@ describe('directory search', () => {
 });
 
 describe('relations that still name a card component', () => {
+  const creatorId = 'daoyuan.character_creator';
+  const creatorDlcId = 'dlc:daoyuan.character_creator';
+
   it('shows a component dependency as no longer valid and replaces it with core in one step, keeping its range', async () => {
     renderEditor({ dependencies: { 'daoyuan.realm.xuantian': '^5.5.0' }, conflicts: {} });
     const retired = row(dependencyList(), 'daoyuan.realm.xuantian');
     expect(within(retired).getByText(t('row.compatibleUpdates', { version: '5.5.0' })))
-      .toHaveAccessibleDescription(t('row.componentRetired'));
+      .toHaveAccessibleDescription(t('row.componentRetired', { name: coreName }));
     expect(within(retired).getByRole('button', { name: t('row.compatible') })).toBeDisabled();
 
-    fireEvent.click(within(retired).getByRole('button', { name: t('row.replaceWithCore') }));
+    fireEvent.click(within(retired).getByRole('button', { name: t('row.replaceWith', { name: coreName }) }));
     await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
 
     expect(within(row(dependencyList(), 'daoyuan.core')).getByText(t('row.compatibleUpdates', { version: '5.5.0' }))).toBeVisible();
@@ -337,7 +340,8 @@ describe('relations that still name a card component', () => {
 
   it('replaces the Workshop character injection dependency with the character-pool DLC', async () => {
     renderEditor({ dependencies: { [injectionComponentId]: '^5.5.0', 'daoyuan.core': '^5.5.0' }, conflicts: {} });
-    fireEvent.click(within(row(dependencyList(), injectionComponentId)).getByRole('button', { name: t('row.replaceWithCharacterPool') }));
+    fireEvent.click(within(row(dependencyList(), injectionComponentId))
+      .getByRole('button', { name: t('row.replaceWith', { name: characterName }) }));
     await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
 
     expect(api.saveRelationsSection).toHaveBeenCalledWith(draftId, 1, {
@@ -345,11 +349,42 @@ describe('relations that still name a card component', () => {
     });
   });
 
+  it.each(['dependencies', 'conflicts'] as const)(
+    'replaces creator %s with the built-in DLC every supported card reads it as, keeping the range',
+    async (kind) => {
+      const component = { [creatorId]: '*' };
+      renderEditor({ dependencies: { 'daoyuan.core': '^5.6.0', ...kind === 'dependencies' && component }, conflicts: kind === 'conflicts' ? component : {} });
+      const list = kind === 'dependencies' ? dependencyList() : conflictList();
+      fireEvent.click(within(row(list, creatorId)).getByRole('button', { name: t('row.replaceWith', { name: creatorDlcId }) }));
+      await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
+
+      expect(api.saveRelationsSection).toHaveBeenCalledWith(draftId, 1, kind === 'dependencies'
+        ? { dependencies: { 'daoyuan.core': '^5.6.0', [creatorDlcId]: '*' }, conflicts: {} }
+        : { dependencies: { 'daoyuan.core': '^5.6.0' }, conflicts: { [creatorDlcId]: '*' } });
+    },
+  );
+
+  it('names the replacement locally without searching the directory for it', async () => {
+    renderEditor({ dependencies: { 'daoyuan.core': '^5.6.0' }, conflicts: { [creatorId]: '*' } });
+    expect(within(row(conflictList(), creatorId)).getByRole('button', { name: t('row.replaceWith', { name: creatorDlcId }) })).toBeVisible();
+    await clock.advance(SEARCH_DEBOUNCE_MS);
+
+    expect(api.searchRegistryTargets).not.toHaveBeenCalledWith(creatorDlcId);
+  });
+
+  it('offers no one-step fix where the meaning depends on the card', () => {
+    // Without a core range, cards before the creator DLC read the dependency as the core.
+    renderEditor({ dependencies: { [creatorId]: '*' }, conflicts: {} });
+    const retired = row(dependencyList(), creatorId);
+    expect(within(retired).getByText(t('row.componentCardDependent', { targets: `daoyuan.core, ${creatorDlcId}` }))).toBeVisible();
+    expect(within(retired).queryByRole('button', { name: /^Replace with/u })).not.toBeInTheDocument();
+  });
+
   it('never rewrites a component relation until the author applies the fix', async () => {
     renderEditor({ dependencies: { 'daoyuan.realm.xuantian': '>=5.5.0' }, conflicts: {} });
     const range = screen.getByRole('textbox', { name: t('row.rangeFor', { name: 'daoyuan.realm.xuantian' }) });
     expect(range).toBeInvalid();
-    expect(range).toHaveAccessibleDescription(t('row.componentRetired'));
+    expect(range).toHaveAccessibleDescription(t('row.componentRetired', { name: coreName }));
     await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
 
     expect(api.saveRelationsSection).not.toHaveBeenCalled();
@@ -359,15 +394,22 @@ describe('relations that still name a card component', () => {
     renderEditor({ dependencies: { 'daoyuan.realm.xuantian': '^5.5.0', 'daoyuan.core': '>=5.6.0' }, conflicts: {} });
     const retired = row(dependencyList(), 'daoyuan.realm.xuantian');
     expect(within(retired).getByText(t('row.componentReplacementDeclared', { name: coreName }))).toBeVisible();
-    expect(within(retired).queryByRole('button', { name: t('row.replaceWithCore') })).not.toBeInTheDocument();
+    expect(within(retired).queryByRole('button', { name: t('row.replaceWith', { name: coreName }) })).not.toBeInTheDocument();
     expect(within(retired).getByRole('button', { name: t('row.remove', { name: 'daoyuan.realm.xuantian' }) })).toBeEnabled();
   });
 
-  it('asks to remove a component conflict, which has no replacement', () => {
-    renderEditor({ dependencies: {}, conflicts: { [statusbarId]: '*' } });
+  it('lists every status bar a status-bar conflict means, leaving the edit to the author', () => {
+    renderEditor({ dependencies: { 'daoyuan.core': '^5.7.0' }, conflicts: { [statusbarId]: '*' } });
     const retired = row(conflictList(), statusbarId);
-    expect(within(retired).getByText(t('row.componentConflictRetired'))).toBeVisible();
-    expect(within(retired).queryByRole('button', { name: t('row.replaceWithCore') })).not.toBeInTheDocument();
+    expect(within(retired).getByText(t('row.componentCardDependent', {
+      targets: 'dlc:daoyuan.chiyu_statusbar, dlc:daoyuan.mvu_statusbar, dlc:daoyuan.qiyue_statusbar',
+    }))).toBeVisible();
+    expect(within(retired).queryByRole('button', { name: /^Replace with/u })).not.toBeInTheDocument();
+  });
+
+  it('asks to remove a conflict with a component no supported card carries', () => {
+    renderEditor({ dependencies: {}, conflicts: { 'daoyuan.removed.long_gone': '*' } });
+    expect(within(row(conflictList(), 'daoyuan.removed.long_gone')).getByText(t('row.componentConflictRetired'))).toBeVisible();
   });
 });
 

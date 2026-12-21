@@ -50,7 +50,7 @@ type CapturedCore = NonNullable<ReturnType<typeof createLocalPreviewCoreReplacem
 
 /** Pure merge callers need only published originals. Capture-backed previews also resolve physical records. */
 export type LocalPreviewCoreReplacementSource = Pick<CapturedCore, 'version' | 'original' | 'history'>
-  & Partial<Pick<CapturedCore, 'preinstalledDlcs' | 'canReplace' | 'observed' | 'compare'>>
+  & Partial<Pick<CapturedCore, 'preinstalledDlcs' | 'canReplace' | 'observed' | 'compare' | 'observe' | 'historicalInjections'>>
   & Readonly<{
     definitions: ReadonlyMap<string, Pick<CardBuiltinEntry, 'kind'> & Partial<Pick<CardBuiltinEntry, 'sourceBinding'>>>;
   }>;

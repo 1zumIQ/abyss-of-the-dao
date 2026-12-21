@@ -1,7 +1,8 @@
 import 'server-only';
 
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import { injectionId, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { reservedPackageRecord } from '@daoyuan/domain/resolution/historical-relations';
 
 import {
   lowestWorkshopEntryContentVersion,
@@ -137,8 +138,8 @@ export function projectTrustedPackage(input: Readonly<{
   // Opening-only releases are published data, not resolver installation candidates.
   if (hasPublishedMarker && projectedReleases.length === 0) return null;
   if (packageRecord.deletedAt !== null) {
-    // The retired external injection is history. Its tombstone cannot occupy the card node.
-    if (packageRecord.packageId === injectionId) return null;
+    // A tombstone under a built-in ID is retired history. It cannot occupy the card node.
+    if (reservedPackageRecord(packageRecord.packageId, true) === 'retired') return null;
     return {
       availability: 'unavailable',
       id: packageRecord.packageId,

@@ -29,7 +29,6 @@ import { cardDlcs, injectionId, injectionForCard, isBuiltinDlc, workshopPackageT
 
 import {
   deepFreezeLocalPreviewValue,
-  installedCardBundles,
   type LocalPreviewActualCoreV1,
   type LocalPreviewActualEntryV1,
   type LocalPreviewActualPackageV1,
@@ -582,9 +581,9 @@ function proposedCoreFromActual(
       proposedEntryFromActual(entry, execution, 'core')
     ))),
   };
-  if (!core.bundleOwners && core.installedBuiltinDlcs === undefined) return Object.freeze(proposed);
+  const installed = core.installedBuiltinDlcs;
+  if (installed === undefined) return Object.freeze(proposed);
   // A built-in only a dependency required is no root: it leaves with its last dependent.
-  const installed = installedCardBundles(core);
   const automatic = new Set(core.automaticBuiltinDlcs);
   return Object.freeze(withBuiltinMembership(proposed, installed, installed.filter(id => !automatic.has(id))));
 }
@@ -1395,7 +1394,7 @@ export async function prepareLocalPreviewProposalActionV1(
   // Only propose removing conflicting inherited bundles. Explicit additions stay roots.
   // The solver reports one conflict per attempt, so exclude each in turn.
   if (result.status === 'unsatisfiable' && selection.actual?.core) {
-    const inherited = installedCardBundles(selection.actual.core);
+    const inherited = selection.actual.core.installedBuiltinDlcs ?? [];
     const explicit = explicitBuiltinAdditions(action);
     const removable = new Set<string>();
     let attempt: LocalPreviewResolutionResultV1 = result;

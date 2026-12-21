@@ -84,6 +84,7 @@ type RelationFact = Readonly<{
   targetNodeId: string | null;
   targetKind: LocalPreviewViewModelRelationTargetKindV1;
   range: string;
+  declaredAs?: readonly string[];
   presence: Exclude<LocalPreviewGraphSidePresenceV1, 'absent'>;
   satisfaction: LocalPreviewHistoricalRelationSatisfactionV1;
   verification: LocalPreviewGraphEdgeViewModelV1['verification'];
@@ -140,6 +141,7 @@ function relationFacts(
     targetNodeId: nodeIdByOwnerId.get(relation.target.id) ?? null,
     targetKind: relation.target.kind,
     range: relation.range,
+    ...(relation.declaredAs && { declaredAs: relation.declaredAs }),
     presence: relation.presence,
     satisfaction: relation.satisfaction,
     verification: relation.verification,
@@ -182,6 +184,7 @@ function relationDeclaration(
     declaredByNodeId: fact.declaredByNodeId,
     targetNodeId: fact.targetNodeId,
     range: fact.range,
+    ...(fact.declaredAs && { declaredAs: fact.declaredAs }),
   };
 }
 
@@ -255,7 +258,8 @@ function declarationsEqual(
     const other = right[index];
     return declaration.declaredByNodeId === other?.declaredByNodeId
       && declaration.targetNodeId === other.targetNodeId
-      && declaration.range === other.range;
+      && declaration.range === other.range
+      && (declaration.declaredAs ?? []).join('\u0000') === (other.declaredAs ?? []).join('\u0000');
   });
 }
 
@@ -431,6 +435,7 @@ function unresolvedChange(
 function buildUnresolvedRelations(
   actualFacts: readonly RelationFact[],
   proposedFacts: readonly RelationFact[],
+  registryIndex: VerifiedPinnedRegistryIndexV1 | null | undefined,
 ): readonly LocalPreviewGraphUnresolvedRelationV1[] {
   const accumulators = new Map<string, UnresolvedAccumulator>();
   addUnresolvedFacts(accumulators, actualFacts, 'actual');
@@ -452,6 +457,7 @@ function buildUnresolvedRelations(
           || relation.proposed?.diagnosticCode === 'RELEASE_INELIGIBLE'
           ? 'blocked' as const
           : 'none' as const;
+      const declaredAs = (relation.proposed ?? relation.actual)?.declaredAs;
       return {
         relationId,
         kind: relation.kind,
@@ -459,6 +465,8 @@ function buildUnresolvedRelations(
         targetOwnerId: relation.targetOwnerId,
         targetKind: relation.targetKind,
         targetNodeId: relation.targetNodeId,
+        targetLabel: localPreviewViewModelNodeLabel(relation.targetKind, relation.targetOwnerId, null, registryIndex),
+        ...(declaredAs && { declaredAs }),
         ranges: {
           actual: relation.actual?.range ?? null,
           proposed: relation.proposed?.range ?? null,
@@ -693,6 +701,7 @@ export function createLocalPreviewGraphViewModelV1(
   const unresolvedRelations = buildUnresolvedRelations(
     actualFacts,
     proposedFacts,
+    input.registryIndex,
   );
   const relationCodesByNodeId = proposedRelationDiagnosticCodesByNodeId(
     proposedFacts,
