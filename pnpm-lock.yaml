@@ -1238,6 +1238,9 @@ importers:
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../../packages/data
+      '@daoyuan/tavern-runtime':
+        specifier: workspace:*
+        version: link:../../packages/tavern-runtime
       '@daoyuan/workers-builds':
         specifier: workspace:*
         version: link:../../tooling/workers-builds
@@ -4321,12 +4324,6 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
-      '@daoyuan/previewer':
-        specifier: workspace:*
-        version: link:../previewer
-      '@daoyuan/registry':
-        specifier: workspace:*
-        version: link:../registry
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.61.1

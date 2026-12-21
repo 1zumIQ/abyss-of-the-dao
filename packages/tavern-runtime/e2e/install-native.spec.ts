@@ -7,14 +7,12 @@ import { test, expect, type Page } from '@playwright/test';
 import { z } from 'zod';
 import type { WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
 import { expectPreviewApplied, loadNativeFixture, post, verifyNativeFixture, type NativeFixture } from './install-fixture';
-import { buildInstallWorker } from './install-build';
-import { creatorMatches, installFixtureSchema } from '../src/entrypoint/__fixtures__/install-input';
+import { creatorMatches, installFixtureSchema } from '../testing/install-input';
 import type { createInstallHarness } from '../src/entrypoint/__fixtures__/install-native';
 import { answerHelperScriptConsentIfAsked, expectHelperConsentPending } from './helper-consent';
 
 let fixture: NativeFixture;
 let inputs: z.infer<typeof installFixtureSchema>;
-let workerSource: string;
 let javascript: string;
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryRoot = path.resolve(packageRoot, '../..');
@@ -30,9 +28,8 @@ test.beforeAll(async () => {
   const inputsPath = process.env.CREATOR_INSTALL_FIXTURE;
   if (!inputsPath) throw new Error('Set CREATOR_INSTALL_FIXTURE to a local fixture JSON path.');
   inputs = installFixtureSchema.parse(JSON.parse(await readFile(inputsPath, 'utf8')));
-  workerSource = await buildInstallWorker(packageRoot, inputs.variants[0]!);
   const bundle = await build({ absWorkingDir: packageRoot, entryPoints: [path.join(packageRoot, 'src/entrypoint/__fixtures__/install-native.ts')], bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'CreatorInstallHarness', target: 'es2022' });
-  javascript = bundle.outputFiles[0]!.text;
+  javascript = await readFile(inputsPath + '.preview.js', 'utf8') + '\n' + bundle.outputFiles[0]!.text;
 });
 
 test.beforeEach(async ({ request }) => verifyNativeFixture(request, fixture));
@@ -45,7 +42,7 @@ async function connectNativeHarness(page: Page, version: string, originalCreator
     await page.addScriptTag({ content: javascript });
     const variant = inputs.variants.find(item => item.bindings[version]);
     if (!variant) throw new Error(`No signed creator release for ${version}`);
-    await page.evaluate(({ json, version, workerSource, originalCreator }) => {
+    await page.evaluate(({ json, version, originalCreator }) => {
       const nativeSource = () => {
         const nativeFrame = Array.from(document.querySelectorAll('iframe')).find(frame => {
           try { return frame.id.includes('script') && typeof Reflect.get(frame.contentWindow!, 'getCurrentCharacterId') === 'function'; } catch { return false; }
@@ -54,8 +51,8 @@ async function connectNativeHarness(page: Page, version: string, originalCreator
         return nativeFrame.contentWindow;
       };
       const target = window as unknown as TestWindow;
-      target.__creatorInstallHarness = target.CreatorInstallHarness.createInstallHarness(nativeSource, JSON.parse(json), version, workerSource, originalCreator);
-    }, { json: JSON.stringify(variant), version, workerSource, originalCreator });
+      target.__creatorInstallHarness = target.CreatorInstallHarness.createInstallHarness(nativeSource, JSON.parse(json), version, originalCreator);
+    }, { json: JSON.stringify(variant), version, originalCreator });
 }
 
 for (const version of CARD_MANIFEST_CORE_VERSIONS) {

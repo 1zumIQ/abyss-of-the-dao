@@ -8,8 +8,8 @@ import {
   type OpeningFortuneCandidate,
 } from '@daoyuan/domain/opening/draft';
 import type { OpeningIssueCode } from '@daoyuan/domain/opening/issues';
-import rawSnapshot from './builtin-data.json';
-import rawCardIdentities from './card-identities.json';
+import rawSnapshot from './builtin-data.json' with { type: 'json' };
+import rawCardIdentities from './card-identities.json' with { type: 'json' };
 import {
   openingCompanionCategory,
   openingSourceDataSchema,

@@ -1,4 +1,5 @@
 /** Local CLI fixture: signed inputs for the real Scripts controller; no remote writes. */
+import { buildInstallPreview } from './install-build';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
@@ -95,5 +96,6 @@ async function buildVariant({ target, versions, dependencies }: typeof variants[
 
 const fixture = { kind: 'daoyuan-creator-native-install', variants: await Promise.all(variants.map(buildVariant)) };
 await mkdir(path.dirname(path.resolve(outputPath)), { recursive: true });
+await buildInstallPreview(outputPath, fixture.variants[0]!);
 await writeFile(outputPath, JSON.stringify(fixture));
 process.stdout.write(`Created local signed native-install inputs: ${path.resolve(outputPath)}\n`);

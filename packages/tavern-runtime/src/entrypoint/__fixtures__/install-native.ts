@@ -1,6 +1,6 @@
 import { decodeWorkshopTavernSnapshotBytes, type WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
 import { nativeInstallClient } from './install-client';
-import { capturedCreatorOriginals, creatorMatches, type InstallVariant } from './install-input';
+import { capturedCreatorOriginals, creatorMatches, type InstallVariant } from '../../../testing/install-input';
 import { workshopTavernWorldbookName } from '../../domain';
 import { createWorkshopTavernOwnerBridge } from '../owner-bridge';
 import { createPublishedWorkshopTavernCoreCardSource } from '../../runtime/core-card-source';
@@ -13,10 +13,10 @@ import type * as Effect from 'effect/Effect';
  * restore the original.
  */
 export function createInstallHarness(
-  sourceWindow: () => Window, fixture: InstallVariant, version: string, workerSource: string, originalCreator: WorkshopTavernObservedRegexV1 | null,
+  sourceWindow: () => Window, fixture: InstallVariant, version: string, originalCreator: WorkshopTavernObservedRegexV1 | null,
 ) {
   let pristineCreator = originalCreator;
-  const { adapter, capture, apply, events } = nativeInstallClient(sourceWindow, fixture, workerSource, {
+  const { adapter, capture, apply, events } = nativeInstallClient(sourceWindow, fixture, {
     coreCardSource: createPublishedWorkshopTavernCoreCardSource({ originals: capturedCreatorOriginals(fixture.target, () => pristineCreator) }),
   });
   let staleRegexCapture: Effect.Success<ReturnType<typeof adapter.captureCharacterRegexes>> | null = null;
@@ -29,11 +29,9 @@ export function createInstallHarness(
         pristineCreator = snapshot.regexes.find(item => creatorMatches(fixture.bindings[version]!, item.regex))?.regex ?? null;
       }
       if (!pristineCreator) throw new Error('Original creator missing from the registered card');
-      const creator = fixture.packages.find(pkg => pkg.kind === 'creator')!;
-      const { plan, proposed, terminal: result } = await apply(captured, { original: pristineCreator, target: fixture.target },
-        session => installed
-          ? session.setPackageIntents(fixture.packages.map(({ packageId }) => ({ packageId, intent: { operation: 'add-unlocked' } })))
-          : session.setPackageIntent(creator.packageId, { operation: 'remove' }));
+      const { plan, proposed, terminal: result } = await apply(captured, {
+        installed, creator: { original: pristineCreator, target: fixture.target },
+      });
       if (result.type !== 'result') throw new Error(`Native apply failed: ${JSON.stringify(result)}`);
       const finalSnapshot = decodeWorkshopTavernSnapshotBytes(result.snapshotBytes);
       return { plan, proposed, sourceSnapshotId: result.sourceSnapshotId, snapshot: finalSnapshot, originalCreator: pristineCreator, managedWorldbookName: finalSnapshot.installation ? workshopTavernWorldbookName(finalSnapshot.installation.installationId) : null, events };

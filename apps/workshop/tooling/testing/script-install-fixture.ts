@@ -1,5 +1,6 @@
 /** Local CLI fixture: signed script packages for the real Scripts controller; no remote writes. */
 import { createHash } from 'node:crypto';
+import { buildInstallPreview } from './install-build';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
@@ -131,5 +132,6 @@ const fixture = {
   })),
 };
 await mkdir(path.dirname(path.resolve(outputPath)), { recursive: true });
+await buildInstallPreview(outputPath, fixture);
 await writeFile(outputPath, JSON.stringify(fixture));
 process.stdout.write(`Created local signed script install inputs: ${path.resolve(outputPath)} (Index v${indexWire.schemaVersion})\n`);

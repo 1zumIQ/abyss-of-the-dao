@@ -1,7 +1,7 @@
 import { acceptWorkshopRegistrySnapshotBytesValue } from '@daoyuan/registry/client/snapshot-bytes';
 import { attachWorkshopPreviewWorker, type WorkshopPreviewWorkerHost } from '@daoyuan/previewer/worker/runtime';
 import { createDirectBrowserLocalPreviewSolverKernelV1 } from '@daoyuan/previewer/worker/direct-wasm-resolver-kernel';
-import { capturedCreatorOriginals, previewInputSchema } from '../src/entrypoint/__fixtures__/install-input';
+import { capturedCreatorOriginals, previewInputSchema } from '@daoyuan/tavern-runtime/testing/install-input';
 
 export function startInstallPreview(wasmModuleUrl: string) {
   self.addEventListener('message', ({ data }: MessageEvent<unknown>) => {

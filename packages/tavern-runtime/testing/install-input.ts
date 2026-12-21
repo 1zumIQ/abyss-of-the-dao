@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/domain/dymod/contracts';
 import { matchesBuiltinBinding, regexSourceBindingSchemaV1, type RegexSourceBindingV1 } from '@daoyuan/domain/card-manifest';
-import { workshopTavernObservedRegexSchemaV1, workshopTavernReplacementTargetSchemaV1, type WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
+import { workshopTavernObservedRegexSchemaV1, workshopTavernReplacementTargetSchemaV1, type WorkshopTavernFrameMessage, type WorkshopTavernSnapshot, type WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
 import { verifyCardOriginal, type WorkshopCardOriginalsReader } from '@daoyuan/card-data/card-originals';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { projectTavernOriginalToWorkshopEntryContent } from '@daoyuan/rules/tavern-projection';
@@ -33,7 +33,18 @@ export const scriptInstallFixtureSchema = signed.extend({
 export type InstallVariant = z.infer<typeof variant>;
 export type ScriptFixture = z.infer<typeof scriptInstallFixtureSchema>;
 export const previewInputSchema = variant.pick({ target: true }).extend({ original: workshopTavernObservedRegexSchemaV1 }).nullable();
-export type PreviewInput = z.infer<typeof previewInputSchema>;
+/** One reviewed target package: a fixture release and the user's per-entry choices. */
+export type ScriptInstallTarget = readonly Readonly<{
+  release: string;
+  entries: readonly Readonly<{ entryId: string; enabled: boolean; restore?: boolean }>[];
+}>[];
+
+type Prepare = Extract<WorkshopTavernFrameMessage, { type: 'prepare-apply' }>;
+export type PrepareInstall = (
+  fixture: InstallVariant | ScriptFixture,
+  captured: { snapshot: WorkshopTavernSnapshot; snapshotBytes: Uint8Array },
+  request: { target: ScriptInstallTarget } | { installed: boolean; creator: NonNullable<z.infer<typeof previewInputSchema>> },
+) => Promise<Pick<Prepare, 'plan' | 'registrySnapshot' | 'historicalDocuments' | 'artifacts'> & { proposed: string[] }>;
 
 export function creatorMatches(binding: RegexSourceBindingV1, regex: { id?: unknown; scriptName?: unknown }) {
   return typeof regex.id === 'string' && typeof regex.scriptName === 'string'
