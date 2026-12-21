@@ -67,6 +67,7 @@ import {
   workshopTavernMaintenanceHandleSchemaV1,
   workshopTavernMaintenanceRepairsSchemaV1,
   workshopTavernMaintenanceSummarySchemaV1,
+  workshopTavernResetSummarySchemaV1,
 } from './maintenance';
 
 export { WORKSHOP_TAVERN_PROTOCOL_LIMITS, sameHostValue } from './host-primitives';
@@ -260,6 +261,17 @@ export function splitWorkshopManagedEntryMarker(value: string) {
     packageId: artifactClaim.slice(0, separator),
     artifactSha256Prefix: artifactClaim.slice(separator + 1),
   };
+}
+
+/**
+ * Reset's coarse recognition: the shared marker syntax under a Workshop
+ * package namespace, whatever its other segments hold. It never proves
+ * which package or installation owns the item.
+ */
+export function hasWorkshopManagedEntryNamespace(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const namespace = splitWorkshopManagedEntryMarker(value)?.namespace.toLowerCase();
+  return WORKSHOP_PACKAGE_TYPES.some((type) => type === namespace);
 }
 
 export function parseWorkshopManagedEntryMarkerV1(
@@ -2376,6 +2388,18 @@ function addCardRegexSwitchIssues(
 }
 
 /**
+ * Whether a plan V3 target installs nothing: no package, no built-in DLC and
+ * no replacement declaration. Only such a target may retire its installation.
+ */
+export function workshopTavernApplyTargetInstallsNothingV3(
+  target: Pick<z.infer<typeof workshopTavernApplyTargetSchemaV3>, 'packages' | 'installedBuiltinDlcs' | 'replacements'>,
+): boolean {
+  return target.packages.length === 0
+    && !target.installedBuiltinDlcs?.length
+    && target.replacements.every(({ declarations }) => declarations.length === 0);
+}
+
+/**
  * Plan V3: the card is one core. It carries no component selection and no
  * implementation switch. Built-in entries change only their native switch
  * here; every content change to an existing entry, built-in or package-owned,
@@ -2389,7 +2413,15 @@ export const workshopTavernApplyPlanSchemaV3 = z.strictObject({
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
   source: workshopTavernApplySourceSchemaV3,
   target: workshopTavernApplyTargetSchemaV3,
+  /**
+   * Deletes the installation: after the target, which installs nothing, is
+   * persisted and verified, the host unlinks and deletes its Workshop worldbook.
+   */
+  retire: z.literal(true).optional(),
 }).superRefine((plan, context) => {
+  if (plan.retire && !workshopTavernApplyTargetInstallsNothingV3(plan.target)) {
+    context.addIssue({ code: 'custom', path: ['retire'], message: 'A retiring plan must install nothing' });
+  }
   addPlanReleaseClosureIssues(plan, context);
   addCardRegexSwitchIssues(plan.source.cardRegexes, plan.target.cardRegexes, context);
   addSourceSwitchTransitionIssues(plan.source.primaryWorldbooks, plan.target.primaryWorldbooks, context);
@@ -2566,12 +2598,29 @@ export const workshopTavernHistoricalDocumentsSchema = z.array(
 ).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages).readonly();
 export type WorkshopTavernHistoricalDocuments = z.infer<typeof workshopTavernHistoricalDocumentsSchema>;
 
-/** Frame V3 prepares a plan V3; every other command keeps its frame V2 shape. */
+/**
+ * Frame V3 prepares a plan V3 and a current-card reset; every other command
+ * keeps its frame V2 shape. A reset is applied by `apply-maintenance`.
+ */
 export const workshopTavernFrameMessageDataSchemaV3 = z.discriminatedUnion(
   'type',
   [
     ...workshopTavernFrameOtherMessageSchemasV1,
     ...workshopTavernFrameMaintenanceMessageSchemasV1,
+    z.strictObject({
+      ...frameMessageBase,
+      type: z.literal('prepare-reset'),
+      actionId: actionIdSchema,
+      inspectionId: opaqueIdSchema,
+      /**
+       * The current card's published manifest from the page's pinned Registry
+       * Index, when it has one. The host decodes it with the card manifest
+       * schema, which itself reads Tavern contracts, and uses it only once it
+       * hashes to the card Scripts registers; otherwise reset restores no
+       * core original.
+       */
+      cardManifest: z.record(z.string(), z.json()).optional(),
+    }),
     workshopTavernFramePrepareApplyMessageSchemaV1.extend({
       plan: workshopTavernApplyPlanSchemaV3,
       historicalDocuments: workshopTavernHistoricalDocumentsSchema.optional(),
@@ -3223,7 +3272,6 @@ const workshopTavernHostReadyMessageSchemaV2 = workshopTavernHostReadyMessageSch
 /** A decoded installation Ledger as maintenance presents it: package identity only. */
 const workshopTavernInspectedInstallationSchemaV1 = z.strictObject({
   revision: positiveSafeIntegerSchema,
-  replacementCount: z.number().int().nonnegative().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).default(0),
   packages: z.array(z.strictObject({
     packageId: boundedIdentifierSchema,
     displayName: workshopDymodPackageDisplayNameSchemaV1,
@@ -3336,7 +3384,17 @@ const workshopTavernHostMaintenancePreparedMessageSchemaV1 = z.strictObject({
   planHash: lowercaseSha256Schema,
   summary: workshopTavernMaintenanceSummarySchemaV1,
 });
-/** The mutation terminal of a maintenance apply, carrying its verifying inspection. */
+/** A prepared current-card reset, confirmed apart from repairs by its own counts. */
+const workshopTavernHostResetPreparedMessageSchemaV1 = z.strictObject({
+  ...hostMessageBase,
+  type: z.literal('reset-prepared'),
+  actionId: actionIdSchema,
+  inspectionId: opaqueIdSchema,
+  previewId: opaqueIdSchema,
+  planHash: lowercaseSha256Schema,
+  summary: workshopTavernResetSummarySchemaV1,
+});
+/** The mutation terminal of a maintenance apply or reset, carrying its verifying inspection. */
 const workshopTavernHostMaintenanceResultMessageSchemaV1 = z.strictObject({
   ...hostMessageBase,
   type: z.literal('maintenance-result'),
@@ -3425,6 +3483,7 @@ export const workshopTavernHostMessageDataSchemaV8 = z.discriminatedUnion('type'
   ...workshopTavernHostCommonMessages,
   workshopTavernHostInstallationsMessageSchemaV1.extend({ inspection: workshopTavernInstallationInspectionSchemaV2 }),
   workshopTavernHostMaintenancePreparedMessageSchemaV1,
+  workshopTavernHostResetPreparedMessageSchemaV1,
   workshopTavernHostMaintenanceResultMessageSchemaV1,
   workshopTavernHostFailureMessageSchemaV1.extend({
     diagnostic: workshopTavernFailureDiagnosticSchemaV7.optional(),
@@ -3546,7 +3605,7 @@ function lowerWorkshopTavernFrameMessageV3(message: WorkshopTavernFrameMessageV3
  * same; one that switches or upgrades the character-pool implementation has
  * none and fails to decode, so the page reloads. Workshop writes the lowest
  * version that represents a message exactly: v1 or v2 for everything but a
- * plan, which is always v3. A host released before v3 rejects that plan at the
+ * plan or a reset, which are always v3. A host released before v3 rejects that plan at the
  * message port before preparing it, and the page reports an incompatible
  * controller; reloading Tavern loads current Scripts.
  */
@@ -3634,7 +3693,7 @@ const workshopTavernHostMessageEnvelopeSchemaV12 = createEnvelopeSchema(
  * but a failure that names its write conflict, which needs v10, a script
  * namesake or cache-conflict differences, which need v11, or a failure that
  * names an in-place replacement, which requires v12. An inspection with
- * native migration switch choices also requires v12.
+ * native migration switch choices and a prepared reset also require v12.
  */
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,

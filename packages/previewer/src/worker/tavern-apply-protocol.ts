@@ -33,6 +33,11 @@ const workshopTavernApplyWorkerRequestSchema = z.strictObject({
   requestId: requestIdSchema,
   snapshotId: workshopTavernSnapshotSchemaV4.shape.snapshotId,
   sessionRevision: sessionRevisionSchema,
+  /**
+   * The page is deleting the card's installation: the plan retires it when
+   * its target installs nothing, and is an ordinary plan otherwise.
+   */
+  retire: workshopTavernApplyPlanSchemaV3.shape.retire,
 });
 
 const workshopTavernReleaseDocumentTransferSchema = z.strictObject({

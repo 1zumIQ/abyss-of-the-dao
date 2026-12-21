@@ -14,7 +14,7 @@ import { withoutBindingEntries } from '../../domain';
 import { thrownAsFailure } from '../../shared/host-effect';
 import { domainHash, sha256Hex } from '../support';
 
-import { inspectCurrentCardOwnership, type InstallationMaintenanceView } from './classify';
+import { inspectCurrentCardOwnership, type ClassifiedInstallationRecord, type InstallationMaintenanceView } from './classify';
 import { WorkshopTavernMaintenanceRejection, type ResolvedMaintenanceRepair } from './handles';
 
 const MAINTENANCE_PLAN_HASH_DOMAIN = 'daoyuan.workshop.tavern.installation-maintenance.v1';
@@ -43,10 +43,9 @@ export type MaintenanceRepairPlan = Readonly<{
   /** Each detached book's expected raw fingerprint: the prepared book without its Binding. */
   detachedFingerprints: ReadonlyMap<string, string>;
   deletes: readonly string[];
-  regexRemovals: readonly Readonly<{ expected: WorkshopTavernObservedRegexV1 }>[];
+  /** Regexes and Scripts only the deleted books' Ledgers record, as captured. */
+  regexRemovals: readonly WorkshopTavernObservedRegexV1[];
   scriptRemovals: readonly string[];
-  regexCapture?: WorkshopTavernCharacterRegexCapture;
-  scriptCapture?: WorkshopTavernCharacterScriptCapture;
   /** Whether the final state must meet the current card's ownership postcondition. */
   touchesCurrentCard: boolean;
   summary: WorkshopTavernMaintenanceSummaryV1;
@@ -103,31 +102,32 @@ function withoutBinding(book: WorkshopTavernInstallationScanBook): WorkshopTaver
     : book;
 }
 
-export function cleanupReferences(read: MaintenanceRead, deleted: ReadonlySet<string>): Readonly<{
-  regexIds: ReadonlySet<string>;
-  scriptIds: ReadonlySet<string>;
-}> {
-  const removed = new Set<string>();
-  const retained = new Set<string>();
-  for (const record of read.view.records) {
-    const target = deleted.has(record.worldbookName) ? removed : retained;
+type LedgerExtensionIds = Readonly<{ regexIds: Set<string>; scriptIds: Set<string> }>;
+
+/**
+ * The one ownership index of Ledger-recorded extensions, built once over
+ * every inspected Ledger. `exclusive` holds the Regex and Script IDs only the
+ * `removed` books' Ledgers record, the most their removal may take with it;
+ * `retained` holds every ID another book's Ledger still records.
+ */
+export function ledgerExtensionReferences(
+  records: readonly ClassifiedInstallationRecord[],
+  removed: ReadonlySet<string>,
+): Readonly<{ exclusive: LedgerExtensionIds; retained: LedgerExtensionIds }> {
+  const exclusive = { regexIds: new Set<string>(), scriptIds: new Set<string>() };
+  const retained = { regexIds: new Set<string>(), scriptIds: new Set<string>() };
+  for (const record of records) {
+    const into = removed.has(record.worldbookName) ? exclusive : retained;
     for (const pkg of record.ledger?.packages ?? []) {
       for (const entry of pkg.entries) {
-        if (entry.kind === 'regex' || entry.kind === 'script') {
-          target.add(entry.kind + ':' + (entry.kind === 'regex' ? entry.regexId : entry.scriptId));
-        }
+        if (entry.kind === 'regex') into.regexIds.add(entry.regexId);
+        else if (entry.kind === 'script') into.scriptIds.add(entry.scriptId);
       }
     }
   }
-  const regexIds = new Set<string>();
-  const scriptIds = new Set<string>();
-  for (const value of removed) {
-    if (retained.has(value)) continue;
-    const [kind, id] = value.split(':', 2);
-    if (kind === 'regex' && id) regexIds.add(id);
-    if (kind === 'script' && id) scriptIds.add(id);
-  }
-  return { regexIds, scriptIds };
+  for (const id of retained.regexIds) exclusive.regexIds.delete(id);
+  for (const id of retained.scriptIds) exclusive.scriptIds.delete(id);
+  return { exclusive, retained };
 }
 
 /**
@@ -166,7 +166,7 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
   const touchesCurrentCard = names.bind.length + names.unbind.length + names.detach.length > 0
     || names.delete.some((name) => linked.has(name));
   const deleted = new Set(names.delete);
-  const cleanup = cleanupReferences(read, deleted);
+  const cleanup = ledgerExtensionReferences(read.view.records, deleted).exclusive;
   if (cleanup.regexIds.size > 0 && !read.regexes) {
     return yield* Effect.fail(new WorkshopTavernMaintenanceRejection('host-incompatible', {
       stage: 'installation-maintenance', field: 'regexes', reason: 'host-capability-unavailable',
@@ -179,7 +179,7 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
   }
   const regexRemovals = [...cleanup.regexIds].flatMap((id) => {
     const observed = read.regexes?.byId.get(id);
-    return observed && observed !== null ? [{ expected: observed.regex }] : [];
+    return observed ? [observed.regex] : [];
   });
   const scriptRemovals = read.scripts?.trees.flatMap((tree) => tree.kind === 'script' && cleanup.scriptIds.has(tree.script.id) ? [tree.script.id] : []) ?? [];
   const detached = new Set(names.detach);
@@ -204,7 +204,7 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
     targetBindings,
     detaches: names.detach,
     deletes: names.delete,
-    regexRemovals: regexRemovals.map(({ expected }) => expected.id),
+    regexRemovals: regexRemovals.map(({ id }) => id),
     scriptRemovals,
     factsDigest,
   });
@@ -217,8 +217,6 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
     deletes: Object.freeze(names.delete),
     regexRemovals: Object.freeze(regexRemovals),
     scriptRemovals: Object.freeze(scriptRemovals),
-    ...(read.regexes ? { regexCapture: read.regexes } : {}),
-    ...(read.scripts ? { scriptCapture: read.scripts } : {}),
     touchesCurrentCard,
     summary: {
       bind: names.bind.length,

@@ -247,7 +247,12 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
-  readonly installationMaintenance = { characterLinks: false, detachWorldbookBinding: false, deleteWorldbook: false } as const;
+  /** A test of a host whose owner bridge deletes Workshop books turns `deleteWorldbook` on. */
+  installationMaintenance: { characterLinks: false; detachWorldbookBinding: false; deleteWorldbook: boolean } = {
+    characterLinks: false, detachWorldbookBinding: false, deleteWorldbook: false,
+  };
+  /** A host that accepts a deletion but keeps the book. */
+  keepsDeletedWorldbooks = false;
 
   /** Every fixture book is a Workshop book; maintenance reads them like the ownership scan. */
   scanInstallations() {
@@ -276,9 +281,16 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
-  deleteWorldbook(): WorkshopTavernAdapterEffect<void> {
+  deleteWorldbook(name: string, expected: WorkshopTavernWorldbookProjection): WorkshopTavernAdapterEffect<void> {
     return fromAsync(async () => {
-      throw new Error('Fixture cannot delete Worldbooks');
+      if (!this.installationMaintenance.deleteWorldbook) throw new Error('Fixture cannot delete Worldbooks');
+      this.calls.push(`worldbook-delete:${name}`);
+      const current = this.state.worldbooks.filter((candidate) => candidate.name === name);
+      if (expected.name !== name || current.length !== 1 || !matchesCapturedFingerprint(current[0]!, expected)) {
+        throw new WorkshopTavernMutationConflictError();
+      }
+      if (this.keepsDeletedWorldbooks) return;
+      this.state = { ...this.state, worldbooks: this.state.worldbooks.filter((worldbook) => worldbook.name !== name) };
     });
   }
 
@@ -293,8 +305,9 @@ export class FakeAdapter implements WorkshopTavernAdapter {
       if (!worldbook) throw new Error('Fixture Worldbook is unavailable');
       return cloneFixture({
         name,
-        entries: worldbook.entries,
-        unusableItems: worldbook.unusableItems ?? [],
+        // A fingerprint read projects no content, as the adapter's does.
+        entries: options?.fingerprintOnly ? [] : worldbook.entries,
+        unusableItems: options?.fingerprintOnly ? [] : worldbook.unusableItems ?? [],
         ...(!options?.observationOnly && { rawFingerprint: worldbook.rawFingerprint ?? JSON.stringify(worldbook.entries) }),
       });
     });

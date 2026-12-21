@@ -1944,6 +1944,51 @@ describe('Workshop Tavern in-place replacement plan', () => {
   });
 });
 
+describe('Workshop Tavern installation deletion plan', () => {
+  async function removedPoolDlcInput() {
+    const scenario = poolScenario({ installedDlc: true });
+    const proposal = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(scenario.actual),
+      {
+        actionId: 'remove-character-pool-dlc',
+        action: { kind: 'remove-package', packageId: DLC_PACKAGE_ID },
+        ...actionPorts([]),
+      },
+    );
+    return (await withReplacements(poolPlanInput(scenario, proposal))).input;
+  }
+
+  it('retires the installation when a deletion leaves a target that installs nothing', async () => {
+    const response = createWorkshopTavernApplyPlanDraft({ ...await removedPoolDlcInput(), retire: true });
+
+    expect(response.plan.retire).toBe(true);
+    // The page decodes the plan with the contract that admits a retiring plan only when it installs nothing.
+    expect(decodeWorkshopTavernApplyWorkerResponse(structuredClone(response))).toMatchObject({
+      type: 'apply-plan',
+      plan: { retire: true, target: { packages: [] } },
+    });
+  });
+
+  it('keeps the installation when the save is not a deletion', async () => {
+    const response = createWorkshopTavernApplyPlanDraft(await removedPoolDlcInput());
+
+    expect(response.plan.target.packages).toEqual([]);
+    expect(response.plan).not.toHaveProperty('retire');
+  });
+
+  it('saves normally when a deletion still installs a built-in DLC', async () => {
+    const scenario = poolScenario({ installedDlc: true });
+    const { input } = await withReplacements(
+      poolPlanInput(scenario, createLocalPreviewProposalStateV1(scenario.actual)),
+    );
+
+    const response = createWorkshopTavernApplyPlanDraft({ ...input, retire: true });
+
+    expect(response.plan.target.replacements.some(({ declarations }) => declarations.length > 0)).toBe(true);
+    expect(response.plan).not.toHaveProperty('retire');
+  });
+});
+
 describe('Workshop Tavern package apply plan', () => {
   it('preserves the original schema error when the final Worker reply is invalid', () => {
     const input = fixture(true, null, 'source');
