@@ -143,8 +143,9 @@ function createRequest(
 function failure(
   reason: MaintenanceRequestFailureReason,
   providerStatus?: number,
+  options?: ErrorOptions,
 ): WorkshopCloudflareMaintenanceRequestError {
-  return new WorkshopCloudflareMaintenanceRequestError(reason, providerStatus);
+  return new WorkshopCloudflareMaintenanceRequestError(reason, providerStatus, options);
 }
 
 function rejectResponse(response: Response): Effect.Effect<never, WorkshopCloudflareMaintenanceRequestError> {
@@ -170,7 +171,7 @@ const performConsumerCacheRefresh = Effect.fn('workshop.maintenance-request.refr
 ) {
   const request = createRequest(environment, target);
   const response = yield* portStep(() => dispatch(request)).pipe(
-    Effect.mapError(() => failure('dispatch_failed')),
+    Effect.mapError((cause) => failure('dispatch_failed', undefined, { cause })),
   );
   const accepted = yield* Effect.try({
     try: () => response.status === 204 && !response.redirected,

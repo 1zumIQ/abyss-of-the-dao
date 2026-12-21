@@ -1,13 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import * as Effect from 'effect/Effect';
+
+import { causeReport } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { MaterializedRegistryReadError } from '@daoyuan/registry/server/materialized/registry-reader';
 import { readWorkshopReleaseDocument } from './materialized-runtime';
 
-const loadSnapshot = vi.hoisted(() => vi.fn());
+const { loadSnapshot, offline } = vi.hoisted(() => ({ loadSnapshot: vi.fn(), offline: new Error('Offline') }));
 vi.mock('@daoyuan/registry/server/materialized/read-runtime', () => ({
   createWorkshopMaterializedRegistryRuntime: () => ({
     loadSnapshot,
-    fetchReleaseDocumentBytes: async () => { throw new Error('Offline'); },
+    fetchReleaseDocumentBytes: async () => { throw offline; },
   }),
 }));
 
@@ -55,7 +59,7 @@ describe('ReleaseDocument admission', () => {
   it('hides a yanked release from authoring but surfaces a read outage for frozen review', async () => {
     await expect(runPromise(readWorkshopReleaseDocument(identity, 'available'))).resolves.toBeNull();
     await expect(runPromise(readWorkshopReleaseDocument(identity, 'listed')))
-      .rejects.toMatchObject({ code: 'MATERIALIZED_RELEASE_DOCUMENT_READ_FAILED' });
+      .rejects.toMatchObject({ code: 'MATERIALIZED_RELEASE_DOCUMENT_READ_FAILED', cause: offline });
   });
 
   it('distinguishes a missing package from an expired snapshot', async () => {
@@ -64,5 +68,17 @@ describe('ReleaseDocument admission', () => {
     loadSnapshot.mockResolvedValueOnce({ descriptor: { ...descriptor, createdAt: new Date(now - 8 * day).toISOString(), expiresAt: descriptor.createdAt }, index });
     await expect(runPromise(readWorkshopReleaseDocument(identity, 'listed')))
       .rejects.toMatchObject({ code: 'REGISTRY_SNAPSHOT_EXPIRED' });
+  });
+
+  it('declares an unavailable Registry and leaves any other rejection a defect', async () => {
+    const report = (raised: Error) => {
+      loadSnapshot.mockRejectedValueOnce(raised);
+      return runPromise(Effect.map(Effect.flip(Effect.sandbox(readWorkshopReleaseDocument(identity, 'listed'))), causeReport));
+    };
+    const outage = new MaterializedRegistryReadError();
+    const bug = new TypeError('not a function');
+
+    await expect(report(outage)).resolves.toMatchObject({ kind: 'failure', primary: { error: outage } });
+    await expect(report(bug)).resolves.toMatchObject({ kind: 'defect', primary: { error: bug } });
   });
 });
