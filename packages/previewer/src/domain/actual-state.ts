@@ -442,9 +442,7 @@ function coreState(
               member => member.sourceEntryId === definition.entryId,
             );
             if (slot < 0) return false;
-            const replaceStrings = workshopCharacterPoolLegacyReplaceStrings(
-              replacement.content, replacement.ownerVersion, slot,
-            );
+            const replaceStrings = workshopCharacterPoolLegacyReplaceStrings(replacement.ownerVersion, slot);
             return replaceStrings.some(replaceString => {
               const candidate = { ...replacement.content, replaceString };
               return compareLocalPreviewCoreContent(definition, snapshot, localBinding.sourceIndex!, candidate) === 'exact';
@@ -476,7 +474,7 @@ function coreState(
         const originalFindRegex = originalObject && typeof originalObject.findRegex === 'string'
           ? originalObject.findRegex : undefined;
         const legacy = slot >= 0 && originalObject !== null
-          && workshopCharacterPoolLegacyReplaceStrings(originalObject, binding.coreVersion, slot).some(replaceString => (
+          && workshopCharacterPoolLegacyReplaceStrings(binding.coreVersion, slot).some(replaceString => (
             [originalFindRegex, workshopCharacterPoolFindRegex(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slot]!.slot)]
               .filter((value): value is string => value !== undefined)
               .some(findRegex => isWorkshopCharacterPoolLegacyBody(
@@ -514,9 +512,13 @@ function coreState(
   const installation = snapshot.tavern?.installation;
   const recorded = installation?.installedBuiltinDlcs;
   const recordedOn = installation?.coreVersion;
+  const injection = injectionForCard(binding.coreVersion);
   const installed = recorded && recordedOn
     ? installedBuiltinDlcsOn(binding.coreVersion, recorded, recordedOn)
-    : legacyPoolDetected ? [injectionForCard(binding.coreVersion)!.packageId] : undefined;
+    : legacyPoolDetected && injection
+      ? [...new Set([...Object.values(owners).map(owner => owner.packageId), injection.packageId])]
+        .sort(compareUtf16CodeUnits)
+      : undefined;
   const automatic = installation?.automaticBuiltinDlcs?.filter(id => installed?.includes(id));
   return Object.freeze({
     kind: 'core',

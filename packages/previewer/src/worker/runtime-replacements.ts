@@ -5,6 +5,8 @@ import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  isWorkshopCharacterPoolLegacyBody,
+  workshopCharacterPoolFindRegex,
   workshopCharacterPoolLegacyReplaceStrings,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { isWorkshopReplacementEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
@@ -235,7 +237,7 @@ function legacyPoolTemplates(
   const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(member => member.sourceEntryId === target.target.entryId);
   if (slot < 0 || !target.content || !target.declarations.some(({ packageId }) => packageId === injectionId)) return [];
   const content = target.content;
-  const replaceStrings = workshopCharacterPoolLegacyReplaceStrings(content, target.ownerVersion, slot);
+  const replaceStrings = workshopCharacterPoolLegacyReplaceStrings(target.ownerVersion, slot);
   const originalObject = original && typeof original === 'object' && !Array.isArray(original)
     ? original as Record<string, unknown>
     : null;
@@ -280,6 +282,44 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
       const content = localPreviewReplacementOriginal({ core: input.core, owners, target });
       if (content === null) return { status: 'blocked', target };
       pending.push({ target, kind, declarations: [], content });
+    }
+  }
+  // Legacy Ledger versions did not record the pool patches. If the captured
+  // Core still contains a reviewed pool template and the new proposal no
+  // longer selects the injection DLC, synthesize ordinary restore targets.
+  const injectionSelected = analysis.targets.some(({ declarations }) => (
+    declarations.some(({ packageId }) => packageId === injectionId)
+  ));
+  if (!injectionSelected && input.core) {
+    const pendingKeys = new Set(pending.map(({ target }) => localPreviewReplacementTargetKey(target)));
+    for (const { target } of injectionReplacements(input.core.version)) {
+      const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(
+        member => member.sourceEntryId === target.entryId,
+      );
+      const original = input.core.original(target.entryId);
+      const originalObject = original && typeof original === 'object' && !Array.isArray(original)
+        ? original as Record<string, unknown> : null;
+      if (slot < 0 || originalObject === null) continue;
+      const originalFindRegex = typeof originalObject.findRegex === 'string' ? originalObject.findRegex : undefined;
+      const candidates = workshopCharacterPoolLegacyReplaceStrings(input.core.version, slot).flatMap(replaceString => (
+        [originalFindRegex, workshopCharacterPoolFindRegex(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slot]!.slot)]
+          .filter((findRegex): findRegex is string => findRegex !== undefined)
+          .map(findRegex => ({ ...originalObject, findRegex, replaceString }))
+      ));
+      const legacy = candidates.find(candidate => (
+        isWorkshopCharacterPoolLegacyBody(input.core!.version, slot, candidate, originalFindRegex)
+          && input.core!.compare(target.entryId, candidate) === 'exact'
+      ));
+      const key = localPreviewReplacementTargetKey({ packageId: DAOYUAN_CORE_ID, entryId: target.entryId });
+      if (legacy && !pendingKeys.has(key)) {
+        pending.push({
+          target: { packageId: DAOYUAN_CORE_ID, entryId: target.entryId },
+          kind: 'regex',
+          declarations: [],
+          content: original,
+        });
+        pendingKeys.add(key);
+      }
     }
   }
 

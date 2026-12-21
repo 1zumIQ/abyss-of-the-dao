@@ -143,14 +143,13 @@ export function workshopCharacterPoolSupersededReplaceStrings(
 
 /** Replace strings accepted as the reviewed current or historical pool template. */
 export function workshopCharacterPoolLegacyReplaceStrings(
-  content: unknown,
   ownerVersion: string,
   slotIndex: number,
 ): readonly string[] {
-  const current = typeof content === 'object' && content !== null && !Array.isArray(content)
-    && 'replaceString' in content && typeof content.replaceString === 'string'
-    ? [content.replaceString] : [];
-  return [...current, ...workshopCharacterPoolSupersededReplaceStrings(ownerVersion, slotIndex)];
+  return [
+    workshopCharacterPoolReplaceString(ownerVersion, slotIndex),
+    ...workshopCharacterPoolSupersededReplaceStrings(ownerVersion, slotIndex),
+  ];
 }
 
 /** Whether a Regex body is a reviewed current or historical pool template. */
@@ -165,7 +164,7 @@ export function isWorkshopCharacterPoolLegacyBody(
   const replaceString = body.replaceString;
   return typeof findRegex === 'string' && typeof replaceString === 'string'
     && (findRegex === workshopCharacterPoolFindRegex(slotPlaceholder(slotIndex)) || findRegex === originalFindRegex)
-    && workshopCharacterPoolLegacyReplaceStrings({ replaceString }, coreVersion, slotIndex).includes(replaceString);
+    && workshopCharacterPoolLegacyReplaceStrings(coreVersion, slotIndex).includes(replaceString);
 }
 
 /**

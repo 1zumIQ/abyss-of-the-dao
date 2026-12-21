@@ -1019,6 +1019,18 @@ export class WorkshopPreviewWorkerRuntime {
     if (selected?.includes(injectionId)) {
       for (const { target } of injectionReplacements(binding.coreVersion)) targets.add(target.entryId);
     }
+    // Old Ledger v2-v4 captures did not record the character-pool
+    // replacements. A modified pool Regex still needs its signed original so
+    // actual-state can distinguish the reviewed legacy template from an edit.
+    if (snapshot.tavern?.installation !== null
+      && snapshot.tavern?.installation?.installedBuiltinDlcs === undefined) {
+      const poolEntries = new Set(injectionReplacements(binding.coreVersion).map(({ target }) => target.entryId));
+      for (const entry of binding.entries) {
+        if (entry.kind === 'regex' && entry.status === 'modified' && poolEntries.has(entry.entryId)) {
+          targets.add(entry.entryId);
+        }
+      }
+    }
     for (const { target } of snapshot.tavern?.installation?.replacements ?? []) {
       if (isCardOwner(target.packageId)) targets.add(target.entryId);
     }
