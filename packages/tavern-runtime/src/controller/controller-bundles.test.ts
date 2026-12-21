@@ -15,7 +15,7 @@ import * as Effect from 'effect/Effect';
 import { expect, it } from 'vitest';
 
 import {
-  apply, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan,
+  apply, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan, failureReports,
   fixtureRelease, indexSha256, managedLedger, packageId, plan, planRelease, prepare, recordedMembership, registerSignedPatch, removalPlan, resetControllerFixtures,
 } from './__fixtures__/controller';
 import { createWorkshopContentRuntime } from '../runtime/content';
@@ -308,6 +308,11 @@ it.each(installedInjectionEdits)('refuses $name before writing an installed inje
   const pending = await proposal();
   await expect(prepare(harness, pending)).rejects.toThrow();
   expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', diagnostic: { reason: edit.failure } });
+  if (edit.name === 'renamed directory') {
+    expect(failureReports.at(-1)).toMatchObject({ error: { evidence: {
+      target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.玄天界关键人物' }, failure: 'directory-binding',
+    } } });
+  }
   expect(adapter.calls).toEqual([]);
   if ('slot' in edit && edit.slot && 'replaceString' in edit.slot) {
     pending.target.replacements[0]!.write = 'restore';

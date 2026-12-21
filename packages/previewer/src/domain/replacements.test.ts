@@ -324,7 +324,8 @@ describe('local preview in-place replacement analysis', () => {
       ]];
     })), { [CORE]: CORE_VERSION }, CORE_VERSION);
 
-    it.each([24, 36, 5])('validates the reconciled directory for UID %i', async uid => {
+    /** The 5.7.0 card and one of its directories, as the capture holds it. */
+    async function directoryCard(uid: number, capture: (title: string, body: string) => { sourceName: string; content: string } | undefined) {
       const version = '5.7.0';
       const snapshot = await loadPublishedCardCoreSnapshot(version);
       const { entryId, sourceBinding } = snapshot.card.entries.find(({ sourceBinding }) =>
@@ -333,24 +334,29 @@ describe('local preview in-place replacement analysis', () => {
       const record = deriveRegisteredCardSourceOriginals(snapshot, source).original(entryId);
       if (record?.status !== 'available') throw new Error('Missing directory original');
       const original = workshopTextBody(record.content)!;
-      const to = { packageId: CORE, entryId };
+      const captured = capture(sourceBinding.sourceName, original);
       const card: LocalPreviewCoreReplacementSource = {
         ...core({ [entryId]: record.content }),
         version,
         definitions: new Map([[entryId, { kind: 'worldbook', sourceBinding }]]),
-        observed: () => ({
-          sourceName: sourceBinding.sourceName,
+        observed: () => captured && ({
+          sourceName: captured.sourceName,
           observable: projectWorkshopDymodWorldbookObservableV2({
-            ...workshopPatchedEntryContentSchema('worldbook', 'published').parse(record.content).worldbook, content: 'Missing directory anchors',
+            ...workshopPatchedEntryContentSchema('worldbook', 'published').parse(record.content).worldbook, content: captured.content,
           }),
         }),
       };
+      return { card, original, to: { packageId: CORE, entryId } };
+    }
+
+    it.each([24, 36, 5])('validates the reconciled directory for UID %i', async uid => {
+      const { card, original, to } = await directoryCard(uid, sourceName => ({ sourceName, content: 'Missing directory anchors' }));
       const directoryPatch = (value: string) => patch(MOD_A, [
         { op: 'replace', path: '/worldbook/content', value },
       ], { to, type: 'worldbook' });
       const valid = directoryPatch(original + '\nExtra row');
       const broken = directoryPatch('Missing directory anchors');
-      const issue = { kind: 'character-pool-slot', entryId, coreVersion: card.version };
+      const issue = expect.objectContaining({ kind: 'character-pool', reason: 'directory', entryId: to.entryId });
       const check = (previous: LocalPreviewReplacementRelease, keep: boolean, restore = false) => {
         const installed = analyze([previous], card);
         expect(only(installed).status).toBe('merged');
@@ -362,6 +368,34 @@ describe('local preview in-place replacement analysis', () => {
       expect(check(broken, false)).not.toContainEqual(issue);
       expect(check(valid, true)).toContainEqual(issue);
       expect(check(valid, true, true)).not.toContainEqual(issue);
+    });
+
+    it.each([
+      { name: 'a changed title', title: 'Renamed\nLocal note', issue: { reason: 'directory-binding', observedTitle: 'Renamed' } },
+      { name: 'a removed entry', title: null, issue: { reason: 'directory-binding', observedTitle: null } },
+      { name: 'a removed row', edit: (body: string) => body.split('\n').filter((_, index) => index !== 8).join('\n'),
+        issue: { reason: 'directory', rows: [{ name: '小D', lines: [] }] } },
+      { name: 'an edited description', edit: (body: string) => body.replace('深海鲸鱼族公主', 'Local') },
+    ])('names the directory and the reason after $name', async ({ title, edit, issue }) => {
+      const { card, original, to } = await directoryCard(36, (sourceName, body) => title === null ? undefined : {
+        sourceName: title ?? sourceName, content: edit?.(body) ?? body,
+      });
+      if (edit) expect(edit(original)).not.toBe(original);
+      const { issues } = analyzeLocalPreviewReplacements({ core: card, releases: [release(POOL, {}, {}, card.version)] });
+      expect(issues.filter(item => item.kind === 'character-pool' && item.entryId === to.entryId)).toEqual(issue ? [{
+        kind: 'character-pool', entryId: to.entryId, coreVersion: '5.7.0',
+        source: { title: '玄天界关键人物', uid: 36 }, ...issue,
+      }] : []);
+    });
+
+    it('leaves a directory two extensions patch differently to their conflict', async () => {
+      const { card, original, to } = await directoryCard(36, (sourceName, content) => ({ sourceName, content }));
+      const edit = (id: string, line: string) => patch(id, [
+        { op: 'replace', path: '/worldbook/content', value: original + line },
+      ], { to, type: 'worldbook' });
+      const analysis = analyze([release(POOL, {}, {}, card.version), edit(MOD_A, '\nA'), edit(MOD_B, '\nB')], card);
+      expect(only(analysis).status).toBe('conflict');
+      expect(analysis.issues.map(issue => issue.kind === 'character-pool' && issue.entryId)).not.toContain(to.entryId);
     });
 
     it('patches all eight slots in place with zero physical additions', () => {
@@ -390,18 +424,18 @@ describe('local preview in-place replacement analysis', () => {
       ))], poolCore());
       expect(analysis.targets.every(({ status }) => status === 'merged')).toBe(true);
       expect(analysis.issues).toEqual([{
-        kind: 'character-pool-slot', entryId: members[3]!.sourceEntryId, coreVersion: CORE_VERSION,
+        kind: 'character-pool', reason: 'template', entryId: members[3]!.sourceEntryId, coreVersion: CORE_VERSION,
       }]);
     });
 
     it('rejects a DLC with no patches, no pinned card or a different version even with valid templates', () => {
-      expect(analyze([poolRelease(() => null)], poolCore()).issues.map(issue => issue.kind))
-        .toEqual(members.map(() => 'character-pool-slot'));
+      expect(analyze([poolRelease(() => null)], poolCore()).issues.map(issue => issue.reason))
+        .toEqual(members.map(() => 'missing'));
       const pool = poolRelease();
       expect(analyzeLocalPreviewReplacements({ core: null, releases: [pool] }).issues)
-        .toContainEqual(expect.objectContaining({ kind: 'character-pool-slot' }));
+        .toContainEqual(expect.objectContaining({ reason: 'version' }));
       expect(analyze([{ ...pool, version: '9.9.9' }], poolCore()).issues)
-        .toContainEqual(expect.objectContaining({ kind: 'character-pool-slot' }));
+        .toContainEqual(expect.objectContaining({ reason: 'version' }));
     });
 
     it('blocks a slot the DLC leaves unpatched', () => {
@@ -409,7 +443,7 @@ describe('local preview in-place replacement analysis', () => {
         index === 7 ? null : workshopCharacterPoolSlotPatch(CORE_VERSION, index)
       ))], poolCore());
       expect(analysis.issues).toEqual([{
-        kind: 'character-pool-slot', entryId: members[7]!.sourceEntryId, coreVersion: CORE_VERSION,
+        kind: 'character-pool', reason: 'missing', entryId: members[7]!.sourceEntryId, coreVersion: CORE_VERSION,
       }]);
     });
 
@@ -420,7 +454,7 @@ describe('local preview in-place replacement analysis', () => {
       });
       const pool = poolRelease(index => index === 0 ? null : workshopCharacterPoolSlotPatch(CORE_VERSION, index));
       expect(analyze([pool, other], poolCore()).issues).toEqual([{
-        kind: 'character-pool-slot', entryId: slot, coreVersion: CORE_VERSION,
+        kind: 'character-pool', reason: 'missing', entryId: slot, coreVersion: CORE_VERSION,
       }]);
     });
 

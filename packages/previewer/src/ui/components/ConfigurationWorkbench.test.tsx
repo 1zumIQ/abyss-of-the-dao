@@ -1129,6 +1129,37 @@ describe('ConfigurationWorkbench on a phone', () => {
     expect(controls().fitView).toBeNull();
   });
 
+  it.each(['phone', 'desktop'] as const)('says how to fix a core entry without counting what builds on the core on %s', (layout) => {
+    const overlay: ConfigurationWorkbenchProps['overlay'] = {
+      ...empty.overlay,
+      state: 'blocked',
+      items: [{
+        code: 'WORLDBOOK_DIRECTORY_INVALID', severity: 'blocked', nodeIds: [ids.core], edgeIds: [], unresolvedRelationIds: [],
+        details: [{
+          kind: 'replacement', reason: 'directory', packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.玄天界关键人物',
+          ownerVersion: '5.7.0', pointer: null, contributors: [], omittedContributorCount: 0,
+          rows: [{ name: '小D', lines: [], omittedLineCount: 0 }], omittedRowCount: 0,
+        }],
+        omittedDetailCount: 0, explanations: [],
+      }],
+    };
+    if (layout === 'phone') {
+      const { controls } = renderPhone({ overlay });
+      act(() => controls().openChecks());
+    } else {
+      renderWorkbench({ overlay });
+      fireEvent.click(screen.getByRole('button', { name: 'Verdict' }));
+    }
+    const finding = screen.getAllByRole('article')
+      .find((article) => within(article).queryByRole('heading', { name: graphT('worldbook_directory_invalid') }))!;
+    expect(finding).toHaveTextContent('小D');
+    expect(finding).toHaveTextContent(graphT('worldbook_directory_invalid_detail'));
+    const count = heavyConfigurationGraph().edges.filter(({ targetNodeId }) => targetNodeId === ids.core).length;
+    expect(count).toBeGreaterThan(1);
+    expect(finding).not.toHaveTextContent(t('checks.impact', { count, name: CORE }));
+    expect(finding).not.toHaveTextContent(t('checks.impactShort', { what: '', name: CORE }).trim());
+  });
+
   it('carries Undo and Reset all in the Adjustments tab’s header instead of Auto-resolve', () => {
     const { controls } = renderPhone({ undoDepth: 2 });
     act(() => controls().openChecks());
