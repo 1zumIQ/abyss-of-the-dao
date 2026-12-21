@@ -41,7 +41,6 @@ export default {
       'rules.transport',
       'rules.findings',
       'schema.canonical-json',
-      'schema.versioned-envelope',
       'workers-builds.artifact',
     ],
     'ops-cli.kernel': [
