@@ -902,10 +902,11 @@ describe('Workshop Tavern controller', () => {
   it.each(['preflight', 'readback'] as const)(
     'detects metadata loss during %s',
     async (phase) => {
-        const harness = createHarness();
+      const harness = createHarness();
       const initial = await capture(harness);
-      await apply(harness, plan(initial.snapshotId), 'action_install_metadata_loss_01');
-      const snapshot = await capture(harness);
+      const snapshot = await apply(harness, plan(initial.snapshotId), 'action_install_metadata_loss_01');
+      harness.controller.acknowledgeResult(snapshot.actionId);
+      capturedSnapshots.set(snapshot.snapshotId, decodeWorkshopTavernSnapshotBytes(snapshot.snapshotBytes));
       const prepared = await prepare(harness, plan(snapshot.snapshotId, { bodyMode: 'preserve-current', enabled: false }), []);
       const removeMetadata = () => {
         harness.adapter.state = {
@@ -1465,7 +1466,7 @@ describe('Workshop Tavern controller', () => {
     })]);
   });
 
-  it('installs once in commit order and returns the replayed outcome', async () => {
+  it('replays an install only until ACK and accepts the next save from its result', async () => {
     const harness = createHarness();
     const snapshot = await capture(harness);
     const selectedPlan = plan(snapshot.snapshotId);
@@ -1500,18 +1501,16 @@ describe('Workshop Tavern controller', () => {
     expect(harness.adapter.calls).toHaveLength(callCount);
     expect(harness.runtimeRefreshes).toHaveLength(1);
 
-    harness.emitted.length = 0;
-    await harness.send({
-      ...frameBase(),
-      type: 'prepare-apply',
-      actionId: 'action_prepare_after_ack_01',
-      plan: selectedPlan,
-      registrySnapshot: registrySnapshotTransfer(),
-      artifacts: [],
-    });
-    expect(harness.emitted.at(-1)).toMatchObject({
-      type: 'failure', code: 'verification-failed', diagnostic: { reason: 'snapshot-unavailable' },
-    });
+    capturedSnapshots.set(firstOutcome.snapshotId, decodeWorkshopTavernSnapshotBytes(Uint8Array.from(delivered)));
+    const disable = plan(firstOutcome.snapshotId, { bodyMode: 'preserve-current', enabled: false });
+    const second = await apply(harness, disable, 'action_apply_000002', []);
+    expect(second.sourceSnapshotId).toBe(firstOutcome.snapshotId);
+    // A delayed duplicate ACK must not consume the second result's replay.
+    harness.controller.acknowledgeResult(firstOutcome.actionId);
+    expect(harness.controller.resultWriter(second.actionId)()).toEqual(second.snapshotBytes);
+    expect(managedLedger(harness.adapter).revision).toBe(2);
+    expect(harness.adapter.state.worldbooks.flatMap(book => book.entries)
+      .find(entry => entry.name.startsWith('[MOD]'))?.enabled).toBe(false);
   });
 
   async function installGroupedWorldbook() {
