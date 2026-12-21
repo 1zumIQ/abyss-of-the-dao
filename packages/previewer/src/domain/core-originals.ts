@@ -8,12 +8,13 @@ import { workshopEntryPatchTargetKey, type WorkshopEntryPatchJson } from '@daoyu
 
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
 import type { InstalledContentComparison } from './installed-content';
-import { previewerEntryKind, type PreviewerContentField } from './kinds';
+import { previewerEntryKind } from './kinds';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopTavernObservableEntryV2 } from '@daoyuan/domain/tavern';
 import { canonicalizeJson, safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type { LocalSnapshotV1 } from './local-snapshot';
-import { projectWorkshopTavernObservableToCompatibilityContentV1 } from './tavern-content-compatibility';
+import type { LocalPreviewContentChange } from './package-release-content';
+import { projectWorkshopTavernObservableToDistinctContent } from './tavern-content-compatibility';
 
 const poolSlots = new Map<string, number>(
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(({ sourceEntryId }, slot) => [sourceEntryId, slot]),
@@ -88,13 +89,6 @@ export function capturedBuiltinRecord(
     managed: entry.kind === 'script' && source.managed(snapshot, sourceIndex) !== null,
   };
 }
-
-/** One controlled field a restore changes, as text a line diff can show. */
-export type LocalPreviewContentChange = Readonly<{
-  fieldId: PreviewerContentField['fieldId'];
-  before: string;
-  after: string;
-}>;
 
 function fieldText(value: unknown): string {
   if (typeof value === 'string') return value;
@@ -221,7 +215,7 @@ export function createLocalPreviewCoreReplacementSource(
       const sides = kind.core?.comparable(capture.identity, expected);
       if (!sides) return null;
       const fields = (content: unknown) => (kind.tavern
-        ? projectWorkshopTavernObservableToCompatibilityContentV1({
+        ? projectWorkshopTavernObservableToDistinctContent({
             kind: kind.source.kind, content,
           } as WorkshopTavernObservableEntryV2)
         : content) as Readonly<Record<string, unknown>>;

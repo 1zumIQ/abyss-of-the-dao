@@ -10,9 +10,9 @@ import {
 import { isWorkshopReplacementEntry, workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 
 import {
+  localPreviewContentChangeSchema,
   localPreviewPackageContentEntryDetailSchemaV1,
   localPreviewPackageContentKeyV1,
-  packageContentFieldIdSchema,
   type LocalPreviewPackageContentOperationV1,
   type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentSelectedEntryDetailV1,
@@ -266,11 +266,7 @@ export type LocalPreviewReplacementBody = z.infer<typeof localPreviewReplacement
 /** What a planned restore of one built-in entry changes in the captured content, by controlled field. */
 export const localPreviewRestoreChangesSchema = z.object({
   target: graphReplacementTargetSchema.shape.target,
-  changes: z.array(z.object({
-    fieldId: packageContentFieldIdSchema,
-    before: z.string(),
-    after: z.string(),
-  })).readonly(),
+  changes: z.array(localPreviewContentChangeSchema).readonly(),
 });
 export type LocalPreviewRestoreChanges = z.infer<typeof localPreviewRestoreChangesSchema>;
 

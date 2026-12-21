@@ -3,7 +3,7 @@ import {
   type WorkshopTavernObservableEntryV2,
 } from '@daoyuan/domain/tavern';
 
-import type { LocalJsonObject } from './bounded-json';
+import { isRecord, type LocalJsonObject } from './bounded-json';
 
 const worldbookPosition = Object.freeze({
   before_character_definition: 0,
@@ -94,6 +94,24 @@ export function projectWorkshopTavernObservableToCompatibilityContentV1(
       match_creator_notes: content.matchCreatorNotes,
       triggers: [...content.triggers],
       ignore_budget: content.ignoreBudget,
+    },
+  };
+}
+
+/**
+ * The same field layout for showing a change between two observables. It keeps
+ * the setting DYM cannot represent, so two different records never look equal.
+ */
+export function projectWorkshopTavernObservableToDistinctContent(
+  observable: WorkshopTavernObservableEntryV2,
+): LocalJsonObject {
+  const content = projectWorkshopTavernObservableToCompatibilityContentV1(observable);
+  if (observable.kind === 'regex') return content;
+  return {
+    ...content,
+    extensions: {
+      ...(isRecord(content.extensions) ? content.extensions : {}),
+      use_group_scoring: observable.content.useGroupScoring,
     },
   };
 }
