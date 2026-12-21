@@ -10,5 +10,5 @@ export const catalogSearchRevisions: Readonly<Record<ConcreteVersionKey, `sha256
   v54: 'sha256:8ac75e92ea64e04946eb70018219be86a6ffaa78967a1a8928d7e12ca6a0c211',
   v55: 'sha256:da02f4b1a7eef3ce294889efca8264cc5bfab83bfa4440501fa95d8cb221c274',
   v56: 'sha256:147df169778dce4c421fd5bf86e8c2d15f08e8e1a6a67334c8f9a7c7cb7f5285',
-  v57: 'sha256:fc34bda2d031718833a05a69ff083b42aa5cc8ca4f99b7c3bb49522d53775a89',
+  v57: 'sha256:2a6494b75bceed341d58cb5f8a192141f06c8c2afe0e83bb1083f191139e75ea',
 };
