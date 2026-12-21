@@ -7,7 +7,7 @@ import * as TestClock from 'effect/testing/TestClock';
 import { describe, expect, it } from 'vitest';
 
 import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
-import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { failWithRecordedDefects, runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
 import {
   readFailureKind,
   readFailurePhase,
@@ -57,6 +57,42 @@ describe('runServerEffect', () => {
 
     await expect(pending).resolves.toBe(reason);
   });
+});
+
+describe('failWithRecordedDefects', () => {
+  effectIt.effect('fails with a defect as raised and records that it was not declared', () => Effect.gen(function* () {
+    const defect = new TypeError('row is not an object');
+
+    const error = yield* Effect.flip(failWithRecordedDefects(Effect.die(defect)));
+
+    expect(error).toBe(defect);
+    expect(readFailureKind(defect)).toBe('defect');
+  }));
+
+  effectIt.effect('keeps a declared failure first, with the defect beside it', () => Effect.gen(function* () {
+    const declared = new LeaseExpired({ reason: 'lease-expired' });
+    const finalizer = new RangeError('release failed');
+
+    const error = yield* Effect.flip(failWithRecordedDefects(
+      Effect.failCause(Cause.combine(Cause.fail(declared), Cause.die(finalizer))),
+    ));
+
+    expect(error).toBe(declared);
+    expect(readFailureKind(declared)).toBe('failure');
+    expect(readFailureKind(finalizer)).toBe('defect');
+    expect(readRuntimeFailureFacts(declared)).toMatchObject({
+      exception: { related: [{ name: 'RangeError', message: 'release failed' }] },
+    });
+  }));
+
+  effectIt.effect('leaves a Cause without a defect as it is', () => Effect.gen(function* () {
+    const declared = new LeaseExpired({ reason: 'lease-expired' });
+
+    const error = yield* Effect.flip(failWithRecordedDefects(Effect.fail(declared)));
+
+    expect(error).toBe(declared);
+    expect(readFailureKind(declared)).toBeUndefined();
+  }));
 });
 
 describe('withFailurePhase', () => {
