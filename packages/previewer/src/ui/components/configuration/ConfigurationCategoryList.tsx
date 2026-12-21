@@ -270,12 +270,13 @@ export function ConfigurationCategoryList({
             ))}
           </ul>
         )}
+        {sheet && (
+          <p className={styles.sheet__foot}>
+            {t(range.end < range.total ? 'list.rangeMore' : 'list.range', range)}
+          </p>
+        )}
       </div>
-      {sheet ? (
-        <p className={styles.sheet__foot}>
-          {t(range.end < range.total ? 'list.rangeMore' : 'list.range', range)}
-        </p>
-      ) : (
+      {!sheet && (
         <div className={styles.sheet__foot}>
           <span>{t(range.end < range.total ? 'list.rangeMore' : 'list.range', range)}</span>
           <span>{t('list.selectToFocus')}</span>
