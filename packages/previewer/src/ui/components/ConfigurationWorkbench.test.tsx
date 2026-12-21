@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { injectionId } from '@daoyuan/content/workshop-identity';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, cleanup as cleanupRender, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -223,6 +224,31 @@ describe('ConfigurationWorkbench rail', () => {
     expect(within(rail()).getByRole('img', {
       name: t('rail.bar', { action: 3, changed: 2, warning: 6, inactive: 0, ok: 236 }),
     })).toBeInTheDocument();
+  });
+
+  it('lists a built-in graph item once and lets an uninstalled offer be added from the same list', async () => {
+    const nodes = heavyConfigurationGraph().nodes.filter(node => node.nodeId === ids.jingjie || node.nodeId === ids.zongmen);
+    const { props } = renderWorkbench({
+      graph: { ...empty.graph, nodes },
+      bundles: [
+        { packageId: nodes[0]!.ownerId, displayName: 'Realm', installed: true, entries: [] },
+        { packageId: injectionId, displayName: null, installed: false, entries: [
+          { entryId: 'directory', name: 'Directory', enabled: false, editable: true },
+        ] },
+      ],
+    });
+    fireEvent.click(within(rail()).getByRole('button', { name: t('rail.categoryLabel', { label: t('category.dlc'), count: 3 }) }));
+    const list = within(screen.getByRole('dialog', { name: t('category.dlc') }));
+    fireEvent.click(list.getByRole('button', { name: startsWith(t('list.chip.builtin')) }));
+    expect(list.getAllByRole('listitem')).toHaveLength(2);
+    const name = graphT('injection.name');
+    fireEvent.click(list.getByRole('button', { name: startsWith(name) }));
+    expect(screen.getByText('Directory')).toBeVisible();
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: t('bundle.install', { name }) }));
+    });
+    expect(props.setPackageIntent).toHaveBeenCalledExactlyOnceWith(injectionId, { operation: 'add-unlocked' });
   });
 
   it('opens a category as its own windowed list, attention first', () => {

@@ -8,6 +8,7 @@ export {
 } from './diagnostic-subjects';
 export * from './graph';
 export * from './interaction';
+export type { LocalPreviewBundle } from '@daoyuan/previewer/domain/proposal';
 export type { PackageIntent } from '@daoyuan/previewer/domain/package-intent';
 export * from './profile';
 export * from './projection';
@@ -16,6 +17,6 @@ export type {
   LocalPreviewResolutionExplanationNodeV1,
   LocalPreviewResolutionExplanationV1,
 } from './resolution-explanations';
-export type { LocalPreviewViewModelNodeLabelV1 } from './shared';
+export { localPreviewViewModelNodeId, type LocalPreviewViewModelNodeLabelV1 } from './shared';
 export * from './replacements';
 export * from './unified-diff';
