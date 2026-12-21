@@ -1,11 +1,13 @@
 import * as Cause from 'effect/Cause';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import {
   awaitPort,
+  declareFailures,
   inTransaction,
   onDatabase,
   portStep,
@@ -16,6 +18,7 @@ import {
   type TransactionalDatabase,
 } from '@daoyuan/effect-kit/ports';
 import { causeReport } from '@daoyuan/effect-kit/failure';
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 
 class PortClosed extends Error {
@@ -53,6 +56,88 @@ describe('portStep', () => {
     await runPromise(Fiber.interrupt(fiber));
 
     expect(seen?.aborted).toBe(true);
+  });
+});
+
+class StoreUnavailable extends Data.TaggedError('StoreUnavailable')<{ readonly cause: unknown }> {}
+
+const closedOnly = (raised: unknown) => raised instanceof PortClosed ? raised : undefined;
+
+describe('portStep with declared failures', () => {
+  it('fails with the declared failure for a rejection or a synchronous throw', async () => {
+    const failure = new PortClosed('closed');
+    const unavailable = (cause: unknown) => new StoreUnavailable({ cause });
+
+    const rejected = await runPromise(Effect.flip(portStep(() => Promise.reject(failure), unavailable)));
+    const thrown = await runPromise(Effect.flip(portStep((): string => { throw failure; }, unavailable)));
+
+    expect(rejected).toBeInstanceOf(StoreUnavailable);
+    expect(rejected.cause).toBe(failure);
+    expect(thrown.cause).toBe(failure);
+  });
+
+  it('keeps a recognized failure as raised and an unrecognized one a defect of the same value', async () => {
+    const failure = new PortClosed('closed');
+    const bug = new TypeError('not a function');
+
+    await expect(runPromise(Effect.flip(portStep(() => Promise.reject(failure), closedOnly)))).resolves.toBe(failure);
+    const exit = await runPromise(Effect.exit(portStep(() => Promise.reject(bug), closedOnly)));
+
+    expect(Exit.isFailure(exit) && causeReport(exit.cause)).toMatchObject({ kind: 'defect', primary: { error: bug } });
+  });
+
+  it('aborts the signal and stays an interruption when the step is interrupted', async () => {
+    let seen: AbortSignal | undefined;
+    const declared: unknown[] = [];
+    const fiber = fork(portStep((signal) => {
+      seen = signal;
+      return new Promise<never>(() => {});
+    }, (raised) => {
+      declared.push(raised);
+      return closedOnly(raised);
+    }), { onFailure: () => undefined });
+    await Promise.resolve();
+
+    await runPromise(Fiber.interrupt(fiber));
+    const exit = await runPromise(Fiber.await(fiber));
+
+    expect(seen?.aborted).toBe(true);
+    expect(Exit.isFailure(exit) && causeReport(exit.cause).kind).toBe('interrupted');
+    expect(declared).toEqual([]);
+  });
+
+  it('types the failure by what is declared, and leaves it unknown otherwise', () => {
+    const call = () => Promise.resolve('ready');
+
+    expectTypeOf(portStep(call)).toEqualTypeOf<Effect.Effect<string, unknown>>();
+    expectTypeOf(portStep(call, closedOnly)).toEqualTypeOf<Effect.Effect<string, PortClosed>>();
+    // @ts-expect-error -- handing the raised value back declares nothing.
+    portStep(call, (raised) => raised);
+  });
+});
+
+describe('declareFailures', () => {
+  it('keeps the defect of a finalizer beside the declared failure, and the spans of both kinds', async () => {
+    const failure = new PortClosed('closed');
+    const bug = new TypeError('not a function');
+    const read = (error: unknown) => declareFailures(
+      Effect.fail(error).pipe(Effect.withSpan('store.read')),
+      closedOnly,
+    );
+
+    await expect(runPromise(read(failure))).rejects.toBe(failure);
+    await expect(runPromise(read(bug))).rejects.toBe(bug);
+    const both = await runPromise(Effect.exit(declareFailures(
+      Effect.failCause(Cause.combine(Cause.fail<unknown>(failure), Cause.die(bug))),
+      closedOnly,
+    )));
+
+    expect(readFailureSpans(failure)).toEqual(['store.read']);
+    expect(readFailureSpans(bug)).toEqual(['store.read']);
+    expect(Exit.isFailure(both) && causeReport(both.cause)).toMatchObject({
+      primary: { kind: 'failure', error: failure },
+      others: [{ kind: 'defect', error: bug }],
+    });
   });
 });
 

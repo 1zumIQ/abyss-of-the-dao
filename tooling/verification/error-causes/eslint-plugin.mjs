@@ -7,6 +7,8 @@
  *
  * `no-silent-swallow` is a ratchet (see ../lint-baseline/baseline.mjs) against
  * catch blocks and rejection handlers that discard a failure.
+ * `no-defect-as-failure` is a ratchet against Effect code that hides a bug
+ * among its failures, and `map-error-keeps-cause` keeps a mapped failure's cause.
  */
 import { ratchetRule } from '../lint-baseline/baseline.mjs';
 
@@ -379,6 +381,114 @@ function memberName(member) {
   return member.property.type === 'Literal' && typeof member.property.value === 'string' ? member.property.value : null;
 }
 
+/** The names an import binds to the Effect module: `import * as Effect from 'effect/Effect'`. */
+function effectNamespaces(node) {
+  const source = node.source.value;
+  return node.specifiers.filter((specifier) => (source === 'effect/Effect' && specifier.type === 'ImportNamespaceSpecifier')
+    || (source === 'effect' && specifier.type === 'ImportSpecifier'
+      && (specifier.imported.name ?? specifier.imported.value) === 'Effect')).map((specifier) => specifier.local.name);
+}
+
+/**
+ * Visitors that call `check(call, handler)` for every `Effect.<method>(…)`,
+ * with the handler in its last argument, data-first or in a pipe.
+ */
+function effectHandlerVisitors(method, check) {
+  const namespaces = new Set();
+  return {
+    ImportDeclaration(node) {
+      for (const name of effectNamespaces(node)) namespaces.add(name);
+    },
+    CallExpression(node) {
+      const { callee } = node;
+      if (callee.type !== 'MemberExpression' || callee.object.type !== 'Identifier') return;
+      if (namespaces.has(callee.object.name) && memberName(callee) === method) check(node, node.arguments.at(-1), namespaces);
+    },
+  };
+}
+
+const isInlineFunction = (node) => node?.type === 'ArrowFunctionExpression' || node?.type === 'FunctionExpression';
+
+/** What a function only returns: its concise body, or the argument of its single `return`. */
+function onlyReturned(fn) {
+  if (fn.body.type !== 'BlockStatement') return fn.body;
+  const [only, ...rest] = fn.body.body;
+  return rest.length === 0 && only?.type === 'ReturnStatement' ? only.argument : null;
+}
+
+/**
+ * A ratchet against `Effect.catchDefect(Effect.fail)`, which turns every bug of
+ * the step into a failure, so a recovery, a retry or a report can no longer
+ * tell it from one the code declared. A handler that converts the values it
+ * recognizes and leaves the rest passes.
+ */
+const noDefectAsFailure = ratchetRule({
+  meta: {
+    type: 'problem',
+    docs: { description: 'Disallow turning every defect of an Effect into a failure.' },
+    messages: {
+      defectAsFailure: 'This turns every bug in the step into a failure. Raise a refusal with `yield* Effect.fail(…)`, wrap the call that throws one in `Effect.try` or `portStep`, or use `failWithRecordedDefects` where a step settles every failure (docs/development/effect.md#failures).',
+    },
+  },
+  create(_context, report) {
+    return effectHandlerVisitors('catchDefect', (call, handler, namespaces) => {
+      const isFail = (node) => node?.type === 'MemberExpression' && node.object.type === 'Identifier'
+        && namespaces.has(node.object.name) && memberName(node) === 'fail';
+      const forwards = () => {
+        const [parameter] = handler.params;
+        const returned = onlyReturned(handler);
+        return parameter?.type === 'Identifier' && returned?.type === 'CallExpression' && isFail(returned.callee)
+          && returned.arguments[0]?.type === 'Identifier' && returned.arguments[0].name === parameter.name;
+      };
+      if (isFail(handler) || (isInlineFunction(handler) && forwards())) report({ node: call, messageId: 'defectAsFailure' });
+    });
+  },
+});
+
+/**
+ * Whether `node` uses the value named `name` itself, which can carry it on.
+ * Reading one of its fields or testing its type does not, except its `cause`.
+ */
+function usesWhole(node, name, visitorKeys) {
+  if (!node || typeof node.type !== 'string') return false;
+  if (node.type === 'Identifier') return node.name === name;
+  if (node.type === 'MemberExpression') {
+    if (node.object.type === 'Identifier' && node.object.name === name) return memberName(node) === 'cause';
+    return usesWhole(node.object, name, visitorKeys) || (node.computed && usesWhole(node.property, name, visitorKeys));
+  }
+  if (node.type === 'BinaryExpression' || (node.type === 'UnaryExpression' && node.operator === 'typeof')) return false;
+  if (node.type === 'Property' && !node.computed) return usesWhole(node.value, name, visitorKeys);
+  return (visitorKeys[node.type] ?? []).some((key) => {
+    const child = node[key];
+    return Array.isArray(child)
+      ? child.some((item) => usesWhole(item, name, visitorKeys))
+      : usesWhole(child, name, visitorKeys);
+  });
+}
+
+/** Flags `Effect.mapError` callbacks whose new failure cannot carry the one they were given. */
+const mapErrorKeepsCause = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'Require an `Effect.mapError` callback to pass on the failure it maps.' },
+    schema: [],
+    messages: {
+      dropsCause: 'This `mapError` callback drops the failure it maps. Pass it on as the new failure\'s `cause`, or disable this line with the reason losing it is correct (docs/development/effect.md#failures).',
+    },
+  },
+  create(context) {
+    const { visitorKeys } = context.sourceCode;
+    return effectHandlerVisitors('mapError', (_call, handler) => {
+      if (!isInlineFunction(handler)) return;
+      const [parameter] = handler.params;
+      const keeps = parameter?.type === 'ObjectPattern'
+        ? parameter.properties.some((property) => property.type === 'RestElement' || propertyName(property) === 'cause')
+        : parameter?.type === 'Identifier' && usesWhole(handler.body, parameter.name, visitorKeys);
+      if (!keeps) context.report({ node: handler, messageId: 'dropsCause' });
+    });
+  },
+};
+
 /**
  * Flags Effect code that drops a failure without saying why: `Effect.ignore`,
  * and a `catch*` handler that only returns `Effect.void` or
@@ -418,24 +528,19 @@ const explainedEffectDiscard = {
       return value === undefined || isNothing(value);
     };
     const discardsFailure = (handler) => {
-      if (handler?.type !== 'ArrowFunctionExpression' && handler?.type !== 'FunctionExpression') return false;
-      if (handler.body.type !== 'BlockStatement') return isVoidEffect(handler.body);
-      const [only, ...rest] = handler.body.body;
-      return rest.length === 0 && only?.type === 'ReturnStatement' && isVoidEffect(only.argument);
+      return isInlineFunction(handler) && isVoidEffect(onlyReturned(handler));
     };
     const report = (node, name) => {
       if (!explained(node)) context.report({ node, messageId: 'discard', data: { name } });
     };
     return {
       ImportDeclaration(node) {
-        const source = node.source.value;
-        if (source !== 'effect/Effect' && source !== 'effect') return;
+        for (const name of effectNamespaces(node)) namespaces.add(name);
+        if (node.source.value !== 'effect/Effect') return;
         for (const specifier of node.specifiers) {
-          if (source === 'effect/Effect' && specifier.type === 'ImportNamespaceSpecifier') namespaces.add(specifier.local.name);
           if (specifier.type !== 'ImportSpecifier') continue;
-          const imported = specifier.imported.type === 'Identifier' ? specifier.imported.name : specifier.imported.value;
-          if (source === 'effect' && imported === 'Effect') namespaces.add(specifier.local.name);
-          if (source === 'effect/Effect' && effectIgnores.has(imported)) ignores.set(specifier.local.name, imported);
+          const imported = specifier.imported.name ?? specifier.imported.value;
+          if (effectIgnores.has(imported)) ignores.set(specifier.local.name, imported);
         }
       },
       MemberExpression(node) {
@@ -466,6 +571,8 @@ export const errorCausePlugin = {
     'caught-error-cause': caughtErrorCause,
     'error-options': errorOptions,
     'no-silent-swallow': noSilentSwallow,
+    'no-defect-as-failure': noDefectAsFailure,
+    'map-error-keeps-cause': mapErrorKeepsCause,
     'explained-effect-discard': explainedEffectDiscard,
   },
 };

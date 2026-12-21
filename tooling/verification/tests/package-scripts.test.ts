@@ -1052,8 +1052,8 @@ describe('monorepo operational safety', () => {
     const workspaces = new Set(Array.from(smoke.matchAll(/'((?:apps|packages|tooling)\/[^/']+)\/[^']*'/gu), (match) => match[1]!));
     const overrides = [...workspaces].map((workspace) => resolve(root, workspace, 'oxlint-overrides.json')).filter((file) => existsSync(file));
     expect(overrides.map((file) => file.slice(root.length + 1)).sort()).toEqual([
-      'packages/auth/oxlint-overrides.json',
       'packages/character-creator/oxlint-overrides.json',
+      'packages/effect-kit/oxlint-overrides.json',
     ]);
     const { tasks } = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
       'run', 'test:smoke:native-lint', '--filter=@daoyuan/verification', '--dry=json',

@@ -22,9 +22,9 @@
       "dependsOn": [
         "transit",
         "@daoyuan/app-manifest#sources",
-        "@daoyuan/auth#transit",
         "@daoyuan/character-creator#transit",
         "@daoyuan/cloudflare-waf#sources",
+        "@daoyuan/effect-kit#transit",
         "@daoyuan/tavern-runtime#transit",
         "@daoyuan/wiki#transit",
         "@daoyuan/workshop#transit"
@@ -38,10 +38,10 @@
         "!**/README.md",
         "$TURBO_ROOT$/eslint.config.mjs",
         "$TURBO_ROOT$/.oxlintrc.json",
-        "$TURBO_ROOT$/packages/auth/oxlint-overrides.json",
-        "$TURBO_ROOT$/packages/auth/src/browser/default-adapters.ts",
         "$TURBO_ROOT$/packages/character-creator/oxlint-overrides.json",
         "$TURBO_ROOT$/packages/config/tsconfig/cloudflare-runtime.d.ts",
+        "$TURBO_ROOT$/packages/effect-kit/oxlint-overrides.json",
+        "$TURBO_ROOT$/packages/effect-kit/src/timer-port.ts",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/pnpm-workspace.yaml",
         "$TURBO_ROOT$/tsconfig.json",

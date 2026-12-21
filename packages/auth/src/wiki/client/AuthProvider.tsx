@@ -3,7 +3,7 @@
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { useLocale } from '@daoyuan/i18n/react';
 import {
   createBrowserAuthFacade,
@@ -390,7 +390,7 @@ export function AuthProvider({
     facade.startLogin(intent, consumerPolicyId ? { consumerPolicyId } : undefined);
   }, [facade]);
 
-  const logout = useCallback((): Promise<boolean> => runPromise(Effect.gen(function* () {
+  const signOut = useMemo(() => Effect.gen(function* () {
       promptRequestGeneration.current += 1;
       setSettingsError(undefined);
       setLogoutPending(true);
@@ -402,7 +402,8 @@ export function AuthProvider({
         return false;
       }
       return true;
-    }), { runner }), [facade, runner]);
+    }), [facade]);
+  const logout = useCallback((): Promise<boolean> => runPromise(signOut, { runner }), [runner, signOut]);
 
   const context = useMemo<AuthContextValue>(() => ({
     status,
@@ -465,7 +466,8 @@ export function AuthProvider({
               ...(settingsError ? { error: getAuthMessage(settingsError, locale) } : {}),
               onLogin: () => startDiscordLogin('settings'),
               onLogout: () => {
-                void logout();
+                // Nothing awaits this sign-out, so its interruption must not reject.
+                fork(signOut, { runner });
               },
             },
           } : {})}

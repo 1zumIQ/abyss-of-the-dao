@@ -22,6 +22,7 @@ import { readAbortReason } from '../host-operations/errors';
  * `Effect.try`.
  */
 export function thrownAsFailure<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, unknown, R> {
+  // oxlint-disable-next-line daoyuan-errors/no-defect-as-failure -- the host helpers this wraps refuse expected states by throwing.
   return Effect.catchDefect(self, (thrown) => Effect.fail(thrown));
 }
 

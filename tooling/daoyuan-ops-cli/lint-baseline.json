@@ -1,0 +1,7 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/kernel/run-outcome.ts": 1,
+    "src/kernel/worker.ts": 3,
+    "src/main.ts": 1
+  }
+}

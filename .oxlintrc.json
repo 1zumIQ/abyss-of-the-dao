@@ -257,6 +257,8 @@
         "preserve-caught-error": "error",
         "daoyuan-errors/error-options": "error",
         "daoyuan-errors/no-silent-swallow": "error",
+        "daoyuan-errors/no-defect-as-failure": "error",
+        "daoyuan-errors/map-error-keeps-cause": "error",
         "daoyuan-errors/explained-effect-discard": "error"
       }
     },

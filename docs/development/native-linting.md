@@ -136,7 +136,7 @@ navigation compatibility rule, can therefore distinguish global
 ## Effect migration ratchets
 
 The [Effect decision](../decisions/2026-12-09-effect-for-time-lifecycle-and-failure.md)
-is enforced by ten syntactic rules. All run in Oxlint as JS plugin rules, so
+is enforced by twelve syntactic rules. All run in Oxlint as JS plugin rules, so
 none adds an ESLint type project; ESLint does not run them on the Character
 Creator Vue files, which do not use Effect.
 
@@ -147,6 +147,8 @@ Creator Vue files, which do not use Effect.
 | `daoyuan-effect/no-patched-time`: Vitest's fake-timer API (`vi.useFakeTimers`, `vi.setSystemTime`, `vi.advanceTimersByTime*`, `vi.runAllTimers*`, `vi.getTimerCount`, …) through `vi`, `vitest` or a renamed import, destructured or called, and clock spies (`vi.spyOn(Date, 'now')`, `vi.spyOn(performance, 'now')`) | Every linted file | Per workspace |
 | `daoyuan-errors/no-silent-swallow`: a `catch` whose body is empty, a comment, `;` or `void error;`, and a rejection handler (`.catch`, `['catch']`, `.then(_, handler)`) that returns nothing (`() => undefined`, `() => null`, `() => {}`, `noop`) | Production code, the scope of the other cause rules | Per workspace |
 | `daoyuan-errors/explained-effect-discard`: `Effect.ignore`/`ignoreCause`, and an `Effect.catch*` handler that only returns `Effect.void` or `Effect.succeed(undefined)`, without a comment on the line directly above the call or its statement | Production code | None |
+| `daoyuan-errors/no-defect-as-failure`: `Effect.catchDefect(Effect.fail)`, piped or data-first, and the same written as `(defect) => Effect.fail(defect)`. A handler that converts only the defects it recognizes, or wraps them, passes | Production code | Per workspace |
+| `daoyuan-errors/map-error-keeps-cause`: an inline `Effect.mapError` callback that ignores the failure it maps, or only reads its fields or tests its type. Using the value itself or its `cause` passes; a mapper passed by name is not checked | Production code | None |
 | `daoyuan-effect/no-raw-timers`: `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` (bare, on `globalThis`/`window`/`self`/`global`, or destructured from them), `AbortSignal.timeout`, and any import of `timers` or `timers/promises` | Non-test source of every workspace, except the files a workspace's overrides list | None |
 | `daoyuan-effect/no-timer-seam`: a timer armed through any other object (`timers.setTimeout`, `scope.timers.clearTimeout`, `frame.window.setTimeout`), a timer method taken out of one (`const { setTimeout: schedule } = timers`, `const schedule = timers.setTimeout`), and a value import from `@daoyuan/effect-kit/timer-port` (`systemTimers`, `windowTimers`). A `TimerPort` type and `runnerTimers(runner)` are not seams | Effect-owned source: see [Effect-owned and Effect-free files](#effect-owned-and-effect-free-files) | None |
 | `daoyuan-effect/no-promise-plumbing`: `new Promise`, `Promise.race`/`any`/`withResolvers`, and `.then`/`.catch`/`.finally` on anything but an `effect/*` module (`Effect.catch` stays). A Zod schema's `.catch(fallback)` stays; the `.catch` of an async parse (`userSchema.parseAsync(input).catch(report)`) does not. A code-splitting loader that picks one export, `dynamic(() => import('./Page').then((module) => module.Page))` or the same under `lazy`, stays: React and Next.js need its Promise | Effect-owned source | None |
@@ -164,7 +166,7 @@ Every workspace has now [finished](#finished-migration), so they hold without a
 baseline, beside `no-async-outside-effect`.
 
 The rules live in `tooling/verification/effect-rules/oxlint-plugin.mjs` and,
-for the swallow rule, beside the other cause rules in
+for the `daoyuan-errors` rules, beside the other cause rules in
 `tooling/verification/error-causes/eslint-plugin.mjs`. Their tests are
 `tooling/verification/tests/lint-ratchets.test.ts`.
 

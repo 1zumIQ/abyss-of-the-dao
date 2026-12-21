@@ -1,5 +1,13 @@
 {
   "daoyuan-effect/no-patched-time": {
     "src/workshop/session/PackageIntentActions.test.tsx": 3
+  },
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/workshop/client/private-artifact-fetch.ts": 2,
+    "src/workshop/client/release-document-fetch.ts": 1,
+    "src/workshop/client/session.ts": 2,
+    "src/workshop/maintenance/maintenance-store.ts": 1,
+    "src/workshop/session/WorkshopPreviewSession.tsx": 2,
+    "src/workshop/session/tavern-apply-controller.ts": 5
   }
 }

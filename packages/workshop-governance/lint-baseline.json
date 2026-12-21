@@ -1,0 +1,5 @@
+{
+  "daoyuan-errors/no-defect-as-failure": {
+    "src/identity/server/drizzle-profile-persistence.ts": 2
+  }
+}

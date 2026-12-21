@@ -76,13 +76,13 @@ describe('compiler, native and residual lint ownership', () => {
   }, lintChildTimeout);
 
   it('applies a workspace’s own overrides through its lint command', () => {
-    // Auth's oxlint-overrides.json exempts its browser adapters from no-raw-timers; the root file does not.
-    const workspace = join(root, 'packages/auth');
-    const adapters = 'packages/auth/src/browser/default-adapters.ts';
-    const shared = nativeLint(adapters);
+    // Effect kit's oxlint-overrides.json exempts its timer port from no-raw-timers; the root file does not.
+    const workspace = join(root, 'packages/effect-kit');
+    const timerPort = 'packages/effect-kit/src/timer-port.ts';
+    const shared = nativeLint(timerPort);
     expect(shared.status, shared.stdout + shared.stderr).toBe(1);
     expect(shared.stdout + shared.stderr).toContain('no-raw-timers');
-    const result = spawnSync(process.execPath, [runner, relative(workspace, join(root, adapters)), '--max-warnings=0'], {
+    const result = spawnSync(process.execPath, [runner, relative(workspace, join(root, timerPort)), '--max-warnings=0'], {
       cwd: workspace,
       encoding: 'utf8',
     });
