@@ -150,8 +150,8 @@ describe('local preview core replacement originals', () => {
       .toBeNull();
   });
 
-  it('restores a Worldbook original from its exact capture under its registered UID and name', () => {
-    const local = snapshot();
+  it.each(['Core Lore', 'Core Lore\nLocal annotation'])('restores the published title from %j', name => {
+    const local = snapshot(undefined, loreEntry(name));
     const original = createLocalPreviewCoreReplacementSource(binding(), local)!.original(LORE_ID);
     const observable = local.projection.worldbooks[0]!.contentIdentity;
 

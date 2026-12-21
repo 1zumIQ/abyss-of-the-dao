@@ -1,6 +1,7 @@
+import { replacementWrite } from '@daoyuan/domain/tavern/installation';
 import * as Effect from 'effect/Effect';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
-import { observableHash, replacementFailure, restoredOriginal, type CoreCapture, type BuiltinOf, type CoreKindOriginal } from './core';
+import { observableHash, replacementFailure, restoredOriginal, type BuiltinOf, type CoreKindOriginal } from './core';
 import {
   formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
@@ -18,7 +19,6 @@ import {
   allocateManagedId,
   entryKey,
   observedRegexEvidence,
-  replacementWrites,
   targetMaterializationFailure,
   type ResolvedRegexEntry,
 } from '../support';
@@ -26,20 +26,12 @@ import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
 
 type RegexContent = Parameters<typeof projectWorkshopDymodRegexToTavernV2>[0];
 
-function uniqueRegex(
-  capture: CoreCapture,
-  binding: Readonly<{ sourceId: string; sourceName: string }>,
-): WorkshopTavernObservedRegexV1 | null {
-  const regex = capture.regexes.get(binding.sourceId)?.regex;
-  return regex?.scriptName === binding.sourceName ? regex : null;
-}
-
 const regexCoreOriginal: CoreKindOriginal<BuiltinOf<'regex'>> = Effect.fn('tavern.controller.core-regex-original')(function* ({
   definition, capture, target, published,
 }) {
   const binding = definition.sourceBinding;
-  const regex = uniqueRegex(capture, binding);
-  if (regex === null) {
+  const regex = capture.regexes.get(binding.sourceId)?.regex;
+  if (!regex) {
     return replacementFailure('replacement-target-unavailable', 'The built-in Regex is not uniquely present', target);
   }
   const record = { kind: 'regex', regex } as const;
@@ -274,19 +266,10 @@ export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
       regexId,
       entry.enabled,
     );
-    const expectedTarget = replacement === undefined ? undefined : replacedRegex(replacement.content);
-    const writeReplacement = expectedTarget !== undefined && replacementWrites({
-      restoresSigned: entry.body.mode === 'restore-signed',
-      write: replacement!.write,
-      expected: controlledRegex(expectedTarget),
-      source: replacement!.sourceContent === undefined
-        ? undefined
-        : controlledRegex(replacedRegex(replacement!.sourceContent)),
-      current: current === null ? null : controlledRegex(current),
-    });
-    const target = writeReplacement
-      ? expectedTarget!
-      : entry.body.mode === 'preserve-current'
+    const written = replacement && replacementWrite(
+      replacement, current, replacedRegex, controlledRegex, entry.body.mode === 'restore-signed',
+    );
+    const target = written ?? (entry.body.mode === 'preserve-current'
       ? { ...current!, enabled: entry.enabled }
       : signed?.kind === 'regex'
         ? projectWorkshopDymodRegexToTavernV2(signed.content, marker!, regexId, entry.enabled)
@@ -295,9 +278,9 @@ export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
             'signed-regex-body-unavailable',
             'Signed target Regex body is unavailable',
             { packageId: pkg.release.packageId, entryId: entry.entryId },
-          );
+          ));
     const mutation: ResolvedRegexEntry['mutation'] =
-      entry.body.mode === 'restore-signed' || writeReplacement
+      entry.body.mode === 'restore-signed' || written
         ? 'content-restoring-signed'
         : current?.enabled !== target.enabled ? 'enabled' : 'none';
     regexes.push({

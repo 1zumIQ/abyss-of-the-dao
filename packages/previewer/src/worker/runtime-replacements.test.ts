@@ -17,6 +17,7 @@ import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
   analyzeLocalPreviewReplacements,
+  localPreviewReplacementOriginal,
   compareLocalPreviewReplacements,
   EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
   type LocalPreviewReplacementRelease,
@@ -228,7 +229,7 @@ function builtinLore() {
   const entryId = owner.memberEntryIds.find(id => id.startsWith('daoyuan.worldbook.'))!;
   const target = { packageId: owner.packageId, entryId };
   const core = {
-    version: owner.version, definitions: new Map([[entryId, { kind: 'worldbook' as const }]]),
+    preinstalledDlcs: [owner], version: owner.version, definitions: new Map([[entryId, { kind: 'worldbook' as const }]]),
     original: (id: string) => id === entryId ? documentOriginal : null,
     history: new Map(),
   };
@@ -269,6 +270,15 @@ it('requires a selected built-in owner and refuses the same Manifest ID through 
   expect(analyze(loreTarget.packageId, [packageId]).issues[0]).toMatchObject({ reason: 'target-missing' });
 });
 
+it('uses the pinned Manifest owner when a partial card omits the preinstalled DLC', () => {
+  const { core, target } = builtinLore();
+  const partial = { core: { ...core, preinstalledDlcs: [] }, owners: new Map() };
+  expect(localPreviewReplacementOriginal({ ...partial, target })).toBeNull();
+  expect(localPreviewReplacementOriginal({
+    ...partial, target: { ...target, packageId: 'daoyuan.core' },
+  })).toEqual(documentOriginal);
+});
+
 it('skips restoration when an owner upgrade removes the patched addition', async () => {
   const ownerId = 'dlc:daoyuan.lore';
   const entryId = 'entry_019ac375-2a81-7c02-9019-7ed13a459252';
@@ -287,7 +297,7 @@ it('blocks removing the last core patch when the card is unavailable', async () 
 
 describe('a card replaced while patches remain', () => {
   /** The card as 5.2.0, whose Ledger records the patch computed on the earlier core 5.1.0. */
-  function replacedCard() {
+  function replacedCard(missingOtherRelease = false) {
     const installed = fix('1.0.0', [{ op: 'replace', path: '/worldbook/content', value: 'Patched lore' }]);
     const captured = createLocalSnapshotFromWorkshopTavern({
       ...currentTavernSnapshot(),
@@ -308,7 +318,15 @@ describe('a card replaced while patches remain', () => {
           artifactSha256: 'b'.repeat(64),
           releaseDocumentSha256: 'c'.repeat(64),
           entries: [],
-        }],
+        }, ...missingOtherRelease ? [{
+          packageId: 'mod:withdrawn',
+          displayName: 'Withdrawn',
+          installationOwnership: 'manual',
+          version: '1.0.0',
+          artifactSha256: 'd'.repeat(64),
+          releaseDocumentSha256: 'e'.repeat(64),
+          entries: [],
+        }] : []],
         replacements: [...ledger('1.0.0', '5.1.0')],
       },
     });
@@ -316,6 +334,21 @@ describe('a card replaced while patches remain', () => {
     const closure = { releases: [installed] } as unknown as HydratedReleaseDocumentClosureV1;
     return { installed, captured, core, closure };
   }
+
+  it('keeps proven source patches when an unrelated installed release is unavailable', () => {
+    const { captured, core, closure } = replacedCard(true);
+    const installed = workshopPreviewInstalledReplacements({ snapshot: captured, core, closure });
+    expect(installed?.targets).toMatchObject([{ target: loreTarget, status: 'merged', content: withContent('Patched lore') }]);
+  });
+
+  it('does not use a yanked removal document as an installed patch provider', () => {
+    const { captured, core, closure } = replacedCard();
+    const installed = workshopPreviewInstalledReplacements({
+      snapshot: captured, core,
+      closure: { ...closure, releases: closure.releases.map(item => ({ ...item, availability: 'yanked' })) },
+    });
+    expect(installed?.targets).toMatchObject([{ target: loreTarget, status: 'original-unavailable', content: null }]);
+  });
 
   it('requests the history of an unrecorded text edit only for the full proposal', () => {
     const { installed, captured, core } = replacedCard();

@@ -32,15 +32,6 @@ function controlledWorldbookContent(entry: WorldbookEntryV1) {
   return pickFields(entry, worldbookFieldLabels);
 }
 
-/** Native switches, labels and image metadata do not rewrite the Worldbook body. */
-export function sameWorldbookRecord(before: WorkshopEntryPatchJson, after: WorkshopEntryPatchJson) {
-  if (before === after) return true;
-  const observable = (content: WorkshopEntryPatchJson) => projectWorkshopDymodWorldbookObservableV2(
-    (content as Readonly<{ worldbook: unknown }>).worldbook,
-  );
-  return canonicalJsonEquals(observable(before), observable(after));
-}
-
 /** Worldbook and character entries are installed as card Worldbook entries. */
 const worldbookSource: PreviewerEntrySource = {
   kind: 'worldbook',
@@ -92,8 +83,6 @@ export function entityPreviewerKind(
           || capture.identity.kind !== 'tavern-observable'
           || capture.identity.value.kind !== 'worldbook'
           || typeof capture.sourceId !== 'number'
-          || capture.sourceId !== entry.sourceBinding.sourceId
-          || capture.sourceName !== entry.sourceBinding.sourceName
         ) {
           return null;
         }
@@ -101,7 +90,7 @@ export function entityPreviewerKind(
           return projectTavernOriginalToWorkshopEntryContent({
             kind,
             observable: capture.identity.value,
-            identity: builtinWorldbookIdentity(capture.sourceId, capture.sourceName, entry.defaultEnabled),
+            identity: builtinWorldbookIdentity(capture.sourceId, entry.sourceBinding.sourceName, entry.defaultEnabled),
           }) as WorkshopEntryPatchJson;
         } catch {
           return null;

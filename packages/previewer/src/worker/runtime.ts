@@ -3,7 +3,7 @@ import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { planCharacterPool } from '@daoyuan/previewer/domain/character-pool';
 import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registry/snapshot';
 import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
-import type { CardBuiltinEntry, SourceContentHash } from '@daoyuan/domain/card-manifest';
+import { cardEntryOwner, matchesCardReplacement, type CardBuiltinEntry, type SourceContentHash } from '@daoyuan/domain/card-manifest';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { decodeWorkshopTavernSnapshotBytes, type WorkshopTavernSnapshot } from '@daoyuan/domain/tavern';
 import { CanonicalJsonTextIndex } from '@daoyuan/schema/canonical-json';
@@ -961,13 +961,20 @@ export class WorkshopPreviewWorkerRuntime {
           if (retained.size === ids.size) continue;
           const card = registry.cardManifestCatalog.getManifest(coreVersion);
           if (!card) continue;
+          // History can only supply an original for the same physical kind and Manifest owner.
+          const current = core;
           const entries = card.manifest.entries.filter(entry => ids.has(entry.entryId) && !retained.has(entry.entryId)
-            && core?.definitions.get(entry.entryId)?.kind === entry.kind);
+            && matchesCardReplacement(card.manifest, entry, cardEntryOwner(current, entry.entryId),
+              current.definitions.get(entry.entryId)?.kind));
+          if (!entries.length) continue;
           const read = await this.#readCoreOriginals({
             coreVersion, entries, cardManifestHash: await card.loadCardManifestHash(),
           });
           this.#assertCommitFence(request, sessionEpoch, registry);
-          for (const [id, entry] of read) retained.set(id, entry);
+          for (const { entryId } of entries) {
+            const original = read.get(entryId);
+            if (original !== undefined) retained.set(entryId, original);
+          }
         }
         core = { ...core, history: originals };
       }

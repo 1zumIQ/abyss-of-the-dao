@@ -1,9 +1,9 @@
+import { replacementWrite } from '@daoyuan/domain/tavern/installation';
 import type { WorkshopTavernHostWorldbookEntry } from '../../domain';
 import * as Effect from 'effect/Effect';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { observableHash, replacementFailure, restoredOriginal, type CoreCapture, type BuiltinOf, type CoreKindOriginal, type CoreReplacementRecord } from './core';
 import {
-  workshopWorldbookTitle,
   observableWorkshopTavernWorldbookSecondaryKeys,
   projectWorkshopTavernObservableV2ToV1,
   projectWorkshopTavernWorldbookObservableV2,
@@ -21,7 +21,6 @@ import {
 } from '../../domain';
 import {
   entryKey,
-  replacementWrites,
   targetMaterializationFailure,
 } from '../support';
 import type { LedgerInventoryEntry, TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
@@ -36,7 +35,7 @@ function primaryWorldbookEntry(
   const worldbookName = capture.primary;
   if (worldbookName === null) return null;
   const entry = capture.primaryEntry(worldbookName, binding.sourceId);
-  return entry && workshopWorldbookTitle(entry.name) === binding.sourceName ? { worldbookName, entry } : null;
+  return entry ? { worldbookName, entry } : null;
 }
 
 /**
@@ -236,19 +235,10 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
         uid,
         extra: current?.extra ?? {},
       });
-      const expectedTarget = replaced === undefined ? undefined : replacedRecord(replaced);
-      const writeReplacement = expectedTarget !== undefined && replacementWrites({
-        restoresSigned: entry.body.mode === 'restore-signed',
-        write: replacement!.write,
-        expected: controlledEntityEntry(expectedTarget),
-        source: replacement!.sourceContent === undefined
-          ? undefined
-          : controlledEntityEntry(replacedRecord(replacement!.sourceContent)),
-        current: current === null ? null : controlledEntityEntry(current),
-      });
-      const target = writeReplacement
-        ? expectedTarget!
-        : entry.body.mode === 'preserve-current'
+      const written = replacement && replacementWrite(
+        replacement, current, replacedRecord, controlledEntityEntry, entry.body.mode === 'restore-signed',
+      );
+      const target = written ?? (entry.body.mode === 'preserve-current'
         ? {
             ...current!,
             // Preserve the secondary keys the native Worldbook strategy evaluates.
@@ -280,7 +270,7 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
               'signed-worldbook-body-unavailable',
               'Signed target Worldbook body is unavailable',
               { packageId: pkg.release.packageId, entryId: entry.entryId },
-            );
+            ));
       const managedTarget = {
         ...target,
         extra: {

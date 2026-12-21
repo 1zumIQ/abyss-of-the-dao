@@ -1,4 +1,4 @@
-import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
+import { matchesBuiltinBinding, type CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT, workshopCharacterPoolLegacyReplaceStrings,
   workshopCharacterPoolFindRegex, isWorkshopCharacterPoolLegacyBody,
@@ -6,7 +6,7 @@ import {
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
-import { previewerEntryKind, type PreviewerBuiltinCapture } from './kinds';
+import { previewerEntryKind } from './kinds';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import type { LocalSnapshotV1 } from './local-snapshot';
 
@@ -29,19 +29,21 @@ export function matchesLegacyPoolSlot(
 }
 
 /** The captured record of a located built-in entry, by its kind's source. */
-function capturedRecord(
+export function capturedBuiltinRecord(
   entry: CardBuiltinEntry,
   snapshot: LocalSnapshotV1,
-  sourceIndex: number,
-): PreviewerBuiltinCapture | null {
-  const projection = previewerEntryKind(entry.kind).source.projections(snapshot)
-    .find((candidate) => candidate.sourceIndex === sourceIndex);
-  if (projection?.locator === null || projection?.locator === undefined) return null;
-  return Object.freeze({
+  sourceIndex: number | null | undefined,
+) {
+  if (sourceIndex == null) return null;
+  const source = previewerEntryKind(entry.kind).source;
+  const projection = source.projections(snapshot)[sourceIndex];
+  if (!projection?.locator || projection.enabled === null) return null;
+  return {
+    ...projection.locator,
+    enabled: projection.enabled,
     identity: projection.contentIdentity,
-    sourceId: projection.locator.sourceId,
-    sourceName: projection.locator.sourceName,
-  });
+    managed: entry.kind === 'script' && source.managed(snapshot, sourceIndex) !== null,
+  };
 }
 
 /**
@@ -60,15 +62,28 @@ export function createLocalPreviewCoreReplacementSource(
   const restored = new Map<string, WorkshopEntryPatchJson | null>();
   return Object.freeze({
     version: binding.coreVersion,
+    preinstalledDlcs: binding.manifest.preinstalledDlcs,
     definitions,
     verified,
     history,
-    observedWorldbookBody(entryId: string) {
+    canReplace(entryId: string) {
       const entry = definitions.get(entryId);
-      const index = bindings.get(entryId)?.sourceIndex;
-      const identity = entry && index != null ? capturedRecord(entry, snapshot, index)?.identity : null;
-      return identity?.kind === 'tavern-observable' && identity.value.kind === 'worldbook'
-        ? identity.value.content.content : undefined;
+      const record = entry && capturedBuiltinRecord(entry, snapshot, bindings.get(entryId)?.sourceIndex);
+      return !!record && matchesBuiltinBinding(entry.sourceBinding, record);
+    },
+    observed(entryId: string) {
+      const entry = definitions.get(entryId);
+      const capture = entry && capturedBuiltinRecord(entry, snapshot, bindings.get(entryId)?.sourceIndex);
+      if (!capture || !entry || entry.kind === 'script') return;
+      const { identity, sourceName } = capture;
+      if (identity.kind === 'tavern-observable') return { sourceName, observable: identity.value };
+      try {
+        const observable = previewerEntryKind(entry.kind).tavern!.observable(identity.value);
+        return { sourceName, observable };
+      } catch {
+        // A malformed file record cannot prove a usable injection body.
+        return;
+      }
     },
     compare(entryId: string, expected: WorkshopEntryPatchJson) {
       const entry = definitions.get(entryId);
@@ -82,8 +97,9 @@ export function createLocalPreviewCoreReplacementSource(
       if (published !== undefined) return published;
       if (restored.has(entryId)) return restored.get(entryId)!;
       const located = bindings.get(entryId);
-      const capture = located?.status === 'exact' ? capturedRecord(entry, snapshot, located.sourceIndex) : null;
-      const original = previewerEntryKind(entry.kind).core?.original(entry, capture) ?? null;
+      const capture = located?.status === 'exact' ? capturedBuiltinRecord(entry, snapshot, located.sourceIndex) : null;
+      const exact = capture && matchesBuiltinBinding(entry.sourceBinding, capture) ? capture : null;
+      const original = previewerEntryKind(entry.kind).core?.original(entry, exact) ?? null;
       restored.set(entryId, original);
       return original;
     },
@@ -101,6 +117,6 @@ export function compareLocalPreviewCoreContent(
   sourceIndex: number,
   expected: WorkshopEntryPatchJson,
 ) {
-  const capture = capturedRecord(entry, snapshot, sourceIndex);
+  const capture = capturedBuiltinRecord(entry, snapshot, sourceIndex);
   return capture === null ? null : previewerEntryKind(entry.kind).core?.compare(capture.identity, expected) ?? null;
 }

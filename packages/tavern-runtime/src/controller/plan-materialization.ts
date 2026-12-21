@@ -1,5 +1,4 @@
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
-import { injectionForCard, injectionId } from '@daoyuan/content/workshop-identity';
 import {
   selectWorkshopTavernInventoryEntries,
   isWorkshopTavernEntryInventoryExactV1,
@@ -8,11 +7,10 @@ import {
   workshopTavernPlanReleaseKeyV1,
   workshopTavernVerificationPlan,
   workshopTavernEvidenceReleaseKeyV1,
-  workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernApplyPlan,
   type WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/domain/tavern';
-import { findReplacementMismatch } from '@daoyuan/domain/entry-patch';
+import { findReplacementMismatch, missingReplacementProvider } from '@daoyuan/domain/entry-patch';
 import { isWorkshopEntityEntryKind, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type {
@@ -94,24 +92,12 @@ function assertSourceReplacements(capture: CaptureRecord, plan: WorkshopTavernAp
     return replacementFailure('replacement-content-mismatch', 'Plan source replacements do not match the captured ledger',
       mismatch.target, { contributors: mismatch.declarations });
   }
-  const providers = new Set<string>();
-  if (!recorded.length) return providers;
-  const releases = new Set(plan.source.packages.map(({ release }) =>
-    workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version)));
-  for (const { target, ownerVersion, declarations } of recorded) {
-    for (const { packageId, version } of declarations) {
-      const key = workshopTavernReleaseCoordinateKeyV1(packageId, version);
-      // Built-in injection was generated for the card the record was made on.
-      if (packageId === injectionId && plan.source.installedBuiltinDlcs?.includes(packageId)
-        && version === ownerVersion && injectionForCard(version) && !releases.has(key)) continue;
-      if (!releases.has(key)) {
-        return replacementFailure('replacement-content-mismatch', 'Plan source omits an installed replacement provider',
-          target, { contributors: declarations });
-      }
-      providers.add(key);
-    }
+  const missing = missingReplacementProvider(recorded, plan.source.installedBuiltinDlcs, plan.source.packages,
+    release => isWorkshopTavernPlanReleaseExactV1(capture.inventory?.releases.get(release.packageId), release));
+  if (missing) {
+    return replacementFailure('replacement-content-mismatch', 'Plan source omits an installed replacement provider',
+      missing.record.target, { contributors: [missing.ref] });
   }
-  return providers;
 }
 
 function planIdentity(
@@ -136,7 +122,7 @@ export function materializeApplySource(
   evidence: VerifiedEvidence,
   removalSources?: VerifiedEvidence,
 ): MaterializedApplySource {
-  const providers = assertSourceReplacements(capture, plan);
+  assertSourceReplacements(capture, plan);
   const currentPackages = capture.inventory?.releases;
   const packages: MaterializedApplySource['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
@@ -182,8 +168,7 @@ export function materializeApplySource(
       continue;
     }
 
-    // Matching content never proves that a provider is installed: only a Ledger does.
-    if (!material || !signedEntries || providers.has(workshopTavernReleaseCoordinateKeyV1(pkg.release.packageId, pkg.release.version))) {
+    if (!material || !signedEntries) {
       targetMaterializationFailure(
         'regexes',
         'source-marker-package-unverified',

@@ -1,3 +1,5 @@
+import { installedInjectionEdits } from '@daoyuan/rules/tavern-apply/vectors';
+import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
 import type { WorkshopEntryPatchTarget, WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
 import { buildWorkshopCharacterPoolDlcRelease } from '@daoyuan/card-data/character-pool-dlc';
 import { cardBundles } from '@daoyuan/content/workshop-identity';
@@ -29,7 +31,7 @@ import {
   type WorkshopTavernRegexV1,
 } from '@daoyuan/domain/tavern';
 import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT, workshopCharacterPoolSlotPatch,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   canonicalizeJson,
@@ -1354,6 +1356,73 @@ describe('Workshop preview Worker runtime', () => {
       }),
     };
   }
+
+  it.each(installedInjectionEdits)('blocks $name in Preview on the same installation as Tavern', async edit => {
+    const version = '5.7.0';
+    const { card } = await loadVerifiedCardCoreSnapshot(version);
+    const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(
+      version, await readRegisteredCardSourceFile(version))).json);
+    const pool = buildWorkshopCharacterPoolDlcRelease(version);
+    const fixture = await createSignedFixture(1, '', false, card);
+    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) =>
+      new Map(entries.flatMap(({ entryId }) => {
+        const original = originals.originals[entryId];
+        return original?.status === 'available' ? [[entryId, original.content] as const] : [];
+      })) });
+    await harness.bootstrap();
+    const native = nativeBindings(card, originals);
+    const ids = new Map(card.entries.map(entry => [entry.entryId, entry.sourceBinding.sourceId]));
+    const snapshotId = 'snapshot_installed_injection';
+    const slots = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(member => ids.get(member.sourceEntryId));
+    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
+      ...currentTavernSnapshot(), snapshotId, cardName: card.source.formalName,
+      regexes: native.regexes.flatMap(row => {
+        const index = slots.indexOf(row.regex.id);
+        if (index < 0) return [row];
+        const [find, replace] = workshopCharacterPoolSlotPatch(version, index);
+        const slot = index === 0 && 'slot' in edit ? edit.slot : {};
+        return slot === null ? [] : [{ ...row, regex: {
+          ...row.regex, findRegex: find.value, replaceString: replace.value, ...slot,
+        } }];
+      }),
+      worldbookEntries: native.worldbookEntries.map(row => {
+        const { uid } = row.entry;
+        const controller = workshopDirectoryController.controllers.find(item => ids.get(item.entryId) === uid);
+        const content = controller?.reads.reduce((text, read) => text.replace(read.before, read.after), row.entry.content);
+        const change = 'uid' in edit && uid === edit.uid ? edit.entry : {};
+        return { ...row, entry: { ...row.entry, ...(content && { content }), ...change } };
+      }),
+      installation: {
+        installationId: '01890d57-02d8-4cc1-98a1-123456789777', revision: 2,
+        registry: { trustDomain: 'preview', generation: '1', indexSha256: fixture.descriptor.indexSha256 },
+        planHash: '6'.repeat(64), packages: [], coreVersion: version,
+        installedBuiltinDlcs: [...cardBundles(version).map(bundle => bundle.packageId), pool.packageId].sort(),
+        replacements: pool.entries.map(({ target, type }) => ({
+          target, kind: type, ownerVersion: version,
+          declarations: [{ packageId: pool.packageId, version, entryId: target.entryId }],
+        })),
+      },
+    }) });
+    const preview = finalState(await harness.send({ kind: 'repair' }));
+    const code = edit.failure === 'replacement-patch-invalid' ? 'CHARACTER_POOL_SLOT_INVALID'
+      : 'slot' in edit ? 'REPLACEMENT_TARGET_INVALID' : 'TAVERN_APPLY_PLAN_INVALID';
+    expect(preview.projection.graph.verdict).toMatchObject({
+      verdict: 'invalid', diagnosticCodes: expect.arrayContaining([code]),
+    });
+    expect(preview.projection.capabilities.tavernApply).toBeNull();
+    const target = 'slot' in edit && edit.slot && 'replaceString' in edit.slot ? pool.entries[0]!.target
+      : 'uid' in edit && edit.uid === 93 ? pool.entries.find(item => ids.get(item.target.entryId) === edit.uid)!.target
+      : null;
+    if (target) {
+      const restored = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: [target] }));
+      expect(restored.projection.capabilities.tavernApply).toEqual({ mode: 'source-target' });
+      expect(await harness.createTavernApplyPlan(snapshotId)).toMatchObject([{
+        type: 'apply-plan', plan: { target: { replacements: expect.arrayContaining([expect.objectContaining({ target, write: 'restore' })]) } },
+      }]);
+      expect(finalState(await harness.send({ kind: 'undo' })).projection.capabilities.tavernApply).toBeNull();
+    }
+    harness.runtime.dispose();
+  });
 
   it('imports a registered card predating character pools without requesting injection', async () => {
     const version = '5.1.0';

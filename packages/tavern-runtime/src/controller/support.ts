@@ -1,3 +1,4 @@
+import type { ReplacementTransition } from '@daoyuan/domain/tavern/installation';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { workshopEntryKey } from '@daoyuan/content/workshop-identity';
 import { digestSha256 } from '@daoyuan/crypto/sha256';
@@ -30,42 +31,8 @@ export type PlanEntryIdentity = Readonly<
 export type LocatedLedgerEntry = WorkshopTavernInstallationLedger['packages'][number]['entries'][number]
   & Pick<PlanEntryIdentity, 'packageId' | 'version' | 'artifactSha256'>;
 
-/**
- * The expected content in-place replacements give one package-owned target
- * entry: `content` from the target providers on the target owner version,
- * `sourceContent` from the source providers on the source owner version, or
- * undefined when verified evidence cannot derive it. `write` is the plan's:
- * see `replacementWrites`.
- */
-export type PackageTargetReplacement<K extends PlanEntryIdentity['kind'] = PlanEntryIdentity['kind']> = Readonly<{
-  content: PublishedReplacement<K>['content'];
-  sourceContent: PublishedReplacement<K>['content'] | undefined;
-  write: WorkshopTavernApplyPlan['target']['replacements'][number]['write'];
-}>;
-
-/**
- * Whether an apply writes an in-place replacement target, comparing the
- * content Workshop controls (never the native switch or unmanaged host
- * metadata). A target the apply (re)writes from signed material, or that is
- * missing, takes the expected content. Content already equal to it needs no
- * write. Otherwise `restore` writes, and `reconcile` writes only when the
- * expected content changed between source and target, so local edits stay
- * while the providers' result is unchanged; an underivable source counts as
- * a change.
- */
-export function replacementWrites(input: Readonly<{
-  restoresSigned: boolean;
-  write: PackageTargetReplacement['write'];
-  expected: unknown;
-  source: unknown;
-  current: unknown;
-}>): boolean {
-  if (input.restoresSigned || input.current === null) return true;
-  if (canonicalJsonEquals(input.expected, input.current)) return false;
-  return input.write === 'restore'
-    || input.source === undefined
-    || !canonicalJsonEquals(input.expected, input.source);
-}
+export type PackageTargetReplacement<K extends PlanEntryIdentity['kind'] = PlanEntryIdentity['kind']> =
+  ReplacementTransition<PublishedReplacement<K>['content']>;
 
 export type ResolvedWorldbookEntry = Readonly<{
   identity: PlanEntryIdentity;

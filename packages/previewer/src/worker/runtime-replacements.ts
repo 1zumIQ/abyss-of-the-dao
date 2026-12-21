@@ -1,6 +1,6 @@
+import { replacementOwnerChanged, retainedBuiltinReplacement } from '@daoyuan/domain/tavern/installation';
 import { injectionForCard, injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
-import { directoryUids } from '@daoyuan/card-data/bundles';
 import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import {
@@ -10,8 +10,8 @@ import {
 import { isWorkshopReplacementEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
   DAOYUAN_CORE_ID,
-  bindWorkshopEntryPatches,
-  replacementTargetsToRestore,
+  createWorkshopEntryPatchBinder,
+  replacementTargetsToRestore, workshopEntryPatchDeclarationRef,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
 import { startWorkshopReplacementDigest } from '@daoyuan/domain/tavern/replacement-content';
@@ -114,10 +114,7 @@ function workshopPreviewRemovalSource(
   const source = workshopPreviewLedgerReplacements(snapshot);
   const recorded = snapshot?.tavern?.installation?.installedBuiltinDlcs;
   if (!removing || !recorded) return source;
-  return source.filter(record => !(
-    isCardOwner(record.target.packageId)
-    && record.declarations.every(({ packageId }) => recorded.includes(packageId))
-  ));
+  return source.filter(record => !retainedBuiltinReplacement(record, recorded));
 }
 
 /**
@@ -126,32 +123,36 @@ function workshopPreviewRemovalSource(
  * content that happens to match a patched body never counts. Each recorded
  * target keeps the owner version the Ledger records its content was computed
  * from, which differs from the current card's after the card was replaced.
- * Null while a recorded release's signed document is not yet verified.
+ * A missing document invalidates only targets that actually need it.
  */
 export function bindInstalledReplacements(
   snapshot: LocalSnapshotV1 | null, closure: HydratedReleaseDocumentClosureV1 | null,
 ) {
   const installation = snapshot?.tavern?.installation;
   if (!installation?.replacements.length) return;
-  const releases = workshopPreviewReplacementReleases(closure, installation.packages);
-  if (!releases) return null;
-  const owners = new Map(releases.map(release => [release.packageId, release]));
-  const groups = [];
-  for (const record of installation.replacements) {
-    const bound = bindWorkshopEntryPatches(record, ({ packageId, version }) => {
-      if (packageId === injectionId && installation.installedBuiltinDlcs?.includes(injectionId)) {
-        if (owners.has(packageId) || version !== record.ownerVersion) return undefined;
-        return workshopEntriesById(injectionReplacements(version));
-      }
-      const provider = owners.get(packageId);
-      if (provider?.version !== version) return undefined;
-      return workshopEntriesById(previewReleaseEntries(provider.document).replacements);
-    });
-    if (!bound.patches) return null;
-    const { target, kind, ownerVersion } = record;
-    groups.push({ target, kind, ownerVersion, declarations: bound.patches });
+  if (!closure && installation.packages.length) return null;
+  const documents = hydratedReleaseLookup(closure);
+  const owners = new Map<string, LocalPreviewReplacementRelease>();
+  for (const { packageId, version } of installation.packages) {
+    const release = documents.get(localPreviewPackageContentKeyV1(packageId, version));
+    // Yanked documents can prove removal, but cannot supply a provider or target body.
+    if (release && release.availability !== 'yanked') owners.set(packageId, release);
   }
-  return { owners, groups };
+  const bind = createWorkshopEntryPatchBinder(installation.installedBuiltinDlcs, id => {
+    const provider = owners.get(id);
+    return provider && {
+      version: provider.version, entries: workshopEntriesById(previewReleaseEntries(provider.document).replacements),
+    };
+  }, version => workshopEntriesById(injectionReplacements(version)));
+  const groups = [];
+  const unavailable: LocalPreviewReplacementTarget[] = [];
+  for (const record of installation.replacements) {
+    const { target, kind, ownerVersion, declarations } = record;
+    const bound = bind(record);
+    if (bound.patches) groups.push({ target, kind, ownerVersion, declarations: bound.patches });
+    else unavailable.push({ target, kind, ownerVersion, declarations, status: 'original-unavailable', content: null });
+  }
+  return { owners, groups, unavailable };
 }
 
 export function workshopPreviewInstalledReplacements(input: Readonly<{
@@ -162,13 +163,17 @@ export function workshopPreviewInstalledReplacements(input: Readonly<{
   if (bound === undefined) return EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1;
   if (!bound) return null;
   const { owners, groups } = bound;
-  const targets = [];
+  const targets = [...bound.unavailable];
   for (const group of groups) {
     const { target, kind } = group;
     const ownerKind = isCardOwner(target.packageId)
       ? input.core?.definitions.get(target.entryId)?.kind
       : owners.get(target.packageId)?.document.entries[target.entryId]?.type;
-    if (ownerKind !== kind) return null;
+    if (ownerKind !== kind) {
+      targets.push({ ...group, declarations: group.declarations.map(workshopEntryPatchDeclarationRef),
+        status: 'original-unavailable', content: null });
+      continue;
+    }
     targets.push(mergeLocalPreviewTarget(group, input.core, owners, input.closure));
   }
   return deepFreezeLocalPreviewValue({ targets, issues: [] });
@@ -200,7 +205,7 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
     const physicalId = isCardOwner(target.target.packageId) ? target.target.entryId : undefined;
     const recordedOwnerVersion = installation?.replacementOwnerVersions.get(key);
     let observation: InstalledContentObservation = 'unverified';
-    if (recordedOwnerVersion !== undefined && recordedOwnerVersion !== target.ownerVersion) {
+    if (replacementOwnerChanged(recordedOwnerVersion, target.ownerVersion)) {
       observation = 'owner-changed';
     } else if (physicalId && input.core && input.installed) {
       const expected = before ? before.content : input.core.original(physicalId);
@@ -372,15 +377,8 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
     const view = previous.replacementView;
     if (previous.replacements.restores === restores) return view;
     const nextRestores = effectiveRestores(view.observed, view.plan);
-    // A directory restore can change which body passes the injection check.
-    const recheck = view.proposed?.targets.some(({ target }) => {
-      if (target.packageId !== DAOYUAN_CORE_ID) return false;
-      const binding = core?.definitions.get(target.entryId)?.sourceBinding;
-      if (binding?.sourceType !== 'worldbook'
-        || !Object.values(directoryUids).some(uid => uid === binding.sourceId)) return false;
-      const key = localPreviewReplacementTargetKey(target);
-      return view.restores.has(key) !== nextRestores.has(key);
-    });
+    // Restoring a slot, controller or directory changes the effective injection.
+    const recheck = view.proposed?.injectionReads?.some(key => view.restores.has(key) !== nextRestores.has(key));
     if (!recheck) return { ...view, restores: nextRestores };
   }
   const installedPackages = binding?.status === 'unsupported-card' ? snapshot?.tavern?.installation?.packages : undefined;

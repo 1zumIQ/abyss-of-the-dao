@@ -1,3 +1,5 @@
+import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content';
+import { projectWorkshopDymodWorldbookObservableV2 } from '@daoyuan/rules/tavern-projection';
 import { describe, expect, it } from 'vitest';
 
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
@@ -336,7 +338,12 @@ describe('local preview in-place replacement analysis', () => {
         ...core({ [entryId]: record.content }),
         version,
         definitions: new Map([[entryId, { kind: 'worldbook', sourceBinding }]]),
-        observedWorldbookBody: () => 'Missing directory anchors',
+        observed: () => ({
+          sourceName: sourceBinding.sourceName,
+          observable: projectWorkshopDymodWorldbookObservableV2({
+            ...workshopPatchedEntryContentSchema('worldbook', 'published').parse(record.content).worldbook, content: 'Missing directory anchors',
+          }),
+        }),
       };
       const directoryPatch = (value: string) => patch(MOD_A, [
         { op: 'replace', path: '/worldbook/content', value },

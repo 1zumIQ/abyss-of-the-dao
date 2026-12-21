@@ -1,15 +1,15 @@
-import { injectionForCard, injectionId, hasFullBuiltinDlcs, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { installationInjectionVersion, replacementOwnerChanged, replacementWrite, retainedBuiltinReplacement } from '@daoyuan/domain/tavern/installation';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
-import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
-import { cardEntryOwner, type PublishedCardManifest } from '@daoyuan/domain/card-manifest';
+import { matchesCardReplacement, type PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import type { WorkshopDymodVerifiedTransport } from '@daoyuan/rules/transport/verifier';
 import { createPublishedReplacementMerger } from '@daoyuan/rules/entry/effective';
 import { isWorkshopCharacterEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
   DAOYUAN_CORE_ID,
-  bindWorkshopEntryPatches,
+  createWorkshopEntryPatchBinder,
   replacementTargetsToRestore,
   workshopEntryPatchFailureLocation,
   workshopTextBaseVersion,
@@ -18,17 +18,17 @@ import {
   type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
 import {
-  workshopWorldbookTitle,
+  isWorkshopTavernPlanReleaseExactV1,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernApplyPlan,
   type WorkshopTavernReplacementRecordV1,
   type WorkshopTavernReplacementTargetV1,
 } from '@daoyuan/domain/tavern';
-import { characterPoolSlotIssues, workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
+import { characterPoolInstallationIssues, workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import * as Effect from 'effect/Effect';
 
-import { verifyBundleBindings, type WorkshopTavernPinnedCard } from './bundle-bindings';
+import { verifyBuiltinInstallation, type WorkshopTavernPinnedCard } from './bundle-bindings';
 import type { CaptureRecord } from './inventory';
 import type { VerifiedEvidence } from './plan-materialization';
 import {
@@ -36,7 +36,6 @@ import {
   type CoreCapture, type CoreReplacementRecord, type TavernRuntimeKind,
 } from './kinds';
 import {
-  replacementWrites,
   type PackageTargetReplacement,
 } from './support';
 
@@ -84,20 +83,24 @@ type ReplacementResolution = Readonly<{
 type PlanPackage = WorkshopTavernApplyPlan['target' | 'source']['packages'][number];
 type PlanReplacementTarget = Pick<PlanReplacement, 'target'>;
 
-function replacementSide(plan: WorkshopTavernApplyPlan, name: 'source' | 'target', evidence: VerifiedEvidence) {
+function replacementSide(
+  plan: WorkshopTavernApplyPlan, name: 'source' | 'target', evidence: VerifiedEvidence, capture: CaptureRecord,
+) {
   const packages: readonly PlanPackage[] = plan[name].packages;
-  const byId = new Map(packages.map(pkg => [pkg.release.packageId, pkg]));
-  // Each declaration names the card version its injection was generated for,
-  // which an in-place card upgrade leaves behind on the source side.
-  const load = (version: string) => injectionForCard(version) ? workshopEntriesById(injectionReplacements(version)) : undefined;
-  const versions = new Map<string, ReturnType<typeof load>>();
-  const injection = plan[name].installedBuiltinDlcs?.includes(injectionId)
-    ? (version: string) => {
-        if (!versions.has(version)) versions.set(version, load(version));
-        return versions.get(version);
-      }
-    : undefined;
-  return { name, byId, injection, verified: (pkg: PlanPackage) => evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release)) };
+  // The source may also contain markers from a different version after an interrupted upgrade.
+  const byId = new Map<string, PlanPackage>();
+  for (const pkg of packages) {
+    const id = pkg.release.packageId;
+    const installed = name === 'source' && capture.inventory?.releases.get(id);
+    if (!installed || isWorkshopTavernPlanReleaseExactV1(installed, pkg.release)) byId.set(id, pkg);
+  }
+  const verified = (pkg: PlanPackage) => evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release));
+  const bind = createWorkshopEntryPatchBinder(plan[name].installedBuiltinDlcs, id => {
+    const pkg = byId.get(id);
+    const material = pkg && verified(pkg);
+    return pkg && material && { version: pkg.release.version, entries: workshopEntriesById(material.replacements) };
+  }, version => workshopEntriesById(injectionReplacements(version)));
+  return { name, byId, bind, verified };
 }
 
 type Side = ReturnType<typeof replacementSide>;
@@ -119,8 +122,7 @@ const coreOriginal = Effect.fn('tavern.controller.core-original')(function* (
     );
   }
   const definition = workshopEntriesById(card.entries).get(target.entryId);
-  if (definition === undefined || definition.kind !== kind
-    || cardEntryOwner(card, target.entryId) !== target.packageId) {
+  if (definition === undefined || definition.kind !== kind) {
     return replacementFailure(
       'replacement-target-unavailable',
       'The pinned card has no built-in entry of this kind',
@@ -159,13 +161,8 @@ function packageOriginal(
   return { original: signed.content };
 }
 
-function declarationPatches(side: Side, record: Pick<PlanReplacement, 'target' | 'kind' | 'declarations'>) {
-  const result = bindWorkshopEntryPatches(record, ({ packageId, version }) => {
-    if (packageId === injectionId && side.injection) return side.injection(version);
-    const pkg = side.byId.get(packageId);
-    const material = pkg?.release.version === version ? side.verified(pkg) : undefined;
-    return material && workshopEntriesById(material.replacements);
-  });
+function declarationPatches(side: Side, record: Parameters<Side['bind']>[0]) {
+  const result = side.bind(record);
   if (result.patches) return result.patches;
   if (side.name === 'source') return undefined;
   return replacementFailure(
@@ -214,8 +211,7 @@ function failMerge(
 function retainedBuiltinRecords(capture: CaptureRecord, plan: WorkshopTavernApplyPlan) {
   const recorded = plan.source.installedBuiltinDlcs;
   if (plan.target.coreVersion !== undefined || !recorded) return [];
-  return (capture.managedWorldbook?.ledger.replacements ?? []).filter(({ target, declarations }) =>
-    isCardOwner(target.packageId) && declarations.every(({ packageId }) => recorded.includes(packageId)));
+  return (capture.managedWorldbook?.ledger.replacements ?? []).filter(record => retainedBuiltinReplacement(record, recorded));
 }
 
 function assertSourceTargetsReconciled(plan: WorkshopTavernApplyPlan, side: Side, retained: readonly PlanReplacementTarget[]): void {
@@ -224,75 +220,53 @@ function assertSourceTargetsReconciled(plan: WorkshopTavernApplyPlan, side: Side
   if (missing.length) throw new TypeError('Plan omits an installed replacement target whose owner stays');
 }
 
-/**
- * A plan that installs the character-pool DLC installs the release for the
- * exact core version of this card, and leaves all eight slot Regex with that
- * version's reviewed Workshop body, whatever other patches they received:
- * the runtime recognizes its slots by it.
- */
-function assertCharacterPoolSlots(
-  dlc: string | undefined,
-  card: WorkshopTavernPinnedCard | null,
-  replacements: readonly (Pick<ResolvedReplacement, 'target' | 'declarations' | 'kind'> & { content: unknown })[],
-): void {
-  if (dlc === undefined) return;
-  const [invalid] = characterPoolSlotIssues(card?.coreVersion, dlc, replacements);
-  if (!invalid) return;
-  if (invalid.reason !== 'template') {
-    return replacementFailure('replacement-target-unavailable', 'The character-pool release does not patch this card version’s slot',
-      { packageId: DAOYUAN_CORE_ID, entryId: invalid.entryId });
-  }
-  const resolved = replacements.find(item => isCardOwner(item.target.packageId) && item.target.entryId === invalid.entryId)!;
-  return replacementFailure('replacement-patch-invalid', 'A character-pool slot does not end with its reviewed body',
-    resolved.target, { pointer: resolved.kind === 'worldbook' ? '/worldbook/content' : '/replaceString', contributors: resolved.declarations });
-}
-
-/**
- * Reconcile can preserve local content even when the signed result is valid.
- * Check what generation will actually read and track unpatched directories
- * in the same preflight and final readback scope without writing them.
- */
-function checkEffectiveInjection(
+/** Include unpatched directories in the read set without writing them. */
+function checkInjection(
   dlc: string,
-  card: WorkshopTavernPinnedCard,
-  capture: CoreCapture,
+  card: WorkshopTavernPinnedCard | null,
+  capture: CoreCapture | null,
   replacements: readonly ResolvedReplacement[],
   coreTargets: CoreTargetWrite[],
 ) {
   const records = new Map(coreTargets.map(item => [item.key, item.written ?? item.record]));
-  assertCharacterPoolSlots(dlc, card, replacements.map(item => {
-    const record = records.get(targetKey(item.target));
-    if (record?.kind === 'regex') return { ...item, content: record.regex };
-    if (record?.kind === 'worldbook') return { ...item, content: { worldbook: record.entry } };
-    return item;
-  }));
-  for (const kind of Object.keys(directoryUids) as WorkshopDirectory[]) {
-    const uid = directoryUids[kind];
-    const definition = card.entries.find(entry =>
-      entry.sourceBinding.sourceType === 'worldbook' && entry.sourceBinding.sourceId === uid);
-    const target = {
-      packageId: DAOYUAN_CORE_ID,
-      entryId: definition?.entryId ?? workshopDirectoryController.controllers.find(controller =>
-        controller.keys.includes(kind))!.entryId,
-    };
-    const key = targetKey(target);
-    const record = records.get(key);
-    const primary = capture.primary;
-    const entry = record?.kind === 'worldbook' ? record.entry : primary && capture.primaryEntry(primary, uid);
-    if (!definition || !primary || !entry || workshopWorldbookTitle(entry.name) !== workshopDirectoryController.names[kind]) {
-      return replacementFailure('replacement-target-unavailable', 'Missing Workshop directory binding', target);
-    }
-    if (!compileDirectory(kind, entry.content)) {
-      return replacementFailure('replacement-patch-invalid', 'The effective directory cannot be filtered', target,
-        { pointer: '/worldbook/content' });
-    }
-    if (!record) coreTargets.push({ key, record: { kind: 'worldbook', worldbookName: primary, entry }, written: null });
+  const [invalid] = characterPoolInstallationIssues(card?.coreVersion, dlc, replacements, {
+    directoryUids, compileDirectory,
+    effective(entryId) {
+      const record = records.get(targetKey({ packageId: DAOYUAN_CORE_ID, entryId }));
+      if (record?.kind === 'regex') return record.regex;
+      if (record?.kind === 'worldbook') return { worldbook: record.entry };
+    },
+    directory(uid) {
+      const primary = capture?.primary;
+      const definition = card?.entries.find(({ sourceBinding }) =>
+        sourceBinding.sourceType === 'worldbook' && sourceBinding.sourceId === uid);
+      if (!capture || !primary || !definition) return;
+      const { entryId } = definition;
+      const key = targetKey({ packageId: DAOYUAN_CORE_ID, entryId });
+      const record = records.get(key);
+      const entry = record?.kind === 'worldbook' ? record.entry : capture.primaryEntry(primary, uid);
+      if (!entry) return;
+      if (!record) coreTargets.push({ key, record: { kind: 'worldbook', worldbookName: primary, entry }, written: null });
+      return { entryId, name: entry.name, content: entry.content };
+    },
+  });
+  if (!invalid) return;
+  const target = { packageId: DAOYUAN_CORE_ID, entryId: invalid.entryId };
+  if (invalid.reason === 'directory') {
+    return replacementFailure('replacement-patch-invalid', 'The effective directory cannot be filtered', target,
+      { pointer: '/worldbook/content' });
   }
+  if (invalid.reason !== 'template') {
+    return replacementFailure('replacement-target-unavailable', 'Missing character-pool binding', target);
+  }
+  const resolved = replacements.find(item => targetKey(item.target) === targetKey(target))!;
+  return replacementFailure('replacement-patch-invalid', 'A character-pool slot does not end with its reviewed body',
+    target, { pointer: resolved.kind === 'worldbook' ? '/worldbook/content' : '/replaceString', contributors: resolved.declarations });
 }
 
 /**
  * The record a built-in target's apply leaves: written in place with the
- * expected content when `replacementWrites` says so, keeping the live switch.
+ * expected content when `replacementWrite` says so, keeping the live switch.
  * A host whose primary Worldbook writer changes switches only refuses a
  * Worldbook or Character body that would change, before any write.
  */
@@ -302,15 +276,11 @@ function coreTargetWrite(
   sourceContent: WorkshopEntryPatchJson | undefined,
   rewritesWorldbookEntries: boolean,
 ): CoreTargetWrite {
-  const written = writtenCoreRecord(record, replacement.content);
-  const writes = replacementWrites({
-    restoresSigned: false,
-    write: replacement.write,
-    expected: controlledCoreRecord(written),
-    source: sourceContent === undefined ? undefined : controlledCoreRecord(writtenCoreRecord(record, sourceContent)),
-    current: controlledCoreRecord(record),
-  });
-  if (writes && record.kind === 'worldbook' && !rewritesWorldbookEntries) {
+  const written = replacementWrite(
+    { content: replacement.content, sourceContent, write: replacement.write },
+    record, content => writtenCoreRecord(record, content), controlledCoreRecord,
+  );
+  if (written && record.kind === 'worldbook' && !rewritesWorldbookEntries) {
     return replacementFailure(
       'host-capability-unavailable',
       'The host cannot rewrite a built-in Worldbook entry in place',
@@ -318,7 +288,7 @@ function coreTargetWrite(
       { contributors: replacement.declarations },
     );
   }
-  return Object.freeze({ key: targetKey(replacement.target), record, written: writes ? written : null });
+  return Object.freeze({ key: targetKey(replacement.target), record, written });
 }
 
 /**
@@ -339,8 +309,9 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   }>,
 ): Effect.fn.Return<ReplacementResolution, unknown> {
   const { capture, plan, evidence } = input;
-  const pool = plan.target.installedBuiltinDlcs?.includes(injectionId) ? plan.target.coreVersion
-    : plan.target.packages.find(pkg => pkg.release.packageId === injectionId)?.release.version;
+  const pool = installationInjectionVersion(
+    plan.target.coreVersion, plan.target.installedBuiltinDlcs, plan.target.packages.map(pkg => pkg.release),
+  );
   const needsCard = plan.target.coreVersion !== undefined || pool !== undefined;
   const card = needsCard && input.coreCardSource !== null
     ? yield* input.coreCardSource.resolve({
@@ -349,7 +320,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
         targetIds: new Set(plan.target.replacements.filter(({ target }) => isCardOwner(target.packageId)).map(({ target }) => target.entryId)),
       })
     : null;
-  verifyBundleBindings(capture, plan, card);
+  verifyBuiltinInstallation(capture, plan, card);
   if (!plan.source.replacements.length && !plan.target.replacements.length && !pool) {
     return { records: [], coreTargets: [], packageTargets: new Map() };
   }
@@ -361,8 +332,8 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       first.target, { contributors: first.declarations });
   }
 
-  const targetSide = replacementSide(plan, 'target', evidence);
-  const sourceSide = replacementSide(plan, 'source', evidence);
+  const targetSide = replacementSide(plan, 'target', evidence, capture);
+  const sourceSide = replacementSide(plan, 'source', evidence, capture);
   const retained = retainedBuiltinRecords(capture, plan);
   assertSourceTargetsReconciled(plan, targetSide, retained);
   const sourceReplacements = new Map(plan.source.replacements.map((replacement) => (
@@ -373,7 +344,6 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     primary: capture.state.bindings.primary,
     primaryEntry: capture.locators.primaryEntry,
     scripts: capture.locators.scripts.byId,
-    managedScripts: capture.inventory?.scriptsById,
   };
   const replacements: ResolvedReplacement[] = [];
   const packageTargets = new Map<string, PackageTargetReplacement>();
@@ -395,7 +365,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     // the target takes the content recomputed from the new original whatever
     // it holds, and no local edit is preserved.
     const recorded = sourceReplacements.get(targetKey(target));
-    const ownerChanged = recorded !== undefined && recorded.ownerVersion !== ownerVersion;
+    const ownerChanged = replacementOwnerChanged(recorded?.ownerVersion, ownerVersion);
     const sourceOwner = ownerChanged ? undefined : core ?? packageOriginal(sourceSide, target, kind);
     const sourcePatches = sourceOwner === undefined
       ? undefined
@@ -429,8 +399,8 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       historicalOriginal(version: string) {
         if (core) {
           const card = cards.get(version);
-          return card && cardEntryOwner(card, target.entryId) === target.packageId
-            && workshopEntriesById(card.entries).get(target.entryId)?.kind === kind
+          const entry = card && workshopEntriesById(card.entries).get(target.entryId);
+          return card && matchesCardReplacement(card, entry, target.packageId, kind)
             ? card.originals?.get(target.entryId) : undefined;
         }
         const entries = input.verification.historicalEntries?.get(workshopTavernReleaseCoordinateKeyV1(target.packageId, version));
@@ -484,10 +454,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       }));
     }
   }
-  assertCharacterPoolSlots(pool, card, replacements);
-  if (pool && card && hasFullBuiltinDlcs(card.coreVersion) && coreCapture) {
-    checkEffectiveInjection(pool, card, coreCapture, replacements, coreTargets);
-  }
+  if (pool) checkInjection(pool, card, coreCapture, replacements, coreTargets);
   return Object.freeze({
     records: [...ledgerReplacementRecords(replacements), ...retained],
     packageTargets,

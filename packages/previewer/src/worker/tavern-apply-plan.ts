@@ -1,3 +1,6 @@
+import { replacementOwnerChanged } from '@daoyuan/domain/tavern/installation';
+import { capturedBuiltinRecord } from '@daoyuan/previewer/domain/core-originals';
+import { builtinInstallationIssue } from '@daoyuan/domain/card-manifest';
 import { isCardOwner } from '@daoyuan/content/workshop-identity';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
@@ -80,7 +83,7 @@ import {
   workshopTavernUnavailableInputEvidence,
 } from './tavern-apply-evidence';
 
-import { workshopEntryPatchTargetKey, type ReplacementIdentity } from '@daoyuan/domain/entry-patch';
+import { missingReplacementProvider, workshopEntryPatchTargetKey, type ReplacementIdentity } from '@daoyuan/domain/entry-patch';
 import {
   historicalPackageReleases,
   workshopPreviewLedgerReplacements,
@@ -146,6 +149,7 @@ type CardRegexChange = Readonly<{
 }>;
 
 type PrimaryWorldbookChange = Readonly<{
+  uid: number;
   sourceId: string;
   initialEnabled: boolean;
   targetEnabled: boolean;
@@ -388,16 +392,18 @@ function createBuiltinCardChanges(
     }
 
     const source = tavern?.worldbookSources[binding.sourceIndex];
+    const uid = input.snapshot.projection.worldbooks[binding.sourceIndex]?.locator?.sourceId;
     if (
       !source
       || source.source !== 'primary'
+      || uid === undefined
       || sourceIds.has(source.sourceId)
     ) {
       return planFailure('primary-switch-change-invalid');
     }
     sourceIds.add(source.sourceId);
     primarySwitches.push({
-      sourceId: source.sourceId,
+      uid, sourceId: source.sourceId,
       initialEnabled: binding.enabled,
       targetEnabled,
     });
@@ -800,28 +806,29 @@ export function createSourcePackages(
       })),
     } as WorkshopTavernPlanSourcePackageV3);
   }
-  // Patch-only releases have no managed marker. Recover their
-  // source identity from the installed Ledger even when the inventory is empty.
-  const sourcePackageIds = new Set(packages.map(({ release }) => release.packageId));
+  // A provider can have no surviving additions, even if its Ledger still lists them.
+  const sourceKeys = new Set(packages.map(({ release }) =>
+    workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version)));
   for (const installed of installation?.packages ?? []) {
-    if (sourcePackageIds.has(installed.packageId) || installed.entries.length > 0) continue;
+    const key = workshopTavernReleaseCoordinateKeyV1(installed.packageId, installed.version);
+    if (sourceKeys.has(key) || !providers.has(key)) continue;
     const release = {
       packageId: installed.packageId,
       version: installed.version,
       artifactSha256: installed.artifactSha256,
       releaseDocumentSha256: installed.releaseDocumentSha256,
     };
-    const provides = providers.has(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version));
-    if (!provides) continue;
     packages.push({
       release,
-      contentVersion: planPackageContentVersion(
-        documents.get(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version))?.document,
-        [],
-        provides,
-      ),
+      contentVersion: planPackageContentVersion(documents.get(key)?.document, [], true),
       entries: [],
-    } as unknown as WorkshopTavernPlanSourcePackageV3);
+    });
+  }
+  const missing = missingReplacementProvider(installation?.replacements ?? [], installation?.installedBuiltinDlcs,
+    packages, release => isWorkshopTavernPlanReleaseExactV1(installedByPackageId.get(release.packageId)?.installed, release));
+  if (missing) {
+    return packageRejection('source-evidence-unavailable', 'Missing installed replacement provider',
+      missing.ref.packageId, missing.ref.entryId);
   }
   return Object.freeze(packages);
 }
@@ -1459,6 +1466,22 @@ export function createWorkshopTavernApplyPlanDraft(
     })
   ));
 
+  if (input.mode === 'proposal' && input.binding.status === 'exact' && input.proposal.core) {
+    const bindings = workshopEntriesById(input.binding.entries);
+    const primary = new Map(cardChanges.primarySwitches.map(({ sourceId, uid }) => [sourceId, uid]));
+    const { manifest } = input.binding;
+    const issue = builtinInstallationIssue({
+      entries: workshopEntriesById(manifest.entries), preinstalledDlcs: manifest.preinstalledDlcs,
+    }, plan.target, sourceId => primary.get(sourceId), entry =>
+      capturedBuiltinRecord(entry, input.snapshot, bindings.get(entry.entryId)?.sourceIndex));
+    if (issue) {
+      throw new WorkshopTavernApplyPlanFailure(
+        issue.reason === 'replacement-target-unavailable' ? 'replacement-plan-invalid' : 'card-recognition-invalid',
+        { subject: issue.target, cause: new TypeError('Invalid native binding: ' + issue.reason) },
+      );
+    }
+  }
+
   // Only verified providers can need history. An owner already transferred
   // for the source or target supplies its own original without another copy.
   for (const { target } of plan.target.replacements) {
@@ -1468,7 +1491,7 @@ export function createWorkshopTavernApplyPlanDraft(
     const { before, after } = comparison;
     // Source reconciliation is optional when the old owner or a provider
     // cannot be verified. Do not require its history merely to uninstall it.
-    const keepSource = before && (!after || before.ownerVersion === after.ownerVersion)
+    const keepSource = before && (!after || !replacementOwnerChanged(before.ownerVersion, after.ownerVersion))
       && before.declarations.every(ref => evidenceKeys.has(workshopTavernReleaseCoordinateKeyV1(ref.packageId, ref.version)));
     for (const item of [keepSource && before, after]) {
       if (!item) continue;

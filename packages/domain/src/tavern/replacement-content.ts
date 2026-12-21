@@ -1,5 +1,7 @@
-import { directoryControllersFor, hasWorkshopDirectoryReads } from './directory-contract';
-import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
+import type { WorkshopTavernReplacementRecordV1 } from './contracts';
+import { workshopWorldbookTitle } from './worldbook';
+import { directoryControllersFor, hasWorkshopDirectoryReads, workshopDirectoryController, type WorkshopDirectory } from './directory-contract';
+import { DAOYUAN_CORE_ID, hasFullBuiltinDlcs } from '@daoyuan/content/workshop-identity';
 import { isWorkshopCharacterPoolSlotBody, WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './character-regex-contract';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
@@ -41,41 +43,64 @@ export function startWorkshopReplacementDigest(expected: ExpectedContent) {
   return { byteLength: bytes.byteLength, sha256: digestSha256Hex(bytes) };
 }
 
-/** Preview and preflight check the selected DLC against the same pinned card and merged slots. */
-export function characterPoolSlotIssues<T extends {
-  target: { packageId: string; entryId: string };
-  declarations: readonly { packageId: string }[];
+type PoolTarget = Pick<WorkshopTavernReplacementRecordV1, 'target'> & {
+  declarations: readonly WorkshopTavernReplacementRecordV1['declarations'][number][];
   content: unknown;
-}>(
+};
+type Directory = Readonly<{ entryId: string; name: string; content: string }>;
+
+/**
+ * Both the signed result and the actual records left by reconciliation must
+ * support injection. Legacy cards have no directory runtime and only require
+ * the signed slots. Readers supply the generated directory data and native
+ * records from their own snapshot.
+ */
+export function characterPoolInstallationIssues(
   coreVersion: string | undefined,
   dlcVersion: string,
-  targets: readonly T[],
+  targets: readonly PoolTarget[],
+  read: {
+    effective(entryId: string): unknown;
+    directory(uid: number): Directory | undefined;
+    directoryUids: Readonly<Record<WorkshopDirectory, number>>;
+    compileDirectory(kind: WorkshopDirectory, body: string): unknown;
+  },
 ) {
-  const issues: { entryId: string; reason: 'version' | 'missing' | 'template' }[] = [];
+  const issues: { entryId: string; reason: 'version' | 'missing' | 'template' | 'directory' | 'directory-binding' }[] = [];
   const { members, dlcPackageId } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
   if (coreVersion !== dlcVersion) {
     issues.push({ entryId: members[0]!.sourceEntryId, reason: 'version' });
     return issues;
   }
-  // A restore or another package's patch cannot stand in for the DLC's own declaration.
-  const slots = new Map<string, T>();
+  const slots = new Map<string, PoolTarget>();
   for (const item of targets) {
     if (item.target.packageId === DAOYUAN_CORE_ID && item.declarations.some(d => d.packageId === dlcPackageId)) {
       slots.set(item.target.entryId, item);
     }
   }
-  for (const { entryId, reads } of directoryControllersFor(coreVersion)) {
-    const controller = slots.get(entryId);
-    if (!controller || !hasWorkshopDirectoryReads(controller.content, reads)) {
-      issues.push({ entryId, reason: controller ? 'template' : 'missing' });
+  const full = hasFullBuiltinDlcs(coreVersion);
+  function check(entryId: string, accepts: (content: unknown) => boolean) {
+    const slot = slots.get(entryId);
+    if (!slot) issues.push({ entryId, reason: 'missing' });
+    else if (!accepts(slot.content) || (full && !accepts(read.effective(entryId)))) {
+      issues.push({ entryId, reason: 'template' });
     }
   }
-  for (const [index, { sourceEntryId: entryId }] of members.entries()) {
-    const body = slots.get(entryId)?.content;
-    if (body === undefined || body === null) {
-      issues.push({ entryId, reason: 'missing' });
-    } else if (!isWorkshopCharacterPoolSlotBody(coreVersion, index, body)) {
-      issues.push({ entryId, reason: 'template' });
+  for (const { entryId, reads } of directoryControllersFor(coreVersion)) {
+    check(entryId, content => hasWorkshopDirectoryReads(content, reads));
+  }
+  for (const [index, { sourceEntryId }] of members.entries()) {
+    check(sourceEntryId, content => isWorkshopCharacterPoolSlotBody(coreVersion, index, content));
+  }
+  if (full) {
+    for (const kind of Object.keys(workshopDirectoryController.names) as WorkshopDirectory[]) {
+      const record = read.directory(read.directoryUids[kind]);
+      if (!record || workshopWorldbookTitle(record.name) !== workshopDirectoryController.names[kind]) {
+        const entryId = record?.entryId ?? workshopDirectoryController.controllers.find(item => item.keys.includes(kind))!.entryId;
+        issues.push({ entryId, reason: 'directory-binding' });
+      } else if (!read.compileDirectory(kind, record.content)) {
+        issues.push({ entryId: record.entryId, reason: 'directory' });
+      }
     }
   }
   return issues;
