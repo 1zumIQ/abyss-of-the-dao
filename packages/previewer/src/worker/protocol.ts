@@ -20,6 +20,7 @@ import {
 import {
   actionIdSchema,
   localPreviewDirectSwitchActionSchemaV1,
+  localPreviewBundleSchema,
   poolPlanSchema,
 } from '@daoyuan/previewer/domain/proposal';
 import {
@@ -227,18 +228,7 @@ const workerCardSummarySchema = z.object({
   bundleControls: z.object({
     directoryChanged: z.boolean(),
     directDirectory: z.boolean(),
-    bundles: z.array(z.object({
-      packageId: z.string().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
-      /** The card's name for a preinstalled bundle; null for Workshop Injection, which the UI names. */
-      displayName: z.string().nullable(),
-      installed: z.boolean(),
-      entries: z.array(z.object({
-        entryId: z.string().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
-        name: z.string(),
-        enabled: z.boolean().nullable(),
-        editable: z.boolean(),
-      })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-    })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+    bundles: z.array(localPreviewBundleSchema).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
   }).optional(),
 });
 

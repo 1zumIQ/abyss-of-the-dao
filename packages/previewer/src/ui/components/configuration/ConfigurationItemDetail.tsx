@@ -1,5 +1,6 @@
 'use client';
-import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
+import { InputGroup, InputGroupInput } from '@daoyuan/ui/input-group';
+import { DAOYUAN_CORE_ID, injectionId } from '@daoyuan/content/workshop-identity';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -15,6 +16,8 @@ import { useId, useState, type ReactNode } from 'react';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import {
+  normalizeConfigurationSearchText,
+  type LocalPreviewBundle,
   type LocalPreviewGraphNodeViewModelV1,
   type PackageIntent,
   type LocalPreviewInteractionEntryV1,
@@ -138,6 +141,128 @@ function replacementProviders(replacement: EntryReplacement, explorerT: Explorer
   }));
 }
 
+function useDetailActions(
+  checking: boolean,
+  applySwitchAction: ConfigurationDetailActions['applySwitchAction'],
+  onApplied?: () => void,
+) {
+  const explorerT = useTranslations(localPreviewExplorerMessages);
+  const [pending, setPending] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  function run(operationId: string, operation: () => Promise<boolean>, success: string): Promise<void> {
+    if (pending !== null || checking) return Promise.resolve();
+    setPending(operationId);
+    setMessage(null);
+    return runPromise(portStep(operation).pipe(
+      Effect.match({
+        onSuccess: (applied) => {
+          if (applied) onApplied?.();
+          setMessage(applied ? success : explorerT('the_adjustment_was_not_applied'));
+        },
+        onFailure: () => {
+          setMessage(explorerT('the_adjustment_was_not_applied'));
+        },
+      }),
+      Effect.ensuring(Effect.sync(() => setPending(null))),
+    ));
+  }
+
+  function entrySwitch(owner: EntryOwner, entryId: string, name: string, enabled: boolean | null, disabled: boolean) {
+    return (
+      <button
+        aria-checked={enabled === true}
+        aria-label={explorerT('value_toggle', { value1: name })}
+        className={styles.miniSwitch}
+        disabled={disabled || enabled === null}
+        onClick={() => void run(
+          `entry-switch:${owner.id}:${entryId}`,
+          () => applySwitchAction({ kind: 'set-entry-enabled', owner, entryId, enabled: !enabled }),
+          enabled ? explorerT('entry_disabled') : explorerT('entry_enabled'),
+        )}
+        role="switch"
+        type="button"
+      />
+    );
+  }
+
+  const feedback = (
+    <p aria-live="polite" className={styles.iacts__message}>
+      {pending !== null ? explorerT('applying_adjustments') : checking ? explorerT('updating_preview') : message}
+    </p>
+  );
+  return { busy: checking || pending !== null, feedback, run, entrySwitch };
+}
+
+export function BundleDetail({ bundle, title, mutationDisabled, checking = false, setPackageIntent, applySwitchAction }: Pick<
+  ConfigurationDetailActions, 'checking' | 'setPackageIntent' | 'applySwitchAction'
+> & Readonly<{ bundle: LocalPreviewBundle; title: string; mutationDisabled: boolean }>) {
+  const { busy, feedback, run, entrySwitch } = useDetailActions(checking, applySwitchAction);
+  const t = useTranslations(configurationWorkbenchMessages);
+  const [query, setQuery] = useState('');
+  const { packageId, installed, entries } = bundle;
+  const managed = packageId === injectionId;
+  const needle = normalizeConfigurationSearchText(query.trim());
+  const visible = needle ? entries.filter(entry => normalizeConfigurationSearchText(entry.name).includes(needle)) : entries;
+  const heading = t('inspector.entries', { count: entries.length });
+  return (
+    <>
+      <div className={styles.iacts}>
+        <button
+          aria-checked={installed}
+          aria-label={t('bundle.install', { name: title })}
+          className={styles.switch}
+          disabled={busy || mutationDisabled}
+          onClick={() => void run(
+            packageId,
+            () => setPackageIntent(packageId, { operation: installed ? 'remove' : 'add-unlocked' }),
+            t(installed ? 'bundle.removing' : 'bundle.adding'),
+          )}
+          role="switch"
+          type="button"
+        >
+          <i aria-hidden="true" />
+          {t(installed ? 'bundle.installed' : 'bundle.absent')}
+        </button>
+      </div>
+      {feedback}
+      <section className={styles.section}>
+        <div className={styles.section__head}>
+          <h4>{heading}</h4>
+          {installed && !managed && entries.length > 1 && (
+            <span>{t('entryGroup.enabled', { enabled: entries.filter(entry => entry.enabled).length, total: entries.length })}</span>
+          )}
+        </div>
+        {managed && <p className={styles.muted}>{t('bundle.managed')}</p>}
+        {entries.length > 1 && (
+          <InputGroup className={styles.searchField}>
+            <InputGroupInput
+              aria-label={t('list.filter', { title: heading })}
+              onChange={event => setQuery(event.currentTarget.value)}
+              placeholder={t('list.filter', { title: heading })}
+              type="search"
+              value={query}
+            />
+          </InputGroup>
+        )}
+        <ul className={styles.ents}>
+          {visible.map(({ entryId, name, enabled, editable }) => {
+            const label = entries.length === 1 && name === title ? t('bundle.script') : name;
+            return (
+              <li className={styles.ent} data-bundle="" key={entryId}>
+                <span className={styles.ent__name} title={name}>{label}</span>
+                {!managed && entrySwitch(
+                  { kind: 'core', id: DAOYUAN_CORE_ID }, entryId, label, installed ? enabled : null, busy || mutationDisabled || !editable,
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {!visible.length && <p className={styles.muted}>{t('list.empty')}</p>}
+      </section>
+    </>
+  );
+}
+
 /**
  * The selected item's actions and entries in the configuration inspector: the runtime switch and the package's own
  * actions in one row, then its entries as a compact list with their switches. It loads the item's detail as the
@@ -163,10 +288,9 @@ export function ConfigurationItemDetail({
   const explorerT = useTranslations(localPreviewExplorerMessages);
   const requestKey = `${revision}\u0000${graphNode.nodeId}`;
   const [state, setState] = useState<DetailState>({ requestKey, status: 'loading' });
-  const [pending, setPending] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [filter, setFilter] = useState<EntryFilter>({ nodeId: '', adjusted: false, groupId: null, page: 0 });
   const [openDiff, setOpenDiff] = useState<{ nodeId: string; entryId: string; combined: boolean } | null>(null);
+  const { busy, feedback, run, entrySwitch } = useDetailActions(checking, applySwitchAction, () => setOpenDiff(null));
   const filterId = useId();
 
   // A new revision keeps the loaded detail of the same item on screen while it reloads.
@@ -204,26 +328,8 @@ export function ConfigurationItemDetail({
 
   const { node } = visible;
   const title = localPreviewNodeLabelText(node.label, explorerT);
-  const disabled = checking || refreshing || pending !== null;
+  const disabled = busy || refreshing;
   const installedVersion = node.kind === 'package' ? node.versions.installed : null;
-  function run(operationId: string, operation: () => Promise<boolean>, success: string): Promise<void> {
-    if (pending !== null || checking) return Promise.resolve();
-    setPending(operationId);
-    setMessage(null);
-    return runPromise(portStep(operation).pipe(
-      Effect.match({
-        onSuccess: (applied) => {
-          if (applied) setOpenDiff(null);
-          setMessage(applied ? success : explorerT('the_adjustment_was_not_applied'));
-        },
-        onFailure: () => {
-          setMessage(explorerT('the_adjustment_was_not_applied'));
-        },
-      }),
-      Effect.ensuring(Effect.sync(() => setPending(null))),
-    ));
-  }
-
   const owner = entryOwner(node);
   // Patch notes and changes name the core as such, whatever its registered title.
   const patchOwner = node.kind === 'core' ? explorerT('node.core') : title;
@@ -412,9 +518,7 @@ export function ConfigurationItemDetail({
           </Button>
         ) : null}
       </div>
-      <p aria-live="polite" className={styles.iacts__message}>
-        {pending !== null ? explorerT('applying_adjustments') : checking ? explorerT('updating_preview') : message}
-      </p>
+      {feedback}
       {rewritten > 0 ? (
         <div className={styles.note} data-tone="gold">
           <p>{t(node.kind === 'core' ? 'replacement.rewriteWarning' : 'replacement.providerRewriteWarning', { count: rewritten })}</p>
@@ -558,7 +662,6 @@ export function ConfigurationItemDetail({
             {shown.map((entry) => {
               const name = entryTitle(entry);
               const adjusted = entryAdjusted(entry);
-              const switchAvailable = entry.editable && entry.enabled.next !== null;
               const sub = entryLine(entry, adjusted, t, explorerT);
               const restorable = node.kind === 'package' && entry.content.canRestoreOriginal;
               const { replacement } = entry;
@@ -664,22 +767,7 @@ export function ConfigurationItemDetail({
                       </span>
                     ) : null}
                   </span>
-                  <button
-                    aria-checked={entry.enabled.next === true}
-                    aria-label={explorerT('value_toggle', { value1: name })}
-                    className={styles.miniSwitch}
-                    disabled={!switchAvailable || disabled}
-                    onClick={() => {
-                      const enable = entry.enabled.next !== true;
-                      void run(
-                        `entry-switch:${node.nodeId}:${entry.entryId}`,
-                        () => applySwitchAction({ kind: 'set-entry-enabled', owner, entryId: entry.entryId, enabled: enable }),
-                        enable ? explorerT('entry_enabled') : explorerT('entry_disabled'),
-                      );
-                    }}
-                    role="switch"
-                    type="button"
-                  />
+                  {entrySwitch(owner, entry.entryId, name, entry.enabled.next, disabled || !entry.editable)}
                   {bodyOpen ? (
                     <div className={styles.ent__diff}>
                       <ConfigurationReplacementChanges

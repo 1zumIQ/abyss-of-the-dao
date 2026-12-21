@@ -10,12 +10,13 @@ import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages'
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { CircleAlert, CircleCheck, CircleX, Layers3, Package, TriangleAlert } from 'lucide-react';
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import type {
   ConfigurationItemStatusV1,
   ConfigurationOverviewGroupNodeV1,
   ConfigurationOverviewMissingNodeV1,
+  LocalPreviewBundle,
   LocalPreviewDiagnosticOverlayViewModelV1,
   LocalPreviewGraphNodeViewModelV1,
   LocalPreviewGraphViewModelV1,
@@ -41,7 +42,7 @@ import {
 } from '../diagnostic-copy';
 import { localPreviewDiagnosticCategoryMessageKeys, localPreviewDiagnosticItemMessageKeys } from '../diagnostic-message-keys';
 import { ConfigurationDiffList } from './ConfigurationDiffList';
-import { ConfigurationItemDetail, type ConfigurationDetailActions } from './ConfigurationItemDetail';
+import { BundleDetail, ConfigurationItemDetail, type ConfigurationDetailActions } from './ConfigurationItemDetail';
 import {
   configurationGroupFacts,
   configurationGroupName,
@@ -62,6 +63,7 @@ import styles from './configuration.module.css';
 export type ConfigurationInspectorTab = 'details' | 'checks' | 'adjustments';
 
 export type ConfigurationInspectorSelection =
+  | Readonly<{ kind: 'bundle'; bundle: LocalPreviewBundle; title: string; node: LocalPreviewGraphNodeViewModelV1 | null }>
   | Readonly<{ kind: 'item'; node: LocalPreviewGraphNodeViewModelV1 }>
   | Readonly<{ kind: 'group'; group: ConfigurationOverviewGroupNodeV1 }>
   | Readonly<{ kind: 'missing'; missing: ConfigurationOverviewMissingNodeV1 }>
@@ -214,23 +216,26 @@ function itemBy(node: LocalPreviewGraphNodeViewModelV1, t: ConfigurationTranslat
 }
 
 /** The inspector's identity block: the type's tile, the name with its type and version, then who made it and its ID. */
-function ItemIdentity({ node, labelOf }: Readonly<{ node: LocalPreviewGraphNodeViewModelV1; labelOf(nodeId: string): string }>) {
+function ItemIdentity({ selection, labelOf }: Readonly<{
+  selection: Extract<ConfigurationInspectorSelection, { kind: 'item' | 'bundle' }>;
+  labelOf(nodeId: string): string;
+}>) {
   const t = useTranslations(configurationWorkbenchMessages);
-  const type = configurationItemType(node);
-  const TypeIcon = configurationTypeIcons[type];
-  const version = configurationItemVersion(node);
-  const by = itemBy(node, t);
+  const { node } = selection;
+  const identity = configurationItemSheetIdentity(selection, t);
+  const version = node && configurationItemVersion(node);
+  const by = node && itemBy(node, t);
   return (
     <div className={styles.ihead} data-variant="item">
-      <span aria-hidden="true" className={styles.ihead__tile}><TypeIcon /></span>
+      <span aria-hidden="true" className={styles.ihead__tile}>{identity.icon}</span>
       <h3>
-        <span className={styles.ihead__name}>{labelOf(node.nodeId)}</span>
-        {' '}<span className={styles.tag}>{configurationTypeText(type, t)}</span>
+        <span className={styles.ihead__name}>{selection.kind === 'bundle' ? selection.title : labelOf(selection.node.nodeId)}</span>
+        {' '}<span className={styles.tag}>{identity.tag}</span>
         {version ? <>{' '}<span className={cn(styles.tag, styles.tag__mono)}>{version}</span></> : null}
       </h3>
       <p>
         {by ? <span>{by} · </span> : null}
-        <code title={node.ownerId}>{configurationIdText(node)}</code>
+        {node ? <code title={node.ownerId}>{configurationIdText(node)}</code> : t('bundle.absent')}
       </p>
     </div>
   );
@@ -241,16 +246,17 @@ function ItemIdentity({ node, labelOf }: Readonly<{ node: LocalPreviewGraphNodeV
  * The sheet's title names it.
  */
 export function configurationItemSheetIdentity(
-  node: LocalPreviewGraphNodeViewModelV1,
+  selection: Extract<ConfigurationInspectorSelection, { kind: 'item' | 'bundle' }>,
   t: ConfigurationTranslator,
 ): ConfigurationPhoneItemIdentity {
-  const type = configurationItemType(node);
+  const { node } = selection;
+  const type = node ? configurationItemType(node) : 'dlc';
   const TypeIcon = configurationTypeIcons[type];
-  const version = configurationItemVersion(node);
-  const by = itemBy(node, t);
+  const version = node && configurationItemVersion(node);
+  const by = node ? itemBy(node, t) : t('bundle.absent');
   return {
     icon: <TypeIcon />,
-    tag: configurationTypeText(type, t),
+    tag: selection.kind === 'bundle' ? t('bundle.title') : configurationTypeText(type, t),
     meta: (
       <>
         {version ? <code>{version}</code> : null}
@@ -794,6 +800,7 @@ type ConfigurationDetailsProps = Pick<
   | 'rangeOf'
   | 'requirementsOf'
   | 'revision'
+  | 'mutationDisabled'
   | 'selection'
   | 'setPackageIntent'
   | 'statuses'
@@ -852,30 +859,30 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
   } else if (selection.kind === 'missing') {
     details = <MissingDetails isCore={isCore} labelOf={labelOf} missing={selection.missing} onSelect={onSelectItem} />;
   } else {
-    const { node } = selection;
-    const status = statuses.get(node.nodeId) ?? 'ok';
-    const id = node.nodeId;
-    const relations = (
+    const { node, kind } = selection;
+    const sheet = variant === 'sheet';
+    const id = node?.nodeId;
+    const relations = id && (
       <section aria-label={t('inspector.relations')} className={styles.section}>
-        <h4 className={styles.section__head}>{t('inspector.relations')}</h4>
-        <dl className={styles.relations}>
-          <dt>{t('inspector.dependsOn')}</dt>
-          <RelationList pills={relationPills(requirementsOf(id), (target) => rangeOf(id, target), context, t)} />
-          <dt>{t('inspector.requiredBy')}</dt>
-          <RelationList pills={relationPills(dependentsOf(id), (source) => rangeOf(source, id), context, t, { foldGroups: true })} />
-          {conflictsOf(id).length > 0 ? (
-            <>
-              <dt>{t('inspector.conflicts')}</dt>
-              <RelationList pills={relationPills(conflictsOf(id), (other) => rangeOf(id, other), context, t, { tone: 'danger' })} />
-            </>
-          ) : null}
+        {(!sheet || kind === 'bundle') && <h4 className={styles.section__head}>{t('inspector.relations')}</h4>}
+        <dl className={sheet ? styles.sheetRelations : styles.relations}>
+          {([
+            [t('inspector.dependsOn'), relationPills(requirementsOf(id), (target) => rangeOf(id, target), context, t)],
+            [t('inspector.requiredBy'), relationPills(dependentsOf(id), (source) => rangeOf(source, id), context, t, { foldGroups: true })],
+            ...(conflictsOf(id).length > 0
+              ? [[t('inspector.conflicts'), relationPills(conflictsOf(id), (other) => rangeOf(id, other), context, t, { tone: 'danger' })] as const]
+              : []),
+          ] as const).map(([label, pills]) => {
+            const row = <><dt>{label}{sheet && ` · ${pills.length}`}</dt><RelationList pills={pills} /></>;
+            return sheet ? <div key={label}>{row}</div> : <Fragment key={label}>{row}</Fragment>;
+          })}
         </dl>
       </section>
     );
-    details = variant === 'inspector' ? (
+    details = (
       <div className={styles.pane} data-detail="item">
-        <ItemIdentity labelOf={labelOf} node={node} />
-        {props.overlay ? (
+        {!sheet && <ItemIdentity selection={selection} labelOf={labelOf} />}
+        {node && props.overlay && (
           <ItemNote
             conflictsOf={conflictsOf}
             dependentsOf={dependentsOf}
@@ -885,68 +892,39 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
             onShowChecks={props.onShowChecks}
             overlay={props.overlay}
             runConflictAction={props.runConflictAction}
-            status={status}
+            short={sheet}
+            status={statuses.get(node.nodeId) ?? 'ok'}
           />
-        ) : null}
-        <ConfigurationItemDetail
-          applyPackageContentAction={props.applyPackageContentAction}
-          applySwitchAction={props.applySwitchAction}
-          checking={props.checking}
-          key={node.nodeId}
-          loadEntryContentDetail={props.loadEntryContentDetail}
-          loadNodeDetail={props.loadNodeDetail}
-          node={node}
-          restoreReplacementTargets={props.restoreReplacementTargets}
-          relations={relations}
-          revision={props.revision}
-          setPackageIntent={props.setPackageIntent}
-        />
-      </div>
-    ) : (
-      // A phone sheet: its head names the item, so it opens on the note, then the actions, then Relations or
-      // Entries under one segmented control; each relation's label counts its pills.
-      <div className={styles.pane} data-detail="item">
-        {props.overlay ? (
-          <ItemNote
-            conflictsOf={conflictsOf}
-            dependentsOf={dependentsOf}
-            graph={props.graph}
-            labelOf={labelOf}
+        )}
+        {kind === 'bundle' ? (
+          <>
+            <BundleDetail
+              key={selection.bundle.packageId}
+              bundle={selection.bundle}
+              checking={props.checking}
+              title={selection.title}
+              mutationDisabled={props.mutationDisabled}
+              setPackageIntent={props.setPackageIntent}
+              applySwitchAction={props.applySwitchAction}
+            />
+            {relations}
+          </>
+        ) : (
+          <ConfigurationItemDetail
+            applyPackageContentAction={props.applyPackageContentAction}
+            applySwitchAction={props.applySwitchAction}
+            checking={props.checking}
+            key={node.nodeId}
+            loadEntryContentDetail={props.loadEntryContentDetail}
+            loadNodeDetail={props.loadNodeDetail}
             node={node}
-            overlay={props.overlay}
-            short
-            status={status}
+            restoreReplacementTargets={props.restoreReplacementTargets}
+            relations={relations}
+            revision={props.revision}
+            setPackageIntent={props.setPackageIntent}
+            variant={variant}
           />
-        ) : null}
-        <ConfigurationItemDetail
-          applyPackageContentAction={props.applyPackageContentAction}
-          applySwitchAction={props.applySwitchAction}
-          checking={props.checking}
-          key={node.nodeId}
-          loadEntryContentDetail={props.loadEntryContentDetail}
-          loadNodeDetail={props.loadNodeDetail}
-          node={node}
-          restoreReplacementTargets={props.restoreReplacementTargets}
-          relations={(
-            <dl aria-label={t('inspector.relations')} className={styles.sheetRelations}>
-              {([
-                [t('inspector.dependsOn'), relationPills(requirementsOf(id), (target) => rangeOf(id, target), context, t)],
-                [t('inspector.requiredBy'), relationPills(dependentsOf(id), (source) => rangeOf(source, id), context, t, { foldGroups: true })],
-                ...(conflictsOf(id).length > 0
-                  ? [[t('inspector.conflicts'), relationPills(conflictsOf(id), (other) => rangeOf(id, other), context, t, { tone: 'danger' })] as const]
-                  : []),
-              ] as const).map(([label, pills]) => (
-                <div key={label}>
-                  <dt>{label} · {pills.length}</dt>
-                  <RelationList pills={pills} />
-                </div>
-              ))}
-            </dl>
-          )}
-          revision={props.revision}
-          setPackageIntent={props.setPackageIntent}
-          variant="sheet"
-        />
+        )}
       </div>
     );
   }
