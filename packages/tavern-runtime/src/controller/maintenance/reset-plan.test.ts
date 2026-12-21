@@ -67,6 +67,23 @@ describe('current-character Reset planning', () => {
     expect(plan.summary.coreRestoreAvailable).toBe(false);
   });
 
+  it('deletes a current-card prefix book with a damaged Ledger', async () => {
+    const subject = read({
+      view: {
+        ...read().view,
+        records: [{
+          ...read().view.records[0]!,
+          status: 'invalid',
+          reasons: ['invalid-ledger'],
+          ledger: null,
+        }],
+      },
+    });
+    const plan = await Effect.runPromise(planCurrentCharacterReset(subject, null));
+
+    expect(plan.deletes).toEqual([removedBook]);
+  });
+
   it('keeps an extension referenced by a retained readable Ledger', async () => {
     const shared = 'regex-shared';
     const subject = read({

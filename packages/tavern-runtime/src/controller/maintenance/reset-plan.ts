@@ -9,6 +9,7 @@ import type {
   WorkshopTavernCharacterScriptCapture,
   WorkshopTavernWorldbookProjection,
 } from '../../adapters';
+import { WORKSHOP_TAVERN_WORLD_BOOK_PREFIX } from '../../domain';
 import { thrownAsFailure } from '../../shared/host-effect';
 import { domainHash, sha256Hex } from '../support';
 import { writtenCoreRecord, type CoreReplacementRecord } from '../kinds';
@@ -109,10 +110,24 @@ function resetFactsDigest(
 }
 
 function resetWorldbookNames(read: ResetRead): readonly string[] {
-  return read.view.records.flatMap((record) => {
-    if (record.kind !== 'book' || (!record.owner.linkedByCurrentCard && record.owner.relation !== 'current') || record.owner.linkingCardCount > 1) return [];
-    const book = read.books.get(record.worldbookName);
-    return book === undefined ? [] : [record.worldbookName];
+  // Discover the Workshop namespace first. Ownership and shared-link evidence
+  // only decide which discovered books are inside this character's reset scope.
+  const records = new Map(
+    read.view.records
+      .filter((record) => record.kind === 'book')
+      .map((record) => [record.worldbookName, record] as const),
+  );
+  return read.view.observation.scan.workshopWorldbookNames.flatMap((name) => {
+    if (!name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) return [];
+    const record = records.get(name);
+    const book = read.books.get(name);
+    if (
+      record === undefined
+      || book === undefined
+      || (!record.owner.linkedByCurrentCard && record.owner.relation !== 'current')
+      || record.owner.linkingCardCount > 1
+    ) return [];
+    return [name];
   });
 }
 

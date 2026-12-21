@@ -402,6 +402,27 @@ it('resets a current-card Workshop book without a Ledger or Registry manifest', 
   expect(adapter.calls).toEqual(['rebind', `delete:${names.a}`]);
 });
 
+it('resets a current-card Workshop book with a damaged Ledger', async () => {
+  const adapter = new MaintenanceAdapter();
+  adapter.books.set(names.a, [binding(ids.a, 'alice.png'), { ...ledger(ids.a), extra: undefined } as never]);
+  adapter.bindings = { primary: null, additional: [names.a] };
+  const harness = await connect(adapter);
+  const current = await harness.inspect('action_damaged_ledger_inspect');
+  const prepared = await harness.send({
+    type: 'prepare-reset',
+    actionId: 'action_damaged_ledger_prepare',
+    inspectionId: current.inspectionId,
+  });
+  expect(prepared.type).toBe('reset-prepared');
+  if (prepared.type !== 'reset-prepared') return;
+  expect(prepared.summary.worldbooks).toBe(1);
+  const result = await harness.apply(prepared, 'action_damaged_ledger_apply');
+  expect(result.type).toBe('maintenance-result');
+  expect(adapter.books.has(names.a)).toBe(false);
+  expect(adapter.bindings.additional).toEqual([]);
+  expect(adapter.calls).toEqual(['rebind', `delete:${names.a}`]);
+});
+
 it('prepares and applies the independent all-character factory reset', async () => {
   const adapter = new MaintenanceAdapter();
   adapter.installationGlobalReset = true;
