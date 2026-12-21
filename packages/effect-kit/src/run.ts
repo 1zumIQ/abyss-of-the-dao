@@ -4,7 +4,7 @@ import * as Exit from 'effect/Exit';
 import type * as Fiber from 'effect/Fiber';
 
 import { reportDefect } from '@daoyuan/effect-kit/defect';
-import { causeReport, type CauseReport } from '@daoyuan/effect-kit/failure';
+import { causeReport, distinctFailures, type CauseReport } from '@daoyuan/effect-kit/failure';
 import { recordFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 
 /**
@@ -67,15 +67,29 @@ export async function runPromise<A, E>(effect: Effect.Effect<A, E>, options: Run
 export type ForkOptions = Readonly<{
   runner?: EffectRunner;
   /**
-   * Receives a failure the forked work did not handle. The default raises it
-   * as an uncaught error, so the runtime's global handler and its reporter see
-   * it; background work never fails silently.
+   * Receives a failure the forked work did not handle. The default raises
+   * each of its failures, the primary and every other one (a finalizer that
+   * failed too), as an uncaught error, so the runtime's global handler and its
+   * reporter see them; background work never fails silently.
    */
   onFailure?: (report: CauseReport, cause: Cause.Cause<unknown>) => void;
 }>;
 
 function raiseUncaught(report: CauseReport): void {
-  reportDefect(report.primary?.error);
+  for (const failure of distinctFailures(report)) reportDefect(failure.error);
+}
+
+/**
+ * An `onFailure` for background work whose joiners handle its declared
+ * failures, such as a request several callers `Fiber.join`: each defect is
+ * raised as an uncaught error, even beside a declared failure (a finalizer
+ * that failed while the request did), and the declared failures stay with
+ * the joiners.
+ */
+export function raiseDefects(report: CauseReport): void {
+  for (const failure of distinctFailures(report)) {
+    if (failure.kind === 'defect') reportDefect(failure.error);
+  }
 }
 
 /**
