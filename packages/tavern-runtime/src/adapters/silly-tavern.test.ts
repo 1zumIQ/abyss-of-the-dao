@@ -1199,12 +1199,44 @@ describe('SillyTavern Workshop adapter', () => {
 
     // A capture of another book is not a precondition for this one.
     replace.mockClear();
-    await expect(runPromise(adapter.replaceWorldbook(
+    const refused = await runPromise(adapter.replaceWorldbook(
       'Other',
       expected,
       expected.entries,
-    ))).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
+    )).catch((cause: unknown) => cause);
+    expect(refused).toBeInstanceOf(WorkshopTavernMutationConflictError);
+    // The adapter's own guard, before the owner sees the write.
+    expect(refused).toMatchObject({
+      conflict: 'target-changed',
+      attribution: { origin: 'mutation-incompatible', checkpoint: 'mutation-admission' },
+    });
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('keeps only the guard an owner names for its refusal from the protocol vocabulary', async () => {
+    const refuse = async (marker: object) => {
+      const owner = createSillyTavernWorkshopAdapter({
+        ...createHost({}),
+        createOrReplaceWorldbook: () => {
+          throw Object.assign(new TypeError('owner failure'), {
+            code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT', owner: 'daoyuan-workshop-tavern-owner', ...marker,
+          });
+        },
+      });
+      return runPromise(owner.replaceWorldbook('Current', null, [])).catch((cause: unknown) => cause);
+    };
+    expect(await refuse({ conflictOrigin: 'settings-save-pending', conflictCheckpoint: 'settings-admission' }))
+      .toMatchObject({ attribution: { origin: 'settings-save-pending', checkpoint: 'settings-admission' } });
+    // An owner released before refusals named a guard, or naming one outside
+    // the protocol vocabulary, such as Tavern content, gets no origin.
+    for (const marker of [
+      {},
+      { conflictOrigin: 'settings-save-pending' },
+      { conflictOrigin: 'Private Character', conflictCheckpoint: 'settings-admission' },
+      { conflictOrigin: 'settings-save-pending', conflictCheckpoint: 'Private Worldbook' },
+    ]) {
+      expect(await refuse(marker)).toMatchObject({ attribution: null });
+    }
   });
 
   it.each([

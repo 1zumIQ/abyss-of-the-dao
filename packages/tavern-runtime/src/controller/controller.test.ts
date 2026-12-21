@@ -4,6 +4,7 @@ import {
   decodeWorkshopTavernSnapshotBytes,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  workshopTavernHostMessageCodec,
   workshopTavernHostMessageDataSchemaV8,
   type WorkshopTavernApplyPlan,
   type WorkshopTavernReleaseIdentityV1,
@@ -5397,6 +5398,7 @@ describe('Workshop Tavern controller', () => {
       {
         guard: 'a different local edit in the World Info cache',
         reason: 'conflict-cache-diverged',
+        conflict: { origin: 'working-copy-diverged', checkpoint: 'worldbook-cache' },
         refuse: (host: OwnerHost, name: string) => {
           host.worldInfoCache.set(name, { entries: { 0: persistedWorldbookEntry({ uid: 0, comment: 'Local edit' }) } });
         },
@@ -5404,11 +5406,12 @@ describe('Workshop Tavern controller', () => {
       {
         guard: 'an existing book whose name differs only by case',
         reason: 'conflict-target-exists',
+        conflict: { origin: 'target-exists', checkpoint: 'worldbook-create' },
         refuse: (host: OwnerHost, name: string) => {
           host.server.worldNames = [name.toLowerCase()];
         },
       },
-    ])('names $guard as $reason', async ({ reason, refuse }) => {
+    ])('names $guard as $reason', async ({ reason, conflict, refuse }) => {
       const { adapter, harness, applyMessage } = await prepareApply();
       const host = createOwnerHost({ nativeWorldbooks: true });
       const owner = createSillyTavernWorkshopAdapter(
@@ -5420,7 +5423,11 @@ describe('Workshop Tavern controller', () => {
       };
       await harness.send(applyMessage('action_apply_refused_worldbook'));
 
-      expect(harness.emitted.at(-1)).toMatchObject(refusal(reason, 'managed-worldbook'));
+      const refused = harness.emitted.at(-1)!;
+      // The public reason stays; the owner's guard and checkpoint travel as evidence.
+      expect(refused).toMatchObject(refusal(reason, 'managed-worldbook'));
+      expect(refused).toMatchObject({ evidence: { conflict: { status: 'recorded', ...conflict } } });
+      expect(workshopTavernHostMessageCodec.encode(refused).schemaVersion).toBe(13);
       expect(host.writesOf('editWorldbook')).toEqual([]);
       // An expected refusal is no fault to report.
       expect(reportedOperations()).toEqual([]);
@@ -5452,7 +5459,10 @@ describe('Workshop Tavern controller', () => {
       adapter.setWorldbookEntriesEnabled = (...args) => owner.setWorldbookEntriesEnabled(...args);
       await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_changed_switch'));
 
-      expect(harness.emitted.at(-1)).toMatchObject(refusal('conflict-target-changed', 'primary-worldbook'));
+      expect(harness.emitted.at(-1)).toMatchObject({
+        ...refusal('conflict-target-changed', 'primary-worldbook'),
+        evidence: { conflict: { status: 'recorded', origin: 'persisted-target-changed', checkpoint: 'worldbook-persisted-read' } },
+      });
       expect(host.writesOf('editWorldbook')).toEqual([]);
       expect(reportedOperations()).toEqual([]);
     });
@@ -5472,6 +5482,8 @@ describe('Workshop Tavern controller', () => {
       await harness.send(applyMessage('action_apply_shipped_refusal'));
 
       expect(harness.emitted.at(-1)).toMatchObject(refusal('conflict-unclassified', 'managed-worldbook'));
+      // Its guard is unknown, so none is claimed for it.
+      expect(harness.emitted.at(-1)).not.toHaveProperty('evidence.conflict');
       expect(reportedOperations()).toEqual([]);
     });
 

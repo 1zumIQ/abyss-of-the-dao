@@ -1,8 +1,8 @@
 import {
   WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT,
-  boundWorkshopTavernFailureEvidenceV3,
+  boundWorkshopTavernFailureEvidenceV4,
   type WorkshopTavernFailureDiagnostic,
-  type WorkshopTavernFailureEvidenceV3,
+  type WorkshopTavernFailureEvidence,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
@@ -276,20 +276,30 @@ function boundedWrites(writes: readonly ApplyWriteRecord[]): readonly ApplyWrite
 }
 
 /**
+ * The refusing owner's origin and checkpoint, when the failure is a refusal
+ * whose owner named them. A refusal from an older owner states neither, and
+ * the section stays absent rather than guessing one.
+ */
+function conflictEvidence(error: unknown) {
+  if (!(error instanceof WorkshopTavernMutationConflictError) || error.attribution === null) return undefined;
+  return { status: 'recorded', ...error.attribution } as const;
+}
+
+/**
  * The facts a failed action sends to the Workshop page: the same Ledger,
  * persistence and verification evidence the Tavern runtime reports, plus the
- * failed host read and bounded Worldbook cache-conflict differences. Each
- * section is checked on its own; one that does not fit the wire is marked
- * omitted instead of withholding the others.
+ * failed host read, the refusing guard and bounded Worldbook cache-conflict
+ * differences. Each section is checked on its own; one that does not fit the
+ * wire is marked omitted instead of withholding the others.
  */
 export function wireFailureEvidence(input: Readonly<{
   error?: unknown;
   ledger?: ReturnType<typeof capturedLedgerEvidence>;
   persistence?: ReturnType<typeof applyPersistenceEvidence>;
   verification?: ReturnType<typeof applyVerificationEvidence> | MaintenanceVerificationEvidence;
-}>): WorkshopTavernFailureEvidenceV3 {
+}>): WorkshopTavernFailureEvidence {
   const { persistence, verification } = input;
-  return boundWorkshopTavernFailureEvidenceV3({
+  return boundWorkshopTavernFailureEvidenceV4({
     ledger: input.ledger,
     persistence: persistence === undefined
       ? undefined
@@ -303,5 +313,6 @@ export function wireFailureEvidence(input: Readonly<{
     verification: verification?.status === 'failed' ? { status: 'failed' } : verification,
     hostRead: hostReadEvidence(input.error),
     cacheConflict: input.error instanceof WorkshopTavernMutationConflictError ? input.error.cacheConflict : undefined,
+    conflict: conflictEvidence(input.error),
   });
 }

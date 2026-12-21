@@ -65,6 +65,10 @@ function settle(operation: unknown): Promise<unknown> {
 }
 
 const MUTATION_CONFLICT = { code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT' };
+/** A refusal under the public target-changed class that names the guard and checkpoint that produced it. */
+const refusedBy = (conflictOrigin: string, conflictCheckpoint: string) => ({
+  ...MUTATION_CONFLICT, conflict: 'target-changed', conflictOrigin, conflictCheckpoint,
+});
 const NOT_SUBMITTED = { code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED' };
 
 /** A host page with additional bindings that SillyTavern has already saved. */
@@ -323,13 +327,18 @@ describe('native whole-file settings saves', () => {
     return tab;
   }
 
-  it.each(['A', 'B'])('preserves links another tab saves for %s during the native list refresh', async name => {
+  it.each([
+    // The other tab saved this card's links: the saved row differs.
+    ['A', refusedBy('persisted-target-changed', 'binding-settings-read')],
+    // It saved another card's links, which this page's whole-file save would drop.
+    ['B', refusedBy('working-copy-diverged', 'binding-pre-setter')],
+  ])('preserves links another tab saves for %s during the native list refresh', async (name, refusal) => {
     const disk = file();
     const other = settingsTab(disk, name);
     other.live.charLore = [{ name, extraBooks: ['Private notes'] }];
     const tab = unlistedBook(disk, () => other.save());
 
-    await expect(tab.bind(tab.writers('apply'))).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(tab.bind(tab.writers('apply'))).rejects.toMatchObject(refusal);
     expect(tab.host.requestPaths()).not.toContain('/api/settings/save');
     expect(await tab.saved()).toEqual([{ name, extraBooks: ['Private notes'] }]);
   });
@@ -368,7 +377,7 @@ describe('native whole-file settings saves', () => {
     const b = settingsTab(disk, 'B');
     await b.bind(b.writers());
 
-    await expect(a.bind(a.writers(path))).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(a.bind(a.writers(path))).rejects.toMatchObject(refusedBy('working-copy-diverged', 'binding-pre-setter'));
     expect(a.setRows).not.toHaveBeenCalled();
     expect(a.host.requestPaths()).not.toContain('/api/settings/save');
     const rows = await a.saved();
@@ -396,7 +405,8 @@ describe('native whole-file settings saves', () => {
     const tabs = [a, b];
     const winnerIndex = outcomes.findIndex(result => Object.hasOwn(result as object, 'value'));
     const loserIndex = 1 - winnerIndex;
-    expect(outcomes[loserIndex]).toMatchObject({ error: MUTATION_CONFLICT });
+    // Both read the same saved links, so the write claim decides, not a changed target.
+    expect(outcomes[loserIndex]).toMatchObject({ error: refusedBy('write-claim-superseded', 'binding-claim') });
     const loser = tabs[loserIndex]!;
     expect(loser.setRows).not.toHaveBeenCalled();
     expect(loser.host.requestPaths()).not.toContain('/api/settings/save');
@@ -410,11 +420,11 @@ describe('native whole-file settings saves', () => {
   });
 
   it.each([
-    { revisionAware: true, conditional: true, admitted: true },
-    { revisionAware: true, conditional: false, admitted: false },
-    { revisionAware: false, conditional: true, admitted: false },
+    { revisionAware: true, conditional: true, admitted: true, checkpoint: null },
+    { revisionAware: true, conditional: false, admitted: false, checkpoint: 'settings-admission' },
+    { revisionAware: false, conditional: true, admitted: false, checkpoint: 'settings-pre-setter' },
   ])('admits a queued binding with revision-aware host=$revisionAware and conditional predecessor=$conditional',
-    async ({ revisionAware, conditional, admitted }) => {
+    async ({ revisionAware, conditional, admitted, checkpoint }) => {
       const disk = file();
       const tab = settingsTab(disk, 'A');
       const respond = tab.host.hooks.respond!;
@@ -434,7 +444,7 @@ describe('native whole-file settings saves', () => {
       try {
         if (admitted) await queued.promise;
         else {
-          expect(await binding).toMatchObject({ error: MUTATION_CONFLICT });
+          expect(await binding).toMatchObject({ error: refusedBy('settings-save-pending', checkpoint!) });
           expect(tab.setRows).not.toHaveBeenCalled();
         }
       } finally { hold.open(); await previous; }
@@ -451,7 +461,7 @@ describe('native whole-file settings saves', () => {
     tab.holdDelivery(delivery.promise);
     const old = tab.save();
     const writers = tab.writers('apply');
-    await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(tab.bind(writers)).rejects.toMatchObject(refusedBy('settings-save-pending', 'settings-admission'));
     expect(tab.setRows).not.toHaveBeenCalled();
 
     delivery.open();
@@ -484,7 +494,7 @@ describe('native whole-file settings saves', () => {
     delivery.open();
     await old;
     if (changed) {
-      expect(await binding).toMatchObject({ error: MUTATION_CONFLICT });
+      expect(await binding).toMatchObject({ error: refusedBy('persisted-target-changed', 'binding-settings-refresh') });
       expect(tab.setRows).not.toHaveBeenCalled();
       expect(await tab.saved()).toEqual([{ name: 'B', extraBooks: ['Private notes'] }]);
     } else {
@@ -501,7 +511,7 @@ describe('native whole-file settings saves', () => {
       if (request.pathname === '/api/settings/get') await tab.save();
       return response!;
     };
-    await expect(tab.bind(tab.writers())).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(tab.bind(tab.writers())).rejects.toMatchObject(refusedBy('settings-changed', 'settings-pre-setter'));
     expect(tab.setRows).not.toHaveBeenCalled();
   });
 
@@ -518,6 +528,15 @@ describe('native whole-file settings saves', () => {
     expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
   });
 
+  it('refuses a stock host binding when the page offers no storage to claim the write', async () => {
+    const tab = settingsTab({ ...file(), indexedDB: undefined as unknown as IDBFactory }, 'A');
+    await expect(tab.bind(tab.writers())).rejects.toMatchObject(
+      refusedBy('exclusive-write-unavailable', 'binding-settings-read'),
+    );
+    expect(tab.setRows).not.toHaveBeenCalled();
+    expect(tab.host.requestPaths()).not.toContain('/api/settings/save');
+  });
+
   it('keeps a lost settings response indeterminate on a later binding attempt', async () => {
     const tab = settingsTab(file(), 'A');
     const writers = tab.writers();
@@ -527,7 +546,8 @@ describe('native whole-file settings saves', () => {
       return respond(request);
     };
     await expect(tab.save()).rejects.toThrow(TypeError);
-    await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
+    // Unlike a save still in flight, only a Tavern reload ends this one.
+    await expect(tab.bind(writers)).rejects.toMatchObject(refusedBy('settings-save-indeterminate', 'settings-admission'));
     expect(tab.setRows).not.toHaveBeenCalled();
   });
 
@@ -557,7 +577,7 @@ describe('native whole-file settings saves', () => {
     const hold = gate();
     const old = tab.save(hold.promise);
     try {
-      await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
+      await expect(tab.bind(writers)).rejects.toMatchObject(refusedBy('settings-save-compressing', 'settings-pre-setter'));
       expect(tab.setRows).not.toHaveBeenCalled();
       expect(tab.host.requestPaths()).not.toContain('/api/settings/save');
     } finally { hold.open(); await old; }
@@ -604,7 +624,7 @@ describe('native whole-file settings saves', () => {
     const fresh = settingsTab(disk, 'B');
     const attempt = fresh.bind(fresh.writers('apply'));
     if (outcome === 'lost') {
-      await expect(attempt).rejects.toMatchObject(MUTATION_CONFLICT);
+      await expect(attempt).rejects.toMatchObject(refusedBy('write-claim-unconfirmed', 'binding-claim'));
       expect(fresh.setRows).not.toHaveBeenCalled();
       // A later read proves that the original POST reached the settings file.
       disk.json = JSON.stringify({ world_info_settings: { world_info: {
@@ -636,7 +656,7 @@ describe('native whole-file settings saves', () => {
       await scheduled.promise;
       clock.advance(HOST_READ_TIMEOUT_MS);
       expect(await first).toMatchObject({ error: { reason: 'readback-mismatch' } });
-      await expect(b.bind(b.writers('apply'))).rejects.toMatchObject(MUTATION_CONFLICT);
+      await expect(b.bind(b.writers('apply'))).rejects.toMatchObject(refusedBy('write-claim-unconfirmed', 'binding-claim'));
       expect(b.setRows).not.toHaveBeenCalled();
       expect(b.host.requestPaths()).not.toContain('/api/settings/save');
     } finally { hold.open(); await native; }
@@ -1568,7 +1588,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     host.setPersistedAdditional(['Other link']);
     finishReload!();
 
-    await expect(binding).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(binding).rejects.toMatchObject(refusedBy('persisted-target-changed', 'binding-settings-read'));
     expect(host.writesOf('setCurrentCharLorebooks')).toEqual([]);
     expect(host.persistedAdditional()).toEqual(['Other link']);
   });
@@ -1588,16 +1608,23 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(host.persistedAdditional()).toEqual(targetBindings.additional);
   });
 
-  it.each(['draft', 'unlisted', 'deleted'])('refuses a %s binding target before the native setter can save it', async state => {
+  it.each([
+    ['draft', refusedBy('new-character-editor', 'binding-native-setter')],
+    ['unlisted', refusedBy('target-unlisted', 'binding-native-setter')],
+    ['deleted', refusedBy('target-unlisted', 'binding-native-setter')],
+    // SillyTavern selected another card after admission, while its saved links were read.
+    ['reselected', refusedBy('character-changed', 'binding-pre-setter')],
+  ])('refuses a %s binding target before the native setter can save it', async (state, refusal) => {
     const { host, set } = nativeBindingsHost();
     host.hooks.respond = () => {
       if (state === 'draft') host.context.menuType = 'create';
       if (state === 'unlisted') host.page.listedWorldbooks = ['Existing'];
       if (state === 'deleted') host.server.worldNames = ['Existing'];
+      if (state === 'reselected') host.page.characterId = 'other.png';
       return undefined;
     };
 
-    await expect(rebind(writersOf(host, 'apply'))).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(rebind(writersOf(host, 'apply'))).rejects.toMatchObject(refusal);
     expect(set).not.toHaveBeenCalled();
     expect(host.writes).toEqual([]);
   });
@@ -1677,18 +1704,18 @@ describe('Workshop Tavern lifecycle bridge', () => {
   it.each([
     ['saved bindings changed in another client', (host: OwnerHost) => {
       host.setPersistedAdditional(['Changed in another client']);
-    }],
+    }, refusedBy('persisted-target-changed', 'binding-settings-read')],
     ['locally changed bindings', (host: OwnerHost) => {
       host.page.bindings = { primary: 'Locally changed', additional: ['Existing'] };
-    }],
+    }, refusedBy('working-copy-diverged', 'binding-admission')],
     ['another current character', (host: OwnerHost) => {
       host.page.characterId = 'other.png';
-    }],
-  ])('rejects %s as a conflict without submitting', async (_label, change) => {
+    }, refusedBy('character-changed', 'binding-admission')],
+  ])('rejects %s as a conflict without submitting', async (_label, change, refusal) => {
     const host = bindingsHost();
     change(host);
 
-    await expect(rebind(ownerBridge(host))).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(rebind(ownerBridge(host))).rejects.toMatchObject(refusal);
     expect(host.writes).toEqual([]);
   });
 
