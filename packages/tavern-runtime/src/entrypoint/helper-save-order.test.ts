@@ -215,6 +215,49 @@ describe('Workshop Tavern character writes and Tavern Helper saves', () => {
     expect(host.merges).toHaveLength(1);
   });
 
+  it.each(['startup', 'same-script', 'authored', 'form', 'refusal'])('orders native edits and shares only cumulative script saves: %s', async scenario => {
+    const host = createTavernHelperHostFixture();
+    const writes: string[] = [];
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    host.window.fetch = async (_url, init) => {
+      const body = init!.body as FormData;
+      writes.push(String(body.get('extensions')));
+      if (writes.length === 1) await held;
+      return new Response(String(writes.length), { status: scenario === 'refusal' && writes.length === 2 ? 500 : 200 });
+    };
+    createWorkshopTavernOwnerBridge(host.window);
+    const save = (mood: string, started: boolean, form = false) => {
+      const body = new FormData();
+      body.set('avatar_url', 'Card.png');
+      if (form) body.set('json_data', '{"player":"edited"}');
+      body.set('extensions', JSON.stringify({ tavern_helper: { scripts: [
+        { ...script, data: { mood } },
+        { ...script, id: regexId, enabled: scenario === 'authored' && started, data: { started } },
+      ] } }));
+      return host.window.fetch('/api/characters/edit', { method: 'POST', body });
+    };
+    const first = save('calm', false);
+    const second = save('happy', false);
+    const third = save(scenario === 'same-script' ? 'edited' : 'happy', true, scenario === 'form');
+    expect(writes).toHaveLength(1);
+    release();
+    await first;
+    const responses = await Promise.all([second, third]);
+    if (scenario !== 'startup' && scenario !== 'refusal') {
+      expect(writes).toHaveLength(3);
+      expect(writes[1]).toContain('"mood":"happy"');
+      if (scenario === 'same-script') expect(writes[2]).toContain('"mood":"edited"');
+      if (scenario === 'authored') expect(JSON.parse(writes[2]!).tavern_helper.scripts[1].enabled).toBe(true);
+    } else {
+      expect(writes).toHaveLength(2);
+      expect(writes[1]).toContain('"mood":"happy"');
+      expect(writes[1]).toContain('"started":true');
+      expect(responses.map(response => response.ok)).toEqual([scenario !== 'refusal', scenario !== 'refusal']);
+      expect(await Promise.all(responses.map(response => response.text()))).toEqual(['2', '2']);
+    }
+  });
+
   it('orders a Helper edit behind a submitted Regex merge', async () => {
     const { host, writeRegex, stored } = ownerOn();
     const { fetch } = host.window;

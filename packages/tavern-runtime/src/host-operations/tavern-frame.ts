@@ -24,6 +24,7 @@ import {
   observeNativeSaves,
   loadWorldInfoModule,
   persistWorldbook,
+  type QueuedEditCoverage,
   type WorldbookCacheChecker,
   type WorldbookSaveOptions,
   type WorldInfoModuleLoader,
@@ -113,7 +114,7 @@ export interface TavernFrame {
   }> | undefined;
   scheduleSettingsSave(): void;
   loadWorldbookDeletion(name: string): ReturnType<typeof loadWorldbookDeletion>;
-  observeNativeSaves(): ReturnType<typeof observeNativeSaves>;
+  observeNativeSaves(coversQueuedScripts?: QueuedEditCoverage): ReturnType<typeof observeNativeSaves>;
   /** Read from the same active World Info module at submission, after any intervening saves. */
   loadCharacterBindings(): Promise<Readonly<{
     rows(): unknown;
@@ -319,7 +320,7 @@ export function connectTavernFrame(
       };
     },
     loadWorldbookDeletion: (name: string) => loadWorldbookDeletion(owner, context(), loadWorldInfo, name),
-    observeNativeSaves: () => observeNativeSaves(owner, context()),
+    observeNativeSaves: (coversQueuedScripts?: QueuedEditCoverage) => observeNativeSaves(owner, context(), coversQueuedScripts),
     loadCharacterBindings: async () => {
       const module = await loadActiveWorldInfoModule(owner, context(), loadWorldInfo);
       return {

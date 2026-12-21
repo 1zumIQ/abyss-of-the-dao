@@ -461,25 +461,48 @@ describe('native whole-file settings saves', () => {
     expect(tab.host.requestPaths().filter(path => path === '/api/settings/save')).toHaveLength(2);
   });
 
-  it.each(['pending', 'finished'])('refuses a %s save that overlapped the pre-binding read', async state => {
+  it.each([false, true])('rechecks all links after a settings save crosses admission (links changed: %s)', async changed => {
     const tab = settingsTab(file(), 'A');
     const writers = tab.writers();
     const respond = tab.host.hooks.respond!;
     const delivery = gate();
+    const started = gate();
+    tab.holdDelivery(delivery.promise);
     let old!: Promise<void>;
     tab.host.hooks.respond = async request => {
       const response = respond(request);
       if (request.pathname === '/api/settings/get') {
-        if (state === 'pending') tab.holdDelivery(delivery.promise);
+        tab.host.hooks.respond = respond;
+        if (changed) tab.live.charLore = [{ name: 'B', extraBooks: ['Private notes'] }];
         old = tab.save();
-        if (state === 'finished') await old;
+        started.open();
       }
       return response!;
     };
-    await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
-    expect(tab.setRows).not.toHaveBeenCalled();
+    const binding = settle(tab.bind(writers));
+    await started.promise;
     delivery.open();
     await old;
+    if (changed) {
+      expect(await binding).toMatchObject({ error: MUTATION_CONFLICT });
+      expect(tab.setRows).not.toHaveBeenCalled();
+      expect(await tab.saved()).toEqual([{ name: 'B', extraBooks: ['Private notes'] }]);
+    } else {
+      expect(await binding).toEqual({ value: undefined });
+      expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+    }
+  });
+
+  it('refuses continuing settings churn without replaying the setter', async () => {
+    const tab = settingsTab(file(), 'A');
+    const respond = tab.host.hooks.respond!;
+    tab.host.hooks.respond = async request => {
+      const response = respond(request);
+      if (request.pathname === '/api/settings/get') await tab.save();
+      return response!;
+    };
+    await expect(tab.bind(tab.writers())).rejects.toMatchObject(MUTATION_CONFLICT);
+    expect(tab.setRows).not.toHaveBeenCalled();
   });
 
   it('uses a revision-aware host even when IndexedDB refuses to open', async () => {

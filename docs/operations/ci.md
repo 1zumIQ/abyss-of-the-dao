@@ -413,34 +413,35 @@ calling out the data-size difference.
 
 ### Tavern install benchmark
 
-The #1308 browser install benchmark is persisted as `pnpm benchmark:install`.
-It runs the first signed native installation in six fresh Chromium processes,
-records controller verification, native write, readback and renderer JS heap
-peaks, and stores one raw JSON file per run under `.daoyuan/benchmarks/`.
-The resource probe also records renderer RSS and the observed external sampling
-interval when the host exposes `ps` process listings.
-The command requires the isolated Tavern fixture and signed script fixture from
-the [native installation procedure](../../packages/tavern-runtime/e2e/README.md).
+The #1308 browser install benchmark (`pnpm benchmark:install`) measures the
+first signed mixed installation. Generate a [signed script fixture](../../packages/tavern-runtime/e2e/README.md#native-script-installation)
+once for both revisions. Append `--heavy` to the generator command for three
+4.5-million-character scripts in the initial installation. Pass the
+[fixture create flags](../../apps/scripts/e2e/character-creator/README.md)
+after `--`. Each run starts a fresh isolated Tavern and Chromium and stops
+its own Tavern even if an assertion fails. For one diagnostic run only,
+set `OPENING_TAVERN_FIXTURE` and use `--runs 1` without create flags.
 
 ```bash
-OPENING_TAVERN_FIXTURE=/absolute/path/to/fixture.json \
 SCRIPT_INSTALL_FIXTURE=/absolute/path/to/script-install-fixture.json \
-DAOYUAN_BENCHMARK_DATA_NODE=current \
-pnpm benchmark:install --node current --runs 6
+pnpm benchmark:install --node current --runs 6 -- \
+  --dependencies /absolute/path/to/SillyTavern/node_modules
 ```
 
-Run the same command from the historical and slow-CF checkouts with
-`--node historical` and `--node slow-cf`, using the same isolated Tavern
-fixture, Chromium version and immutable data snapshot. The benchmark records
-the commit, node name, snapshot label, machine details and every stage sample.
-Stage peaks remain separate and are never added together.
+Use `--with-card-regexes` before `--` to include the original scoped Regexes
+of the registered opening card used by the test. Compare the same data and
+options across revisions. Trace recording is disabled for the benchmark.
+Use the ordinary native suite to investigate timing-sensitive failures with
+tracing enabled. Each sample under `.daoyuan/benchmarks/` records the commit,
+data label, browser version, stage timestamps, renderer task time, sampled JS
+heap, Long Tasks and renderer RSS where `ps` is available.
 
-The persisted native fixture starts after the Workshop UI has produced the
-Worker plan and transferred signed bytes. Download, ReleaseDocument fetch,
-browser SHA-256, signature verification, Worker import and chat refresh are
-listed as pending in `environment.json` until a UI transport fixture is wired
-to this runner. The current report therefore measures the native controller
-path precisely and labels the omitted browser transport stages explicitly.
+Page time spans initial capture to decoded result. Preview and handoff
+include Worker import, local signed Registry and ReleaseDocument reads,
+resolution, plan creation and delivery to the controller. The outer operation
+also includes test transport and probe shutdown. The benchmark excludes remote
+download, Workshop UI and completion of the scheduled chat refresh. Do not
+add memory peaks across stages.
 
 ### Tavern Save benchmark at production scale
 

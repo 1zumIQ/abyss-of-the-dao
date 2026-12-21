@@ -107,6 +107,10 @@ NODE_OPTIONS=--conditions=react-server ./node_modules/.bin/tsx \
   tooling/testing/script-install-fixture.ts /tmp/daoyuan-script-install-fixture.json
 ```
 
+For the [browser install benchmark](../../../docs/operations/ci.md#layered-performance-benchmarks),
+append `--heavy` after the output path to add deterministic high-entropy
+comments to the scripts before signing. Use the same file across revisions.
+
 The CLI builds a script-only runtime package (two releases) and a mixed
 Worldbook, Regex and script package with the production compiler and archive
 builder, and signs an Index descriptor with a fresh test key. From the

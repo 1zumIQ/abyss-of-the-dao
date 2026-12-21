@@ -42,7 +42,9 @@ const observation = z.object({
   }).optional(),
 });
 
-function median(values: number[]): number {
+export const browserResources = observation.shape.resources.unwrap();
+
+function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
@@ -131,8 +133,13 @@ export function benchmarkSummary(rounds: Round[]) {
   });
 }
 
-function resourceStats(values: number[]) {
+function resourceStats(values: readonly number[]) {
   return { median: median(values), min: Math.min(...values), max: Math.max(...values) };
+}
+
+export function formatBenchmarkRange(values: readonly number[]): string {
+  const { median, min, max } = resourceStats(values);
+  return `${median.toFixed(1)} [${min.toFixed(1)}–${max.toFixed(1)}]`;
 }
 
 /** Summarize optional browser CPU and memory samples without changing timing rows. */

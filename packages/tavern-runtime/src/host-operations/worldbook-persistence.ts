@@ -25,6 +25,7 @@ const nativeSaves = Symbol.for('@daoyuan/workshop/tavern/native-saves');
 const allBooks = Symbol('unknown Worldbook');
 const conditionalSettings = Symbol('revision-bearing settings save');
 const indexChange = Symbol('settings or Worldbook index change');
+const characterEdit = '/api/characters/edit';
 const indexWrites = new Set(['/api/worldinfo/delete', '/api/worldinfo/import', '/api/settings/restore-snapshot']);
 type SaveTarget = string | typeof allBooks | typeof conditionalSettings | typeof indexChange | null; // null denotes unversioned settings.
 type CharacterSave = Readonly<{ avatar: string; extensions: string | null }>;
@@ -41,7 +42,7 @@ type NativeSaveObservation = Readonly<{
   /** A promise drains observed work. Null keeps an unconfirmed claim when
    * the debounce has yet to dispatch or the response was indeterminate. */
   beginBindingSave(): () => Promise<void> | null | undefined;
-  checkSettingsWrites(): Promise<(revisionAware: boolean) => void>;
+  checkSettingsWrites(drain?: boolean): Promise<(revisionAware: boolean) => void>;
 }>;
 
 function nativeSaveTarget(owner: Window, input: RequestInfo | URL, init?: RequestInit): SaveTarget | CharacterSave | undefined {
@@ -50,14 +51,14 @@ function nativeSaveTarget(owner: Window, input: RequestInfo | URL, init?: Reques
   const href = typeof input === 'string' ? input : request?.url ?? (input as URL).href;
   // Native writers use root-relative paths. Accept equivalent same-origin URLs.
   let path = href;
-  if (path !== '/api/settings/save' && path !== '/api/worldinfo/edit' && path !== '/api/characters/edit' && !indexWrites.has(path)) {
+  if (path !== '/api/settings/save' && path !== '/api/worldinfo/edit' && path !== characterEdit && !indexWrites.has(path)) {
     const base = owner.document?.baseURI;
     if (!base) return;
     const url = new URL(href, base);
     if (url.origin !== new URL(owner.location?.href ?? base).origin) return;
     path = url.pathname;
   }
-  if (path === '/api/characters/edit') {
+  if (path === characterEdit) {
     // Helper posts a FormData extension snapshot, unlike the card editor's full JSON.
     const body = init?.body;
     if (!body || typeof body !== 'object' || !('get' in body) || !('has' in body)) return;
@@ -81,6 +82,9 @@ function nativeSaveTarget(owner: Window, input: RequestInfo | URL, init?: Reques
   }
   return allBooks;
 }
+
+export type EditRequest = Parameters<typeof fetch>;
+export type QueuedEditCoverage = (first: EditRequest, queued: EditRequest, next: EditRequest) => boolean;
 
 /** Stock starts its one-shot gzip worker in the same synchronous call that
  * captures accountStorage. A JSON serialization alone creates no work here. */
@@ -132,24 +136,27 @@ function observeSettingsCompression(owner: Window, context: Record<string, unkno
 /** Observe actual HTTP completion on the Tavern page, across runner/owner recreation. */
 export function observeNativeSaves(
   owner: Window, context: Record<string, unknown>,
+  coversQueuedScripts?: QueuedEditCoverage,
 ): NativeSaveObservation {
   const page = owner as Window & { [nativeSaves]?: NativeSaveObservation };
   if (page[nativeSaves]) return page[nativeSaves];
   const compressions = observeSettingsCompression(owner, context);
-  const pending = new Map<object, SaveTarget>();
+  const pending = new Map<Promise<void>, SaveTarget>();
   // A whole-card save dispatched during a narrow merge must land after it.
   // Keep the tail even if the caller's write scope expires before the response.
-  const characterWrites = new Map<string, Promise<void>>();
+  type Tail = { done: Promise<void>; edit?: EditRequest; join?: (next: EditRequest) => Promise<Response> | undefined };
+  const characterWrites = new Map<string, Tail>();
   const unconfirmedCharacters = new Set<string>();
-  function beginCharacterWrite(avatar: string) {
+  function beginCharacterWrite(avatar: string, edit?: EditRequest) {
     let release!: () => void;
-    const tail = new Promise<void>(resolve => { release = resolve; });
+    const tail: Tail = { done: new Promise<void>(resolve => { release = resolve; }), edit };
     characterWrites.set(avatar, tail);
-    return (confirmed: boolean) => {
+    const finish = (confirmed: boolean) => {
       if (!confirmed) unconfirmedCharacters.add(avatar);
       if (characterWrites.get(avatar) === tail) characterWrites.delete(avatar);
       release();
     };
+    return { tail, finish };
   }
   function assertCharacterIdle(avatar: string) {
     if (characterWrites.has(avatar) || unconfirmedCharacters.has(avatar)) {
@@ -170,9 +177,23 @@ export function observeNativeSaves(
     if (target === undefined) return original.apply(this, args);
     if (target !== null && typeof target === 'object') {
       const previous = characterWrites.get(target.avatar);
-      const finish = beginCharacterWrite(target.avatar);
-      const submit = async () => original.apply(this, args);
-      const response = previous ? previous.then(submit) : submit();
+      const edit = args[0] === characterEdit && target.extensions !== null ? args : undefined;
+      const joined = edit && previous?.join?.(edit);
+      if (joined) return joined;
+      const { tail, finish } = beginCharacterWrite(target.avatar, edit);
+      const submit = async () => {
+        tail.join = undefined;
+        return original.apply(this, tail.edit ?? args);
+      };
+      const response = previous ? previous.done.then(submit) : submit();
+      const first = previous?.edit;
+      if (first && edit && coversQueuedScripts) {
+        tail.join = next => {
+          if (characterSaves.size || !coversQueuedScripts(first, tail.edit!, next)) return;
+          tail.edit = next;
+          return response.then(result => result.clone());
+        };
+      }
       const delivered = response.then(result => {
         finish(result.ok || (result.status >= 400 && result.status < 500));
         return result.ok;
@@ -181,22 +202,22 @@ export function observeNativeSaves(
         return false;
       });
       for (const listener of characterSaves) listener({ ...target, delivered });
-      return response;
+      // A joined caller clones the response before the original caller can consume it.
+      return response.then(result => result);
     }
     saveRevision++;
     if (target === null) settingsRevision++;
     if (target === conditionalSettings) conditionalRevision++;
-    const write = {};
+    let settleReceipt!: () => void;
+    const write = new Promise<void>(resolve => { settleReceipt = resolve; });
     pending.set(write, target);
-    let settleReceipt: (() => void) | undefined;
-    if ((target === null || target === conditionalSettings) && bindingSaves.size) {
-      const receipt = new Promise<void>(resolve => { settleReceipt = resolve; });
-      for (const track of bindingSaves) track(receipt);
+    if (target === null || target === conditionalSettings) {
+      for (const track of bindingSaves) track(write);
     }
     const settle = (response?: Response) => {
       // A transport failure or proxy error may precede delivery to the native writer.
       if (!(response?.ok || (response && response.status >= 400 && response.status < 500))) uncertain.add(target);
-      settleReceipt?.();
+      settleReceipt();
       if (target === conditionalSettings) conditionalRevision++;
       pending.delete(write);
     };
@@ -217,7 +238,7 @@ export function observeNativeSaves(
   };
   return page[nativeSaves] = {
     assertCharacterIdle,
-    beginCharacterMerge: beginCharacterWrite,
+    beginCharacterMerge: avatar => beginCharacterWrite(avatar).finish,
     watchCharacterSaves(listener) {
       characterSaves.add(listener);
       return () => { characterSaves.delete(listener); };
@@ -251,8 +272,9 @@ export function observeNativeSaves(
         })();
       };
     },
-    async checkSettingsWrites() {
-      await Promise.all([...compressions].filter(([, phase]) => phase === 'dispatching').map(([done]) => done));
+    async checkSettingsWrites(drain = false) {
+      await Promise.all([...compressions].filter(([, phase]) => drain || phase === 'dispatching').map(([done]) => done));
+      if (drain) await Promise.all([...pending].filter(([, target]) => target === null).map(([done]) => done));
       assertIdle(null);
       const before = settingsRevision;
       const conditionalBefore = conditionalRevision;

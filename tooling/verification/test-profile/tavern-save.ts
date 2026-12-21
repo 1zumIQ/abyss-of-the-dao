@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism, cpus, loadavg, totalmem } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { formatBenchmarkRange as format } from './benchmark-report.ts';
 
 type PhaseSample = Readonly<{
   phase: string;
@@ -40,16 +41,6 @@ if (values.scale !== 'production' && values.scale !== 'small') throw new Error(u
 
 function git(...args: string[]): string {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-}
-
-function median(values_: readonly number[]): number {
-  const sorted = [...values_].sort((left, right) => left - right);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
-}
-
-function format(values_: readonly number[]): string {
-  return `${median(values_).toFixed(1)} [${Math.min(...values_).toFixed(1)}–${Math.max(...values_).toFixed(1)}]`;
 }
 
 const timestamp = new Date().toISOString().replaceAll(/[:.]/gu, '-');

@@ -3,30 +3,44 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism, cpus, loadavg, totalmem } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { z } from 'zod';
+import { browserResources, formatBenchmarkRange as format } from './benchmark-report.ts';
 
-type StageSample = Readonly<{ stage: string; at: number }>;
-type InstallEvidence = Readonly<{
-  browserVersion: string | null;
-  codeCommit: string | null;
-  dataNode: string;
-  dataSnapshot: string | null;
-  operationMs: number;
-  stages: readonly StageSample[] | null;
-  resources: Readonly<Record<string, unknown>>;
-}>;
+const sampleSchema = z.looseObject({
+  operationMs: z.number().nonnegative(),
+  stages: z.array(z.object({ stage: z.string(), at: z.number() })).nonempty(),
+  resources: browserResources.required().extend({
+    rendererRssBytes: z.number().nonnegative(),
+    rendererRssPeakBytes: z.number().nonnegative(),
+    rendererRssSupported: z.boolean(),
+    rendererRssSamples: z.number().int().nonnegative(),
+    rendererRssSamplingIntervalMs: z.number().nonnegative(),
+  }),
+});
+type InstallEvidence = z.infer<typeof sampleSchema>;
+type StageSample = InstallEvidence['stages'][number];
 
 const root = resolve(new URL('../../../', import.meta.url).pathname);
-const { values } = parseArgs({
+const { values, positionals: fixtureArgs } = parseArgs({
+  allowPositionals: true,
   options: {
     runs: { type: 'string', default: '6' },
     node: { type: 'string', default: process.env.DAOYUAN_BENCHMARK_NODE ?? 'current' },
+    'with-card-regexes': { type: 'boolean' },
     'output-dir': { type: 'string' },
   },
 });
 const runs = Number(values.runs);
-if (!Number.isInteger(runs) || runs < 1) throw new Error('Usage: pnpm benchmark:install [--runs <n ≥ 1>] [--node <name>]');
-if (!process.env.OPENING_TAVERN_FIXTURE || !process.env.SCRIPT_INSTALL_FIXTURE) {
-  throw new Error('Set OPENING_TAVERN_FIXTURE and SCRIPT_INSTALL_FIXTURE before running the install benchmark.');
+if (!Number.isInteger(runs) || runs < 1) throw new Error('Expected a positive integer for --runs.');
+const existing = process.env.OPENING_TAVERN_FIXTURE;
+if (!process.env.SCRIPT_INSTALL_FIXTURE) throw new Error('Set SCRIPT_INSTALL_FIXTURE to a signed script fixture.');
+if (!existing && !fixtureArgs.length) throw new Error('Pass Tavern fixture create flags after --, including --dependencies.');
+if (existing && (runs !== 1 || fixtureArgs.length)) {
+  throw new Error('Use an existing OPENING_TAVERN_FIXTURE only for --runs 1, or unset it and pass fixture create flags after --.');
+}
+
+function fixture(command: 'create' | 'stop', ...args: string[]) {
+  return execFileSync('pnpm', ['-s', 'run', 'daoyuan', 'tavern', 'fixture', command, ...args], { cwd: root, encoding: 'utf8' });
 }
 
 function git(...args: string[]): string {
@@ -46,43 +60,31 @@ function findEvidence(directory: string): string {
   throw new Error(`Benchmark did not emit native-install-resources.json in ${directory}`);
 }
 
-function numberValue(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error('Invalid benchmark number');
-  return value;
-}
-
 function stageAt(stages: readonly StageSample[], stage: string): number | undefined {
   return stages.find((item) => item.stage === stage)?.at;
 }
 
-function duration(stages: readonly StageSample[], start: string, end: string): number | null {
+function duration(stages: readonly StageSample[], start: string, end: string): number {
   const from = stageAt(stages, start);
   const to = stageAt(stages, end);
-  return from === undefined || to === undefined || to < from ? null : to - from;
+  if (from === undefined || to === undefined || to < from) throw new Error(`Invalid benchmark interval ${start} to ${end}`);
+  return to - from;
 }
 
 function stageDurations(evidence: InstallEvidence) {
-  const stages = evidence.stages ?? [];
+  const stages = evidence.stages;
   return {
     capture: duration(stages, 'apply-start', 'capture-end'),
+    previewAndHandoff: duration(stages, 'capture-end', 'controller-verify-start'),
     controllerVerify: duration(stages, 'controller-verify-start', 'controller-verify-end'),
+    preWrite: duration(stages, 'controller-verify-end', 'native-write-start'),
     nativeWrite: duration(stages, 'native-write-start', 'native-write-end'),
     readback: duration(stages, 'readback-start', 'readback-end'),
     terminal: duration(stages, 'readback-end', 'terminal'),
     snapshotDecode: duration(stages, 'terminal', 'snapshot-decode-end'),
+    pageTotal: duration(stages, 'apply-start', 'snapshot-decode-end'),
     operation: evidence.operationMs,
   };
-}
-
-function median(values_: readonly number[]): number {
-  const values = [...values_].sort((left, right) => left - right);
-  const middle = Math.floor(values.length / 2);
-  return values.length % 2 === 1 ? values[middle]! : (values[middle - 1]! + values[middle]!) / 2;
-}
-
-function format(values_: readonly number[]): string {
-  const values = [...values_];
-  return `${median(values).toFixed(1)} [${Math.min(...values).toFixed(1)}–${Math.max(...values).toFixed(1)}]`;
 }
 
 const timestamp = new Date().toISOString().replaceAll(/[:.]/gu, '-');
@@ -97,33 +99,37 @@ for (let run = 1; run <= runs; run += 1) {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     DAOYUAN_BENCHMARK: 'true',
+    DAOYUAN_BENCHMARK_CARD_REGEXES: String(values['with-card-regexes'] ?? false),
     DAOYUAN_BENCHMARK_NODE: values.node,
     DAOYUAN_BENCHMARK_CURRENT_COMMIT: commit,
     DAOYUAN_BENCHMARK_DATA_NODE: process.env.DAOYUAN_BENCHMARK_DATA_NODE ?? values.node,
     INSTALL_E2E_OUTPUT: output,
   };
   process.stdout.write(`[install benchmark] run ${run}/${runs}, fresh Chromium\n`);
-  execFileSync('pnpm', [
-    '--filter', '@daoyuan/tavern-runtime', 'test:e2e:install', 'install-scripts',
-    '--grep', 'native Tavern Helper installs, switches, upgrades, restores and removes package scripts',
-    '--max-failures=1',
-  ], { cwd: root, env, stdio: 'inherit' });
+  const manifest = existing || z.object({ artifactPath: z.string() }).parse(JSON.parse(fixture('create', ...fixtureArgs))).artifactPath;
+  try {
+    execFileSync('pnpm', [
+      '--filter', '@daoyuan/tavern-runtime', 'test:e2e:install', 'install-scripts',
+      '--grep', 'native Tavern Helper installs, switches, upgrades, restores and removes package scripts',
+      '--trace', 'off', '--max-failures=1',
+    ], { cwd: root, env: { ...env, OPENING_TAVERN_FIXTURE: manifest }, stdio: 'inherit' });
+  } finally {
+    if (!existing) fixture('stop', '--fixture', manifest);
+  }
   const file = findEvidence(output);
-  const sample = JSON.parse(readFileSync(file, 'utf8')) as InstallEvidence;
+  const sample = sampleSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
   evidence.push(sample);
   writeFileSync(join(directory, `run-${run}.json`), `${JSON.stringify(sample, null, 2)}\n`);
 }
 
-const stages = ['capture', 'controllerVerify', 'nativeWrite', 'readback', 'terminal', 'snapshotDecode', 'operation'] as const;
-const stageSummary = stages.map((stage) => {
-  const values_ = evidence.map((sample) => stageDurations(sample)[stage]).filter((value): value is number => value !== null);
-  return { stage, values: values_ };
-});
-const resource = (name: string) => evidence.map((sample) => numberValue(sample.resources[name]));
-const resourceMiB = (name: string) => resource(name).map((value) => value / 1024 / 1024);
-const rssEvidence = evidence.filter((sample) => sample.resources.rendererRssSupported === true);
-const rssResourceMiB = (name: string) => rssEvidence.map((sample) => numberValue(sample.resources[name]) / 1024 / 1024);
-const rssIntervals = rssEvidence.map((sample) => numberValue(sample.resources.rendererRssSamplingIntervalMs)).filter((value) => value > 0);
+const timings: Record<string, number>[] = evidence.map(stageDurations);
+const stageSummary = Object.keys(timings[0]!).map(stage => ({
+  stage, values: timings.map(sample => sample[stage]!),
+}));
+const resources = evidence.map(sample => sample.resources);
+const rss = resources.filter(sample => sample.rendererRssSupported);
+const rssIntervals = rss.map(sample => sample.rendererRssSamplingIntervalMs).filter(value => value > 0);
+const mib = (bytes: number) => bytes / 1024 / 1024;
 const formatOptional = (values_: readonly number[]) => values_.length ? format(values_) : 'unavailable';
 const metadata = {
   benchmark: 'browser-tavern-install',
@@ -133,6 +139,9 @@ const metadata = {
   dirty: git('status', '--porcelain').length > 0,
   runs,
   freshChromiumPerRun: true,
+  freshTavernPerRun: !existing,
+  withCardRegexes: values['with-card-regexes'] ?? false,
+  trace: false,
   platform: `${process.platform} ${process.arch}`,
   cpu: cpus()[0]?.model ?? null,
   availableParallelism: availableParallelism(),
@@ -141,9 +150,9 @@ const metadata = {
   dataNode: process.env.DAOYUAN_BENCHMARK_DATA_NODE ?? values.node,
   dataSnapshot: process.env.DAOYUAN_BENCHMARK_DATA_SNAPSHOT ?? null,
   coverage: {
-    measured: ['capture', 'controller-verify', 'native-write', 'readback', 'terminal', 'snapshot-decode', 'renderer-rss', 'renderer-js-heap-peak', 'renderer-cpu', 'long-task'],
-    pending: ['download', 'release-document-read', 'sha256', 'signature-verification', 'worker-import', 'chat-refresh'],
-    reason: 'The persisted native fixture enters after the Worker plan and artifact transfer. Pending stages require the Workshop UI transport fixture.',
+    measured: [...stageSummary.map(({ stage }) => stage), 'renderer-rss', 'renderer-js-heap-peak', 'renderer-cpu', 'long-task'],
+    pending: ['remote-download', 'workshop-ui', 'chat-refresh-completion'],
+    reason: 'The Preview Worker imports the snapshot and resolves local signed bytes. Chat refresh is scheduled but not awaited.',
   },
 };
 const summary = [
@@ -153,18 +162,19 @@ const summary = [
   `- platform: ${metadata.platform}`, `- data node: ${metadata.dataNode}`,
   '',
   '| Stage | Median [min–max] ms | Samples |', '| --- | ---: | ---: |',
-  ...stageSummary.map(({ stage, values: values_ }) => `| ${stage} | ${values_.length ? format(values_) : 'unavailable'} | ${values_.length}/${runs} |`),
+  ...stageSummary.map(({ stage, values: values_ }) => `| ${stage} | ${format(values_)} | ${values_.length}/${runs} |`),
   '',
   '| Renderer resource | Median [min–max] |', '| --- | ---: |',
-  `| renderer peak RSS MiB | ${formatOptional(rssResourceMiB('rendererRssPeakBytes'))} |`,
-  `| renderer end RSS MiB | ${formatOptional(rssResourceMiB('rendererRssBytes'))} |`,
+  `| renderer peak RSS MiB | ${formatOptional(rss.map(sample => mib(sample.rendererRssPeakBytes)))} |`,
+  `| renderer end RSS MiB | ${formatOptional(rss.map(sample => mib(sample.rendererRssBytes)))} |`,
   `| renderer RSS sample interval ms | ${formatOptional(rssIntervals)} |`,
-  `| JS heap peak MiB | ${format(resourceMiB('heapPeakBytes'))} |`,
-  `| Chromium TaskDuration ms | ${format(resource('cpuMs'))} |`,
-  `| Long Task max ms | ${format(resource('longTaskMaxMs'))} |`,
+  `| JS heap peak MiB | ${format(resources.map(sample => mib(sample.heapPeakBytes)))} |`,
+  `| Chromium TaskDuration ms | ${format(resources.map(sample => sample.cpuMs))} |`,
+  `| Long Task total ms | ${format(resources.map(sample => sample.longTaskTotalMs))} |`,
+  `| Long Task max ms | ${format(resources.map(sample => sample.longTaskMaxMs))} |`,
   '',
-  'The benchmark keeps stage peaks separate. It does not add verification and Worker import peaks.',
-  'The persisted native fixture currently starts after browser download and Worker plan transport. Those pending stages remain explicit until a UI transport fixture is available.',
+  'Page total ends after snapshot decode. Operation includes test transport and probe shutdown.',
+  metadata.coverage.reason,
   '',
 ].join('\n');
 writeFileSync(join(directory, 'environment.json'), `${JSON.stringify(metadata, null, 2)}\n`);
