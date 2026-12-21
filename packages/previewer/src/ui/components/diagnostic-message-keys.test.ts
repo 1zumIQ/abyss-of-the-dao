@@ -63,6 +63,8 @@ describe('local preview diagnostic copy', () => {
     'REPLACEMENT_CONFLICT',
     'REPLACEMENT_RESULT_INVALID',
     'CHARACTER_POOL_SLOT_INVALID',
+    'WORLDBOOK_DIRECTORY_MISSING',
+    'WORLDBOOK_DIRECTORY_INVALID',
   ] as const;
 
   it.each(['en', 'zh'] as const)('keeps each in-place replacement finding distinct in %s', (locale) => {

@@ -126,6 +126,8 @@ export const localPreviewDiagnosticCategoriesV1 = {
   REPLACEMENT_CONFLICT: 'content',
   REPLACEMENT_RESULT_INVALID: 'content',
   CHARACTER_POOL_SLOT_INVALID: 'content',
+  WORLDBOOK_DIRECTORY_MISSING: 'content',
+  WORLDBOOK_DIRECTORY_INVALID: 'content',
 } as const satisfies Readonly<Record<
   LocalPreviewVerdictDiagnosticCode,
   LocalPreviewDiagnosticCategoryV1

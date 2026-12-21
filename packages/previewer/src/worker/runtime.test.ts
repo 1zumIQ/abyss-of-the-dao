@@ -1404,7 +1404,9 @@ describe('Workshop preview Worker runtime', () => {
       },
     }) });
     const preview = finalState(await harness.send({ kind: 'repair' }));
-    const code = edit.failure === 'replacement-patch-invalid' ? 'CHARACTER_POOL_SLOT_INVALID'
+    const code = 'uid' in edit && (edit.uid === 36 || edit.uid === 5)
+      ? 'content' in edit.entry ? 'WORLDBOOK_DIRECTORY_INVALID' : 'WORLDBOOK_DIRECTORY_MISSING'
+      : edit.failure === 'replacement-patch-invalid' ? 'CHARACTER_POOL_SLOT_INVALID'
       : 'slot' in edit ? 'REPLACEMENT_TARGET_INVALID' : 'TAVERN_APPLY_PLAN_INVALID';
     expect(preview.projection.graph.verdict).toMatchObject({
       verdict: 'invalid', diagnosticCodes: expect.arrayContaining([code]),
