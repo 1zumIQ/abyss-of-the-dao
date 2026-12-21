@@ -1426,7 +1426,9 @@ describe('Workshop preview Worker runtime', () => {
 
   it.each(installedInjectionEdits)('blocks $name in Preview on the same installation as Tavern', async edit => {
     const { harness, snapshotId, card, pool, ids, checked } = await importInstalledInjection(edit);
-    const code = edit.failure === 'replacement-patch-invalid' ? 'CHARACTER_POOL_SLOT_INVALID'
+    const code = 'uid' in edit && (edit.uid === 36 || edit.uid === 5)
+      ? 'content' in edit.entry ? 'WORLDBOOK_DIRECTORY_INVALID' : 'WORLDBOOK_DIRECTORY_MISSING'
+      : edit.failure === 'replacement-patch-invalid' ? 'CHARACTER_POOL_SLOT_INVALID'
       : 'slot' in edit ? 'REPLACEMENT_TARGET_INVALID' : 'TAVERN_APPLY_PLAN_INVALID';
     expect(checked.projection.graph.verdict).toMatchObject({
       verdict: 'invalid', diagnosticCodes: expect.arrayContaining([code]),
@@ -1434,8 +1436,8 @@ describe('Workshop preview Worker runtime', () => {
     expect(checked.projection.capabilities.tavernApply).toBeNull();
     const target = 'slot' in edit && edit.slot && 'replaceString' in edit.slot ? pool.entries[0]!.target
       : 'uid' in edit && edit.uid === 93 ? pool.entries.find(item => ids.get(item.target.entryId) === edit.uid)!.target
-      // A directory no patch writes returns to its own original.
-      : 'uid' in edit && (edit.uid === 36 || edit.uid === 5)
+      // A directory no patch writes returns to its own original, unless its title no longer identifies it.
+      : 'uid' in edit && (edit.uid === 36 || edit.uid === 5) && 'content' in edit.entry
         ? { packageId: 'daoyuan.core', entryId: card.entries.find(item => item.sourceBinding.sourceId === edit.uid)!.entryId }
         : null;
     if (target) {
@@ -1467,11 +1469,11 @@ describe('Workshop preview Worker runtime', () => {
       if (response?.status !== 'success' || response.result.kind !== 'node') throw new Error('Expected the core node');
       return response.result.node.entries.find(({ entryId }) => entryId === target.entryId)!;
     };
-    expect(checked.projection.graph.verdict.diagnosticCodes).toContain('CHARACTER_POOL_SLOT_INVALID');
+    expect(checked.projection.graph.verdict.diagnosticCodes).toContain('WORLDBOOK_DIRECTORY_INVALID');
     expect(await entry()).toMatchObject({ replacement: null, originalRestore: { target, pending: false } });
 
     const restored = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: [target] }));
-    expect(restored.projection.graph.verdict.diagnosticCodes).not.toContain('CHARACTER_POOL_SLOT_INVALID');
+    expect(restored.projection.graph.verdict.diagnosticCodes).not.toContain('WORLDBOOK_DIRECTORY_INVALID');
     expect(restored.projection.diff.summary).toMatchObject({ hasChanges: true, changedEntries: 1 });
     expect(restored.undoDepth).toBe(checked.undoDepth + 1);
     expect(await entry()).toMatchObject({
@@ -1490,7 +1492,7 @@ describe('Workshop preview Worker runtime', () => {
     expect(prepared.plan.target).toMatchObject({ cardRegexes: [], primaryWorldbooks: [] });
 
     const undone = finalState(await harness.send({ kind: 'undo' }));
-    expect(undone.projection.graph.verdict.diagnosticCodes).toContain('CHARACTER_POOL_SLOT_INVALID');
+    expect(undone.projection.graph.verdict.diagnosticCodes).toContain('WORLDBOOK_DIRECTORY_INVALID');
     expect(undone.projection.diff.summary.hasChanges).toBe(false);
     expect(await harness.restoreChanges(target)).toMatchObject([{ status: 'error', code: 'ENTRY_NOT_FOUND' }]);
     harness.runtime.dispose();

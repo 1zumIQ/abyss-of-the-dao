@@ -3,9 +3,9 @@ import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { installationInjectionVersion, replacementOwnerChanged, replacementWrite } from '@daoyuan/domain/tavern/installation';
 import type { createLocalPreviewCoreReplacementSource } from './core-originals';
 import { previewerEntryKind } from './kinds';
-import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
+import { directoryRowIssues, directoryUids } from '@daoyuan/card-data/bundles';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
-import { characterPoolInstallationIssues } from '@daoyuan/domain/tavern/replacement-content';
+import { characterPoolInstallationIssues, type CharacterPoolInstallationIssue } from '@daoyuan/domain/tavern/replacement-content';
 import { cardEntryOwner, type CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import { createPublishedReplacementMerger } from '@daoyuan/rules/entry/effective';
 import {
@@ -77,8 +77,9 @@ export type LocalPreviewReplacementTargetStatus = LocalPreviewReplacementTarget[
 
 export type LocalPreviewReplacementIssue =
   | (Readonly<{ kind: 'target' }> & ReplacementTargetIssue)
-  /** A merged character-pool slot is not the runtime's template for the exact core. */
-  | Readonly<{ kind: 'character-pool-slot'; entryId: string; coreVersion: string }>;
+  /** Injection cannot run on the exact core. `source` is how the card names the entry. */
+  | (Readonly<{ kind: 'character-pool'; coreVersion: string; source?: Readonly<{ title: string; uid?: number }> }>
+    & CharacterPoolInstallationIssue);
 
 export type LocalPreviewReplacementAnalysis = Readonly<{
   directoryEdit?: true;
@@ -100,6 +101,7 @@ export const EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1: LocalPreviewReplacemen
 });
 
 export { workshopEntryPatchTargetKey as localPreviewReplacementTargetKey };
+export { characterPoolIssueReasons } from '@daoyuan/domain/tavern/replacement-content';
 export { sameReplacementIdentity, workshopEntryPatchFailureLocation, type WorkshopEntryMergedChange } from '@daoyuan/domain/entry-patch';
 
 type ReleaseEntry = ReleaseDocument['entries'][string];
@@ -216,20 +218,31 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
       return written ? { ...record, observable: written } : record;
     };
     const invalid = characterPoolInstallationIssues(core?.version, pool, targets, {
-      directoryUids, compileDirectory,
+      directoryUids, directoryRowIssues,
       effective(entryId) {
         const value = effective(entryId)?.observable;
         return value?.kind === 'worldbook' ? { worldbook: value.content } : value?.content;
       },
       directory(uid) {
         const entryId = directories.get(uid);
-        const record = entryId && effective(entryId);
-        if (!entryId || !record || record.observable.kind !== 'worldbook') return;
-        return { entryId, name: record.sourceName, content: record.observable.content.content };
+        if (!entryId) return;
+        const record = effective(entryId);
+        if (record?.observable.kind !== 'worldbook') return { entryId };
+        return { entryId, record: { name: record.sourceName, content: record.observable.content.content } };
       },
     });
-    for (const { entryId } of invalid) {
-      issues.push({ kind: 'character-pool-slot', entryId, coreVersion: core?.version ?? pool });
+    // A target that failed to merge already has its own finding.
+    const unmerged = new Set(targets.flatMap(({ status, target }) => (
+      status !== 'merged' && target.packageId === DAOYUAN_CORE_ID ? [target.entryId] : [])));
+    for (const issue of invalid) {
+      if (unmerged.has(issue.entryId)) continue;
+      const binding = core?.definitions.get(issue.entryId)?.sourceBinding;
+      issues.push({
+        kind: 'character-pool', coreVersion: core?.version ?? pool, ...issue,
+        ...(binding && { source: {
+          title: binding.sourceName, ...(binding.sourceType === 'worldbook' && { uid: binding.sourceId }),
+        } }),
+      });
     }
   }
 

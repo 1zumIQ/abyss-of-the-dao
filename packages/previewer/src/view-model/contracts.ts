@@ -14,6 +14,7 @@ import {
 import {
   localPreviewClosureBudgetNamesV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
+import { characterPoolIssueReasons } from '@daoyuan/previewer/domain/replacements';
 import { activePackageIntentSchema, previewVersionSchema as versionSchema } from '@daoyuan/previewer/domain/package-intent';
 import { localPreviewResolutionDiagnosticCodes, packageAvailabilitySchema, packageProvenanceSchema } from '@daoyuan/previewer/domain/proposal';
 import {
@@ -24,6 +25,7 @@ import {
 
 import { availablePackageUpdateVersion } from './package-update';
 import {
+  LOCAL_PREVIEW_DIRECTORY_ROW_LIMIT,
   LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS,
   LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1,
   localPreviewDiagnosticDetailValueMaxLengthV1,
@@ -807,8 +809,7 @@ const referencedUnresolvedIdsSchema = boundedArray(
 
 /**
  * Why one in-place replacement blocks the plan: a target issue, a merge
- * status other than merged, or a character-pool slot the runtime would not
- * recognize.
+ * status other than merged, or an entry injection cannot use.
  */
 const localPreviewReplacementDetailReasonsV1 = [
   'owner-dependency-missing',
@@ -819,7 +820,7 @@ const localPreviewReplacementDetailReasonsV1 = [
   'invalid-patch',
   'conflict',
   'invalid-result',
-  'character-pool-slot',
+  ...characterPoolIssueReasons,
 ] as const;
 
 const diagnosticDetailValueSchema = z.string().max(localPreviewDiagnosticDetailValueMaxLengthV1);
@@ -906,6 +907,17 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     failure: replacementPatchFailureSchema.optional(),
     /** The authoring version of an owner conflict or a text failure. */
     baseVersion: versionSchema.optional(),
+    /** How the card names an entry injection cannot use, with its Worldbook UID. */
+    source: z.object({ title: diagnosticDetailValueSchema, uid: safeCountSchema.optional() }).optional(),
+    /** The title a directory's entry has instead of the card's. */
+    observedTitle: diagnosticDetailValueSchema.optional(),
+    /** Directory names without exactly one row; a repeated one carries its lines. */
+    rows: z.array(z.object({
+      name: diagnosticDetailValueSchema,
+      lines: z.array(z.number().int().positive()).max(LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS),
+      omittedLineCount: safeCountSchema,
+    })).max(LOCAL_PREVIEW_DIRECTORY_ROW_LIMIT).optional(),
+    omittedRowCount: safeCountSchema.optional(),
     contributors: z.array(z.object({
       packageId: diagnosticDetailValueSchema,
       version: diagnosticDetailValueSchema,

@@ -300,6 +300,14 @@ const localPreviewDiagnosticMessageKeys = {
     title: "character_pool_slot_invalid",
     description: "character_pool_slot_invalid_detail",
   },
+  WORLDBOOK_DIRECTORY_MISSING: {
+    title: "worldbook_directory_missing",
+    description: "worldbook_directory_missing_detail",
+  },
+  WORLDBOOK_DIRECTORY_INVALID: {
+    title: "worldbook_directory_invalid",
+    description: "worldbook_directory_invalid_detail",
+  },
 } as const satisfies Record<LocalPreviewVerdictDiagnosticCode, Readonly<{ title: GraphMessageKey; description: GraphMessageKey }>>;
 
 const locatorTitleMessageKeys = {
@@ -419,6 +427,20 @@ function ownerText(packageId: string, t: LocalPreviewGraphTranslator): string {
   return packageId === DAOYUAN_CORE_ID ? t('node.core') : workshopPackageLocalNameOf(packageId);
 }
 
+function directoryRowTexts(
+  { rows = [], omittedRowCount = 0 }: Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>,
+  t: LocalPreviewGraphTranslator,
+): readonly string[] {
+  const missing = rows.filter(({ lines }) => lines.length === 0).map(({ name }) => name);
+  return [
+    ...(missing.length ? [t('diagnostic.detail.replacement.missingRows', { names: detailList(missing, 0, t) })] : []),
+    ...rows.filter(({ lines }) => lines.length > 0).map(({ name, lines, omittedLineCount }) => (
+      t('diagnostic.detail.replacement.repeatedRow', { name, lines: detailList(lines.map(String), omittedLineCount, t) })
+    )),
+    ...(omittedRowCount ? [t('diagnostic.detail.replacement.moreRows', { count: omittedRowCount })] : []),
+  ];
+}
+
 /** An in-place replacement finding: the target and its owner version, why, the field and who contributes. */
 function replacementDetailText(
   detail: Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>,
@@ -429,6 +451,9 @@ function replacementDetailText(
     detail.ownerVersion === null
       ? t('diagnostic.detail.replacement.targetUnselected', { owner, entryId: detail.entryId })
       : t('diagnostic.detail.replacement.target', { owner, version: detail.ownerVersion, entryId: detail.entryId }),
+    detail.source === undefined ? null : detail.source.uid === undefined
+      ? t('diagnostic.detail.replacement.source', { title: detail.source.title })
+      : t('diagnostic.detail.replacement.sourceUid', { title: detail.source.title, uid: detail.source.uid }),
     detail.baseVersion && detail.failure === 'text-alignment-limit'
       ? t('diagnostic.detail.replacement.alignmentLimit', { version: detail.baseVersion })
       : detail.baseVersion && detail.failure === 'text-base-mismatch'
@@ -436,6 +461,9 @@ function replacementDetailText(
         : detail.baseVersion && detail.reason === 'conflict'
           ? t('diagnostic.detail.replacement.upstream', { version: detail.baseVersion })
           : t(`diagnostic.detail.replacement.reason.${detail.reason}`),
+    detail.observedTitle === undefined ? null
+      : t('diagnostic.detail.replacement.observedTitle', { title: detail.observedTitle || t('diagnostic.detail.unnamed') }),
+    ...directoryRowTexts(detail, t),
     detail.line ? t('diagnostic.detail.replacement.line', { line: detail.line }) : null,
     detail.pointer === null ? null : t('diagnostic.detail.replacement.pointer', { pointer: detail.pointer || '/' }),
     detail.contributors.length + detail.omittedContributorCount === 0 ? null : t('diagnostic.detail.replacement.contributors', {

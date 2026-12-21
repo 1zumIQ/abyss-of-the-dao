@@ -12,7 +12,7 @@ import { buildWorkshopCharacterPoolDlcRelease } from '@daoyuan/card-data/charact
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { deriveRegisteredCardSourceOriginals } from '@daoyuan/card-data/source-originals';
 import { renderPromptTemplate } from './build/testing/prompt-template-host';
-import { builtinDlcs, compileDirectory, directoryChanged } from '@daoyuan/card-data/bundles';
+import { builtinDlcs, compileDirectory, directoryChanged, directoryRowIssues } from '@daoyuan/card-data/bundles';
 
 const version = '5.7.0';
 const source: unknown = JSON.parse(readFileSync(catalogDataCardSourcePath(version), 'utf8'));
@@ -66,6 +66,17 @@ describe('5.7.0 Workshop Injection', () => {
     expect(render(new Set([294]))).toContain('长老·  \t颜小落');
     expect(render(new Set())).not.toContain('长老·  \t颜小落');
     expect(render(new Set())).toContain('- 林颜小落：Local addition');
+  });
+
+  it('names each missing or repeated row with its lines and refuses to filter', () => {
+    const lines = body(36).split('\n');
+    // Independent source coordinates: 小D on line 9 and 姜梦 on line 15.
+    const edited = [...lines.filter((_, index) => index !== 8), lines[14]!].join('\n');
+    expect(directoryRowIssues('characters', edited)).toEqual([
+      { name: '小D', lines: [] },
+      { name: '姜梦', lines: [14, lines.length] },
+    ]);
+    expect(compileDirectory('characters', edited)).toBeNull();
   });
 
   it('filters individual character rows across realms without rewriting other entries', () => {
