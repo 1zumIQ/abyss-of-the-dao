@@ -44,6 +44,7 @@ export default {
     'publication.workflow': [
       'effect-kit.ports',
       'effect-kit.run',
+      'monitoring.effect',
       'monitoring.tracing',
       'publication.domain',
       'publication.server',
@@ -53,6 +54,8 @@ export default {
     'publication.server': [
       'effect-kit.ports',
       'effect-kit.run',
+      'monitoring.effect',
+      'monitoring.failure-phase',
       'content.workshop-identity',
       'domain.entry-content.resource',
       'assets.server',

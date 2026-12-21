@@ -14,6 +14,8 @@ import {
   WorkshopBlobRateLimitedError,
 } from '@daoyuan/blob/workshop/server/errors';
 import { WorkshopDatabaseConfigurationError } from '@daoyuan/database/workshop/contract';
+import { readFailureKind } from '@daoyuan/monitoring/failure-phase';
+import { isUpstreamWorkshopFailure } from '@daoyuan/workshop-observability/server/failure-phase';
 
 import {
   PUBLICATION_WORKFLOW_RETRY_AFTER_MAX_MILLISECONDS,
@@ -244,6 +246,22 @@ export function classifyPublicationFailure(
         classificationForPhase(phase),
         true,
         'Publication storage is temporarily unavailable',
+      ),
+    });
+  }
+
+  // A defect no classifier recognized is a fault in the step itself: running
+  // the step again repeats its work and fails the same way. A known upstream
+  // outage keeps its retry however it was raised, and so does any other
+  // undeclared failure, since a storage binding's transient error carries no
+  // flag that tells it apart.
+  if (readFailureKind(error) === 'defect' && !isUpstreamWorkshopFailure(error)) {
+    return Object.freeze({
+      failure: safeFailure(
+        'PUBLICATION_FAILURE_CLASSIFICATION_FAILED',
+        classificationForPhase(phase),
+        false,
+        'Publication stopped on an unclassified internal failure',
       ),
     });
   }

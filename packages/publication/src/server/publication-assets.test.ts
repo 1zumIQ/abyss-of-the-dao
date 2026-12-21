@@ -375,6 +375,46 @@ describe('publication asset work', () => {
     }));
   });
 
+  it('stops on an internal defect instead of scheduling a retry', async () => {
+    const task = assetTask(sharedDestinationPathname);
+    const ledger = ledgerPersistence(task, { reusable: false });
+    // A row the persistence port returns without its ledger breaks the step's own code.
+    const broken = { ...task, ledger: undefined } as unknown as PublicationAssetTask;
+    const persistence = { ...ledger.persistence, listAssetTasks: async () => ({ ok: true as const, value: [broken] }) };
+    const blobs = blobPlatform();
+    const { service } = stepService(persistence, blobs);
+
+    const error = await service.publishAsset(fence, objectId).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(service.classifyFailure('publish_assets', error)).toEqual({
+      failure: {
+        code: 'PUBLICATION_FAILURE_CLASSIFICATION_FAILED',
+        classification: 'object_write',
+        retryable: false,
+        safeMessage: 'Publication stopped on an unclassified internal failure',
+      },
+    });
+    expectNoBlobAccess(blobs);
+  });
+
+  it('retries a Blob write the provider lost before the object became visible', async () => {
+    const task = assetTask(sharedDestinationPathname);
+    const ledger = ledgerPersistence(task, { reusable: false });
+    const blobs = blobPlatform();
+    // The binding's own error, as a raw R2 failure arrives: no code or retry flag.
+    blobs.publicPut.mockRejectedValueOnce(new Error('put: We encountered an internal error. Please try again. (10001)'));
+    const { service } = stepService(ledger.persistence, blobs);
+
+    const error = await service.publishAsset(fence, objectId).catch((caught: unknown) => caught);
+
+    expect(service.classifyFailure('publish_assets', error).failure).toMatchObject({
+      code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
+      retryable: true,
+    });
+    expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
+  });
+
   it('verifies a stored package-shared object without a second PUT when no verified row exists', async () => {
     const task = assetTask(sharedDestinationPathname);
     const ledger = ledgerPersistence(task, { reusable: false });
