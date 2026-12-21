@@ -11,6 +11,7 @@ import { decodeWorkshopPreviewRouteParams, workshopEntryPreviewApiPath, type Wor
 import { authorizeConsumerPreview, type ConsumerPreviewAuthorizer } from './consumer-preview-access';
 import { loadWorkshopModalEntry } from './materialized-runtime';
 import { readWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
+import { mapAndReportWorkshopHttpFailure, withWorkshopFailureId } from '@daoyuan/workshop-observability/server/reporter';
 import { publicRegistryReadHeaders } from './public-cache-policy';
 
 const headers = () => ({
@@ -41,11 +42,15 @@ export function createWorkshopEntryPreviewHttpHandler(dependencies: Readonly<{
       const access = publishedPublicRead ? { kind: 'allowed' as const } : yield* portStep(() => (dependencies.authorize ?? authorizeConsumerPreview)(request, {
         method, canonicalPath,
       }, environment));
-      if (access.kind !== 'allowed') {
-        const response = empty(access.kind === 'unauthenticated' ? 401 : access.kind === 'denied' ? 403 : access.kind === 'limited' ? 429 : 503);
-        if (access.kind === 'limited') response.headers.set('Retry-After', String(access.retryAfterSeconds));
+      if (access.kind === 'limited') {
+        const response = empty(429);
+        response.headers.set('Retry-After', String(access.retryAfterSeconds));
         return response;
       }
+      if (access.kind === 'unauthenticated') return empty(401);
+      if (access.kind === 'denied') return empty(403);
+      // The access check already reported this failure; reuse its identity.
+      if (access.kind === 'unavailable') return withWorkshopFailureId(empty(503), access.failureId);
       const entry = yield* portStep(() => (dependencies.loadEntry ?? loadWorkshopModalEntry)(identity));
       if (!entry) return empty(404);
       // Only current, available public Registry/ReleaseDocument bytes reach this
@@ -59,9 +64,11 @@ export function createWorkshopEntryPreviewHttpHandler(dependencies: Readonly<{
         ? new Response(null, { headers: responseHeaders })
         : workshopValidatedBrowserJsonResponse(entry.asset, { headers: responseHeaders });
     }).pipe(
-      // Any failure of the read, thrown or raised, answers 503.
+      // Any failure of the access check or the read, thrown or raised, is reported once and answers an empty 503.
       Effect.catchDefect(Effect.fail),
-      Effect.catch(() => Effect.succeed(empty(503))),
+      Effect.catch((error) => Effect.sync(() => mapAndReportWorkshopHttpFailure(
+        error, 'registry', 'read_entry_preview', () => ({ response: empty(503), status: 503 }), request,
+      ))),
     );
   }));
 }
