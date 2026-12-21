@@ -3,8 +3,15 @@ import { defineMessages } from '@daoyuan/i18n/core';
 /** Messages for the configuration workbench and its phone page: browse, search, overview map, inspector and sheets. */
 export const configurationWorkbenchMessages = defineMessages({
   en: {
-    'bundle.title': 'Built-in DLCs',
-    'bundle.help': 'Install or remove a DLC with its main switch. Each of its entries keeps its own switch. Review the changes before applying.',
+    'bundle.title': 'Built-in DLC',
+    'bundle.absent': 'Not installed',
+    'bundle.installed': 'Installed',
+    'bundle.script': 'Enable script',
+    'bundle.adding': 'Installation planned.',
+    'bundle.removing': 'Removal planned.',
+    'bundle.managed': 'Workshop manages these read-only entries.',
+    'list.chip.builtin': 'Built-in',
+    'list.chip.external': 'External',
     'bundle.install': 'Install {name}',
     'bundle.direct': 'A static directory is enabled directly. Without host filtering, duplicate or disabled entries may reach the AI. Turn off direct activation of the Xuantian faction and character directories and the Immortal Realm character directory.',
     'injection.rosters.suggested': 'The draw lists changed. This plan includes Workshop Injection to update them.',
@@ -345,7 +352,14 @@ export const configurationWorkbenchMessages = defineMessages({
   },
   zh: {
     'bundle.title': '内置 DLC',
-    'bundle.help': '总开关用于安装或卸载 DLC。其中每个条目仍可单独开关，调整后请在预览中确认并应用。',
+    'bundle.absent': '未安装',
+    'bundle.installed': '已安装',
+    'bundle.script': '启用脚本',
+    'bundle.adding': '已加入安装计划。',
+    'bundle.removing': '已加入卸载计划。',
+    'bundle.managed': '由创意工坊统一管理，条目只读。',
+    'list.chip.builtin': '内置',
+    'list.chip.external': '外部',
     'bundle.install': '安装{name}',
     'bundle.direct': '静态目录已直接启用。若酒馆无法过滤，AI 可能收到重复或已关闭的内容。请关闭玄天界的势力、人物目录条目和仙界的人物目录条目。',
     'injection.rosters.suggested': '抽取名单已变化，方案已加入创意工坊注入 DLC 以同步名单。',
