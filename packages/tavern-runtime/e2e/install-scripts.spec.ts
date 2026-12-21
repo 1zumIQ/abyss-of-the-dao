@@ -8,9 +8,8 @@ import { test, expect as baseExpect, type Page, type Request } from '@playwright
 import { z } from 'zod';
 import { startBrowserResourceProbe } from '@daoyuan/config/testing/benchmark';
 import { expectPreviewApplied, loadNativeFixture, post, verifyNativeFixture, type NativeFixture } from './install-fixture';
-import { buildInstallWorker } from './install-build';
-import { scriptInstallFixtureSchema, type ScriptFixture } from '../src/entrypoint/__fixtures__/install-input';
-import type { createScriptInstallHarness, ScriptInstallTarget } from '../src/entrypoint/__fixtures__/install-scripts-native';
+import { scriptInstallFixtureSchema, type ScriptFixture, type ScriptInstallTarget } from '../testing/install-input';
+import type { createScriptInstallHarness } from '../src/entrypoint/__fixtures__/install-scripts-native';
 import { answerHelperScriptConsent, expectHelperConsentPending } from './helper-consent';
 
 // Each native step settles within seconds; a stuck step must fail fast with its trace.
@@ -18,7 +17,6 @@ const expect = baseExpect.configure({ timeout: 15_000 });
 test.use({ locale: 'zh-CN' });
 let fixture: NativeFixture;
 let input: ScriptFixture;
-let workerSource: string;
 let javascript: string;
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const object = z.record(z.string(), z.json());
@@ -35,9 +33,8 @@ test.beforeAll(async () => {
   const inputsPath = process.env.SCRIPT_INSTALL_FIXTURE;
   if (!inputsPath) throw new Error('Set SCRIPT_INSTALL_FIXTURE to a local fixture JSON path.');
   input = scriptInstallFixtureSchema.parse(JSON.parse(await readFile(inputsPath, 'utf8')));
-  workerSource = await buildInstallWorker(packageRoot, input);
   const bundle = await build({ absWorkingDir: packageRoot, entryPoints: [path.join(packageRoot, 'src/entrypoint/__fixtures__/install-scripts-native.ts')], bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'ScriptInstallHarness', target: 'es2022' });
-  javascript = bundle.outputFiles[0]!.text;
+  javascript = await readFile(inputsPath + '.preview.js', 'utf8') + '\n' + bundle.outputFiles[0]!.text;
 });
 
 test.beforeEach(async ({ request }) => verifyNativeFixture(request, fixture));
@@ -94,7 +91,7 @@ async function connect(page: Page) {
   for (let offset = 0; offset < raw.length; offset += 4_000_000) {
     await page.evaluate(({ parts, chunk }) => parts.push(chunk), { parts, chunk: raw.slice(offset, offset + 4_000_000) });
   }
-  await page.evaluate(({ parts, workerSource, realmId }) => {
+  await page.evaluate(({ parts, realmId }) => {
     const input = JSON.parse(parts.join('')) as ScriptFixture;
     const realm = () => {
       const frame = Array.from(document.querySelectorAll('iframe')).find(candidate => candidate.id.endsWith(`--${realmId}`));
@@ -102,8 +99,8 @@ async function connect(page: Page) {
       return frame.contentWindow;
     };
     const target = window as unknown as TestWindow;
-    target.__scriptInstallHarness = target.ScriptInstallHarness.createScriptInstallHarness(realm, input, workerSource);
-  }, { parts, workerSource, realmId });
+    target.__scriptInstallHarness = target.ScriptInstallHarness.createScriptInstallHarness(realm, input);
+  }, { parts, realmId });
   await parts.dispose();
 }
 

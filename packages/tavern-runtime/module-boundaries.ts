@@ -3,7 +3,12 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 export default {
   // Scripts that need only managed host access import the host-operations
   // entry without the installation, controller or runtime code.
-  packageEntries: { runtimeKind: 'widget', grouping: 'package', singleFileEntries: ['./host-operations'] },
+  testSupportEntries: [{
+    id: 'tavern-runtime.test.install-input',
+    entryFile: 'packages/tavern-runtime/testing/install-input.ts',
+    importPath: '@daoyuan/tavern-runtime/testing/install-input',
+  }],
+  packageEntries: { skip: key => key.startsWith('./testing/'), runtimeKind: 'widget', grouping: 'package', singleFileEntries: ['./host-operations'] },
   privateAreas: [
     // Operation scopes, deadlines, events, host-window lookups, the Tavern host
     // and Tavern Helper bridge: no installation, controller or schema code.

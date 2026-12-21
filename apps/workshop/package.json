@@ -139,6 +139,7 @@
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@daoyuan/data": "workspace:*",
+    "@daoyuan/tavern-runtime": "workspace:*",
     "@daoyuan/workers-builds": "workspace:*",
     "@electric-sql/pglite": "catalog:",
     "@next/env": "catalog:",

@@ -30,7 +30,9 @@ pnpm build:character-creator \
   --out-dir /tmp/daoyuan-character-creator-local
 ```
 
-Then generate short-lived signed test input from `apps/workshop`:
+From `apps/workshop`, generate short-lived signed test input and its adjacent
+`.preview.js` bundle. Keep the two files together. The bundle runs the Preview
+session, Registry reader and resolver Worker from this checkout.
 
 ```sh
 NODE_OPTIONS=--conditions=react-server ./node_modules/.bin/tsx \

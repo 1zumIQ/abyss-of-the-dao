@@ -67,6 +67,7 @@ const mockedNavigation = vi.hoisted(() => ({
 vi.mock('@daoyuan/previewer/workshop/session/WorkshopPreviewSession', () => ({
   useWorkshopPreviewPackageStore: () => ({
     subscribe: () => () => undefined,
+    getCoreVersion: () => null,
     getPackageSelections: () => mockedPreview.packages,
   }),
   useWorkshopPreviewPackage: (packageId: string) => ({

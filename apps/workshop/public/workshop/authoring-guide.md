@@ -108,7 +108,9 @@ To change a built-in card entry or another package's entry, replace it in place 
 2. Create the change with `daoyuan.workshop.manage_entries` `create_replacement`, passing either the edited entry content or an explicit JSON Patch. Revise it later with `update_replacement`.
 3. Check the result with `inspect_draft` `view=replacement`, which shows the original, the patch and the edited result or why it fails.
 
-Identifying fields (names, Worldbook comments, Regex and script names) stay fixed. New images must come from this Draft's own assets. The Draft needs a direct dependency on the target's owner; the tool reports when it is missing. Several MODs may change the same entry: changes to different fields combine, while different values for the same field block installation.
+Use the CardManifest for each supported card version to find the owner. The 70 Worldbook and 9 Character entries moved into built-in DLCs in 5.7.0 belong to `daoyuan.core` on 5.4.2 through 5.6.0. From 5.7.0, use the DLC whose `memberEntryIds` contains the entry ID. Entry groups do not establish ownership. Declare a direct dependency on that owner and use its exact package ID in the replacement target. Publish separate compatible versions when ownership changes across your supported range.
+
+Identifying fields (names, Worldbook comments, Regex and script names) stay fixed. New images must come from this Draft's own assets. Several MODs may change the same entry: changes to different fields combine, while different values for the same field block installation.
 
 ## Validate and deliver
 

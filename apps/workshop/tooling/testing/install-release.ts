@@ -30,7 +30,7 @@ export function createInstallRegistrySigner(name: string) {
   const keyId = `${name}-install-fixture-v1`;
   const contentBaseUrl = `https://${name}-install-fixture.invalid/`;
   const signer = createEd25519RegistrySnapshotDescriptorSignerV1({ trustDomain: 'preview', keyId, privateKey });
-  const key = (value: string) => ({ algorithm: 'Ed25519', format: 'raw', encoding: 'base64url', value });
+  const key = (value: string) => ({ algorithm: 'Ed25519', format: 'raw', encoding: 'base64url', value } as const);
   const keys = {
     [keyId]: key(z.string().parse(publicKey.export({ format: 'jwk' }).x)),
     [dymodTestSigningKeyId]: key(dymodTestPublicKeyValue),
@@ -42,7 +42,7 @@ export function createInstallRegistrySigner(name: string) {
       contentBaseUrl, indexIdentity: { sha256, byteLength },
     });
     return {
-      contentBaseUrl, publicKeyRegistry: { schemaVersion: 1, data: { trustDomain: 'preview', keys } },
+      contentBaseUrl, publicKeyRegistry: { schemaVersion: 1, data: { trustDomain: 'preview', keys } } as const,
       descriptorBytes: [...signed.identity.bytes], indexBytes: [...bytes],
     };
   };
