@@ -7,7 +7,9 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  submitDraftOutcomeSchemaV1,
+  matchesValidationIdentity,
+  validationReportLineage,
+  VALIDATION_DEADLINE_EXCEEDED_MESSAGE,
   validationExecutionReportDataSchemaV1,
   WorkshopValidationError,
   type SubmitDraftOutcomeV1,
@@ -78,33 +80,28 @@ function createSubmittedOutcome(
       'A Workshop submission report hash does not match its immutable report',
     );
   }
-  const outcome = submitDraftOutcomeSchemaV1.safeParse({
-    outcome: 'submitted',
-    submission,
-    report,
-  });
-  if (!outcome.success) {
+  if (!matchesValidationIdentity(report, submission)) {
     throw new WorkshopValidationError(
       'VALIDATION_INFRASTRUCTURE_FAILED',
       'A Workshop submission does not match its immutable validation identity',
     );
   }
-  return outcome.data;
+  return { outcome: 'submitted', submission, report };
 }
 
 function settledResult(
   persisted: PersistedValidationRunRead,
 ): WorkshopValidationExecutionAttemptResult {
-  const { validationRunId, report } = persisted;
-  if (report === null || report.status !== persisted.status) {
+  if (persisted.status !== 'completed' && persisted.status !== 'failed') {
     throw new WorkshopValidationError(
       'VALIDATION_INFRASTRUCTURE_FAILED',
       'A finalized Workshop validation run is not terminal',
     );
   }
-  const run: SettledValidationRun = report.status === 'completed'
-    ? { validationRunId, status: 'completed', report }
-    : { validationRunId, status: 'failed', report };
+  const { validationRunId } = persisted;
+  const run: SettledValidationRun = persisted.status === 'completed'
+    ? { validationRunId, status: persisted.status, report: persisted.report }
+    : { validationRunId, status: persisted.status, report: persisted.report };
   return Object.freeze({ kind: 'settled' as const, run: Object.freeze(run) });
 }
 
@@ -234,14 +231,7 @@ export function createWorkshopValidationService<Transaction>(
       code: ValidationExecutionFailureCode,
       message: string,
     ) => validationExecutionReportDataSchemaV1.parse({
-      validationRunId: active.validationRunId,
-      snapshotId: active.snapshotId,
-      draftId: active.snapshot.draftId,
-      revision: active.snapshot.revision,
-      sourceDraftHash: active.snapshot.sourceDraftHash,
-      snapshotHash: active.snapshotHash,
-      catalogHash: active.snapshot.catalogHash,
-      rulesetVersion: active.rulesetVersion,
+      ...validationReportLineage(active, active.snapshotHash, active.snapshot),
       status: 'failed',
       failure: { code, message, retryable: false },
     });
@@ -249,7 +239,7 @@ export function createWorkshopValidationService<Transaction>(
     const observed: { failure?: Readonly<{ error: unknown; projection: ValidationRunnerFailureDiagnostics }> } = {};
     const timedOut = () => failedReport(
       'rule_execution_timed_out',
-      'The validation execution deadline was exceeded',
+      VALIDATION_DEADLINE_EXCEEDED_MESSAGE,
     );
     const report = deadlineExpired
       ? timedOut()
@@ -415,14 +405,10 @@ export function createWorkshopValidationRequestOperations<Transaction>(
         catalog ??= (yield* portStep(() => options.catalog.readCurrent(transaction)).pipe(withFailurePhase('catalog_snapshot')));
         const frozenCatalog = catalog;
         const prepared = yield* portStep(() => options.persistence.prepareRun(transaction, {
-          actor,
-          draftId: command.data.draftId,
-          expectedRevision: command.data.expectedRevision,
+          admission: admitted,
           snapshotId: generateId(),
           validationRunId: generateId(),
           catalog: frozenCatalog,
-          registry: options.registry,
-          admission: admitted,
         })).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('validation_snapshot'));
         return Object.freeze({
           validationRunId: prepared.validationRunId,
@@ -454,7 +440,7 @@ export function createWorkshopValidationRequestOperations<Transaction>(
           })).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('submission_prepare'));
           return Object.freeze({
             outcome: runFailurePhaseSync('submission_prepare', () => {
-              if (boundRun.report === null || boundRun.reportHash === null) {
+              if (boundRun.report === null) {
                 throw new WorkshopValidationError(
                   'VALIDATION_INFRASTRUCTURE_FAILED',
                   'A replayed Workshop submission is missing its immutable report',
@@ -477,11 +463,8 @@ export function createWorkshopValidationRequestOperations<Transaction>(
           registry: options.registry,
         })).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('submission_candidate'));
         const promoted = yield* portStep(() => options.persistence.promoteSubmission(transaction, {
-          actor,
-          target: begun.target,
           candidate,
           submissionId: generateId(),
-          content: candidate.content,
         })).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('submission_promote'));
         return Object.freeze({
           outcome: runFailurePhaseSync('submission_promote', () => createSubmittedOutcome(

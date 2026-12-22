@@ -1,5 +1,5 @@
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import {
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   tavernRegexCardContent,
   tavernRegexSource,
   workshopTavernRegexSchemaV1,
@@ -61,7 +61,7 @@ function regexProjectionFindings(
   if (trimStrings) return Object.freeze([finding(
     'regex_trim_strings_out_of_range',
     sourceListPath('trimStrings', trimStrings, 1),
-    `Regex trimStrings are limited to ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords} items and ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keyword} characters per item.`,
+    `Regex trimStrings are limited to ${WORKSHOP_CONTENT_LIMITS.keywords} items and ${WORKSHOP_CONTENT_LIMITS.keyword} characters per item.`,
   )]);
   return Object.freeze([finding(
     'regex_projection_incompatible',
@@ -84,7 +84,7 @@ export function prepareRegexProjection(
 }
 
 export const regexTavernProjection: RulesTavernProjection<'regex'> = {
-  prepare: (content) => prepareRegexProjection(workshopDymodRegexEntrySchemaV1.parse(content)),
+  prepare: prepareRegexProjection,
   installabilityFindings: (facts) => (
     facts.target.success ? [] : regexProjectionFindings(facts.target.error.issues)
   ),

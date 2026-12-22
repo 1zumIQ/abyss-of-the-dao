@@ -1,13 +1,17 @@
 import { JSON_POINTER_PATTERN } from '@daoyuan/schema/json-pointer';
-import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import {
+  assetIdSchema,
+  entryIdSchema,
+  stylePathSchemaV1,
+  workshopRelationKindSchema,
+} from '@daoyuan/domain/mod-content/primitives';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
-import { normalizedTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 const packageValidationTargetSchema = z.strictObject({ kind: z.literal('package') });
 const relationValidationTargetSchema = z.strictObject({
   kind: z.literal('relation'),
-  relation: z.enum(['dependency', 'conflict']),
+  relation: workshopRelationKindSchema,
   targetId: workshopNormalizedLabelSchema,
 });
 const entryValidationTargetSchema = z.strictObject({
@@ -65,7 +69,7 @@ export const validationLocatorSchemaV1 = z.discriminatedUnion('area', [
   z.strictObject({
     area: z.literal('styles'),
     target: fileValidationTargetSchema.extend({
-      path: z.string().regex(/^assets\/[a-z][a-z0-9_-]*\.css$/),
+      path: stylePathSchemaV1,
     }),
     textRange: textRangeSchema.optional(),
   }),
@@ -92,11 +96,16 @@ export const validationFindingSchemaV1 = z.strictObject({
   relatedLocators: z.array(validationLocatorSchemaV1),
 });
 
-export const validationRuleFindingSchemaV1 = z.strictObject({
-  code: z.string().regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u),
-  message: normalizedTextSchema.min(1).max(1_000),
-  locator: validationLocatorSchemaV1,
-  relatedLocators: z.array(validationLocatorSchemaV1).max(32).default([]),
+export const VALIDATION_FINDING_MESSAGE_MAX_LENGTH = 1_000;
+
+/** What a rule reports; the runner adds the rule's own identity and severity. */
+export const validationRuleFindingSchemaV1 = validationFindingSchemaV1.pick({
+  code: true,
+  message: true,
+  locator: true,
+  relatedLocators: true,
+}).extend({
+  message: validationFindingSchemaV1.shape.message.max(VALIDATION_FINDING_MESSAGE_MAX_LENGTH),
 });
 
 export type ValidationLocatorV1 = z.infer<typeof validationLocatorSchemaV1>;

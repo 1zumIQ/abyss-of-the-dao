@@ -2,7 +2,6 @@ import type { z } from 'zod';
 
 import type {
   WorkshopDraftAddedEntry,
-  WorkshopEntryContentVersion,
   workshopPublishedEntrySchemaAt,
 } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
@@ -28,32 +27,19 @@ type PublishedDocument = z.output<ReturnType<typeof workshopPublishedEntrySchema
  */
 export type RulesDraftEntry<Kind extends WorkshopEntryKind> = Extract<WorkshopDraftAddedEntry, { type: Kind }>;
 
-/** One signed entry document, checked against its manifest index entry. */
-type RulesSignedEntryDocument =
-  | Readonly<{ success: false; issues: readonly z.core.$ZodIssue[] }>
-  | Readonly<{
-      success: true;
-      defaultEnabled: boolean;
-      /** The platform-managed local ID, unique within a release; null when the body has none. */
-      localId: number | string | null;
-      imageUrls: readonly string[];
-    }>;
+/** What manifest semantics compares of one signed entry document. */
+type SignedDocumentFacts = Readonly<{
+  defaultEnabled: boolean;
+  /** The platform-managed local ID, unique within a release; null when the body has none. */
+  localId: number | string | null;
+  imageUrls: readonly string[];
+}>;
 
-/** Each kind projects the same facts after either its public parser or archive decoder admits the body. */
-export function signedDocumentFacts<Document extends PublishedDocument>(
-  schemaAt: (version: WorkshopEntryContentVersion) => z.ZodType<Document>,
-  describe: (document: Document) => Omit<Extract<RulesSignedEntryDocument, { success: true }>, 'success'>,
+/** The archive selected the document's schema with the same signed index kind that selects `describe`. */
+export function describeSignedDocument<Document extends PublishedDocument>(
+  describe: (document: Document) => SignedDocumentFacts,
 ) {
-  return {
-    parse(document: unknown, version: WorkshopEntryContentVersion): RulesSignedEntryDocument {
-      const parsed = schemaAt(version).safeParse(document);
-      return parsed.success ? { success: true, ...describe(parsed.data) } : { success: false, issues: parsed.error.issues };
-    },
-    fromDecoded(document: PublishedDocument): RulesSignedEntryDocument {
-      // The archive selected the document schema with this same signed index kind.
-      return { success: true, ...describe(document as Document) };
-    },
-  };
+  return (document: PublishedDocument): SignedDocumentFacts => describe(document as Document);
 }
 
 /**
@@ -69,8 +55,7 @@ export type RulesEntryKind<Kind extends WorkshopEntryKind> = Readonly<{
     scope: readonly string[];
   }>[];
   signedDocument: Readonly<{
-    parse(document: unknown, version: WorkshopEntryContentVersion): RulesSignedEntryDocument;
-    fromDecoded(document: PublishedDocument): RulesSignedEntryDocument;
+    describe(document: PublishedDocument): SignedDocumentFacts;
     localIdIssue: Readonly<{ path: readonly string[]; message: string }> | null;
     defaultEnabledMessage: string;
   }>;

@@ -1,4 +1,4 @@
-import { trustedCardOwnerEntries } from '@daoyuan/domain/resolution/contracts';
+import { trustedCardOwnerEntries, type TrustedPackageV2 } from '@daoyuan/domain/resolution/contracts';
 import { resolvePrePublicationCandidate } from '@daoyuan/domain/resolution';
 import { cardBundles } from '@daoyuan/content/workshop-identity';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,7 +12,8 @@ import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern
 
 import {
   createPublishedTrustedCardManifestLoader,
-  createPublishedWorkshopTrustedCatalogLoader,
+  listTrustedCatalogPackages,
+  parseTrustedCatalogPackage,
 } from './published-catalog';
 
 describe('published trusted CardManifest loader', () => {
@@ -108,21 +109,47 @@ describe('published trusted card as a single core', () => {
   });
 });
 
-describe('published trusted catalog loader', () => {
-  it('keeps full catalog uniqueness validation after package projection', async () => {
-    const packageRecord = {
-      availability: 'unavailable' as const,
-      id: `mod:pub_v1_${'a'.repeat(32)}.duplicate`,
-      type: 'mod' as const,
-      reason: 'not_published' as const,
-      releases: [],
+describe('trusted catalog package list', () => {
+  function packageFixture(slug: string, versions: readonly string[]): TrustedPackageV2 {
+    return {
+      availability: 'available',
+      id: `mod:pub_v1_${'a'.repeat(32)}.${slug}`,
+      type: 'mod',
+      releases: versions.map((version) => ({
+        contentVersion: 1,
+        availability: 'available',
+        version,
+        artifactSha256: 'b'.repeat(64),
+        blobIds: [],
+        dependencies: { 'daoyuan.core': '>=4.9.0 <6.0.0' },
+        conflicts: {},
+        entries: [],
+      })),
     };
-    const loadCatalog = createPublishedWorkshopTrustedCatalogLoader({
-      loadTrustedPackages: async () => [packageRecord, packageRecord],
-    });
+  }
+  const list = (packages: readonly TrustedPackageV2[]) => (
+    listTrustedCatalogPackages(packages.map(parseTrustedCatalogPackage))
+  );
 
-    await expect(loadCatalog(undefined)).rejects.toMatchObject({
+  it('orders packages and releases alike for every database row order', () => {
+    const packages = [packageFixture('zeta', ['2.0.0', '1.10.0', '1.9.0']), packageFixture('alpha', ['1.1.0', '1.0.0'])];
+    const reversed = [...packages].reverse().map((workshopPackage) => ({
+      ...workshopPackage,
+      releases: [...workshopPackage.releases].reverse(),
+    }));
+
+    expect(list(packages)).toEqual(list(reversed));
+    expect(list(packages).map(({ id, releases }) => [id, releases.map(({ version }) => version)])).toEqual([
+      [packages[1]!.id, ['1.0.0', '1.1.0']],
+      [packages[0]!.id, ['1.9.0', '1.10.0', '2.0.0']],
+    ]);
+  });
+
+  it('rejects a package listed twice', () => {
+    const workshopPackage = packageFixture('duplicate', ['1.0.0']);
+
+    expect(() => list([workshopPackage, workshopPackage])).toThrow(expect.objectContaining({
       issues: expect.arrayContaining([expect.objectContaining({ path: ['packages'] })]),
-    });
+    }));
   });
 });

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
+import type { WorkshopResourceReferenceTextRange } from '@daoyuan/domain/dymod/resource-inspector';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
 import { replacementImagePatch, workshopEntryPatchAssetIds } from '@daoyuan/domain/entry-content';
 import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
@@ -9,26 +10,25 @@ import {
   ResourcePathError,
   resolvePackageResourceReference,
   WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
+  isExternalResourceReference,
 } from '@daoyuan/domain/mod-content';
 import {
   type ValidationLocatorV1,
 } from '@daoyuan/rules/findings';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   inspectCssResourceReferences,
   inspectMarkdownResourceReferences,
 } from '@daoyuan/domain/resource-references';
-import {
-  ResourceReferenceRewriteError,
-  type ResourceReferenceTextRange,
-} from '@daoyuan/domain/resource-references/contracts';
+import { ResourceReferenceRewriteError } from '@daoyuan/domain/resource-references/contracts';
 import {
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 import {
   type StoredValidationSnapshotData,
   type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 import {
   entryLocator,
@@ -37,7 +37,6 @@ import {
   styleLocator,
 } from './findings';
 
-const URL_SCHEME_PATTERN = /^[A-Za-z][A-Za-z\d+.-]*:/u;
 const MAX_RESOURCE_ANALYSIS_FINDINGS = 2_048;
 
 type SnapshotResourceAnalysis = Readonly<{
@@ -45,6 +44,20 @@ type SnapshotResourceAnalysis = Readonly<{
   referencedAssetIds: ReadonlySet<string>;
   complete: boolean;
 }>;
+
+/**
+ * The content a release keeps: its referenced assets only. Publication
+ * compiles exactly this, so the size rule and the frozen candidate share it.
+ */
+export function withReferencedAssets<Content extends Pick<StoredSubmissionContentData, 'assets'>>(
+  content: Content,
+  { referencedAssetIds }: Pick<SnapshotResourceAnalysis, 'referencedAssetIds'>,
+) {
+  const assets: StoredSubmissionContentData['assets'] = Object.fromEntries(
+    Object.entries(content.assets).filter(([assetId]) => referencedAssetIds.has(assetId)),
+  );
+  return { ...content, assets };
+}
 
 // The runner deep-freezes its detached snapshot once before rules and submission
 // projection. Reuse only that immutable identity; separately decoded or mutable
@@ -98,7 +111,7 @@ export function analyzeSnapshotResourceReferences(
     destination: string | null,
     kind: 'link' | 'image' | 'css',
     locator: ValidationLocatorV1,
-    textRange?: ResourceReferenceTextRange,
+    textRange?: WorkshopResourceReferenceTextRange,
   ) => {
     if (destination === null) {
       complete = false;
@@ -111,10 +124,7 @@ export function analyzeSnapshotResourceReferences(
       return;
     }
     if (kind === 'link' && isSafeWorkshopMarkdownExternalLink(destination)) return;
-    if (
-      URL_SCHEME_PATTERN.test(destination)
-      || destination.startsWith('//')
-    ) {
+    if (isExternalResourceReference(destination)) {
       complete = false;
       add(ruleFinding(
         kind === 'link' ? 'unsafe_external_link' : 'external_image_not_allowed',

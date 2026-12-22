@@ -9,20 +9,13 @@ import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-tex
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { sha256Schema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { validationFindingSchemaV1 } from '@daoyuan/rules/findings';
-import { ruleVersionSchema } from '@daoyuan/rule-engine/engine';
+import { ruleIdSchema, ruleVersionSchema } from '@daoyuan/rule-engine/engine';
 
 export const ValidationExecutionReportSchemaVersion = 1 as const;
 export const MAX_VALIDATION_REPORT_FINDINGS = 4_096;
 export const validationRunIdSchema = z.uuidv7();
 
-const validationRuleIdSchema = z.string()
-  .min(1)
-  .max(128)
-  .regex(/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/u);
-
-const validationRuleVersionSchema = ruleVersionSchema;
-
-export const validationRulesetVersionSchema = validationRuleVersionSchema;
+export const validationRulesetVersionSchema = ruleVersionSchema;
 
 /** The snapshot row's own lineage columns, of which the envelope carries a copy. */
 export type ValidationSnapshotRelationalLineage = Readonly<{
@@ -32,18 +25,6 @@ export type ValidationSnapshotRelationalLineage = Readonly<{
   revision: number;
   sourceDraftHash: string;
 }>;
-
-/** Whether a snapshot envelope's identity copies equal its own row's lineage. */
-export function validationSnapshotMatchesRowLineage(
-  identity: ValidationSnapshotRelationalLineage,
-  lineage: ValidationSnapshotRelationalLineage,
-): boolean {
-  return identity.packageRecordId === lineage.packageRecordId
-    && identity.workItemId === lineage.workItemId
-    && identity.draftId === lineage.draftId
-    && identity.revision === lineage.revision
-    && identity.sourceDraftHash === lineage.sourceDraftHash;
-}
 
 export const WorkshopValidationProtocolSchemaVersion = 1 as const;
 
@@ -62,15 +43,6 @@ export const submitDraftCommandSchemaV1 = createEnvelopeSchema(
   draftValidationAddressSchemaV1,
 );
 
-const validationRunAddressSchemaV1 = z.object({
-  validationRunId: validationRunIdSchema,
-});
-
-export const getValidationRunCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopValidationProtocolSchemaVersion,
-  validationRunAddressSchemaV1,
-);
-
 export const validationRunStaleReasonSchemaV1 = z.enum([
   'revision_changed',
   'ruleset_changed',
@@ -78,7 +50,22 @@ export const validationRunStaleReasonSchemaV1 = z.enum([
   'workflow_not_editable',
 ]);
 
-const validationRunStaleReasonsSchemaV1 = z.array(validationRunStaleReasonSchemaV1)
+export type ValidationRunStaleReason = z.infer<typeof validationRunStaleReasonSchemaV1>;
+
+/** Why a run no longer describes its Draft; `editable` is whether that Draft can still be submitted at all. */
+export function validationRunStaleReasons(
+  run: Readonly<{ revision: number; rulesetVersion: string; catalogHash: string }>,
+  current: Readonly<{ revision: number; rulesetVersion: string; catalogHash: string; editable: boolean }>,
+): ValidationRunStaleReason[] {
+  const reasons: ValidationRunStaleReason[] = [];
+  if (run.revision !== current.revision) reasons.push('revision_changed');
+  if (run.rulesetVersion !== current.rulesetVersion) reasons.push('ruleset_changed');
+  if (run.catalogHash !== current.catalogHash) reasons.push('catalog_changed');
+  if (!current.editable) reasons.push('workflow_not_editable');
+  return reasons;
+}
+
+export const validationRunStaleReasonsSchemaV1 = z.array(validationRunStaleReasonSchemaV1)
   .max(4)
   .superRefine((reasons, context) => {
     if (new Set(reasons).size !== reasons.length) {
@@ -99,8 +86,11 @@ export const validationInfrastructureFailureSchemaV1 = z.strictObject({
   ]),
   message: workshopNormalizedLabelSchema.max(512),
   retryable: z.boolean(),
-  failedRuleId: validationRuleIdSchema.optional(),
+  failedRuleId: ruleIdSchema.optional(),
 });
+
+/** What a report says when a run passed its deadline, whichever process settles it. */
+export const VALIDATION_DEADLINE_EXCEEDED_MESSAGE = 'The validation execution deadline was exceeded';
 
 export const validationFindingSummarySchemaV1 = z.strictObject({
   errorCount: z.number().int().nonnegative().safe(),
@@ -126,13 +116,18 @@ const validationExecutionReportBaseShape = {
 
 type ValidationIdentity = Pick<ValidationExecutionReportDataV1, keyof typeof validationIdentityShape>;
 
-function matchesValidationIdentity(report: ValidationIdentity, record: ValidationIdentity): boolean {
+export function matchesValidationIdentity(report: ValidationIdentity, record: ValidationIdentity): boolean {
   return report.validationRunId === record.validationRunId
     && report.draftId === record.draftId
     && report.revision === record.revision
     && report.snapshotHash === record.snapshotHash
     && report.catalogHash === record.catalogHash
     && report.rulesetVersion === record.rulesetVersion;
+}
+
+/** Only error findings block a submission. */
+export function validationGateOf(errorCount: number): 'passed' | 'blocked' {
+  return errorCount === 0 ? 'passed' : 'blocked';
 }
 
 export const completedValidationExecutionReportSchemaV1 = z.object({
@@ -154,8 +149,7 @@ export const completedValidationExecutionReportSchemaV1 = z.object({
       message: 'Finding summary must exactly match the immutable report findings',
     });
   }
-  const expectedGate = counts.error === 0 ? 'passed' : 'blocked';
-  if (summary.gate !== expectedGate) {
+  if (summary.gate !== validationGateOf(counts.error)) {
     context.addIssue({
       code: 'custom',
       path: ['summary', 'gate'],
@@ -181,84 +175,6 @@ export const validationExecutionReportCodec = createSingleVersionEnvelopeCodec({
 });
 export const validationExecutionReportEnvelopeSchemaV1 = validationExecutionReportCodec.currentSchema;
 
-const validationRunReadIdentityShape = {
-  ...validationIdentityShape,
-  snapshotId: validationExecutionReportBaseShape.snapshotId,
-  staleReasons: validationRunStaleReasonsSchemaV1,
-  isStale: z.boolean(),
-} as const;
-
-export const validationRunReadModelSchemaV1 = z.discriminatedUnion('status', [
-  z.object({
-    ...validationRunReadIdentityShape,
-    status: z.literal('queued'),
-    queuedAt: z.iso.datetime({ offset: true }),
-    canSubmit: z.literal(false),
-  }),
-  z.object({
-    ...validationRunReadIdentityShape,
-    status: z.literal('running'),
-    queuedAt: z.iso.datetime({ offset: true }),
-    startedAt: z.iso.datetime({ offset: true }),
-    canSubmit: z.literal(false),
-  }),
-  z.object({
-    ...validationRunReadIdentityShape,
-    status: z.literal('completed'),
-    queuedAt: z.iso.datetime({ offset: true }),
-    startedAt: z.iso.datetime({ offset: true }),
-    completedAt: z.iso.datetime({ offset: true }),
-    report: completedValidationExecutionReportSchemaV1,
-    canSubmit: z.boolean(),
-  }),
-  z.object({
-    ...validationRunReadIdentityShape,
-    status: z.literal('failed'),
-    queuedAt: z.iso.datetime({ offset: true }),
-    startedAt: z.iso.datetime({ offset: true }).nullable(),
-    failedAt: z.iso.datetime({ offset: true }),
-    report: failedValidationExecutionReportSchemaV1,
-    canSubmit: z.literal(false),
-  }),
-]).superRefine((run, context) => {
-  if (run.isStale !== (run.staleReasons.length > 0)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['isStale'],
-      message: 'Run staleness must be derived from stable stale reasons',
-    });
-  }
-  if (run.status === 'queued' || run.status === 'running') return;
-  if (run.report.snapshotId !== run.snapshotId || !matchesValidationIdentity(run.report, run)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['report'],
-      message: 'Run report must match the persisted run identity tuple',
-    });
-  }
-  if (run.status === 'completed') {
-    const expected = run.report.summary.gate === 'passed' && !run.isStale;
-    if (run.canSubmit !== expected) {
-      context.addIssue({
-        code: 'custom',
-        path: ['canSubmit'],
-        message: 'Submission eligibility must come from a current completed report',
-      });
-    }
-    return;
-  }
-  const workflowStartFailed = run.report.failure.code === 'workflow_start_failed';
-  if (workflowStartFailed === (run.startedAt !== null)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['startedAt'],
-      message: workflowStartFailed
-        ? 'A Workflow start failure cannot have an execution start time'
-        : 'An execution failure requires its execution start time',
-    });
-  }
-});
-
 export const submittedVersionSchemaV1 = z.strictObject({
   submissionId: z.uuidv7(),
   packageRecordId: z.uuidv7(),
@@ -273,75 +189,14 @@ export const submittedVersionSchemaV1 = z.strictObject({
   changed: z.boolean(),
 });
 
-export const passingValidationExecutionReportSchemaV1 =
-  completedValidationExecutionReportSchemaV1.refine(
-    (report) => report.summary.gate === 'passed',
-    {
-      path: ['summary', 'gate'],
-      message: 'A submitted version must be backed by a passing report',
-    },
-  );
-
-const blockedValidationExecutionReportSchemaV1 =
-  completedValidationExecutionReportSchemaV1.refine(
-    (report) => report.summary.gate === 'blocked',
-    {
-      path: ['summary', 'gate'],
-      message: 'A blocked submission outcome must contain a blocked report',
-    },
-  );
-
-const pendingValidationRunReadModelSchemaV1 =
-  validationRunReadModelSchemaV1.refine(
-    (run) => (
-      (run.status === 'queued' || run.status === 'running')
-      && !run.isStale
-    ),
-    {
-      path: ['status'],
-      message: 'A pending submission outcome must contain a current queued or running run',
-    },
-  );
-
-export const submitDraftOutcomeSchemaV1 = z.discriminatedUnion('outcome', [
-  z.object({
-    outcome: z.literal('submitted'),
-    submission: submittedVersionSchemaV1,
-    report: passingValidationExecutionReportSchemaV1,
-  }).superRefine(({ submission, report }, context) => {
-    if (!matchesValidationIdentity(report, submission)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['report'],
-        message: 'Submission and report must share the immutable validation identity',
-      });
-    }
-  }),
-  z.object({
-    outcome: z.literal('validation_blocked'),
-    report: blockedValidationExecutionReportSchemaV1,
-  }),
-  z.object({
-    outcome: z.literal('validation_failed'),
-    report: failedValidationExecutionReportSchemaV1,
-  }),
-  z.object({
-    outcome: z.literal('validation_pending'),
-    run: pendingValidationRunReadModelSchemaV1,
-  }),
-]);
-
 export const workshopValidationErrorCodeSchema = z.enum([
   'DRAFT_NOT_FOUND',
   'DRAFT_NOT_EDITABLE',
   'DRAFT_REVISION_CONFLICT',
   'VALIDATION_RUN_NOT_FOUND',
   'SOURCE_BINDING_INVALID',
-  'INHERITED_SOURCE_UNAVAILABLE',
   'CATALOG_SNAPSHOT_FAILED',
   'VALIDATION_INFRASTRUCTURE_FAILED',
-  'VALIDATION_RATE_LIMITED',
-  'VALIDATION_CAPACITY_EXCEEDED',
   'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED',
   'VALIDATION_BLOCKED',
   'VALIDATION_RUN_STALE',
@@ -375,19 +230,78 @@ export type ValidationInfrastructureFailureV1 = z.infer<
 export type ValidationExecutionReportDataV1 = z.infer<
   typeof validationExecutionReportDataSchemaV1
 >;
-type ValidationExecutionReportLineageV1 = Pick<ValidationExecutionReportDataV1, keyof typeof validationExecutionReportBaseShape>;
+export type CompletedValidationExecutionReportV1 = z.infer<typeof completedValidationExecutionReportSchemaV1>;
+export type FailedValidationExecutionReportV1 = z.infer<typeof failedValidationExecutionReportSchemaV1>;
+
+/** What a report says it was made from, which its run and snapshot rows must say too. */
+export type ValidationExecutionReportLineageV1 = Pick<ValidationExecutionReportDataV1, keyof typeof validationExecutionReportBaseShape>;
+
+export function validationReportLineage(
+  run: Pick<ValidationExecutionReportLineageV1, 'validationRunId' | 'snapshotId' | 'rulesetVersion'>,
+  snapshotHash: string,
+  snapshot: Pick<ValidationExecutionReportLineageV1, 'draftId' | 'revision' | 'sourceDraftHash' | 'catalogHash'>,
+): ValidationExecutionReportLineageV1 {
+  return {
+    validationRunId: run.validationRunId,
+    snapshotId: run.snapshotId,
+    draftId: snapshot.draftId,
+    revision: snapshot.revision,
+    sourceDraftHash: snapshot.sourceDraftHash,
+    snapshotHash,
+    catalogHash: snapshot.catalogHash,
+    rulesetVersion: run.rulesetVersion,
+  };
+}
 
 export function validationExecutionReportMatchesLineage(
-  report: ValidationExecutionReportDataV1,
+  report: ValidationExecutionReportLineageV1,
   lineage: ValidationExecutionReportLineageV1,
 ): boolean {
   return matchesValidationIdentity(report, lineage)
     && report.snapshotId === lineage.snapshotId
     && report.sourceDraftHash === lineage.sourceDraftHash;
 }
-export type ValidationRunReadModelV1 = z.infer<typeof validationRunReadModelSchemaV1>;
+
+/** Whether a run row repeats its report's counts; a failed report has none. */
+export function validationReportMatchesRunCounts(
+  report: Pick<CompletedValidationExecutionReportV1, 'status' | 'summary'> | Pick<FailedValidationExecutionReportV1, 'status'>,
+  run: Readonly<{ errorCount: number | null; warningCount: number | null; infoCount: number | null }>,
+): boolean {
+  const counts = report.status === 'completed' ? report.summary : null;
+  return run.errorCount === (counts?.errorCount ?? null)
+    && run.warningCount === (counts?.warningCount ?? null)
+    && run.infoCount === (counts?.infoCount ?? null);
+}
+
+type ValidationRunReadIdentity = Pick<ValidationExecutionReportLineageV1, keyof typeof validationIdentityShape | 'snapshotId'>
+  & Readonly<{ staleReasons: ValidationRunStaleReason[]; isStale: boolean; queuedAt: string }>;
+
+/** A run as its author's requests read it, projected from a verified row. */
+export type ValidationRunReadModelV1 = ValidationRunReadIdentity & (
+  | Readonly<{ status: 'queued'; canSubmit: false }>
+  | Readonly<{ status: 'running'; startedAt: string; canSubmit: false }>
+  | Readonly<{
+      status: 'completed';
+      startedAt: string;
+      completedAt: string;
+      report: CompletedValidationExecutionReportV1;
+      canSubmit: boolean;
+    }>
+  | Readonly<{
+      status: 'failed';
+      /** Null when the Workflow never started. */
+      startedAt: string | null;
+      failedAt: string;
+      report: FailedValidationExecutionReportV1;
+      canSubmit: false;
+    }>
+);
 export type SubmittedVersionV1 = z.infer<typeof submittedVersionSchemaV1>;
-export type SubmitDraftOutcomeV1 = z.infer<typeof submitDraftOutcomeSchemaV1>;
+export type SubmitDraftOutcomeV1 =
+  | Readonly<{ outcome: 'submitted'; submission: SubmittedVersionV1; report: CompletedValidationExecutionReportV1 }>
+  | Readonly<{ outcome: 'validation_blocked'; report: CompletedValidationExecutionReportV1 }>
+  | Readonly<{ outcome: 'validation_failed'; report: FailedValidationExecutionReportV1 }>
+  | Readonly<{ outcome: 'validation_pending'; run: Extract<ValidationRunReadModelV1, { status: 'queued' | 'running' }> }>;
 export type WorkshopValidationErrorCode = z.infer<
   typeof workshopValidationErrorCodeSchema
 >;

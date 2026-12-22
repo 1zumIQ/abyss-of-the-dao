@@ -8,7 +8,7 @@ import type {
 } from '@daoyuan/rules/findings';
 
 import { packageLocator, ruleFinding } from '../findings';
-import { analyzeSnapshotResourceReferences } from '../resource-analysis';
+import { analyzeSnapshotResourceReferences, withReferencedAssets } from '../resource-analysis';
 import type { WorkshopValidationRuleInput } from '../replacements';
 
 /**
@@ -27,14 +27,7 @@ export const archivePayloadRule = defineRule<WorkshopValidationRuleInput, Valida
     if (!resources.complete || resources.findings.length > 0) return [];
     const projection = projectValidationSnapshotToSubmissionContent(snapshot);
     if (!projection.success) return [];
-    // Publication compiles only the referenced assets, as the submission candidate keeps.
-    const { data } = projection;
-    const assetIds = Object.keys(data.assets);
-    const content = assetIds.every((id) => resources.referencedAssetIds.has(id)) ? data : {
-      ...data,
-      assets: Object.fromEntries(assetIds.filter((id) => resources.referencedAssetIds.has(id)).map((id) => [id, data.assets[id]])),
-    };
-    if (checkDymodContentWriterLimits(content) !== 'exceeded') return [];
+    if (checkDymodContentWriterLimits(withReferencedAssets(projection.data, resources)) !== 'exceeded') return [];
     return [ruleFinding(
       'archive_payload_exceeded',
       'Release content exceeds the archive size limits',
