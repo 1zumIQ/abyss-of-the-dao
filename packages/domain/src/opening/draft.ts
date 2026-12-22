@@ -18,8 +18,11 @@ export function sameOpeningFortuneCandidate(left: OpeningFortuneCandidate, right
   return openingFortuneKey(left) === openingFortuneKey(right);
 }
 
+/** The most spirit root rolls any mode of any card allows. */
+export const OPENING_SPIRIT_ROOT_MAX_ROLLS = 20;
+
 export const openingRandomStateSchema = z.object({
-  spiritRootRolls: z.number().int().nonnegative().max(20),
+  spiritRootRolls: z.number().int().nonnegative().max(OPENING_SPIRIT_ROOT_MAX_ROLLS),
   spiritRootTenUsed: z.literal(true).optional(),
   fortuneRolls: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   spiritRootResult: z.string().max(OPENING_PARAGRAPH_MAX_LENGTH).nullable(),

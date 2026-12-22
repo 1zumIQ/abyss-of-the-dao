@@ -1,10 +1,12 @@
-import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, CARD_COMPONENT_ID_PATTERN, builtinEntryIdPattern } from '@daoyuan/content/workshop-identity';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   installableWorkshopEntryKindSchemaAt,
   installableWorkshopEntryKindsAt,
   workshopEntryContentVersionSchema,
+  type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
 import {
   createVersionedEnvelopeCodec,
   type SchemaEnvelope,
@@ -51,7 +53,7 @@ export const cardComponentDescriptionSchema = normalizedTextSchema
   .max(CARD_COMPONENT_DESCRIPTION_MAX_LENGTH);
 
 export const cardComponentIdSchema = z.string().regex(
-  /^daoyuan\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
+  CARD_COMPONENT_ID_PATTERN,
   'Expected a stable DaoYuan group or component ID',
 ).refine((value) => value.normalize('NFC') === value, {
   message: 'Group or component ID must use NFC normalization',
@@ -63,23 +65,17 @@ export const resolverNodeIdSchema = z.union([
 ]);
 
 export const builtinEntryIdSchema = z.string().regex(
-  new RegExp(`^daoyuan\\.(?:${installableWorkshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION).join('|')})\\.[\\p{L}\\p{N}_-]+(?:\\.[\\p{L}\\p{N}_-]+)*$`, 'u'),
+  builtinEntryIdPattern(installableWorkshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION).join('|')),
   'Expected a stable DaoYuan built-in entry ID',
 ).refine((value) => value.normalize('NFC') === value, {
   message: 'Built-in entry ID must use NFC normalization',
 });
 
-const worldbookEntryIdSchema = z.string().regex(
-  /^daoyuan\.worldbook\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
-).refine((value) => value.normalize('NFC') === value);
+const worldbookEntryIdSchema = z.string().regex(builtinEntryIdPattern('worldbook')).refine((value) => value.normalize('NFC') === value);
 
-const characterEntryIdSchema = z.string().regex(
-  /^daoyuan\.character\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
-).refine((value) => value.normalize('NFC') === value);
+const characterEntryIdSchema = z.string().regex(builtinEntryIdPattern('character')).refine((value) => value.normalize('NFC') === value);
 
-const regexEntryIdSchema = z.string().regex(
-  /^daoyuan\.regex\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
-).refine((value) => value.normalize('NFC') === value);
+const regexEntryIdSchema = z.string().regex(builtinEntryIdPattern('regex')).refine((value) => value.normalize('NFC') === value);
 
 export const sourceContentHashSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 
@@ -260,11 +256,6 @@ export const managedEntryDefinitionSchemaV1 = z.union([
   }),
 ]).superRefine(addManagedRegexEntryIssues);
 
-const semverRangeSchema = z.string().min(1).refine(
-  (value) => semver.validRange(value) !== null,
-  'Expected a valid SemVer range',
-);
-
 export const resolverRelationMapSchemaV1 = z.record(
   resolverNodeIdSchema,
   semverRangeSchema,
@@ -324,19 +315,76 @@ export const cardComponentSchemaV1 = z.strictObject({
   }
 });
 
+/** The entry kinds a manifest admits are those its entry-content version installs. */
+export function addUnadmittedEntryKindIssues(
+  entries: readonly Readonly<{ kind: string }>[],
+  contentVersion: WorkshopEntryContentVersion | undefined,
+  context: z.RefinementCtx,
+  path: readonly PropertyKey[] = ['entries'],
+): void {
+  const kinds = installableWorkshopEntryKindSchemaAt(contentVersion ?? 1);
+  entries.forEach((entry, index) => {
+    if (!kinds.safeParse(entry.kind).success) {
+      context.addIssue({
+        code: 'custom',
+        path: [...path, index, 'kind'],
+        message: 'Entry kind is not admitted by the manifest entry-content version',
+      });
+    }
+  });
+}
+
+/**
+ * The entry inventory rules of every CardManifest version: a registered
+ * catalog series, unique entry IDs, admitted kinds and one stable identity per
+ * source record. V1 build-generated entries bind no source record.
+ */
+export function addCardEntryInventoryIssues(
+  manifest: Readonly<{
+    coreVersion: string;
+    source: Readonly<{ catalogVersion: string }>;
+    contentVersion?: WorkshopEntryContentVersion | undefined;
+    entries: readonly Readonly<{ entryId: string; kind: string; sourceBinding?: Pick<SourceBindingV1, 'sourceType' | 'sourceId'> }>[];
+  }>,
+  context: z.RefinementCtx,
+): void {
+  if (getCardManifestRegistration(manifest.coreVersion)?.catalogVersion !== manifest.source.catalogVersion) {
+    context.addIssue({
+      code: 'custom',
+      path: ['source', 'catalogVersion'],
+      message: `CardManifest series does not register core ${manifest.coreVersion}`,
+    });
+  }
+  addUnadmittedEntryKindIssues(manifest.entries, manifest.contentVersion, context);
+  const entryIds = new Set<string>();
+  const sourceOwners = new Map<string, string>();
+  manifest.entries.forEach(({ entryId, sourceBinding }, index) => {
+    if (entryIds.has(entryId)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['entries', index, 'entryId'],
+        message: `Duplicate managed entry ID: ${entryId}`,
+      });
+    }
+    entryIds.add(entryId);
+    if (sourceBinding === undefined) return;
+    const sourceKey = cardSourceIdKey(sourceBinding.sourceType, sourceBinding.sourceId);
+    const owner = sourceOwners.get(sourceKey);
+    if (owner !== undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['entries', index, 'sourceBinding', 'sourceId'],
+        message: `Source entry already has stable identity ${owner}`,
+      });
+    }
+    sourceOwners.set(sourceKey, entryId);
+  });
+}
+
 function addCardManifestDataIssues(
   manifest: z.output<typeof cardManifestDataBaseSchemaV1>,
   context: z.RefinementCtx,
 ): void {
-    const registration = getCardManifestRegistration(manifest.coreVersion);
-    if (registration?.catalogVersion !== manifest.source.catalogVersion) {
-      context.addIssue({
-        code: 'custom',
-        path: ['source', 'catalogVersion'],
-        message: `CardManifest series does not register core ${manifest.coreVersion}`,
-      });
-    }
-
     const componentsById = new Map<string, z.infer<typeof cardComponentSchemaV1>>();
     manifest.components.forEach((component, index) => {
       if (componentsById.has(component.id)) {
@@ -422,33 +470,7 @@ function addCardManifestDataIssues(
       }
     });
 
-    const entriesByStableId = new Map<string, typeof manifest.entries[number]>();
-    const sourceOwners = new Map<string, string>();
-    manifest.entries.forEach((entry, index) => {
-      if (entriesByStableId.has(entry.entryId)) {
-        context.addIssue({
-          code: 'custom',
-          path: ['entries', index, 'entryId'],
-          message: `Duplicate managed entry ID: ${entry.entryId}`,
-        });
-        return;
-      }
-      entriesByStableId.set(entry.entryId, entry);
-
-      if (entry.provenance !== 'source-backed') return;
-      const sourceKey = cardSourceIdKey(entry.sourceBinding.sourceType, entry.sourceBinding.sourceId);
-      const existingSourceOwner = sourceOwners.get(sourceKey);
-      if (existingSourceOwner) {
-        context.addIssue({
-          code: 'custom',
-          path: ['entries', index, 'sourceBinding', 'sourceId'],
-          message: `Source entry already has stable identity ${existingSourceOwner}`,
-        });
-        return;
-      }
-      sourceOwners.set(sourceKey, entry.entryId);
-    });
-
+    const entriesByStableId = new Map(manifest.entries.map((entry) => [entry.entryId, entry]));
     const generatedOwners = new Map<string, string>();
     manifest.entries.forEach((entry, index) => {
       if (entry.provenance !== 'build-generated') return;
@@ -555,19 +577,8 @@ const cardManifestDataBaseSchemaV1 = z.strictObject({
 });
 
 export const cardManifestDataSchemaV1 = cardManifestDataBaseSchemaV1
-  .superRefine(addCardManifestDataIssues)
-  .superRefine((manifest, context) => {
-    const kinds = installableWorkshopEntryKindSchemaAt(manifest.contentVersion ?? 1);
-    manifest.entries.forEach((entry, index) => {
-      if (!kinds.safeParse(entry.kind).success) {
-        context.addIssue({
-          code: 'custom',
-          path: ['entries', index, 'kind'],
-          message: 'Entry kind is not admitted by the manifest entry-content version',
-        });
-      }
-    });
-  });
+  .superRefine(addCardEntryInventoryIssues)
+  .superRefine(addCardManifestDataIssues);
 
 export const cardManifestEnvelopeSchemaV1 = z.strictObject({
   schemaVersion: z.literal(CARD_MANIFEST_SCHEMA_VERSION),

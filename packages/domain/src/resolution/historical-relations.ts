@@ -1,7 +1,9 @@
 import semver from 'semver';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { cardDlcs, historicalOwners, injectionId, DAOYUAN_CORE_ID, isBuiltinDlc, isCardOwner, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 /** Only externally published relation targets have package records to lock. */
 export function isExternalWorkshopPackage(id: string) {
@@ -49,7 +51,7 @@ type SignedRelations = Readonly<{
  * declared ID and range; only the nodes it constrains are interpreted.
  */
 export type InterpretedReleaseRelation = Readonly<{
-  kind: 'dependency' | 'conflict';
+  kind: WorkshopRelationKind;
   declaredId: string;
   range: string;
   /**
@@ -61,8 +63,8 @@ export type InterpretedReleaseRelation = Readonly<{
 }>;
 
 function compareRelations(left: ResolutionRelation, right: ResolutionRelation): number {
-  return left.targetId < right.targetId ? -1 : left.targetId > right.targetId ? 1
-    : left.range < right.range ? -1 : left.range > right.range ? 1 : 0;
+  return compareUtf16CodeUnits(left.targetId, right.targetId)
+    || compareUtf16CodeUnits(left.range, right.range);
 }
 
 type Card = { coreVersion: string; cardManifestHash?: string };

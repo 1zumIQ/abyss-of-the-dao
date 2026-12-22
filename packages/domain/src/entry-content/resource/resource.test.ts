@@ -11,7 +11,7 @@ import {
   materializeWorkshopEntryResource,
   materializeReplacement,
   parseEntryContentResource,
-  seedWorkshopEntryResourceMetadata,
+  workshopEntryResourceMetadata,
   type DraftRegexEntryReference,
   releasedEntryResourceReferenceMembers,
   type EntryContentResolver,
@@ -36,7 +36,7 @@ const reference: DraftRegexEntryReference = { type: 'regex', name: 'Effective', 
 
 describe('entry content resources', () => {
   it('seeds metadata from the imported native body', () => {
-    expect(seedWorkshopEntryResourceMetadata(parseEntryContentResource('regex', resource))).toEqual({
+    expect(workshopEntryResourceMetadata(parseEntryContentResource('regex', resource))).toEqual({
       name: 'Imported', enabled: false, localId: regexContent.id,
     });
   });

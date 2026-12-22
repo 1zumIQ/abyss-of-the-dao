@@ -9,3 +9,6 @@ export const packageReleaseEnvironmentSchema = z.enum([
   'preview',
   'production',
 ]);
+
+/** The deployed environment that owns a release and everything it was built from. */
+export type PackageReleaseEnvironment = z.infer<typeof packageReleaseEnvironmentSchema>;

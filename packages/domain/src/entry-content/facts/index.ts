@@ -1,4 +1,3 @@
-import type { WorkshopEntryResourceReference } from '@daoyuan/domain/entry-content/resource';
 import type { WorkshopEntryContent, WorkshopNativeBody } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryPatchJson, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
@@ -12,6 +11,7 @@ import {
   type WorkshopInstallableEntryKind,
   type WorkshopWikiDocumentedEntryKind,
 } from '@daoyuan/domain/entry-content/kinds';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 /**
  * Contract facts over entries. Callers pass whole entries and never branch on
@@ -133,7 +133,7 @@ export function workshopReplacementEntries<Entry extends object>(
 ): [string, WorkshopReplacementEntry<Entry>][] {
   return Object.entries(entries)
     .filter((pair): pair is [string, WorkshopReplacementEntry<Entry> & Entry] => isWorkshopReplacementEntry(pair[1]))
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right));
 }
 
 /**
@@ -155,20 +155,6 @@ export function requiresExactReplacementOwner(entry: Readonly<{
   return true;
 }
 
-export type ReplacementOwnerPolicy =
-  | { kind: 'range-allowed'; reason: 'complete-content' | 'non-script' }
-  | { kind: 'exact-version-required'; reason: 'inherits-owner-content' };
-
-/** Describes whether a replacement may select more than one owner version. */
-export function replacementOwnerPolicy(
-  entry: Parameters<typeof requiresExactReplacementOwner>[0],
-): ReplacementOwnerPolicy {
-  if (entry.type !== 'script') return { kind: 'range-allowed', reason: 'non-script' };
-  return requiresExactReplacementOwner(entry)
-    ? { kind: 'exact-version-required', reason: 'inherits-owner-content' }
-    : { kind: 'range-allowed', reason: 'complete-content' };
-}
-
 /** The fields that identify an entry of a kind and stay fixed under every patch. */
 export function workshopEntryIdentityPointers(kind: WorkshopEntryKind): readonly string[] {
   return WORKSHOP_ENTRY_KIND_FACTS[kind].identityPointers;
@@ -183,11 +169,17 @@ type EntityContent = Pick<WorkshopEntryContent<'worldbook'>, 'displayName'> & {
   worldbook: Pick<WorkshopNativeBody<'worldbook'>, 'id' | 'enabled'>;
 };
 
+/** What facts read of a stored Regex or script reference, whose whole shape the resource module owns. */
+type ResourceReferenceFacts = Readonly<{ source: object; name: string; enabled: boolean }> & (
+  | Readonly<{ type: 'regex'; localId: string }>
+  | Readonly<{ type: 'script' }>
+);
+
 export type WorkshopEntryFactSource =
   | Readonly<{ type: WorkshopEntityEntryKind; content: EntityContent }>
   | Readonly<{ type: 'regex'; content: Pick<WorkshopNativeBody<'regex'>, 'id' | 'scriptName' | 'disabled'> }>
   | Readonly<{ type: 'script'; content: Pick<WorkshopNativeBody<'script'>, 'name' | 'enabled'> }>
-  | Readonly<WorkshopEntryResourceReference>;
+  | ResourceReferenceFacts;
 
 /**
  * The author default switch. The native field in each body owns it; manifests,
@@ -202,8 +194,18 @@ export function workshopEntryDefaultEnabled(entry: WorkshopEntryFactSource): boo
 }
 
 // The patch evaluator has already validated the content against this kind.
+function patchedFactSource(type: WorkshopEntryKind, content: WorkshopEntryPatchJson): WorkshopEntryFactSource {
+  return { type, content } as WorkshopEntryFactSource;
+}
+
+/** The effective default switch of a replacement's edited form. */
 export function replacementDefaultEnabled(type: WorkshopEntryKind, content: WorkshopEntryPatchJson): boolean {
-  return workshopEntryDefaultEnabled({ type, content } as WorkshopEntryFactSource);
+  return workshopEntryDefaultEnabled(patchedFactSource(type, content));
+}
+
+/** The name of a replacement's original or edited form. */
+export function replacementLabel(type: WorkshopEntryKind, content: WorkshopEntryPatchJson): string {
+  return workshopEntryLabel(patchedFactSource(type, content));
 }
 
 /** Editor, submission validation and review present the same inventory to resolution. */
@@ -213,7 +215,7 @@ export function workshopCandidateEntries(entries: Readonly<Record<string, Worksh
   target: WorkshopEntryPatchTarget;
 }>>>) {
   return Object.entries(entries)
-    .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([entryId, entry]) => isWorkshopReplacementEntry(entry)
       ? { entryId, kind: entry.type, operation: 'replace' as const, target: entry.target }
       : { entryId, kind: entry.type, operation: 'add' as const, defaultEnabled: workshopEntryDefaultEnabled(entry) });
@@ -246,6 +248,14 @@ export function workshopEntryLocalId(entry: WorkshopEntryFactSource): number | s
 export function isWorkshopEntityEntryKind(kind: string): kind is WorkshopEntityEntryKind {
   return Object.hasOwn(WORKSHOP_ENTRY_KIND_FACTS, kind)
     && WORKSHOP_ENTRY_KIND_FACTS[kind as WorkshopEntryKind].entity;
+}
+
+/** A Worldbook body never activates recursively, and activates nothing itself, only when both flags are set. */
+export function worldbookRecursionDisabled(extensions: Readonly<{
+  exclude_recursion?: unknown;
+  prevent_recursion?: unknown;
+}>): boolean {
+  return extensions.exclude_recursion === true && extensions.prevent_recursion === true;
 }
 
 export type WorkshopEntityEntry<Entry> = Extract<Entry, Readonly<{ type: WorkshopEntityEntryKind }>>;
@@ -304,19 +314,6 @@ export function requireNativeWorkshopEntry<Entry extends Readonly<{ type: Worksh
   return entry;
 }
 
-type ScriptSourceEntry = Readonly<{ type: 'script'; content: Pick<WorkshopNativeBody<'script'>, 'content'> }>;
-
-/** Code only, in binary entry ID order. Callers supply effective bodies for patched scripts. */
-export function workshopScriptEntrySources(
-  entries: Readonly<Record<string, Readonly<{ type: Exclude<WorkshopEntryKind, 'script'> }> | ScriptSourceEntry>>,
-): readonly Readonly<{ entryId: string; content: string }>[] {
-  return Object.freeze(workshopScriptEntryIds(entries).map((entryId) => {
-    const entry = requireNativeWorkshopEntry(entries[entryId]!, 'Script source analysis');
-    if (!isWorkshopScriptEntry(entry)) throw new TypeError('Expected a script entry');
-    return Object.freeze({ entryId, content: entry.content.content });
-  }));
-}
-
 /** The members of an entry union that the Tavern host installs. */
 export type WorkshopInstallableEntry<Entry extends Readonly<{ type: WorkshopEntryKind }>> =
   Extract<Entry, Readonly<{ type: WorkshopInstallableEntryKind }>>;
@@ -330,15 +327,6 @@ export function isWorkshopInstallableEntry<Entry extends Readonly<{ type: Worksh
   entry: Entry,
 ): entry is WorkshopInstallableEntry<Entry> {
   return WORKSHOP_ENTRY_KIND_FACTS[entry.type].installable;
-}
-
-/** `[entryId, entry]` pairs of the entries the Tavern host installs, in key order. */
-export function workshopInstallableEntries<Entry extends Readonly<{ type: WorkshopEntryKind }>>(
-  entries: Readonly<Record<string, Entry>>,
-): [string, WorkshopInstallableEntry<Entry>][] {
-  return Object.entries(entries).filter(
-    (pair): pair is [string, WorkshopInstallableEntry<Entry>] => isWorkshopInstallableEntry(pair[1]),
-  );
 }
 
 /**

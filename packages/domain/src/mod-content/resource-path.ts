@@ -6,6 +6,15 @@ const MAX_PACKAGE_RESOURCE_PATH_LENGTH = 240;
 const MAX_PACKAGE_RESOURCE_REFERENCE_LENGTH = MAX_PACKAGE_RESOURCE_PATH_LENGTH * 3;
 const URL_SCHEME_PATTERN = /^[A-Za-z][A-Za-z\d+.-]*:/;
 
+export function hasUrlScheme(destination: string): boolean {
+  return URL_SCHEME_PATTERN.test(destination);
+}
+
+/** A destination outside the package: any URL scheme, or a protocol-relative URL. */
+export function isExternalResourceReference(destination: string): boolean {
+  return hasUrlScheme(destination) || destination.startsWith('//');
+}
+
 /** Package-root source identity for Markdown embedded outside a package file tree. */
 export const WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH = 'PACKAGE.md';
 
@@ -49,7 +58,7 @@ function assertTextShape(value: string, code: 'INVALID_SOURCE_PATH' | 'INVALID_T
     || value.includes('\n')
     || value.startsWith('/')
     || value.startsWith('./')
-    || URL_SCHEME_PATTERN.test(value)
+    || hasUrlScheme(value)
     || value.includes('?')
     || value.includes('#')
   ) {
@@ -86,7 +95,7 @@ function parseReference(reference: string): string[] {
   ) {
     throw new ResourcePathError('INVALID_TARGET_PATH');
   }
-  if (URL_SCHEME_PATTERN.test(reference) || reference.startsWith('//')) {
+  if (isExternalResourceReference(reference)) {
     throw new ResourcePathError('EXTERNAL_REFERENCE');
   }
   if (reference.startsWith('/')) {

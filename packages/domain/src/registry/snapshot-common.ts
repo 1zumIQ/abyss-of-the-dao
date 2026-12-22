@@ -1,3 +1,4 @@
+import { OPENING_DIRECTORY_MAX_BYTES } from '@daoyuan/domain/opening/directory';
 import { discordPublicAvatarUrlSchema } from '@daoyuan/schema/discord-avatar';
 import {
   WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN,
@@ -20,16 +21,13 @@ import {
 import { z } from 'zod';
 
 import {
-  workshopImageBlurDataUrlSchema,
   workshopNormalizedImageByteLengthSchema,
   workshopNormalizedImageEdgeSchema,
   workshopNormalizedImageMediaTypeSchema,
 } from '@daoyuan/domain/normalized-image';
+import { imageBlurDataUrlSchema } from '@daoyuan/content/images';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-import { publisherIdSchema, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
-import {
-  resolutionNodeIdSchemaV1,
-} from '@daoyuan/domain/resolution/contracts';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot-limits';
@@ -105,6 +103,8 @@ export const registryReleaseAvailabilitySchemaV1 = z.enum([
   'yanked',
 ]);
 
+export type RegistryReleaseAvailability = z.infer<typeof registryReleaseAvailabilitySchemaV1>;
+
 export const registryArtifactIdentitySchemaV1 = workshopTavernArtifactIdentitySchemaV1;
 
 export const registryReleaseDocumentLocatorSchemaV1 = z.strictObject({
@@ -121,7 +121,7 @@ const registryReleaseThumbnailLocatorShapeV1 = {
   mediaType: workshopNormalizedImageMediaTypeSchema,
   width: workshopNormalizedImageEdgeSchema,
   height: workshopNormalizedImageEdgeSchema,
-  blurDataURL: workshopImageBlurDataUrlSchema,
+  blurDataURL: imageBlurDataUrlSchema,
 } as const;
 
 export const registryReleaseThumbnailLocatorSchemaV1 = z.strictObject(
@@ -162,21 +162,6 @@ export const registryPublisherSummarySchemaV1 = z.strictObject({
 
 export const registryPublisherSummarySchemaV2 = registryPublisherSummarySchemaV1.extend({
   currentAvatarUrl: discordPublicAvatarUrlSchema.nullable(),
-});
-
-export const registryRelationMapSchemaV1 = z.record(
-  z.string().min(1),
-  semverRangeSchema,
-).superRefine((relations, context) => {
-  for (const targetId of Object.keys(relations)) {
-    if (!resolutionNodeIdSchemaV1.safeParse(targetId).success) {
-      context.addIssue({
-        code: 'custom',
-        path: [targetId],
-        message: 'Registry relation target must be a CardComponent or package ID',
-      });
-    }
-  }
 });
 
 export function addRegistryRelationIssues(
@@ -225,14 +210,13 @@ export type RegistryArtifactIdentityV1 = z.infer<
   typeof registryArtifactIdentitySchemaV1
 >;
 
-export const OPENING_DIRECTORY_MAX_CANONICAL_BYTES = 8 * 1_024 * 1_024;
 export const registryOpeningDirectoryPathnameSchemaV1 = z.string().regex(
   new RegExp(`^${REGISTRY_OBJECT_PATHNAME_PREFIX_V1}opening-directories/[0-9a-f]{64}\\.json$`, 'u'),
 );
 export const registryOpeningDirectoryLocatorSchemaV1 = z.strictObject({
   pathname: registryOpeningDirectoryPathnameSchemaV1,
   sha256: registrySha256Schema,
-  byteLength: registryByteLengthSchema.max(OPENING_DIRECTORY_MAX_CANONICAL_BYTES),
+  byteLength: registryByteLengthSchema.max(OPENING_DIRECTORY_MAX_BYTES),
 }).superRefine((value, context) => {
   if (value.pathname !== registryOpeningDirectoryPathnameV1(value.sha256)) {
     context.addIssue({ code: 'custom', path: ['pathname'], message: 'Opening directory pathname must contain its SHA-256' });

@@ -3,6 +3,7 @@ import {
   WORKSHOP_DYMOD_LIMITS,
   workshopDymodEntryDocumentPathSchemaAt,
 } from '@daoyuan/domain/dymod/contracts';
+import { stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { z } from 'zod';
 
 const DymodArchiveBuildProfileSchemaVersionV1 = 1 as const;
@@ -14,7 +15,6 @@ export const DYMOD_MAX_MANIFEST_BYTES = WORKSHOP_DYMOD_LIMITS.manifestBytes;
 export const DYMOD_MAX_ENTRY_DOCUMENT_BYTES = WORKSHOP_DYMOD_LIMITS.entryDocumentBytes;
 export const DYMOD_MAX_README_BYTES = WORKSHOP_DYMOD_LIMITS.readmeBytes;
 export const DYMOD_MAX_CSS_FILE_BYTES = WORKSHOP_DYMOD_LIMITS.cssBytes;
-export const DYMOD_MAX_PAYLOAD_FILE_BYTES = WORKSHOP_DYMOD_LIMITS.payloadBytes;
 
 /** The byte length every descriptor of a signed `.dymod` artifact admits. */
 export const dymodArtifactByteLengthSchema = z.number().int().positive()
@@ -200,13 +200,16 @@ export function isDymodArchiveEntryDocumentPath(path: string): boolean {
   return entryDocumentPath.safeParse(path).success;
 }
 
-export function getDymodEntryByteLimit(path: string): number | undefined {
-  if (path === 'manifest.json') return DYMOD_MAX_MANIFEST_BYTES;
-  if (path === 'README.md') return DYMOD_MAX_README_BYTES;
-  if (/^assets\/[a-z][a-z0-9_-]*\.css$/.test(path)) return DYMOD_MAX_CSS_FILE_BYTES;
+/** The byte limit of an archive path, or undefined for a path no archive holds. Readers use the default limits. */
+export function getDymodEntryByteLimit(
+  path: string,
+  limits: Pick<typeof DYMOD_ARCHIVE_LIMITS_V2, 'maxManifestBytes' | 'maxReadmeBytes' | 'maxCssFileBytes' | 'maxEntryDocumentBytes'>
+  = DYMOD_ARCHIVE_LIMITS_V2,
+): number | undefined {
+  if (path === 'manifest.json') return limits.maxManifestBytes;
+  if (path === 'README.md') return limits.maxReadmeBytes;
+  if (stylePathSchemaV1.safeParse(path).success) return limits.maxCssFileBytes;
   // Earlier versions' paths are a subset; the signed manifest admits paths.
-  if (isDymodArchiveEntryDocumentPath(path)) {
-    return DYMOD_MAX_ENTRY_DOCUMENT_BYTES;
-  }
+  if (isDymodArchiveEntryDocumentPath(path)) return limits.maxEntryDocumentBytes;
   return undefined;
 }

@@ -21,10 +21,11 @@ import {
   DYMOD_CONTENT_COMPILER_PROFILE_V4,
   type DymodContentCompilerProfileV1,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   submissionContentDataSchemaV1,
   submissionContentDataSchema,
+  type SubmissionContentData,
   type SubmissionContentDataV1,
 } from '@daoyuan/domain/submission/content';
 
@@ -201,12 +202,30 @@ function createContent(): SubmissionContentDataV1 {
   });
 }
 
+/** The V1 fixture as current content, whose entries state that they are additions. */
+function currentContent(
+  content: SubmissionContentDataV1 | SubmissionContentData,
+  scripts: Readonly<Record<string, unknown>> = {},
+): SubmissionContentData {
+  if ('contentVersion' in content) return content;
+  return {
+    ...content,
+    contentVersion: dymodTestContentVersion,
+    openingPresets: {},
+    entries: {
+      ...Object.fromEntries(Object.entries(content.entries).map(([id, entry]) => [id, { ...entry, operation: 'add' }])),
+      ...Object.fromEntries(Object.entries(scripts).map(([id, script]) => [id, { type: 'script', operation: 'add', content: script }])),
+    } as SubmissionContentData['entries'],
+    ordering: { ...content.ordering, openingPresetOrder: [], scriptOrder: Object.keys(scripts) },
+  };
+}
+
 function createInput(
-  content: CompileDymodContentInput['submissionContent'] = createContent(),
+  content: SubmissionContentDataV1 | SubmissionContentData = createContent(),
   layout: ImageLayout = 'package',
 ): CompileDymodContentInput {
   return {
-    submissionContent: content,
+    submissionContent: currentContent(content),
     verifiedPublicBlobs: [publicBlob(nightHash, 2, layout), publicBlob(snowHash, 1, layout)],
   };
 }
@@ -236,18 +255,8 @@ function createImagelessContent(): SubmissionContentDataV1 {
   });
 }
 
-/** The V1 fixture as current content, whose entries state that they are additions. */
 function asEntryContentV2(content: SubmissionContentDataV1, scripts: Readonly<Record<string, unknown>> = {}) {
-  return submissionContentDataSchema.parse({
-    ...content,
-    contentVersion: dymodTestContentVersion,
-    openingPresets: {},
-    entries: {
-      ...Object.fromEntries(Object.entries(content.entries).map(([id, entry]) => [id, { ...entry, operation: 'add' }])),
-      ...Object.fromEntries(Object.entries(scripts).map(([id, script]) => [id, { type: 'script', operation: 'add', content: script }])),
-    },
-    ordering: { ...content.ordering, openingPresetOrder: [], scriptOrder: Object.keys(scripts) },
-  });
+  return submissionContentDataSchema.parse(currentContent(content, scripts));
 }
 
 const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab9';
@@ -262,7 +271,7 @@ const script = {
 };
 
 function compiledDigest(compiled: ReturnType<typeof compileDymodContent>): string {
-  return createHash('sha256').update(requireCanonicalJson({
+  return createHash('sha256').update(canonicalizeJson({
     manifestVersion: compiled.manifestVersion,
     manifestPayloadSource: compiled.manifestPayloadSource,
     files: compiled.files.map((file) => ({
@@ -775,7 +784,7 @@ describe('dymod content compiler', () => {
     const content = createContent();
     const source = frozenSource(unusedHash, 3);
     expect(() => compileDymodContent({
-      submissionContent: {
+      submissionContent: currentContent({
         ...content,
         assets: {
           ...content.assets,
@@ -786,7 +795,7 @@ describe('dymod content compiler', () => {
             source,
           },
         },
-      },
+      }),
       verifiedPublicBlobs: [
         publicBlob(nightHash, 2),
         publicBlob(snowHash, 1),
@@ -799,7 +808,7 @@ describe('dymod content compiler', () => {
     const content = createContent();
     const source = frozenSource(unusedHash, 3);
     const result = compileDymodContent({
-      submissionContent: {
+      submissionContent: currentContent({
         ...content,
         assets: {
           ...content.assets,
@@ -810,7 +819,7 @@ describe('dymod content compiler', () => {
             source,
           },
         },
-      },
+      }),
       verifiedPublicBlobs: [
         publicBlob(nightHash, 2),
         publicBlob(snowHash, 1),
@@ -944,7 +953,7 @@ describe('dymod content compiler', () => {
   });
 
   it.each([
-    ['entry-content 1', () => createImagelessContent(), 2],
+    ['entry-content 1', () => currentContent(createImagelessContent()), 2],
     ['entry-content 2 with a script entry', () => asEntryContentV2(createImagelessContent(), { [scriptEntryId]: script }), 3],
   ] as const)('profile v4 down-levels an imageless %s release to the Manifest profile v3 emits', (_name, content, expected) => {
     const input: CompileDymodContentInput = { submissionContent: content(), verifiedPublicBlobs: [] };
@@ -1102,7 +1111,7 @@ describe('dymod content compiler replacements', () => {
     const compiled = compileDymodContent(withReplacement([appendOutfit, describeOutfit]));
     const published = [{ op: 'add', path: '/images/-', value: { url: publicBlob(outfitHash, 4).url, ...outfit } }, describeOutfit];
 
-    expect(fileSource(compiled, `characters/${replacementId}.json`)).toBe(requireCanonicalJson({ target, patch: published }));
+    expect(fileSource(compiled, `characters/${replacementId}.json`)).toBe(canonicalizeJson({ target, patch: published }));
     expect(compiled.entries[replacementId]).toEqual({ type: 'character', operation: 'replace', target, patch: published });
   });
 

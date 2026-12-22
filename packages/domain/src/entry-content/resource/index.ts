@@ -21,6 +21,11 @@ import {
 } from '@daoyuan/domain/entry-content';
 import { regexEntrySchemaV1, scriptEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
+  workshopEntryDefaultEnabled,
+  workshopEntryLabel,
+  workshopEntryLocalId,
+} from '@daoyuan/domain/entry-content/facts';
+import {
   WORKSHOP_ENTRY_KIND_FACTS,
   WORKSHOP_ENTRY_KINDS,
   type WorkshopEntryKind,
@@ -206,15 +211,12 @@ type ResourceContent = {
 };
 
 type ResourceKindBehavior<Kind extends WorkshopEntryResourceKind> = Readonly<{
-  /** Metadata seeded from an imported native object. */
-  metadataOf: (content: ResourceContent[Kind]) => WorkshopEntryResourceMetadata;
   /** The effective native body: the resource with the reference metadata applied. */
   project: (content: ResourceContent[Kind], metadata: WorkshopEntryResourceMetadata) => ResourceContent[Kind];
 }>;
 
 const RESOURCE_KIND_BEHAVIOR: { readonly [Kind in WorkshopEntryResourceKind]: ResourceKindBehavior<Kind> } = {
   regex: {
-    metadataOf: (content) => ({ name: content.scriptName, enabled: !content.disabled, localId: content.id }),
     project: (content, metadata) => ({
       ...content,
       id: metadata.localId ?? content.id,
@@ -223,17 +225,19 @@ const RESOURCE_KIND_BEHAVIOR: { readonly [Kind in WorkshopEntryResourceKind]: Re
     }),
   },
   script: {
-    metadataOf: (content) => ({ name: content.name, enabled: content.enabled, localId: null }),
     project: (content, metadata) => ({ ...content, name: metadata.name, enabled: metadata.enabled }),
   },
 };
 
-/** The metadata a reference carries, read without its resource. */
-export function workshopEntryResourceMetadata(reference: WorkshopEntryResourceReference): WorkshopEntryResourceMetadata {
+/** The metadata a reference carries, or a new entry takes from its native resource. */
+export function workshopEntryResourceMetadata(
+  entry: WorkshopEntryResourceReference | WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
+): WorkshopEntryResourceMetadata {
+  const localId = workshopEntryLocalId(entry);
   return {
-    name: reference.name,
-    enabled: reference.enabled,
-    localId: reference.type === 'regex' ? reference.localId : null,
+    name: workshopEntryLabel(entry),
+    enabled: workshopEntryDefaultEnabled(entry),
+    localId: typeof localId === 'string' ? localId : null,
   };
 }
 
@@ -275,15 +279,6 @@ export function parseEntryContentResource<Kind extends WorkshopEntryResourceKind
     throw new EntryContentResourceMismatchError(`Entry content resource is ${resource.type}, expected ${kind}`);
   }
   return resource as WorkshopEntryResourceContent<Kind>;
-}
-
-/** Seed metadata of a new entry from its resource. */
-export function seedWorkshopEntryResourceMetadata(
-  resource: WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
-): WorkshopEntryResourceMetadata {
-  return resource.type === 'regex'
-    ? RESOURCE_KIND_BEHAVIOR.regex.metadataOf(resource.content)
-    : RESOURCE_KIND_BEHAVIOR.script.metadataOf(resource.content);
 }
 
 export class EntryContentResourceMismatchError extends Error {

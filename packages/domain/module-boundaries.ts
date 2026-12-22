@@ -20,6 +20,11 @@ export default {
   },
   testSupportEntries: [
     {
+      id: 'domain.test.tavern-snapshot-writers',
+      entryFile: 'packages/domain/src/tavern/testing/snapshot-writers.ts',
+      importPath: '@daoyuan/domain/tavern/testing/snapshot-writers',
+    },
+    {
       id: 'domain.test.solver-semantic-vectors',
       entryFile: 'packages/domain/src/resolution/testing/semantic-vectors.ts',
       importPath: '@daoyuan/domain/resolution/testing/semantic-vectors',
@@ -69,6 +74,7 @@ export default {
       'crypto.ed25519',
       'crypto.errors',
       'crypto.sha256',
+      'domain.assets',
       'domain.dymod',
       'domain.entry-content',
       'domain.mod-content',
@@ -85,7 +91,7 @@ export default {
       'effect-kit.ports',
       'effect-kit.run',
     ],
-    'domain.assets': ['domain.mod-content', 'domain.dymod', 'domain.entry-content.resource', 'domain.normalized-image'],
+    'domain.assets': ['content.images', 'domain.mod-content', 'domain.dymod', 'domain.entry-content.resource', 'domain.normalized-image'],
     'domain.content-diff': ['domain.entry-content', 'domain.mod-content', 'domain.dymod'],
     'domain.content-diff.computation': [
       'domain.entry-patch',
@@ -108,11 +114,11 @@ export default {
     'domain.entry-content.facts': [
       'content.wiki-dataset',
       'domain.entry-content',
-      'domain.entry-content.resource',
       'domain.entry-patch',
+      'schema.text',
     ],
     'domain.entry-content.draft-content': ['content.images', 'domain.mod-content', 'domain.dymod', 'schema.text'],
-    'domain.entry-content.resource': ['domain.entry-content', 'domain.mod-content'],
+    'domain.entry-content.resource': ['domain.entry-content', 'domain.entry-content.facts', 'domain.mod-content'],
     'domain.entry-content.kind-content': [
       'content.images',
       'domain.dymod',
@@ -140,7 +146,7 @@ export default {
       'domain.dymod',
       'domain.tavern',
     ],
-    'domain.readme-preview': ['domain.dymod'],
+    'domain.readme-preview': ['domain.dymod', 'schema.text'],
     'domain.resource-references': [
       'domain.entry-content.resource',
       'domain.dymod',
@@ -180,6 +186,7 @@ export default {
     ],
     'domain.entry-index': [
       'schema.deep-freeze',
+      'schema.origin',
       'domain.dymod',
       'domain.entry-content.facts',
       'domain.mod-content',
@@ -195,8 +202,9 @@ export default {
       'domain.normalized-image',
       'schema.versioned-envelope',
     ],
-    'domain.opening': ['domain.dymod', 'schema.text', 'schema.versioned-envelope', 'domain.mod-content'],
+    'domain.opening': ['domain.dymod', 'domain.entry-content', 'schema.text', 'schema.versioned-envelope', 'domain.mod-content'],
     'domain.tavern': [
+      'domain.entry-patch',
       'content.character.registry',
       'domain.registry-limits',
       'crypto.sha256',
@@ -220,7 +228,6 @@ export default {
       'domain.entry-content.facts',
       'domain.mod-content',
       'domain.normalized-image',
-      'domain.resolution',
       'domain.resource-references',
       'domain.submission',
       'schema.canonical-json',
@@ -257,6 +264,5 @@ export default {
   exclusiveEntryFamilies: ['entry-kind-behavior', 'entry-kind-host-abi'],
   // Script Review stays a sibling: per-kind behavior never depends on it.
   forbiddenImports: { families: { 'entry-kind-behavior': ['@daoyuan/script-review'] } },
-  srcTopLevelRoots: ['packages/domain/src'],
   strictSourceRoots: ['packages/domain/src'],
 } satisfies WorkspaceBoundaries;

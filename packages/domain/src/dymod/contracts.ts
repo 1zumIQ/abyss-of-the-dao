@@ -1,7 +1,7 @@
 import { classifyWorkshopSemverRange } from '@daoyuan/domain/mod-content/semver-policy';
 import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
 import { z } from 'zod';
-import { WORKSHOP_RELEASE_ENTRY_ID_SOURCE } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_RELEASE_ENTRY_ID_SOURCE, CARD_COMPONENT_ID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
@@ -16,12 +16,14 @@ import {
   workshopDymodReleaseAssetPathnameSchemaV2,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   refineNormalizedImageBlobId,
-  workshopImageBlurDataUrlSchema,
   workshopNormalizedImageByteLengthSchema,
   workshopNormalizedImageEdgeSchema,
   workshopNormalizedImageMediaTypeSchema,
 } from '@daoyuan/domain/normalized-image';
+import { imageBlurDataUrlSchema } from '@daoyuan/content/images';
 import {
   assetIdSchema,
   assetPathSchemaV1,
@@ -52,6 +54,7 @@ import {
   withWorkshopEntryOperations,
   type WorkshopEntryContentVersion,
   type WorkshopEntryKind,
+  workshopPackageOrderingSchemaAt,
 } from '@daoyuan/domain/entry-content';
 import {
   workshopEntryArchiveDirectory,
@@ -105,6 +108,21 @@ export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
   releaseImageBytes: 1024 * 1024 * 1024,
 } as const);
 
+/** Whether a release's images fit its count and size limits. Equal bytes count once. */
+export function workshopReleaseImagesWithinLimits(
+  images: readonly Readonly<{ blobId: string; width: number; height: number; byteLength: number }>[],
+): boolean {
+  const bytesByBlobId = new Map(images.map(({ blobId, byteLength }) => [blobId, byteLength]));
+  return images.length <= WORKSHOP_DYMOD_LIMITS.imageCount
+    && images.every(({ width, height, byteLength }) => (
+      width <= WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
+      && height <= WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
+      && byteLength <= WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
+    ))
+    && [...bytesByBlobId.values()].reduce((sum, byteLength) => sum + byteLength, 0)
+      <= WORKSHOP_DYMOD_LIMITS.releaseImageBytes;
+}
+
 const keyIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/u);
 const signatureValueSchema = canonicalBase64UrlBytesSchema(
   64,
@@ -112,7 +130,7 @@ const signatureValueSchema = canonicalBase64UrlBytesSchema(
 );
 const semverRangeSchema = z.string().min(1).refine((value) => classifyWorkshopSemverRange(value) === 'stable');
 const cardComponentIdSchema = normalizedTextSchema.regex(
-  /^daoyuan\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
+  CARD_COMPONENT_ID_PATTERN,
 );
 const relationTargetIdSchema = z.union([
   cardComponentIdSchema,
@@ -234,14 +252,6 @@ export const workshopDymodManifestSchemaV1 = z.strictObject({
   }),
 });
 
-export const workshopDymodProtectedSignatureSchemaV1 = z.strictObject({
-  context: z.literal(WORKSHOP_DYMOD_SIGNATURE_CONTEXT),
-  schemaVersion: z.literal(1),
-  algorithm: z.literal('Ed25519'),
-  keyId: keyIdSchema,
-  payload: workshopDymodManifestPayloadSchemaV1,
-});
-
 /**
  * The release-level default always restates the native switch in the signed
  * body. A replacement has neither: a patch that changes its target's switch
@@ -281,7 +291,7 @@ export const workshopReleaseAssetShapeV1 = {
   path: assetPathSchemaV1,
   pathname: workshopDymodReleaseAssetPathnameSchemaV1,
   normalizerVersion: workshopDymodImageNormalizerVersionSchemaV1,
-  blurDataURL: workshopImageBlurDataUrlSchema,
+  blurDataURL: imageBlurDataUrlSchema,
   blobId: blobIdSchema,
   sha256: sha256Schema,
   byteLength: workshopNormalizedImageByteLengthSchema,
@@ -431,14 +441,6 @@ export const workshopDymodManifestPayloadSchemaV2 = z.strictObject({
 
 export const workshopDymodManifestSchemaV2 = z.strictObject({ schemaVersion: z.literal(2), payload: workshopDymodManifestPayloadSchemaV2, signature: workshopDymodManifestSchemaV1.shape.signature });
 
-export function workshopPackageOrderingSchemaAt(version: WorkshopEntryContentVersion) {
-  return z.strictObject({
-    ...workshopEntryOrderingShapeAt(version),
-    styleOrder: z.array(stylePathSchemaV1),
-    openingPresetOrder: z.array(entryIdSchema),
-  });
-}
-
 /**
  * Manifest v3 fields at one entry-content version: the signed tag, entry
  * index, archive documents and entry orderings all come from that version.
@@ -477,9 +479,20 @@ export const workshopDymodManifestSchemaV3 = z.strictObject({ schemaVersion: z.l
  */
 export const workshopDymodManifestSchemaV4 = z.strictObject({ schemaVersion: z.literal(4), payload: workshopDymodManifestPayloadSchemaV3, signature: workshopDymodManifestSchemaV1.shape.signature });
 export const workshopDymodManifestWireSchema = z.discriminatedUnion('schemaVersion', [workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2, workshopDymodManifestSchemaV3, workshopDymodManifestSchemaV4]);
-export const workshopDymodProtectedSignatureSchemaV2 = z.strictObject({ ...workshopDymodProtectedSignatureSchemaV1.shape, schemaVersion: z.literal(2), payload: workshopDymodManifestPayloadSchemaV2 });
-export const workshopDymodProtectedSignatureSchemaV3 = z.strictObject({ ...workshopDymodProtectedSignatureSchemaV1.shape, schemaVersion: z.literal(3), payload: workshopDymodManifestPayloadSchemaV3 });
-export const workshopDymodProtectedSignatureSchemaV4 = z.strictObject({ ...workshopDymodProtectedSignatureSchemaV1.shape, schemaVersion: z.literal(4), payload: workshopDymodManifestPayloadSchemaV3 });
+
+/** What a Manifest signature covers: its wire version and whole payload under one context, algorithm and key. */
+export function workshopDymodProtectedSignatureValue(
+  manifest: Pick<z.infer<typeof workshopDymodManifestWireSchema>, 'schemaVersion' | 'payload'>,
+  keyId: string,
+) {
+  return {
+    algorithm: 'Ed25519' as const,
+    context: WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
+    keyId,
+    payload: manifest.payload,
+    schemaVersion: manifest.schemaVersion,
+  };
+}
 export const workshopReleaseDocumentSchemaV2 = z.strictObject({
   ...workshopReleaseDocumentBaseSchemaV1.shape,
   schemaVersion: z.literal(2),
@@ -538,29 +551,51 @@ export function normalizeWorkshopReleaseDocument(document: z.infer<typeof worksh
   } as WorkshopReleaseDocument;
 }
 
-const rawPublicKeySchema = canonicalBase64UrlBytesSchema(32);
+export const dymodTrustDomainSchema = z.enum(['production', 'preview']);
+
+export const dymodRawPublicKeyValueSchema = canonicalBase64UrlBytesSchema(
+  32,
+  'Expected a canonical unpadded Base64URL 32-byte Ed25519 public key',
+);
+
+/**
+ * The public keys a trust domain accepts, by key ID. The strict envelope below
+ * and the runtime codec in `./key-registry` both carry this map.
+ */
+export const dymodTrustedPublicKeysSchema = z.record(keyIdSchema, z.strictObject({
+  algorithm: z.literal('Ed25519'),
+  format: z.literal('raw'),
+  encoding: z.literal('base64url'),
+  value: dymodRawPublicKeyValueSchema,
+})).refine(
+  (keys) => Object.keys(keys).length > 0,
+  'At least one trusted public key is required',
+).refine(
+  (keys) => Object.keys(keys).length <= WORKSHOP_DYMOD_LIMITS.trustedPublicKeys,
+  `At most ${WORKSHOP_DYMOD_LIMITS.trustedPublicKeys} trusted public keys are allowed`,
+).superRefine((keys, context) => {
+  const keyIdByMaterial = new Map<string, string>();
+  for (const [keyId, { value }] of Object.entries(keys)) {
+    const previousKeyId = keyIdByMaterial.get(value);
+    if (previousKeyId === undefined) {
+      keyIdByMaterial.set(value, keyId);
+      continue;
+    }
+    context.addIssue({
+      code: 'custom',
+      path: [keyId, 'value'],
+      message: `Public key material is already registered as ${previousKeyId}`,
+    });
+  }
+});
+
 export const workshopDymodPublicKeyRegistryEnvelopeSchemaV1 = z.strictObject({
   schemaVersion: z.literal(
     WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_SCHEMA_VERSION,
   ),
   data: z.strictObject({
-    trustDomain: z.enum(['production', 'preview']),
-    keys: z.record(keyIdSchema, z.strictObject({
-      algorithm: z.literal('Ed25519'),
-      format: z.literal('raw'),
-      encoding: z.literal('base64url'),
-      value: rawPublicKeySchema,
-    })).refine((keys) => Object.keys(keys).length > 0)
-      .refine(
-        (keys) => (
-          Object.keys(keys).length <= WORKSHOP_DYMOD_LIMITS.trustedPublicKeys
-        ),
-      )
-      .refine(
-        (keys) => new Set(
-          Object.values(keys).map(({ value }) => value),
-        ).size === Object.keys(keys).length,
-      ),
+    trustDomain: dymodTrustDomainSchema,
+    keys: dymodTrustedPublicKeysSchema,
   }),
 });
 
