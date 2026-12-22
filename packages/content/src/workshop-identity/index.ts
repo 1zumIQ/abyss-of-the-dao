@@ -255,6 +255,8 @@ export function workshopModalEntryEmbedPath(
 
 /** The embed page that hands Character Creator the opening-preset directory. */
 export const WORKSHOP_OPENING_PRESETS_EMBED_PATH = `${WORKSHOP_EMBED_ROOT}/opening-presets` as const;
+/** Where the running Workshop reports its database's columns to the next version's deployment gate. */
+export const WORKSHOP_DATABASE_COLUMNS_PATH = '/workshop/api/healthz/database';
 
 /** The paths a Workshop embed reports when its content is missing or failed to render. */
 export const WORKSHOP_EMBED_NOT_FOUND_PATH = `${WORKSHOP_EMBED_ROOT}/not-found` as const;

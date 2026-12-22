@@ -49,6 +49,12 @@ export default {
       'monitoring.effect',
       'monitoring.failure-phase',
     ],
+    'database.workshop.schema-columns': [
+      'database.workshop.contract',
+      'database.workshop.schema',
+      'effect-kit.ports',
+      'schema.versioned-envelope',
+    ],
     'database.tooling.workshop': ['database.workshop.contract', 'database.workshop.schema', 'monitoring.failure-limits'],
     'database.workshop.cleanup-outbox': [
       'database.workshop.contract',
