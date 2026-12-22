@@ -2,11 +2,7 @@
  * Accessible names from Wiki detail catalogs, which this workspace may not
  * import (see `./app-copy`). Each group mirrors one catalog, keyed as it is.
  */
-function catalog<const Messages extends Readonly<Record<string, string>>>(messages: Messages) {
-  return (key: keyof Messages & string, parameters: Readonly<Record<string, string>> = {}) => (
-    messages[key]!.replace(/\{(\w+)\}/gu, (match, name: string) => parameters[name] ?? match)
-  );
-}
+import { catalog } from './app-copy';
 
 /** apps/wiki/src/shared/workshop/messages.ts */
 export const wikiWorkshop = catalog({

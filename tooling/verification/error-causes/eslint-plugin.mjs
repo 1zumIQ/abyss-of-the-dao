@@ -10,6 +10,7 @@
  * `no-defect-as-failure` is a ratchet against Effect code that hides a bug
  * among its failures, and `map-error-keeps-cause` keeps a mapped failure's cause.
  */
+import { effectFunction, effectModuleBindings, memberName } from '../effect-rules/effect-bindings.mjs';
 import { ratchetRule } from '../lint-baseline/baseline.mjs';
 
 const errorClassName = /Error$/u;
@@ -54,10 +55,7 @@ function references(node, names, visitorKeys) {
 
 /** The method a call invokes on its receiver, such as `catch` in `promise.catch(...)` or `promise['catch'](...)`. */
 function calledMethod(call) {
-  const callee = call.callee;
-  if (callee?.type !== 'MemberExpression') return null;
-  if (!callee.computed) return callee.property.type === 'Identifier' ? callee.property.name : null;
-  return callee.property.type === 'Literal' && typeof callee.property.value === 'string' ? callee.property.value : null;
+  return call.callee?.type === 'MemberExpression' ? memberName(call.callee) : null;
 }
 
 /** Whether `fn` is a promise rejection handler: `.catch(fn)` or `.then(onFulfilled, fn)`. */
@@ -375,34 +373,19 @@ const effectCatchers = new Set([
 ]);
 const effectIgnores = new Set(['ignore', 'ignoreCause']);
 
-function memberName(member) {
-  if (member.type !== 'MemberExpression') return null;
-  if (!member.computed) return member.property.type === 'Identifier' ? member.property.name : null;
-  return member.property.type === 'Literal' && typeof member.property.value === 'string' ? member.property.value : null;
-}
-
-/** The names an import binds to the Effect module: `import * as Effect from 'effect/Effect'`. */
-function effectNamespaces(node) {
-  const source = node.source.value;
-  return node.specifiers.filter((specifier) => (source === 'effect/Effect' && specifier.type === 'ImportNamespaceSpecifier')
-    || (source === 'effect' && specifier.type === 'ImportSpecifier'
-      && (specifier.imported.name ?? specifier.imported.value) === 'Effect')).map((specifier) => specifier.local.name);
-}
-
 /**
- * Visitors that call `check(call, handler)` for every `Effect.<method>(…)`,
- * with the handler in its last argument, data-first or in a pipe.
+ * Visitors that call `check(call, handler, functionOf)` for every call of the
+ * `effect/Effect` function `method`, however it was imported, with the handler
+ * in its last argument, data-first or in a pipe. `functionOf` names the Effect
+ * function another expression refers to.
  */
-function effectHandlerVisitors(method, check) {
-  const namespaces = new Set();
+function effectHandlerVisitors(sourceCode, method, check) {
+  let bindings;
+  const functionOf = (node) => (node ? effectFunction(node, bindings, sourceCode) : null);
   return {
-    ImportDeclaration(node) {
-      for (const name of effectNamespaces(node)) namespaces.add(name);
-    },
+    Program(node) { bindings = effectModuleBindings(node); },
     CallExpression(node) {
-      const { callee } = node;
-      if (callee.type !== 'MemberExpression' || callee.object.type !== 'Identifier') return;
-      if (namespaces.has(callee.object.name) && memberName(callee) === method) check(node, node.arguments.at(-1), namespaces);
+      if (functionOf(node.callee) === method) check(node, node.arguments.at(-1), functionOf);
     },
   };
 }
@@ -430,10 +413,9 @@ const noDefectAsFailure = ratchetRule({
       defectAsFailure: 'This turns every bug in the step into a failure. Raise a refusal with `yield* Effect.fail(…)`, wrap the call that throws one in `Effect.try` or `portStep`, or use `failWithRecordedDefects` where a step settles every failure (docs/development/effect.md#failures).',
     },
   },
-  create(_context, report) {
-    return effectHandlerVisitors('catchDefect', (call, handler, namespaces) => {
-      const isFail = (node) => node?.type === 'MemberExpression' && node.object.type === 'Identifier'
-        && namespaces.has(node.object.name) && memberName(node) === 'fail';
+  create(context, report) {
+    return effectHandlerVisitors(context.sourceCode, 'catchDefect', (call, handler, functionOf) => {
+      const isFail = (node) => functionOf(node) === 'fail';
       const forwards = () => {
         const [parameter] = handler.params;
         const returned = onlyReturned(handler);
@@ -478,7 +460,7 @@ const mapErrorKeepsCause = {
   },
   create(context) {
     const { visitorKeys } = context.sourceCode;
-    return effectHandlerVisitors('mapError', (_call, handler) => {
+    return effectHandlerVisitors(context.sourceCode, 'mapError', (_call, handler) => {
       if (!isInlineFunction(handler)) return;
       const [parameter] = handler.params;
       const keeps = parameter?.type === 'ObjectPattern'
@@ -507,10 +489,9 @@ const explainedEffectDiscard = {
   },
   create(context) {
     const { sourceCode } = context;
-    // Names bound to the Effect module, and `ignore`-style functions imported by name.
-    const namespaces = new Set();
-    const ignores = new Map();
+    let bindings;
     let comments;
+    const functionOf = (node) => (node ? effectFunction(node, bindings, sourceCode) : null);
     const explained = (node) => {
       comments ??= sourceCode.getAllComments();
       let statement = node;
@@ -518,12 +499,10 @@ const explainedEffectDiscard = {
       const lines = new Set([node.loc.start.line - 1, statement.loc.start.line - 1]);
       return comments.some((comment) => lines.has(comment.loc.end.line) && !/^\s*oxlint-/u.test(comment.value));
     };
-    const isEffect = (node) => node?.type === 'Identifier' && namespaces.has(node.name);
     /** `Effect.void`, `Effect.succeed()` or `Effect.succeed(undefined)`. */
     const isVoidEffect = (node) => {
-      if (node?.type === 'MemberExpression') return isEffect(node.object) && memberName(node) === 'void';
-      if (node?.type !== 'CallExpression' || node.callee.type !== 'MemberExpression') return false;
-      if (!isEffect(node.callee.object) || memberName(node.callee) !== 'succeed') return false;
+      if (node?.type !== 'CallExpression') return functionOf(node) === 'void';
+      if (functionOf(node.callee) !== 'succeed') return false;
       const [value] = node.arguments;
       return value === undefined || isNothing(value);
     };
@@ -534,27 +513,19 @@ const explainedEffectDiscard = {
       if (!explained(node)) context.report({ node, messageId: 'discard', data: { name } });
     };
     return {
-      ImportDeclaration(node) {
-        for (const name of effectNamespaces(node)) namespaces.add(name);
-        if (node.source.value !== 'effect/Effect') return;
-        for (const specifier of node.specifiers) {
-          if (specifier.type !== 'ImportSpecifier') continue;
-          const imported = specifier.imported.name ?? specifier.imported.value;
-          if (effectIgnores.has(imported)) ignores.set(specifier.local.name, imported);
-        }
-      },
+      Program(node) { bindings = effectModuleBindings(node); },
       MemberExpression(node) {
-        const name = memberName(node);
-        if (isEffect(node.object) && name !== null && effectIgnores.has(name)) report(node, `Effect.${name}`);
+        const name = functionOf(node);
+        if (effectIgnores.has(name)) report(node, `Effect.${name}`);
       },
       Identifier(node) {
-        const imported = ignores.get(node.name);
-        if (imported === undefined || node.parent?.type === 'ImportSpecifier') return;
+        if (!effectIgnores.has(bindings.named.get(node.name)) || node.parent?.type === 'ImportSpecifier') return;
         if (node.parent?.type === 'MemberExpression' && node.parent.property === node && !node.parent.computed) return;
-        report(node, `Effect.${imported}`);
+        const name = functionOf(node);
+        if (name !== null) report(node, `Effect.${name}`);
       },
       CallExpression(node) {
-        const name = node.callee.type === 'MemberExpression' && isEffect(node.callee.object) ? memberName(node.callee) : null;
+        const name = functionOf(node.callee);
         if (name === null || !effectCatchers.has(name)) return;
         const handlers = node.arguments.flatMap((argument) => (argument.type === 'ObjectExpression'
           ? argument.properties.map((property) => (property.type === 'Property' ? property.value : null))

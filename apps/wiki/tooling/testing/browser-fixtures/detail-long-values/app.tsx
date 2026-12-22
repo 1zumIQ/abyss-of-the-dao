@@ -7,6 +7,7 @@ import type { WikiCharacterFacets } from '@daoyuan/content/wiki-dataset/characte
 import { workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { MODAL_FRAME_ACTION_CLASS_NAME, ModalFrame } from '@daoyuan/modal/frame';
+import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/vertical-cover';
 import { CharacterDetailContent } from '@/features/modal/character/CharacterDetailContent';
 import type { CharacterEntry } from '@/features/modal/character/character-entry';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
@@ -94,9 +95,7 @@ function Fixture() {
     >
       <CharacterDetailContent
         entry={entry}
-        favorite={false}
-        showDesktopActions={false}
-        isMobileViewport={matchMedia('(max-width: 45rem)').matches}
+        isMobileViewport={matchMedia(MOBILE_MODAL_QUERY).matches}
       />
     </ModalFrame>
   </AppRouterContext.Provider>;

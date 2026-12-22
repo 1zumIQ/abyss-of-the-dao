@@ -106,7 +106,11 @@ describe('runCli', () => {
   it('keeps operation and child output out of the envelope and redacts the log', async () => {
     const envelope = await finishedRun('noisy');
 
-    expect(envelope).toMatchObject({ status: 'passed', data: { workspace: join(repositoryRoot, 'tooling/daoyuan-ops-cli') } });
+    expect(envelope).toMatchObject({ status: 'passed', data: {
+      workspace: join(repositoryRoot, 'tooling/daoyuan-ops-cli'),
+      // The worker's own loader setting never reaches a command the operation starts.
+      loaderTsconfig: null,
+    } });
     const log = await readFile(join(repositoryRoot, envelope.logPath!), 'utf8');
     expect(log).toContain('console noise Bearer [Redacted]');
     expect(log).toContain('raw stdout noise');

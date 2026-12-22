@@ -1,5 +1,6 @@
 import { defineOperation } from '../../../kernel/operation';
-import { describeSubmission, operatorClient } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
+import { describeSubmission } from '../stages';
 import { readScriptReview, readSubmission, readSubmissionFindings } from '../client';
 import { readReviewDiff } from '../review-client';
 import { workshopSubmissionStatusContract } from '../review-contract';

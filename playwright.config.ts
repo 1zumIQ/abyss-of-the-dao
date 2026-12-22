@@ -1,23 +1,25 @@
 import { randomBytes } from 'node:crypto';
 import { defineConfig, devices, type Project } from '@playwright/test';
+import { developmentZones } from './packages/config/development-ports';
 import { retries, trace } from './packages/config/testing/playwright';
 import {
   CATALOG_ASSET_ORIGIN_READY_PATH,
   catalogAssetOrigin,
 } from './e2e/fixtures/catalog-asset-origin-address';
 import { onlySelectsStandaloneFixtures } from './e2e/fixtures/standalone-selection';
+import { wikiOrigin, wikiPort } from './e2e/fixtures/wiki-origin';
 import { selectedWikiSuite, type DevelopmentZone } from './e2e/fixtures/wiki-suites';
 
 const builtWiki = process.env.DAOYUAN_E2E_BUILT_WIKI === 'true';
 const ownServers = builtWiki || process.env.DAOYUAN_E2E_OWN_SERVERS === 'true';
 const reuseExistingServer = !ownServers && !process.env.CI;
 const externalBaseUrl = ownServers ? undefined : process.env.PLAYWRIGHT_BASE_URL;
-const baseURL = externalBaseUrl ?? 'http://127.0.0.1:3000';
+const baseURL = externalBaseUrl ?? wikiOrigin;
 const wikiProvider = builtWiki ? 'cloudflare' : ownServers ? undefined : process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER;
 // One Wiki suite runs only its specs and starts only the zones they open.
 // Without one, every spec runs against every zone.
 const suite = builtWiki ? undefined : selectedWikiSuite(process.env.DAOYUAN_E2E_SUITE);
-const zones: readonly DevelopmentZone[] = suite?.zones ?? ['wiki', 'workshop', 'scripts', 'check-ip', 'notifications'];
+const zones: readonly DevelopmentZone[] = suite?.zones ?? developmentZones;
 // CI isolates the suites from external services: a generated session key and,
 // for Workshop, the signed local Worker instead of the development zone.
 const isolated = ownServers && !builtWiki && process.env.DAOYUAN_E2E_LOCAL_WORKSHOP === 'true';
@@ -26,10 +28,10 @@ const localWorkshop = isolated && zones.includes('workshop');
 const builtWikiCommand = [
   'pnpm --filter @daoyuan/wiki seed:wiki-datasets &&',
   'pnpm --filter @daoyuan/wiki exec wrangler dev --config dist/server/wrangler.json',
-  '--local --persist-to .wrangler/state --ip 127.0.0.1 --port 3000 --env-file /dev/null',
+  `--local --persist-to .wrangler/state --ip 127.0.0.1 --port ${wikiPort} --env-file /dev/null`,
   '--var DAOYUAN_ENVIRONMENT:development',
   `--var DAOYUAN_ASSET_ORIGIN:${catalogAssetOrigin}`,
-  '--var NEXT_PUBLIC_SITE_URL:http://127.0.0.1:3000 --var DAOYUAN_AUTH_ORIGIN:http://127.0.0.1:3000',
+  `--var NEXT_PUBLIC_SITE_URL:${wikiOrigin} --var DAOYUAN_AUTH_ORIGIN:${wikiOrigin}`,
 ].join(' ');
 // The development launcher `pnpm dev` runs, with only the selected zones.
 // The suite starts it directly, so its Turbo task keys on those zones and
@@ -137,11 +139,13 @@ export default defineConfig({
           command: webServerCommand,
           env: {
             DAOYUAN_ASSET_ORIGIN: catalogAssetOrigin,
+            // The launcher computes the same port; Wiki's own dev:cloudflare reads it.
+            DAOYUAN_WIKI_PORT: String(wikiPort),
             // The real anonymous session and cookie-probe routes require a
             // 32-byte key. Generate one just for this isolated test server.
             ...(isolated ? { DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64') } : {}),
           },
-          url: 'http://127.0.0.1:3000/v51',
+          url: `${wikiOrigin}/v51`,
           reuseExistingServer,
           // A cold CI start includes catalog seeding and Vite compilation.
           // This bounds server readiness only, before any test or timing sample.
@@ -153,8 +157,8 @@ export default defineConfig({
         // would race their startup. These entries only wait for each started
         // zone behind the Wiki's proxy.
         ...(wikiProvider ? [] : [
-          ...(zones.includes('workshop') ? ['http://127.0.0.1:3000/workshop'] : []),
-          ...(zones.includes('scripts') ? ['http://127.0.0.1:3000/scripts/fixture.html'] : []),
+          ...(zones.includes('workshop') ? [`${wikiOrigin}/workshop`] : []),
+          ...(zones.includes('scripts') ? [`${wikiOrigin}/scripts/fixture.html`] : []),
         ]).map((url) => ({
           command: 'node -e "setInterval(() => {}, 1 << 30)"',
           url,

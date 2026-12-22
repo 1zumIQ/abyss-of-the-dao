@@ -85,7 +85,7 @@ the candidate caller separately. From the repository root with actionlint,
 PyYAML, Git and jq installed, run
 
 ```bash
-actionlint .github/workflows/{audit-nightly,benchmark,check,check-current-pr,check-promote}.yml
+actionlint .github/workflows/{audit-nightly,benchmark,cache-maintenance,check,check-current-pr,check-promote}.yml
 python3 - <<'PYTHON'
 from pathlib import Path
 import yaml
@@ -289,8 +289,8 @@ browser and runs the tests, which still enforce their own limits.
 Routing and layout distribute
 cases from the same file across workers, including the 38 parity cases.
 Two browsers per Wiki server leave resources for compilation and hydration.
-In Full CI, Wiki, Editor & Previewer and Capabilities record Playwright
-traces on the first retry. Passing tests avoid collecting DOM snapshots
+Every suite that retries in Full CI records Playwright traces on the first
+retry. Passing tests avoid collecting DOM snapshots
 during keyboard navigation, repeated page loads and CPU-throttled
 interactions. Without retries, these suites retain traces on failure.
 Each job's arguments are part of its Turbo hash. In the

@@ -1,9 +1,10 @@
 import type { ScriptReviewProvision } from '@daoyuan/app-manifest/provisions';
 
+import { publishAgentSdkWithWrangler } from '../agent-sdk/wrangler-publication';
 import { workshopCloudflareCredentials } from '../storage/provision';
-import { WORKSHOP_PRIVATE_BUCKET_NAMES } from '../storage/private-bucket-names';
+import { WORKSHOP_BUCKET_NAMES } from '../storage/bucket-names';
 import { createCloudflareLifecycleClient, syncScriptReviewLifecycle } from '../storage/sync-script-review-lifecycle';
-import { publishReviewSdkWithWrangler } from './publish-review-sdk';
+import { reviewSdkSource } from './publish-review-sdk';
 
 /** Script Review storage, for `storage lifecycle sync` and `storage review-sdk publish`. */
 export const workshopScriptReview = {
@@ -11,16 +12,17 @@ export const workshopScriptReview = {
   syncLifecycle({ target, apply, credentials }, context) {
     const dependencies = {
       ...createCloudflareLifecycleClient({
-        accountId: credentials.accountId,
-        bucket: WORKSHOP_PRIVATE_BUCKET_NAMES[target],
-        token: credentials.apiToken,
+        ...credentials,
+        bucket: WORKSHOP_BUCKET_NAMES.private[target],
       }),
       log: context.log,
     };
     return syncScriptReviewLifecycle(target, apply, dependencies);
   },
   // Nothing reads a publication until an operator sets `sdk_revision` to its commit.
-  publishSdk: ({ target, commit, apply }, context) => (
-    publishReviewSdkWithWrangler(target, commit, apply, { environment: context.environment, log: context.log })
-  ),
+  publishSdk: async ({ target, commit, apply }, context) => publishAgentSdkWithWrangler(reviewSdkSource, { target, commit, apply }, {
+    credentials: await workshopCloudflareCredentials(target, context),
+    environment: context.environment,
+    log: context.log,
+  }),
 } satisfies ScriptReviewProvision;

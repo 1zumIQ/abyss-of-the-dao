@@ -1,32 +1,12 @@
-import { z } from 'zod';
-
+import { CLOUDFLARE_WAF_PHASES, type CloudflareWafDesiredRule } from '@daoyuan/cloudflare-waf/rules';
 import {
-  planCloudflareRules,
-  type CloudflareWafRuleState,
-} from '@daoyuan/cloudflare-waf/rules';
-import { stableSerialize } from '@daoyuan/cloudflare-waf/fingerprint';
+  SCRIPT_CHANNELS,
+  scriptLatestPrefix,
+  scriptReleasePrefix,
+  type ScriptChannel,
+} from '../release/script-release-manifest';
 import { markerExpression } from './script-cdn-region-rules';
 import { DEFAULT_SCRIPT_CDN_ORIGIN } from './script-cdn-delivery';
-
-const cacheTtlSchema = z.object({
-  mode: z.string(),
-}).loose();
-
-const cacheRuleSchema = z.object({
-  id: z.string().min(1).optional(),
-  action: z.literal('set_cache_settings'),
-  action_parameters: z.object({
-    cache: z.boolean(),
-    edge_ttl: cacheTtlSchema,
-    browser_ttl: cacheTtlSchema,
-  }).loose(),
-  description: z.string(),
-  enabled: z.boolean(),
-  expression: z.string(),
-  ref: z.string().min(1),
-}).loose();
-
-export type ScriptCdnCacheRule = z.output<typeof cacheRuleSchema>;
 
 const RULE_REFS = Object.freeze({
   latest: 'daoyuan_scripts_latest_respect_origin',
@@ -38,8 +18,9 @@ function cacheRule(
   description: string,
   expression: string,
   browserMode = 'respect_origin',
-): ScriptCdnCacheRule {
+): CloudflareWafDesiredRule {
   return {
+    phase: CLOUDFLARE_WAF_PHASES.cacheSettings,
     action: 'set_cache_settings',
     action_parameters: {
       cache: true,
@@ -55,23 +36,18 @@ function cacheRule(
 
 export function createScriptCdnCacheRules(
   assetOrigin = DEFAULT_SCRIPT_CDN_ORIGIN,
-): readonly ScriptCdnCacheRule[] {
+): readonly CloudflareWafDesiredRule[] {
   const hostname = cdnHostname(assetOrigin);
-  const hostExpression = `http.host eq ${JSON.stringify(hostname)}`;
   return Object.freeze([
     cacheRule(
       RULE_REFS.latest,
       'Respect origin cache policy for mutable Scripts latest assets',
-      `(${hostExpression} and (`
-        + 'starts_with(http.request.uri.path, "/scripts/prod/latest/") or '
-        + 'starts_with(http.request.uri.path, "/scripts/preview/latest/")))'
+      channelPathExpression(hostname, scriptLatestPrefix),
     ),
     cacheRule(
       RULE_REFS.releases,
       'Cache every immutable Scripts release asset type',
-      `(${hostExpression} and (`
-        + 'starts_with(http.request.uri.path, "/scripts/prod/releases/") or '
-        + 'starts_with(http.request.uri.path, "/scripts/preview/releases/")))'
+      channelPathExpression(hostname, (channel) => scriptReleasePrefix(channel)),
     ),
     cacheRule(
       'daoyuan_scripts_region_policy_cache',
@@ -82,39 +58,12 @@ export function createScriptCdnCacheRules(
   ]);
 }
 
-export function planScriptCdnCacheRules(
-  currentRules: readonly CloudflareWafRuleState[],
-  desiredRules = createScriptCdnCacheRules(),
-) {
-  return planCloudflareRules(currentRules, desiredRules, {
-    label: 'Cloudflare Cache Rule',
-    decode: decodeManagedCacheRule,
-    fingerprint: cacheRuleFingerprint,
-  });
-}
-
-function decodeManagedCacheRule(
-  rule: CloudflareWafRuleState,
-  ref: string,
-): ScriptCdnCacheRule {
-  const decoded = cacheRuleSchema.safeParse(rule);
-  if (decoded.success) return decoded.data;
-  throw new Error(`Invalid managed Cloudflare Cache Rule: ${ref}`, {
-    cause: decoded.error,
-  });
-}
-
-export function scriptCdnCacheRuleInput(
-  rule: ScriptCdnCacheRule,
-): Omit<ScriptCdnCacheRule, 'id'> {
-  return {
-    action: rule.action,
-    action_parameters: rule.action_parameters,
-    description: rule.description,
-    enabled: rule.enabled,
-    expression: rule.expression,
-    ref: rule.ref,
-  };
+/** Matches one key prefix of every channel, so a new channel cannot publish outside its rule. */
+function channelPathExpression(hostname: string, prefix: (channel: ScriptChannel) => string): string {
+  const paths = SCRIPT_CHANNELS
+    .map((channel) => `starts_with(http.request.uri.path, "/${prefix(channel)}/")`)
+    .join(' or ');
+  return `(http.host eq ${JSON.stringify(hostname)} and (${paths}))`;
 }
 
 function cdnHostname(assetOrigin: string): string {
@@ -131,8 +80,3 @@ function cdnHostname(assetOrigin: string): string {
   }
   return url.hostname;
 }
-
-function cacheRuleFingerprint(rule: ScriptCdnCacheRule): string {
-  return stableSerialize(scriptCdnCacheRuleInput(rule));
-}
-

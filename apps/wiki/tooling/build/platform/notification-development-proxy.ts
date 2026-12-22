@@ -3,35 +3,21 @@ import type { Duplex } from 'node:stream';
 
 import type { Plugin, ProxyOptions } from 'vite';
 
-const NOTIFICATION_PATH = /^\/api\/notifications(?:\/|\?|$)/u;
+import { NOTIFICATION_PATHS } from '@daoyuan/notifications/contracts';
 
-function notificationDevelopmentOrigin(environment: Readonly<Record<string, string | undefined>>): string | null {
-  const value = environment.NOTIFICATIONS_ZONE_ORIGIN?.trim();
-  if (!value) return null;
-  let origin: URL;
-  try {
-    origin = new URL(value);
-  } catch {
-    return null;
-  }
-  if (
-    origin.protocol !== 'http:'
-    || !['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)
-    || origin.pathname !== '/'
-    || origin.search || origin.hash || origin.username || origin.password
-  ) return null;
-  return origin.origin;
-}
+import { readLoopbackZoneOrigin } from '../../../src/platform/zones/loopback-origin';
+
+const NOTIFICATION_PATH = new RegExp(`^${NOTIFICATION_PATHS.prefix}(?:/|\\?|$)`, 'u');
 
 /** Production routes these paths to the notification Worker; loopback development proxies them. */
 export function notificationDevelopmentProxy(
   environment: Readonly<Record<string, string | undefined>>,
 ): Record<string, ProxyOptions> {
-  const origin = notificationDevelopmentOrigin(environment);
-  if (!origin) return {};
+  const origin = readLoopbackZoneOrigin(environment.NOTIFICATIONS_ZONE_ORIGIN);
+  if (origin === null) return {};
   return {
     [NOTIFICATION_PATH.source]: {
-      target: origin,
+      target: origin.origin,
       // Set only Host. Wrangler dev rewrites an Origin that matches Host to its own
       // address, which would fail the Worker's Origin check on every same-origin call.
       changeOrigin: true,
@@ -92,8 +78,8 @@ export function notificationDevelopmentSockets(environment: Readonly<Record<stri
     name: 'daoyuan:notification-development-sockets',
     apply: 'serve',
     configureServer(server) {
-      const origin = notificationDevelopmentOrigin(environment);
-      if (origin && server.httpServer) routeNotificationUpgrades(server.httpServer as unknown as UpgradeEmitter, origin);
+      const origin = readLoopbackZoneOrigin(environment.NOTIFICATIONS_ZONE_ORIGIN);
+      if (origin && server.httpServer) routeNotificationUpgrades(server.httpServer as unknown as UpgradeEmitter, origin.origin);
     },
   };
 }

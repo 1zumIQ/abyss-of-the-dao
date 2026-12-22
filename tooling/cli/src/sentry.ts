@@ -2,14 +2,20 @@ import { execFileSync, spawn } from 'node:child_process';
 import { copyFile, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 
-import { parse } from 'dotenv';
 import * as Effect from 'effect/Effect';
 import { getPath } from 'sentry';
 import { z } from 'zod';
 
+import { readOptionalEnvironmentFile, type Target } from '@daoyuan/cli/target';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 export const SENTRY_SOURCE_MAPS_ENV = 'DAOYUAN_SENTRY_SOURCE_MAPS';
+
+/** The private staging directory of a build's source maps and release metadata. */
+export function sentryArtifactDirectory(projectRoot: string): string {
+  return join(projectRoot, '.sentry-sourcemaps');
+}
+
 const sourceRevisionSchema = z.string().regex(/^[0-9a-f]{40}$/u);
 const buildMetadataSchema = z.strictObject({
   browserRelease: z.string().min(1),
@@ -55,7 +61,7 @@ export const writeSentryBuildMetadata: (projectRoot: string, commit: string | nu
       browserEnabled,
       commit,
     };
-    const directory = join(projectRoot, '.sentry-sourcemaps');
+    const directory = sentryArtifactDirectory(projectRoot);
     yield* portStep(() => mkdir(directory, { recursive: true }));
     yield* portStep(() => writeFile(join(directory, 'release.json'), `${JSON.stringify(metadata)}\n`));
   }),
@@ -67,7 +73,7 @@ function readBuildId(projectRoot: string): Effect.Effect<string, unknown> {
 
 export const readSentryBuildMetadata: (projectRoot: string) => Promise<z.infer<typeof buildMetadataSchema>> = promiseFunction(
   Effect.fn('cli.sentry.read-build-metadata')(function* (projectRoot: string) {
-    const text = yield* portStep(() => readFile(join(projectRoot, '.sentry-sourcemaps/release.json'), 'utf8'));
+    const text = yield* portStep(() => readFile(join(sentryArtifactDirectory(projectRoot), 'release.json'), 'utf8'));
     const metadata = yield* Effect.try({
       try: () => buildMetadataSchema.parse(JSON.parse(text) as unknown),
       catch: (cause) => cause,
@@ -82,18 +88,15 @@ export const readSentryBuildMetadata: (projectRoot: string) => Promise<z.infer<t
 /** Build credentials never enter the application environment or public artifacts. */
 export const readSentryUploadConfiguration: (
   monorepoRoot: string,
-  target: 'preview' | 'production',
+  target: Target,
   environment?: Readonly<Record<string, string | undefined>>,
 ) => Promise<SentryUploadConfiguration> = promiseFunction(Effect.fn('cli.sentry.read-upload-configuration')(function* (
   monorepoRoot: string,
-  target: 'preview' | 'production',
+  target: Target,
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ) {
-  const authToken = environment.SENTRY_AUTH_TOKEN ?? (yield* portStep(() => readFile(join(monorepoRoot, '.env.sentry-build-plugin'), 'utf8')).pipe(
-    Effect.map((text): string | undefined => parse(text).SENTRY_AUTH_TOKEN),
-    // Without the local plugin file the token is simply unset; the check below then names it.
-    Effect.catchIf((error) => (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT', () => Effect.succeed(undefined)),
-  ));
+  const authToken = environment.SENTRY_AUTH_TOKEN
+    ?? (yield* readOptionalEnvironmentFile(join(monorepoRoot, '.env.sentry-build-plugin')))?.SENTRY_AUTH_TOKEN;
   if (!authToken?.trim()) {
     return yield* Effect.fail(new Error('SENTRY_AUTH_TOKEN is required before building or publishing Sentry source maps'));
   }
@@ -223,13 +226,13 @@ type SentryReleaseOptions = Readonly<{ commit: string | null; deployedAt?: Date;
 export const recordSentryRelease: (
   configuration: SentryUploadConfiguration,
   version: string,
-  environment: 'preview' | 'production',
+  environment: Target,
   // Reconciliation names the actual source and original deployment time, independently of this checkout.
   options: SentryReleaseOptions,
 ) => Promise<void> = promiseFunction(Effect.fn('cli.sentry.record-release')(function* (
   configuration: SentryUploadConfiguration,
   version: string,
-  environment: 'preview' | 'production',
+  environment: Target,
   options: SentryReleaseOptions,
 ) {
   const { commit } = options;
@@ -254,15 +257,3 @@ export const recordSentryRelease: (
   yield* run(['release', 'finalize', release, ...(deployedAt === undefined ? [] : ['--released', deployedAt])]);
   yield* run(['release', 'deploy', release, environment, ...(deployedAt === undefined ? [] : ['--finished', deployedAt])]);
 }));
-
-/** Wrangler's deployed version is the SDK's existing CF_VERSION_METADATA release. */
-export function parseCloudflareDeployedVersion(output: string): string {
-  const schema = z.object({ type: z.literal('deploy'), version_id: z.uuid() });
-  for (const line of output.trim().split('\n').reverse()) {
-    // Joined output files and appended runs can leave blank lines between records.
-    if (line.trim() === '') continue;
-    const result = schema.safeParse(JSON.parse(line) as unknown);
-    if (result.success) return result.data.version_id;
-  }
-  throw new Error('Wrangler output does not identify a deployed Worker version');
-}

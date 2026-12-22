@@ -1,6 +1,6 @@
 import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
-import { retries } from '@daoyuan/config/testing/playwright';
+import { retries, trace } from '@daoyuan/config/testing/playwright';
 
 /** Built Scripts bundles and a local Tavern boundary; no zone server or CDN. */
 export default defineConfig({
@@ -17,7 +17,7 @@ export default defineConfig({
   // Cases share a fixture server per file. At most three files run in each of two browsers.
   fullyParallel: false,
   workers: Math.min(6, availableParallelism()),
-  use: { trace: 'retain-on-failure' },
+  use: { trace },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'webkit', use: { ...devices['iPhone 13'] } },

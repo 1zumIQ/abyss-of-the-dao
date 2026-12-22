@@ -1,10 +1,14 @@
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import {
   CLOUDFLARE_WAF_PHASES,
   type CloudflareWafDesiredRule,
 } from '@daoyuan/cloudflare-waf/rules';
-import { createCloudflareWafClient } from '@daoyuan/cloudflare-waf/waf-client';
+import { createCloudflareWafClient, readWranglerAuthToken } from '@daoyuan/cloudflare-waf/waf-client';
 
 const TOKEN = Promise.resolve('cf-token');
 
@@ -176,5 +180,32 @@ describe('Cloudflare WAF client', () => {
 
     await expect(client().readPhase(CLOUDFLARE_WAF_PHASES.custom))
       .rejects.toThrow('unreadable JSON');
+  });
+
+  it('names the Cloudflare product a failed request belongs to', async () => {
+    stubFetch(() => jsonResponse(500, { success: true, errors: [] }));
+
+    await expect(client().readPhase(CLOUDFLARE_WAF_PHASES.cacheSettings))
+      .rejects.toThrow('Cloudflare Cache request failed (500)');
+    await expect(client().readPhase(CLOUDFLARE_WAF_PHASES.custom))
+      .rejects.toThrow('Cloudflare WAF request failed (500)');
+  });
+});
+
+describe('Wrangler token', () => {
+  it('comes from the login the given environment reaches', async () => {
+    const bin = await mkdtemp(path.join(tmpdir(), 'wrangler-token-'));
+    try {
+      const pnpm = path.join(bin, 'pnpm');
+      await writeFile(pnpm, '#!/bin/sh\nprintf \'{"value":"%s for %s"}\' "$FIXTURE_TOKEN" "$2"\n');
+      await chmod(pnpm, 0o755);
+
+      await expect(readWranglerAuthToken('@daoyuan/scripts', { PATH: bin, FIXTURE_TOKEN: 'login' }))
+        .resolves.toBe('login for @daoyuan/scripts');
+      await writeFile(pnpm, '#!/bin/sh\nprintf \'{}\'\n');
+      await expect(readWranglerAuthToken('@daoyuan/scripts', { PATH: bin })).rejects.toThrow('Unable to read');
+    } finally {
+      await rm(bin, { recursive: true });
+    }
   });
 });

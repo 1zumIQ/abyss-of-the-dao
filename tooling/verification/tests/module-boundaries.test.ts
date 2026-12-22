@@ -10,7 +10,6 @@ import { evaluateModuleBoundaries, expandEntryPatterns } from '@daoyuan/verifica
 import { createAreaLookup, findArea } from '../module-boundaries/import-policy';
 
 const emptyConfig: ModuleBoundaryConfig = {
-  srcTopLevelRoots: ['src/app', 'src/modules', 'src/platform', 'src/shared', 'src/generated'],
   strictSourceRoots: ['src/modules', 'src/platform', 'src/shared', 'src/generated'],
   retiredSourceRoots: [],
   publicEntries: [],
@@ -268,55 +267,23 @@ describe('module boundary verification', () => {
   it('rejects files under retired source roots', () => {
     usingProject({
       'src/components/RetiredCard.tsx': 'export function RetiredCard() { return null; }\n',
-      'src/components/static-images.d.ts': "declare module '*.retired';\n",
     }, (projectRoot) => {
       const report = evaluateModuleBoundaries(buildGraph(projectRoot), {
         ...emptyConfig,
         retiredSourceRoots: ['src/components'],
       });
-      expect(report.issues).toEqual(expect.arrayContaining([
+      expect(report.issues).toEqual([
         expect.objectContaining({
           rule: 'retired-source-root',
           from: 'src/components/RetiredCard.tsx',
         }),
-        expect.objectContaining({
-          rule: 'retired-source-root',
-          from: 'src/components/static-images.d.ts',
-        }),
-      ]));
-      expect(report.issues).toHaveLength(2);
-    });
-  });
-
-  it('rejects unowned top-level src files and directories', () => {
-    usingProject({
-      'src/services/catalog.ts': 'export const catalog = true;\n',
-      'src/legacy.ts': 'export const legacy = true;\n',
-    }, (projectRoot) => {
-      const report = evaluateModuleBoundaries(buildGraph(projectRoot), emptyConfig);
-      expect(report.issues).toEqual(expect.arrayContaining([
-        expect.objectContaining({ rule: 'unowned-src-root', from: 'src/services' }),
-        expect.objectContaining({ rule: 'unowned-src-root', from: 'src/legacy.ts' }),
-      ]));
-    });
-  });
-
-  it('ignores hidden files and empty directories left by a source migration', () => {
-    usingProject({
-      'src/app/page.ts': 'export const page = true;\n',
-      'src/.DS_Store': 'local metadata\n',
-      'src/legacy/.DS_Store': 'local metadata\n',
-    }, (projectRoot) => {
-      fs.mkdirSync(path.join(projectRoot, 'src/empty/nested'), { recursive: true });
-      const report = evaluateModuleBoundaries(buildGraph(projectRoot), emptyConfig);
-      expect(report.issues).toEqual([]);
+      ]);
     });
   });
 
   it('allows app-local composition and public entries but rejects app imports of unowned targets', () => {
     const appConfig: ModuleBoundaryConfig = {
       ...emptyConfig,
-      srcTopLevelRoots: [...emptyConfig.srcTopLevelRoots, 'src/services'],
       publicEntries: [publicEntry('catalog.public', 'public')],
     };
     usingProject({

@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, symlink, writeFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -6,6 +7,12 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
+import {
+  OPENING_FIXTURE_ROOT_PREFIX,
+  openingFixtureManifestSchema,
+  parseOpeningFixtureManifest,
+  type OpeningFixtureManifest,
+} from '@daoyuan/character-creator/opening-fixture-testing';
 import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -19,45 +26,21 @@ const cards = OPENING_CORE_VERSIONS.map((version) => {
   return { version, avatar: `opening-v${label.replaceAll('.', '')}.png`,
     name: `《道渊》v${label}`, primaryWorldbook: `道渊原书 v${label.replaceAll('.', '')} E2E` };
 });
-export const openingScenarioSchema = z.object({
-  firstText: z.string().min(1), generatedFirstText: z.string().min(1), openingLocation: z.string().min(1),
-});
-type OpeningScenario = z.infer<typeof openingScenarioSchema>;
-
-const fixtureManifestSchema = z.object({
-  kind: z.literal('daoyuan-opening-isolated-tavern'),
-  root: z.string(), runtime: z.string(), data: z.string(), config: z.string(),
-  url: z.string().regex(/^http:\/\/127\.0\.0\.1:\d{2,5}$/u), modelUrl: z.url().refine((value) => {
-    const url = new URL(value); return url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.pathname === '/v1';
-  }), instanceId: z.uuid(),
-  cards: z.array(z.object({ version: z.enum(OPENING_CORE_VERSIONS), avatar: z.string().regex(/^opening-v\d+\.png$/u),
-    name: z.string().min(1), primaryWorldbook: z.string().min(1) })).length(cards.length),
-  sharedWorldbook: z.literal('开局 E2E 共享原书'), scenario: openingScenarioSchema,
-  /** The Tavern and Helper versions the fixture was prepared from; absent in fixtures created before it was recorded. */
-  pinned: z.object({ tavern: z.string().min(1), helper: z.string().min(1) }).optional(),
-});
-export type FixtureManifest = z.infer<typeof fixtureManifestSchema>;
-
-export async function loadFixtureManifest(manifestPath: string): Promise<FixtureManifest> {
-  const fixture = fixtureManifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')));
-  const resolved = await import('node:fs/promises').then(({ realpath }) => realpath(fixture.root));
-  if (!path.basename(resolved).startsWith('daoyuan-opening-tavern-')
-    || path.resolve(fixture.runtime) !== path.join(fixture.root, 'runtime')
-    || path.resolve(fixture.data) !== path.join(fixture.root, 'data')) throw new Error('Expected an isolated opening fixture.');
-  return fixture;
+export async function loadFixtureManifest(manifestPath: string): Promise<OpeningFixtureManifest> {
+  return parseOpeningFixtureManifest(await readFile(manifestPath, 'utf8'), realpathSync);
 }
 
 /** The loopback port a fixture's Tavern listens on, from its URL. */
-export function fixturePort(fixture: Pick<FixtureManifest, 'url'>): number {
+export function fixturePort(fixture: Pick<OpeningFixtureManifest, 'url'>): number {
   return Number(new URL(fixture.url).port);
 }
 
 export async function prepareTavernFixture(
   dependencies: string,
   modelUrl: string,
-  scenario: OpeningScenario,
+  scenario: OpeningFixtureManifest['scenario'],
   options: Readonly<{ port?: number; tavernSource?: string; helperSource?: string }> = {},
-): Promise<FixtureManifest> {
+): Promise<OpeningFixtureManifest> {
   const port = options.port ?? OPENING_TAVERN_PORT;
   const source = path.resolve(options.tavernSource ?? path.join(repositoryRoot, 'third-party/SillyTavern'));
   const pkg = z.object({ version: z.string(), dependencies: z.record(z.string(), z.string()) }).parse(JSON.parse(await readFile(path.join(source, 'package.json'), 'utf8')));
@@ -66,7 +49,7 @@ export async function prepareTavernFixture(
     throw new Error(`Expected SillyTavern ${OPENING_TAVERN_VERSION} source and its matching dependency installation.`);
   }
   for (const name of Object.keys(pkg.dependencies)) await stat(path.join(dependencies, name, 'package.json'));
-  const root = await mkdtemp(path.join(tmpdir(), 'daoyuan-opening-tavern-'));
+  const root = await mkdtemp(path.join(tmpdir(), OPENING_FIXTURE_ROOT_PREFIX));
   const runtime = path.join(root, 'runtime'); const data = path.join(root, 'data');
   await mkdir(runtime); await mkdir(data);
   for (const item of ['src', 'public', 'default', 'server.js', 'package.json', 'webpack.config.js', 'plugins.js']) {
@@ -106,9 +89,9 @@ export async function prepareTavernFixture(
         popuped: { characters: cards.flatMap((card) => [card.avatar, card.name]), presets: [] }, scripts: [] } },
   };
   await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
-  const fixture = fixtureManifestSchema.parse({ kind: 'daoyuan-opening-isolated-tavern', root, runtime, data, config,
+  const fixture = openingFixtureManifestSchema.parse({ kind: openingFixtureManifestSchema.shape.kind.value, root, runtime, data, config,
     url: loopbackUrl(port), modelUrl, instanceId: randomUUID(), cards,
-    sharedWorldbook: '开局 E2E 共享原书', scenario,
+    sharedWorldbook: openingFixtureManifestSchema.shape.sharedWorldbook.value, scenario,
     pinned: { tavern: pkg.version, helper: z.object({ version: z.string() }).parse(helperManifest).version } });
   await writeFile(path.join(root, 'fixture.json'), JSON.stringify(fixture, null, 2));
   await mkdir(path.join(runtime, 'public/opening-e2e'));
@@ -116,7 +99,7 @@ export async function prepareTavernFixture(
   return fixture;
 }
 
-export async function seedTavernFixture(fixture: FixtureManifest, input: unknown): Promise<void> {
+export async function seedTavernFixture(fixture: OpeningFixtureManifest, input: unknown): Promise<void> {
   const regex = regexEntrySchemaV1.parse(input);
   const html = regex.replaceString;
   if (!html.includes('daoyuan-character-creator')) throw new Error('Expected the actual compiled character creator Regex HTML.');

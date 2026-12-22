@@ -46,4 +46,28 @@ describe('the Wiki Cloudflare client', () => {
     });
     expect(sent.map((signal) => signal.aborted)).toEqual([true]);
   });
+
+  it.each<readonly [string, string, (client: WikiCloudflareClient) => Effect.Effect<unknown, unknown>]>([
+    ['an enveloped JSON read', 'KV key listing', (client) => client.listKeys('wiki/')],
+    ['a text read', 'KV read', (client) => client.getValue('wiki/key')],
+  ])('names the broken connection when the body of %s breaks off after a 200', async (_shape, operation, read) => {
+    const broken = new TypeError('terminated');
+    const { client } = stalledClient();
+    vi.stubGlobal('fetch', async () => new Response(new ReadableStream({ start(controller) { controller.error(broken); } })));
+
+    await expect(runPromise(read(client))).rejects.toMatchObject({
+      status: 'failed',
+      message: `Cloudflare ${operation} request failed: TypeError`,
+      cause: broken,
+    });
+  });
+
+  it('reports a body that is not JSON by its HTTP status', async () => {
+    const { client } = stalledClient();
+    vi.stubGlobal('fetch', async () => new Response('<html>', { status: 502 }));
+
+    await expect(runPromise(client.listKeys('wiki/'))).rejects.toMatchObject({
+      message: 'Cloudflare KV key listing failed (HTTP 502)',
+    });
+  });
 });

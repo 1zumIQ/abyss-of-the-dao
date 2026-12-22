@@ -1,3 +1,5 @@
+import { bucketScopeSchema } from '@daoyuan/app-manifest/provisions';
+import { workerVersionIdSchema } from '@daoyuan/cache/response-store-policy';
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
@@ -12,7 +14,7 @@ export const storageCorsSyncContract = defineOperationContract({
   summary: 'Report bucket CORS drift; with --apply, write the policy and verify the readback',
   input: z.strictObject({
     target: targetSchema,
-    bucket: z.enum(['private', 'public']).describe('Workshop bucket whose CORS policy is synchronized'),
+    bucket: bucketScopeSchema.describe('Workshop bucket whose CORS policy is synchronized'),
     apply: switchFlag('Write the expected CORS policy'),
   }),
   mutating: true,
@@ -69,7 +71,7 @@ export const responseStorePreviewContract = defineOperationContract({
     target: targetSchema,
     plan: repositoryPath.optional()
       .describe('Plan file to create, relative to the repository root (default: the run directory)'),
-    retain: z.array(z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u))
+    retain: z.array(workerVersionIdSchema)
       .optional()
       .describe('Worker version IDs to protect in addition to the rollback window'),
     maxPages: z.string().regex(/^[1-9]\d{0,3}$/u).optional()

@@ -22,36 +22,12 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { readWorkspacePatterns, workspaceOf } from '../workspace-dirs.mjs';
+
 export const baselineFileName = 'lint-baseline.json';
 const pruneCommand = 'pnpm lint:baseline';
 
 const defaultRepoRoot = fileURLToPath(new URL('../../../', import.meta.url));
-
-/** Workspace patterns from pnpm-workspace.yaml, such as `e2e` and `apps/*`. */
-export function workspacePatterns(repoRoot = defaultRepoRoot) {
-  const manifest = readFileSync(path.join(repoRoot, 'pnpm-workspace.yaml'), 'utf8');
-  const block = manifest.match(/^packages:\n((?:[ \t]+-[^\n]*\n)+)/mu)?.[1] ?? '';
-  return [...block.matchAll(/-\s*['"]?([^'"\n]+?)['"]?\s*$/gmu)].map((match) => match[1]);
-}
-
-/**
- * The workspace that owns a repository-relative POSIX path: the listed
- * workspace directory containing it, or `.` for root files such as
- * `playwright.config.ts`. A file belongs to one baseline whichever workspace's
- * lint command reaches it.
- */
-export function owningWorkspace(relativePath, patterns, repoRoot = defaultRepoRoot) {
-  const segments = relativePath.split('/');
-  for (const pattern of patterns) {
-    const parts = pattern.split('/');
-    if (segments.length <= parts.length) continue;
-    const candidate = parts.map((part, index) => (part === '*' ? segments[index] : part));
-    if (!candidate.every((part, index) => part === segments[index])) continue;
-    const dir = candidate.join('/');
-    if (existsSync(path.join(repoRoot, dir, 'package.json'))) return dir;
-  }
-  return '.';
-}
 
 /** Parses a baseline file's text; an invalid shape is an error, never an empty baseline. */
 function parseBaseline(text, source) {
@@ -92,8 +68,8 @@ function createBaselineLookup(repoRoot = defaultRepoRoot) {
   return (filename) => {
     const relative = path.relative(repoRoot, filename).split(path.sep).join('/');
     if (relative.startsWith('../') || path.isAbsolute(relative)) return { counts: {}, key: relative };
-    patterns ??= workspacePatterns(repoRoot);
-    const workspace = owningWorkspace(relative, patterns, repoRoot);
+    patterns ??= readWorkspacePatterns(repoRoot);
+    const workspace = workspaceOf(relative, repoRoot, patterns);
     if (workspace === '.') return { counts: {}, key: relative, workspace };
     if (!baselines.has(workspace)) baselines.set(workspace, readBaseline(path.join(repoRoot, workspace)));
     const key = workspace === '.' ? relative : relative.slice(workspace.length + 1);

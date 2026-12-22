@@ -2,7 +2,8 @@ import { failed } from '@daoyuan/cli/operation';
 import * as Effect from 'effect/Effect';
 
 import { defineOperation } from '../../../kernel/operation';
-import { describePublication, operatorClient, waitForPublication } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
+import { describePublication, waitForPublication } from '../stages';
 import { WORKSHOP_PUBLICATION_WAIT_MAX_SECONDS, workshopPublicationWaitContract } from '../review-contract';
 import { step } from '../../../kernel/step';
 

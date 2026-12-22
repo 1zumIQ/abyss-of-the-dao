@@ -1,21 +1,17 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
-
 import * as Clock from 'effect/Clock';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 
+import { createArtifactWriter } from '@daoyuan/cli/artifact-writer';
 import { formatCliFailure } from '@daoyuan/cli/failure';
-import {
-  formatJsonArtifact,
-  type ArtifactWriter,
-  type OperationReference,
-  type OperationResult,
-  type OperationStatus,
-  type StepRecorder,
+import type {
+  OperationReference,
+  OperationResult,
+  OperationStatus,
+  StepRecorder,
 } from '@daoyuan/cli/operation';
-import { awaitPort, portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 
 import type { SubjectReference } from './declarations';
@@ -46,21 +42,6 @@ type Outcome = Readonly<{
   missing: readonly string[];
   debug?: OperationReference;
 }>;
-
-/** Run artifacts under the run directory, reported relative to the repository. */
-function artifactWriter(runDirectory: string, repositoryRoot: string): ArtifactWriter {
-  const write = promiseFunction(Effect.fn('ops-cli.worker.write-artifact')(function* (name: string, content: string | Uint8Array) {
-    const path = join(runDirectory, name);
-    yield* awaitPort(mkdir(dirname(path), { recursive: true }));
-    yield* awaitPort(writeFile(path, content));
-    return relative(repositoryRoot, path);
-  }));
-  return {
-    path: (name) => join(runDirectory, name),
-    write,
-    writeJson: (name, value) => write(name, formatJsonArtifact(value)),
-  };
-}
 
 /** Reads an outcome error structurally; module instances may differ across workspaces. */
 function outcomeOf(error: unknown): Outcome {
@@ -177,6 +158,8 @@ const execute = Effect.fn('ops-cli.worker.execute')(function* (start: WorkerStar
       }));
     }))));
   }
+  // The supervisor sets this for this worker's own tsx loader; a command an operation runs resolves its own tsconfig.
+  const { TSX_TSCONFIG_PATH: _loaderTsconfig, ...environment } = process.env;
   const context: CapabilityContext = {
     runId: start.runId,
     log: {
@@ -185,11 +168,11 @@ const execute = Effect.fn('ops-cli.worker.execute')(function* (start: WorkerStar
       error: (message) => { post({ type: 'log', level: 'error', message }); },
     },
     steps: createSteps(),
-    artifacts: artifactWriter(start.runDirectory, start.repositoryRoot),
+    artifacts: createArtifactWriter(start.runDirectory, start.repositoryRoot),
     signal: controller.signal,
     repositoryRoot: start.repositoryRoot,
     workspaceRoot: process.cwd(),
-    environment: process.env,
+    environment,
     ...(start.secretInput === undefined ? {} : { secretInput: start.secretInput }),
     subject: yield* resolveSubject(start.repositoryRoot, start.subject),
   };

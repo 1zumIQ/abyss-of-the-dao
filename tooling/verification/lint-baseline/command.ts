@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -7,11 +7,10 @@ import { composeOxlintConfig } from '../lint-config/oxlint.mjs';
 import {
   baselineFileName,
   formatBaseline,
-  owningWorkspace,
   readBaseline,
-  workspacePatterns,
   type Baseline,
 } from './baseline.mjs';
+import { listWorkspaceDirs, readWorkspacePatterns, workspaceOf } from '../workspace-dirs.mjs';
 
 /** The rules held to a baseline. Every other rule fails on its first violation. */
 const ratchetRules = [
@@ -114,28 +113,11 @@ type WorkspaceLint = Readonly<{ dir: string; targets: readonly string[] }>;
 
 /** Every workspace with a lint command, and its targets relative to its own directory. */
 function listLintWorkspaces(repoRoot: string): WorkspaceLint[] {
-  const patterns = workspacePatterns(repoRoot);
-  const dirs = new Set<string>();
-  for (const pattern of patterns) {
-    if (!pattern.endsWith('/*')) {
-      dirs.add(pattern);
-      continue;
-    }
-    const parent = path.join(repoRoot, pattern.slice(0, -2));
-    if (!existsSync(parent)) continue;
-    for (const name of readdirNames(parent)) dirs.add(`${pattern.slice(0, -2)}/${name}`);
-  }
-  return [...dirs].sort().flatMap((dir) => {
-    const manifest = path.join(repoRoot, dir, 'package.json');
-    if (!existsSync(manifest)) return [];
-    const { scripts } = JSON.parse(readFileSync(manifest, 'utf8')) as { scripts?: Record<string, string> };
+  return listWorkspaceDirs(repoRoot).flatMap((dir) => {
+    const { scripts } = JSON.parse(readFileSync(path.join(repoRoot, dir, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
     const targets = lintTargets(scripts?.lint);
     return targets.length === 0 ? [] : [{ dir, targets }];
   });
-}
-
-function readdirNames(dir: string): string[] {
-  return readdirSync(dir).filter((name) => existsSync(path.join(dir, name, 'package.json')));
 }
 
 /**
@@ -171,12 +153,12 @@ function collectViolations(
     } catch (cause) {
       throw new Error(`Oxlint did not report JSON (exit ${String(result.status)}): ${result.stderr || result.stdout}`, { cause });
     }
-    const patterns = workspacePatterns(repoRoot);
+    const patterns = readWorkspacePatterns(repoRoot);
     for (const diagnostic of report.diagnostics ?? []) {
       const rule = ruleId(diagnostic.code);
       if (rule === null || !(ratchetRules as readonly string[]).includes(rule) || diagnostic.filename === undefined) continue;
       const relative = path.relative(repoRoot, path.resolve(repoRoot, diagnostic.filename)).split(path.sep).join('/');
-      const owner = owningWorkspace(relative, patterns, repoRoot);
+      const owner = workspaceOf(relative, repoRoot, patterns);
       const key = owner === '.' ? relative : relative.slice(owner.length + 1);
       const baseline = owners.get(owner) ?? {};
       owners.set(owner, baseline);

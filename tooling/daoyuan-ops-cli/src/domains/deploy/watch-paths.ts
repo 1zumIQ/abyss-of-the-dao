@@ -16,16 +16,19 @@ function pattern(rule: string): RegExp {
   return new RegExp(`^${escaped.join('.*')}$`, 'u');
 }
 
+/** The include rules in effect: empty ones are the provider's default of every path. */
+export function effectiveIncludes(paths: WatchPaths): readonly string[] {
+  return paths.includes.length ? paths.includes : ['*'];
+}
+
 /**
  * Whether a changed path makes the trigger build, by Cloudflare's rules:
  * excludes are applied first, a `*` matches any characters including `/`,
- * and a rule without one matches that exact path. Empty includes are the
- * provider's default of every path.
+ * and a rule without one matches that exact path.
  */
 export function watches(paths: WatchPaths, file: string): boolean {
   if (paths.excludes.some((rule) => pattern(rule).test(file))) return false;
-  const includes = paths.includes.length ? paths.includes : ['*'];
-  return includes.some((rule) => pattern(rule).test(file));
+  return effectiveIncludes(paths).some((rule) => pattern(rule).test(file));
 }
 
 export type SourceComparison =

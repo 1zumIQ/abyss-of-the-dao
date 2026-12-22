@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildWorkspaceGraph } from '../change-surface/invalidation.ts';
 import type { ModuleBoundaryConfig } from '../module-boundaries/config.ts';
 import {
-  listWorkspaceDirs,
   loadGraphSourceRoots,
   loadModuleBoundaryConfig,
   loadScopedModuleBoundaryConfig,
@@ -14,6 +13,7 @@ import {
 } from '../module-boundaries/workspaces.ts';
 import { appImportPath, deriveAppEntries } from '../module-boundaries/app-entries.ts';
 import { derivePackageEntries } from '../module-boundaries/package-entries.ts';
+import { listWorkspaceDirs } from '../workspace-dirs.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -108,6 +108,7 @@ describe('workspace boundary registries', async () => {
         'packages/monitoring/src/failure-facts.ts',
         'packages/monitoring/src/failure-grouping.ts',
         'packages/monitoring/src/failure-limits.ts',
+        'packages/schema/src/origin.ts',
       ],
       forbiddenPackages: ['effect', 'zod'],
       declaredBy: 'packages/tavern-runtime',
@@ -335,11 +336,13 @@ describe('workspace boundary ownership', () => {
     );
   });
 
-  it('walks each workspace\'s src, registered top-level roots and additional roots', async () => {
-    writeWorkspace('packages/a', "{ srcTopLevelRoots: ['packages/a/src/features', 'packages/a/generated'] }");
+  it('walks each workspace\'s src and additional roots', async () => {
+    writeWorkspace('packages/a', "{ additionalSourceRoots: ['packages/a/src/features', 'packages/a/generated'] }");
+    mkdirSync(path.join(fixtureRoot!, 'packages/a/src/features'), { recursive: true });
+    mkdirSync(path.join(fixtureRoot!, 'packages/a/generated'));
     writeWorkspace('packages/b', "{ additionalSourceRoots: ['packages/b/tooling'] }");
     mkdirSync(path.join(fixtureRoot!, 'packages/b/tooling'));
-    // A root inside another root is walked with it; a root needs no directory unless it is additional.
+    // A root inside another root is walked with it.
     await expect(loadGraphSourceRoots(fixtureRoot)).resolves.toEqual({
       production: ['packages/a/src', 'packages/a/generated', 'packages/b/src', 'packages/b/tooling'],
       tooling: [],

@@ -3,18 +3,17 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { availableParallelism } from 'node:os';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   decodeRegistryIndexWire,
-  identifyRegistryIndex,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   encodeRegistryCanonicalJson,
-  encodeRegistryIndexWire,
+  encodeVerifiedRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import { downloadRankingSnapshotCodec, type DownloadRankingSnapshotDataV2 } from '@daoyuan/registry/domain';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
@@ -134,7 +133,7 @@ async function fixture(packageCount: number) {
   const normalized = decodeRegistryIndexWire({ schemaVersion: 1, cardManifests: [], packages });
   const emptyDirectory = await identifyOpeningDirectory(buildOpeningDirectory([]));
   const index = { ...normalized, openingDirectory: openingDirectoryLocator(emptyDirectory) };
-  const identity = await identifyRegistryIndex(encodeRegistryIndexWire(index));
+  const identity = (await encodeVerifiedRegistryIndex(index)).identity;
   const indexBytes = identity.bytes;
   const keyPair = generateKeyPairSync('ed25519');
   const rawPublicKey = new Uint8Array(keyPair.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32));
@@ -217,10 +216,9 @@ async function run(packageCount: number) {
   const fixtureArtifact = snapshot.index.packages[0]!.releases[0]!.artifact;
   assert.ok('byteLength' in fixtureArtifact && 'mediaType' in fixtureArtifact);
   const fact: PrivateArtifactFactV1 = {
-    packageRecordId: '018f0000-0000-7000-8000-000000000001', packageId, version,
-    environment: 'preview', storeIdentity: 'workshop-preview-blob-private',
+    packageId, version, environment: 'preview',
     pathname: `packages/018f0000-0000-7000-8000-000000000001/releases/${version}/artifact.dymod`,
-    etag: 'synthetic-etag', artifact: fixtureArtifact,
+    artifact: fixtureArtifact,
     signingKeyId: 'synthetic-artifact-key',
   };
   const service = createArtifactDownloadService({
@@ -231,7 +229,7 @@ async function run(packageCount: number) {
     results.push(await profile('descriptor-canonical-decode', () => decodeRegistrySnapshotDescriptorCanonicalBytesV1(input.descriptorBytes), 25));
     results.push(await profile('descriptor-signature-verification', () => verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(input.descriptor, { trustDomain: 'preview', keyId, rawPublicKey: input.rawPublicKey }), 25));
     results.push(await profile('index-json-parse', () => JSON.parse(input.indexText) as unknown, 5));
-    results.push(await profile('index-canonical-json', () => requireCanonicalJson(input.index), 1));
+    results.push(await profile('index-canonical-json', () => canonicalizeJson(input.index), 1));
     const indexWire: unknown = JSON.parse(input.indexText);
     results.push(await profile('index-strict-schema-decode', () => decodeRegistryIndexWire(indexWire), 5));
     results.push(await profile('index-full-integrity-verification', () => verifyRegistryIndexBytesAgainstDescriptorV1(input.descriptor, input.indexBytes), 1));

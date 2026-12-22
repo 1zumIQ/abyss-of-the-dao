@@ -1,15 +1,13 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import type { RevalidationSmokeRequest } from '@daoyuan/app-manifest/provisions';
+import { targetSchema, type Target } from '@daoyuan/cli/target';
 import type {
   RegistryMetadataQueueMessageDataV1,
 } from '@daoyuan/registry/domain/metadata-queue-message';
+import { parseHttpsOrigin } from '@daoyuan/schema/origin';
 import { z } from 'zod';
 
-import {
-  workshopDeploymentTargetSchema,
-  type WorkshopDeploymentTarget,
-} from '../deployment/contracts';
 import {
   prepareWorkshopRegistryDeploymentHook,
 } from '../deployment/registry-metadata-hook';
@@ -108,20 +106,8 @@ function publicWorkshopUrl(
   pathname: string,
   representation: WorkshopRepresentation,
 ): URL {
-  let origin: URL;
-  try {
-    origin = new URL(publicSiteOrigin);
-  } catch (error) {
-    throw smokeFailure('has an invalid public site origin', error);
-  }
-  if (
-    origin.protocol !== 'https:'
-    || origin.origin !== publicSiteOrigin
-    || origin.username !== ''
-    || origin.password !== ''
-  ) {
-    throw smokeFailure('has an invalid public site origin');
-  }
+  const origin = parseHttpsOrigin(publicSiteOrigin);
+  if (origin === null) throw smokeFailure('has an invalid public site origin');
   const url = new URL(pathname, origin);
   if (
     url.origin !== origin.origin
@@ -373,7 +359,7 @@ const USAGE = 'requires --target preview|production, optionally with '
   + '--request <committed Registry request ID> --page <invalidated page> --control <retained page>';
 
 export type WorkshopRevalidationSmokeCommand = Readonly<{
-  target: WorkshopDeploymentTarget;
+  target: Target;
   message: RegistryMetadataQueueMessageDataV1;
   pathname?: string;
   controlPathname?: string;
@@ -387,7 +373,7 @@ export type WorkshopRevalidationSmokeCommand = Readonly<{
 export function workshopRevalidationSmokeCommand(
   options: Omit<RevalidationSmokeRequest, 'target'> & { readonly target: unknown },
 ): WorkshopRevalidationSmokeCommand {
-  const target = workshopDeploymentTargetSchema.safeParse(options.target);
+  const target = targetSchema.safeParse(options.target);
   if (!target.success) throw smokeFailure(USAGE);
   const { request, page, control } = options;
   if (request === undefined && page === undefined && control === undefined) {

@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { ModalFrame } from '@daoyuan/modal/frame';
 import { MarkdownSection } from '@daoyuan/term-popover/markdown';
-import { Button } from '@daoyuan/ui/button';
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 // Real Share surface; share creation is local and makes no network request.
 import { SharingClientProvider } from '@daoyuan/sharing/client';
@@ -59,7 +58,6 @@ function Fixture() {
     >
       <MarkdownSection
         {...body}
-        characterNames={[]}
         excludeNames={[]}
         onNavigateCharacterLink={(link) => setStatus(`Opened ${link.href}`)}
         onNavigateLoreLink={(link) => setStatus(`Opened ${link.href}`)}
@@ -85,8 +83,7 @@ function PopularityFixture() {
 function SharingFixture() {
   const { showToast } = useToast();
   return <SharingClientProvider dependencies={{
-    ButtonComponent: Button,
-    createShare: async () => ({ id: 'fixture', url: 'https://wiki.example/share/fixture', expiresInSeconds: 60 }),
+    createShare: async () => ({ url: 'https://wiki.example/share/fixture' }),
     formatLinkTitle: (title) => `${title} - Daoyuan WIKI`,
     showToast,
   }}>

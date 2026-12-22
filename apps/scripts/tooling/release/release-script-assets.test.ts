@@ -13,6 +13,7 @@ import {
   runScriptRelease,
   resolveWorkshopDymodPublicKeyRegistry,
   resolveWorkshopPublicSentryDsn,
+  type ScriptReleaseDependencies,
 } from './release-script-assets';
 import type { PublishScriptAssetsOptions } from './publish-script-assets';
 
@@ -21,6 +22,22 @@ const registryStub = () => ({
   source: 'fixture',
 });
 
+/** Every dependency the CLI operation binds; a test overrides the ones it observes. */
+function dependencies(overrides: Partial<ScriptReleaseDependencies>): ScriptReleaseDependencies {
+  return {
+    runPnpm: async () => undefined,
+    publishAssets: async () => undefined,
+    getGitStatus: async () => '',
+    getGitSha: async () => 'a1b2c3d4e5f6',
+    readWorkshopDymodPublicKeyRegistry: registryStub,
+    readWorkshopPublicSentryDsn: () => undefined,
+    now: () => new Date('2026-07-07T15:30:22.000Z'),
+    log: () => undefined,
+    environment: { SENTRY_AUTH_TOKEN: 'sentry-test-token' },
+    ...overrides,
+  };
+}
+
 vi.mock('@daoyuan/cli/sentry', async (importOriginal) => ({
   ...await importOriginal<typeof import('@daoyuan/cli/sentry')>(),
   uploadSentrySourceMaps: vi.fn(),
@@ -28,7 +45,6 @@ vi.mock('@daoyuan/cli/sentry', async (importOriginal) => ({
 }));
 
 beforeEach(() => {
-  vi.stubEnv('SENTRY_AUTH_TOKEN', 'sentry-test-token');
   vi.mocked(uploadSentrySourceMaps).mockReset().mockResolvedValue();
   vi.mocked(recordSentryRelease).mockReset().mockResolvedValue();
 });
@@ -85,21 +101,16 @@ describe('runScriptRelease', () => {
     const logs: string[] = [];
     const runPnpm = vi.fn(async (args: string[]) => {
       calls.push(args);
-      return { stdout: '[data:v52] noisy child output\n' };
     });
     const publishAssets = vi.fn(async () => {
       expect(logs.join('\n')).not.toContain('Release complete');
     });
 
-    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://daoyuan-git-dev.example.vercel.app', assetOrigin: 'https://cdn.example.com' }), {
+    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://daoyuan-git-dev.example.vercel.app', assetOrigin: 'https://cdn.example.com' }), dependencies({
       runPnpm,
       publishAssets,
-      readWorkshopDymodPublicKeyRegistry: registryStub,
-      readWorkshopPublicSentryDsn: () => undefined,
-      getGitSha: async () => 'a1b2c3d4e5f6',
-      now: () => new Date('2026-07-07T15:30:22.000Z'),
       log: (message) => logs.push(message),
-    });
+    }));
 
     expect(calls).toEqual([
       ['build:data'],
@@ -135,7 +146,6 @@ describe('runScriptRelease', () => {
     expect(output).toContain('https://cdn.example.com/scripts/preview/releases/20260707153022-a1b2c3d/daoyuan-applause.min.js');
     expect(output).toContain('https://cdn.example.com/scripts/preview/latest/daoyuan-applause.min.js');
     expect(output).toContain('https://cdn.example.com/scripts/preview/latest/term-index/latest.json');
-    expect(output).not.toContain('noisy child output');
   });
 
   it('checks production cleanliness before building and allows its generated data changes to publish', async () => {
@@ -143,7 +153,7 @@ describe('runScriptRelease', () => {
     const calls: string[][] = [];
     const published: PublishScriptAssetsOptions[] = [];
 
-    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'prod', assetOrigin: 'https://cdn.example.com' }), {
+    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'prod', assetOrigin: 'https://cdn.example.com' }), dependencies({
       getGitStatus: async () => {
         events.push('git-status');
         return '';
@@ -160,11 +170,7 @@ describe('runScriptRelease', () => {
         events.push('publish:script');
         published.push(options);
       },
-      readWorkshopDymodPublicKeyRegistry: registryStub,
-      readWorkshopPublicSentryDsn: () => undefined,
-      now: () => new Date('2026-07-07T15:30:22.000Z'),
-      log: () => undefined,
-    });
+    }));
 
     expect(events).toEqual([
       'git-status',
@@ -184,17 +190,11 @@ describe('runScriptRelease', () => {
   it('allows preview releases to override the canonical origin explicitly', async () => {
     const calls: string[][] = [];
 
-    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://daoyuan-git-dev.example.vercel.app', canonicalOrigin: 'https://canonical-preview.example.com' }), {
+    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://daoyuan-git-dev.example.vercel.app', canonicalOrigin: 'https://canonical-preview.example.com' }), dependencies({
       runPnpm: async (args) => {
         calls.push(args);
       },
-      publishAssets: async () => undefined,
-      readWorkshopDymodPublicKeyRegistry: registryStub,
-      readWorkshopPublicSentryDsn: () => undefined,
-      getGitSha: async () => 'a1b2c3d4e5f6',
-      now: () => new Date('2026-07-07T15:30:22.000Z'),
-      log: () => undefined,
-    });
+    }));
 
     expect(calls[1]).toEqual(expect.arrayContaining([
       'build:script',
@@ -204,14 +204,14 @@ describe('runScriptRelease', () => {
   });
 
   it('rejects a dirty production worktree before running any build step', async () => {
-    const runPnpm = vi.fn(async () => ({}));
+    const runPnpm = vi.fn(async () => undefined);
     const getGitSha = vi.fn(async () => 'a1b2c3d4e5f6');
 
-    await expect(runScriptRelease(resolveScriptReleaseArgs({ channel: 'prod' }), {
+    await expect(runScriptRelease(resolveScriptReleaseArgs({ channel: 'prod' }), dependencies({
       getGitStatus: async () => ' M src/modules/catalog/terms/widget/example.ts',
       getGitSha,
       runPnpm,
-    })).rejects.toThrow('Production script release requires a clean Git worktree before building');
+    }))).rejects.toThrow('Production script release requires a clean Git worktree before building');
 
     expect(getGitSha).not.toHaveBeenCalled();
     expect(runPnpm).not.toHaveBeenCalled();
@@ -221,31 +221,24 @@ describe('runScriptRelease', () => {
     const getGitStatus = vi.fn(async () => ' M src/modules/catalog/terms/widget/example.ts');
     const publishAssets = vi.fn(async () => undefined);
 
-    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'prod', allowDirty: true }), {
+    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'prod', allowDirty: true }), dependencies({
       getGitStatus,
-      getGitSha: async () => 'a1b2c3d4e5f6',
-      readWorkshopDymodPublicKeyRegistry: registryStub,
-      readWorkshopPublicSentryDsn: () => undefined,
-      runPnpm: async () => undefined,
       publishAssets,
-      now: () => new Date('2026-07-07T15:30:22.000Z'),
-      log: () => undefined,
-    });
+    }));
 
     expect(getGitStatus).not.toHaveBeenCalled();
     expect(publishAssets).toHaveBeenCalledWith(expect.objectContaining({ allowDirty: true }));
   });
 
   it('fails fast before any build step when no registry source provides a value', async () => {
-    const runPnpm = vi.fn(async () => ({}));
+    const runPnpm = vi.fn(async () => undefined);
     const getGitSha = vi.fn(async () => 'a1b2c3d4e5f6');
 
-    await expect(runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://daoyuan-git-dev.example.vercel.app' }), {
+    await expect(runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://daoyuan-git-dev.example.vercel.app' }), dependencies({
       readWorkshopDymodPublicKeyRegistry: () => undefined,
       getGitSha,
       runPnpm,
-      log: () => undefined,
-    })).rejects.toThrow(
+    }))).rejects.toThrow(
       `${WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV} or add it to apps/scripts/.env.preview.local or apps/workshop/.env.cloudflare.preview`,
     );
 
@@ -256,7 +249,7 @@ describe('runScriptRelease', () => {
     const calls: Array<[string[], Record<string, string> | undefined]> = [];
     const logs: string[] = [];
 
-    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://daoyuan-git-dev.example.vercel.app' }), {
+    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://daoyuan-git-dev.example.vercel.app' }), dependencies({
       readWorkshopDymodPublicKeyRegistry: () => ({
         value: 'trust-root',
         source: 'apps/scripts/.env.preview.local',
@@ -272,10 +265,8 @@ describe('runScriptRelease', () => {
         expect(recordSentryRelease).not.toHaveBeenCalled();
       },
       getGitSha: async () => 'a'.repeat(40),
-      getGitStatus: async () => '',
-      now: () => new Date('2026-07-07T15:30:22.000Z'),
       log: (message) => logs.push(message),
-    });
+    }));
 
     expect(calls[0][1]).toBeUndefined();
     expect(calls[1][1]).toEqual({
@@ -294,14 +285,11 @@ describe('runScriptRelease', () => {
   it('stops before CDN publication when the source-map upload fails', async () => {
     vi.mocked(uploadSentrySourceMaps).mockRejectedValueOnce(new Error('Upload failed'));
     const commands: string[] = [];
-    await expect(runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://preview.example' }), {
+    await expect(runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://preview.example' }), dependencies({
       getGitSha: async () => 'a1b2c3d4',
-      getGitStatus: async () => '',
-      readWorkshopDymodPublicKeyRegistry: registryStub,
       readWorkshopPublicSentryDsn: () => ({ value: 'https://browser@example.ingest.sentry.io/2', source: 'fixture' }),
       runPnpm: async args => { commands.push(args[0]!); },
-      log: () => undefined,
-    })).rejects.toMatchObject({
+    }))).rejects.toMatchObject({
       message: expect.stringMatching(
         /failed at sentry:source-maps\. Completed: build:data, build:script\. Sentry may hold some source maps/u,
       ),
@@ -318,10 +306,9 @@ describe('runScriptRelease', () => {
         events.push('sentry:release');
         if (outcome === 'tracking-failure') throw new Error('Sentry unavailable');
       });
-      const release = runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://preview.example' }), {
+      const release = runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://preview.example' }), dependencies({
         getGitSha: async () => commit,
         getGitStatus: async () => outcome === 'dirty' ? ' M src/entry.ts' : '',
-        readWorkshopDymodPublicKeyRegistry: registryStub,
         readWorkshopPublicSentryDsn: () => ({ value: 'https://browser@example.ingest.sentry.io/2', source: 'fixture' }),
         runPnpm: async (args) => {
           events.push(args[0]!);
@@ -331,8 +318,7 @@ describe('runScriptRelease', () => {
           if (outcome === 'publish-failure') throw new Error('CDN unavailable');
         },
         now: () => new Date('2026-10-25T10:00:00Z'),
-        log: () => undefined,
-      });
+      }));
       if (outcome === 'tracking-failure') {
         await expect(release).rejects.toThrow('The CDN release was published and verified');
       } else if (outcome === 'publish-failure') {
@@ -348,15 +334,13 @@ describe('runScriptRelease', () => {
   );
 
   it('requires upload credentials before starting a Sentry-enabled release', async () => {
-    vi.stubEnv('SENTRY_AUTH_TOKEN', '');
-    const runPnpm = vi.fn();
-    await expect(runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://preview.example' }), {
+    const runPnpm = vi.fn(async () => undefined);
+    await expect(runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://preview.example' }), dependencies({
       getGitSha: async () => 'a1b2c3d4',
-      readWorkshopDymodPublicKeyRegistry: registryStub,
       readWorkshopPublicSentryDsn: () => ({ value: 'https://browser@example.ingest.sentry.io/2', source: 'fixture' }),
       runPnpm,
-      log: () => undefined,
-    })).rejects.toThrow('SENTRY_AUTH_TOKEN is required');
+      environment: { SENTRY_AUTH_TOKEN: '' },
+    }))).rejects.toThrow('SENTRY_AUTH_TOKEN is required');
     expect(runPnpm).not.toHaveBeenCalled();
   });
 });

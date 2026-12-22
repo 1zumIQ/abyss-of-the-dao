@@ -152,7 +152,7 @@ export const readPublishedPackage = Effect.fn('ops-cli.workshop.read-published-p
 export const readPackageGovernance = Effect.fn('ops-cli.workshop.read-package-governance')(function* (
   client: OperatorClient, packageId: string,
 ) {
-  const query = new URLSearchParams({ schemaVersion: '1', q: packageId, packageType: 'dlc', deletion: 'all', limit: '100' });
+  const query = new URLSearchParams({ schemaVersion: '1', q: packageId, packageType: 'all', deletion: 'all', limit: '100' });
   const response = (yield* awaitPort(client.json({ path: `/workshop/api/admin/packages?${query}`, schema: governanceResponse }))).data.data;
   const matches = response.items.filter((item) => item.packageId === packageId);
   if (matches.length !== 1) return yield* Effect.fail(failed(

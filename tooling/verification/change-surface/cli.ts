@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { moduleBoundaryConfig } from '../module-boundaries/config.ts';
-import { createSourceAreas } from '../module-boundaries/rules.ts';
+import { createSourceAreas } from '../module-boundaries/import-policy.ts';
 import { workspaceDirsAmong } from '../module-boundaries/workspaces.ts';
 import {
   changedFilesBetween,

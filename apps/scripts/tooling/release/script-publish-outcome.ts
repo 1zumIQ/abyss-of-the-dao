@@ -1,4 +1,4 @@
-import type { ScriptChannel } from './script-release-manifest';
+import { scriptLatestPrefix, type ScriptChannel } from './script-release-manifest';
 
 export type ScriptPublishPhase =
   | 'release_upload'
@@ -43,7 +43,7 @@ function objects(progress: ObjectProgress | null): string {
 
 /** What remote state an operator must assume after the run stopped in each phase. */
 function remoteState(progress: ScriptPublishProgress): string {
-  const latest = `scripts/${progress.channel}/latest`;
+  const latest = scriptLatestPrefix(progress.channel);
   switch (progress.phase) {
     case 'release_upload':
     case 'release_verify':

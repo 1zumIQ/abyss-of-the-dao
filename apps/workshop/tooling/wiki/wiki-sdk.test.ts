@@ -10,7 +10,8 @@ import type { ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
 import { parseWikiReferenceIndex } from '@daoyuan/wiki-authoring/agent/references';
 
 import { exportWikiBuiltinReferences } from './export-references';
-import { publishWikiSdk } from './publish-wiki-sdk';
+import { publishAgentSdkCommit } from '../agent-sdk/wrangler-publication';
+import { wikiSdkSource } from './publish-wiki-sdk';
 
 const revision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
 const prefix = `wiki/sdk/${revision}/`;
@@ -39,14 +40,14 @@ describe('Wiki SDK publication', () => {
     ['preview', 'daoyuan-workshop-preview-private'],
     ['production', 'daoyuan-workshop-private'],
   ] as const)('plans the Wiki SDK publication in the %s bucket', async (target, bucket) => {
-    await expect(publishWikiSdk(target, 'main', false, dependencies())).resolves.toMatchObject({
+    await expect(publishAgentSdkCommit(wikiSdkSource, { target, commit: 'main', apply: false }, dependencies())).resolves.toMatchObject({
       revision, bucket, prefix,
     });
   });
 
   it('refuses to publish a Wiki SDK without the reference index', async () => {
     const deps = dependencies(['AGENTS.md', 'guides/writing.md']);
-    await expect(publishWikiSdk('preview', 'main', true, deps)).rejects.toMatchObject({
+    await expect(publishAgentSdkCommit(wikiSdkSource, { target: 'preview', commit: 'main', apply: true }, deps)).rejects.toMatchObject({
       name: 'ZodError', issues: [expect.objectContaining({ path: ['data', 'trusted'] })],
     });
     expect(deps.upload).not.toHaveBeenCalled();

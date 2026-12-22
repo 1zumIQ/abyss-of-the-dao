@@ -7,12 +7,11 @@ import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../kernel/operation';
 import { workerAccount } from './account';
-import { matchCandidate, observeDeployment, readRecentBuilds, type CandidateMatch, type DeploymentObservation, type RecentBuilds } from './active-deployment';
-import { deployWaitContract } from './contract';
+import { matchCandidate, observeDeployment, readRecentBuilds, RECENT_BUILDS, type CandidateMatch, type DeploymentObservation, type RecentBuilds } from './active-deployment';
+import { DEPLOY_WAIT_MAX_SECONDS, deployWaitContract } from './contract';
 import { compareWatchedSources, type SourceComparison, type WatchPaths } from './watch-paths';
 import { step } from '../../kernel/step';
 
-const MAX_TIMEOUT_SECONDS = 3_300;
 /** Build outcomes after which no version built from the candidate will deploy. */
 const FAILED_OUTCOMES = new Set(['fail', 'cancelled', 'terminated']);
 /** How long after a candidate build stops its version may still be linked to it. */
@@ -49,7 +48,7 @@ function settled({ observation, match, sources }: Observed, required: number, no
 
 function describeBuild(match: CandidateMatch): string {
   const build = match.candidateBuild;
-  return build ? `Workers Build ${build.buildId} ${build.outcome ?? build.status ?? 'queued'}` : 'no Workers Build among the newest 20';
+  return build ? `Workers Build ${build.buildId} ${build.outcome ?? build.status ?? 'queued'}` : `no Workers Build among the newest ${RECENT_BUILDS}`;
 }
 
 /**
@@ -67,7 +66,7 @@ export default defineOperation(deployWaitContract, Effect.fn('ops-cli.deploy.wai
   const { target, commit } = input;
   const workerName = context.subject.worker.workers[target]!;
   const required = Number(input.traffic);
-  const timeoutMs = Math.min(Number(input.timeout), MAX_TIMEOUT_SECONDS) * 1_000;
+  const timeoutMs = Math.min(Number(input.timeout), DEPLOY_WAIT_MAX_SECONDS) * 1_000;
   const intervalMs = Math.max(Number(input.interval), 1) * 1_000;
   const credentials = yield* step(context, 'read-account', workerAccount(context, target));
   const buildsApiToken = yield* step(context, 'read-builds-token', portStep(() => resolveCloudflareBuildsApiToken(context.repositoryRoot, context.environment)));

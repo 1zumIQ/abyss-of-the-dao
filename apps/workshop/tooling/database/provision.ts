@@ -17,13 +17,10 @@ export const WORKSHOP_FAILURE_CODE = /^WORKSHOP_[A-Z_]+$/u;
 
 /**
  * The scrubbed database environment for one target, read from
- * `.env.database.<target>` (or `DAOYUAN_WORKSHOP_DATABASE_ENV_FILE`) exactly
- * as the retired `env:run` wrapper did. `script` names the legacy command
- * whose environment rules apply.
+ * `.env.database.<target>` (or `DAOYUAN_WORKSHOP_DATABASE_ENV_FILE`).
  */
 export async function workshopDatabaseEnvironment(
   target: Target,
-  script: string,
   context: ProvisionContext,
 ): Promise<NodeJS.ProcessEnv> {
   await requireTargetEnvironmentFile({
@@ -34,7 +31,7 @@ export async function workshopDatabaseEnvironment(
     override: { name: 'DAOYUAN_WORKSHOP_DATABASE_ENV_FILE', environment: context.environment },
   });
   try {
-    return readWorkshopCommandEnvironment({ target, command: [script] }, context.environment, context.workspaceRoot);
+    return readWorkshopCommandEnvironment(target, context.environment, context.workspaceRoot);
   } catch (error) {
     throw blocked(`Workshop ${target} database configuration is invalid: ${
       safeFailureCode(error, WORKSHOP_FAILURE_CODE, 'WORKSHOP_DATABASE_CONFIGURATION_INVALID')}`);
@@ -43,10 +40,9 @@ export async function workshopDatabaseEnvironment(
 
 export async function workshopWritableDatabaseEnvironment(
   target: Target,
-  script: string,
   context: ProvisionContext,
 ): Promise<NodeJS.ProcessEnv> {
-  const environment = await workshopDatabaseEnvironment(target, script, context);
+  const environment = await workshopDatabaseEnvironment(target, context);
   try {
     await assertWorkshopAdministratorTarget(target, environment);
     return environment;
@@ -58,8 +54,8 @@ export async function workshopWritableDatabaseEnvironment(
 
 /** The Workshop Postgres database for the `db` commands. */
 export const workshopDatabase = {
-  async connection(target, purpose, context) {
-    return resolveWorkshopPostgresConfiguration(target, await workshopDatabaseEnvironment(target, `db:${purpose}:${target}`, context));
+  async connection(target, context) {
+    return resolveWorkshopPostgresConfiguration(target, await workshopDatabaseEnvironment(target, context));
   },
   async preflight(target, connection) {
     try {

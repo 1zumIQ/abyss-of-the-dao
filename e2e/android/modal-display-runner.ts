@@ -3,6 +3,8 @@ import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
+import { isLoopbackHostname } from '@daoyuan/schema/origin';
+import { CLOUDFLARE_IMAGE_SOURCE_PREFIX } from '@daoyuan/ui/image/cloudflare';
 import {
   chromium,
   expect,
@@ -11,6 +13,7 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
+import { wikiOrigin } from '../fixtures/wiki-origin';
 import {
   classifyGalleryExposure,
   classifyStableSurfaceHole,
@@ -108,7 +111,7 @@ const DEFAULT_ADB_PATH = process.env.ANDROID_HOME
   ? join(process.env.ANDROID_HOME, 'platform-tools', 'adb')
   : 'adb';
 const ADB_PATH = process.env.ANDROID_MODAL_ADB ?? DEFAULT_ADB_PATH;
-const BASE_URL = process.env.ANDROID_MODAL_BASE_URL ?? 'http://127.0.0.1:3000';
+const BASE_URL = process.env.ANDROID_MODAL_BASE_URL ?? wikiOrigin;
 const CHARACTER_NAME = process.env.ANDROID_MODAL_CHARACTER ?? '李铭';
 const BROWSER_PACKAGE = process.env.ANDROID_MODAL_PACKAGE ?? 'com.android.chrome';
 const DEVTOOLS_SOCKET = process.env.ANDROID_MODAL_DEVTOOLS_SOCKET ?? 'chrome_devtools_remote';
@@ -303,10 +306,10 @@ function isRawPortraitRequest(url: string) {
 function isOptimizedPortraitBackingRequest(url: string) {
   const requestUrl = new URL(url);
   const optimizedSource = requestUrl.searchParams.get('url');
-  return decodedRequestPath(url).startsWith('/_daoyuan/image/characters/images/')
+  return decodedRequestPath(url).startsWith(`${CLOUDFLARE_IMAGE_SOURCE_PREFIX}characters/images/`)
     || (optimizedSource !== null
       && decodeURIComponent(optimizedSource)
-        .startsWith('/_daoyuan/image/characters/images/'));
+        .startsWith(`${CLOUDFLARE_IMAGE_SOURCE_PREFIX}characters/images/`));
 }
 
 function relativeHeightDifference(first: Box, second: Box) {
@@ -1318,7 +1321,7 @@ async function main() {
   const serial = await resolveSerial();
   const url = new URL(BASE_URL);
   const port = url.port || (url.protocol === 'https:' ? '443' : '80');
-  const usesAdbReverse = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+  const usesAdbReverse = isLoopbackHostname(url.hostname);
   const reverseEndpoint = `tcp:${port}`;
   let ownsReverse = false;
   if (usesAdbReverse) {

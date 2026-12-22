@@ -1,3 +1,4 @@
+import type { WikiPublicationProvision } from '@daoyuan/app-manifest/provisions';
 import type { OperationResult } from '@daoyuan/cli/operation';
 import { wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
 import * as Effect from 'effect/Effect';
@@ -22,7 +23,7 @@ import { step } from '../../kernel/step';
 /** A reused key outside the published catalog must outlive the window by this long, which covers the run and its publication. */
 const REUSE_MARGIN_MS = 24 * 60 * 60 * 1_000;
 
-type SelectionOutcome = 'selected' | 'unchanged' | 'conflict';
+type SelectionOutcome = Awaited<ReturnType<WikiPublicationProvision['select']>>;
 
 /**
  * Publishes the builtin Datasets of this checkout. It uploads every immutable

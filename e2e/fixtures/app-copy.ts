@@ -5,7 +5,7 @@
  * Each group mirrors one catalog, keyed as it is, so a copy edit changes one
  * line here. Prefer `copy()` from `./copy` for catalogs E2E can import.
  */
-function catalog<const Messages extends Readonly<Record<string, string>>>(messages: Messages) {
+export function catalog<const Messages extends Readonly<Record<string, string>>>(messages: Messages) {
   return (key: keyof Messages & string, parameters: Readonly<Record<string, string>> = {}) => (
     messages[key]!.replace(/\{(\w+)\}/gu, (match, name: string) => parameters[name] ?? match)
   );

@@ -5,9 +5,9 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { chromium, devices, type Browser } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 
+import { wikiOrigin } from './wiki-origin';
 import { selectedWikiSuite, wikiSuites, type DevelopmentZone } from './wiki-suites';
 
-const origin = 'http://127.0.0.1:3000';
 const character = encodeURIComponent('林若悠');
 const noMatch = 'q=zz-no-matching-entry-zz';
 const termEmbedPath = `/workshop/embed/packages/${encodeURIComponent(`mod:pub_v1_${'a'.repeat(32)}.term_overlay`)}`
@@ -63,7 +63,7 @@ const warmZone = Effect.fn('wiki.warmZone')(function* (browser: Browser, paths: 
   const page = yield* portStep(() => context.newPage());
   let loaded = 0;
   for (const route of paths) {
-    const opened = yield* portStep(() => page.goto(`${origin}${route}`, { timeout: warmupBudget })).pipe(
+    const opened = yield* portStep(() => page.goto(`${wikiOrigin}${route}`, { timeout: warmupBudget })).pipe(
       Effect.as(true),
       // The spec opening this route reports failures with its own evidence.
       Effect.catch((error) => Effect.sync(() => {

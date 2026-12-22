@@ -16,12 +16,10 @@ export function launcherArguments(input: Readonly<{ zone?: readonly string[]; cl
 
 /** Streams every server's output to the terminal until they stop. */
 export default defineOperation(devStartContract, Effect.fn('ops-cli.dev.start')(function* (input, context) {
-  // Child workspaces resolve their own tsconfig paths, not this worker's.
-  const { TSX_TSCONFIG_PATH: _workerTsconfig, ...environment } = context.environment;
   const launcher = spawn(
     process.execPath,
     ['--import', 'tsx', join(context.repositoryRoot, DEVELOPMENT_LAUNCHER), ...launcherArguments(input)],
-    { cwd: context.repositoryRoot, env: environment, stdio: 'inherit' },
+    { cwd: context.repositoryRoot, env: context.environment as NodeJS.ProcessEnv, stdio: 'inherit' },
   );
   const release = relayStopSignals(launcher);
   const { code, signal } = yield* Effect.callback<Readonly<{ code: number | null; signal: NodeJS.Signals | null }>, unknown>((resume) => {

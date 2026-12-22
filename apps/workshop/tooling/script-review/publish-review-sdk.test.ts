@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { AgentSdkPublishDependencies } from '@daoyuan/agent-runtime/sdk-publication';
 
-import { publishReviewSdk } from './publish-review-sdk';
+import { publishAgentSdkCommit } from '../agent-sdk/wrangler-publication';
+import { reviewSdkSource } from './publish-review-sdk';
 
 const revision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
 const prefix = `script-review/references/${revision}/`;
@@ -38,7 +39,7 @@ function dependencies(files: Readonly<Record<string, string>> = {
 describe('Review SDK publication', () => {
   it('only reports the plan without --apply', async () => {
     const { deps } = dependencies();
-    await publishReviewSdk('preview', 'main', false, deps);
+    await publishAgentSdkCommit(reviewSdkSource, { target: 'preview', commit: 'main', apply: false }, deps);
     expect(deps.upload).not.toHaveBeenCalled();
     expect(deps.log).toHaveBeenCalledWith(
       `PLAN preview: the archive and 2 trusted files to daoyuan-workshop-preview-private/${prefix}`,
@@ -47,7 +48,7 @@ describe('Review SDK publication', () => {
 
   it('uploads the archive and trusted files, then the manifest that marks the publication complete', async () => {
     const { deps, written } = dependencies();
-    await publishReviewSdk('production', 'main', true, deps);
+    await publishAgentSdkCommit(reviewSdkSource, { target: 'production', commit: 'main', apply: true }, deps);
 
     const [objects, manifest] = deps.upload.mock.calls[0]!;
     expect(objects.map(({ key }) => key)).toEqual([
@@ -64,7 +65,7 @@ describe('Review SDK publication', () => {
 
   it('can publish a pinned contract 1 commit for rollback', async () => {
     const { deps } = dependencies({ 'sdk.json': JSON.stringify({ ...descriptor, contract: 1 }), 'AGENTS.md': '# Earlier SDK' });
-    await expect(publishReviewSdk('preview', 'main', false, deps)).resolves.toMatchObject({ revision, applied: false });
+    await expect(publishAgentSdkCommit(reviewSdkSource, { target: 'preview', commit: 'main', apply: false }, deps)).resolves.toMatchObject({ revision, applied: false });
   });
 
   it.each([
@@ -73,7 +74,7 @@ describe('Review SDK publication', () => {
   ])('refuses a commit with %s', async (_case, files, message) => {
     // Operator-facing refusals with no code; the phrase names what the commit lacks.
     const { deps } = dependencies(files);
-    await expect(publishReviewSdk('preview', 'main', true, deps)).rejects.toThrow(message);
+    await expect(publishAgentSdkCommit(reviewSdkSource, { target: 'preview', commit: 'main', apply: true }, deps)).rejects.toThrow(message);
     expect(deps.upload).not.toHaveBeenCalled();
   });
 
@@ -81,7 +82,7 @@ describe('Review SDK publication', () => {
     const { deps } = dependencies();
     const refusal = new Error('not on the main branch');
     deps.resolveCommit.mockRejectedValueOnce(refusal);
-    await expect(publishReviewSdk('preview', 'topic', true, deps)).rejects.toBe(refusal);
+    await expect(publishAgentSdkCommit(reviewSdkSource, { target: 'preview', commit: 'topic', apply: true }, deps)).rejects.toBe(refusal);
     expect(deps.upload).not.toHaveBeenCalled();
   });
 });

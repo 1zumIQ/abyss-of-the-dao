@@ -25,8 +25,6 @@ export const retentionPlanSchema = z.strictObject({
 });
 export type RetentionPlan = z.infer<typeof retentionPlanSchema>;
 
-export type RetentionCredentials = Readonly<{ accountId: string; token: string }>;
-
 export const readRetentionPlan = Effect.fn('response-store.read-retention-plan')(function* (path: string): Effect.fn.Return<RetentionPlan, unknown> {
   const source = yield* portStep(() => readFile(path, 'utf8'));
   return yield* Effect.try({

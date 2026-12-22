@@ -167,7 +167,8 @@ baseline, beside `no-async-outside-effect`.
 
 The rules live in `tooling/verification/effect-rules/oxlint-plugin.mjs` and,
 for the `daoyuan-errors` rules, beside the other cause rules in
-`tooling/verification/error-causes/eslint-plugin.mjs`. Their tests are
+`tooling/verification/error-causes/eslint-plugin.mjs`. Both recognize Effect
+calls through `tooling/verification/effect-rules/effect-bindings.mjs`. Their tests are
 `tooling/verification/tests/lint-ratchets.test.ts`.
 
 A comment does not exempt a swallowed failure. A deliberate one keeps an

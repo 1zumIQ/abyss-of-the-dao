@@ -71,6 +71,7 @@ describe('planScriptRelease', () => {
       getGitStatus: async () => ' M file.ts',
       readWorkshopDymodPublicKeyRegistry: () => undefined,
       readWorkshopPublicSentryDsn: () => undefined,
+      environment: {},
     });
     expect(plan).toMatchObject({
       steps: ['build:data', 'build:script', 'publish:script'],
@@ -79,7 +80,10 @@ describe('planScriptRelease', () => {
       trustRootSource: null,
       sentry: false,
     });
-    expect(plan.blockers).toHaveLength(2);
+    expect(plan.blockers).toEqual([
+      'Production script release requires a clean Git worktree before building.',
+      expect.stringContaining('public key registry is required for prod release builds'),
+    ]);
   });
 
   it('includes Sentry steps only when a DSN and upload credentials resolve', async () => {
@@ -93,5 +97,13 @@ describe('planScriptRelease', () => {
     });
     expect(ready).toMatchObject({ cleanTreeRequired: false, trustRootSource: 'fixture', sentry: true, blockers: [] });
     expect(ready.steps).toEqual(['build:data', 'build:script', 'sentry:source-maps', 'publish:script', 'sentry:release']);
+    const blocked = await planScriptRelease(args, {
+      getGitStatus: async () => '',
+      readWorkshopDymodPublicKeyRegistry: registry,
+      readWorkshopPublicSentryDsn: dsn,
+      environment: { SENTRY_AUTH_TOKEN: '' },
+    });
+    expect(blocked).toMatchObject({ sentry: true, steps: ready.steps });
+    expect(blocked.blockers).toEqual([expect.stringContaining('SENTRY_AUTH_TOKEN is required')]);
   });
 });

@@ -1,23 +1,16 @@
 import { createHash } from 'node:crypto';
-import { z } from 'zod';
+import { readCloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   LATEST_CACHE_CONTROL,
+  scriptLatestPrefix,
+  trimScriptOrigin,
   type ScriptChannel,
 } from '../release/script-release-manifest';
 
 export const DEFAULT_SCRIPT_CDN_ORIGIN = 'https://cdn.daoyuan.mayuworld.com';
 
 const DEFAULT_VERIFICATION_DELAYS_MS = [0, 500, 1_000, 2_000, 4_000, 8_000] as const;
-
-const cloudflareApiErrorSchema = z.object({
-  code: z.union([z.number(), z.string()]).optional(),
-  message: z.string().optional(),
-});
-
-const cloudflarePurgeResponseSchema = z.object({
-  success: z.boolean(),
-  errors: z.array(cloudflareApiErrorSchema).default([]),
-});
 
 type PublishedLatestAsset = {
   relativePath: string;
@@ -37,11 +30,16 @@ export type VerifyPublishedLatestPackage = (
 
 type FetchPublicAsset = (url: string) => Promise<Response>;
 
+/** Public URL of a channel's mutable package, with a trailing slash. */
+function latestPackageUrl(assetOrigin: string, channel: ScriptChannel): URL {
+  return new URL(`/${scriptLatestPrefix(channel)}/`, `${trimScriptOrigin(assetOrigin)}/`);
+}
+
 export function createCloudflarePurgePrefix(
   assetOrigin: string,
   channel: ScriptChannel,
 ): string {
-  const url = new URL(`/scripts/${channel}/latest/`, `${assetOrigin.replace(/\/+$/u, '')}/`);
+  const url = latestPackageUrl(assetOrigin, channel);
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     throw new Error(`Cloudflare purge requires an HTTP asset origin: ${assetOrigin}`);
   }
@@ -81,54 +79,26 @@ export async function verifyPublishedLatestPackage({
   }
 
   throw new Error(
-    `Published scripts/${channel}/latest failed public verification after ${retryDelaysMs.length} attempts`,
+    `Published ${scriptLatestPrefix(channel)} failed public verification after ${retryDelaysMs.length} attempts`,
     { cause: lastError },
   );
 }
 
-export function assertCloudflarePurgeSucceeded({
-  ok,
-  status,
-  statusText,
-  body,
-}: {
-  ok: boolean;
-  status: number;
-  statusText: string;
-  body: string;
-}): void {
-  let result: z.infer<typeof cloudflarePurgeResponseSchema>;
-  try {
-    result = decodeCloudflarePurgeResponseJson(body);
-  } catch (error) {
-    throw new Error(`Cloudflare purge failed: ${status} ${statusText}`, { cause: error });
+/** Fails with the HTTP status and Cloudflare's reasons unless both report the purge as done. */
+export async function assertCloudflarePurgeSucceeded(response: Response): Promise<void> {
+  const { ok, status, statusText } = response;
+  const envelope = await runPromise(readCloudflareEnvelope(response));
+  if (envelope === null) {
+    throw new Error(`Cloudflare purge failed: ${status} ${statusText}`, {
+      cause: new Error('Cloudflare purge returned no API envelope'),
+    });
   }
-  if (ok && result.success) return;
+  if (ok && envelope.success) return;
 
-  const details = result.errors
-    .map(({ code, message }) => [code, message].filter((part) => part !== undefined).join(': '))
-    .filter(Boolean)
+  const details = (envelope.errors ?? [])
+    .map(({ code, message }) => (code === undefined ? message : `${code}: ${message}`))
     .join('; ');
-  throw new Error(
-    `Cloudflare purge failed: ${status} ${statusText}${details ? ` (${details})` : ''}`,
-  );
-}
-
-function decodeCloudflarePurgeResponseJson(source: string): z.infer<
-  typeof cloudflarePurgeResponseSchema
-> {
-  let value: unknown;
-  try {
-    value = JSON.parse(source);
-  } catch (error) {
-    throw new Error('Cloudflare purge returned unreadable JSON', { cause: error });
-  }
-
-  const decoded = cloudflarePurgeResponseSchema.safeParse(value);
-  if (!decoded.success) {
-    throw new Error('Cloudflare purge returned an invalid response', { cause: decoded.error });
-  }
-  return decoded.data;
+  throw new Error(`Cloudflare purge failed: ${status} ${statusText}${details ? ` (${details})` : ''}`);
 }
 
 async function verifyPublishedLatestPackageOnce({
@@ -164,7 +134,7 @@ function publicLatestAssetUrl(
   channel: ScriptChannel,
   relativePath: string,
 ): string {
-  const base = new URL(`/scripts/${channel}/latest/`, `${assetOrigin.replace(/\/+$/u, '')}/`);
+  const base = latestPackageUrl(assetOrigin, channel);
   const url = new URL(relativePath, base);
   if (!url.href.startsWith(base.href)) {
     throw new Error(`Public latest asset path escaped its package: ${relativePath}`);

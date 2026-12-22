@@ -1,6 +1,8 @@
 import { relative } from 'node:path';
 import * as Effect from 'effect/Effect';
 
+import type { OperationStatus } from '@daoyuan/cli/operation';
+
 import { readRunRecords } from '../../kernel/run-directory';
 import { effectiveRunState, runOutcomeSchema, type RunState } from '../../kernel/run-outcome';
 import type { AcceptanceRecord, CheckStatus, ResourceRecord } from './store';
@@ -16,7 +18,7 @@ import { CHECK_STATUSES, resourceKey } from './store';
 export type RunSummary = Readonly<{
   runId: string;
   state: RunState | 'missing';
-  status?: string;
+  status?: OperationStatus;
   failedStep?: string;
   reason?: string;
   debugCommand?: string;
@@ -86,12 +88,17 @@ export const summarizeRun = Effect.fn('ops-cli.acceptance.summarize-run')(functi
   };
 });
 
+/** The check status each operation status implies. */
+export const CHECK_STATUS_OF: Readonly<Record<OperationStatus, CheckStatus>> = {
+  passed: 'passed', failed: 'failed', blocked: 'blocked', manual_required: 'blocked',
+};
+
 /** The status a finished or abandoned run implies for the check that references it. */
 export function checkStatusOfRun(run: RunSummary): CheckStatus {
   if (run.state === 'missing') return 'not_run';
   if (run.state !== 'finished') return 'failed';
-  if (run.status === 'passed') return 'passed';
-  return run.status === 'failed' ? 'failed' : 'blocked';
+  // A finished run without an envelope proved nothing.
+  return run.status === undefined ? 'blocked' : CHECK_STATUS_OF[run.status];
 }
 
 export function resourceState(resource: ResourceRecord): string {

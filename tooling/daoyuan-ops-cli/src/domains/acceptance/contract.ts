@@ -3,7 +3,8 @@ import { targetSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
 import { defineOperationContract, inCli } from '../../kernel/operation';
-import { acceptanceIdSchema, CHECK_STATUSES, DISPOSITIONS, RESOURCE_KINDS } from './store';
+import { candidateCommitSchema } from '../deploy/contract';
+import { acceptanceIdSchema, CHECK_STATUSES, DISPOSITIONS, RESOURCE_KINDS, RESOURCE_TARGETS } from './store';
 
 /**
  * Acceptance run evidence: a local record of one run's candidate, checks and
@@ -11,7 +12,7 @@ import { acceptanceIdSchema, CHECK_STATUSES, DISPOSITIONS, RESOURCE_KINDS } from
  * live under `.daoyuan/acceptance/<id>/`; only `cleanup --apply` writes remotely.
  */
 const acceptance = acceptanceIdSchema;
-const commit = z.string().regex(/^[0-9a-f]{7,40}$/iu).describe('Candidate commit SHA');
+const commit = candidateCommitSchema.describe('Candidate commit SHA');
 
 export const acceptanceStartContract = defineOperationContract({
   id: 'acceptance.start',
@@ -54,7 +55,7 @@ export const acceptanceResourceContract = defineOperationContract({
     acceptance,
     kind: z.enum(RESOURCE_KINDS).describe('Resource kind'),
     resourceId: z.string().min(1).max(200).describe('Resource identity (package record ID, fixture instance ID, file name)'),
-    target: z.enum(['preview', 'production', 'local']).describe('Where the resource lives'),
+    target: z.enum(RESOURCE_TARGETS).describe('Where the resource lives'),
     disposition: z.enum(DISPOSITIONS).default('disposable').describe('disposable, retained, audit or shared (not owned)'),
     locator: z.array(z.string().regex(/^[a-z][a-zA-Z]*=.+$/u)).optional()
       .describe('key=value locator (repeatable): draft=<draftId> for packages, fixture=<fixture.json>, path=<file>'),

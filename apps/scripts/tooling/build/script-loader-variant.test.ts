@@ -1,10 +1,8 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import {
-  PREVIEW_DIAGNOSTICS_MARKER,
-  assertTermWidgetLoaderVariant,
-} from './script-loader-variant';
+import { PREVIEW_DIAGNOSTICS_MARKER } from '@daoyuan/terms-widget/loader/preview-diagnostics/marker';
+import { assertTermWidgetLoaderVariant } from './script-loader-variant';
 
 function loaders(source: string) {
   return [

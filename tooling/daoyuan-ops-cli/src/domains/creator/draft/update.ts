@@ -1,7 +1,8 @@
 import { defineOperation } from '../../../kernel/operation';
 import { readRegexArtifact } from '../artifact';
 import { creatorDraftUpdateContract } from '../contract';
-import { compareEntry, operatorClient, saveEntry } from '../../workshop/stages';
+import { operatorClient } from '../../auth/operator-client';
+import { compareEntry, saveEntry } from '../../workshop/stages';
 import { readDraftEntry } from '../../workshop/client';
 import * as Effect from 'effect/Effect';
 import { step } from '../../../kernel/step';

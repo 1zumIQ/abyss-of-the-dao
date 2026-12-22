@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { parseCloudflareDeployedVersion } from './sentry';
+import { parseCloudflareDeployedVersion } from './wrangler-output';
 
 type Line =
   | Readonly<{ kind: 'deploy'; versionId: string }>

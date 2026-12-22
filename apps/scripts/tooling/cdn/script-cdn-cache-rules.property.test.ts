@@ -4,25 +4,31 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
-  createScriptCdnCacheRules,
-  planScriptCdnCacheRules,
-  scriptCdnCacheRuleInput,
-} from './script-cdn-cache-rules';
+  CLOUDFLARE_WAF_PHASES,
+  cloudflareWafRuleInput,
+  createCloudflareWafPlanner,
+  type CloudflareWafRulePlan,
+  type CloudflareWafRuleState,
+} from '@daoyuan/cloudflare-waf/rules';
 
-type CloudflareCacheRule = Parameters<typeof planScriptCdnCacheRules>[0][number];
+import { createScriptCdnCacheRules } from './script-cdn-cache-rules';
 
 const desired = createScriptCdnCacheRules('https://cdn.example.com');
+const planner = createCloudflareWafPlanner(desired, new Set());
+const plan = (current: readonly CloudflareWafRuleState[]) => (
+  planner.planCloudflareWafRules(CLOUDFLARE_WAF_PHASES.cacheSettings, current)
+);
 
 /** What the zone may already hold for one managed ref. */
 const managedStateArb = fc.constantFrom('absent', 'current', 'drifted', 'drifted-without-id', 'invalid', 'duplicated');
 /** Rules owned by someone else: other refs, or none at all. */
-const foreignRuleArb: fc.Arbitrary<CloudflareCacheRule> = fc.oneof(
+const foreignRuleArb: fc.Arbitrary<CloudflareWafRuleState> = fc.oneof(
   fc.record({ id: fc.uuid(), ref: fc.constantFrom('vendor_rule', 'other_team') }, { requiredKeys: ['id'] }),
   fc.record({ id: fc.uuid(), expression: fc.string({ maxLength: 8 }) }),
 );
 
-function providerRules(states: readonly string[], foreign: readonly CloudflareCacheRule[]): CloudflareCacheRule[] {
-  const managed = desired.flatMap((rule, index): CloudflareCacheRule[] => {
+function providerRules(states: readonly string[], foreign: readonly CloudflareWafRuleState[]): CloudflareWafRuleState[] {
+  const managed = desired.flatMap((rule, index): CloudflareWafRuleState[] => {
     const id = `managed-${index}`;
     switch (states[index]) {
       case 'current': return [{ ...rule, id }];
@@ -37,12 +43,12 @@ function providerRules(states: readonly string[], foreign: readonly CloudflareCa
 }
 
 /** Cloudflare's result of applying a plan: adds get IDs, updates replace their rule. */
-function applyPlan(current: readonly CloudflareCacheRule[], plan: ReturnType<typeof planScriptCdnCacheRules>) {
+function applyPlan(current: readonly CloudflareWafRuleState[], { add, update: updates }: CloudflareWafRulePlan) {
   const next = current.map((rule) => {
-    const update = plan.update.find(({ id }) => id === rule.id);
-    return update ? { ...scriptCdnCacheRuleInput(update.desired), id: update.id } : rule;
+    const update = updates.find(({ id }) => id === rule.id);
+    return update ? { ...cloudflareWafRuleInput(update.desired), id: update.id } : rule;
   });
-  return [...next, ...plan.add.map((rule, index) => ({ ...scriptCdnCacheRuleInput(rule), id: `added-${index}` }))];
+  return [...next, ...add.map((rule, index) => ({ ...cloudflareWafRuleInput(rule), id: `added-${index}` }))];
 }
 
 describe('Scripts CDN Cache Rule planning', () => {
@@ -56,15 +62,15 @@ describe('Scripts CDN Cache Rule planning', () => {
       const current = providerRules(combination, []);
       const unsafe = combination.some((state) => state === 'invalid' || state === 'duplicated' || state === 'drifted-without-id');
       if (unsafe) {
-        expect(() => planScriptCdnCacheRules(current, desired), combination.join(',')).toThrow();
+        expect(() => plan(current), combination.join(',')).toThrow();
         continue;
       }
-      const plan = planScriptCdnCacheRules(current, desired);
-      const planned = [...plan.add, ...plan.reuse, ...plan.update.map(({ desired: rule }) => rule)].map(({ ref }) => ref);
+      const first = plan(current);
+      const planned = [...first.add, ...first.reuse, ...first.update.map(({ desired: rule }) => rule)].map(({ ref }) => ref);
       expect(planned.sort(), combination.join(',')).toEqual(desired.map(({ ref }) => ref).sort());
-      expect(plan.add).toHaveLength(combination.filter((state) => state === 'absent').length);
-      expect(plan.update).toHaveLength(combination.filter((state) => state === 'drifted').length);
-      const settled = planScriptCdnCacheRules(applyPlan(current, plan), desired);
+      expect(first.add).toHaveLength(combination.filter((state) => state === 'absent').length);
+      expect(first.update).toHaveLength(combination.filter((state) => state === 'drifted').length);
+      const settled = plan(applyPlan(current, first));
       expect(settled.add).toEqual([]);
       expect(settled.update).toEqual([]);
       expect(settled.reuse).toHaveLength(desired.length);
@@ -79,8 +85,8 @@ describe('Scripts CDN Cache Rule planning', () => {
         }),
         fc.array(foreignRuleArb, { maxLength: 5 }),
         (states, foreign) => {
-          const withForeign = planScriptCdnCacheRules(providerRules(states, foreign), desired);
-          expect(withForeign).toEqual(planScriptCdnCacheRules(providerRules(states, []), desired));
+          const withForeign = plan(providerRules(states, foreign));
+          expect(withForeign).toEqual(plan(providerRules(states, [])));
         },
       ),
       { numRuns: 200, seed: 20261245 },

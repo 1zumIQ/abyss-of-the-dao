@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { expect, test, type Request } from '@playwright/test';
 import {
   decodeAuthSessionResponse,
-  decodeDpopAttemptCreateResponse,
-  decodeDpopAttemptResultResponse,
-  decodeEmbedCookieProbeResponse,
+  dpopAttemptCreateResponseCodec,
+  dpopAttemptResultResponseCodec,
+  embedCookieProbeResponseCodec,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
@@ -56,13 +56,13 @@ for (const scenario of ['wiki', 'workshop'] as const) {
       expect(context.pages()).toHaveLength(1);
       expect(fixture.evidence.filter((entry) => entry.path === '/api/auth/discord/start')).toHaveLength(0);
       const probe = fixture.evidence.filter((entry) => entry.path === '/api/auth/embed/cookie-probe');
-      expect(probe.map((entry) => decodeEmbedCookieProbeResponse(JSON.parse(entry.responseBody))))
+      expect(probe.map((entry) => embedCookieProbeResponseCodec.decode(JSON.parse(entry.responseBody)).data))
         .toEqual([
           { operation: 'issued', challenge: expect.any(String) },
           { operation: 'confirmed', cookieRoundTrip: 'unavailable' },
         ]);
       const created = fixture.evidence.find((entry) => entry.path === '/api/auth/dpop/attempt')!;
-      const attempt = decodeDpopAttemptCreateResponse(JSON.parse(created.responseBody));
+      const attempt = dpopAttemptCreateResponseCodec.decode(JSON.parse(created.responseBody)).data;
       expect(created.status).toBe(201);
       const policyId = scenario === 'wiki'
         ? WIKI_APPLAUSE_CONSUMER_POLICY_ID
@@ -88,7 +88,7 @@ for (const scenario of ['wiki', 'workshop'] as const) {
       await expect(embed.getByRole('status')).not.toContainText('Connected: ');
       await expect.poll(() => fixture.evidence.some((entry) => (
         entry.path === '/api/auth/dpop/attempt/result'
-        && decodeDpopAttemptResultResponse(JSON.parse(entry.responseBody))?.status === 'pending'
+        && dpopAttemptResultResponseCodec.decode(JSON.parse(entry.responseBody)).data?.status === 'pending'
       ))).toBe(true);
 
       await popup.getByRole('link', { name: 'Authorize Discord' }).click();
@@ -99,7 +99,7 @@ for (const scenario of ['wiki', 'workshop'] as const) {
       expect(connected).toMatchObject({
         embedded: true, broadcastChannelUnavailable: true, fullSessionAuthenticated: false,
         credentialPresent: true, keyExtractable: false,
-        loginResult: { kind: 'authorized', intent: 'settings', context: { kind: 'dpop-consumer', consumerPolicyId: policyId } },
+        loginResult: { kind: 'authorized', intent: 'settings' },
       });
       const providerExchange = fixture.providerRequests.find((request) => request.url.endsWith('/api/oauth2/token'))!;
       expect(createHash('sha256').update(new URLSearchParams(providerExchange.body).get('code_verifier')!).digest('base64url'))

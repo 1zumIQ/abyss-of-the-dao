@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prepareSentrySourceMaps, SENTRY_SOURCE_MAPS_ENV } from '@daoyuan/cli/sentry';
-import { previewOrigin } from '@daoyuan/cli/target';
+import { previewOrigin, TARGET_SITE_ORIGINS } from '@daoyuan/cli/target';
 import {
   PUBLISHED_VERSION_KEYS,
   TERM_INDEX_LATEST_VERSION_KEY,
@@ -14,36 +14,27 @@ import type { CharacterRecord } from '@daoyuan/content/character/domain/contract
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import {
   buildTermIndex,
-  termIndexCodec,
   type TermRecord,
 } from '@daoyuan/content/terms/index';
 import {
   readTermCatalog,
   readTermSummaryFile,
-  termSummaryOutputPath,
   validateTermSummaryFile,
 } from '@daoyuan/data/term-summaries';
-import { catalogDataPackageRoot } from '@daoyuan/data/paths';
+import { catalogDataPackageRoot, catalogSeriesPath } from '@daoyuan/data/paths';
 import { loadScriptsToolingEnv, scriptsToolingEnvMode } from '../env/load-env';
 import {
   SCRIPT_BUNDLES,
   parseScriptChannel,
   trimScriptOrigin,
   createScriptReleaseManifest,
+  scriptDeploymentTarget,
   serializeScriptReleaseManifest,
+  serializeTermIndex,
   type ScriptChannel,
   type ScriptReleaseManifest,
 } from '../release/script-release-manifest';
 import { assertTermWidgetLoaderVariant } from './script-loader-variant';
-
-export {
-  LATEST_CACHE_CONTROL,
-  RELEASE_CACHE_CONTROL,
-  SCRIPT_CHANNELS,
-  createScriptReleaseManifest,
-  type ScriptChannel,
-  type ScriptReleaseManifest,
-} from '../release/script-release-manifest';
 
 const LOCAL_WORKSHOP_BUILD_ID = '__daoyuan_workshop_local_build_identity__';
 
@@ -54,7 +45,7 @@ const projectRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.
 
 const DEFAULT_SCRIPT_ASSET_ORIGIN = 'http://127.0.0.1:3002';
 const DEFAULT_SCRIPT_APP_ORIGIN = 'http://127.0.0.1:3000';
-export const DEFAULT_SCRIPT_PROD_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
+export const DEFAULT_SCRIPT_PROD_APP_ORIGIN = TARGET_SITE_ORIGINS.production;
 const DEFAULT_SCRIPT_PROD_ZONE_ORIGIN = 'https://scripts.daoyuan.mayuworld.com';
 type BuildEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -169,7 +160,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
     return {
       version,
       generatedAt,
-      serializedIndex: `${JSON.stringify(termIndexCodec.encode({ ...index, records }), null, 2)}\n`,
+      serializedIndex: serializeTermIndex({ ...index, records }),
     };
   });
   const generatedAt = options.now?.().toISOString()
@@ -351,9 +342,7 @@ function readWorkshopDymodPublicKeyRegistry(
   const parsed = workshopDymodPublicKeyRegistryEnvelopeSchemaV1.safeParse(
     input,
   );
-  const expectedTrustDomain = channel === 'prod'
-    ? 'production'
-    : 'preview';
+  const expectedTrustDomain = scriptDeploymentTarget(channel);
   if (!parsed.success) {
     throw new Error(
       'Workshop controller public key registry does not match its schema',
@@ -380,7 +369,7 @@ function readStrictTermSummaries({
   characters: readonly CharacterRecord[];
   loreEntries: readonly LoreRecord[];
 }): Record<string, string> {
-  const pathname = termSummaryOutputPath(summaryRoot, version);
+  const pathname = catalogSeriesPath(version, 'term-summaries.json', summaryRoot);
   if (!fs.existsSync(pathname)) {
     throw new Error(`missing term summary file: ${version} ${pathname}`);
   }

@@ -1,5 +1,4 @@
-import { z } from 'zod';
-
+import type { Target } from '@daoyuan/cli/target';
 import {
   registryMetadataQueueMessageCodec,
   type RegistryMetadataQueueMessageDataV1,
@@ -11,14 +10,6 @@ import {
 import {
   workshopRegistryMetadataQueueNames,
 } from '@/platform/registry-metadata-queue-topology';
-
-import type { WorkshopDeploymentTarget } from './contracts';
-
-const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
-const apiTokenSchema = z.string()
-  .min(1)
-  .max(65_536)
-  .refine(value => !value.includes('\0'));
 
 export type WorkshopRegistryDeploymentHook = Readonly<{
   publish: () => Promise<void>;
@@ -33,15 +24,16 @@ export async function prepareWorkshopRegistryDeploymentHook(
   input: Readonly<{
     accountId: string;
     apiToken: string | null | undefined;
-    target: WorkshopDeploymentTarget;
+    target: Target;
     /** Defaults to the forced reconciliation that follows an active deploy. */
     message?: RegistryMetadataQueueMessageDataV1;
   }>,
   fetchImplementation: typeof fetch = fetch,
 ): Promise<WorkshopRegistryDeploymentHook> {
   const configuration = Object.freeze({
-    accountId: accountIdSchema.parse(input.accountId),
-    apiToken: apiTokenSchema.parse(input.apiToken),
+    accountId: input.accountId,
+    // The client refuses an empty token before it sends anything.
+    apiToken: input.apiToken ?? '',
   });
   const queueId = await resolveWorkshopCloudflareQueueId(
     configuration,

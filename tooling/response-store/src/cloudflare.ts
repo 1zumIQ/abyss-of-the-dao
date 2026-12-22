@@ -2,16 +2,16 @@ import { resolve } from 'node:path';
 
 import * as Effect from 'effect/Effect';
 import { readWranglerSource, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
-import type { Target } from '@daoyuan/cli/target';
+import { CLOUDFLARE_API_URL, readCloudflareEnvelope, type CloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
+import type { CloudflareAccountCredentials, Target } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { portStep, withExchangeSignal } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import { deploymentSource, type DeploymentSource } from '@daoyuan/cache/response-store-source';
 import type { CacheBucket } from '@daoyuan/response-store-tooling/retention';
 
-const API_BASE_URL = 'https://api.cloudflare.com/client/v4';
 const REQUEST_TIMEOUT_MS = 30_000;
 const LIST_PAGE_SIZE = 1000;
 
@@ -50,13 +50,6 @@ export const resolveStorageTarget = Effect.fn('response-store.resolve-storage-ta
   });
 });
 
-const envelopeSchema = z.looseObject({
-  success: z.boolean(),
-  // The Workers versions endpoint returns `errors: null` on success.
-  errors: z.array(z.looseObject({ code: z.number().optional(), message: z.string() })).nullish(),
-  result: z.unknown().optional(),
-  result_info: z.unknown().optional(),
-});
 const objectsSchema = z.array(z.looseObject({ key: z.string(), size: z.number() }));
 const objectPageInfoSchema = z.looseObject({
   cursor: z.string().optional(),
@@ -76,17 +69,15 @@ function requestTimedOut(): DOMException {
 
 export function createCloudflareClient({
   accountId,
-  token,
+  apiToken,
   fetch: fetchImplementation = fetch,
   runner = liveRunner,
-}: Readonly<{
-  accountId: string;
-  token: string;
+}: CloudflareAccountCredentials & Readonly<{
   fetch?: typeof fetch;
   /** Runs each request's deadline; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
 }>): CloudflareClient {
-  const accountUrl = `${API_BASE_URL}/accounts/${encodeURIComponent(accountId)}`;
+  const accountUrl = `${CLOUDFLARE_API_URL}/accounts/${encodeURIComponent(accountId)}`;
 
   /**
    * One exchange under a deadline on the runner's clock, from sending the
@@ -96,37 +87,30 @@ export function createCloudflareClient({
    * the headers; one during the body read used to surface as an unreadable
    * body and is now a `TimeoutError` too.
    */
-  function exchange(path: string, init: RequestInit): Effect.Effect<Readonly<{ response: Response; body: unknown }>, unknown> {
+  function exchange(path: string, init: RequestInit): Effect.Effect<Readonly<{ response: Response; envelope: CloudflareEnvelope | null }>, unknown> {
     const headers = new Headers(init.headers);
-    headers.set('Authorization', `Bearer ${token}`);
-    return Effect.suspend(() => {
-      // One signal for the request and its body read, so the deadline also stops a stalled body.
-      const controller = new AbortController();
-      return Effect.gen(function* () {
-        const response = yield* portStep(() => fetchImplementation(`${accountUrl}${path}`, { ...init, headers, signal: controller.signal }));
-        // The parsed body, or null when it is not JSON; a body that cannot be read (network, deadline) still fails.
-        const body = yield* portStep(() => response.json() as Promise<unknown>).pipe(
-          Effect.catchIf((error) => error instanceof SyntaxError, () => Effect.succeed(null)),
-          Effect.mapError((error) => new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: HTTP ${response.status}, the response could not be read`, { cause: error })),
-        );
-        return { response, body };
-      }).pipe(Effect.onInterrupt(() => Effect.sync(() => { controller.abort(); })));
-    }).pipe(Effect.timeoutOrElse({
+    headers.set('Authorization', `Bearer ${apiToken}`);
+    return withExchangeSignal(Effect.fnUntraced(function* (signal) {
+      const response = yield* portStep(() => fetchImplementation(`${accountUrl}${path}`, { ...init, headers, signal }));
+      const envelope = yield* readCloudflareEnvelope(response).pipe(
+        Effect.mapError((error) => new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: HTTP ${response.status}, the response could not be read`, { cause: error })),
+      );
+      return { response, envelope };
+    })).pipe(Effect.timeoutOrElse({
       duration: REQUEST_TIMEOUT_MS,
       orElse: () => Effect.fail(requestTimedOut()),
     }));
   }
 
   const request = Effect.fn('response-store.cloudflare-request')(function* (path: string, init: RequestInit = {}) {
-    const { response, body } = yield* exchange(path, init);
-    const parsed = envelopeSchema.safeParse(body);
-    if (!response.ok || !parsed.success || !parsed.data.success) {
-      const details = parsed.success && parsed.data.errors?.length
-        ? parsed.data.errors.map(({ code, message }) => `${code ?? 'error'}: ${message}`).join('; ')
-        : `HTTP ${response.status}${parsed.success ? '' : ', unexpected response body'}`;
+    const { response, envelope } = yield* exchange(path, init);
+    if (!response.ok || !envelope?.success) {
+      const details = envelope?.errors?.length
+        ? envelope.errors.map(({ code, message }) => `${code ?? 'error'}: ${message}`).join('; ')
+        : `HTTP ${response.status}${envelope ? '' : ', unexpected response body'}`;
       return yield* Effect.fail(new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: ${details}`));
     }
-    return parsed.data;
+    return envelope;
   });
 
   /** The Promise ports declare: each call runs on the client's runner, so its deadline uses that clock. */

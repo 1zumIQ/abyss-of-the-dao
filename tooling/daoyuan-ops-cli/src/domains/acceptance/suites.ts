@@ -1,6 +1,7 @@
 import type { Target } from '@daoyuan/cli/target';
 
-import type { ChildEnvelope } from './invoke';
+import { renderDaoyuan, type ChildEnvelope } from '../../kernel/child-command';
+import { quote } from '../../kernel/flags';
 
 /**
  * Acceptance suites: explicit, ordered compositions of existing commands
@@ -29,8 +30,6 @@ export type SuiteStep = Readonly<{
   check: string;
   /** Prerequisites are cheap reads that also run in a plan; operations and tests run only with --apply. */
   role: 'prerequisite' | 'operation' | 'test';
-  /** Holds the shared verification slot while it runs (exclusive build or browser test). */
-  exclusive?: boolean;
   /** The command, or the suite inputs it still needs. */
   command(input: SuiteInput): StepCommand | Readonly<{ missing: readonly string[] }>;
   /** Further requirements on a passed envelope; returns the failure reason. */
@@ -39,14 +38,13 @@ export type SuiteStep = Readonly<{
   identity?(envelope: ChildEnvelope): Readonly<{ key: string; value: unknown }> | null;
 }>;
 
-export type Suite = Readonly<{ name: string; summary: string; steps: readonly SuiteStep[] }>;
+export type Suite = Readonly<{ name: string; steps: readonly SuiteStep[] }>;
 
 const record = (value: unknown): Record<string, unknown> => (value !== null && typeof value === 'object' ? value as Record<string, unknown> : {});
 
 export const SUITES: readonly Suite[] = [
   {
     name: 'creator-publication',
-    summary: 'Character Creator save, validation, review, publication and signed .dymod readback on the target Workshop',
     steps: [
       {
         check: 'creator-publication/operator',
@@ -90,7 +88,6 @@ export const SUITES: readonly Suite[] = [
   },
   {
     name: 'tavern-native',
-    summary: 'Native Tavern install, reload, stale-CAS rejection and restore against one isolated fixture',
     steps: [
       {
         check: 'tavern-native/fixture',
@@ -109,7 +106,6 @@ export const SUITES: readonly Suite[] = [
       {
         check: 'tavern-native/install-restore',
         role: 'test',
-        exclusive: true,
         command: ({ fixture, installFixture }) => {
           const missing = [...(fixture ? [] : ['--fixture']), ...(installFixture ? [] : ['--install-fixture'])];
           return missing.length
@@ -145,8 +141,7 @@ export function plannedChecks(suites: readonly string[], target: Target, candida
 }
 
 export function describeCommand(command: StepCommand): string {
-  const quote = (arg: string) => (/^[\w./:=@,+<>-]+$/u.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`);
-  if (command.kind === 'daoyuan') return ['daoyuan', ...command.args].map(quote).join(' ');
+  if (command.kind === 'daoyuan') return renderDaoyuan(command.args);
   const environment = Object.entries(command.environment).map(([key, value]) => `${key}=${quote(value)}`);
-  return [...environment, command.command, ...command.args].map((part) => (part.includes('=') ? part : quote(part))).join(' ');
+  return [...environment, ...[command.command, ...command.args].map(quote)].join(' ');
 }

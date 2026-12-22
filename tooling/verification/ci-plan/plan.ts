@@ -1,4 +1,5 @@
 import { pathInventoryVariable } from '../path-inventory.ts';
+import { isRequestedRoot, isScriptless, type TurboDryRunTask } from '../turbo-dry-run.ts';
 
 /**
  * The Check workflow's plan: which `pnpm check` tasks miss the Turbo cache,
@@ -37,11 +38,7 @@ export const planStages = ['static', 'test'] as const;
 export type PlanStage = typeof planStages[number];
 
 /** One task of `turbo run --dry=json`, with the cache state of the checkout it ran in. */
-export type PlanDryRunTask = Readonly<{
-  taskId: string;
-  command: string;
-  dependencies: readonly string[];
-  dependents: readonly string[];
+export type PlanDryRunTask = TurboDryRunTask & Readonly<{
   cache: Readonly<{ status: string }>;
   environmentVariables?: Readonly<{ specified?: Readonly<{ env?: readonly string[] }> }>;
 }>;
@@ -78,8 +75,6 @@ export function shardDepth(shard: Shard): 0 | 1 {
   return shard.test.includes('@daoyuan/database#db:verify-rebaseline') ? 0 : 1;
 }
 
-const scriptless = '<NONEXISTENT>';
-
 /** The weight of a task no measurement names: the median of those measured. */
 export function defaultWeight(weights: Readonly<Record<string, number>>): number {
   const sorted = Object.values(weights).sort((left, right) => left - right);
@@ -99,7 +94,7 @@ export function missedTasks(
 ): MissedTask[] {
   const byId = new Map(tasks.map((task) => [task.taskId, task]));
   const fallback = defaultWeight(weights);
-  const runs = (task: PlanDryRunTask) => task.command !== scriptless && task.cache.status !== 'HIT';
+  const runs = (task: PlanDryRunTask) => !isScriptless(task) && task.cache.status !== 'HIT';
   const weigh = (root: PlanDryRunTask): number => {
     const seen = new Set<string>([root.taskId]);
     const pending = [root];
@@ -116,7 +111,7 @@ export function missedTasks(
     return weight;
   };
   return tasks
-    .filter((task) => task.dependents.length === 0 && runs(task))
+    .filter((task) => isRequestedRoot(task) && runs(task))
     .map((task) => ({ taskId: task.taskId, stage, weight: weigh(task) }));
 }
 

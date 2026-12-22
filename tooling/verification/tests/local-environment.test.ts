@@ -1,6 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parseEnv } from 'node:util';
 
 import { describe, expect, it } from 'vitest';
 
@@ -44,11 +45,12 @@ describe('local environment files', () => {
   });
 
   it('writes values that read back unchanged', () => {
-    const values = { PLAIN: 'value', JSON: '{"keys":[{"id":"a\'b"}]}', BOTH: 'it\'s "quoted"', EMPTY: '' };
+    const values = { PLAIN: 'value', JSON: '{"keys":[{"id":"a\'b"}]}', BOTH: 'it\'s "quoted"', ESCAPE: 'it\'s C:\\new', EMPTY: '' };
     const text = formatLocalEnvironmentFile(values);
     const written = join(directory, '.env.written');
     writeFileSync(written, text);
     expect(readLocalEnvironmentFile(written, template)).toEqual(values);
+    expect(parseEnv(text)).toEqual(values);
     expect(() => formatLocalEnvironmentFile({ KEY: 'one\ntwo' })).toThrow(/^KEY cannot/u);
   });
 });

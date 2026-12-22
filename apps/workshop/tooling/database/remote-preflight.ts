@@ -9,6 +9,7 @@ import {
   workshopTargetIdentitySchema,
   workshopTargetIdentitySql,
 } from '@daoyuan/database/tooling/workshop/migration-plumbing';
+import { databaseJournalRowSchema } from '@daoyuan/database/tooling/workshop/migration-contract';
 import type { WorkshopMigrationSession } from '@daoyuan/database/tooling/workshop/safe-migration-runner';
 import { providerProjectIdSchema, readWorkshopDatabaseEvidence, type WorkshopDatabaseProbe } from './admin-session';
 import {
@@ -23,12 +24,6 @@ const stateRowSchema = z.object({
   journalExists: z.boolean(),
   workshopTableCount: postgresDecimalSchema,
   workshopObjectCount: postgresDecimalSchema,
-}).strict();
-
-const journalRowSchema = z.object({
-  id: postgresDecimalSchema,
-  hash: z.string().regex(/^[0-9a-f]{64}$/u),
-  createdAt: postgresDecimalSchema,
 }).strict();
 
 const tableRowSchema = z.object({ tableName: tableNameSchema }).strict();
@@ -166,7 +161,7 @@ export async function readWorkshopRemoteDatabasePreflight(
   }
 
   const journalRows = state.journalExists
-    ? (await session.query(workshopMigrationJournalSql)).rows.map((row) => journalRowSchema.parse(row))
+    ? (await session.query(workshopMigrationJournalSql)).rows.map((row) => databaseJournalRowSchema.parse(row))
     : [];
   const tableRows = (await session.query(tableCatalogSql)).rows
     .map((row) => tableRowSchema.parse(row));

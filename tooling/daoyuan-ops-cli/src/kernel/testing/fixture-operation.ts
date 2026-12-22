@@ -33,7 +33,7 @@ export default defineOperation(fixtureContract, Effect.fn('ops-cli.test.fixture'
       console.log('console noise Bearer secret-token-value');
       process.stdout.write('raw stdout noise\n');
       spawnSync('echo', ['inherited child noise'], { stdio: 'inherit' });
-      return { status: 'passed', data: { workspace: context.workspaceRoot } };
+      return { status: 'passed', data: { workspace: context.workspaceRoot, loaderTsconfig: context.environment.TSX_TSCONFIG_PATH ?? null } };
     case 'blocked':
       return yield* Effect.fail(blocked('Provider login is missing', { missing: ['CLOUDFLARE_API_TOKEN'] }));
     case 'exit':

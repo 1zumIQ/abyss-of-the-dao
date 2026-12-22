@@ -5,7 +5,8 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { defineOperation } from '../../../kernel/operation';
 import { readDraftDiff, readDraftEditor, resetDraft } from '../client';
 import { workshopDraftResetContract } from '../contract';
-import { operatorClient, requireRevision } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
+import { requireEditableDraft } from '../stages';
 import { step } from '../../../kernel/step';
 
 export default defineOperation(workshopDraftResetContract, Effect.fn('ops-cli.workshop.draft.reset')(function* (input, context) {
@@ -13,10 +14,9 @@ export default defineOperation(workshopDraftResetContract, Effect.fn('ops-cli.wo
   const revision = Number(input.expectedRevision);
   const editor = yield* step(context, 'read-draft', Effect.gen(function* () {
     const current = yield* readDraftEditor(client, input.draft);
-    requireRevision(current, revision, input.target);
-    if (current.draft.draftId !== input.draft || current.package.packageRecordId !== input.packageRecordId
-      || current.stage !== 'draft' || current.draft.frozen || !current.permissions.canEdit) {
-      return yield* Effect.fail(failed('The exact draft is not mutable by this operator'));
+    requireEditableDraft(current, revision, input.target);
+    if (current.draft.draftId !== input.draft || current.package.packageRecordId !== input.packageRecordId) {
+      return yield* Effect.fail(failed('The response does not describe the exact draft and package'));
     }
     if (current.baseRelease?.releaseId !== input.expectedReleaseId || current.latestRelease?.releaseId !== input.expectedReleaseId) {
       return yield* Effect.fail(failed('The reviewed release is no longer the draft baseline and current published release'));
