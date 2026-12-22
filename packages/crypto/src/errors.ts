@@ -14,6 +14,7 @@ export type CryptoOperation =
 
 /** Runtime failure, never evidence that signed content is invalid. Cause is local only. */
 export class CryptoOperationError extends Error {
+  readonly _tag = 'CryptoOperationError' as const;
   readonly code = 'CRYPTO_FAILED' as const;
 
   constructor(

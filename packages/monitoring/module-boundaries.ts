@@ -4,6 +4,8 @@ export default {
   packageEntries: {
     runtimeKind: (key) => key === './sentry' || key === './sentry-error-data' || key === './sentry-collection'
       || key === './redaction'
+      || key === './browser-failure-reports' || key === './failure-facts' || key === './failure-grouping'
+      || key === './client-module' || key === './recorded-failures' || key === './request-failure'
       || key === './browser-failure-channel' || key === './request-lifetime' || key === './failure-limits' || key === './failure-reference'
       || key === './failure-report'
       || key === './expected-rejection' || key === './production-readiness-secret'
@@ -21,19 +23,31 @@ export default {
     },
   ],
   allowedEdges: {
-    'monitoring.failure-report': ['monitoring.failure-limits'],
+    'monitoring.failure-report': ['monitoring.failure-facts', 'monitoring.failure-limits'],
+    'monitoring.failure-facts': ['monitoring.failure-limits'],
+    'monitoring.failure-grouping': ['monitoring.failure-facts'],
+    'monitoring.recorded-failures': ['monitoring.failure-facts'],
+    'monitoring.request-failure': ['effect-kit.ports'],
+    'monitoring.client-module': ['effect-kit.ports'],
+    'monitoring.browser-failure-reports': ['monitoring.browser-failure-channel', 'monitoring.failure-reference'],
     'monitoring.failure-phase': [
       'effect-kit.failure-spans',
       'effect-kit.ports',
       'effect-kit.run',
+      'monitoring.failure-facts',
       'monitoring.failure-limits',
       'monitoring.invocation',
       'monitoring.redaction',
       'monitoring.tracing',
     ],
-    'monitoring.failure-record': ['monitoring.failure-phase', 'monitoring.failure-reference'],
+    'monitoring.failure-record': [
+      'monitoring.failure-facts',
+      'monitoring.failure-phase',
+      'monitoring.failure-reference',
+      'monitoring.recorded-failures',
+    ],
     'monitoring.effect': ['effect-kit.failure', 'effect-kit.failure-spans', 'effect-kit.run', 'monitoring.failure-phase', 'monitoring.tracing'],
-    'monitoring.entry': ['effect-kit.ports', 'effect-kit.run', 'monitoring.invocation'],
+    'monitoring.entry': ['effect-kit.ports', 'effect-kit.run', 'monitoring.invocation', 'monitoring.recorded-failures'],
     'monitoring.response-lifecycle': ['effect-kit.ports', 'effect-kit.run', 'monitoring.failure-phase'],
     'monitoring.tracing': ['effect-kit.ports', 'effect-kit.run', 'monitoring.expected-rejection', 'monitoring.invocation', 'monitoring.redaction'],
     'monitoring.sentry': ['crypto.native', 'monitoring.redaction'],
