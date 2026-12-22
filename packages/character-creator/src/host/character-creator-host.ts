@@ -833,9 +833,6 @@ export async function createCharacterCreatorSession(
       metadataBaseline = { memory: memory.metadata, server: server.metadata };
     }
     await checkpoint();
-    // The last read, a setup readback included, stays the server copy until
-    // generation gives another window time to save the chat. Only page memory changed since.
-    let latest: OpeningCapture | null = server;
     preparing = pending;
     // MVU listens for the reply only once it has initialized, which a page reload restarts.
     const waitForMvu = async () => {
@@ -851,26 +848,63 @@ export async function createCharacterCreatorSession(
       if (!page.reply && saved.reply) throw new CreatorError('The current chat changed or was modified. This opening was stopped. Changed fields: /target.');
     };
     requirePageReply(memory, server);
+    // Tavern's own save of the reply writes the page's whole chat, so take over what
+    // another window saved while the model wrote, or refuse the save when it changed the opening.
+    let refusal: unknown;
+    const beforeReplySave = async (known: OpeningCapture) => {
+      let saved: OpeningCapture;
+      // Independent of Stop: Tavern can still save the reply it is stopping.
+      const reading = createHostOperationScope({ operation: 'opening reply save', ...clock });
+      try { saved = await adapter.readChat(reading, pending.target); }
+      catch (error) {
+        console.warn('[DaoYuan Character Creator] The saved chat could not be checked before saving the first turn:', error);
+        return;
+      }
+      const page = adapter.capture();
+      // An extension's save during the turn can already hold this very reply.
+      const own = saved.reply && page.reply && saved.reply.send_date !== undefined && saved.reply.send_date === page.reply.send_date;
+      const other = own ? { ...saved, reply: null, messageCount: saved.messageCount - 1 } : saved;
+      try {
+        requireBaseline(pending, other);
+        requirePageReply({ ...page, reply: null }, other);
+      } catch (error) {
+        adapter.refuseSaves();
+        refusal = error;
+        throw new Error('The saved chat changed during the generation', { cause: error });
+      }
+      if (!jsonEqual(saved.message, known.message)) {
+        const message = structuredClone(saved.message);
+        preserveActiveEjsFlag(message, page.message, pending.target.swipeId);
+        await adapter.setMessage(pending.target, message);
+      }
+      if (!jsonEqual(saved.metadata, known.metadata)) {
+        const { metadata, removed } = mergeMetadata(page, saved, pending);
+        adapter.setMetadata(metadata, removed);
+        metadataBaseline = { memory: adapter.capture().metadata, server: saved.metadata };
+      }
+    };
     // Tavern saves a generated reply with its receipt, so an owned reply is a finished one.
     // Only checkpoints from before native generation hold its text instead.
     if (pending.firstText === null && !memory.reply) {
       emit({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
       await waitForMvu();
-      await cancellableStep(scope, () => adapter.generateReply(scope, pending.setupText, extra, (text) => {
-        const [issue] = validateOpeningFirstText(text, 'generated');
-        if (issue === 'openingTextEmpty') throw new Error('Tavern returned an empty generated opening');
-        if (issue) throw new OpeningRuleError(issue);
-      }));
-      latest = null;
+      const known = server;
+      try {
+        await cancellableStep(scope, () => adapter.generateReply(scope, pending.setupText, extra, (text) => {
+          const [issue] = validateOpeningFirstText(text, 'generated');
+          if (issue === 'openingTextEmpty') throw new Error('Tavern returned an empty generated opening');
+          if (issue) throw new OpeningRuleError(issue);
+        }, () => beforeReplySave(known)));
+      } catch (error) {
+        assertActive(scope);
+        throw refusal ?? error;
+      }
     }
     preparing = pending;
     // Only native message creation emits the receive event that MVU owns. Never
     // recreate or replay it when an interrupted request already left this reply.
-    server = latest ?? await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
-    requireBaseline(pending, server);
     memory = adapter.capture();
     requireBaseline(pending, memory);
-    requirePageReply(memory, server);
     if (!memory.reply) {
       const { firstText } = pending;
       if (firstText === null) throw new CreatorError('The saved result still needs confirmation.');

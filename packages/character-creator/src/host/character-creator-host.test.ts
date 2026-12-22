@@ -177,6 +177,9 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
         throw new Error('Invalid chat commit reason');
       }
       if (state.dropSaves) return;
+      const [header] = server as [{ chat_metadata?: { integrity?: string } }];
+      const integrity = header.chat_metadata?.integrity;
+      if (integrity !== undefined && integrity !== (context.chatMetadata as { integrity?: string }).integrity) return;
       server = [{ chat_metadata: clone(context.chatMetadata) }, ...clone(context.chat)];
       if (state.throwAfterSave) throw new Error('Result lost');
     },
@@ -199,7 +202,7 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
       release: () => { held = null; release(); },
     };
   };
-  const createReply = (text: string, replyExtra: object) => ({ ...clone(original), mes: text, is_system: false, swipe_id: 0, swipes: [text],
+  const createReply = (text: string, replyExtra: object) => ({ ...clone(original), mes: text, send_date: '2026-09-06T00:01:00.000Z', is_system: false, swipe_id: 0, swipes: [text],
     variables: [] as typeof original.variables, swipe_info: [{ extra: { ...replyExtra } }] as unknown as typeof original.swipe_info,
     extra: { ...replyExtra } as typeof original.extra });
   const state = { story: '晨光映入山门，你踏上新的旅途。', toolCall: false, dropSaves: false, throwAfterSave: false, failWorldWrite: false, failGenerate: false, generated: 0, reloads: 0,
@@ -1240,14 +1243,17 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     { changed: 'continuation', path: '/messageCount' },
   ])('does not overwrite a server-only $changed that arrives during generation', async ({ changed, path }) => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
-    let persisted = f.server(); const generate = f.adapter.generateReply;
-    f.adapter.generateReply = async (...args) => {
-      await generate(...args); const memory = clone(f.context.chat);
-      if (changed === 'first-turn text') f.context.chat[0]!.mes = '另一窗口已写入的首楼';
-      else f.context.chat.push({ ...clone(f.context.chat[0]!), mes: '另一窗口的新消息', is_user: true });
-      await f.context.saveChat(); persisted = f.server(); f.context.chat = memory;
-    };
-    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject(changedFields(EXTERNAL_CHANGE, path));
+    f.setServerMetadata({ ...f.context.chatMetadata, integrity: 'chat-integrity' });
+    Object.assign(f.context.chatMetadata, { integrity: 'chat-integrity' });
+    const model = f.holdGeneration();
+    const started = expect(f.host.start(f.draft, 4)).rejects.toMatchObject(changedFields(EXTERNAL_CHANGE, path));
+    await model.reached();
+    const persisted = f.server() as [unknown, typeof f.context.chat[0], ...unknown[]];
+    if (changed === 'first-turn text') persisted[1].mes = '另一窗口已写入的首楼';
+    else persisted.push({ ...clone(persisted[1]), mes: '另一窗口的新消息', is_user: true });
+    f.replaceSavedChat(persisted);
+    model.release();
+    await started;
     expect(f.server()).toEqual(persisted);
     expect(f.host.pending()).not.toBeNull(); f.host.dispose();
   });
@@ -1628,23 +1634,23 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     f.draft.opening = { kind: 'generated', scene: '山门' };
     Object.assign(f.context.chatMetadata, { note_prompt: '内存旧注释', initializedOnly: '保留初始化字段' });
     Object.assign(f.context.chat[0]!, { is_ejs_processed: [true] });
-    const generate = f.adapter.generateReply;
-    f.adapter.generateReply = async (...args) => {
-      await generate(...args);
-      const memory = clone(f.context.chat[0]!); const metadata = clone(f.context.chatMetadata);
-      const message = f.context.chat[0]!;
-      message.swipes[1] = '服务端更新的备用开场';
-      messageValues(message).otherExtension = '服务端变量';
-      Object.assign(message.extra, { otherExtension: '服务端附加数据' });
-      message.swipe_info[0]!.model = 'new-model';
-      Object.assign(message.swipe_info[0]!.extra, { otherExtension: '服务端 swipe 附加数据' });
-      Object.assign(message, { is_ejs_processed: [false, true] });
-      Reflect.deleteProperty(f.context.chatMetadata, 'initializedOnly');
-      Object.assign(f.context.chatMetadata, { note_prompt: '服务端最新注释', timedWorldInfo: { sticky: true } });
-      await f.context.saveChat();
-      f.context.chat[0] = memory; Object.assign(f.context, { chatMetadata: { ...metadata, initializedLate: '页面新初始化字段' } });
-    };
-    await f.host.start(f.draft, 4);
+    const model = f.holdGeneration();
+    const started = f.host.start(f.draft, 4);
+    await model.reached();
+    const saved = f.server() as [{ chat_metadata: Record<string, unknown> }, typeof f.context.chat[0]];
+    const [header, message] = saved;
+    message.swipes[1] = '服务端更新的备用开场';
+    messageValues(message).otherExtension = '服务端变量';
+    Object.assign(message.extra, { otherExtension: '服务端附加数据' });
+    message.swipe_info[0]!.model = 'new-model';
+    Object.assign(message.swipe_info[0]!.extra, { otherExtension: '服务端 swipe 附加数据' });
+    Object.assign(message, { is_ejs_processed: [false, true] });
+    delete header.chat_metadata.initializedOnly;
+    Object.assign(header.chat_metadata, { note_prompt: '服务端最新注释', timedWorldInfo: { sticky: true } });
+    f.replaceSavedChat(saved);
+    Object.assign(f.context.chatMetadata, { initializedLate: '页面新初始化字段' });
+    model.release();
+    await started;
     // The other session's deletion of a saved field holds; a field only this page has initialized is kept.
     expect(f.server()[0]).toMatchObject({ chat_metadata: { note_prompt: '服务端最新注释',
       initializedLate: '页面新初始化字段', timedWorldInfo: { sticky: true } } });
@@ -1662,18 +1668,17 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     Object.assign(f.context.chatMetadata, { extensionState: { keep: true, removed: '旧值' } });
     Object.assign(f.context.chat[0]!.extra, { removed: '旧附加值' });
     await f.context.saveChat();
-    const generate = f.adapter.generateReply;
-    f.adapter.generateReply = async (...args) => {
-      await generate(...args);
-      const memory = clone(f.context.chat); const metadata = clone(f.context.chatMetadata);
-      const message = f.context.chat[0]!;
-      message.swipes.length = 1; message.variables.length = 1; message.swipe_info.length = 1;
-      Reflect.deleteProperty(message.extra, 'removed'); Reflect.deleteProperty(message.extra.unrelated, 'note');
-      Object.assign(f.context.chatMetadata, { extensionState: { keep: true } });
-      await f.context.saveChat();
-      f.context.chat = memory; f.context.chatMetadata = metadata;
-    };
-    await f.host.start(f.draft, 4);
+    const model = f.holdGeneration();
+    const started = f.host.start(f.draft, 4);
+    await model.reached();
+    const edited = f.server() as [{ chat_metadata: Record<string, unknown> }, typeof f.context.chat[0]];
+    const [header, message] = edited;
+    message.swipes.length = 1; message.variables.length = 1; message.swipe_info.length = 1;
+    Reflect.deleteProperty(message.extra, 'removed'); Reflect.deleteProperty(message.extra.unrelated, 'note');
+    header.chat_metadata.extensionState = { keep: true };
+    f.replaceSavedChat(edited);
+    model.release();
+    await started;
     const saved = f.server()[1] as typeof f.context.chat[0];
     expect(saved.swipes).toHaveLength(1); expect(saved.variables).toHaveLength(1); expect(saved.swipe_info).toHaveLength(1);
     expect(saved.extra).not.toHaveProperty('removed'); expect(saved.extra.unrelated).toEqual({});
@@ -3043,8 +3048,8 @@ describe('opening start without avoidable stops', () => {
     if (path === 'resumed') await leaveAwaitingGeneration(f);
     const reads = vi.spyOn(f.adapter, 'readChat');
     await (path === 'resumed' ? f.host.resume() : f.host.start(f.draft, 4));
-    // Start's verification, after guide I/O, the setup readback, after generation,
-    // after MVU and the final readback. A fixed opening has no generation gap;
+    // Start's verification, after guide I/O, the setup readback, before the
+    // generated reply is saved, after MVU and the final readback. A fixed opening has no generation gap;
     // a resumed one has a saved setup and so no guide I/O or setup save.
     expect(reads).toHaveBeenCalledTimes({ fixed: 5, generated: 6, resumed: 4 }[path]);
     expect(f.host.pending()).toBeNull(); f.host.dispose();

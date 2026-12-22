@@ -44,6 +44,7 @@ const HOST_TIMEOUT_MS = 20_000;
 export const REPLY_CONFIRMATION_TIMEOUT_MS = 180_000;
 /** No chat file holds this slug, so a native save under it is refused until a read replaces it. */
 const OPENING_RELOAD_INTEGRITY = 'daoyuan-opening-reload-pending';
+const OPENING_REFUSED_INTEGRITY = 'daoyuan-opening-chat-changed';
 type OpeningPendingLayout = OpeningPending['layout'];
 
 function parseHost<T>(boundary: readonly (string | number)[], schema: z.ZodType<T>, value: unknown): T {
@@ -253,10 +254,12 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     /**
      * Has Tavern write floor one as an ordinary turn, so the player's preset
      * and extensions handle it. The saved setup stands in for floor zero, whose
-     * text holds the creator marker until the opening ends.
+     * text holds the creator marker until the opening ends. `beforeSave` runs
+     * before Tavern saves the page's chat with the reply.
      */
     generateReply: async (
       scope: HostOperationScope, setupText: string, extra: z.infer<typeof jsonObjectSchema>, validate: (text: string) => void,
+      beforeSave: () => Promise<void>,
     ): Promise<void> => {
       if (!host.isConnected()) throw new CreatorError('Tavern is not connected to a model API. Connect it, then regenerate the first turn.');
       await host.generateReply(scope, {
@@ -268,8 +271,11 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
         extra,
         // MVU marks every reply it receives, an empty one included.
         validate: (text) => { validate(text.replaceAll(MVU_REPLY_MARKER, '')); },
+        beforeSave,
       });
     },
+    /** Has the server refuse every later save of this page's chat; Tavern then offers the player a page reload. */
+    refuseSaves: (): void => { host.updateChatMetadata((live) => { live.integrity = OPENING_REFUSED_INTEGRITY; }); },
     validateMvu: async (scope: HostOperationScope, variables: z.infer<typeof jsonObjectSchema>, commands: OpeningMvuCommand[]): Promise<void> => {
       // registerMvuSchema owns this native command-validation phase. It mutates
       // the supplied copy and removes accepted commands; no listener means no acceptance.
