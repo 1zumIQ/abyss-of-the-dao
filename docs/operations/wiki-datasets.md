@@ -119,6 +119,23 @@ new selection. Until that run, a Wiki that already requires the new shape
 answers 503 on the two Workshop lists. Start a run with the deployment
 (`wiki publish --target <t> --apply`) rather than wait for the schedule.
 
+**A builtin resource format change.** The deployed Wiki and the published bytes
+switch at different times, so neither order works alone when a named resource
+(`dataset-index`, `lore-index`, `fortune-index`, `changelog` or
+`term-summaries`) changes its `schemaVersion`: a Wiki deployed first cannot read
+the old bytes, and bytes published first break the Wiki still running. Release
+it in this order, for each target:
+
+1. Deploy a Wiki whose codec reads both versions.
+2. Publish the new bytes with `wiki publish --target <t> --apply` and check
+   `wiki status`.
+3. Remove the old reader in a later release, once no target's catalog names the
+   old bytes.
+
+On 2026-12-21 the Production Wiki that reads only fortune index v3 was live for
+eight minutes before v3 was published, and `/v56/fortunes` could not render
+([#1408](https://github.com/1zumIQ/abyss-of-the-dao/issues/1408)).
+
 ## Signals
 
 All three are in the existing destinations: Workers Logs and Issues for

@@ -47,6 +47,7 @@ import {
 import {
   replacementFailure,
   tavernRuntimeEntryKind,
+  type CreateScriptId,
   type SourceMaterialization,
   type TargetMaterialization,
 } from './kinds';
@@ -295,7 +296,7 @@ export function materializeApplyTarget(
   source: MaterializedApplySource,
   evidence: VerifiedEvidence,
   createRegexId: () => string,
-  createScriptId: () => string,
+  createScriptId: CreateScriptId,
   replacements: Readonly<{
     packageTargets: ReadonlyMap<string, PackageTargetReplacement>;
     records: WorkshopTavernInstallationLedger['replacements'];

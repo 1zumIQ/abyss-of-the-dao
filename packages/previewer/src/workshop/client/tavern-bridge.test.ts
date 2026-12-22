@@ -693,6 +693,40 @@ describe('Workshop Tavern iframe bridge', () => {
     }
   });
 
+  it.each([
+    ['another extension object', { source: 'other-extension', type: 'connect' }],
+    ['an unrelated versioned envelope', { schemaVersion: 1, data: { source: 'other-extension' } }],
+    ['an unrelated unknown version', { schemaVersion: 99, data: null }],
+    ['a string', 'connect'],
+    ['nothing', null],
+  ])('ignores %s the Tavern page sends with a port, before and after connecting', async (_label, message) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
+    startReadyHost(channel);
+    const channels = [new MessageChannel(), new MessageChannel()] as const;
+    const closed = channels.map(({ port1 }) => vi.spyOn(port1, 'close'));
+
+    try {
+      harness.dispatchHostMessage(message, [channels[0].port1]);
+      expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
+      harness.dispatchHostMessage(ready(), [channel.port1]);
+      await vi.waitFor(() => {
+        expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+      });
+      harness.dispatchHostMessage(message, [channels[1].port1]);
+
+      expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+      // The port belongs to whoever sent it.
+      for (const close of closed) expect(close).not.toHaveBeenCalled();
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      disconnect();
+      for (const { port1, port2 } of channels) { port1.close(); port2.close(); }
+      channel.port2.close();
+    }
+  });
+
   it('publishes trusted host theme changes without reconnecting', async () => {
     const harness = createWindowHarness();
     const { bridge, disconnect, channel } = createBridgeHarness(harness);

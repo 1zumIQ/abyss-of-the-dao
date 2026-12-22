@@ -11,8 +11,9 @@ import { worldbookTavernRuntimeKind } from './worldbook';
 
 export { ledgerWorldbookEntry } from './entity';
 export { ledgerRegexEntry } from './regex';
-export { ledgerScriptEntry } from './script';
+export { deriveScriptId, ledgerScriptEntry } from './script';
 export type {
+  CreateScriptId,
   TavernRuntimeKind,
   SourceMaterialization,
   TargetMaterialization,
