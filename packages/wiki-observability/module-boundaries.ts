@@ -14,14 +14,17 @@ export default {
   allowedEdges: {
     'wiki-observability.client': [
       'monitoring.browser-failure-channel',
+      'monitoring.browser-failure-reports',
+      'monitoring.failure-facts',
       'monitoring.failure-reference',
       'monitoring.failure-report',
       'ui.route-error',
       'effect-kit.ports',
       'effect-kit.run',
     ],
-    'wiki-observability.sentry': ['monitoring.failure-reference', 'monitoring.sentry'],
+    'wiki-observability.sentry': ['monitoring.failure-reference', 'monitoring.recorded-failures', 'monitoring.sentry'],
     'wiki-observability.server': [
+      'monitoring.failure-grouping',
       'monitoring.failure-phase',
       'monitoring.failure-record',
       'monitoring.failure-reference',

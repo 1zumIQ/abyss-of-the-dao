@@ -9,6 +9,7 @@
     "./failure/contract": "./src/failure/contract.ts",
     "./server": "./src/server/index.ts",
     "./server/failure-phase": "./src/server/failure-phase.ts",
+    "./server/queue-delivery": "./src/server/queue-delivery.ts",
     "./server/reporter": "./src/server/reporter.ts",
     "./support": "./src/failure/support.ts",
     "./testing": "./testing/reporter.ts",
@@ -25,7 +26,6 @@
     "@logtape/sentry": "catalog:",
     "@sentry/core": "catalog:",
     "server-only": "catalog:",
-    "uuid": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

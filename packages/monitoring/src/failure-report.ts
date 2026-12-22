@@ -1,3 +1,4 @@
+import { failureLabel, type FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 
 /**
@@ -34,10 +35,12 @@ export type FailureReportInput = Readonly<{
   stage?: string | null;
   /** The owner's specific failure reason. */
   reason?: string | null;
+  /** The shared dependency that failed below the operation, when it names itself. */
+  component?: string | null;
   /** The stable error code, such as an HTTP error envelope's code. */
   code?: string | null;
-  /** The known state effect: `not_sent`, `rejected`, `committed`, `partial`, `unconfirmed`. */
-  outcome?: string | null;
+  /** The known state effect, in the words the record and the Sentry tag use. */
+  outcome?: FailureOutcome | null;
   /** HTTP status of the response that failed, when one arrived. */
   httpStatus?: number | null;
   /** The server failure ID of that response; listed only when it differs from `reference`. */
@@ -63,6 +66,7 @@ export const FAILURE_REPORT_LABELS = Object.freeze({
   operation: 'Operation',
   stage: 'Stage',
   reason: 'Reason',
+  component: 'Component',
   code: 'Code',
   outcome: 'Outcome',
   httpStatus: 'HTTP status',
@@ -73,13 +77,12 @@ export const FAILURE_REPORT_LABELS = Object.freeze({
   cause: 'Cause',
 } as const);
 
-const FAILURE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+/** A failure ID, or the 32-digit host trace a Tavern surface prints as one. */
+const FAILURE_ID = /^[0-9a-f]{32}$|^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const PLACEHOLDER_FAILURE_ID = '00000000-0000-4000-8000-000000000000';
 const RAY_ID = /^[0-9a-f]{16}(?:-[A-Z]{3})?$/u;
 /** A React render digest: unsigned 32-bit decimal, as `renderDigestSchema` in `/failure-reference` reads it. */
 const RENDER_DIGEST = /^[0-9]{1,10}$/u;
-/** Single-token operational labels: no spaces, so free text never enters a report. */
-const LABEL = /^[A-Za-z0-9_.:-]{1,128}$/u;
 const FACT_LABEL = /^[A-Z][A-Za-z0-9 ()-]{0,47}$/u;
 const ERROR_NAME = /^[A-Za-z_$][A-Za-z0-9_$.]{0,63}$/u;
 const PATH_KEY = /^[A-Za-z_$][A-Za-z0-9_$-]{0,47}$/u;
@@ -94,7 +97,7 @@ function failureId(value: unknown): string | null {
 }
 
 function label(value: unknown): string | null {
-  return typeof value === 'string' && LABEL.test(value) ? value : null;
+  return failureLabel(value) ?? null;
 }
 
 function factValue(value: unknown): string | null {
@@ -233,6 +236,7 @@ export function formatFailureReport(input: FailureReportInput): string {
   push('operation', label(input.operation));
   push('stage', label(input.stage));
   push('reason', label(input.reason));
+  push('component', label(input.component));
   push('code', label(input.code));
   push('outcome', label(input.outcome));
   push('httpStatus', httpStatus(input.httpStatus));

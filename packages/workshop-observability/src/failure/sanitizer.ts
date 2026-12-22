@@ -1,6 +1,9 @@
-import { v4 as uuidV4 } from 'uuid';
+import { readFailureFacts, readFailureFault } from '@daoyuan/monitoring/failure-facts';
+import { failureFingerprint } from '@daoyuan/monitoring/failure-grouping';
+import { createFailureId } from '@daoyuan/monitoring/failure-reference';
 
 import {
+  sanitizedErrorFields,
   sanitizedWorkshopErrorSchema,
   sanitizedWorkshopFailureSchema,
   type SanitizedWorkshopError,
@@ -16,69 +19,25 @@ import {
 // truncated, so they are not Monitoring's reported-failure limits.
 const MAX_PROJECTION_CAUSE_DEPTH = 4;
 const MAX_FAILURE_RECORD_LENGTH = 16_384;
-const ERROR_PROJECTION_KEYS = new Set<PropertyKey>([
-  'kind',
-  'code',
-  'reason',
-  'classification',
-  'phase',
-  'field',
-  'variableName',
-  'environment',
-  'trustDomain',
-  'providerStatus',
-  'durationMs',
-  'budgetMs',
-  'origin',
-  'checkpoint',
-  'hostOperation',
-  'hostRelease',
-  'writes',
-  'retryable',
-  'invalidVariables',
-  'counters',
-  'cause',
-]);
-const reportedErrorLevelsSymbol = Symbol.for(
-  'daoyuan.workshop.observability.reported-error-levels',
-);
-type ReportedErrorGlobal = typeof globalThis & {
-  [reportedErrorLevelsSymbol]?: WeakMap<object, number>;
-};
-
-const PROJECTED_LABEL = /^[A-Za-z0-9_.:-]{1,128}$/u;
-
-function ownLabel(error: object, key: string): string | undefined {
-  try {
-    const value: unknown = Object.getOwnPropertyDescriptor(error, key)?.value;
-    return typeof value === 'string' && PROJECTED_LABEL.test(value) ? value : undefined;
-  } catch {
-    return undefined;
-  }
-}
+const ERROR_PROJECTION_KEYS: ReadonlySet<PropertyKey> = new Set([...Object.keys(sanitizedErrorFields.shape), 'cause']);
 
 /**
- * The projection of a failure its owner did not project. A tagged error (an
- * Effect `Data.TaggedError` with a `_tag`) is specific by construction, so
- * its tag, `reason` and `code` are the projection; any other value stays the
- * generic `UnknownFailure`, whose events group by their exception.
+ * The projection of a failure its owner did not project: what a tagged error
+ * states about itself. Any other value is an unknown defect, whose events
+ * group by their exception. An owner that adds a phase or counters to an
+ * error it does not know spreads this projection instead of naming a kind.
  */
 export function projectWorkshopError(
   error: unknown,
 ): SanitizedWorkshopError {
-  if (typeof error === 'object' && error !== null) {
-    const kind = ownLabel(error, '_tag');
-    if (kind !== undefined) {
-      const reason = ownLabel(error, 'reason');
-      const code = ownLabel(error, 'code');
-      return Object.freeze({
-        kind,
-        ...(reason === undefined ? {} : { reason }),
-        ...(code === undefined ? {} : { code }),
-      });
-    }
-  }
-  return Object.freeze({ kind: 'UnknownFailure' });
+  const facts = readFailureFacts(error);
+  if (facts === undefined) return Object.freeze({ kind: 'UnknownFailure' });
+  const { kind, reason, code } = facts;
+  return Object.freeze({
+    kind,
+    ...(reason === undefined ? {} : { reason }),
+    ...(code === undefined ? {} : { code }),
+  });
 }
 
 function normalizeErrorProjection(
@@ -128,15 +87,7 @@ export function normalizeSanitizedWorkshopError(
   return normalizeErrorProjection(value, 0, new Set());
 }
 
-export function createWorkshopFailureId(): string {
-  try {
-    return uuidV4();
-  } catch {
-    return '00000000-0000-4000-8000-000000000000';
-  }
-}
-
-function correlationField<Key extends 'executionId' | 'workItemId' | 'attempt' | 'endpoint' | 'renderDigest' | 'stage'>(
+function correlationField<Key extends 'executionId' | 'workItemId' | 'attempt' | 'endpoint' | 'route' | 'renderDigest' | 'stage'>(
   key: Key,
   value: unknown,
 ): Partial<Record<Key, SanitizedWorkshopFailure[Key]>> {
@@ -153,12 +104,13 @@ export function createSanitizedWorkshopFailure(
   environment: WorkshopFailureEnvironment = 'unknown',
 ): SanitizedWorkshopFailure | null {
   try {
+    const fault = readFailureFault(error);
     const candidate = {
       schemaVersion: WORKSHOP_FAILURE_SCHEMA_VERSION,
       event: 'workshop.failure',
-      failureId: context.failureId ?? createWorkshopFailureId(),
+      failureId: context.failureId ?? createFailureId(),
       level: context.level ?? (
-        context.httpStatus !== undefined && context.httpStatus < 500
+        context.httpStatus !== undefined && context.httpStatus >= 400 && context.httpStatus < 500
           ? 'warning'
           : 'error'
       ),
@@ -180,9 +132,12 @@ export function createSanitizedWorkshopFailure(
       ...correlationField('attempt', context.attempt),
       ...correlationField('endpoint', context.endpoint?.split('?', 1)[0]),
       ...correlationField('renderDigest', context.renderDigest),
-      ...correlationField('stage', context.stage),
+      ...correlationField('route', context.route),
+      ...correlationField('stage', context.stage ?? readFailureFacts(error)?.stage),
+      ...(context.terminal === undefined ? {} : { terminal: context.terminal }),
       ...(context.retryable === undefined ? {} : { retryable: context.retryable }),
       ...(context.outcome === undefined ? {} : { outcome: context.outcome }),
+      ...(fault === undefined ? {} : { fault }),
       error: context.errorProjection === undefined
         ? projectWorkshopError(error)
         : normalizeSanitizedWorkshopError(context.errorProjection),
@@ -199,97 +154,39 @@ export function createSanitizedWorkshopFailure(
   }
 }
 
-function levelWeight(level: 'warning' | 'error' | 'fatal'): number {
-  return level === 'warning' ? 1 : level === 'error' ? 2 : 3;
-}
-
-function reportedErrorLevels(): WeakMap<object, number> {
-  const scope = globalThis as ReportedErrorGlobal;
-  return scope[reportedErrorLevelsSymbol] ??= new WeakMap<object, number>();
-}
-
-export function markWorkshopErrorReported(
-  error: unknown,
-  level: 'warning' | 'error' | 'fatal',
-): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-  try {
-    const next = levelWeight(level);
-    const levels = reportedErrorLevels();
-    const previous = levels.get(error) ?? 0;
-    if (previous >= next) return true;
-    levels.set(error, next);
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-const reportedFailureIdsSymbol = Symbol.for('daoyuan.workshop.reported-failure-ids');
-
-type ReportedFailureIdGlobal = typeof globalThis & {
-  [reportedFailureIdsSymbol]?: WeakMap<object, string>;
-};
-
-function reportedFailureIds(): WeakMap<object, string> {
-  const scope = globalThis as ReportedFailureIdGlobal;
-  return scope[reportedFailureIdsSymbol] ??= new WeakMap<object, string>();
-}
-
-/** Remembers the record an error was logged under, for responses mapped from it later. */
-export function rememberWorkshopFailureId(error: unknown, failureId: string): void {
-  if (typeof error !== 'object' || error === null) return;
-  try {
-    reportedFailureIds().set(error, failureId);
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Remembering the record ID only lets a later mapped response reuse it; when the WeakMap refuses the key, that response gets its own record instead.
-  } catch {}
-}
-
 /**
- * The failure ID an error was already logged under in this isolate. A response
- * mapped from an error an inner owner reported carries that record's ID instead
- * of none, so the ID a user sees always resolves to a record.
+ * The one reading of a record's stage and reason. The Sentry tags and the
+ * report a user copies both take it, so they name a failure alike.
  */
-export function recordedWorkshopFailureId(error: unknown): string | null {
-  if (typeof error !== 'object' || error === null) return null;
-  try {
-    return reportedFailureIds().get(error) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export function wasWorkshopErrorReported(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-  try {
-    return reportedErrorLevels().has(error);
-  } catch {
-    return false;
-  }
+export function describeWorkshopFailure(failure: SanitizedWorkshopFailure): Readonly<{
+  stage: string | undefined;
+  reason: string | undefined;
+}> {
+  const { phase, reason, code, classification } = failure.error;
+  return {
+    stage: phase ?? failure.stage ?? failure.fault?.stage,
+    // Never the HTTP code: a public `SERVICE_UNAVAILABLE` answers for unrelated causes.
+    reason: reason ?? code ?? failure.fault?.reason ?? (classification === 'unknown' ? undefined : classification),
+  };
 }
 
 /** Keep local capture and the final privacy filter on the same grouping policy. */
 export function workshopFailureFingerprint(
   failure: SanitizedWorkshopFailure,
 ): string[] {
-  const projected = failure.error;
+  const { kind, reason, code, phase, field, providerStatus } = failure.error;
   // Fallback labels describe the reporting boundary, not the underlying cause.
-  // Retain SDK exception grouping for these failures in every runtime.
-  if (projected.reason === undefined && (
-    projected.kind === 'UnknownFailure'
-    || projected.code === 'PUBLICATION_WORKFLOW_RUNTIME_FAILED'
-  )) {
-    return [
-      '{{ default }}', 'workshop', failure.runtime, failure.subsystem, failure.operation,
-      ...(projected.phase === undefined ? [] : [projected.phase]),
-      ...(projected.code === undefined ? [] : [projected.code]),
-    ];
-  }
-  return [
-    'workshop', failure.subsystem, failure.operation,
-    projected.reason ?? projected.code ?? projected.kind,
-    ...(projected.phase === undefined ? [] : [projected.phase]),
-    ...(projected.field === undefined ? [] : [projected.field]),
-    ...(projected.providerStatus === undefined ? [] : [String(projected.providerStatus)]),
-  ];
+  const unclassified = reason === undefined
+    && (kind === 'UnknownFailure' || code === 'PUBLICATION_WORKFLOW_RUNTIME_FAILED');
+  return failureFingerprint({
+    app: 'workshop',
+    runtime: failure.runtime,
+    owner: [failure.subsystem, failure.operation],
+    fault: failure.fault,
+    classification: unclassified ? undefined : reason ?? code ?? kind,
+    detail: unclassified
+      ? [phase, code]
+      : [phase, field, providerStatus === undefined ? undefined : String(providerStatus)],
+    httpStatus: failure.httpStatus,
+  });
 }

@@ -8,7 +8,9 @@ import {
   type FailurePhase,
   type RuntimeFailureFacts,
 } from '@daoyuan/monitoring/failure-phase';
+import { readFailureFacts, readFailureFault, type FailureFault, type FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import { createFailureId } from '@daoyuan/monitoring/failure-reference';
+import { claimFailureRecord, recordedFailureId } from '@daoyuan/monitoring/recorded-failures';
 
 /**
  * The one server failure record of the Workers that write their failures as
@@ -26,9 +28,6 @@ import { createFailureId } from '@daoyuan/monitoring/failure-reference';
 /** The producer that wrote the record. */
 export type ServerFailureApp = 'wiki' | 'check-ip' | 'notifications';
 
-/** A write's known state effect; a lost acknowledgement is `unknown`. */
-export type ServerFailureOutcome = 'not_submitted' | 'committed' | 'partial' | 'unknown';
-
 export type ServerFailureLevel = 'error' | 'warning';
 
 /**
@@ -44,7 +43,7 @@ export type ServerFailureFacts = Readonly<Record<string, unknown> & {
   operation?: string;
   stage?: string;
   reason?: string;
-  outcome?: ServerFailureOutcome;
+  outcome?: FailureOutcome;
 }>;
 
 export type ServerFailureRecord = Readonly<ServerFailureFacts
@@ -53,11 +52,9 @@ export type ServerFailureRecord = Readonly<ServerFailureFacts
   & {
     failureId: string;
     app: ServerFailureApp;
+    /** The shared component that failed below the operation, when it names itself. */
+    fault?: FailureFault;
   }>;
-
-function newFailureId(): string {
-  return createFailureId() ?? crypto.randomUUID();
-}
 
 function derivedFacts(error: unknown): Partial<RuntimeFailureFacts> & Partial<FailurePhase> {
   return error === undefined ? {} : { ...readRuntimeFailureFacts(error), ...readFailurePhase(error) };
@@ -69,60 +66,33 @@ function derivedFacts(error: unknown): Partial<RuntimeFailureFacts> & Partial<Fa
  * `exception` with its causes and the Effect run's other failures, the
  * invocation), the owner's failure phase, and the operation and stage. An
  * owner that names no operation or stage gets the ones the error's Effect
- * spans name. The owner's facts win over derived ones.
+ * spans name. The owner's facts win over those the error states, which win
+ * over derived ones.
  */
 export function createServerFailureRecord(
   app: ServerFailureApp,
   facts: ServerFailureFacts,
   error?: unknown,
 ): ServerFailureRecord {
+  const fault = readFailureFault(error);
+  const stated = readFailureFacts(error);
+  const reason = facts.reason ?? stated?.reason;
   const operation = facts.operation ?? (error === undefined ? undefined : readFailureOperation(error));
-  const stage = facts.stage ?? (error === undefined ? undefined : readFailureStage(error));
+  const stage = facts.stage ?? stated?.stage ?? (error === undefined ? undefined : readFailureStage(error));
   return {
     ...derivedFacts(error),
     ...facts,
     ...(operation === undefined ? {} : { operation }),
     ...(stage === undefined ? {} : { stage }),
-    failureId: facts.failureId ?? newFailureId(),
+    ...(reason === undefined ? {} : { reason }),
+    ...(fault === undefined ? {} : { fault }),
+    failureId: facts.failureId ?? createFailureId(),
     app,
   };
 }
 
-const recordedSymbol = Symbol.for('daoyuan.monitoring.recorded-failures');
-type RecordedGlobal = typeof globalThis & { [recordedSymbol]?: WeakMap<object, string> };
-
-function recordedFailures(): WeakMap<object, string> {
-  return (globalThis as RecordedGlobal)[recordedSymbol] ??= new WeakMap();
-}
-
-function isObject(value: unknown): value is object {
-  return (typeof value === 'object' && value !== null) || typeof value === 'function';
-}
-
-/**
- * The failure ID an error was already recorded under in this isolate, so an
- * entry point that sees the error again (a Cron pass, an alarm) does not
- * record it twice and a response mapped from it carries that record's ID.
- */
-export function recordedServerFailureId(error: unknown): string | undefined {
-  try {
-    return isObject(error) ? recordedFailures().get(error) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Remembers the record an error was written under; the first record wins. */
-export function rememberServerFailureId(error: unknown, failureId: string): void {
-  if (!isObject(error)) return;
-  try {
-    if (!recordedFailures().has(error)) recordedFailures().set(error, failureId);
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Correlation is best-effort.
-  } catch {}
-}
-
 /** Writes the record as one JSON console line. Diagnostics never replace the failing operation's outcome. */
-export function writeServerFailureRecord(record: ServerFailureRecord, level: ServerFailureLevel = 'error'): void {
+function writeServerFailureRecord(record: ServerFailureRecord, level: ServerFailureLevel = 'error'): void {
   try {
     const line = JSON.stringify(record);
     if (level === 'warning') console.warn(line);
@@ -131,23 +101,43 @@ export function writeServerFailureRecord(record: ServerFailureRecord, level: Ser
   } catch {}
 }
 
+/** The failure ID an error is recorded under, and the record when this call wrote it. */
+export type ServerFailureReport = Readonly<{
+  failureId: string;
+  /** Null when an owner recorded the same error first: its record, under `failureId`, is the only one. */
+  record: ServerFailureRecord | null;
+}>;
+
 /**
- * Builds and writes one failure record and remembers the error under its ID.
- * Returns the ID, for the response header and the copied report.
+ * Builds and writes the one record of a failure. An error that already has a
+ * record in this isolate gets no second one; its ID is returned, so a response
+ * mapped from the error still resolves to a record.
  */
+export function recordServerFailure(
+  app: ServerFailureApp,
+  facts: ServerFailureFacts,
+  error?: unknown,
+  level: ServerFailureLevel = 'error',
+): ServerFailureReport {
+  let record: ServerFailureRecord;
+  try {
+    record = createServerFailureRecord(app, facts, error);
+  } catch {
+    record = { event: facts.event, failureId: facts.failureId ?? createFailureId(), app };
+  }
+  if (!claimFailureRecord(error, record.failureId, level)) {
+    return { failureId: recordedFailureId(error) ?? record.failureId, record: null };
+  }
+  writeServerFailureRecord(record, level);
+  return { failureId: record.failureId, record };
+}
+
+/** `recordServerFailure` for a caller that needs only the ID, for its response header and copied report. */
 export function logServerFailure(
   app: ServerFailureApp,
   facts: ServerFailureFacts,
   error?: unknown,
   level: ServerFailureLevel = 'error',
 ): string {
-  let record: ServerFailureRecord;
-  try {
-    record = createServerFailureRecord(app, facts, error);
-  } catch {
-    record = { event: facts.event, failureId: facts.failureId ?? newFailureId(), app };
-  }
-  writeServerFailureRecord(record, level);
-  rememberServerFailureId(error, record.failureId);
-  return record.failureId;
+  return recordServerFailure(app, facts, error, level).failureId;
 }

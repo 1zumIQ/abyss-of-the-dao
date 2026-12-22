@@ -5201,9 +5201,6 @@ importers:
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
-      uuid:
-        specifier: 'catalog:'
-        version: 14.0.3
       zod:
         specifier: 'catalog:'
         version: 4.6.6

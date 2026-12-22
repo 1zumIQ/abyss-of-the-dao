@@ -3,12 +3,8 @@ import 'server-only';
 import { captureException, withScope } from '@sentry/core';
 import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 import { FAILURE_ID_HEADER, readRenderDigest } from '@daoyuan/monitoring/failure-reference';
-import {
-  createServerFailureRecord,
-  rememberServerFailureId,
-  writeServerFailureRecord,
-  type ServerFailureFacts,
-} from '@daoyuan/monitoring/failure-record';
+import { failureFingerprint } from '@daoyuan/monitoring/failure-grouping';
+import { recordServerFailure, type ServerFailureFacts } from '@daoyuan/monitoring/failure-record';
 
 import {
   isDownstreamRenderCancellation,
@@ -35,25 +31,27 @@ export type WikiServerFailureRecord = ServerFailureFacts;
  * record: with an error it carries the runtime facts, the failure phase and,
  * when the owner names none, the operation and stage of the error's Effect
  * spans. Without an initialized client (the reporter is disabled, or the
- * Vercel runtime) capture is a no-op.
+ * Vercel runtime) capture is a no-op. An error an owner already recorded is
+ * neither written nor sent again; its record's ID is returned.
  */
 export function logWikiServerFailure(record: WikiServerFailureRecord, error?: unknown): string {
-  const failure = createServerFailureRecord('wiki', record, error);
-  writeServerFailureRecord(failure);
-  rememberServerFailureId(error, failure.failureId);
-  if (error === undefined) return failure.failureId;
+  const { failureId, record: failure } = recordServerFailure('wiki', record, error);
+  if (error === undefined || failure === null) return failureId;
   try {
     withScope((scope) => {
       scope.setTag('wiki.event', failure.event);
       scope.setTag('wiki.failure_id', failure.failureId);
       if (failure.stage !== undefined) scope.setTag('wiki.stage', failure.stage);
       if (failure.operation !== undefined) scope.setTag('wiki.operation', failure.operation);
-      // Shared transport messages must not merge render, notification and Auth failures.
-      scope.setFingerprint([
-        '{{ default }}', 'wiki', 'cloudflare-worker', failure.event,
-        ...(failure.operation === undefined ? [] : [failure.operation]),
-        ...(failure.stage === undefined ? [] : [failure.stage]),
-      ]);
+      // A Wiki reason such as `operation-failed` covers unrelated exceptions, so the
+      // exception groups within the event, operation and stage that observed it.
+      scope.setFingerprint(failureFingerprint({
+        app: 'wiki',
+        runtime: 'cloudflare-worker',
+        owner: [failure.event, ...(failure.operation === undefined ? [] : [failure.operation])],
+        fault: failure.fault,
+        detail: [failure.stage],
+      }));
       // The event's exception already holds the serialized `exception`.
       const context: Record<string, unknown> = { ...failure };
       delete context.exception;
@@ -62,7 +60,7 @@ export function logWikiServerFailure(record: WikiServerFailureRecord, error?: un
     });
   // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Sentry capture is the channel this failure would go through; when the SDK throws, the record is already logged and the response must not change.
   } catch {}
-  return failure.failureId;
+  return failureId;
 }
 
 /**
@@ -124,11 +122,12 @@ export function reportWikiRequestFailure(
     rayId: context.rayId,
     renderDigest: readRenderDigest(error) ?? undefined,
     ...readResponseLifecycle(),
-    ...readRuntimeFailureFacts(error),
-    ...readFailurePhase(error),
   };
   if (isDownstreamRenderCancellation(error)) {
-    logWikiServerWarning({ event: 'wiki_request_canceled', ...record });
+    // A warning takes no error, so its owner states what the error shows.
+    logWikiServerWarning({
+      event: 'wiki_request_canceled', ...record, ...readRuntimeFailureFacts(error), ...readFailurePhase(error),
+    });
     return undefined;
   }
   return logWikiServerFailure({ event: 'wiki_request_failure', ...record }, error);

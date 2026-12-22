@@ -5,8 +5,8 @@ import type {
 } from './contract';
 import { sanitizedWorkshopFailureSchema } from './contract';
 import { setFailureIdHeaders } from '@daoyuan/monitoring/failure-reference';
+import { recordedFailureId } from '@daoyuan/monitoring/recorded-failures';
 
-import { recordedWorkshopFailureId } from './sanitizer';
 import { readWorkshopFailureId } from './support';
 
 /** A completed HTTP rejection crossing a use-case boundary before any work begins. */
@@ -88,7 +88,7 @@ export function reportWorkshopHttpFailure(
     }, request);
     const reported = sanitizedWorkshopFailureSchema.safeParse(result);
     // An error an inner owner already logged keeps that record's ID.
-    const failureId = reported.success ? reported.data.failureId : recordedWorkshopFailureId(error);
+    const failureId = reported.success ? reported.data.failureId : recordedFailureId(error);
     if (failureId !== null) {
       const headers = new Headers(outcome.response.headers);
       setFailureIdHeaders(headers, failureId, { legacyWorkshop: true });
