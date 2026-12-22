@@ -2018,10 +2018,10 @@ describe('Workshop Tavern parent host', () => {
       expect(announced.at(-2)).toBe('');
       expect(liveRegion).toHaveTextContent(tavernText('Details copied.'));
       expect(String(writeText.mock.calls[0]?.[0]).split('\n')).toEqual(expect.arrayContaining([
-        `failureId: ${trace}`,
-        'stage: frame startup',
-        'code: connection-timeout',
-        'release: release-1',
+        `Diagnostic ID: ${trace}`,
+        'Operation: frame_startup',
+        'Code: connection-timeout',
+        'Release: release-1',
       ]));
     } finally {
       Reflect.deleteProperty(navigator, 'clipboard');

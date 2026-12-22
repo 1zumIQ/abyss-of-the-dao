@@ -50,7 +50,10 @@ describe('Workshop Tavern bridge startup', () => {
   it('tells the Tavern host once that the bridge module cannot load', async () => {
     const startup = await loadStartup(unavailableBridge);
     startup.startWorkshopTavernBridgeForDocument(false);
-    await expect(startup.loadWorkshopTavernBridge()).rejects.toThrow();
+    // The page part that did not load, unlike a host that is not connected.
+    await expect(startup.loadWorkshopTavernBridge()).rejects.toMatchObject({
+      _tag: 'ClientModuleLoadError', component: 'tavern_bridge', reason: 'module-load-failed',
+    });
     // A later activation failure of the same document keeps the first reason.
     startup.reportWorkshopTavernBridgeStartupFailure('bridge-activation-failed');
 

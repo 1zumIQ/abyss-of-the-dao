@@ -59,26 +59,30 @@ describe('Workshop Tavern failure presentation', () => {
   });
 
   it('copies the failure ID, stage and reason as stable single-line facts', () => {
-    const report = formatWorkshopTavernFailureReport({
-      surface: 'connection',
-      failureId: trace,
-      stage: 'frame startup',
-      reason: 'host-operation-timeout',
-      code: 'connection-timeout',
-      releaseId: '20261019000000-a1b2c3d',
-      facts: { browser: 'Agent\nwith a line break' },
-      details: 'Error: first\nCaused by: second',
+    const error = new WorkshopTavernRuntimeError('connection-timeout', {
+      cause: new WorkshopTavernHostError('host-operation-timeout', 'Tavern host read timed out'),
     });
+    const report = formatWorkshopTavernFailureReport(
+      presentWorkshopTavernFailure('frame startup', error, trace),
+      '20261019000000-a1b2c3d',
+      { Browser: 'Agent\nwith a line break' },
+    );
 
-    expect(report.split('\n')).toEqual(expect.arrayContaining([
-      `failureId: ${trace}`,
-      'stage: frame startup',
-      'reason: host-operation-timeout',
-      'code: connection-timeout',
-      'release: 20261019000000-a1b2c3d',
-      'browser: Agent with a line break',
-      'Caused by: second',
-    ]));
+    expect(report.split('\n').filter((line) => !line.startsWith('Time (UTC)'))).toEqual([
+      `Diagnostic ID: ${trace}`,
+      'App: scripts',
+      'Runtime: tavern',
+      'Release: 20261019000000-a1b2c3d',
+      'Operation: frame_startup',
+      'Reason: host-operation-timeout',
+      'Code: connection-timeout',
+      'Error: WorkshopTavernRuntimeError [connection-timeout]',
+      'Cause 1: WorkshopTavernHostError [DAOYUAN_WORKSHOP_HOST_FAILURE]',
+      'Browser: Agent with a line break',
+      'Details:',
+      'WorkshopTavernRuntimeError: Workshop Tavern runtime failed: connection-timeout',
+      'Caused by: WorkshopTavernHostError: Tavern host read timed out',
+    ]);
   });
 
   it('preserves an explicitly undefined Error cause', () => {

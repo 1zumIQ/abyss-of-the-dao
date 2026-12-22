@@ -2987,10 +2987,13 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
       code: 'partial-apply',
-      evidence: { verification: { status: 'mismatch', slot: 'blocked' } },
+      evidence: {
+        verification: { status: 'mismatch', slot: 'blocked' },
+        readback: { status: 'recorded', blocked: { reasons: ['installation-drift'], omittedReasonCount: 0 } },
+      },
     });
     const report = failureReports.at(-1);
-    expect(report).toMatchObject({ operation: 'prepared apply' });
+    expect(report).toMatchObject({ operation: 'prepared apply', diagnostics: { outcome: 'partial' } });
     expect(report?.error).toMatchObject({ slot: 'blocked', blockedReasons: ['installation-drift'] });
     expect(JSON.stringify(report?.error)).not.toContain('Private body');
   });
@@ -5204,6 +5207,10 @@ describe('Workshop Tavern controller', () => {
         evidence: {
           persistence: { completion: 'confirmed', confirmedWriteCount: 2 },
           verification: { status: 'unreadable', slot: null },
+          readback: {
+            status: 'recorded',
+            firstRead: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
+          },
         },
       };
       expect(harness.emitted.at(-1)).toMatchObject(failure);

@@ -21,6 +21,8 @@ import {
   createSillyTavernWorkshopAdapter,
 } from './silly-tavern';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { wireFailureEvidence } from '../controller/failure-diagnostic';
+import { readHostFailureEvidence } from '../host-operations/report';
 
 function rawWorldbookEntry(overrides: Readonly<Record<string, unknown>> = {}) {
   return {
@@ -1207,13 +1209,15 @@ describe('SillyTavern Workshop adapter', () => {
     expect(refused).toBeInstanceOf(WorkshopTavernMutationConflictError);
     // The adapter's own guard, before the owner sees the write.
     expect(refused).toMatchObject({
-      conflict: 'target-changed',
-      attribution: { origin: 'mutation-incompatible', checkpoint: 'mutation-admission' },
+      conflict: 'target-changed', reason: 'conflict-target-changed',
+    });
+    expect(readHostFailureEvidence(refused)).toMatchObject({
+      conflictOrigin: 'mutation-incompatible', conflictCheckpoint: 'mutation-admission',
     });
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it('keeps only the guard an owner names for its refusal from the protocol vocabulary', async () => {
+  it('states the guard an owner names for its refusal, never free text in its place', async () => {
     const refuse = async (marker: object) => {
       const owner = createSillyTavernWorkshopAdapter({
         ...createHost({}),
@@ -1225,18 +1229,21 @@ describe('SillyTavern Workshop adapter', () => {
       });
       return runPromise(owner.replaceWorldbook('Current', null, [])).catch((cause: unknown) => cause);
     };
-    expect(await refuse({ conflictOrigin: 'settings-save-pending', conflictCheckpoint: 'settings-admission' }))
-      .toMatchObject({ attribution: { origin: 'settings-save-pending', checkpoint: 'settings-admission' } });
-    // An owner released before refusals named a guard, or naming one outside
-    // the protocol vocabulary, such as Tavern content, gets no origin.
+    const evidence = async (marker: object) => wireFailureEvidence({ error: await refuse(marker) }).conflict;
+    expect(await evidence({ conflictOrigin: 'settings-save-pending', conflictCheckpoint: 'settings-admission' }))
+      .toEqual({ status: 'recorded', origin: 'settings-save-pending', checkpoint: 'settings-admission' });
+    // An owner released before refusals named a guard, or naming Tavern content in its place, gets none.
     for (const marker of [
       {},
       { conflictOrigin: 'settings-save-pending' },
       { conflictOrigin: 'Private Character', conflictCheckpoint: 'settings-admission' },
       { conflictOrigin: 'settings-save-pending', conflictCheckpoint: 'Private Worldbook' },
     ]) {
-      expect(await refuse(marker)).toMatchObject({ attribution: null });
+      expect(await evidence(marker)).toBeUndefined();
     }
+    // A later owner's guard is held but not in this protocol version.
+    expect(await evidence({ conflictOrigin: 'future-origin', conflictCheckpoint: 'settings-admission' }))
+      .toEqual({ status: 'omitted', reason: 'schema-invalid', issueCount: 1 });
   });
 
   it.each([

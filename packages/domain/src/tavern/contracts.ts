@@ -1081,6 +1081,9 @@ const unmanagedWorldbookEntriesEvidenceSchema = z.strictObject({
   omittedCount: z.number().int().nonnegative().max(WORKSHOP_TAVERN_READ_LIMITS.entries),
 });
 
+/** Open vocabulary, so a reader keeps the code of a newer writer. */
+const workshopTavernSnapshotNoticeCodeSchema = z.string().max(64).regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u);
+
 /**
  * A condition a capture reports, beside what it observed. Notices are an
  * extension point: a later writer may add codes and fields without a new
@@ -1090,7 +1093,7 @@ const unmanagedWorldbookEntriesEvidenceSchema = z.strictObject({
  * on a reader understanding a notice: the controller enforces it.
  */
 export const workshopTavernSnapshotNoticeSchemaV1 = z.looseObject({
-  code: z.string().max(64).regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u),
+  code: workshopTavernSnapshotNoticeCodeSchema,
   ownership: workshopTavernOwnershipEvidenceSchema.optional(),
   unmanagedWorldbookEntries: unmanagedWorldbookEntriesEvidenceSchema.optional(),
 });
@@ -3247,20 +3250,29 @@ export type WorkshopTavernFailureEvidenceV3 = z.infer<
  * replaced by an `omitted` marker with its issue count, so one bad fact never
  * withholds the others or the failure that carries them.
  */
-export function boundWorkshopTavernFailureEvidenceV3(
-  input: Readonly<Partial<Record<keyof WorkshopTavernFailureEvidenceV3, unknown>>>,
-): WorkshopTavernFailureEvidenceV3 {
-  const shape = workshopTavernFailureEvidenceSchemaV3.shape;
+function boundFailureEvidenceSections(
+  shape: Readonly<Record<string, z.ZodOptional<z.ZodType>>>,
+  input: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
   const evidence: Record<string, unknown> = {};
-  for (const key of Object.keys(shape) as (keyof typeof shape)[]) {
+  for (const [key, section] of Object.entries(shape)) {
     const value = input[key];
     if (value === undefined) continue;
-    const parsed = shape[key].unwrap().safeParse(value);
+    const parsed = section.unwrap().safeParse(value);
     evidence[key] = parsed.success
       ? parsed.data
       : { status: 'omitted', reason: 'schema-invalid', issueCount: Math.max(1, parsed.error.issues.length) };
   }
-  return workshopTavernFailureEvidenceSchemaV3.parse(evidence);
+  return evidence;
+}
+
+/** Bounds each section of host v11 evidence on its own. */
+export function boundWorkshopTavernFailureEvidenceV3(
+  input: Readonly<Partial<Record<keyof WorkshopTavernFailureEvidenceV3, unknown>>>,
+): WorkshopTavernFailureEvidenceV3 {
+  return workshopTavernFailureEvidenceSchemaV3.parse(
+    boundFailureEvidenceSections(workshopTavernFailureEvidenceSchemaV3.shape, input),
+  );
 }
 
 /**
@@ -3370,9 +3382,29 @@ export const workshopTavernConflictEvidenceSchemaV1 = z.union([
   workshopTavernOmittedFailureEvidenceSchemaV1,
 ]);
 
-/** Host v13 evidence adds the refusing owner's origin and checkpoint. */
+/**
+ * Why final verification did not confirm the target, beyond its slot: the
+ * notice codes that block the final snapshot, and the diagnostic of the first
+ * final read when that read and its one retry both failed.
+ */
+export const workshopTavernReadbackEvidenceSchemaV1 = z.union([
+  z.strictObject({
+    status: z.literal('recorded'),
+    blocked: z.strictObject({
+      reasons: z.array(workshopTavernSnapshotNoticeCodeSchema)
+        .min(1)
+        .max(WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT),
+      omittedReasonCount: nonNegativeSafeIntegerSchema,
+    }).optional(),
+    firstRead: workshopTavernFailureDiagnosticSchemaV7.optional(),
+  }),
+  workshopTavernOmittedFailureEvidenceSchemaV1,
+]);
+
+/** Host v13 evidence adds the refusing owner's origin and checkpoint and the final readback's facts. */
 export const workshopTavernFailureEvidenceSchemaV4 = workshopTavernFailureEvidenceSchemaV3.extend({
   conflict: workshopTavernConflictEvidenceSchemaV1.optional(),
+  readback: workshopTavernReadbackEvidenceSchemaV1.optional(),
 });
 
 export type WorkshopTavernFailureEvidenceV4 = z.infer<
@@ -3382,20 +3414,57 @@ export type WorkshopTavernFailureEvidenceV4 = z.infer<
 /** The current failure evidence. */
 export type WorkshopTavernFailureEvidence = WorkshopTavernFailureEvidenceV4;
 
-/** Validates each section on its own, like `boundWorkshopTavernFailureEvidenceV3`. */
+/** Bounds each section of host v13 evidence on its own. */
 export function boundWorkshopTavernFailureEvidenceV4(
   input: Readonly<Partial<Record<keyof WorkshopTavernFailureEvidenceV4, unknown>>>,
 ): WorkshopTavernFailureEvidenceV4 {
-  const { conflict, ...earlier } = input;
-  const bounded: WorkshopTavernFailureEvidenceV4 = boundWorkshopTavernFailureEvidenceV3(earlier);
-  if (conflict === undefined) return bounded;
-  const parsed = workshopTavernConflictEvidenceSchemaV1.safeParse(conflict);
-  return {
-    ...bounded,
-    conflict: parsed.success
-      ? parsed.data
-      : { status: 'omitted', reason: 'schema-invalid', issueCount: Math.max(1, parsed.error.issues.length) },
-  };
+  return workshopTavernFailureEvidenceSchemaV4.parse(
+    boundFailureEvidenceSections(workshopTavernFailureEvidenceSchemaV4.shape, input),
+  );
+}
+
+/** What the host knows of a mutation's writes together. */
+export type WorkshopTavernWriteCompletion = Extract<
+  NonNullable<WorkshopTavernFailureEvidence['persistence']>,
+  { status: 'recorded' }
+>['completion'];
+
+/**
+ * Whether a guard refuses after its write was submitted: `settings-receipt`
+ * drains the settings requests of a binding save the host already read back.
+ * The host records that write as not applied, but it may have taken effect.
+ */
+export function isWorkshopTavernRefusalAfterSubmission(
+  conflict: WorkshopTavernFailureEvidence['conflict'],
+): boolean {
+  return conflict?.status === 'recorded' && conflict.checkpoint === 'settings-receipt';
+}
+
+const writeOutcomes = {
+  'not-submitted': 'not_submitted',
+  confirmed: 'committed',
+  'partial-confirmed': 'partial',
+  'partial-unknown': 'unknown',
+  unknown: 'unknown',
+} as const satisfies Readonly<Record<WorkshopTavernWriteCompletion, string>>;
+
+/**
+ * The state effect of a failed Tavern mutation in the vocabulary every failure
+ * record shares. The Tavern runtime's event and the Workshop page's read it
+ * from the same evidence, so one action has one outcome. Confirmed writes whose
+ * final readback differs from the target are a known change that is not the
+ * requested one: `partial`, never `committed`.
+ */
+export function workshopTavernWriteOutcome(
+  completion: WorkshopTavernWriteCompletion,
+  facts: Readonly<{
+    conflict?: WorkshopTavernFailureEvidence['conflict'];
+    /** The final readback decoded and is not the target. */
+    targetMissed?: boolean;
+  }> = {},
+): typeof writeOutcomes[WorkshopTavernWriteCompletion] {
+  if (completion === 'confirmed') return facts.targetMissed === true ? 'partial' : 'committed';
+  return isWorkshopTavernRefusalAfterSubmission(facts.conflict) ? 'unknown' : writeOutcomes[completion];
 }
 
 const workshopTavernHostReadyMessageSchemaV1 = z.strictObject({
@@ -3753,7 +3822,7 @@ export const workshopTavernHostMessageDataSchemaV8 = z.discriminatedUnion('type'
   }),
 ]);
 
-/** Host v13 adds the refusing owner's origin and checkpoint to failure evidence; v9-v12 decode unchanged. */
+/** Host v13 adds the refusing owner's origin and checkpoint and final readback facts to failure evidence; v9-v12 decode unchanged. */
 export const workshopTavernHostMessageDataSchemaV9 = z.discriminatedUnion('type', [
   ...workshopTavernHostNonFailureMessagesV3,
   workshopTavernHostFailureMessageSchemaV1.extend({
@@ -3969,7 +4038,8 @@ const workshopTavernHostMessageEnvelopeSchemaV13 = createEnvelopeSchema(
  * namesake or cache-conflict differences, which need v11, or a failure that
  * names an in-place replacement, which requires v12. An inspection with
  * native migration switch choices also requires v12. A refusal whose owner
- * named its origin and checkpoint requires v13.
+ * named its origin and checkpoint, or a failed final readback that names its
+ * blocking notices or its first read, requires v13.
  */
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,

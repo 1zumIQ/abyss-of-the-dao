@@ -425,7 +425,7 @@ describe('character creator opening recovery', () => {
     const retry = await view.findByRole('button', { name: ccText('Regenerate first turn') });
     expect(view.queryByRole('button', { name: ccText('Retry with another worldbook') })).toBeNull();
     const banner = within(view.getByRole('region', { name: ccText('The previous opening is incomplete') }));
-    expect(banner.getByText(/reason: host\.generate/u).textContent).toContain('outcome: opening-awaiting-generation');
+    expect(banner.getByText(/Host operation: generate/u).textContent).toContain('Creator outcome: opening-awaiting-generation');
     expect(view.getAllByText(ccText('Tavern could not generate the first turn.'))).toHaveLength(1);
     await clickAndRender(retry);
     expect(resume).toHaveBeenCalledOnce();
@@ -952,7 +952,7 @@ describe('character creator failure diagnostics', () => {
     expect(view.getByText('草稿未被修改。')).toBeTruthy();
     await clickAndRender(view.getByText('诊断详情'));
     const details = view.getByLabelText('诊断详情');
-    expect(details.textContent).toContain('reason: storage.corrupt');
+    expect(details.textContent).toContain('Reason: storage.corrupt');
     expect(details.textContent).toContain('cause.1: SyntaxError: Unexpected token n in JSON');
     await clickAndRender(view.getByRole('button', { name: '复制诊断信息' }));
     await Promise.resolve();
@@ -994,7 +994,7 @@ describe('character creator failure diagnostics', () => {
     await clickAndRender(view.getByRole('button', { name: 'Copy diagnostics' }));
     await Promise.resolve(); await nextTick();
     expect(view.getByText('Can’t copy. Select the text instead.')).toBeTruthy();
-    expect(view.getByLabelText('Diagnostic details').textContent).toContain('operation: load-draft');
+    expect(view.getByLabelText('Diagnostic details').textContent).toContain('Creator action: load-draft');
     expect(warnings).toHaveBeenCalledWith('Clipboard write failed', expect.objectContaining({ operation: 'copy-creator-diagnostics' }));
   });
 });

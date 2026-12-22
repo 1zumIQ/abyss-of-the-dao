@@ -937,8 +937,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     f.streamReplies.push(modelStream(...(partial ? [delta(fragment)] : []), { error: { message: secret } }));
     const error = await f.host.start(f.draft, 4).catch((error: unknown) => error);
     const failure = creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
-    expect(failure).toMatchObject({ reason: 'host.generate', outcome: 'opening-awaiting-generation',
-      diagnostic: expect.stringContaining('host.phase: settled-with-error') });
+    expect(failure).toMatchObject({ reason: 'unexpected-error', outcome: 'opening-awaiting-generation',
+      diagnostic: expect.stringContaining('Host phase: settled-with-error') });
     const recorded = [failure.diagnostic, JSON.stringify(f.server()), f.host.rawDraft()].join('\n');
     expect(recorded).not.toContain(secret);
     if (partial) expect(recorded).not.toContain(fragment);
@@ -1962,9 +1962,9 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const report = creatorFailureOf(failure, 'The operation did not complete. Retry.', {
       operation: 'start-opening', outcome: 'opening-pending',
     });
-    expect(report.reason).toBe('host.host-http-error');
-    expect(report.diagnostic).toContain('host.operation: readChatFile');
-    expect(report.diagnostic).toContain('host.providerStatus: 503');
+    expect(report.reason).toBe('host-http-error');
+    expect(report.diagnostic).toContain('Host operation: readChatFile');
+    expect(report.diagnostic).toContain('Host HTTP status: 503');
     expect(report.diagnostic).toContain(writeError.message);
     expect(f.host.pending()).not.toBeNull();
     f.host.dispose();
@@ -2674,7 +2674,7 @@ describe('opening operation lifetimes', () => {
     host.saveDraft(f.draft, 1); host.dispose();
   });
 
-  it('ends an opening quietly when its chat changes and keeps its trace for the copied diagnostic', async () => {
+  it('ends an opening quietly when its chat changes and shows no diagnostic ID, since nothing was reported', async () => {
     const errors = vi.spyOn(console, 'error');
     const f = await hostFixture();
     let finish: ((value: string) => void) | undefined;
@@ -2686,7 +2686,8 @@ describe('opening operation lifetimes', () => {
     const failure = creatorFailureOf(await started, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
     expect(failure).toMatchObject({ reason: 'ended.session-invalid',
       key: 'The current chat changed or was modified. This opening was stopped. Changed fields: /target.' });
-    expect(failure.diagnostic).toMatch(/\ntrace: [0-9a-f]{32}\n/u);
+    expect(failure).not.toHaveProperty('failureId');
+    expect(failure.diagnostic).not.toContain('Diagnostic ID');
     expect(errors).not.toHaveBeenCalled();
     expect(f.state.appended).toBe(0); f.host.dispose();
   });
@@ -2801,9 +2802,9 @@ describe('opening operation lifetimes', () => {
     expect(error).toBeInstanceOf(z.ZodError);
     const report = creatorFailureOf(error, 'The operation did not complete. Retry.',
       { operation: 'start-opening', outcome: f.host.pending() ? 'opening-pending' : 'chat-unchanged' });
-    expect(report.reason).toBe('unexpected');
-    expect(report.diagnostic).toContain(`outcome: ${field === 'reply' ? 'opening-pending' : 'chat-unchanged'}`);
-    const trace = /\ntrace: ([0-9a-f]{32})\n/u.exec(report.diagnostic)?.[1];
+    expect(report.reason).toBe('schema-invalid');
+    expect(report.diagnostic).toContain(`Creator outcome: ${field === 'reply' ? 'opening-pending' : 'chat-unchanged'}`);
+    const trace = /^Diagnostic ID: ([0-9a-f]{32})\n/u.exec(report.diagnostic)?.[1];
     expect(errors).toHaveBeenCalledWith(expect.stringContaining(`[trace=${trace}]`), error);
     for (const path of paths) expect(report.diagnostic).toContain(path);
     for (const secret of [chatText, prompt, variable]) expect(report.diagnostic).not.toContain(secret);
@@ -2872,7 +2873,7 @@ describe('opening operation lifetimes', () => {
     expect(f.host.pending()).not.toBeNull();
     const held = await f.host.resume().catch((error: unknown) => error);
     expect(creatorFailureOf(held, 'The operation did not complete. Retry.', { operation: 'resume-opening', outcome: 'opening-pending' }))
-      .toMatchObject({ key: 'The operation stopped or confirmation timed out. Check the saved result first.', reason: 'host.host-operation-timeout' });
+      .toMatchObject({ key: 'The operation stopped or confirmation timed out. Check the saved result first.', reason: 'host-operation-timeout' });
     land?.();
     // The chat stays locked until the abandoned save settles.
     await vi.waitFor(() => expect(landed).toBe(true));
@@ -2897,14 +2898,14 @@ describe('opening operation lifetimes', () => {
     await vi.waitFor(() => expect(chatReads).toHaveBeenCalled());
     f.timers.advance(HOST_TIMEOUT_MS);
     const failure = creatorFailureOf(await started, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'chat-unchanged' });
-    expect(failure).toMatchObject({ reason: 'host.host-operation-timeout',
+    expect(failure).toMatchObject({ reason: 'host-operation-timeout',
       key: 'The operation stopped or confirmation timed out. Check the saved result first.' });
-    expect(failure.diagnostic).toContain('host.operation: readChatFile');
-    expect(failure.diagnostic).toContain('host.timeoutMs: 20000');
+    expect(failure.diagnostic).toContain('Host operation: readChatFile');
+    expect(failure.diagnostic).toContain('Timeout (ms): 20000');
     expect(errors).toHaveBeenCalledOnce();
     expect(errors.mock.calls[0]?.[0]).toContain('Tavern opening start failed');
     const trace = /\[trace=([0-9a-f]{32})\]/u.exec(String(errors.mock.calls[0]?.[0]))?.[1];
-    expect(failure.diagnostic).toContain(`trace: ${trace}`);
+    expect(failure.diagnostic).toContain(`Diagnostic ID: ${trace}`);
     expect([...f.books.keys()]).toEqual(['shared']); f.host.dispose();
   });
 });

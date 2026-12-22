@@ -1,11 +1,16 @@
 'use client';
 
 import {
+  isWorkshopTavernLocalStateRefusal,
+  isWorkshopTavernRefusalAfterSubmission,
   workshopTavernFailureDiagnosticSchemaV7,
   workshopTavernFailureEvidenceSchemaV4,
+  workshopTavernWriteOutcome,
   type WorkshopTavernCacheConflictDifferenceV1,
   type WorkshopTavernFailureEvidence,
+  type WorkshopTavernWriteCompletion,
 } from '@daoyuan/domain/tavern';
+import { failureLabel } from '@daoyuan/monitoring/failure-facts';
 
 import {
   workshopTavernApplyEvidenceOmissionSchemaV1,
@@ -17,12 +22,12 @@ import {
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { joinFailureReports } from '@daoyuan/monitoring/failure-report';
 import {
+  projectWorkshopError,
   reportWorkshopClientFailure,
-  workshopClientFailureHandle,
+  workshopClientFailureDetails,
   type WorkshopClientFailureContext,
-  type WorkshopClientFailureHandle,
 } from '@daoyuan/workshop-observability/browser-reporter';
-import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure/contract';
+import type { SanitizedWorkshopError, WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure/contract';
 import {
   formatWorkshopFailureDetails,
   type WorkshopFailureDetailsData,
@@ -33,8 +38,8 @@ import {
   WorkshopTavernSessionTerminatedError,
   isWorkshopTavernFinalReadbackDrift,
   isWorkshopTavernMutationOperation,
-  isWorkshopTavernRefusalAfterSubmission,
   workshopTavernApplyCompletion,
+  type WorkshopTavernBridgeOperation,
 } from './errors';
 
 /**
@@ -48,7 +53,7 @@ import {
  * state with the target. `unknown`: no write is known to have completed, but
  * one may have.
  */
-export type WorkshopTavernStateOutcome =
+export type WorkshopTavernStateChange =
   | 'not-modified'
   | 'partially-written'
   | 'possibly-partial'
@@ -57,58 +62,85 @@ export type WorkshopTavernStateOutcome =
   | 'unknown';
 
 /**
- * Only `partially-written` is a known partial change; `possibly-partial` may
- * include a write whose completion is unknown, so it stays `unknown`.
+ * What the page knows of a failed action's writes together, in the host's
+ * words. Null when the failure itself does not establish it.
  */
-const workshopFailureOutcomes = {
-  'not-modified': 'not_submitted',
-  'partially-written': 'partial',
-  'possibly-partial': 'unknown',
-  'written-unverified': 'committed',
-  written: 'committed',
-  unknown: 'unknown',
-} as const satisfies Record<WorkshopTavernStateOutcome, WorkshopFailureOutcome>;
-
-/** Null when the failure itself does not establish the outcome. */
-export function workshopTavernStateOutcome(error: unknown): WorkshopTavernStateOutcome | null {
+function knownWriteCompletion(error: unknown): WorkshopTavernWriteCompletion | null {
   if (error instanceof WorkshopTavernSessionTerminatedError) {
     return error.interruptedOperation === null
       ? null
-      : isWorkshopTavernMutationOperation(error.interruptedOperation) ? 'unknown' : 'not-modified';
+      : isWorkshopTavernMutationOperation(error.interruptedOperation) ? 'unknown' : 'not-submitted';
   }
   if (error instanceof WorkshopTavernBridgeActionError) {
     if (error.controllerCode === 'apply-outcome-unknown') return 'unknown';
-    if (!error.partial) return isWorkshopTavernRefusalAfterSubmission(error) ? 'unknown' : 'not-modified';
-    // The host's write completion comes first: a final readback mismatch
-    // proves the saved state is not the target, not that a write took effect.
-    switch (workshopTavernApplyCompletion(error)?.completion) {
-      case 'partial-confirmed': return 'partially-written';
-      case 'partial-unknown': return 'possibly-partial';
-      case 'unknown': return 'unknown';
-      case 'confirmed':
-        // The saved state was read and is not the target, so it was not committed.
-        return isWorkshopTavernFinalReadbackDrift(error) ? 'partially-written' : 'written-unverified';
-      default:
-        // A v1-v7 host sends only `partial`: a known partial change cannot
-        // be told from an unknown completion. Such a host confirmed every
-        // write before final verification, so a mismatch there is a change.
-        if (isWorkshopTavernFinalReadbackDrift(error)) return 'partially-written';
-        return error.diagnostic?.stage === 'apply-final-verification'
-          ? 'written-unverified'
-          : 'possibly-partial';
-    }
+    if (!error.partial) return 'not-submitted';
+    const stated = workshopTavernApplyCompletion(error)?.completion;
+    if (stated !== undefined) return stated;
+    // A v1-v7 host sends only `partial`: a known partial change cannot be told
+    // from an unknown completion. Such a host confirmed every write before
+    // final verification.
+    return error.diagnostic?.stage === 'apply-final-verification' ? 'confirmed' : 'partial-unknown';
   }
   if (error instanceof WorkshopTavernBridgeTransportError) {
     // Undelivered or unconnected actions never reached Tavern; an apply that
     // timed out after delivery is unknown.
     return isWorkshopTavernMutationOperation(error.operation) && error.reason === 'timeout'
       ? 'unknown'
-      : 'not-modified';
+      : 'not-submitted';
   }
   return null;
 }
 
+function hostConflict(error: unknown): WorkshopTavernFailureEvidence['conflict'] {
+  return error instanceof WorkshopTavernBridgeActionError ? error.evidence?.conflict : undefined;
+}
+
+/** Whether the final read decoded and does not show the target, or the planned maintenance result. */
+function isTargetMissed(error: unknown): boolean {
+  return error instanceof WorkshopTavernBridgeActionError
+    // A v1-v7 host states no verification; its diagnostic alone says so.
+    && (error.evidence?.verification?.status === 'mismatch' || isWorkshopTavernFinalReadbackDrift(error));
+}
+
+/** Null when the failure itself does not establish the change. */
+export function workshopTavernStateChange(error: unknown): WorkshopTavernStateChange | null {
+  switch (knownWriteCompletion(error)) {
+    case null: return null;
+    case 'not-submitted': return isWorkshopTavernRefusalAfterSubmission(hostConflict(error)) ? 'unknown' : 'not-modified';
+    case 'partial-confirmed':
+      return isWorkshopTavernRefusalAfterSubmission(hostConflict(error)) ? 'possibly-partial' : 'partially-written';
+    case 'partial-unknown': return 'possibly-partial';
+    case 'unknown': return 'unknown';
+    case 'confirmed':
+      // A final readback mismatch proves the saved state is not the target.
+      return isTargetMissed(error)
+        ? 'partially-written'
+        : 'written-unverified';
+  }
+}
+
+/** The bridge action each failure operation reports. */
+const actionOperations = {
+  apply: 'tavern_apply_prepared',
+  cancel: 'tavern_cancel_prepared',
+  capture: 'tavern_capture_snapshot',
+  prepare: 'tavern_prepare_apply',
+  inspect: 'tavern_inspect_installations',
+  'prepare-maintenance': 'tavern_prepare_maintenance',
+  'prepare-reset': 'tavern_prepare_reset',
+  'prepare-global-reset': 'tavern_prepare_global_reset',
+  'apply-maintenance': 'tavern_apply_maintenance',
+} as const satisfies Record<WorkshopTavernBridgeOperation, string>;
+
+type WorkshopTavernActionOperation = typeof actionOperations[WorkshopTavernBridgeOperation];
+
+/** Reads have no write whose outcome a record could state. */
+const readOperations: ReadonlySet<string> = new Set<WorkshopTavernActionOperation>([
+  'tavern_capture_snapshot', 'tavern_inspect_installations',
+]);
+
 export type WorkshopTavernClientFailureOperation =
+  | WorkshopTavernActionOperation
   | 'connection_deadline'
   | 'dismissal_delivery'
   | 'handshake_delivery'
@@ -116,15 +148,6 @@ export type WorkshopTavernClientFailureOperation =
   | 'port_message_identity'
   | 'port_message_sequencing'
   | 'port_messageerror'
-  | 'tavern_apply_maintenance'
-  | 'tavern_apply_prepared'
-  | 'tavern_cancel_prepared'
-  | 'tavern_capture_snapshot'
-  | 'tavern_inspect_installations'
-  | 'tavern_prepare_apply'
-  | 'tavern_prepare_maintenance'
-  | 'tavern_prepare_reset'
-  | 'tavern_prepare_global_reset'
   | 'window_message_decoding'
   | 'window_message_identity'
   | 'window_message_sequencing'
@@ -142,21 +165,13 @@ type WorkshopTavernClientRuntimeFailureCode =
   | 'window-messageerror';
 
 export class WorkshopTavernClientRuntimeError extends Error {
+  readonly _tag = 'WorkshopTavernClientRuntimeError' as const;
+
   constructor(readonly code: WorkshopTavernClientRuntimeFailureCode, options?: ErrorOptions) {
     super(`Workshop Tavern client runtime failed: ${code}`, options);
     this.name = 'WorkshopTavernClientRuntimeError';
   }
 }
-
-/** A host-side fact that may enter the failure record as a label. */
-const HOST_LABEL = /^[A-Za-z0-9_.:-]{1,128}$/u;
-
-type WorkshopTavernActionFailureDetails = WorkshopFailureDetailsData & Readonly<{
-  /** The connected host's Scripts release, when it announced a label-safe one. */
-  hostRelease?: string;
-  /** Each submitted write's known outcome, from the host's evidence. */
-  writes?: readonly Readonly<{ target: string; outcome: string; elapsedMs: number }>[];
-}>;
 
 /**
  * The facts a refused or failed action's host established: the guard and
@@ -167,7 +182,7 @@ type WorkshopTavernActionFailureDetails = WorkshopFailureDetailsData & Readonly<
 function hostFailureFacts(
   error: WorkshopTavernBridgeActionError,
   reason: string | undefined,
-): Partial<WorkshopTavernActionFailureDetails> {
+): Partial<SanitizedWorkshopError> {
   const parsed = workshopTavernFailureEvidenceSchemaV4.safeParse(error.evidence);
   const evidence = parsed.success ? parsed.data : null;
   const conflict = evidence?.conflict?.status === 'recorded' ? evidence.conflict : null;
@@ -182,92 +197,130 @@ function hostFailureFacts(
       durationMs: hostRead.elapsedMs,
       budgetMs: hostRead.deadlineMs,
     }),
-    ...(error.hostRelease === undefined || !HOST_LABEL.test(error.hostRelease)
-      ? {}
-      : { hostRelease: error.hostRelease }),
     ...(persistence === undefined ? {} : {
       writes: persistence.writes.map(({ target, outcome, elapsedMs }) => ({ target, outcome, elapsedMs })),
     }),
   };
 }
 
-/**
- * One projection feeds both copyable details and the existing remote
- * reporter. The copied report also lists the error's cause chain by names
- * and codes.
- */
-export function describeWorkshopTavernClientFailure(error: unknown): WorkshopTavernActionFailureDetails {
+function hostDiagnostic(error: unknown) {
+  if (!(error instanceof WorkshopTavernBridgeActionError)) return undefined;
+  const parsed = workshopTavernFailureDiagnosticSchemaV7.safeParse(error.diagnostic);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** What the failed action states, beyond what its error class declares about itself. */
+function actionFailureFacts(error: unknown): Partial<SanitizedWorkshopError> {
   if (error instanceof WorkshopTavernBridgeActionError) {
-    const parsed = workshopTavernFailureDiagnosticSchemaV7.safeParse(error.diagnostic);
+    const { stage, field, reason, providerStatus } = hostDiagnostic(error) ?? {};
     return {
       code: error.controllerCode,
-      actionId: error.actionId,
-      ...(parsed.success ? parsed.data : {}),
-      ...hostFailureFacts(error, parsed.success ? parsed.data.reason : undefined),
-      error,
+      ...(stage === undefined ? {} : { phase: stage }),
+      ...(field === undefined ? {} : { field }),
+      ...(reason === undefined ? {} : { reason }),
+      ...(providerStatus === undefined ? {} : { providerStatus }),
+      ...hostFailureFacts(error, reason),
     };
   }
-  if (error instanceof WorkshopTavernBridgeTransportError) {
-    return { code: error.code, reason: error.reason, ...error.diagnostic, error };
+  if (error instanceof WorkshopTavernBridgeTransportError && error.diagnostic !== undefined) {
+    const { stage, durationMs, budgetMs } = error.diagnostic;
+    return { phase: stage, durationMs, ...(budgetMs === undefined ? {} : { budgetMs }) };
   }
-  if (error instanceof WorkshopTavernSessionTerminatedError) {
-    return {
-      code: error.code,
-      ...(error.interruptedOperation === null ? {} : { stage: `interrupted-${error.interruptedOperation}` }),
-      error,
-    };
+  if (error instanceof WorkshopTavernSessionTerminatedError && error.interruptedOperation !== null) {
+    return { phase: `interrupted-${error.interruptedOperation}` };
   }
-  if (error instanceof WorkshopTavernClientRuntimeError) return { code: error.code, error };
-  return { error };
+  return {};
 }
 
 function workshopTavernClientFailureContext(
   error: unknown,
   operation: WorkshopTavernClientFailureOperation,
+  connectedRelease?: string,
 ): WorkshopClientFailureContext {
-  const details = describeWorkshopTavernClientFailure(error);
-  const outcome = workshopTavernStateOutcome(error);
+  const stated = error instanceof WorkshopTavernBridgeActionError
+    || error instanceof WorkshopTavernBridgeTransportError
+    || error instanceof WorkshopTavernSessionTerminatedError
+    ? error
+    : undefined;
+  const completion = readOperations.has(operation) ? null : knownWriteCompletion(error);
+  const outcome: WorkshopFailureOutcome | null = completion === null
+    ? null
+    : workshopTavernWriteOutcome(completion, { conflict: hostConflict(error), targetMissed: isTargetMissed(error) });
+  const hostRelease = failureLabel(stated?.hostRelease ?? connectedRelease);
   return {
     subsystem: 'session',
     operation,
-    ...(details.actionId == null ? {} : { actionId: details.actionId }),
-    // The same outcome the notice and copied report state, in the record's vocabulary.
-    ...(outcome === null ? {} : { outcome: workshopFailureOutcomes[outcome] }),
+    ...(stated?.actionId === undefined ? {} : { actionId: stated.actionId }),
+    ...(outcome === null ? {} : { outcome }),
     errorProjection: {
-      kind: 'WorkshopTavernFailure',
-      ...(details.code == null ? {} : { code: details.code }),
-      ...(details.stage == null ? {} : { phase: details.stage }),
-      ...(details.field == null ? {} : { field: details.field }),
-      ...(details.reason == null ? {} : { reason: details.reason }),
-      ...(details.providerStatus == null ? {} : { providerStatus: details.providerStatus }),
-      ...(details.durationMs == null ? {} : { durationMs: details.durationMs }),
-      ...(details.budgetMs == null ? {} : { budgetMs: details.budgetMs }),
-      ...(details.origin == null ? {} : { origin: details.origin }),
-      ...(details.checkpoint == null ? {} : { checkpoint: details.checkpoint }),
-      ...(details.hostOperation == null ? {} : { hostOperation: details.hostOperation }),
-      ...(details.hostRelease === undefined ? {} : { hostRelease: details.hostRelease }),
-      ...(details.writes === undefined ? {} : { writes: details.writes }),
+      ...projectWorkshopError(error),
+      ...actionFailureFacts(error),
+      ...(hostRelease === undefined ? {} : { hostRelease }),
     },
   };
 }
 
+/**
+ * Reports a failure of the bridge itself. `connectedRelease` names the host
+ * the failed connection had announced; an action's own error states its host.
+ */
 export function reportWorkshopTavernClientFailure(
   error: unknown,
   operation: WorkshopTavernClientFailureOperation,
-): string | null {
-  return reportWorkshopClientFailure(error, workshopTavernClientFailureContext(error, operation));
+  connectedRelease?: string,
+): string {
+  return reportWorkshopClientFailure(error, workshopTavernClientFailureContext(error, operation, connectedRelease));
+}
+
+export function shouldReportWorkshopTavernActionError(
+  error: unknown,
+): boolean {
+  if (error instanceof WorkshopTavernSessionTerminatedError) return false;
+  // The frame withheld the request from a host that never offered it.
+  if (error instanceof WorkshopTavernBridgeTransportError && error.reason === 'unsupported') return false;
+  if (!(error instanceof WorkshopTavernBridgeActionError)) return true;
+  if (!error.partial && isWorkshopTavernLocalStateRefusal(error.diagnostic)) return false;
+  switch (error.controllerCode) {
+    case 'verification-failed':
+      return error.partial
+        || error.diagnostic?.field !== 'snapshot'
+        || error.diagnostic.reason !== 'size-limit-exceeded';
+    case 'apply-outcome-unknown':
+    case 'host-incompatible':
+    case 'input-invalid':
+    case 'partial-apply':
+    case 'write-failed':
+      return true;
+    case 'busy':
+    case 'cancelled':
+    case 'ownership-ambiguous':
+    case 'replay':
+    case 'session-invalid':
+    case 'stale':
+      return false;
+  }
 }
 
 /**
- * The diagnostic ID and per-failure send of a Tavern failure a notice shows:
- * the ID `reportWorkshopTavernClientFailure` gave it, and an upload of the
- * same record under that ID. One handle per error.
+ * Reports a failed Tavern action when its class is reported, and returns what
+ * its notice copies: the facts of the record, the entry it concerns, what it
+ * did to Tavern and the host's evidence. An expected refusal has no record, so
+ * its report shows no diagnostic ID.
  */
-export function workshopTavernClientFailureHandle(
+export function reportWorkshopTavernActionFailure(
   error: unknown,
-  operation: WorkshopTavernClientFailureOperation,
-): WorkshopClientFailureHandle {
-  return workshopClientFailureHandle(error, workshopTavernClientFailureContext(error, operation));
+  action: WorkshopTavernBridgeOperation,
+): WorkshopLocalPreviewFailureDetails {
+  const context = workshopTavernClientFailureContext(error, actionOperations[action]);
+  if (shouldReportWorkshopTavernActionError(error)) reportWorkshopClientFailure(error, context);
+  const { packageId, entryId } = hostDiagnostic(error) ?? {};
+  return {
+    ...workshopClientFailureDetails(error, context),
+    packageId,
+    entryId,
+    tavernChange: workshopTavernStateChange(error),
+    ...(error instanceof WorkshopTavernBridgeActionError ? { hostEvidence: error.evidence } : {}),
+  };
 }
 
 function value(text: string): string {
@@ -414,7 +467,7 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
   if (input === null) return 'Tavern evidence: unavailable (sent by an older Tavern runtime, or no result arrived)';
   const parsed = workshopTavernFailureEvidenceSchemaV4.safeParse(input);
   if (!parsed.success) return 'Tavern evidence: unavailable';
-  const { ledger, persistence, verification, hostRead, cacheConflict, conflict } = parsed.data;
+  const { ledger, persistence, verification, readback, hostRead, cacheConflict, conflict } = parsed.data;
   const lines: string[] = [];
   if (conflict !== undefined) {
     lines.push(`Tavern conflict: ${conflict.status === 'omitted'
@@ -455,6 +508,17 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
           : '')
         + ('invalidation' in verification ? `, ${verification.invalidation}` : '')}`);
   }
+  if (readback?.status === 'omitted') {
+    lines.push(`Tavern final readback: ${omitted(readback)}`);
+  } else if (readback !== undefined) {
+    const { blocked, firstRead } = readback;
+    if (blocked !== undefined) {
+      lines.push(`Tavern final snapshot blocked by: ${ids(blocked.reasons, blocked.omittedReasonCount)}`);
+    }
+    if (firstRead !== undefined) {
+      lines.push(`Tavern first final read: ${[firstRead.reason ?? 'failed', firstRead.field].filter(Boolean).join(', ')}`);
+    }
+  }
   if (hostRead?.status === 'omitted') {
     lines.push(`Tavern host read: ${omitted(hostRead)}`);
   } else if (hostRead !== undefined) {
@@ -488,7 +552,9 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
 }
 
 /** Copyable failure facts plus the owner's structured evidence, when any. */
-export type WorkshopLocalPreviewFailureDetails = WorkshopTavernActionFailureDetails & Readonly<{
+export type WorkshopLocalPreviewFailureDetails = WorkshopFailureDetailsData & Readonly<{
+  /** What the failed action did to Tavern state, more finely than its `outcome`. */
+  tavernChange?: WorkshopTavernStateChange | null;
   evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
   evidenceOmission?: WorkshopTavernApplyEvidenceOmissionV1;
   /** The Tavern runtime's failure evidence; null when the host could not send it. */
@@ -496,15 +562,15 @@ export type WorkshopLocalPreviewFailureDetails = WorkshopTavernActionFailureDeta
 }>;
 
 /**
- * One copied report: per failure, the canonical block, then the connected
- * Tavern Scripts release and the comparison and host evidence.
+ * One copied report: per failure, the canonical block, then what changed in
+ * Tavern and the comparison and host evidence.
  */
 export function formatWorkshopLocalPreviewFailureDetails(
   failures: readonly WorkshopLocalPreviewFailureDetails[],
 ): string {
-  return joinFailureReports(failures.map(({ evidence, evidenceOmission, hostEvidence, hostRelease, ...details }) => [
+  return joinFailureReports(failures.map(({ evidence, evidenceOmission, hostEvidence, tavernChange, ...details }) => [
     formatWorkshopFailureDetails(details),
-    hostRelease === undefined ? '' : `Tavern Scripts release: ${value(hostRelease)}`,
+    tavernChange == null ? '' : `Tavern change: ${tavernChange}`,
     formatWorkshopTavernApplyEvidence(evidence, evidenceOmission),
     formatWorkshopTavernHostEvidence(hostEvidence),
   ].filter(Boolean).join('\n')));
