@@ -91,7 +91,9 @@ export async function prepareTavernFixture(
   }, null, 2));
   const settings = object.parse(JSON.parse(await readFile(path.join(source, 'default/content/settings.json'), 'utf8')));
   settings.firstRun = false; settings.main_api = 'openai'; settings.username = '开局验证';
-  settings.power_user = { ...object.parse(settings.power_user), world_import_dialog: false };
+  settings.power_user = { ...object.parse(settings.power_user), world_import_dialog: false,
+    // Tavern generates nothing until it has connected to the selected API.
+    auto_connect: true };
   settings.oai_settings = { ...object.parse(settings.oai_settings), chat_completion_source: 'custom',
     custom_url: modelUrl, custom_model: 'opening-fixture', stream_openai: false, reverse_proxy: '', proxy_password: '' };
   settings.extension_settings = { ...object.parse(settings.extension_settings),
@@ -145,7 +147,7 @@ export async function seedTavernFixture(fixture: FixtureManifest, input: unknown
     await writeFile(path.join(user, 'characters', descriptor.avatar), writeCard(image, JSON.stringify(card)));
     const directory = path.join(user, 'chats', descriptor.avatar.replace(/\.png$/u, ''));
     await mkdir(directory, { recursive: true });
-    for (const name of ['opening-fixed', 'opening-generated', 'opening-control', 'opening-visual', 'opening-recovery', 'opening-timed-metadata', 'opening-extra-model']) {
+    for (const name of ['opening-fixed', 'opening-generated', 'opening-control', 'opening-visual', 'opening-recovery', 'opening-timed-metadata', 'opening-extra-model', 'opening-tool-call']) {
       const header = { user_name: 'unused', character_name: 'unused', chat_metadata: { integrity: randomUUID(), world_info: fixture.sharedWorldbook } };
       const extra = { e2e_preserved: '保留消息扩展' };
       const message = { name: descriptor.name, is_user: false, is_system: false, send_date: '2026-09-06T00:00:00.000Z',

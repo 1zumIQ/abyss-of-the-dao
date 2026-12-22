@@ -34,15 +34,22 @@ export const worldbookSchema = z.object({
 }).catchall(z.json());
 export type OpeningWorldbook = z.infer<typeof worldbookSchema>;
 export type OpeningMessage = z.infer<typeof openingMessageSchema>;
-export type OpeningMessages = { target: OpeningTarget; message: OpeningMessage; reply: OpeningMessage | null; messageCount: number };
+export type OpeningMessages = {
+  target: OpeningTarget; message: OpeningMessage;
+  /** What Tavern recorded between floor zero and the reply for tool calls; `messageCount` leaves these out. */
+  toolMessages: OpeningMessage[];
+  reply: OpeningMessage | null; messageCount: number;
+};
 export type OpeningCapture = OpeningMessages & { metadata: z.infer<typeof jsonObjectSchema>; worldbookName: string | null };
 
+const MVU_REPLY_MARKER = '<StatusPlaceHolderImpl/>';
 /** Host reads and writes wait this long before their outcome is unknown. */
 const HOST_TIMEOUT_MS = 20_000;
 /** Stop waiting for reply confirmation while native message and MVU processing continue. */
 export const REPLY_CONFIRMATION_TIMEOUT_MS = 180_000;
 /** No chat file holds this slug, so a native save under it is refused until a read replaces it. */
 const OPENING_RELOAD_INTEGRITY = 'daoyuan-opening-reload-pending';
+const OPENING_REFUSED_INTEGRITY = 'daoyuan-opening-chat-changed';
 type OpeningPendingLayout = OpeningPending['layout'];
 
 function parseHost<T>(boundary: readonly (string | number)[], schema: z.ZodType<T>, value: unknown): T {
@@ -72,6 +79,21 @@ const hostMessageSchema = z.preprocess((value) => {
   return { ...value, variables: filled };
 }, openingMessageSchema);
 
+const toolRecordSchema = z.object({ is_system: z.literal(true), extra: z.object({ tool_invocations: z.array(z.unknown()) }) });
+const writtenTextSchema = z.object({ is_user: z.literal(false), is_system: z.literal(false).optional() });
+
+/**
+ * Where the opening's reply is, or would be. When the model calls a registered
+ * tool, Tavern records the call as a system message ahead of the reply that
+ * uses its result, after any text the model wrote with the call.
+ */
+function openingReplyIndex(chat: readonly unknown[]): number {
+  const isRecord = (index: number) => toolRecordSchema.safeParse(chat[index]).success;
+  let index = 1;
+  while (isRecord(index) || (isRecord(index + 1) && writtenTextSchema.safeParse(chat[index]).success)) index += 1;
+  return index;
+}
+
 function liveMessage(chat: unknown[], index: number): OpeningMessage {
   const boundary = ['chat', index];
   return parseHost(boundary, hostMessageSchema, parseHost(boundary, openingMemoryMessageJsonSchema, chat[index]));
@@ -96,7 +118,7 @@ export function readMvuReplyEvidence(reply: unknown): MvuReplyEvidence {
   if (!message.success) return { marker: false, variables: false };
   const { mes, variables, swipe_id } = message.data;
   return {
-    marker: mes.includes('<StatusPlaceHolderImpl/>'),
+    marker: mes.includes(MVU_REPLY_MARKER),
     variables: typeof variables === 'object' && variables !== null
       && mvuVariablesSchema.safeParse(Reflect.get(variables, swipe_id ?? 0)).success,
   };
@@ -145,13 +167,15 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     return { state, chat, target };
   };
   const messagesOf = ({ chat, target }: ReturnType<typeof currentChat>): OpeningMessages => {
-    // Later messages belong to the chat; an opening reads only its first two.
+    // Later messages belong to the chat; an opening reads only its setup and reply.
     const message = liveMessage(chat, 0);
     if (host.readCurrentMessageId() !== 0) {
       throw new CreatorError('The current message is not the initial message. Preserve the save and create a new chat. Changed fields: /target/messageId.');
     }
-    const reply = chat[1] === undefined ? null : liveMessage(chat, 1);
-    return { target, message, reply, messageCount: chat.length };
+    const replyIndex = openingReplyIndex(chat);
+    const reply = chat[replyIndex] === undefined ? null : liveMessage(chat, replyIndex);
+    const toolMessages = chat.slice(1, replyIndex).map((_message, index) => liveMessage(chat, index + 1));
+    return { target, message, toolMessages, reply, messageCount: chat.length - replyIndex + 1 };
   };
   const capture = (): OpeningCapture => {
     const current = currentChat();
@@ -165,8 +189,11 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     const list = parseHost(['chatFile'], z.array(z.unknown()).min(2), raw);
     const { chat_metadata: metadata } = parseHost(['chatFile', 0], chatHeaderSchema, list[0]);
     const message = parseHost(['chatFile', 1], hostMessageSchema, list[1]);
-    const reply = list[2] === undefined ? null : parseHost(['chatFile', 2], hostMessageSchema, list[2]);
-    return { target, message, reply, messageCount: list.length - 1, metadata,
+    const replyIndex = openingReplyIndex(list.slice(1));
+    const savedReply = list[replyIndex + 1];
+    const reply = savedReply === undefined ? null : parseHost(['chatFile', replyIndex + 1], hostMessageSchema, savedReply);
+    const toolMessages = list.slice(2, replyIndex + 1).map((saved, index) => parseHost(['chatFile', index + 2], hostMessageSchema, saved));
+    return { target, message, toolMessages, reply, messageCount: list.length - replyIndex, metadata,
       worldbookName: parseHost(['chatFile', 0, 'chat_metadata', 'world_info'], worldbookNameSchema, metadata.world_info ?? null) };
   };
   const readWorldbook = async (scope: HostOperationScope, name: string): Promise<OpeningWorldbook | null> => {
@@ -206,7 +233,12 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
       const current = currentChat();
       return { target: current.target, messages: () => messagesOf(current) };
     },
-    mvuReplyReady: () => hasMvuReplyData(parseHost(['chatState', 'chat'], hostListSchema, host.readChatState().chat)[1]),
+    /** Tavern can still continue a reply, by the player's settings, after MVU processed it. */
+    mvuReplyReady: () => {
+      if (host.isGenerating()) return false;
+      const chat = parseHost(['chatState', 'chat'], hostListSchema, host.readChatState().chat);
+      return hasMvuReplyData(chat[openingReplyIndex(chat)]);
+    },
     completedOpening,
     unbindOpeningWorldbook: async (scope: HostOperationScope, name: string, assertTarget: () => void): Promise<void> => {
       // Clearing a chat binding saves the page's chat metadata without a revision check.
@@ -226,15 +258,31 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
         });
       }
     },
-    generate: async (scope: HostOperationScope, generationId: string, userInput: string, setting: string): Promise<string> => {
-      // Project the saved narrator summary without its temporary recovery UI.
-      // The native history contains the creator marker until the opening ends,
-      // and ending the opening stops this generation.
-      return parseHost(['generate'], z.string(), await host.generate(scope, generationId, {
-        preset_name: 'in_use', user_input: userInput,
-        overrides: { chat_history: { prompts: [{ role: 'system', content: setting }] } },
-      }));
+    /**
+     * Has Tavern write floor one as an ordinary turn, so the player's preset
+     * and extensions handle it. The saved setup stands in for floor zero, whose
+     * text holds the creator marker until the opening ends. `beforeSave` runs
+     * before Tavern saves the page's chat with the reply.
+     */
+    generateReply: async (
+      scope: HostOperationScope, setupText: string, extra: z.infer<typeof jsonObjectSchema>, validate: (text: string) => void,
+      beforeSave: () => Promise<void>,
+    ): Promise<void> => {
+      if (!host.isConnected()) throw new CreatorError('Tavern is not connected to a model API. Connect it, then regenerate the first turn.');
+      await host.generateReply(scope, {
+        hiddenMessageId: 0,
+        prompts: [
+          { role: 'system', text: setupText },
+          { role: 'user', text: '根据当前预设和世界书规则，结合第零楼的开局资料与情景撰写开局首轮。' },
+        ],
+        extra,
+        // MVU marks every reply it receives, an empty one included.
+        validate: (text) => { validate(text.replaceAll(MVU_REPLY_MARKER, '')); },
+        beforeSave,
+      });
     },
+    /** Has the server refuse every later save of this page's chat; Tavern then offers the player a page reload. */
+    refuseSaves: (): void => { host.updateChatMetadata((live) => { live.integrity = OPENING_REFUSED_INTEGRITY; }); },
     validateMvu: async (scope: HostOperationScope, variables: z.infer<typeof jsonObjectSchema>, commands: OpeningMvuCommand[]): Promise<void> => {
       // registerMvuSchema owns this native command-validation phase. It mutates
       // the supplied copy and removes accepted commands; no listener means no acceptance.
@@ -272,7 +320,7 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
       // read still proves persistence.
       await host.saveWorldbook(scope, name, worldbook);
     },
-    setMessage: async (target: OpeningTarget, message: OpeningMessage): Promise<void> => {
+    setMessage: async (target: { messageId: number }, message: OpeningMessage): Promise<void> => {
       // Keep native swipe_info wrappers intact. The helper's message overload
       // resets that array, and its swiped overload unwraps extra incorrectly.
       // This synchronous slot update is persisted by the host's saveChat lock.
