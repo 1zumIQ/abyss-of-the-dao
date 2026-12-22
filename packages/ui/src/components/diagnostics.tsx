@@ -12,6 +12,7 @@ import { fork } from '@daoyuan/effect-kit/run';
 import { Button, buttonVariants } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
+import { IconSwap } from '@daoyuan/ui/icon-swap';
 
 const diagnosticsMessages = defineMessages({
   en: {
@@ -90,7 +91,9 @@ export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint, i
         title={hint}
         onClick={copy}
       >
-        {status === 'copied' ? <Check aria-hidden="true" /> : status === 'failed' ? <CircleAlert aria-hidden="true" /> : idleIcon ? <Copy aria-hidden="true" /> : null}
+        {status || idleIcon ? (
+          <IconSwap current={status ?? 'idle'} icons={{ idle: <Copy />, copied: <Check />, failed: <CircleAlert /> }} />
+        ) : null}
         {label}
       </Button>
       <span className={status === 'failed' ? 'c-diagnostics-copy__failure' : 'sr-only'} role="status">

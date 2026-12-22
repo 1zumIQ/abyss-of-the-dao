@@ -203,7 +203,7 @@ export function FortuneGallery() {
 
       <CatalogStickyPanel label={t('fortuneDetails')} className="c-fortune-detail-panel" aria-live="polite">
         {selectedFortune ? (
-          <div className="c-fortune-detail-panel__content">
+          <div className="c-fortune-detail-panel__content" key={selectedFortune.id}>
             <div className="c-fortune-detail-panel__header">
               <h3 className="c-fortune-detail-panel__title">
                 <SearchHighlightedText text={displayFortuneName(selectedFortune.name)} />

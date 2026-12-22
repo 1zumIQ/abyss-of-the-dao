@@ -711,7 +711,7 @@ button.c-version-track__node:focus-visible,
 
 /* Header controls squeeze slightly when pressed, on the icon button's own 120ms transform. */
 .c-character-modal__control-btn:active:not(:disabled) {
-  transform: scale(0.92);
+  transform: scale(var(--press-scale-icon));
 }
 
 /* A control whose drawer or card is open: gold ink on a gold tint. */

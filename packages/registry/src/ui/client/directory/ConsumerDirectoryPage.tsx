@@ -2,6 +2,7 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
+import { ChangingCount } from '@daoyuan/ui/changing-count';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import { useCallback, useMemo } from 'react';
@@ -44,7 +45,7 @@ function DirectoryTitle({ lead, count }: Readonly<{ lead: string; count?: number
       <h1>{t("public_directory")}</h1>
       <p className="c-directory-title__meta">
         {lead}
-        {count === undefined ? null : <> · <b>{count}</b> {t(count === 1 ? "work_count_one" : "work_count_other")}</>}
+        {count === undefined ? null : <> · <b><ChangingCount count={count}>{count}</ChangingCount></b> {t(count === 1 ? "work_count_one" : "work_count_other")}</>}
       </p>
     </div>
   </div>;

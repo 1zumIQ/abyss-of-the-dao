@@ -12,6 +12,14 @@ createRoot(document.getElementById('root')!).render(
         <DialogTitle>Retract every message of this send?</DialogTitle>
       </DialogContent>
     </Dialog>
+  ) : window.location.pathname === '/disclosure' ? (
+    <main>
+      <details className="c-disclosure">
+        <summary>Entries</summary>
+        <a href="#entry">First entry</a>
+      </details>
+      <a href="#next">Next group</a>
+    </main>
   ) : <main style={{ maxWidth: '58rem', marginInline: 'auto', padding: '1rem' }}>
     {selectFixture ? (
       <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: '0.5rem', width: '18rem' }}>

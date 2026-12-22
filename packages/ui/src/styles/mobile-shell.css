@@ -285,7 +285,7 @@
 }
 
 .c-mobile-topbar__action:active {
-  transform: scale(0.92);
+  transform: scale(var(--press-scale-icon));
 }
 
 .c-mobile-topbar__action[data-state="open"] {
@@ -581,7 +581,7 @@
 }
 
 .c-mobile-float__top:active {
-  transform: scale(0.92);
+  transform: scale(var(--press-scale-icon));
 }
 
 .c-mobile-float__top svg {
