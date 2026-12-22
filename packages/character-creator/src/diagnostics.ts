@@ -155,7 +155,7 @@ const diagnosticFields = new Set([
   ...dynamicMapFields,
   'chatState', 'characterId', 'characters', 'chatId', 'chat', 'chatMetadata', 'chatFile', 'chat_metadata',
   'world_info', 'quickReply', 'setList', 'set', 'isVisible', 'timedWorldInfo', 'lastInContextMessageId',
-  'settings', 'world_names', 'worldbook', 'globalWorldbooks', 'characterWorldbooks', 'primary', 'additional', 'generate',
+  'settings', 'world_names', 'worldbook', 'globalWorldbooks', 'characterWorldbooks', 'primary', 'additional',
   'target', 'avatar', 'characterName', 'coreVersion', 'messageId', 'swipeId', 'name', 'data', 'alternate_greetings',
   'reply', 'mes', 'is_user', 'is_system', 'swipe_id', 'swipes', 'variables', 'extra', 'swipe_info', 'send_date',
   'gen_started', 'gen_finished', 'model', 'type', 'display_text', 'is_ejs_processed',
