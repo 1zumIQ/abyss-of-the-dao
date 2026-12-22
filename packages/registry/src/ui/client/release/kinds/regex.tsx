@@ -1,4 +1,3 @@
-import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { ModalEntryLayout } from '@daoyuan/modal/entry';
 
@@ -9,26 +8,16 @@ import {
   regexPlacementLabelsForLocale,
 } from '@daoyuan/registry/domain/presentation';
 import { registryMessages } from '@daoyuan/registry/messages';
+import { formatDepthRange } from '@daoyuan/release-presentation/domain/format-depth-range';
+import { EntryModalSummaryHead } from '@daoyuan/release-presentation/ui/EntryModalSummaryHead';
 import { entryEnabledBadgeVariant } from '@daoyuan/release-presentation/ui/entry-badge-tones';
 import { Badge } from '@daoyuan/ui/badge';
 
 import type { RegistryEntryKind, RegistryEntrySourceModalProps } from './behavior';
-import { EntryDetailSettings, EntryModalSummaryHead } from './modal-parts';
+import { EntryDetailSettings } from './modal-parts';
 import { parseCompleteSource } from './source';
 
-type MessageTranslator = (key: keyof typeof registryMessages.en, params?: MessageParameters) => string;
-const englishTranslation: MessageTranslator = (key, params) => translate(registryMessages, DEFAULT_LOCALE, key, params);
-
 type RegexEntry = ReturnType<typeof regexEntrySchemaV1.parse>;
-
-function formatDepthRange(
-  minDepth: RegexEntry['minDepth'],
-  maxDepth: RegexEntry['maxDepth'], t: MessageTranslator = englishTranslation
-): string {
-  const min = minDepth === null || minDepth < 0 ? t("unlimited") : String(minDepth);
-  const max = maxDepth === null ? t("unlimited") : String(maxDepth);
-  return `${min} ~ ${max}`;
-}
 
 function RegexEntryModalContent({
   detail,
@@ -62,7 +51,7 @@ function RegexEntryModalContent({
         </div>
         <div className="c-facts__row">
           <dt>{t("depth_range")}</dt>
-          <dd>{formatDepthRange(regex.minDepth, regex.maxDepth, t)}</dd>
+          <dd>{formatDepthRange(regex, locale)}</dd>
         </div>
       </EntryDetailSettings>
     </div>

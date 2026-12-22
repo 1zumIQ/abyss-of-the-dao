@@ -6,16 +6,15 @@ import { useState } from 'react';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import {
-  MAX_PACKAGE_LIST_PAGE_SIZE,
+  DEFAULT_PACKAGE_LIST_PAGE_SIZE,
   packageListQueryCodec,
   type PublicThumbnailV1,
 } from '@daoyuan/registry/domain/contracts';
 import { MAX_REGISTRY_SEARCH_QUERY_CHARS } from '@daoyuan/registry/domain/search-limits';
-import { consumerDirectoryPageCodec } from '@daoyuan/registry/domain/public-index-query';
 
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { portCall } from './effect-port';
 
 export type PackageCoverState =
   | Readonly<{ status: 'pending' }>
@@ -39,19 +38,19 @@ export function usePackageCover(packageId: string): PackageCoverState {
   useScopedEffect(() => {
     // A session that drops out of ready and returns (retry, freshness refresh) keeps the answer it already has.
     if (status !== 'ready' || result?.packageId === packageId) return undefined;
-    return portCall(() => consumerRegistry.query({
+    return portStep(() => consumerRegistry.query({
       kind: 'directory',
       query: packageListQueryCodec.encode({
         query: packageId.slice(0, MAX_REGISTRY_SEARCH_QUERY_CHARS),
         type: 'all',
         tag: null,
         cursor: null,
-        limit: MAX_PACKAGE_LIST_PAGE_SIZE,
+        limit: DEFAULT_PACKAGE_LIST_PAGE_SIZE,
       }),
     })).pipe(
       Effect.map((page) => {
         const items = page.kind === 'directory'
-          ? consumerDirectoryPageCodec.decode(page.projection).data.items
+          ? page.projection.items
           : [];
         return items.find((item) => item.packageId === packageId)?.thumbnail ?? null;
       }),

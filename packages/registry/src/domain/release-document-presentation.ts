@@ -6,22 +6,17 @@ import {
 } from '@daoyuan/domain/modal-asset';
 import { z } from 'zod';
 
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
-import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { normalizedTextSchema, codeUnitCut, compareBinaryText } from '@daoyuan/schema/text';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
-  WORKSHOP_ENTRY_ORDER_GROUPS,
   isWorkshopEntityEntry,
   isWorkshopReplacementEntry,
   workshopAddedEntries,
   workshopEntryLabel,
-  workshopEntryOrderGroup,
   workshopReplacementEntries,
-  type WorkshopEntryOrderGroup,
 } from '@daoyuan/domain/entry-content/facts';
-import { packageIdSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import { packageIdSchemaV1, entryIdSchema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   boundedReleaseRelationsSchemaV1,
   projectBoundedReleaseRelations,
@@ -29,6 +24,7 @@ import {
 import { projectWorkshopModalAsset, type ReleaseImagesByUrl } from './modal-entry-presentation';
 import {
   MAX_PUBLIC_RELEASE_ASSET_ITEMS,
+  addReleaseEntryOrderIssues,
   publicReleaseAddedEntrySchema,
   publicReleaseAssetSchemaV1,
   publicReleaseReplacementEntrySchema,
@@ -41,7 +37,7 @@ import {
 } from '@daoyuan/domain/registry/release-document';
 import { registryReleaseAvailabilitySchemaV1 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_ENTRIES } from '@daoyuan/domain/registry/snapshot-limits';
-import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
+import { registryContentBaseUrlSchema, registryContentUrl } from '@daoyuan/domain/registry/authority';
 import type {
   RegistryAvailablePackageReleaseV1,
 } from '@daoyuan/domain/registry/snapshot';
@@ -89,58 +85,6 @@ export function releaseDocumentMatchesEntryQuery(document: ReleaseDocumentWire, 
 }
 
 const utf8Encoder = new TextEncoder();
-
-/** The kind's release inventory group in signed order: Worldbook/Character, Regex, scripts. */
-function releaseEntryGroupIndex(kind: PublicReleaseEntry['kind']): number {
-  return WORKSHOP_ENTRY_ORDER_GROUPS.indexOf(workshopEntryOrderGroup(kind));
-}
-
-/**
- * Inventory order: the additions in their order groups, each group
- * contiguous by ordinal, then the replacements, which have no slot, by
- * ascending binary entry ID. `fromStart` requires every group to begin at
- * ordinal 0, as the overview preview does; a later page may begin mid-group.
- */
-function addReleaseEntryOrderIssues(
-  entries: readonly PublicReleaseEntry[],
-  fromStart: boolean,
-  message: string,
-  context: z.RefinementCtx,
-): void {
-  const entryIds = new Set<string>();
-  const nextOrdinal = new Map<WorkshopEntryOrderGroup, number>();
-  let currentGroup = 0;
-  let previousReplacementId: string | null = null;
-  entries.forEach((entry, index) => {
-    if (entryIds.has(entry.entryId)) {
-      context.addIssue({
-        code: 'custom',
-        path: [index, 'entryId'],
-        message: 'Release entry IDs must be unique',
-      });
-    }
-    entryIds.add(entry.entryId);
-    if (entry.operation === 'replace') {
-      if (previousReplacementId !== null && compareBinaryText(previousReplacementId, entry.entryId) >= 0) {
-        context.addIssue({ code: 'custom', path: [index, 'entryId'], message });
-      }
-      previousReplacementId = entry.entryId;
-      return;
-    }
-    const group = workshopEntryOrderGroup(entry.kind);
-    const groupIndex = releaseEntryGroupIndex(entry.kind);
-    const ordinal = nextOrdinal.get(group);
-    if (
-      previousReplacementId !== null
-      || groupIndex < currentGroup
-      || (ordinal === undefined ? fromStart && entry.ordinal !== 0 : entry.ordinal !== ordinal)
-    ) {
-      context.addIssue({ code: 'custom', path: [index, 'ordinal'], message });
-    }
-    currentGroup = groupIndex;
-    nextOrdinal.set(group, entry.ordinal + 1);
-  });
-}
 
 function addReleaseAssetPreviewIssues(
   assets: readonly Readonly<{ assetId: string }>[],
@@ -260,7 +204,7 @@ const consumerReleaseAssetsSchemaV1 = z.object({
 });
 
 const consumerReleaseStyleItemSchemaV1 = z.object({
-  path: draftStylePathSchemaV1,
+  path: stylePathSchemaV1,
   ordinal: z.number().int().nonnegative().safe(),
   byteLength: z.number().int().nonnegative().safe(),
 });
@@ -355,7 +299,7 @@ export const consumerReleaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
     entryId: entryIdSchema,
     offset: consumerPageOffsetSchemaV1,
   }),
-  z.object({ kind: z.literal('style-detail'), path: draftStylePathSchemaV1, offset: consumerPageOffsetSchemaV1 }),
+  z.object({ kind: z.literal('style-detail'), path: stylePathSchemaV1, offset: consumerPageOffsetSchemaV1 }),
 ]);
 export type ConsumerReleaseContentViewV1 = Readonly<z.output<typeof consumerReleaseContentViewSchemaV1>>;
 
@@ -514,7 +458,7 @@ export const consumerReleaseEntryDetailPageSchemaV1 = z.discriminatedUnion(
 const consumerReleaseStyleDetailPageSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
-  path: draftStylePathSchemaV1,
+  path: stylePathSchemaV1,
   page: consumerTextPageSchemaV1,
 });
 
@@ -615,8 +559,8 @@ export function projectOrderedReleaseAssets(
   return releaseDocumentAssetEntries(document)
     .sort(([left], [right]) => compareBinaryText(left, right))
     .map(([assetId, asset]) => {
-      const url = new URL(asset.pathname, base).toString();
-      if (url !== `${base}${asset.pathname}`) throw new ReleaseDocumentPresentationError();
+      const url = registryContentUrl(base, asset.pathname);
+      if (url === null) throw new ReleaseDocumentPresentationError();
       return {
         assetId,
         label: asset.label,
@@ -653,18 +597,6 @@ function requirePageOffset(offset: number, totalCount: number): void {
   }
 }
 
-function isUnicodeScalarBoundary(source: string, offset: number): boolean {
-  if (offset <= 0 || offset >= source.length) return true;
-  const previous = source.charCodeAt(offset - 1);
-  const current = source.charCodeAt(offset);
-  return !(
-    previous >= 0xD800
-    && previous <= 0xDBFF
-    && current >= 0xDC00
-    && current <= 0xDFFF
-  );
-}
-
 /** One complete text source that pages are cut from, with its exact UTF-8 length. */
 export type ConsumerReleaseTextSource = Readonly<{ source: string; byteLength: number }>;
 
@@ -697,7 +629,7 @@ function formatReleaseEntrySource(entry: ReleaseDocumentWire['entries'][string])
 
 function projectTextPage({ source, byteLength: totalByteLength }: ConsumerReleaseTextSource, offset: number) {
   requirePageOffset(offset, source.length);
-  if (!isUnicodeScalarBoundary(source, offset)) {
+  if (codeUnitCut(source, offset) !== offset) {
     throw new ReleaseDocumentPresentationError();
   }
   const remaining = source.slice(offset);
@@ -865,7 +797,7 @@ export function projectConsumerReleaseStyleDetailPage(
   offset: number,
   readSource: ConsumerReleaseTextSourceReader = formatEverySource,
 ): ConsumerReleaseStyleDetailPageV1 {
-  const parsedPath = draftStylePathSchemaV1.parse(path);
+  const parsedPath = stylePathSchemaV1.parse(path);
   const source = document.styles[parsedPath];
   if (source === undefined) throw new ReleaseDocumentPresentationError();
   return consumerReleaseStyleDetailPageSchemaV1.parse({

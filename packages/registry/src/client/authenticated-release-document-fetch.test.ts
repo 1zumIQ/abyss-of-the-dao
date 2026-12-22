@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import {
   WorkshopConsumerReleaseDocumentReadError,
-  fetchAuthenticatedReleaseDocumentBytes,
+  readReleaseDocumentBytes,
 } from './authenticated-release-document-fetch';
 
 describe('authenticated consumer ReleaseDocument fetch', () => {
   it('maps representation failures to its privacy-safe domain error', async () => {
-    await expect(fetchAuthenticatedReleaseDocumentBytes({
+    await expect(runPromise(readReleaseDocumentBytes({
       url: 'https://workshop-content.example/release.json',
       byteLength: 2,
     }, {
@@ -19,14 +21,14 @@ describe('authenticated consumer ReleaseDocument fetch', () => {
         },
       }),
       signal: new AbortController().signal,
-    })).rejects.toBeInstanceOf(WorkshopConsumerReleaseDocumentReadError);
+    }))).rejects.toBeInstanceOf(WorkshopConsumerReleaseDocumentReadError);
   });
 
   it('preserves abort so the owning session can distinguish cancellation', async () => {
     const controller = new AbortController();
     const reason = new DOMException('deadline', 'AbortError');
     controller.abort(reason);
-    await expect(fetchAuthenticatedReleaseDocumentBytes({
+    await expect(runPromise(readReleaseDocumentBytes({
       url: 'https://workshop-content.example/release.json',
       byteLength: 2,
     }, {
@@ -34,6 +36,6 @@ describe('authenticated consumer ReleaseDocument fetch', () => {
         throw new Error('must not fetch');
       },
       signal: controller.signal,
-    })).rejects.toBe(reason);
+    }))).rejects.toBe(reason);
   });
 });

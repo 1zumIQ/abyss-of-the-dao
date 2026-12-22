@@ -3,9 +3,11 @@ import 'server-only';
 import type {
   ClassifiedPublicationWorkflowFailure,
 } from '@daoyuan/publication/domain';
-import type {
-  PublicationFailureV1,
+import {
+  publicationFailureDataSchemaV1,
+  type PublicationFailureV1,
 } from '@daoyuan/publication/domain/shared';
+import { classifyPublicationFailure } from '@daoyuan/publication/server/errors';
 import type { PublicationPersistenceResult } from '@daoyuan/publication/server/persistence';
 
 import { RegistryIndexCompositionError } from './index-composer';
@@ -13,6 +15,7 @@ import { RegistryImmutableObjectPublicationError } from './object-publisher';
 import {
   RegistryPublicationPersistenceError,
   registryPublicationFailureCodec,
+  type RegistryPublicationFailureDataV1,
 } from './persistence';
 import { RegistryReleaseDocumentProjectionError } from './release-document-projector';
 
@@ -136,13 +139,7 @@ export function unwrapPublicationResult<Value>(
   }
 }
 
-export type RegistryExecutionPhase =
-  | 'prepare'
-  | 'compose'
-  | 'publish_objects'
-  | 'sign'
-  | 'switch_pointer'
-  | 'reconcile';
+export type RegistryExecutionPhase = RegistryPublicationFailureDataV1['phase'];
 
 export function registryFailureEnvelope(
   failure: PublicationFailureV1,
@@ -156,15 +153,11 @@ export function registryFailureEnvelope(
 }
 
 export function classifyRegistryPublicationFailure(
-  publicationBusiness: Readonly<{
-    parseFailure(input: unknown): PublicationFailureV1;
-    classifyFinalizationFailure(error: unknown): ClassifiedPublicationWorkflowFailure;
-  }>,
   error: unknown,
 ): ClassifiedPublicationWorkflowFailure {
   if (error instanceof RegistryPublicationServiceError) {
     return Object.freeze({
-      failure: publicationBusiness.parseFailure({
+      failure: publicationFailureDataSchemaV1.parse({
         code: error.code,
         classification: error.classification,
         retryable: error.retryable,
@@ -176,7 +169,7 @@ export function classifyRegistryPublicationFailure(
     const retryable = error.code === 'infrastructure'
       || error.code === 'post_cas_reconciliation_required';
     return Object.freeze({
-      failure: publicationBusiness.parseFailure({
+      failure: publicationFailureDataSchemaV1.parse({
         code: retryable
           ? 'REGISTRY_PERSISTENCE_UNAVAILABLE'
           : 'REGISTRY_PERSISTENCE_STATE_INVALID',
@@ -193,7 +186,7 @@ export function classifyRegistryPublicationFailure(
     || error instanceof RegistryReleaseDocumentProjectionError
   ) {
     return Object.freeze({
-      failure: publicationBusiness.parseFailure({
+      failure: publicationFailureDataSchemaV1.parse({
         code: 'REGISTRY_CONTENT_PROJECTION_INVALID',
         classification: 'source_integrity',
         retryable: false,
@@ -203,7 +196,7 @@ export function classifyRegistryPublicationFailure(
   }
   if (error instanceof RegistryImmutableObjectPublicationError) {
     return Object.freeze({
-      failure: publicationBusiness.parseFailure({
+      failure: publicationFailureDataSchemaV1.parse({
         code: 'REGISTRY_OBJECT_VERIFICATION_FAILED',
         classification: 'object_verification',
         retryable: false,
@@ -211,5 +204,5 @@ export function classifyRegistryPublicationFailure(
       }),
     });
   }
-  return publicationBusiness.classifyFinalizationFailure(error);
+  return classifyPublicationFailure('finalization', error);
 }

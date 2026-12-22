@@ -25,7 +25,7 @@ import {
   exactReleaseDetailResponseCodec,
   packageDetailResponseCodec,
   packageListQueryCodec,
-  packageListResponseEnvelopeSchemaV1,
+  packageListResponseDataSchemaV1,
   publicExactReleaseDetailSchema,
   publicPackageListItemSchemaV1,
   publicReleaseAssetSchemaV1,
@@ -527,25 +527,19 @@ describe('Workshop registry public contracts', () => {
       },
     };
 
-    expect(packageListResponseEnvelopeSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: {
-        items: [
-          { ...newer, thumbnail: null },
-          { ...older, thumbnail: null },
-        ],
-        nextCursor: null,
-      },
+    expect(packageListResponseDataSchemaV1.safeParse({
+      items: [
+        { ...newer, thumbnail: null },
+        { ...older, thumbnail: null },
+      ],
+      nextCursor: null,
     }).success).toBe(true);
-    expect(packageListResponseEnvelopeSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: {
-        items: [
-          { ...older, thumbnail: null },
-          { ...newer, thumbnail: null },
-        ],
-        nextCursor: null,
-      },
+    expect(packageListResponseDataSchemaV1.safeParse({
+      items: [
+        { ...older, thumbnail: null },
+        { ...newer, thumbnail: null },
+      ],
+      nextCursor: null,
     }).success).toBe(false);
   });
 

@@ -30,6 +30,7 @@ import {
   type RegistryAvailablePackageV1,
   type RegistryAvailablePackageV3,
   type RegistryAvailablePackageV5,
+  type RegistryAvailablePackageReleaseV6,
   type RegistryAvailablePackageV6,
   registryWithdrawnPackageSchemaV2,
   normalizeRegistryPackageV1,
@@ -508,7 +509,6 @@ export const registrySnapshotPublicationSourceCodec = createVersionedEnvelopeCod
   },
 });
 export type RegistryPackageWithdrawnMutationV2 = z.infer<typeof registryPackageWithdrawnMutationSchemaV2>;
-export type RegistrySnapshotPublicationSourceDataV2 = z.infer<typeof registrySnapshotPublicationSourceDataSchemaV2Base>;
 export type RegistryReleaseYankedMutationV1 = z.infer<
   typeof registryReleaseYankedMutationSchemaV1
 >;
@@ -521,3 +521,9 @@ export type RegistryPackageWithdrawnMutationV1 = z.infer<
 export type RegistrySnapshotPublicationSourceReadData = z.infer<
   typeof registrySnapshotPublicationSourceDataSchemaV6
 >;
+
+/** The yanked form of a release: it keeps its artifact's identity but no longer says where the file is. */
+export function yankRegistryRelease(release: RegistryAvailablePackageReleaseV6): RegistryAvailablePackageReleaseV6 {
+  const { sha256, byteLength, mediaType } = release.artifact;
+  return { ...release, availability: 'yanked', artifact: { sha256, byteLength, mediaType } };
+}

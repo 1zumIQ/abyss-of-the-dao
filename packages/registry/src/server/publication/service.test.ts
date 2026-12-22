@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { createFinalizationFixture, finalizationSubmission } from '../../../testing/publication-finalization';
 import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -18,9 +18,6 @@ import {
 import type { PublicationFinalizationRead } from '@daoyuan/publication/server/persistence';
 import type { RegistryPublicationContext } from './publication-context';
 import {
-  workshopRegistryPublicationBusinessPort,
-} from '@daoyuan/publication/server/registry-publication-business-port';
-import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   identifyRegistryCanonicalJson,
   registryIndexWireSchemaV1,
@@ -33,7 +30,7 @@ import {
 import type {
   RegistryPostCasReconciliationState,
   RegistryPublicationHeadRead,
-  RegistryReleasePackageProjectionRead,
+  RegistryReleasePackageAuthorityBase,
   RegistryPublicationObjectRead,
   RegistryPublicationPersistence,
   RegistryPublicationRequestRead,
@@ -154,10 +151,16 @@ const IDS = Object.freeze({
   previousDirectoryObject: '018f0000-0000-7000-8000-000000000019',
 });
 
-const testPublicationBusinessPort = workshopRegistryPublicationBusinessPort;
 
 const NOW = '2026-07-20T03:04:05.006Z';
 const PUBLISHED_AT = '2026-07-20T03:00:00.000Z';
+
+/** The frozen source of a release request; any other kind is a fixture mistake. */
+function decodeReleaseSource(envelope: unknown) {
+  const source = registrySnapshotPublicationSourceCodec.decode(envelope).data;
+  if (source.kind !== 'release_published') throw new Error('Expected a release source');
+  return source;
+}
 
 function thumbnailAsset(path: string, hashCharacter: string) {
   const sha256 = hashCharacter.repeat(64);
@@ -235,7 +238,7 @@ function parseV1PublicationSourceEnvelope(value: unknown) {
 }
 
 function sha256Canonical(value: unknown): string {
-  return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
+  return createHash('sha256').update(canonicalizeJson(value), 'utf8').digest('hex');
 }
 
 function finalizationFixture(): PublicationFinalizationRead {
@@ -372,7 +375,7 @@ function createHarness(options: Readonly<{
   rejectFirstOpeningDirectoryPut?: boolean;
   changeSourceDuringUpload?: boolean;
   onArtifactRead?: () => void;
-  readReleaseHistory?: () => RegistryReleasePackageProjectionRead['releases'];
+  readReleaseHistory?: () => RegistryReleasePackageAuthorityBase['releases'];
   failFirstFinalization?: boolean;
   /** Publishes over a signed previous head whose Index carries this opening catalog. */
   previousOpeningCatalog?: OpeningCatalog;
@@ -607,11 +610,11 @@ function createHarness(options: Readonly<{
         );
       } else {
         expect(input.idempotencyKey).toBe(request.idempotencyKey);
-        expect(requireCanonicalJson(input.sourceEnvelope)).toBe(
-          requireCanonicalJson(request.sourceEnvelope),
+        expect(canonicalizeJson(input.sourceEnvelope)).toBe(
+          canonicalizeJson(request.sourceEnvelope),
         );
       }
-      const result = { changed: request.requestId === input.requestId, request, releaseDocumentObject: releaseObject };
+      const result = { changed: request.requestId === input.requestId, request };
       if (options.loseFirstPrepareResponse && !didLosePrepareResponse) {
         didLosePrepareResponse = true;
         throw lostPrepareResponse;
@@ -639,12 +642,6 @@ function createHarness(options: Readonly<{
     readSnapshot: async (_transaction, snapshotId) => {
       if (snapshot?.snapshotId === snapshotId) return snapshot;
       return previousSnapshot?.snapshotId === snapshotId ? previousSnapshot : null;
-    },
-    readObject: async (_transaction, objectId) => {
-      if (releaseObject?.objectId === objectId) return releaseObject;
-      if (indexObject?.objectId === objectId) return indexObject;
-      if (openingDirectoryObject?.objectId === objectId) return openingDirectoryObject;
-      return null;
     },
     readReleaseDocumentObject: async () => {
       if (releaseObject === null) throw new Error('missing ReleaseDocument object');
@@ -741,18 +738,18 @@ function createHarness(options: Readonly<{
         snapshot,
         expectedPreviousSnapshot: snapshot.previousSnapshotId === null ? null : previousSnapshot,
         head,
-        indexObject,
-        releaseDocumentObject: releaseObject,
       };
     },
     readReleasePackageProjection: async () => ({
-      packageRecordId: IDS.packageRecord,
-      packageId,
-      type: 'mod' as const,
-      publisher: {
-        publisherId,
-        currentDisplayName: publisherDisplayName,
-        currentAvatarUrl: publicAvatarUrl,
+      package: {
+        packageRecordId: IDS.packageRecord,
+        packageId,
+        type: 'mod' as const,
+        publisher: {
+          publisherId,
+          currentDisplayName: publisherDisplayName,
+          currentAvatarUrl: publicAvatarUrl,
+        },
       },
       releases: options.readReleaseHistory?.() ?? [],
       availability: 'available' as const,
@@ -781,7 +778,7 @@ function createHarness(options: Readonly<{
         publishedAt: NOW,
       };
       snapshot = publishedSnapshot;
-      request = { ...request, status: 'succeeded', releaseId: IDS.release, completedAt: NOW };
+      request = { ...request, status: 'succeeded', completedAt: NOW };
       head = {
         trustDomain: 'preview',
         environment: 'preview',
@@ -907,7 +904,6 @@ function createHarness(options: Readonly<{
     signingKeys,
     trustedPublicKeys,
     contentBaseUrl: CONTENT_BASE,
-    publicationBusiness: testPublicationBusinessPort,
     loadCardManifests: async () => Promise.all([
       loadPublishedCardManifest('5.1.0'),
       loadPublishedCardManifest('5.2.0'),
@@ -937,7 +933,7 @@ function createHarness(options: Readonly<{
     getRequest: () => request,
     advanceAvatar: () => { publicAvatarUrl = 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128'; publicProjectionRevision += 1; },
     restoreV2RequestSource: () => {
-      if (request?.source.kind !== 'release_published') throw new Error('missing release request');
+      if (request?.kind !== 'release_published') throw new Error('missing release request');
       const source = request.source;
       // Source v2 release projections predate script counts.
       const historicalRelease = ({ contentVersion, ...release }: typeof source.release) => {
@@ -950,10 +946,10 @@ function createHarness(options: Readonly<{
         release: historicalRelease(source.release),
         targetPackage: { ...source.targetPackage, releases: source.targetPackage.releases.map(historicalRelease) },
       } };
-      request = { ...request, sourceEnvelope, sourceHash: sha256Canonical(sourceEnvelope), source: registrySnapshotPublicationSourceCodec.decode(sourceEnvelope).data };
+      request = { ...request, sourceEnvelope, sourceHash: sha256Canonical(sourceEnvelope), source: decodeReleaseSource(sourceEnvelope) };
     },
     restoreV1RequestSource: () => {
-      if (request?.source.kind !== 'release_published') throw new Error('missing release request');
+      if (request?.kind !== 'release_published') throw new Error('missing release request');
       const source = request.source;
       const historicalRelease = ({ contentVersion, ...release }: typeof source.release) => {
         const { openingPresets, scriptEntries, ...counts } = release.counts;
@@ -978,7 +974,7 @@ function createHarness(options: Readonly<{
         ...request,
         sourceEnvelope,
         sourceHash: sha256Canonical(sourceEnvelope),
-        source: registrySnapshotPublicationSourceCodec.decode(sourceEnvelope).data,
+        source: decodeReleaseSource(sourceEnvelope),
       };
     },
     restoreV1IndexPlan: async () => {
@@ -1015,11 +1011,11 @@ function createHarness(options: Readonly<{
     failEligibilityAt: (check: number) => { failEligibilityAt = check; },
     getEligibilityCheckCount: () => eligibilityCheckCount,
     corruptFrozenReleaseSummary: () => {
-      if (request?.source.kind !== 'release_published') throw new Error('missing release request');
+      if (request?.kind !== 'release_published') throw new Error('missing release request');
       const sourceEnvelope = structuredClone(request.sourceEnvelope) as { data: { release: { summary: string }; targetPackage: { releases: { summary: string }[] } } };
       sourceEnvelope.data.release.summary = 'Changed frozen release';
       sourceEnvelope.data.targetPackage.releases[0].summary = 'Changed frozen release';
-      request = { ...request, sourceEnvelope, sourceHash: sha256Canonical(sourceEnvelope), source: registrySnapshotPublicationSourceCodec.decode(sourceEnvelope).data };
+      request = { ...request, sourceEnvelope, sourceHash: sha256Canonical(sourceEnvelope), source: decodeReleaseSource(sourceEnvelope) };
     },
     markRequestFailed: () => {
       if (request === null) throw new Error('missing request');
@@ -1134,7 +1130,7 @@ describe('Workshop Registry publication orchestration', () => {
   });
 
   it('freezes multi-version request bytes from the locked publisher state and replays them', async () => {
-    const readReleaseHistory = vi.fn((): RegistryReleasePackageProjectionRead['releases'] => [{
+    const readReleaseHistory = vi.fn((): RegistryReleasePackageAuthorityBase['releases'] => [{
       version: '0.9.0', availability: 'yanked', contentVersion: 1, displayName: 'Earlier release',
       summary: 'Earlier version', tags: [], publishedAt: '2026-07-01T00:00:00.000Z',
       dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' }, conflicts: {}, thumbnail: null,

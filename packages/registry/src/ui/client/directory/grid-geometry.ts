@@ -1,4 +1,4 @@
-import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
+import { getRootFontSize, resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
 
 /** Static first window before the masonry or skeleton has measurable geometry. */
 export const INITIAL_VISIBLE_ITEMS = 12;
@@ -18,15 +18,13 @@ export type DirectoryGridGeometry = {
 
 const DEFAULT_GAP_PX = 12;
 const DEFAULT_CARD_MIN_REM = 15;
-const DEFAULT_ROOT_FONT_SIZE_PX = 16;
 const CARD_TEXT_HEIGHT_REM = 8;
 
 /** Derive columns and widths from the element's geometry. Callers measure width; hidden masonry is not measured. */
 export function readDirectoryGridGeometry(element: HTMLElement, width: number): DirectoryGridGeometry {
   const style = getComputedStyle(element);
   const gap = Number.parseFloat(style.columnGap) || DEFAULT_GAP_PX;
-  const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
-    || DEFAULT_ROOT_FONT_SIZE_PX;
+  const rootFontSize = getRootFontSize();
   const minimumWidth = (Number.parseFloat(style.getPropertyValue('--directory-card-min'))
     || DEFAULT_CARD_MIN_REM) * rootFontSize;
   const fixedColumns = Number.parseInt(style.getPropertyValue('--directory-columns'), 10);

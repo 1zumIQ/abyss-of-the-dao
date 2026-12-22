@@ -8,9 +8,9 @@ import dynamic from 'next/dynamic';
 import { ArrowRight, ExternalLink } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 
-import {
-  workshopModalAssetCodecV4,
-  type WorkshopModalAssetDataV4,
+import type {
+  WorkshopModalAssetDataV4,
+  WorkshopModalAssetEnvelopeV4,
 } from '@daoyuan/domain/modal-asset';
 import { ModalEntryLayout } from '@daoyuan/modal/entry';
 import {
@@ -21,6 +21,7 @@ import { ModalMedia } from '@daoyuan/modal/media';
 import { ModalPortraitControls } from '@daoyuan/modal/portrait-controls';
 
 import { registryModalAssetPresentation } from './release/kinds/entity';
+import { EntryModalSummaryHead } from '@daoyuan/release-presentation/ui/EntryModalSummaryHead';
 import {
   renderWorkshopModalImage,
   renderWorkshopModalPreviewImage,
@@ -53,7 +54,8 @@ function WorkshopDetailAction({ detailHref, className = '' }: { detailHref: stri
 }
 
 type WorkshopEntryModalContentProps = Readonly<{
-  asset: unknown;
+  /** Validated by whoever read it: the embed page from HTTP, the release session in the page. */
+  asset: WorkshopModalAssetEnvelopeV4;
   onRequestClose(): void;
   detailHref?: string;
   allowedImageUrls?: readonly string[];
@@ -80,10 +82,7 @@ export function WorkshopEntryModalContent({
 }: WorkshopEntryModalContentProps) {
   const { locale } = useLocale();
   const t = useTranslations(registryMessages);
-  const data = useMemo(
-    () => workshopModalAssetCodecV4.decode(asset).data,
-    [asset],
-  );
+  const { data } = asset;
   const images = useMemo<readonly WorkshopModalImage[]>(() => (
     data.document.images.map((image) => ({
       ...image,
@@ -198,9 +197,7 @@ export function WorkshopEntryModalContent({
       } : undefined}
       summary={({ canRevealContent, revealContent, isMobileViewport }) => (
         <>
-          <header className="c-workshop-modal__header">
-            <span className="c-workshop-modal__badge">{entryTypeLabel}</span>
-            <h1 className="c-workshop-modal__title">{displayName}</h1>
+          <EntryModalSummaryHead kindLabel={entryTypeLabel} title={displayName}>
             {renderHeaderMeta?.(data)}
             {(detailHref && isMobileViewport) || canRevealContent ? (
               <span className="c-modal-entry__summary-actions">
@@ -220,7 +217,7 @@ export function WorkshopEntryModalContent({
                 ) : null}
               </span>
             ) : null}
-          </header>
+          </EntryModalSummaryHead>
           {renderSummaryMeta?.(data)}
         </>
       )}

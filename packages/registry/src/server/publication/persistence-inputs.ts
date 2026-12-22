@@ -7,7 +7,8 @@ import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 
 export const uuidV7Schema = z.uuidv7();
-export const environmentSchema = z.enum(['preview', 'production']);
+/** @alias A publication environment is its Registry's trust domain. */
+export const environmentSchema = registryTrustDomainSchema;
 /** @alias Publication request IDs are UUIDv7 values. */
 export const requestIdSchema = uuidV7Schema;
 export const idempotencyKeySchema = z.string().min(1).max(255).refine(

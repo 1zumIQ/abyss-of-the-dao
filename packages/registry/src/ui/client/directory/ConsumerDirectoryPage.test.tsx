@@ -135,7 +135,7 @@ function directoryPage(
 }
 
 function directoryResult(page: ConsumerDirectoryPageV1) {
-  return { kind: 'directory', projection: consumerDirectoryPageCodec.encode(page) };
+  return { kind: 'directory', projection: page };
 }
 
 type CursorQuery = Readonly<{ query: { data: { cursor: string | null } } }>;
@@ -239,7 +239,6 @@ beforeEach(() => {
     status: 'ready',
     failureReason: null,
     registrySnapshotSource: 'current',
-    readOnly: false,
     consumerRegistry: { query: registryQuery },
     releaseContent: {
       matchesEntries: vi.fn(),
@@ -248,6 +247,7 @@ beforeEach(() => {
     },
     retry: registryRetry,
     copyPinnedBytesForPreview: vi.fn(),
+    cardManifest: vi.fn(),
   };
   downloadCounts = new Map();
   vi.stubGlobal('fetch', vi.fn(serveDownloadCounts));
@@ -315,7 +315,7 @@ describe('publisher collection', () => {
   const publisher = { publisherId, currentDisplayName: 'Scoped Author', currentAvatarUrl: null };
 
   /** A two-page author collection whose Registry answers only queries scoped to that author. */
-  async function renderScopedPublisher() {
+  async function renderScopedPublisher(actions = noConsumerActions) {
     const alpha = directoryPage(`mod:${publisherId}.alpha`, 'Alpha Story', '1.0.0');
     const beta = directoryPage(`mod:${publisherId}.beta`, 'Beta Character', '1.0.0');
     alpha.items[0] = { ...alpha.items[0], type: 'mod', publisher };
@@ -324,13 +324,15 @@ describe('publisher collection', () => {
     const first = { ...alpha, nextCursor: 'publisher_next' };
     registryQuery.mockImplementation((input: CursorQuery & { kind: string; publisherId?: string }) => {
       if (input.kind !== 'publisher' || input.publisherId !== publisherId) return Promise.reject(new Error('Wrong scope'));
-      return Promise.resolve({ kind: 'publisher', projection: consumerPublisherPageCodec.encode({
+      return Promise.resolve({ kind: 'publisher', projection: {
         publisher, packages: input.query.data.cursor === 'publisher_next' ? beta : first,
-      }) });
+      } });
     });
     downloadCounts = new Map([[alpha.items[0].packageId, 1], [beta.items[0].packageId, 10]]);
-    renderPage(<ConsumerPublisherPage publisherId={publisherId}
-      initialProjection={consumerPublisherPageCodec.encode({ publisher, packages: first })} />,
+    renderPage(<ConsumerRegistryActionsContext.Provider value={actions}>
+      <ConsumerPublisherPage publisherId={publisherId}
+        initialProjection={consumerPublisherPageCodec.encode({ publisher, packages: first })} />
+    </ConsumerRegistryActionsContext.Provider>,
     { hasMemory: true, resetUrlUpdateQueueOnMount: false });
     await screen.findByRole('heading', { name: 'Beta Character' });
   }
@@ -350,6 +352,16 @@ describe('publisher collection', () => {
     await selectSort(t('sort_by_downloads'));
 
     await waitFor(() => expect(contentTitles()).toEqual(['Beta Character', 'Alpha Story']));
+  });
+
+  it('marks the installed scope with the works that have an update, as the public directory does', async () => {
+    await renderScopedPublisher({
+      ...noConsumerActions,
+      installedPackageIds: new Set([`mod:${publisherId}.beta`]),
+      isPackageUpdatable: () => true,
+    });
+
+    expect(screen.getAllByRole('radio', { name: t('installed_with_updates_value', { value1: 1 }) })[0]).toBeInTheDocument();
   });
 
   it('filters the author collection by theme without leaving the author scope', async () => {
@@ -639,10 +651,10 @@ describe('pinned not-found recovery', () => {
     const publisherId = `pub_v1_${'a'.repeat(32)}`;
     registryQuery.mockResolvedValue({
       kind: 'publisher',
-      projection: consumerPublisherPageCodec.encode({
+      projection: {
         publisher: { publisherId, currentDisplayName: 'Pinned Publisher', currentAvatarUrl: null },
         packages: { items: [], nextCursor: null },
-      }),
+      },
     });
     renderPage(<ConsumerPublisherPage initialProjection={null} publisherId={publisherId} />);
 
@@ -660,8 +672,8 @@ describe('pinned not-found recovery', () => {
   });
 
   it.each([
-    ['latest-package', <ConsumerPackagePage key="package" initialProjection={null} packageId={detailPackageId} />, packageProjection],
-    ['exact-release', <ConsumerExactReleasePage key="exact" initialProjection={null} packageId={detailPackageId} version="2.0.0" />, exactProjection],
+    ['latest-package', <ConsumerPackagePage key="package" initialProjection={null} packageId={detailPackageId} />, packageProjection.data],
+    ['exact-release', <ConsumerExactReleasePage key="exact" initialProjection={null} packageId={detailPackageId} version="2.0.0" />, exactProjection.data],
   ] as const)('recovers a %s 404 from the Registry-pinned Index with its download count', async (kind, page, projection) => {
     downloadCounts = new Map([[detailPackageId, 11]]);
     registryQuery.mockResolvedValue({ kind, projection });
@@ -685,25 +697,25 @@ describe('pinned not-found recovery', () => {
       pathname: '/workshop/publishers/pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       result: {
         kind: 'publisher' as const,
-        projection: consumerPublisherPageCodec.encode({
+        projection: {
           publisher: {
             publisherId: `pub_v1_${'a'.repeat(32)}`,
             currentDisplayName: 'Path Publisher',
             currentAvatarUrl: null,
           },
           packages: { items: [], nextCursor: null },
-        }),
+        },
       },
       heading: 'Path Publisher',
     },
     {
       pathname: '/workshop/packages/dlc%3Adaoyuan.recovery',
-      result: { kind: 'latest-package' as const, projection: packageProjection },
+      result: { kind: 'latest-package' as const, projection: packageProjection.data },
       heading: 'Recovered Release',
     },
     {
       pathname: '/workshop/packages/dlc%3Adaoyuan.recovery/releases/2.0.0',
-      result: { kind: 'exact-release' as const, projection: exactProjection },
+      result: { kind: 'exact-release' as const, projection: exactProjection.data },
       heading: 'Recovered Release',
     },
   ])('routes pinned recovery for $pathname', async ({ pathname, result, heading }) => {

@@ -1,4 +1,4 @@
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,7 +28,7 @@ const query = {
 } as const;
 
 const encodeCanonicalValue = (value: unknown): string => Buffer
-  .from(requireCanonicalJson(value), 'utf8')
+  .from(canonicalizeJson(value), 'utf8')
   .toString('base64url');
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -79,7 +79,7 @@ describe('Workshop registry opaque cursor', () => {
     expect(first).toBe(second);
     expect(first).not.toContain('=');
     expect(first.length).toBeLessThanOrEqual(MAX_REGISTRY_CURSOR_CHARS);
-    expect(json).toBe(requireCanonicalJson(JSON.parse(json) as unknown));
+    expect(json).toBe(canonicalizeJson(JSON.parse(json) as unknown));
     await expect(runPromise(decodePackageListCursor(first, query))).resolves.toEqual(position);
   });
 

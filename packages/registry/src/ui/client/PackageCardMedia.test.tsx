@@ -17,7 +17,6 @@ const TestImage = forwardRef<HTMLImageElement, ImageProps>(function TestImage({
   blurDataURL: _blurDataURL,
   fill: _fill,
   placeholder: _placeholder,
-  quality: _quality,
   sizes: _sizes,
   ...imageProps
 }, ref) {

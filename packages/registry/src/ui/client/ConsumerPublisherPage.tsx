@@ -6,7 +6,7 @@ import { registryMessages } from '@daoyuan/registry/messages';
 
 import { useCallback, useMemo } from 'react';
 import { Star } from 'lucide-react';
-import { publisherPackageListQueryCodec } from '@daoyuan/registry/domain/contracts';
+import { DEFAULT_PACKAGE_LIST_PAGE_SIZE, publisherPackageListQueryCodec } from '@daoyuan/registry/domain/contracts';
 import { workshopDirectoryPath } from '@daoyuan/registry/domain/presentation';
 import { PublisherProfile } from '@daoyuan/registry/ui/PublisherProfile';
 import type {
@@ -31,7 +31,7 @@ import { useDirectoryQueryState, useDirectorySortState } from './directory/use-d
 import { useDirectoryCollection } from './directory/use-directory-collection';
 import { useDirectoryEntrySearch } from './directory/use-directory-entry-search';
 import { DirectoryEntrySearchStatus } from './directory/DirectoryEntrySearchStatus';
-import { DirectoryFilterChips, useDirectoryEmptyAction } from './directory/DirectoryFilterChips';
+import { DirectoryFilterChips, hasDirectoryFilters, useDirectoryEmptyAction } from './directory/DirectoryFilterChips';
 
 type ConsumerPublisherPageProps = Readonly<{
   initialProjection: unknown | null;
@@ -49,7 +49,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
   const { sort, setSort } = useDirectorySortState();
   const registryQuery = useMemo(() => ({
     kind: 'publisher' as const, publisherId,
-    query: publisherPackageListQueryCodec.encode({ cursor: null, limit: 60, query: null }),
+    query: publisherPackageListQueryCodec.encode({ cursor: null, limit: DEFAULT_PACKAGE_LIST_PAGE_SIZE, query: null }),
   }), [publisherId]);
   const pinned = usePinnedPublisherProjection({
     initialProjection,
@@ -64,7 +64,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
   )), [collection.items, query.tag, query.type]);
   const { searchMode } = useDirectorySearchMode();
   const entrySearch = useDirectoryEntrySearch(items, query.query, searchMode === 'detailed');
-  const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems } = useDirectoryScope(
+  const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount } = useDirectoryScope(
     entrySearch.items,
     installedPackageIds,
     isPackageUpdatable,
@@ -80,9 +80,9 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
   const renderDirectoryStatus = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
     <DirectoryPackageStatus item={item} interactive={pinned.interactive} />
   ), [DirectoryPackageStatus, pinned.interactive]);
-  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t,
-    query.query !== null || query.type !== 'all' || query.tag !== null);
-  const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null || scope !== 'all';
+  const filtersActive = hasDirectoryFilters(query);
+  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t, filtersActive);
+  const hasActiveFilters = filtersActive || scope !== 'all';
   // The sidebar no longer carries a reset; chips and the empty state offer it, as on the public directory.
   const filterControls = { query, setQuery, setType, setTag };
   const emptyAction = useDirectoryEmptyAction({
@@ -115,6 +115,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
           installedScope={installedScope}
           onScopeChange={onScopeChange}
           onInstalledScopeChange={onInstalledScopeChange}
+          updatableCount={updatableCount}
         />}
         filters={<DirectoryFilterChips {...filterControls} />}
         title={t("public_packages")} titleId="publisher-packages-title" hasActiveFilters={hasActiveFilters && scope === 'all'}

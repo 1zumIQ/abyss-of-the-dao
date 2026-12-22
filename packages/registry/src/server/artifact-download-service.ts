@@ -16,9 +16,10 @@ import { artifactDownloadStep, type ArtifactDownloadStepClock } from './artifact
 import type {
   ArtifactDownloadCountAuthority,
 } from './artifact-download-metrics';
-import type {
-  MaterializedArtifactAdmissionLoader,
-  MaterializedArtifactAdmissionV1,
+import {
+  matchesPrivateArtifactFact,
+  type MaterializedArtifactAdmissionLoader,
+  type MaterializedArtifactAdmissionV1,
 } from './materialized/artifact';
 import type {
   PrivateArtifactFactV1,
@@ -56,17 +57,6 @@ class ArtifactDownloadServiceError extends Error {
   }
 }
 
-function sameArtifact(
-  admission: MaterializedArtifactAdmissionV1,
-  fact: PrivateArtifactFactV1,
-): boolean {
-  return admission.packageId === fact.packageId
-    && admission.version === fact.version
-    && admission.artifact.sha256 === fact.artifact.sha256
-    && admission.artifact.byteLength === fact.artifact.byteLength
-    && admission.artifact.mediaType === fact.artifact.mediaType;
-}
-
 export function createArtifactDownloadService(options: Readonly<{
   loadAdmission: MaterializedArtifactAdmissionLoader;
   loadPrivateFact: (
@@ -89,7 +79,7 @@ export function createArtifactDownloadService(options: Readonly<{
   const checkFile = (input: ArtifactDownloadServiceInput) => artifactDownloadStep('file-check', Effect.gen(function* () {
     const admission = yield* portStep(() => options.loadAdmission(input));
     const fact = yield* portStep(() => options.loadPrivateFact(input));
-    if (fact === null || !sameArtifact(admission, fact)) {
+    if (fact === null || !matchesPrivateArtifactFact(admission, fact)) {
       return yield* Effect.fail(new ArtifactDownloadServiceError());
     }
     return fact;

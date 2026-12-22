@@ -12,13 +12,12 @@ import {
 } from '@daoyuan/registry/domain/snapshot-publication';
 
 import type {
-  PrepareRegistryPublicationRequestResult,
   RegistryPackageWithdrawalReservationRead,
   RegistryReleasePackageAuthorityBase,
   RegistryPublicationEnvironment,
   RegistryPublicationPersistence,
-  RegistryPublicationRequestRead,
 } from './persistence';
+import { prepareRetryableRequest, type RegistryPreparedRequest } from './request-preparation';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -41,7 +40,6 @@ export type RegistryPublisherProfileTarget = Readonly<{
 }>;
 
 export interface RegistryAvailabilityAuthorityPersistence<Transaction> {
-  lockPackageWithdrawalReservation: RegistryPublicationPersistence<Transaction>['lockPackageWithdrawalReservation'];
   readCurrentPackageAvailabilityTarget(
     transaction: Transaction,
     packageRecordId: string,
@@ -65,16 +63,7 @@ export interface RegistryAvailabilityAuthorityPersistence<Transaction> {
   ): Promise<RegistryPublisherProfileTarget | null>;
 }
 
-type RegistryAvailabilityPreparedRequest = Readonly<{
-  requestId: string;
-  kind:
-    | 'package_withdrawn'
-    | 'package_restored'
-    | 'release_yanked'
-    | 'release_restored'
-    | 'publisher_profile_changed';
-  status: 'pending' | 'running' | 'succeeded';
-}>;
+type RegistryAvailabilityPreparedRequest = RegistryPreparedRequest<AvailabilityTarget['source']['kind']>;
 
 type RegistryPublisherProfilePreparation =
   | RegistryAvailabilityPreparedRequest
@@ -120,10 +109,6 @@ type AvailabilityTarget = RegistryPackageAvailabilityTarget
   | RegistryReleaseAvailabilityTarget
   | RegistryPublisherProfileTarget;
 
-function sourceHash(sourceEnvelope: unknown): string {
-  return canonicalJsonSha256(sourceEnvelope);
-}
-
 function targetPrefix(target: AvailabilityTarget, hash: string): string {
   if (
     target.source.kind === 'package_withdrawn'
@@ -152,58 +137,6 @@ function targetPrefix(target: AvailabilityTarget, hash: string): string {
   ].join(':');
 }
 
-function assertExactExisting(
-  existing: RegistryPublicationRequestRead,
-  target: AvailabilityTarget,
-  sourceEnvelope: unknown,
-): void {
-  const expectedPackageRecordId = 'packageRecordId' in target
-    ? target.packageRecordId
-    : 'packageRecordId' in target.source
-      ? target.source.packageRecordId
-      : null;
-  if (
-    existing.kind !== target.source.kind
-    || existing.packageRecordId !== expectedPackageRecordId
-    || existing.sourceChangedAt !== target.sourceChangedAt
-    || !canonicalJsonEquals(existing.sourceEnvelope, sourceEnvelope)
-  ) {
-    throw new RegistryAvailabilityGovernanceError('request_diverged');
-  }
-}
-
-function nextRetryIncarnation(
-  request: RegistryPublicationRequestRead,
-  visited: Set<string>,
-): string {
-  if (request.status !== 'failed' || request.failure === null) {
-    throw new RegistryAvailabilityGovernanceError('retry_lineage_invalid');
-  }
-  if (!request.failure.data.retryable) {
-    throw new RegistryAvailabilityGovernanceError(
-      'request_failed_permanently',
-    );
-  }
-  if (visited.has(request.requestId)) {
-    throw new RegistryAvailabilityGovernanceError('retry_lineage_invalid');
-  }
-  visited.add(request.requestId);
-  return request.requestId;
-}
-
-function preparedResult(
-  result: PrepareRegistryPublicationRequestResult,
-): RegistryAvailabilityPreparedRequest {
-  if (result.request.status === 'failed') {
-    throw new RegistryAvailabilityGovernanceError('retry_lineage_invalid');
-  }
-  return Object.freeze({
-    requestId: result.request.requestId,
-    kind: result.request.kind as RegistryAvailabilityPreparedRequest['kind'],
-    status: result.request.status,
-  });
-}
-
 export function createRegistryAvailabilityGovernanceProducer<Transaction>(
   input: Readonly<{
     environment: RegistryPublicationEnvironment;
@@ -217,50 +150,36 @@ export function createRegistryAvailabilityGovernanceProducer<Transaction>(
     target: AvailabilityTarget,
   ): Effect.fn.Return<RegistryAvailabilityPreparedRequest, unknown> {
     const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode(target.source);
-    const prefix = targetPrefix(target, sourceHash(sourceEnvelope));
-    const visited = new Set<string>();
-    let incarnation = 'initial';
-
-    for (;;) {
-      const idempotencyKey = `${prefix}:retry:${incarnation}`;
-      const existing = yield* awaitPort(input.publication.readRequestByIdempotencyKey(
-        transaction,
-        { environment: input.environment, idempotencyKey },
-      ));
-      if (existing !== null) {
-        assertExactExisting(existing, target, sourceEnvelope);
-        if (existing.status !== 'failed') {
-          return Object.freeze({
-            requestId: existing.requestId,
-            kind: existing.kind as RegistryAvailabilityPreparedRequest['kind'],
-            status: existing.status,
-          });
-        }
-        incarnation = nextRetryIncarnation(existing, visited);
-        continue;
-      }
-
-      const packageRecordId = 'packageRecordId' in target
-        ? target.packageRecordId
-        : 'packageRecordId' in target.source
-          ? target.source.packageRecordId
-          : null;
-      const prepared = yield* awaitPort(input.publication.prepareRequest(transaction, {
-        requestId: input.generateId(),
+    const packageRecordId = 'packageRecordId' in target
+      ? target.packageRecordId
+      : 'packageRecordId' in target.source
+        ? target.source.packageRecordId
+        : null;
+    return yield* prepareRetryableRequest(transaction, {
+      persistence: input.publication,
+      generateId: input.generateId,
+      kind: target.source.kind,
+      targetPrefix: targetPrefix(target, canonicalJsonSha256(sourceEnvelope)),
+      input: {
         environment: input.environment,
         trustDomain: input.environment,
-        idempotencyKey,
         sourceChangedAt: target.sourceChangedAt,
         sourceEnvelope,
         packageRecordId,
-      }));
-      if (prepared.request.status === 'failed') {
-        assertExactExisting(prepared.request, target, sourceEnvelope);
-        incarnation = nextRetryIncarnation(prepared.request, visited);
-        continue;
-      }
-      return preparedResult(prepared);
-    }
+      },
+      assertSameTarget: (existing) => {
+        if (
+          existing.kind !== target.source.kind
+          || existing.packageRecordId !== packageRecordId
+          || existing.sourceChangedAt !== target.sourceChangedAt
+          || !canonicalJsonEquals(existing.sourceEnvelope, sourceEnvelope)
+        ) {
+          throw new RegistryAvailabilityGovernanceError('request_diverged');
+        }
+      },
+      permanentFailure: () => new RegistryAvailabilityGovernanceError('request_failed_permanently'),
+      invalidLineage: () => new RegistryAvailabilityGovernanceError('retry_lineage_invalid'),
+    });
   });
 
   return Object.freeze({
@@ -268,7 +187,7 @@ export function createRegistryAvailabilityGovernanceProducer<Transaction>(
       transaction: Transaction,
       packageRecordId: string,
     ) {
-      return input.authority.lockPackageWithdrawalReservation(transaction, {
+      return input.publication.lockPackageWithdrawalReservation(transaction, {
         packageRecordId,
         environment: input.environment,
         trustDomain: input.environment,

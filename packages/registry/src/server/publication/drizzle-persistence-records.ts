@@ -10,10 +10,12 @@ import {
   registryIndexPathnameSchemaV1,
   registrySha256Schema,
   registryTrustDomainSchema,
+  type RegistrySnapshotDescriptorWireV1,
 } from '@daoyuan/domain/registry/authority';
+import { publicStoreIdentityForEnvironment } from '@daoyuan/publication/domain/shared';
 
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import { and, eq, getTableColumns, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns } from 'drizzle-orm';
 import { z } from 'zod';
 
 import {
@@ -22,7 +24,6 @@ import {
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
 import { isExternalWorkshopPackage } from '@daoyuan/domain/resolution/historical-relations';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   workshopRegistryHeads,
@@ -32,7 +33,7 @@ import {
   workshopRegistrySnapshots,
 } from '@daoyuan/database/workshop/schema';
 import { findPostgresError } from '@daoyuan/database/workshop/server';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { advancedTimestamp, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import { runServerEffect } from '@daoyuan/monitoring/effect';
@@ -40,15 +41,16 @@ import { runServerEffect } from '@daoyuan/monitoring/effect';
 import {
   RegistryPublicationPersistenceError,
   registryPublicationFailureCodec,
-  type LockNonterminalRegistryReleaseRequestResult,
   type RegistryPublicationEnvironment,
   type RegistryPublicationFailureRead,
   type RegistryPublicationHeadRead,
   type RegistryPublicationObjectRead,
   type RegistryPublicationRequestRead,
   type RegistryPublicationSnapshotRead,
+  type RegistryReleasePublicationRequestRead,
 } from './persistence';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 export type RequestRow = typeof workshopRegistryPublicationRequests.$inferSelect;
 export type ObjectRow = typeof workshopRegistryObjects.$inferSelect;
@@ -62,22 +64,10 @@ type HeadRow = typeof workshopRegistryHeadProjection.$inferSelect;
 const sha256Schema = registrySha256Schema;
 const safeNonnegativeIntegerSchema = z.number().int().nonnegative().safe();
 
-export const nextUpdatedAt = sql<Date>`greatest(
-  statement_timestamp(),
-  ${workshopRegistryPublicationRequests.updatedAt} + interval '1 microsecond'
-)`;
-export const nextObjectUpdatedAt = sql<Date>`greatest(
-  statement_timestamp(),
-  ${workshopRegistryObjects.updatedAt} + interval '1 microsecond'
-)`;
-export const nextSnapshotUpdatedAt = sql<Date>`greatest(
-  statement_timestamp(),
-  ${workshopRegistrySnapshots.updatedAt} + interval '1 microsecond'
-)`;
-export const nextHeadUpdatedAt = sql<Date>`greatest(
-  statement_timestamp(),
-  ${workshopRegistryHeads.updatedAt} + interval '1 microsecond'
-)`;
+export const nextUpdatedAt = advancedTimestamp(workshopRegistryPublicationRequests.updatedAt);
+export const nextObjectUpdatedAt = advancedTimestamp(workshopRegistryObjects.updatedAt);
+export const nextSnapshotUpdatedAt = advancedTimestamp(workshopRegistrySnapshots.updatedAt);
+export const nextHeadUpdatedAt = advancedTimestamp(workshopRegistryHeads.updatedAt);
 
 export function persistenceError(
   code: ConstructorParameters<typeof RegistryPublicationPersistenceError>[0],
@@ -164,7 +154,7 @@ export function protect<Value>(operation: Effect.Effect<Value, unknown>): Promis
   ));
 }
 
-function canonicalHash(value: unknown): string {
+export function canonicalHash(value: unknown): string {
   try {
     return canonicalJsonSha256(value);
   } catch (error) {
@@ -198,25 +188,19 @@ export function normalizeSource(input: unknown): Readonly<{
   }
 }
 
-function decodeStoredSource(
-  envelopeInput: unknown,
-  expectedHashInput: unknown,
-): Readonly<{
-  envelope: unknown;
-  source: RegistrySnapshotPublicationSourceReadData;
-  hash: string;
-}> {
+/** Hashes the original stored bytes before decoding them; any mismatch is `data_integrity`. */
+function decodeStoredEnvelope<Value>(
+  envelope: unknown,
+  expectedHash: unknown,
+  decode: (envelope: unknown) => Value,
+  subject: 'source' | 'failure' | 'descriptor',
+): Readonly<{ value: Value; hash: string }> {
   try {
-    const expectedHash = sha256Schema.parse(expectedHashInput);
-    if (canonicalHash(envelopeInput) !== expectedHash) {
-      throw new TypeError('Registry publication source hash mismatch');
+    const hash = sha256Schema.parse(expectedHash);
+    if (canonicalHash(envelope) !== hash) {
+      throw new TypeError(`Registry publication ${subject} hash mismatch`);
     }
-    const decoded = registrySnapshotPublicationSourceCodec.decode(envelopeInput);
-    return Object.freeze({
-      envelope: envelopeInput,
-      source: decoded.data,
-      hash: expectedHash,
-    });
+    return Object.freeze({ value: decode(envelope), hash });
   } catch (error) {
     if (
       error instanceof RegistryPublicationPersistenceError
@@ -226,10 +210,24 @@ function decodeStoredSource(
     }
     throw persistenceError(
       'data_integrity',
-      'Stored Registry publication source is invalid',
+      `Stored Registry publication ${subject} is invalid`,
       error,
     );
   }
+}
+
+export function decodeStoredSource(envelope: unknown, expectedHash: unknown): Readonly<{
+  envelope: unknown;
+  source: RegistrySnapshotPublicationSourceReadData;
+  hash: string;
+}> {
+  const { value, hash } = decodeStoredEnvelope(
+    envelope,
+    expectedHash,
+    (stored) => registrySnapshotPublicationSourceCodec.decode(stored).data,
+    'source',
+  );
+  return Object.freeze({ envelope, source: value, hash });
 }
 
 export function normalizeFailure(input: unknown): RegistryPublicationFailureRead {
@@ -250,30 +248,15 @@ export function normalizeFailure(input: unknown): RegistryPublicationFailureRead
   }
 }
 
-function decodeStoredFailure(
-  envelopeInput: unknown,
-  hashInput: unknown,
-): RegistryPublicationFailureRead {
-  try {
-    const hash = sha256Schema.parse(hashInput);
-    if (canonicalHash(envelopeInput) !== hash) {
-      throw new TypeError('Registry publication failure hash mismatch');
-    }
-    const decoded = registryPublicationFailureCodec.decode(envelopeInput);
-    return Object.freeze({ envelope: envelopeInput, data: decoded.data, hash });
-  } catch (error) {
-    if (
-      error instanceof RegistryPublicationPersistenceError
-      && error.code === 'data_integrity'
-    ) {
-      throw error;
-    }
-    throw persistenceError(
-      'data_integrity',
-      'Stored Registry publication failure is invalid',
-      error,
-    );
-  }
+function decodeStoredFailure(envelope: unknown, expectedHash: unknown): RegistryPublicationFailureRead | null {
+  if (envelope === null && expectedHash === null) return null;
+  const { value, hash } = decodeStoredEnvelope(
+    envelope,
+    expectedHash,
+    (stored) => registryPublicationFailureCodec.decode(stored).data,
+    'failure',
+  );
+  return Object.freeze({ envelope, data: value, hash });
 }
 
 function exactIso(value: Date | null): string | null {
@@ -348,27 +331,16 @@ export function decodeRequestRow(row: RequestRow): RegistryPublicationRequestRea
     const generation = row.allocatedGeneration === null
       ? null
       : registryGenerationSchema.parse(row.allocatedGeneration.toString());
-    const failure = row.failureEnvelope === null && row.failureHash === null
-      ? null
-      : decodeStoredFailure(row.failureEnvelope, row.failureHash);
-    if ((row.failureEnvelope === null) !== (row.failureHash === null)) {
-      throw new TypeError('Registry request failure is incomplete');
-    }
+    const failure = decodeStoredFailure(row.failureEnvelope, row.failureHash);
 
-    return Object.freeze({
+    const facts = {
       requestId: uuidV7Schema.parse(row.requestId),
       environment,
       trustDomain,
-      kind: row.kind,
       idempotencyKey: idempotencyKeySchema.parse(row.idempotencyKey),
-      packageRecordId: row.packageRecordId,
-      releaseId: row.releaseId,
-      releasePublicationId: row.releasePublicationId,
-      plannedReleaseId: row.plannedReleaseId,
       sourceAvailabilityRevision: row.sourceAvailabilityRevision,
       sourceChangedAt,
       sourceEnvelope: source.envelope,
-      source: source.source,
       sourceHash: source.hash,
       status: row.status,
       allocatedGeneration: generation,
@@ -376,7 +348,26 @@ export function decodeRequestRow(row: RequestRow): RegistryPublicationRequestRea
       completedAt: exactIso(row.completedAt),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
-    });
+    };
+    return source.source.kind === 'release_published'
+      ? Object.freeze({
+          ...facts,
+          kind: source.source.kind,
+          source: source.source,
+          packageRecordId: source.source.package.packageRecordId,
+          releaseId: null,
+          releasePublicationId: source.source.releasePublicationId,
+          plannedReleaseId: source.source.plannedReleaseId,
+        })
+      : Object.freeze({
+          ...facts,
+          kind: source.source.kind,
+          source: source.source,
+          packageRecordId: row.packageRecordId,
+          releaseId: row.releaseId,
+          releasePublicationId: null,
+          plannedReleaseId: null,
+        });
   } catch (error) {
     if (error instanceof RegistryPublicationPersistenceError) throw error;
     throw persistenceError(
@@ -394,7 +385,7 @@ export function decodeObjectRow(row: ObjectRow): RegistryPublicationObjectRead {
     if (environment !== trustDomain) {
       throw new TypeError('Registry object environment mismatch');
     }
-    const expectedStore = storeIdentity(environment);
+    const expectedStore = publicStoreIdentityForEnvironment(environment);
     if (row.storeIdentity !== expectedStore || row.mediaType !== 'application/json') {
       throw new TypeError('Registry object store identity is invalid');
     }
@@ -435,35 +426,20 @@ export function decodeObjectRow(row: ObjectRow): RegistryPublicationObjectRead {
   }
 }
 
-function decodeDescriptor(
-  descriptorInput: unknown,
-  descriptorHashInput: unknown,
-): Readonly<{
-  descriptor: ReturnType<typeof decodeRegistrySnapshotDescriptorWire>;
-  hash: string;
-}> {
-  try {
-    const hash = sha256Schema.parse(descriptorHashInput);
-    if (canonicalHash(descriptorInput) !== hash) {
-      throw new TypeError('Registry descriptor hash mismatch');
-    }
-    return Object.freeze({
-      descriptor: decodeRegistrySnapshotDescriptorWire(descriptorInput),
-      hash,
-    });
-  } catch (error) {
-    if (
-      error instanceof RegistryPublicationPersistenceError
-      && error.code === 'data_integrity'
-    ) {
-      throw error;
-    }
-    throw persistenceError(
-      'data_integrity',
-      'Stored Registry snapshot descriptor is invalid',
-      error,
-    );
-  }
+type SnapshotIndexFacts = Pick<SnapshotRow,
+  'trustDomain' | 'indexPathname' | 'indexSha256' | 'indexByteLength'>;
+
+/** Whether a descriptor names exactly this snapshot's generation and Index object. */
+export function descriptorMatchesIndex(
+  descriptor: RegistrySnapshotDescriptorWireV1,
+  snapshot: SnapshotIndexFacts,
+  generation: bigint | null,
+): boolean {
+  return descriptor.trustDomain === snapshot.trustDomain
+    && descriptor.generation === generation?.toString()
+    && descriptor.indexPath === snapshot.indexPathname
+    && descriptor.indexSha256 === snapshot.indexSha256
+    && descriptor.indexByteLength === snapshot.indexByteLength;
 }
 
 export function decodeSnapshotRow(row: SnapshotRow): RegistryPublicationSnapshotRead {
@@ -475,25 +451,16 @@ export function decodeSnapshotRow(row: SnapshotRow): RegistryPublicationSnapshot
     }
     const descriptor = row.descriptorEnvelope === null && row.descriptorHash === null
       ? null
-      : decodeDescriptor(row.descriptorEnvelope, row.descriptorHash);
-    if (descriptor !== null && (
-      descriptor.descriptor.trustDomain !== trustDomain
-      || descriptor.descriptor.generation !== row.generation.toString()
-      || descriptor.descriptor.indexPath !== row.indexPathname
-      || descriptor.descriptor.indexSha256 !== row.indexSha256
-      || descriptor.descriptor.indexByteLength !== row.indexByteLength
-    )) {
+      : decodeStoredEnvelope(
+          row.descriptorEnvelope,
+          row.descriptorHash,
+          decodeRegistrySnapshotDescriptorWire,
+          'descriptor',
+        );
+    if (descriptor !== null && !descriptorMatchesIndex(descriptor.value, row, row.generation)) {
       throw persistenceError('object_conflict', 'Registry descriptor does not match its Index object');
     }
-    if ((row.descriptorEnvelope === null) !== (row.descriptorHash === null)) {
-      throw new TypeError('Registry snapshot descriptor is incomplete');
-    }
-    const failure = row.failureEnvelope === null && row.failureHash === null
-      ? null
-      : decodeStoredFailure(row.failureEnvelope, row.failureHash);
-    if ((row.failureEnvelope === null) !== (row.failureHash === null)) {
-      throw new TypeError('Registry snapshot failure is incomplete');
-    }
+    const failure = decodeStoredFailure(row.failureEnvelope, row.failureHash);
     return Object.freeze({
       snapshotId: uuidV7Schema.parse(row.snapshotId),
       requestId: uuidV7Schema.parse(row.requestId),
@@ -508,7 +475,7 @@ export function decodeSnapshotRow(row: SnapshotRow): RegistryPublicationSnapshot
       indexSha256: sha256Schema.parse(row.indexSha256),
       indexByteLength: registryByteLengthSchema.parse(row.indexByteLength),
       status: row.status,
-      descriptor: descriptor?.descriptor ?? null,
+      descriptor: descriptor?.value ?? null,
       descriptorHash: descriptor?.hash ?? null,
       expectedCurrentEtag: row.expectedCurrentEtag,
       expectedHeadRevision: row.expectedHeadRevision,
@@ -556,12 +523,6 @@ export function decodeHeadRow(row: HeadRow): RegistryPublicationHeadRead {
       error,
     );
   }
-}
-
-export function storeIdentity(environment: RegistryPublicationEnvironment) {
-  return environment === 'production'
-    ? 'workshop-blob-public' as const
-    : 'workshop-preview-blob-public' as const;
 }
 
 export function ensureExactEnvironment(
@@ -685,30 +646,6 @@ export const readHeadRow = Effect.fn('registry.publication.persistence.read-head
   return row ?? null;
 });
 
-export function asNonterminalReleaseRequest(
-  request: RegistryPublicationRequestRead,
-): Extract<LockNonterminalRegistryReleaseRequestResult, { status: 'found' }>['request'] {
-  if (
-    request.kind !== 'release_published'
-    || request.source.kind !== 'release_published'
-    || (request.status !== 'pending' && request.status !== 'running')
-    || request.releasePublicationId === null
-    || request.plannedReleaseId === null
-  ) {
-    throw persistenceError(
-      'data_integrity',
-      'Nonterminal Registry release request has incomplete lineage',
-    );
-  }
-  return Object.freeze({
-    ...request,
-    kind: request.kind,
-    status: request.status,
-    releasePublicationId: request.releasePublicationId,
-    plannedReleaseId: request.plannedReleaseId,
-  });
-}
-
 export function sourceLineage(
   source: RegistrySnapshotPublicationSourceReadData,
   packageRecordIdInput: string | null | undefined,
@@ -822,66 +759,81 @@ export function assertExactRequestReplay(
   }
 }
 
-export function assertExactReleaseDocument(
+type ExpectedRegistryObject = Readonly<{
+  environment: RegistryPublicationEnvironment;
+  kind: RegistryPublicationObjectRead['kind'];
+  releasePublicationId: string | null;
+  plannedReleaseId: string | null;
+  pathname: string;
+  sha256: string;
+  byteLength: number;
+}>;
+
+/** The stored columns of a canonical, unencoded JSON object, as each kind plans it. */
+export function registryObjectValues(expected: ExpectedRegistryObject) {
+  return {
+    environment: expected.environment,
+    trustDomain: expected.environment,
+    storeIdentity: publicStoreIdentityForEnvironment(expected.environment),
+    kind: expected.kind,
+    releasePublicationId: expected.releasePublicationId,
+    plannedReleaseId: expected.plannedReleaseId,
+    pathname: expected.pathname,
+    canonicalSha256: expected.sha256,
+    canonicalByteLength: expected.byteLength,
+    representationSha256: expected.sha256,
+    representationByteLength: expected.byteLength,
+    mediaType: 'application/json',
+    contentEncoding: null,
+  } as const;
+}
+
+/** Whether a stored object still has every column its plan gives it. */
+export function assertExactObject(
   object: RegistryPublicationObjectRead,
-  source: Extract<RegistrySnapshotPublicationSourceReadData, {
-    kind: 'release_published';
-  }>,
-  environment: RegistryPublicationEnvironment,
+  expected: ExpectedRegistryObject,
 ): void {
-  const locator = source.release.releaseDocument;
-  if (
-    object.environment !== environment
-    || object.trustDomain !== environment
-    || object.storeIdentity !== storeIdentity(environment)
-    || object.kind !== 'release_document'
-    || object.releasePublicationId !== source.releasePublicationId
-    || object.plannedReleaseId !== source.plannedReleaseId
-    || object.pathname !== locator.pathname
-    || object.canonicalSha256 !== locator.sha256
-    || object.canonicalByteLength !== locator.byteLength
-    || object.representationSha256 !== locator.sha256
-    || object.representationByteLength !== locator.byteLength
-    || object.mediaType !== 'application/json'
-    || object.contentEncoding !== null
-  ) {
+  const values = registryObjectValues(expected);
+  if (Object.entries(values).some(([column, value]) => object[column as keyof typeof values] !== value)) {
     throw persistenceError(
       'object_conflict',
-      'Registry ReleaseDocument ledger conflicts with its frozen source',
+      `Registry ${expected.kind} object conflicts with its frozen identity`,
     );
   }
 }
 
-export function assertExactIndexObject(
-  object: RegistryPublicationObjectRead,
-  expected: Readonly<{
-    environment: RegistryPublicationEnvironment;
-    pathname: string;
-    sha256: string;
-    byteLength: number;
-  }>,
-): void {
-  if (
-    object.environment !== expected.environment
-    || object.trustDomain !== expected.environment
-    || object.storeIdentity !== storeIdentity(expected.environment)
-    || object.kind !== 'index'
-    || object.releasePublicationId !== null
-    || object.plannedReleaseId !== null
-    || object.pathname !== expected.pathname
-    || object.canonicalSha256 !== expected.sha256
-    || object.canonicalByteLength !== expected.byteLength
-    || object.representationSha256 !== expected.sha256
-    || object.representationByteLength !== expected.byteLength
-    || object.mediaType !== 'application/json'
-    || object.contentEncoding !== null
-  ) {
-    throw persistenceError(
-      'object_conflict',
-      'Registry Index object identity conflicts with stored content',
-    );
-  }
+/** The ReleaseDocument object a release publication's frozen source names. */
+export function releaseDocumentIdentity(
+  source: RegistryReleasePublicationRequestRead['source'],
+  environment: RegistryPublicationEnvironment,
+): ExpectedRegistryObject {
+  const { pathname, sha256, byteLength } = source.release.releaseDocument;
+  return {
+    environment,
+    kind: 'release_document',
+    releasePublicationId: source.releasePublicationId,
+    plannedReleaseId: source.plannedReleaseId,
+    pathname,
+    sha256,
+    byteLength,
+  };
 }
+
+/** One release's ReleaseDocument object row, which is unique per environment and planned release. */
+export const readReleaseDocumentRow = Effect.fn('registry.publication.persistence.read-release-document-row')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  environment: RegistryPublicationEnvironment,
+  plannedReleaseId: string,
+  lock?: 'share' | 'update',
+): Effect.fn.Return<ObjectRow | null, unknown> {
+  const query = transaction.select().from(workshopRegistryObjects).where(and(
+    eq(workshopRegistryObjects.environment, environment),
+    eq(workshopRegistryObjects.kind, 'release_document'),
+    eq(workshopRegistryObjects.plannedReleaseId, plannedReleaseId),
+  )).limit(1);
+  const [row] = yield* awaitPort(lock === undefined ? query : query.for(lock));
+  return row ?? null;
+});
 
 export function sourcePackageId(
   source: RegistrySnapshotPublicationSourceReadData,

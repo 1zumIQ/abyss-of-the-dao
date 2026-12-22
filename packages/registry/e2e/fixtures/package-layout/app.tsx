@@ -68,7 +68,6 @@ const registry: WorkshopConsumerRegistryContextValue = {
   status: 'ready',
   failureReason: null,
   registrySnapshotSource: 'current',
-  readOnly: true,
   consumerRegistry: { query: unavailable },
   releaseContent: {
     open: async () => content,
@@ -84,6 +83,7 @@ const registry: WorkshopConsumerRegistryContextValue = {
   },
   retry: async () => true,
   copyPinnedBytesForPreview: unavailable,
+  cardManifest: unavailable,
 };
 
 // The Registry owns the action layout; Previewer supplies this button/status markup in the application.

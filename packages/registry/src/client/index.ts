@@ -12,7 +12,6 @@ export {
   type WorkshopConsumerReleaseContentClient,
 } from './consumer-contracts';
 export {
-  acceptWorkshopRegistrySnapshotBytes,
   acceptWorkshopRegistrySnapshotBytesValue,
   createWorkshopRegistrySnapshotClient,
   type WorkshopRegistrySnapshotHandle,

@@ -1,3 +1,5 @@
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
+
 /** Public mutable projections are refreshed by the existing content-change events. */
 export const WORKSHOP_REGISTRY_PUBLIC_CACHE_SECONDS = 31_536_000;
 
@@ -9,7 +11,7 @@ export type RegistryPublicCacheScope =
   | Readonly<{ kind: 'publisher-profile' | 'publisher-packages'; publisherId: string }>;
 
 export function workshopRegistryPublicCacheTag(
-  environment: 'preview' | 'production',
+  environment: PackageReleaseEnvironment,
   scope?: RegistryPublicCacheScope,
 ): string {
   const prefix = `workshop-registry-public:v1:${environment}`;

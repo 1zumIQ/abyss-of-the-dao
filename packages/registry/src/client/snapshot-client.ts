@@ -1,6 +1,6 @@
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
-import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
+import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 
 import {
   type RegistryTrustDomain,
@@ -14,8 +14,14 @@ import {
   verifyRegistryIndexBytesAgainstDescriptorV1,
 } from '@daoyuan/domain/registry/snapshot';
 import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
-import { REGISTRY_DISCOVERY_PATH_V1, REGISTRY_INDEX_MAX_CANONICAL_BYTES, REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/authority';
+import {
+  REGISTRY_DISCOVERY_PATH_V1,
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  registryContentUrl,
+} from '@daoyuan/domain/registry/authority';
 
+import type { WorkshopConsumerRegistrySnapshotSourceV1 } from './consumer-contracts';
 import {
   getBrowserWorkshopRegistryCacheStorage,
   readWorkshopRegistryLkgBytes,
@@ -59,7 +65,7 @@ export type WorkshopRegistrySnapshotHandle = Readonly<{
 
 export type WorkshopRegistrySnapshotAcceptance = Readonly<{
   handle: WorkshopRegistrySnapshotHandle;
-  source: 'current' | 'last-known-good';
+  source: WorkshopConsumerRegistrySnapshotSourceV1;
 }>;
 
 export type WorkshopRegistrySnapshotClient = Readonly<{
@@ -149,7 +155,6 @@ function classifySnapshotFailure(
   return asWorkshopRegistrySnapshotUnavailableError(error, fallback);
 }
 
-
 function createSnapshotHandle(
   descriptor: RegistrySnapshotDescriptor,
   index: RegistryIndex,
@@ -236,7 +241,29 @@ async function verifyDescriptorBytes(
   );
   return Object.freeze({
     descriptor,
+    descriptorBytes,
     descriptorSha256: verified.identity.sha256,
+  });
+}
+
+/** Checks Index bytes against a descriptor `verifyDescriptorBytes` accepted. */
+async function verifyIndexForDescriptor(
+  verified: Awaited<ReturnType<typeof verifyDescriptorBytes>>,
+  indexBytes: Uint8Array,
+): Promise<VerifiedSnapshotBytes> {
+  const { descriptor, descriptorBytes, descriptorSha256 } = verified;
+  let index: VerifiedRegistryIndex;
+  try {
+    index = await verifyRegistryIndexBytesAgainstDescriptorV1(descriptor, indexBytes);
+  } catch (error) {
+    throw asWorkshopRegistrySnapshotUnavailableError(error, 'INDEX_INTEGRITY_INVALID');
+  }
+  return Object.freeze({
+    handle: createSnapshotHandle(descriptor, index.current, descriptorBytes, indexBytes),
+    index,
+    descriptorBytes: Uint8Array.from(descriptorBytes),
+    descriptorSha256,
+    indexBytes: Uint8Array.from(indexBytes),
   });
 }
 
@@ -262,87 +289,18 @@ async function verifyCompleteSnapshotBytes(
       'INDEX_RESPONSE_INVALID',
     );
   }
-  const verifiedDescriptor = await verifyDescriptorBytes(
-    descriptorBytes,
-    observedAt,
-    trustRoot,
+  return verifyIndexForDescriptor(
+    await verifyDescriptorBytes(descriptorBytes, observedAt, trustRoot),
+    indexBytes,
   );
-  let verifiedIndex;
-  try {
-    verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(
-      verifiedDescriptor.descriptor,
-      indexBytes,
-    );
-  } catch (error) {
-    throw asWorkshopRegistrySnapshotUnavailableError(error, 'INDEX_INTEGRITY_INVALID');
-  }
-  const index = verifiedIndex.current;
-  return Object.freeze({
-    handle: createSnapshotHandle(
-      verifiedDescriptor.descriptor,
-      index,
-      descriptorBytes,
-      indexBytes,
-    ),
-    index: verifiedIndex,
-    descriptorBytes: Uint8Array.from(descriptorBytes),
-    descriptorSha256: verifiedDescriptor.descriptorSha256,
-    indexBytes: Uint8Array.from(indexBytes),
-  });
-}
-
-declare const verifiedSnapshotCapabilityBrand: unique symbol;
-
-/**
- * Opaque proof that transferred bytes passed the build-root signature,
- * freshness, descriptor linkage, and canonical Index checks in this realm.
- */
-export type WorkshopRegistryVerifiedSnapshotCapability = object & Readonly<{
-  [verifiedSnapshotCapabilityBrand]: never;
-}>;
-
-export type WorkshopRegistryVerifiedSnapshotCapabilityValue = Readonly<{
-  descriptor: RegistrySnapshotDescriptor;
-  handle: WorkshopRegistrySnapshotHandle;
-  index: VerifiedRegistryIndex;
-}>;
-
-const verifiedSnapshotCapabilities = new WeakMap<
-  object,
-  WorkshopRegistryVerifiedSnapshotCapabilityValue
->();
-
-function issueVerifiedSnapshotCapability(
-  snapshot: VerifiedSnapshotBytes,
-): WorkshopRegistryVerifiedSnapshotCapability {
-  const capability = Object.freeze({});
-  verifiedSnapshotCapabilities.set(capability, Object.freeze({
-    descriptor: snapshot.handle.descriptor,
-    handle: snapshot.handle,
-    index: snapshot.index,
-  }));
-  return capability as WorkshopRegistryVerifiedSnapshotCapability;
-}
-
-/** Performs only an O(1) identity lookup; it never re-parses public bytes. */
-export function readWorkshopRegistryVerifiedSnapshotCapability(
-  input: unknown,
-): WorkshopRegistryVerifiedSnapshotCapabilityValue {
-  if (typeof input !== 'object' || input === null) {
-    throw new WorkshopRegistrySnapshotUnavailableError('UNKNOWN');
-  }
-  const value = verifiedSnapshotCapabilities.get(input);
-  if (!value) throw new WorkshopRegistrySnapshotUnavailableError('UNKNOWN');
-  return value;
 }
 
 function resolveAuthenticatedIndexUrl(
   descriptor: RegistrySnapshotDescriptor,
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
 ): string {
-  const resolved = new URL(descriptor.indexPath, descriptor.contentBaseUrl).toString();
-  const expected = `${trustRoot.contentBaseUrl}${descriptor.indexPath}`;
-  if (resolved !== expected) {
+  const resolved = registryContentUrl(descriptor.contentBaseUrl, descriptor.indexPath);
+  if (resolved === null || descriptor.contentBaseUrl !== trustRoot.contentBaseUrl) {
     throw new WorkshopRegistrySnapshotUnavailableError(
       'DESCRIPTOR_TRUST_MISMATCH',
     );
@@ -462,7 +420,7 @@ async function fetchCurrentSnapshot(
     if (response.status !== 200) {
       const failure = new WorkshopRegistrySnapshotUnavailableError(
         'DESCRIPTOR_SOURCE_UNAVAILABLE',
-        { failureId: readWorkshopFailureId(response.headers) },
+        { failureId: readFailureIdHeader(response.headers) },
       );
       cancelResponseBodyBestEffort(response, failure);
       throw failure;
@@ -545,12 +503,7 @@ async function fetchCurrentSnapshot(
     }
     diagnostic.indexBytes = indexBytes.byteLength;
     stage = 'index-verify';
-    const snapshot = await verifyCompleteSnapshotBytes(
-      descriptorBytes,
-      indexBytes,
-      observedAt,
-      trustRoot,
-    );
+    const snapshot = await verifyIndexForDescriptor(verifiedDescriptor, indexBytes);
     return Object.freeze({ snapshot, reusedFromLkg: false });
   } catch (error) {
     const failure = classifySnapshotFailure(error);
@@ -610,37 +563,25 @@ function resolveFetch(fetchOption: WorkshopRegistryFetch | undefined): WorkshopR
  * No caller-selected trust root is accepted, so postMessage and runtime key
  * registries cannot expand the build allowlist.
  */
-export async function acceptWorkshopRegistrySnapshotBytes(
+export async function acceptWorkshopRegistrySnapshotBytesValue(
   input: WorkshopRegistrySnapshotBytesAcceptanceInput,
-): Promise<WorkshopRegistrySnapshotHandle> {
-  return readWorkshopRegistryVerifiedSnapshotCapability(
-    await acceptWorkshopRegistrySnapshotBytesCapability(input),
-  ).handle;
-}
-
-export async function acceptWorkshopRegistrySnapshotBytesCapability(
-  input: WorkshopRegistrySnapshotBytesAcceptanceInput,
-): Promise<WorkshopRegistryVerifiedSnapshotCapability> {
+): Promise<Readonly<{
+  descriptor: RegistrySnapshotDescriptor;
+  handle: WorkshopRegistrySnapshotHandle;
+  index: VerifiedRegistryIndex;
+}>> {
   try {
-    const trustRoot = getWorkshopRegistryBuildTrustRoot();
-    return issueVerifiedSnapshotCapability(await verifyCompleteSnapshotBytes(
+    const { handle, index } = await verifyCompleteSnapshotBytes(
       input.descriptorBytes,
       input.indexBytes,
       input.observedAtEpochMilliseconds,
-      trustRoot,
-    ));
+      getWorkshopRegistryBuildTrustRoot(),
+    );
+    return Object.freeze({ descriptor: handle.descriptor, handle, index });
   } catch (error) {
     if (error instanceof RegistrySnapshotFreshnessError) throw error;
     throw classifySnapshotFailure(error);
   }
-}
-
-export async function acceptWorkshopRegistrySnapshotBytesValue(
-  input: WorkshopRegistrySnapshotBytesAcceptanceInput,
-): Promise<WorkshopRegistryVerifiedSnapshotCapabilityValue> {
-  return readWorkshopRegistryVerifiedSnapshotCapability(
-    await acceptWorkshopRegistrySnapshotBytesCapability(input),
-  );
 }
 
 export function createWorkshopRegistrySnapshotClient(

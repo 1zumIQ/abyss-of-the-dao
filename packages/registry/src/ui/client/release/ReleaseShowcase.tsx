@@ -73,8 +73,8 @@ export function ReleaseShowcase({
     styleDetail,
     styleDetailOffsets,
     viewError,
-    visibleEntryPage,
-    visibleStylePage,
+    entryPage,
+    stylePage,
   } = controller;
 
   /**
@@ -82,7 +82,7 @@ export function ReleaseShowcase({
    * change to an existing entry always opens Registry's preview of its target and patch.
    */
   const showEntry = (entryId: string): void => {
-    const entry = visibleEntryPage?.items.find((item) => item.entryId === entryId);
+    const entry = entryPage?.items.find((item) => item.entryId === entryId);
     const path = entry !== undefined
       && entry.operation === 'add'
       && workshopEntryWikiKind(entry.kind) !== null
@@ -167,9 +167,9 @@ export function ReleaseShowcase({
             />
           ) : null}
 
-          {visibleEntryPage && visibleEntryPage.totalCount > 0 ? (
+          {entryPage && entryPage.totalCount > 0 ? (
             <EntriesSection
-              page={visibleEntryPage}
+              page={entryPage}
               pendingDetail={pendingViews.has('entry-detail')}
               pendingPage={pendingViews.has('entries')}
               regionId={regionId}
@@ -178,9 +178,9 @@ export function ReleaseShowcase({
             />
           ) : null}
 
-          {visibleStylePage && visibleStylePage.totalCount > 0 ? (
+          {stylePage && stylePage.totalCount > 0 ? (
             <StylesSection
-              page={visibleStylePage}
+              page={stylePage}
               pendingDetail={pendingViews.has('style-detail')}
               pendingPage={pendingViews.has('styles')}
               regionId={regionId}
@@ -207,7 +207,7 @@ export function ReleaseShowcase({
         <EntryModal
           detail={entryDetail}
           detailOffsetCount={entryDetailOffsets.length}
-          entryLabel={visibleEntryPage?.items.find(
+          entryLabel={entryPage?.items.find(
             (entry) => entry.entryId === entryDetail.entryId,
           )?.label}
           pending={pendingViews.has('entry-detail')}

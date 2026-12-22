@@ -1,12 +1,13 @@
 'use client';
 
+import type { WorkshopModalAssetEnvelopeV4 } from '@daoyuan/domain/modal-asset';
 import {
   postEmbedClose,
 } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { WorkshopEntryModalContent } from './WorkshopEntryModalContent';
 
 type WorkshopModalContentProps = Readonly<{
-  asset: unknown;
+  asset: WorkshopModalAssetEnvelopeV4;
   detailHref?: string;
 }>;
 

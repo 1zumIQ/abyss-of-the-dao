@@ -1,3 +1,5 @@
+import { declaredLengthApplies } from '@daoyuan/workshop-client/response/declared-length';
+
 /** Releases a rejected response without making its failure wait for transport cleanup. */
 export function cancelResponseBodyBestEffort(response: Response, reason: unknown): void {
   try {
@@ -32,17 +34,6 @@ export class RegistryResponseReadError extends Error {
     if (evidence.declaredBytes !== undefined) this.declaredBytes = evidence.declaredBytes;
     if (evidence.bytesRead !== undefined) this.bytesRead = evidence.bytesRead;
   }
-}
-
-/**
- * Whether the declared length counts the bytes a reader sees. An encoded body
- * declares its compressed length, and a cross-origin response does not reveal
- * its encoding, so there only a length equal to the signed one is evidence.
- */
-function declaredLengthApplies(response: Response, declaredBytes: number, signedBytes: number | undefined): boolean {
-  if (declaredBytes === signedBytes) return true;
-  const encoding = response.headers.get('content-encoding')?.trim().toLowerCase() ?? '';
-  return response.type !== 'cors' && (encoding === '' || encoding === 'identity');
 }
 
 /** Reads a browser Response without allocating beyond the protocol hard cap. */

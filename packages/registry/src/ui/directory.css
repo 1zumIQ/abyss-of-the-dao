@@ -428,9 +428,6 @@
     --directory-sidebar-width: 12rem;
   }
 
-  .c-directory__banner {
-    padding: 0.75rem 1.25rem;
-  }
 }
 
 .c-directory-scope {

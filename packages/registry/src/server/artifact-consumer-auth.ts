@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import { createHmac } from 'node:crypto';
 
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
@@ -43,7 +44,8 @@ export type ArtifactConsumerOperatorVerifier = (
   environment: Readonly<Record<string, string | undefined>>,
 ) =>
   | Readonly<{ kind: 'absent' | 'rejected' }>
-  | Readonly<{ kind: 'verified'; profileId: string }>;
+  /** `consumerIdentity` is the operator's own quota subject, outside every consumer namespace. */
+  | Readonly<{ kind: 'verified'; consumerIdentity: string }>;
 
 type ArtifactConsumerPrincipal = Readonly<{
   subject: string;
@@ -69,7 +71,7 @@ export type ArtifactConsumerAuthenticator = (
 
 function identifier(
   subject: string,
-  environmentName: 'preview' | 'production',
+  environmentName: PackageReleaseEnvironment,
   secret: Uint8Array,
 ): string {
   if (subject.length === 0 || subject.length > 512) {
@@ -97,7 +99,7 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
     if (!subjectConfig) {
       return Object.freeze({ kind: 'unavailable' });
     }
-    let target: 'preview' | 'production';
+    let target: PackageReleaseEnvironment;
     try {
       target = resolveWorkshopDeploymentEnvironment(environment);
     } catch (cause) {
@@ -106,16 +108,14 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
 
     // The operator token is a Bearer credential, never a DPoP-bound one, so it
     // must be recognized before the Authorization header is treated as DPoP.
-    // Its subject namespace cannot collide with consumer subjects.
     try {
       const operator = options.verifyOperator?.(request, environment);
       if (operator?.kind === 'verified') {
-        const operatorIdentity = `workshop-operator:${operator.profileId}`;
         return Object.freeze({
           kind: 'authenticated',
           principal: Object.freeze({
-            subject: derivePseudonymousConsumerSubject(operatorIdentity, subjectConfig),
-            identifier: identifier(operatorIdentity, target, subjectConfig.hmacSecret),
+            subject: derivePseudonymousConsumerSubject(operator.consumerIdentity, subjectConfig),
+            identifier: identifier(operator.consumerIdentity, target, subjectConfig.hmacSecret),
             transport: 'operator',
           }),
         });

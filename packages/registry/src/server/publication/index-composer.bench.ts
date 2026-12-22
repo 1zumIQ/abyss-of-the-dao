@@ -11,7 +11,6 @@ import semver from 'semver';
 import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import {
-  OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
   parseRegistryReleaseLocatorPathnameV1,
   assertRegistrySnapshotDescriptorFreshAtV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
@@ -19,6 +18,7 @@ import {
   verifyRegistryIndexCanonicalBytes,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import { OPENING_DIRECTORY_MAX_BYTES } from '@daoyuan/domain/opening/directory';
 import { REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   registrySnapshotPublicationSourceCodec,
@@ -200,7 +200,7 @@ async function main(): Promise<void> {
   if (directoryLocator === null) throw new Error('Current Index has no OpeningDirectory');
   const directoryBytes = await fetchBytesWithinLimit(
     immutableUrl(directoryLocator.pathname),
-    OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
+    OPENING_DIRECTORY_MAX_BYTES,
   );
   const verifiedDirectory = await verifyOpeningDirectoryCanonicalBytes(
     directoryBytes,

@@ -5,11 +5,11 @@ import {
   type KeyObject,
 } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { DYMOD_SIGNATURE_CONTEXT } from '@daoyuan/domain/dymod/manifest-wire';
+import { WORKSHOP_DYMOD_SIGNATURE_CONTEXT } from '@daoyuan/domain/dymod/contracts';
 import type { DymodSigningKey } from '@daoyuan/domain/dymod/signing';
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
@@ -107,7 +107,7 @@ describe('RegistrySnapshot descriptor signer v1', () => {
     const signature = Buffer.from(signed.descriptor.signature.value, 'base64url');
 
     expect(protectedValue.context).toBe(REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT);
-    expect(protectedValue.context).not.toBe(DYMOD_SIGNATURE_CONTEXT);
+    expect(protectedValue.context).not.toBe(WORKSHOP_DYMOD_SIGNATURE_CONTEXT);
     expect(verifyEd25519(
       null,
       protectedSignature.bytes,
@@ -116,9 +116,9 @@ describe('RegistrySnapshot descriptor signer v1', () => {
     )).toBe(true);
     expect(verifyEd25519(
       null,
-      Buffer.from(requireCanonicalJson({
+      Buffer.from(canonicalizeJson({
         ...protectedValue,
-        context: DYMOD_SIGNATURE_CONTEXT,
+        context: WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
       }), 'utf8'),
       key.publicKey,
       signature,

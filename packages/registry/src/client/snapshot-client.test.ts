@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createVirtualTimers, type VirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import {
   RegistrySnapshotFreshnessError,
@@ -25,10 +25,8 @@ import {
 } from './lkg-cache';
 import {
   NETWORK_DEADLINE_MS,
-  acceptWorkshopRegistrySnapshotBytes,
-  acceptWorkshopRegistrySnapshotBytesCapability,
+  acceptWorkshopRegistrySnapshotBytesValue,
   createWorkshopRegistrySnapshotClient,
-  readWorkshopRegistryVerifiedSnapshotCapability,
   type WorkshopRegistryFetch,
 } from './snapshot-client';
 import {
@@ -325,32 +323,20 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     expect(first.handle.copyIndexBytes()).toEqual(chain.indexBytes);
     expect(fetchRegistry).toHaveBeenCalledTimes(2);
 
-    const workerAccepted = await acceptWorkshopRegistrySnapshotBytes({
+    const workerAccepted = await acceptWorkshopRegistrySnapshotBytesValue({
       descriptorBytes: first.handle.copyDescriptorBytes(),
       indexBytes: first.handle.copyIndexBytes(),
       observedAtEpochMilliseconds: observedAt,
     });
-    expect(workerAccepted.identity).toEqual(first.handle.identity);
-    expect(workerAccepted).not.toBe(first.handle);
-    const capability = await acceptWorkshopRegistrySnapshotBytesCapability({
-      descriptorBytes: first.handle.copyDescriptorBytes(),
-      indexBytes: first.handle.copyIndexBytes(),
-      observedAtEpochMilliseconds: observedAt,
-    });
-    const capabilityValue = readWorkshopRegistryVerifiedSnapshotCapability(
-      capability,
-    );
-    expect(capabilityValue.handle.identity).toEqual(first.handle.identity);
-    expect(capabilityValue.index.current).toEqual(first.handle.index);
-    expect(() => readWorkshopRegistryVerifiedSnapshotCapability(
-      Object.freeze({ descriptor: capabilityValue.descriptor }),
-    )).toThrow(WorkshopRegistrySnapshotUnavailableError);
-    await expect(acceptWorkshopRegistrySnapshotBytes({
+    expect(workerAccepted.handle.identity).toEqual(first.handle.identity);
+    expect(workerAccepted.descriptor).toEqual(first.handle.descriptor);
+    expect(workerAccepted.index.current).toEqual(first.handle.index);
+    await expect(acceptWorkshopRegistrySnapshotBytesValue({
       descriptorBytes: new Uint8Array(64 * 1_024 + 1),
       indexBytes: first.handle.copyIndexBytes(),
       observedAtEpochMilliseconds: observedAt,
     })).rejects.toBeInstanceOf(WorkshopRegistrySnapshotUnavailableError);
-    await expect(acceptWorkshopRegistrySnapshotBytes({
+    await expect(acceptWorkshopRegistrySnapshotBytesValue({
       descriptorBytes: first.handle.copyDescriptorBytes(),
       indexBytes: first.handle.copyIndexBytes(),
       observedAtEpochMilliseconds: Date.parse(chain.descriptor.expiresAt),
@@ -804,7 +790,7 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       schemaVersion: 4, cardManifests: [], packages: [],
       openingDirectory: { sha256: 'a'.repeat(64), byteLength: 128 },
     });
-    const chain = await createSignedChain({}, utf8Encoder.encode(requireCanonicalJson({ ...index, schemaVersion: 99 })));
+    const chain = await createSignedChain({}, utf8Encoder.encode(canonicalizeJson({ ...index, schemaVersion: 99 })));
     await expect(createClient(chain, { storage: null }).load()).rejects.toMatchObject({ reason: 'INDEX_INTEGRITY_INVALID' });
   });
 

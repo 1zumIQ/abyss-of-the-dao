@@ -1,15 +1,13 @@
 import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import 'server-only';
 
-import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createHash } from 'node:crypto';
 
 import type { PublicationArtifactContent } from '@daoyuan/publication/server/verified-build-content';
 import { sameNormalizedPrivateImageMetadata } from '@daoyuan/domain/assets';
-import type {
-  PublicationObjectLedger,
-  VerifiedPublicationObjectLedger,
-} from '@daoyuan/publication/domain';
+import type { VerifiedPublicationObjectLedger } from '@daoyuan/publication/domain';
+import { privateStoreIdentityForEnvironment } from '@daoyuan/publication/domain/shared';
 import type {
   PublicationFinalizationRead,
 } from '@daoyuan/publication/server/persistence';
@@ -30,13 +28,6 @@ import {
 } from '@daoyuan/domain/entry-content';
 import { isWorkshopReplacementEntry, workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 
-export type RegistryReleaseDocumentPublicationPort = Readonly<{
-  parseObjectLedger(input: unknown): PublicationObjectLedger;
-  privateStoreIdentityForEnvironment(
-    environment: 'preview' | 'production',
-  ): string;
-}>;
-
 export class RegistryReleaseDocumentProjectionError extends Error {
   readonly _tag = 'RegistryReleaseDocumentProjectionError';
   readonly code = 'REGISTRY_RELEASE_DOCUMENT_PROJECTION_INVALID' as const;
@@ -49,37 +40,6 @@ export class RegistryReleaseDocumentProjectionError extends Error {
 
 function fail(): never {
   throw new RegistryReleaseDocumentProjectionError();
-}
-
-
-function parseVerifiedArtifact(
-  input: PublicationFinalizationRead['artifact'],
-  publication: RegistryReleaseDocumentPublicationPort,
-): PublicationFinalizationRead['artifact'] {
-  const ledger = publication.parseObjectLedger(input);
-  if (
-    ledger.status !== 'verified'
-    || ledger.object.kind !== 'artifact'
-    || ledger.store !== 'private'
-    || ledger.destination?.store !== 'private'
-  ) {
-    return fail();
-  }
-  return ledger as PublicationFinalizationRead['artifact'];
-}
-
-function parseVerifiedAsset(
-  input: PublicationFinalizationRead['assets'][number],
-  publication: RegistryReleaseDocumentPublicationPort,
-): PublicationFinalizationRead['assets'][number] {
-  const ledger = publication.parseObjectLedger(input);
-  if (
-    ledger.status !== 'verified'
-    || ledger.object.kind !== 'asset'
-    || ledger.store !== 'public'
-    || ledger.destination?.store !== 'public'
-  ) return fail();
-  return ledger as PublicationFinalizationRead['assets'][number];
 }
 
 function exactSet(left: readonly string[], right: readonly string[]): boolean {
@@ -99,7 +59,6 @@ function exactSet(left: readonly string[], right: readonly string[]): boolean {
  */
 function requireFrozenPublicationFacts(
   read: PublicationFinalizationRead,
-  publication: RegistryReleaseDocumentPublicationPort,
 ): PublicationFinalizationRead {
   const build = read.build.data;
   const plan = build.buildPlan.data;
@@ -110,10 +69,8 @@ function requireFrozenPublicationFacts(
   if (read.submissionContent.hash !== lineage.contentHash) return fail();
   const content = read.submissionContent.data;
 
-  const artifact = parseVerifiedArtifact(read.artifact, publication);
-  const assets = Object.freeze(
-    read.assets.map((asset) => parseVerifiedAsset(asset, publication)),
-  );
+  // The ledger codec gave each decoded object the store of its kind.
+  const { artifact, assets } = read;
   const ledgers: readonly VerifiedPublicationObjectLedger[] = [
     ...assets,
     artifact,
@@ -155,7 +112,7 @@ function requireFrozenPublicationFacts(
       || ledger.storeIdentity !== (
         ledger.store === 'public'
           ? plan.publicStoreIdentity
-          : publication.privateStoreIdentityForEnvironment(plan.environment)
+          : privateStoreIdentityForEnvironment(plan.environment)
       )
       || ledger.publicOrigin !== plan.publicOrigin
     ) {
@@ -208,7 +165,7 @@ function requireFrozenPublicationFacts(
     return fail();
   }
 
-  return Object.freeze({ ...read, artifact, assets });
+  return read;
 }
 
 /**
@@ -218,11 +175,10 @@ function requireFrozenPublicationFacts(
  */
 export function projectReleaseDocumentWireV1(
   read: PublicationFinalizationRead,
-  publication: RegistryReleaseDocumentPublicationPort,
   compiled: PublicationArtifactContent,
 ): ReleaseDocumentPersistedWire {
   try {
-    const frozen = requireFrozenPublicationFacts(read, publication);
+    const frozen = requireFrozenPublicationFacts(read);
     const content = frozen.submissionContent.data;
     const assetsById = new Map(frozen.assets.map((asset) => [asset.object.assetId, asset]));
     const signed = frozen.build.data.signedManifest.manifest;
@@ -240,11 +196,11 @@ export function projectReleaseDocumentWireV1(
       if (entry.operation === 'replace') {
         // A replacement's signed document is its target and ordered patch.
         if (!isWorkshopReplacementEntry(index)) return fail();
-        checkFile(index.path, requireCanonicalJson(workshopReplacementDocument(entry)));
+        checkFile(index.path, canonicalizeJson(workshopReplacementDocument(entry)));
         continue;
       }
       if (isWorkshopReplacementEntry(index) || entry.defaultEnabled !== index.defaultEnabled) return fail();
-      checkFile(index.path, requireCanonicalJson(entry.content));
+      checkFile(index.path, canonicalizeJson(entry.content));
     }
     if (compiled.readme !== null) checkFile('README.md', compiled.readme);
     for (const [path, text] of Object.entries(compiled.styles)) checkFile(path, text);

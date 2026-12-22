@@ -1,9 +1,5 @@
 import { cardDlcs, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import { registryArtifactDownloadApiPath, registryArtifactDownloadPathSchemaV1 } from '@daoyuan/domain/registry/artifact-download';
-import {
-  createCurrentVersionedEnvelopeCodec,
-  createEnvelopeSchema,
-} from '@daoyuan/schema/versioned-envelope';
+import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import * as Effect from 'effect/Effect';
 import semver from 'semver';
 import { z } from 'zod';
@@ -11,7 +7,6 @@ import { compareSearchRank } from '@daoyuan/search/ranking';
 import { createSubstringSearchProvider } from '@daoyuan/search/substring';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-  workshopEntryKindShapeAt,
   workshopEntryKindsAt,
 } from '@daoyuan/domain/entry-content';
 import { registryEntryCountKey } from '@daoyuan/domain/registry/release-document';
@@ -22,7 +17,6 @@ import {
   publisherIdSchema,
 } from '@daoyuan/domain/mod-content/manifest';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   builtinDlcNode,
   normalizeReleaseRelations,
@@ -34,17 +28,21 @@ import {
   projectBoundedReleaseRelations,
 } from './bounded-release-relations';
 import {
+  DEFAULT_PACKAGE_LIST_PAGE_SIZE,
   validatePackageType,
   validatePublisherProjection,
-  compareIsoInstants,
-  compareIsoInstantKeys,
-  isoInstantSortKey,
+  addDescendingVersionIssues,
+  addPackageListIssues,
+  compareDirectoryOrder,
+  directoryOrderKey,
   MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
   packageListQueryCodec,
   packageListResponseDataSchemaV1,
   publicPackageListItemSchemaV1,
   publicPublisherDetailSchemaV1,
   publicPublisherSummarySchemaV1,
+  publicReleaseArtifactUrl,
+  publicReleaseHistorySchemaV1,
   publicReleaseSummarySchemaV1,
   publisherPackageListQueryCodec,
   registryTargetsQueryCodec,
@@ -55,6 +53,7 @@ import {
   type PublicPackageListItemV1,
   type PublicPublisherDetailV1,
   type PublicPublisherSummaryV1,
+  type PublicReleaseHistoryV1,
   type RegistryTarget,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseData,
@@ -67,60 +66,23 @@ import {
 } from './cursor';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
+import { findVisiblePackage, findVisibleRelease } from './visible-release';
 import { RegistryPackageNotFound, RegistryReleaseNotFound, WorkshopRegistryError } from './errors';
 
 import {
-  registryPackageById,
-  registryReleaseByVersion,
   registryVisibleRelease,
   registryArtifactIdentitySchemaV1,
-  registryRelationMapSchemaV1,
   registryReleaseAvailabilitySchemaV1,
-  registryReleaseDocumentLocatorSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
 import { REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE } from '@daoyuan/domain/registry/snapshot-limits';
-import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
+import { registryContentBaseUrlSchema, registryContentUrl } from '@daoyuan/domain/registry/authority';
 import type {
   RegistryAvailablePackageReleaseV6,
   RegistryAvailablePackageV6,
   RegistryIndex,
+  RegistryReleaseAvailability,
 } from '@daoyuan/domain/registry/snapshot';
-
-const materializedCountSchema = z.number().int().nonnegative().safe();
-
-/** In-process query result; never serialized, so it states every current count. */
-const materializedReleaseContentCountsSchemaV1 = z.strictObject({
-  ...workshopEntryKindShapeAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, materializedCountSchema),
-  openingPresets: z.number().int().nonnegative().safe().optional().default(0),
-  styles: z.number().int().nonnegative().safe(),
-  assets: z.number().int().nonnegative().safe(),
-});
-
-const materializedReleaseRelationCountsSchemaV1 = z.strictObject({
-  dependencies: z.number().int().nonnegative().safe(),
-  conflicts: z.number().int().nonnegative().safe(),
-});
-
-const materializedAvailableArtifactSchemaV1 = z.strictObject({
-  ...registryArtifactIdentitySchemaV1.shape,
-  downloadUrl: registryArtifactDownloadPathSchemaV1,
-});
-
-const materializedYankedArtifactSchemaV1 = z.strictObject({
-  ...registryArtifactIdentitySchemaV1.shape,
-});
-
-const materializedExactReleaseCommonShapeV1 = {
-  packageId: packageIdSchemaV1,
-  type: packageTypeSchemaV1,
-  publisher: publicPublisherSummarySchemaV1.nullable(),
-  ...publicReleaseSummarySchemaV1.shape,
-  contentCounts: materializedReleaseContentCountsSchemaV1,
-  relationCounts: materializedReleaseRelationCountsSchemaV1,
-  dependencies: registryRelationMapSchemaV1,
-  conflicts: registryRelationMapSchemaV1,
-  releaseDocument: registryReleaseDocumentLocatorSchemaV1,
-} as const;
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 function addPackageIdentityIssues(
   value: Readonly<{
@@ -134,130 +96,18 @@ function addPackageIdentityIssues(
   validatePublisherProjection(value, context);
 }
 
-function addReleaseHistoryIssues(
-  history: Readonly<{
-    packageId: string;
-    type: WorkshopPackageType;
-    releases: readonly { version: string }[];
-  }>,
-  context: z.RefinementCtx,
-  label: string,
-): void {
-  validatePackageType(history, context);
-  const versions = new Set<string>();
-  history.releases.forEach(({ version }, index, releases) => {
-    if (versions.has(version)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['releases', index, 'version'],
-        message: `${label} versions must be unique`,
-      });
-    }
-    versions.add(version);
-    if (index > 0 && semver.compare(releases[index - 1].version, version) <= 0) {
-      context.addIssue({
-        code: 'custom',
-        path: ['releases', index, 'version'],
-        message: `${label} must use descending SemVer order`,
-      });
-    }
-  });
-}
-
-function addPackageDetailIssues(
-  detail: Parameters<typeof addPackageIdentityIssues>[0] & {
-    latestRelease: { packageId: string; type: WorkshopPackageType } | null;
-  },
-  context: z.RefinementCtx,
-  message: string,
-): void {
-  addPackageIdentityIssues(detail, context);
-  const latest = detail.latestRelease;
-  if (latest && (latest.packageId !== detail.packageId || latest.type !== detail.type)) {
-    context.addIssue({ code: 'custom', path: ['latestRelease'], message });
-  }
-}
-
-function addExactReleaseIssues(
-  value: Readonly<{
-    packageId: string;
-    type: WorkshopPackageType;
-    publisher: PublicPublisherSummaryV1 | null;
-    relationCounts: Readonly<{ dependencies: number; conflicts: number }>;
-    dependencies: Readonly<Record<string, string>>;
-    conflicts: Readonly<Record<string, string>>;
-  }>,
-  context: z.RefinementCtx,
-): void {
-  addPackageIdentityIssues(value, context);
-  if (
-    value.relationCounts.dependencies !== Object.keys(value.dependencies).length
-    || value.relationCounts.conflicts !== Object.keys(value.conflicts).length
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['relationCounts'],
-      message: 'Release relation counts must match the complete relation maps',
-    });
-  }
-}
-
-const materializedAvailableExactReleaseSchemaV1 = z.strictObject({
-  ...materializedExactReleaseCommonShapeV1,
-  availability: z.literal(registryReleaseAvailabilitySchemaV1.enum.available),
-  artifact: materializedAvailableArtifactSchemaV1,
-}).superRefine(addExactReleaseIssues);
-
-const materializedYankedExactReleaseSchemaV1 = z.strictObject({
-  ...materializedExactReleaseCommonShapeV1,
-  availability: z.literal(registryReleaseAvailabilitySchemaV1.enum.yanked),
-  artifact: materializedYankedArtifactSchemaV1,
-}).superRefine(addExactReleaseIssues);
-
-/**
- * Index-only exact release projection. It does not invent `.dymod` signing-key
- * or README-presence facts that are not in the Registry Index. A yanked release
- * structurally cannot expose an install pathname or download URL.
- */
-const materializedExactReleaseSchemaV1 = z.union([
-  materializedAvailableExactReleaseSchemaV1,
-  materializedYankedExactReleaseSchemaV1,
-]);
-
-const materializedReleaseHistoryItemSchemaV1 = z.strictObject({
-  ...publicReleaseSummarySchemaV1.shape,
-  availability: registryReleaseAvailabilitySchemaV1,
-});
-
-const materializedReleaseHistorySchemaV1 = z.strictObject({
-  packageId: packageIdSchemaV1,
-  type: packageTypeSchemaV1,
-  releases: z.array(materializedReleaseHistoryItemSchemaV1)
-    .min(1)
-    .max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
-}).superRefine((history, context) => addReleaseHistoryIssues(history, context, 'Release history'));
-
-const materializedPackageDetailSchemaV1 = z.strictObject({
-  packageId: packageIdSchemaV1,
-  type: packageTypeSchemaV1,
-  publisher: publicPublisherSummarySchemaV1.nullable(),
-  latestRelease: materializedAvailableExactReleaseSchemaV1.nullable(),
-}).superRefine((detail, context) => addPackageDetailIssues(
-  detail, context, 'Latest release must belong to the package detail',
-));
-
-type MaterializedReleaseSummaryLike = Readonly<{
+type ReleaseSummaryLike = Readonly<{
   version: string;
   displayName: string;
   summary: string;
   tags: RegistryAvailablePackageReleaseV6['tags'];
   publishedAt: string;
-  availability: 'available' | 'yanked';
+  availability: RegistryReleaseAvailability;
 }>;
 
 function releaseSummariesMatch(
-  left: MaterializedReleaseSummaryLike,
-  right: MaterializedReleaseSummaryLike,
+  left: ReleaseSummaryLike,
+  right: ReleaseSummaryLike,
 ): boolean {
   return left.version === right.version
     && left.displayName === right.displayName
@@ -269,8 +119,8 @@ function releaseSummariesMatch(
 }
 
 function addLatestReleaseHistoryIssues(
-  latestRelease: MaterializedReleaseSummaryLike | null,
-  history: z.infer<typeof materializedReleaseHistorySchemaV1>,
+  latestRelease: ReleaseSummaryLike | null,
+  history: z.infer<typeof consumerReleaseHistorySchemaV1>,
   context: z.RefinementCtx,
   path: readonly PropertyKey[],
 ): void {
@@ -297,22 +147,13 @@ const ConsumerDirectoryPageSchemaVersion = 1 as const;
 const ConsumerPublisherPageSchemaVersion = 1 as const;
 const ConsumerPackagePageSchemaVersion = 1 as const;
 const ConsumerExactReleasePageSchemaVersion = 1 as const;
-const CONSUMER_DIRECTORY_MAX_PAGE_SIZE = 30;
+const CONSUMER_DIRECTORY_MAX_PAGE_SIZE = DEFAULT_PACKAGE_LIST_PAGE_SIZE;
 const CONSUMER_DIRECTORY_RECENT_VERSION_LIMIT = 3;
 
 const consumerRecentAvailableVersionsSchemaV1 = z.array(packageVersionSchema)
   .min(1)
   .max(CONSUMER_DIRECTORY_RECENT_VERSION_LIMIT)
-  .superRefine((versions, context) => {
-    versions.forEach((version, index) => {
-      if (index === 0 || semver.gt(versions[index - 1], version)) return;
-      context.addIssue({
-        code: 'custom',
-        path: [index],
-        message: 'Recent available versions must use descending SemVer order',
-      });
-    });
-  });
+  .superRefine((versions, context) => addDescendingVersionIssues(versions, (version) => version, context));
 
 const consumerDirectoryItemSchemaV1 = z.intersection(
   publicPackageListItemSchemaV1,
@@ -332,37 +173,7 @@ const consumerDirectoryItemSchemaV1 = z.intersection(
 const consumerDirectoryPageSchemaV1 = z.object({
   items: z.array(consumerDirectoryItemSchemaV1)
     .max(CONSUMER_DIRECTORY_MAX_PAGE_SIZE)
-    .superRefine((items, context) => {
-      const packageIds = new Set<string>();
-      items.forEach((item, index) => {
-        if (packageIds.has(item.packageId)) {
-          context.addIssue({
-            code: 'custom',
-            path: [index, 'packageId'],
-            message: 'Consumer directory package IDs must be unique',
-          });
-        }
-        packageIds.add(item.packageId);
-        if (index === 0) return;
-        const previous = items[index - 1];
-        const byPublishedAt = compareIsoInstants(
-          previous.latestRelease.publishedAt,
-          item.latestRelease.publishedAt,
-        );
-        if (
-          byPublishedAt > 0
-          || (
-            byPublishedAt === 0
-            && compareBinaryText(previous.packageId, item.packageId) < 0
-          )
-        ) return;
-        context.addIssue({
-          code: 'custom',
-          path: [index, 'packageId'],
-          message: 'Consumer directory items must use stable public ordering',
-        });
-      });
-    }),
+    .superRefine(addPackageListIssues),
   nextCursor: packageListResponseDataSchemaV1.shape.nextCursor,
 });
 
@@ -404,18 +215,10 @@ const consumerArtifactIdentitySchemaV1 = z.object({
   ...registryArtifactIdentitySchemaV1.shape,
 });
 
-const consumerReleaseHistoryItemSchemaV1 = z.object({
-  ...publicReleaseSummarySchemaV1.shape,
-  availability: registryReleaseAvailabilitySchemaV1,
-});
-
 const consumerReleaseHistorySchemaV1 = z.object({
-  packageId: packageIdSchemaV1,
-  type: packageTypeSchemaV1,
-  releases: z.array(consumerReleaseHistoryItemSchemaV1)
-    .min(1)
-    .max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
-}).superRefine((history, context) => addReleaseHistoryIssues(history, context, 'Consumer release history'));
+  ...publicReleaseHistorySchemaV1.shape,
+  releases: publicReleaseHistorySchemaV1.shape.releases.max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+}).superRefine(validatePackageType);
 
 const consumerAvailableReleaseSummarySchemaV1 = z.object({
   ...publicReleaseSummarySchemaV1.shape,
@@ -483,9 +286,17 @@ const consumerPackageDetailSchemaV1 = z.object({
   type: packageTypeSchemaV1,
   publisher: publicPublisherSummarySchemaV1.nullable(),
   latestRelease: consumerAvailableExactReleaseSchemaV1.nullable(),
-}).superRefine((detail, context) => addPackageDetailIssues(
-  detail, context, 'Latest release must belong to the consumer package detail',
-));
+}).superRefine((detail, context) => {
+  addPackageIdentityIssues(detail, context);
+  const latest = detail.latestRelease;
+  if (latest && (latest.packageId !== detail.packageId || latest.type !== detail.type)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['latestRelease'],
+      message: 'Latest release must belong to the consumer package detail',
+    });
+  }
+});
 
 const consumerPackagePageSchemaV1 = z.object({
   detail: consumerPackageDetailSchemaV1,
@@ -545,23 +356,6 @@ const consumerExactReleasePageSchemaV1 = z.object({
   }
 });
 
-export const consumerPackagePageEnvelopeSchemaV1 = createEnvelopeSchema(
-  ConsumerPackagePageSchemaVersion,
-  consumerPackagePageSchemaV1,
-);
-export const consumerExactReleasePageEnvelopeSchemaV1 = createEnvelopeSchema(
-  ConsumerExactReleasePageSchemaVersion,
-  consumerExactReleasePageSchemaV1,
-);
-export const consumerDirectoryPageEnvelopeSchemaV1 = createEnvelopeSchema(
-  ConsumerDirectoryPageSchemaVersion,
-  consumerDirectoryPageSchemaV1,
-);
-export const consumerPublisherPageEnvelopeSchemaV1 = createEnvelopeSchema(
-  ConsumerPublisherPageSchemaVersion,
-  consumerPublisherPageSchemaV1,
-);
-
 export const consumerDirectoryPageCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: ConsumerDirectoryPageSchemaVersion,
   dataSchema: consumerDirectoryPageSchemaV1,
@@ -579,15 +373,6 @@ export const consumerExactReleasePageCodec = createCurrentVersionedEnvelopeCodec
   dataSchema: consumerExactReleasePageSchemaV1,
 });
 
-type MaterializedExactReleaseV1 = z.infer<
-  typeof materializedExactReleaseSchemaV1
->;
-type MaterializedReleaseHistoryV1 = z.infer<
-  typeof materializedReleaseHistorySchemaV1
->;
-type MaterializedPackageDetailV1 = z.infer<
-  typeof materializedPackageDetailSchemaV1
->;
 export type ConsumerDirectoryItemV1 = z.infer<
   typeof consumerDirectoryItemSchemaV1
 >;
@@ -607,6 +392,8 @@ export type ConsumerExactReleasePageV1 = z.infer<
   typeof consumerExactReleasePageSchemaV1
 >;
 
+type ConsumerPackageSummaryV1 = z.infer<typeof consumerPackageSummarySchemaV1>;
+
 export type PublicIndexQuery = Readonly<{
   listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV1>;
   getPublisher: (publisherId: string) => PublicPublisherDetailV1;
@@ -614,10 +401,8 @@ export type PublicIndexQuery = Readonly<{
     publisherId: string,
     query: PublisherPackageListQueryV1,
   ) => Promise<PackageListResponseDataV1>;
-  getPackage: (packageId: string) => MaterializedPackageDetailV1;
-  getLatestRelease: (packageId: string) => MaterializedExactReleaseV1 | null;
-  getReleaseHistory: (packageId: string) => MaterializedReleaseHistoryV1;
-  getExactRelease: (packageId: string, version: string) => MaterializedExactReleaseV1;
+  getPackage: (packageId: string) => ConsumerPackageSummaryV1;
+  getReleaseHistory: (packageId: string) => PublicReleaseHistoryV1;
   getConsumerDirectoryPage: (
     query: PackageListQueryV1,
   ) => Promise<ConsumerDirectoryPageV1>;
@@ -641,25 +426,13 @@ type AvailableIndexRelease = Extract<
 >;
 
 type DirectoryCandidate = Readonly<{
-  publishedAtKey: ReturnType<typeof isoInstantSortKey>;
+  order: ReturnType<typeof directoryOrderKey>;
   package: RegistryAvailablePackageV6;
   latestRelease: AvailableIndexRelease;
 }>;
 
 function publisherNotFound(): WorkshopRegistryError {
   return new WorkshopRegistryError('PUBLISHER_NOT_FOUND', 'publisher not found');
-}
-
-function parsePackageId(value: string): string {
-  const parsed = packageIdSchemaV1.safeParse(value);
-  if (!parsed.success) throw new RegistryPackageNotFound();
-  return parsed.data;
-}
-
-function parseVersion(value: string): string {
-  const parsed = packageVersionSchema.safeParse(value);
-  if (!parsed.success) throw new RegistryReleaseNotFound();
-  return parsed.data;
 }
 
 function parsePublisherId(value: string): string {
@@ -691,95 +464,40 @@ function releaseSummary<Release extends RegistryAvailablePackageReleaseV6>(relea
   };
 }
 
-const contentCountKeys = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
-  .map(kind => [kind, registryEntryCountKey(kind)] as const);
-
-const releaseContentCounts = new WeakMap<RegistryAvailablePackageReleaseV6, MaterializedExactReleaseV1['contentCounts']>();
-function contentCounts(release: RegistryAvailablePackageReleaseV6) {
-  let counts = releaseContentCounts.get(release);
-  if (!counts) {
-    counts = {
-      ...Object.fromEntries(contentCountKeys.map(([kind, key]) => [kind, release.counts[key]])) as Record<typeof contentCountKeys[number][0], number>,
-      openingPresets: release.counts.openingPresets, styles: release.counts.styles, assets: release.counts.assets,
-    };
-    releaseContentCounts.set(release, counts);
-  }
-  return { ...counts };
+/** How many entries of each current kind a release contains. */
+export function releaseEntryCounts(release: RegistryAvailablePackageReleaseV6) {
+  const kinds = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
+  return Object.fromEntries(kinds.map((kind) => (
+    [kind, release.counts[registryEntryCountKey(kind)]]
+  ))) as Record<typeof kinds[number], number>;
 }
 
-const artifactPaths = new WeakMap<RegistryAvailablePackageV6, Map<string, string>>();
-function artifactDownloadPath(pkg: RegistryAvailablePackageV6, version: string): string {
-  let paths = artifactPaths.get(pkg);
-  if (!paths) {
-    paths = new Map();
-    artifactPaths.set(pkg, paths);
-  }
-  let path = paths.get(version);
-  if (path === undefined) {
-    path = registryArtifactDownloadApiPath(pkg.packageId, version);
-    paths.set(version, path);
-  }
-  return path;
-}
-
-function exactRelease(
+function consumerExactRelease<Release extends RegistryAvailablePackageReleaseV6>(
   workshopPackage: RegistryAvailablePackageV6,
-  release: RegistryAvailablePackageReleaseV6,
-): MaterializedExactReleaseV1 {
-  const common = {
+  release: Release,
+) {
+  // A release whose download path exceeds the public limit cannot be offered.
+  publicReleaseArtifactUrl({ packageId: workshopPackage.packageId, ...release });
+  return {
     packageId: workshopPackage.packageId,
     type: workshopPackage.type,
     publisher: publicPublisher(workshopPackage.publisher),
-    version: release.version,
-    displayName: release.displayName,
-    summary: release.summary,
-    tags: [...release.tags],
-    publishedAt: release.publishedAt,
-    contentCounts: contentCounts(release),
+    ...releaseSummary(release),
+    contentCounts: {
+      ...releaseEntryCounts(release),
+      openingPresets: release.counts.openingPresets,
+      styles: release.counts.styles,
+      assets: release.counts.assets,
+    },
     relationCounts: {
       dependencies: release.counts.dependencies,
       conflicts: release.counts.conflicts,
     },
-    dependencies: { ...release.dependencies },
-    conflicts: { ...release.conflicts },
-    releaseDocument: { ...release.releaseDocument },
-  };
-
-  if (release.availability === 'available') {
-    const downloadUrl = artifactDownloadPath(workshopPackage, release.version);
-    const result = { ...common, availability: release.availability, artifact: { ...release.artifact, downloadUrl } };
-    // The public download URL has a separate maximum length. Preserve its exact
-    // schema diagnostics if a valid Registry ID produces an oversized path.
-    return downloadUrl.length > registryArtifactDownloadPathSchemaV1.maxLength! ? materializedExactReleaseSchemaV1.parse(result) : result;
-  }
-  return { ...common, availability: release.availability, artifact: { ...release.artifact } };
-}
-
-function consumerExactRelease(
-  workshopPackage: RegistryAvailablePackageV6,
-  release: RegistryAvailablePackageReleaseV6,
-): ConsumerExactReleaseV1 {
-  const materialized = exactRelease(workshopPackage, release);
-  return {
-    packageId: materialized.packageId,
-    type: materialized.type,
-    publisher: materialized.publisher,
-    version: materialized.version,
-    displayName: materialized.displayName,
-    summary: materialized.summary,
-    tags: materialized.tags,
-    publishedAt: materialized.publishedAt,
-    availability: materialized.availability,
-    contentCounts: materialized.contentCounts,
-    relationCounts: materialized.relationCounts,
-    relations: projectBoundedReleaseRelations(
-      materialized.dependencies,
-      materialized.conflicts,
-    ),
+    relations: projectBoundedReleaseRelations(release.dependencies, release.conflicts),
     artifact: {
-      sha256: materialized.artifact.sha256,
-      byteLength: materialized.artifact.byteLength,
-      mediaType: materialized.artifact.mediaType,
+      sha256: release.artifact.sha256,
+      byteLength: release.artifact.byteLength,
+      mediaType: release.artifact.mediaType,
     },
   };
 }
@@ -788,9 +506,8 @@ function resolveAuthenticatedThumbnailUrl(
   contentBaseUrl: string,
   pathname: string,
 ): string {
-  const baseUrl = contentBaseUrl;
-  const resolved = new URL(pathname, baseUrl).toString();
-  if (resolved !== `${baseUrl}${pathname}`) {
+  const resolved = registryContentUrl(contentBaseUrl, pathname);
+  if (resolved === null) {
     throw new TypeError('Registry thumbnail escaped its authenticated content origin');
   }
   return resolved;
@@ -837,21 +554,22 @@ function projectConsumerDirectoryItem(
   };
 }
 
-function compareDirectoryCandidates(left: DirectoryCandidate, right: DirectoryCandidate): number {
-  const byPublishedAt = compareIsoInstantKeys(right.publishedAtKey, left.publishedAtKey);
-  return byPublishedAt !== 0
-    ? byPublishedAt
-    : compareBinaryText(left.package.packageId, right.package.packageId);
-}
-
 /** Shared metadata matching for the signed index and browser entry-search results. */
 export function publicPackageMatchesQuery(
   item: Pick<PublicPackageListItemV1, 'packageId' | 'latestRelease' | 'publisher'>,
   query: string,
 ): boolean {
+  return anyTextMatches([
+    item.packageId,
+    item.latestRelease.displayName,
+    item.latestRelease.summary,
+    item.publisher?.currentDisplayName,
+  ], query);
+}
+
+function anyTextMatches(texts: readonly (string | undefined)[], query: string): boolean {
   const needle = query.trim().toLowerCase();
-  return [item.packageId, item.latestRelease.displayName, item.latestRelease.summary, item.publisher?.currentDisplayName]
-    .some((value) => value?.toLowerCase().includes(needle) === true);
+  return texts.some((text) => text?.toLowerCase().includes(needle) === true);
 }
 
 function directoryCandidateMatchesQuery(
@@ -869,21 +587,6 @@ function directoryCandidateMatchesQuery(
 const WORKSHOP_REGISTRY_SEARCH_MATCH_TIER = Object.freeze({
   substring: 0,
 } as const);
-
-function candidateIsAfterCursor(
-  candidate: DirectoryCandidate,
-  cursor: Readonly<{ latestPublishedAt: string; packageId: string }> | null,
-): boolean {
-  if (cursor === null) return true;
-  const byPublishedAt = compareIsoInstants(
-    candidate.latestRelease.publishedAt,
-    cursor.latestPublishedAt,
-  );
-  return byPublishedAt < 0 || (
-    byPublishedAt === 0
-    && compareBinaryText(candidate.package.packageId, cursor.packageId) > 0
-  );
-}
 
 /** The fixed card root, at every exact card version the Index publishes. */
 type MaterializedCoreTargetCandidate = Readonly<{
@@ -942,7 +645,6 @@ function targetCandidateMatchesQuery(
   candidate: MaterializedTargetCandidate,
   query: string,
 ): boolean {
-  const normalizedQuery = query.toLowerCase();
   // The core has no text but its ID: card components and their names are
   // not targets, so they find nothing.
   const texts = candidate.kind === 'core'
@@ -953,7 +655,7 @@ function targetCandidateMatchesQuery(
         'summary' in candidate.latestRelease ? candidate.latestRelease.summary : undefined,
         candidate.publisher?.currentDisplayName,
       ];
-  return texts.some((value) => value?.toLowerCase().includes(normalizedQuery) === true);
+  return anyTextMatches(texts, query);
 }
 
 type KnownCoreDependencyStep = Readonly<{
@@ -1037,8 +739,8 @@ function indexLookups(index: RegistryIndex) {
     directoryCandidates ??= index.packages.flatMap((workshopPackage) => {
       if (workshopPackage.availability !== 'available') return [];
       const latestRelease = registryVisibleRelease(workshopPackage);
-      return latestRelease === null ? [] : [{ package: workshopPackage, latestRelease, publishedAtKey: isoInstantSortKey(latestRelease.publishedAt) }];
-    }).sort(compareDirectoryCandidates);
+      return latestRelease === null ? [] : [{ package: workshopPackage, latestRelease, order: directoryOrderKey(workshopPackage.packageId, latestRelease.publishedAt) }];
+    }).sort((left, right) => compareDirectoryOrder(left.order, right.order));
     return directoryCandidates;
   };
   // Resolver targets and each target's known-core dependency path are pure
@@ -1147,9 +849,8 @@ export function createPublicIndexQuery(
   const lookups = cached?.lookups ?? indexLookups(index);
   const { getPublisher, getDirectoryCandidates, getTargetState, getKnownCoreDependencyPath, directorySearchProvider } = lookups;
   const requirePackage = (rawPackageId: string): RegistryAvailablePackageV6 => {
-    const packageId = parsePackageId(rawPackageId);
-    const workshopPackage = registryPackageById(index, packageId);
-    if (workshopPackage?.availability !== 'available') throw new RegistryPackageNotFound();
+    const workshopPackage = findVisiblePackage(index, rawPackageId);
+    if (workshopPackage === null) throw new RegistryPackageNotFound();
     return workshopPackage;
   };
 
@@ -1161,30 +862,16 @@ export function createPublicIndexQuery(
   };
 
   const history = (workshopPackage: RegistryAvailablePackageV6) => (
-    materializedReleaseHistorySchemaV1.parse({
+    consumerReleaseHistorySchemaV1.parse({
       packageId: workshopPackage.packageId,
       type: workshopPackage.type,
       releases: workshopPackage.releases.map(releaseSummary),
     })
   );
 
-  const latest = (workshopPackage: RegistryAvailablePackageV6) => {
-    const release = registryVisibleRelease(workshopPackage);
-    return release === null ? null : exactRelease(workshopPackage, release);
-  };
-
-  const packageDetail = (
-    workshopPackage: RegistryAvailablePackageV6,
-  ): MaterializedPackageDetailV1 => materializedPackageDetailSchemaV1.parse({
-    packageId: workshopPackage.packageId,
-    type: workshopPackage.type,
-    publisher: publicPublisher(workshopPackage.publisher),
-    latestRelease: latest(workshopPackage),
-  });
-
   const consumerPackageSummary = (
     workshopPackage: RegistryAvailablePackageV6,
-  ) => {
+  ): ConsumerPackageSummaryV1 => {
     const release = registryVisibleRelease(workshopPackage);
     return {
       packageId: workshopPackage.packageId,
@@ -1206,27 +893,6 @@ export function createPublicIndexQuery(
         ? null
         : consumerExactRelease(workshopPackage, release),
     });
-  };
-
-  const requireExactRelease = (
-    workshopPackage: RegistryAvailablePackageV6,
-    rawVersion: string,
-  ): RegistryAvailablePackageReleaseV6 => {
-    const version = parseVersion(rawVersion);
-    const release = registryReleaseByVersion(workshopPackage, version);
-    if (!release) throw new RegistryReleaseNotFound();
-    return release;
-  };
-
-  // An exact page and its content sections read the same validated coordinate.
-  // Only source records are shared; every projection remains detached.
-  let lastCoordinate: { pkg: RegistryAvailablePackageV6; release: RegistryAvailablePackageReleaseV6 } | undefined;
-  const requireCoordinate = (rawPackageId: string, rawVersion: string) => {
-    if (lastCoordinate && lastCoordinate.pkg.packageId === rawPackageId && lastCoordinate.release.version === rawVersion) return lastCoordinate;
-    const pkg = requirePackage(rawPackageId);
-    const release = requireExactRelease(pkg, rawVersion);
-    lastCoordinate = { pkg, release };
-    return lastCoordinate;
   };
 
   type DirectoryListInput = Readonly<{
@@ -1266,6 +932,7 @@ export function createPublicIndexQuery(
     const after = input.cursor === null
       ? null
       : yield* decodePackageListCursor(input.cursor, cursorScope);
+    const afterOrder = after === null ? null : directoryOrderKey(after.packageId, after.latestPublishedAt);
     const searchKeys = input.query === null
       ? null
       : yield* searchDirectory(input.query);
@@ -1276,7 +943,7 @@ export function createPublicIndexQuery(
         && (input.tag === null || candidate.latestRelease.tags.includes(input.tag))
         && (input.publisherId === null || candidate.package.publisher?.publisherId === input.publisherId)
         && (searchKeys === null || searchKeys.has(candidate.package.packageId))
-        && candidateIsAfterCursor(candidate, after)
+        && (afterOrder === null || compareDirectoryOrder(candidate.order, afterOrder) > 0)
       ) {
         selected.push(candidate);
         if (selected.length > input.limit) break;
@@ -1382,20 +1049,11 @@ export function createPublicIndexQuery(
     })),
 
     getPackage(rawPackageId) {
-      return packageDetail(requirePackage(rawPackageId));
-    },
-
-    getLatestRelease(rawPackageId) {
-      return latest(requirePackage(rawPackageId));
+      return consumerPackageSummary(requirePackage(rawPackageId));
     },
 
     getReleaseHistory(rawPackageId) {
       return history(requirePackage(rawPackageId));
-    },
-
-    getExactRelease(rawPackageId, rawVersion) {
-      const { pkg, release } = requireCoordinate(rawPackageId, rawVersion);
-      return exactRelease(pkg, release);
     },
 
     getConsumerDirectoryPage: (query) => runPromise(Effect.suspend(() => {
@@ -1420,7 +1078,9 @@ export function createPublicIndexQuery(
     },
 
     getConsumerExactReleasePage(rawPackageId, rawVersion) {
-      const { pkg: workshopPackage, release } = requireCoordinate(rawPackageId, rawVersion);
+      const workshopPackage = requirePackage(rawPackageId);
+      const release = findVisibleRelease(workshopPackage, rawVersion, 'listed');
+      if (release === null) throw new RegistryReleaseNotFound();
       return {
         package: consumerPackageSummary(workshopPackage),
         release: consumerExactReleaseSchemaV1.parse(consumerExactRelease(workshopPackage, release)),

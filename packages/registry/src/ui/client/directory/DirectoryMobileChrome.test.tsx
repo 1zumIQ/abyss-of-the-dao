@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -10,7 +13,7 @@ import {
 } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PublicDirectorySort } from '@daoyuan/registry/domain/directory-sort';
 import { registryMessages } from '@daoyuan/registry/messages';
@@ -28,6 +31,7 @@ import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/pa
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
 import { DirectorySortMenuProvider } from './DirectorySortMenuSlot';
+import { messages as searchMessages } from './search-messages';
 
 const t = (key: keyof typeof registryMessages.en, parameters?: MessageParameters) =>
   translate(registryMessages, 'en', key, parameters);
@@ -39,11 +43,11 @@ const registry: WorkshopConsumerRegistryContextValue = {
   status: 'loading',
   failureReason: null,
   registrySnapshotSource: null,
-  readOnly: false,
   consumerRegistry: { query: vi.fn() },
   releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
   retry: vi.fn(),
   copyPinnedBytesForPreview: vi.fn(),
+  cardManifest: vi.fn(),
 };
 
 function SortMenuHarness() {
@@ -68,9 +72,11 @@ function renderInShell(children: ReactNode, searchParams = '', onUrlUpdate = vi.
   return render(
     <WorkshopConsumerRegistryContext.Provider value={registry}>
       <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate}>
-        <MobileShell tabs={[]} title={t('public_directory')} linkComponent={TestLink}>
-          {children}
-        </MobileShell>
+        <LocaleProvider>
+          <MobileShell tabs={[]} title={t('public_directory')} linkComponent={TestLink}>
+            {children}
+          </MobileShell>
+        </LocaleProvider>
       </NuqsTestingAdapter>
     </WorkshopConsumerRegistryContext.Provider>,
   );
@@ -153,6 +159,32 @@ describe('DirectoryMobileChrome menu', () => {
     await waitFor(() => expect(lastUrl(onUrlUpdate)).toMatchObject({ searchParams: new URLSearchParams() }));
     fireEvent.click(screen.getByRole('button', { name: t('search_public_content') }));
     expect(screen.getByRole('searchbox', { name: t('search_public_content') })).toHaveValue('');
+  });
+});
+
+describe('DirectoryMobileChrome search', () => {
+  afterEach(() => {
+    act(() => setClientLocale('en'));
+  });
+
+  it.each(['en', 'zh'] as const)('names the search mode in the page language (%s)', (locale) => {
+    act(() => setClientLocale(locale));
+    renderInShell(<DirectoryMobileChrome />);
+    fireEvent.click(screen.getByRole('button', { name: translate(registryMessages, locale, 'search_public_content') }));
+
+    expect(screen.getByRole('button', {
+      name: translate(uiMessages, locale, 'searchMode', { label: translate(searchMessages, locale, 'directorySearchModes.basic') }),
+    })).toBeInTheDocument();
+  });
+
+  it('cuts pasted text to what the search reads, so a long query still searches', async () => {
+    const onUrlUpdate = vi.fn();
+    renderInShell(<DirectoryMobileChrome />, '', onUrlUpdate);
+    fireEvent.click(screen.getByRole('button', { name: t('search_public_content') }));
+
+    fireEvent.change(screen.getByRole('searchbox', { name: t('search_public_content') }), { target: { value: 'a'.repeat(300) } });
+
+    await waitFor(() => expect(lastUrl(onUrlUpdate)?.searchParams.get('query')).toBe('a'.repeat(256)));
   });
 });
 

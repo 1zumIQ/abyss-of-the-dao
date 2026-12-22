@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import { createHash } from 'node:crypto';
 
 import { z } from 'zod';
@@ -152,7 +153,7 @@ function decodeScriptJson(value: unknown): unknown {
 }
 
 export function createRedisArtifactDownloadCounts(options: Readonly<{
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   redis: Pick<RedisStore, 'createScript' | 'runOperation'>;
 }>): ArtifactDownloadCountAuthority {
   const countScript = options.redis.createScript(COUNT_SCRIPT);
