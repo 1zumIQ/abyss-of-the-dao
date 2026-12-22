@@ -13,6 +13,12 @@ export type NativeReplyRequest = Readonly<{
   extra: Readonly<Record<string, unknown>>;
   /** Throws for a reply text the chat must not keep. */
   validate: (text: string) => void;
+  /**
+   * Runs once, before Tavern first saves this turn's messages: that save writes
+   * the page's whole chat, so bring in what another window saved meanwhile.
+   * A rejection refuses the reply; the turn then saves nothing itself.
+   */
+  beforeSave: () => Promise<void>;
 }>;
 
 /** One native turn in progress. `settled` resolves once the chat holds the finished reply. */
@@ -44,15 +50,20 @@ function editExtra(message: Record<string, unknown>, edit: (extra: Record<string
 /** Takes the player's unsent text out of the way: a native turn would run or drop it. */
 function setAsideInput(owner: Window): () => void {
   const input = owner.document.querySelector<HTMLTextAreaElement>('#send_textarea');
-  let draft = input?.value ?? '';
+  if (!input) return () => {};
+  let draft = input.value;
   const write = (value: string) => {
-    input!.value = value;
-    input!.dispatchEvent(new (owner as Window & typeof globalThis).Event('input', { bubbles: true }));
+    input.value = value;
+    input.dispatchEvent(new (owner as Window & typeof globalThis).Event('input', { bubbles: true }));
   };
   if (draft) write('');
+  // Tavern empties the box again some time into the turn. Text typed until then
+  // replaces the draft, and only the player's own clearing discards it.
+  const track = (event: Event) => { if (input.value || event.isTrusted) draft = input.value; };
+  input.addEventListener('input', track);
   return () => {
-    // Text typed meanwhile is newer.
-    if (draft && input!.value === '') write(draft);
+    input.removeEventListener('input', track);
+    if (draft && input.value === '') write(draft);
     draft = '';
   };
 }
@@ -76,7 +87,6 @@ export function startNativeReply(owner: Window, request: NativeReplyRequest): Na
   if (typeof ignore !== 'symbol') throw hostCapabilityUnavailable('symbols.ignore');
   if (!Array.isArray(start.chat) || !isHostRecord(hidden) || !isHostRecord(hidden.extra)) throw hostCapabilityUnavailable('chat');
 
-  const hiddenExtra = hidden.extra as Record<symbol, unknown>;
   const length = start.chat.length;
   const identify = () => {
     const current = context();
@@ -92,6 +102,9 @@ export function startNativeReply(owner: Window, request: NativeReplyRequest): Na
   let stopped = false;
   let done = false;
   let finished: Record<string, unknown> | null = null;
+  let offersTools = false;
+  let reconciled: Promise<void> | undefined;
+  let conflict: { error: unknown } | undefined;
 
   const setPrompts = (present: boolean) => {
     for (const [index, { role, text }] of request.prompts.entries()) {
@@ -100,8 +113,11 @@ export function startNativeReply(owner: Window, request: NativeReplyRequest): Na
       // Loading a chat replaces the collection, so clear the current one.
       else if (isHostRecord(context().extensionPrompts)) Reflect.deleteProperty(context().extensionPrompts as object, key);
     }
-    if (present) hiddenExtra[ignore] = true;
-    else Reflect.deleteProperty(hiddenExtra, ignore);
+    // `beforeSave` can have replaced the message's contents.
+    const extra = readProperty(hidden, 'extra');
+    if (!isHostRecord(extra)) return;
+    if (present) (extra as Record<symbol, unknown>)[ignore] = true;
+    else Reflect.deleteProperty(extra, ignore);
   };
   /** The last message, when this turn wrote it. */
   const readReply = (): Record<string, unknown> | null => {
@@ -110,9 +126,11 @@ export function startNativeReply(owner: Window, request: NativeReplyRequest): Na
     const last: unknown = chat.at(-1);
     return isHostRecord(last) && !last.is_user && !last.is_system ? last : null;
   };
+  const abort = () => { call('stopGeneration'); };
+  // SillyTavern creates a stream's own abort controller after the prompt is built, which an earlier stop missed.
   const streams = observeGenerationStreams(owner, (signal) => (
     signal === readProperty(readProperty(processor(), 'abortController'), 'signal')
-  ));
+  ), () => { if (stopped) abort(); });
   const interrupted = () => streams.failed || readProperty(processor(), 'isStopped') === true;
   const finish = (reply: Record<string, unknown>) => {
     // SillyTavern streams '...' until the first text.
@@ -126,17 +144,27 @@ export function startNativeReply(owner: Window, request: NativeReplyRequest): Na
     // Text that came with a tool call was announced like a reply; the pass after the tool writes the reply.
     if (finished) editExtra(finished, (extra) => { for (const key of Object.keys(request.extra)) Reflect.deleteProperty(extra, key); });
     finished = null;
+    offersTools = false;
     setPrompts(true);
+  };
+  const reconcile = () => {
+    reconciled ??= (async () => {
+      try { await request.beforeSave(); }
+      catch (error) { conflict = { error }; }
+    })();
+    return reconciled;
   };
   const onReceived = () => {
     const calls = readProperty(processor(), 'toolCalls');
     const reply = readReply();
-    if (!reply || stopped || interrupted() || (Array.isArray(calls) && calls.length > 0)) return;
+    if (!reply || stopped || conflict || interrupted() || (Array.isArray(calls) && calls.length > 0)) return;
+    // Without streaming, Tavern announces the text before it looks for tool calls,
+    // so only the settled turn knows whether this is the reply.
+    if (!processor() && offersTools) { setPrompts(false); return; }
     try { finish(reply); }
     // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A later listener can still format this reply; the settled turn validates it again and reports it.
     catch { /* Not a finished reply yet. */ }
   };
-  const abort = () => { call('stopGeneration'); };
 
   const restoreInput = setAsideInput(owner);
   const removals = [
@@ -147,21 +175,30 @@ export function startNativeReply(owner: Window, request: NativeReplyRequest): Na
     listen('generate_after_data', (_data, dryRun) => { if (!dryRun) restoreInput(); }),
     // Tavern Helper announces its own generations' stops with their ID.
     listenFirst('generation_stopped', (id) => { if (typeof id !== 'string' && !finished) stopped = true; }),
+    listen('chat_completion_settings_ready', (settings) => {
+      const tools = readProperty(settings, 'tools');
+      if (!finished) offersTools = Array.isArray(tools) && tools.length > 0;
+    }),
+    // Tavern awaits what a listener returns before it saves.
+    listenFirst('tool_calls_performed', (): unknown => reconcile()),
     // Before other listeners so a save of theirs keeps the evidence, and after those that format the reply.
-    listenFirst('message_received', onReceived),
+    listenFirst('message_received', (): unknown => readReply() && reconcile().then(onReceived)),
     listen('message_received', onReceived),
   ];
 
   const discard = async () => {
     if (!readReply()) return;
     await call('deleteLastMessage');
-    await call('saveChat');
+    if (!conflict) await call('saveChat');
   };
   const settle = async (error?: Error) => {
     const reply = readReply();
     if (!interrupted() && finished && finished === reply) return;
+    // An extension can have saved a partial reply too, which removing it must not mix with another window's save.
+    if (reply) await reconcile();
     try {
       if (stopped) throw new HostOperationEndedError('cancelled');
+      if (conflict) throw conflict.error;
       if (error) throw error;
       if (interrupted()) throw new Error('The generation stream reported an error');
       if (!reply) throw new Error('Tavern finished the generation without a reply');

@@ -42,12 +42,13 @@ function stream(chunks: Chunk[], ending: 'done' | 'hold' | 'cut' = 'done') {
  * its events and their order, its streaming processor, what it does to the
  * input box, and which failures it keeps in the chat instead of rejecting.
  */
-function installTavern({ streaming = true } = {}) {
+function installTavern({ streaming = true, tools = undefined as object[] | undefined } = {}) {
   const events = createSillyTavernEmitter();
   const responses: ((signal: AbortSignal) => Response)[] = [];
   const requests: string[][] = [];
   const commands: string[] = [];
   const saves: Message[][] = [];
+  const sent: string[] = [];
   const input = document.createElement('textarea');
   input.id = 'send_textarea';
   document.body.append(input);
@@ -100,25 +101,26 @@ function installTavern({ streaming = true } = {}) {
   const generate = async (type: string, options: { automatic_trigger?: boolean }, depth = 0): Promise<unknown> => {
     await events.emit('generation_started', type, options, false);
     controller = new AbortController();
-    const callTools = (toolCalls: ToolCall[]) => {
+    const callTools = async (toolCalls: ToolCall[]) => {
       context.chat.push({ ...createMessage('Tool calls', { tool_invocations: toolCalls }), is_system: true });
+      await events.emit('tool_calls_performed', toolCalls);
+      await context.saveChat();
       return generate(type, options, depth + 1);
     };
     if (depth === 0) {
       if (input.value.startsWith('/')) commands.push(input.value);
       if (!options.automatic_trigger && input.value) context.chat.push({ ...createMessage(input.value), is_user: true });
-      input.value = '';
     }
     await events.emit('GENERATION_AFTER_COMMANDS', type, options, false);
+    if (depth === 0) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); }
     requests.push([
       ...context.chat.filter((message) => !message.extra[context.symbols.ignore]).map((message) => message.mes),
       ...Object.values(context.extensionPrompts).sort((a, b) => b.depth - a.depth).map((prompt) => prompt.value),
     ]);
+    await events.emit('generate_after_data', {}, false);
     const processor = streaming ? new StreamingProcessor() : null;
     if (processor) context.streamingProcessor = processor;
-    await events.emit('generate_after_data', {}, false);
-    await events.emit('chat_completion_settings_ready', {});
-    if (controller.signal.aborted) throw controller.signal.reason;
+    await events.emit('chat_completion_settings_ready', { tools });
     if (!processor) {
       const response = await window.fetch('/api/backends/chat-completions/generate', { method: 'POST', signal: controller.signal });
       const { error, message, toolCalls } = await response.json() as { error?: object; message?: string; toolCalls?: ToolCall[] };
@@ -162,12 +164,14 @@ function installTavern({ streaming = true } = {}) {
     saveChat: async () => { saves.push(JSON.parse(JSON.stringify(context.chat)) as Message[]); },
   };
   const fetch = vi.fn(async (_path: string, init: RequestInit) => {
+    init.signal!.throwIfAborted();
+    sent.push(_path);
     const respond = responses.shift();
     if (!respond) throw new Error('Unexpected model request');
     return respond(init.signal!);
   });
   Object.assign(window, { SillyTavern: { getContext: () => context }, fetch });
-  return { context, events, responses, requests, commands, saves, input, fetch, saved: () => saves.at(-1) };
+  return { context, events, responses, requests, sent, commands, saves, input, fetch, saved: () => saves.at(-1) };
 }
 type Tavern = ReturnType<typeof installTavern>;
 
@@ -193,6 +197,7 @@ function startReply(overrides: Partial<NativeReplyRequest> = {}, scope = createH
     prompts: [{ role: 'system', text: SETUP }, { role: 'user', text: 'Write the opening.' }],
     extra: RECEIPT,
     validate: (mes) => { if (!mes.trim()) throw new Error('Empty reply'); },
+    beforeSave: async () => {},
     ...overrides,
   });
   return { reply, scope };
@@ -267,14 +272,56 @@ describe('native Tavern reply', () => {
     expect(tavern.context.chat.some((message) => message.is_user)).toBe(false);
   });
 
-  it.each([true, false])('gives a registered tool its turn and marks only the reply that follows with streaming=%s', async (streaming) => {
+  it('keeps the text the player typed while the turn was starting', async () => {
+    const tavern = installTavern();
+    tavern.input.value = '第一稿';
+    tavern.events.on('GENERATION_AFTER_COMMANDS', () => {
+      tavern.input.value = '第二稿';
+      tavern.input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    tavern.responses.push(stream([text(STORY)]));
+
+    await startReply().reply;
+
+    expect(tavern.input.value).toBe('第二稿');
+  });
+
+  it.each([true, false])('takes over another window\'s save before any save of the reply with streaming=%s', async (streaming) => {
     const tavern = installTavern({ streaming });
+    tavern.responses.push(streaming ? stream([text(STORY)]) : () => Response.json({ message: STORY }));
+    const beforeSave = async () => { tavern.context.chat[0]!.mes = 'Another window\'s note'; };
+    tavern.events.on('message_received', () => tavern.context.saveChat());
+
+    await startReply({ beforeSave }).reply;
+
+    expect(tavern.saves.map((saved) => saved[0]!.mes)).toEqual(['Another window\'s note', 'Another window\'s note']);
+  });
+
+  it('neither keeps nor saves a reply when the saved chat refuses it', async () => {
+    const tavern = installTavern();
+    tavern.responses.push(stream([text(STORY)]));
+    const conflict = new Error('Changed');
+    vi.spyOn(tavern.context, 'saveChat').mockResolvedValue();
+
+    await expect(startReply({ beforeSave: () => Promise.reject(conflict) }).reply).rejects.toBe(conflict);
+
+    expect(tavern.context.chat).toHaveLength(1);
+    // Tavern's own save is the caller's to refuse; the turn adds none.
+    expect(tavern.context.saveChat).toHaveBeenCalledOnce();
+  });
+
+  it.each([true, false])('gives a registered tool its turn and marks only the reply that follows with streaming=%s', async (streaming) => {
+    const tavern = installTavern({ streaming, tools: [{ type: 'function' }] });
     tavern.responses.push(...streaming
       ? [stream([text('先掷骰。'), ...toolCall('roll_dice', { sides: 20 })]), stream([text(STORY)])]
       : [() => Response.json({ message: '先掷骰。', toolCalls: [{ name: 'roll_dice', arguments: '{}' }] }), () => Response.json({ message: STORY })]);
 
+    // MVU, for one, saves while it processes the text that precedes the tool call.
+    tavern.events.on('message_received', () => tavern.context.saveChat());
+
     await startReply().reply;
 
+    expect(tavern.saves.filter((saved) => saved[1] && 'receipt' in saved[1].extra)).toEqual([]);
     expect(tavern.requests[1]).toEqual(expect.arrayContaining([SETUP, 'Write the opening.']));
     expect(texts(tavern.saved())!.slice(1)).toEqual(['先掷骰。', 'Tool calls', STORY]);
     expect(tavern.saved()!.map((message) => 'receipt' in message.extra)).toEqual([false, false, false, true]);
@@ -355,14 +402,17 @@ describe('native Tavern reply', () => {
     expect(tavern.context.extensionPrompts).toEqual({});
   });
 
-  it('stops a turn that has not reached the model yet', async () => {
-    const tavern = installTavern();
+  it.each([
+    { event: 'generation_started', streaming: true }, { event: 'generate_after_data', streaming: true },
+    { event: 'chat_completion_settings_ready', streaming: true }, { event: 'generate_after_data', streaming: false },
+  ])('sends no model request after a stop at $event with streaming=$streaming', async ({ event, streaming }) => {
+    const tavern = installTavern({ streaming });
     const { reply, scope } = startReply();
-    tavern.events.on('generation_started', () => { scope.end('cancelled'); });
+    tavern.events.on(event, () => { scope.end('cancelled'); });
 
     await expect(reply).rejects.toMatchObject({ ending: 'cancelled' });
 
-    expect(tavern.fetch).not.toHaveBeenCalled();
+    expect(tavern.sent).toEqual([]);
     expect(tavern.context.chat).toHaveLength(1);
   });
 

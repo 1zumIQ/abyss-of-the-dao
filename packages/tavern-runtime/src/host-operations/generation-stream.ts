@@ -63,17 +63,19 @@ function observeResponse(response: Response, onError: () => void): Response {
  * Watches the model streams whose request carries a signal `owns` accepts.
  * SillyTavern shows an error frame as a notice, then finishes the reply with
  * the text it already had, so only the stream can tell that reply is partial.
+ * `onRequest` runs just before such a request is sent, while its signal can
+ * still prevent it.
  */
-export function observeGenerationStreams(owner: Window, owns: (signal: AbortSignal) => boolean) {
+export function observeGenerationStreams(owner: Window, owns: (signal: AbortSignal) => boolean, onRequest: () => void) {
   let failed = false;
   let live = true;
   const delegate = owner.fetch;
   // Extensions may keep this function in their own fetch wrapper; once released it only forwards.
   const forward: typeof fetch = function (this: Window, ...args) {
     const signal = args[1]?.signal;
-    const result = delegate.apply(this, args);
-    return live && signal && owns(signal)
-      ? result.then((response) => observeResponse(response, () => { failed = true; })) : result;
+    if (!live || !signal || !owns(signal)) return delegate.apply(this, args);
+    onRequest();
+    return delegate.apply(this, args).then((response) => observeResponse(response, () => { failed = true; }));
   };
   try { owner.fetch = forward; }
   // A fetch binding the page locked leaves the request unobserved, as in Tavern's own chat.
