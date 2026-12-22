@@ -27,6 +27,7 @@
     "./workshop/cleanup-outbox/reconciliation": "./src/workshop/cleanup-outbox/reconciliation.ts",
     "./workshop/contract": "./src/workshop/contract/index.ts",
     "./workshop/schema": "./src/workshop/schema/index.ts",
+    "./workshop/schema-columns": "./src/workshop/schema-columns/index.ts",
     "./workshop/server": "./src/workshop/server/index.ts"
   },
   "scripts": {
