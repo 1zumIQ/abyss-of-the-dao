@@ -102,7 +102,7 @@ export function projectWorkshopPublicationHttpError(
   }
   const response = workshopPublicationHttpError(code, undefined, outcomeUnknown);
   return Object.freeze({
-    response, code, status: response.status,
+    response, code, status: response.status, ...(outcomeUnknown ? { outcome: 'unknown' as const } : {}),
     errorProjection: projectWorkshopPublicationError(error),
   });
 }

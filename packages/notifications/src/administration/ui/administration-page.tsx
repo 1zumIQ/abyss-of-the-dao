@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useSWRConfig } from 'swr';
@@ -56,8 +56,10 @@ const clearedFilters = Object.fromEntries(NOTIFICATION_LIST_PARAMETERS.map((name
 function NotificationAccessState({ failure }: Readonly<{ failure: AccessFailure }>) {
   const copy = useTranslations(messages);
   const { host: { DataFailure, Frame } } = useNotificationAdministration();
+  // One failure per refusal, so re-renders keep the reference its details show.
+  const error = useMemo(() => accessFailureError(failure), [failure]);
   return <Frame title={copy('title')} lead={copy('lead')}>
-    <DataFailure failure={accessFailureError(failure)} />
+    <DataFailure failure={error} />
   </Frame>;
 }
 
@@ -175,8 +177,8 @@ function NotificationManagement() {
   const deleteFailure = !(deleteError instanceof NotificationAdministrationClientError) ? 'deleteFailed'
     : conflict ? 'deleteConflict'
       : deleteError.outcomeUnknown ? 'deleteUnconfirmed' : 'deleteFailed';
-  const deleteDetails = notificationFailureDetails(deleteError, 'delete_notification');
-  const openingDetails = notificationFailureDetails(openingError, 'read_notification');
+  const deleteDetails = notificationFailureDetails(deleteError);
+  const openingDetails = notificationFailureDetails(openingError);
   const url = { values, update: (change: Partial<Record<(typeof NOTIFICATION_LIST_PARAMETERS)[number], string | null>>) => { void setList(change); } };
   const showSender = (senderKey: string) => { setNotice(null); void setList({ ...clearedFilters, tab: 'personal', sender: senderKey }); };
   const listProps = { url, onShowSender: showSender, busy: opening, onOpen: (id: string, action: 'edit' | 'delete') => { void open(id, action); }, renderTabs, onAccessFailure: setListAccessFailure };

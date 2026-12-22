@@ -1,11 +1,6 @@
 import 'server-only';
 
-import {
-  createServerFailureRecord,
-  rememberServerFailureId,
-  writeServerFailureRecord,
-  type ServerFailureFacts,
-} from '@daoyuan/monitoring/failure-record';
+import { logServerFailure, type ServerFailureFacts } from '@daoyuan/monitoring/failure-record';
 
 type CheckIpFailureRecord = ServerFailureFacts & Readonly<{
   event: 'check_ip_detection_failure' | 'check_ip_request_failure';
@@ -21,10 +16,7 @@ type CheckIpFailureRecord = ServerFailureFacts & Readonly<{
 export function logCheckIpFailure(record: CheckIpFailureRecord, request: Request, error?: unknown): string | null {
   try {
     const rayId = request.headers.get('cf-ray');
-    const failure = createServerFailureRecord('check-ip', { ...record, rayId }, error);
-    writeServerFailureRecord(failure, rayId === null ? 'warning' : 'error');
-    rememberServerFailureId(error, failure.failureId);
-    return failure.failureId;
+    return logServerFailure('check-ip', { ...record, rayId }, error, rayId === null ? 'warning' : 'error');
   } catch {
     // Diagnostics never replace the badge response.
     return null;

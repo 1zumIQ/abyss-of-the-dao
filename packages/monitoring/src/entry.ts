@@ -8,11 +8,13 @@ import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
+  isLastStepAttempt,
   observeInvocation,
   runInvocation,
   type InvocationMarker,
   type InvocationTrigger,
 } from '@daoyuan/monitoring/invocation';
+import { shareFailureRecord } from '@daoyuan/monitoring/recorded-failures';
 
 /**
  * Structural observation of a Worker's entry points. Each app wraps every
@@ -104,10 +106,20 @@ export type EntryObservation = Readonly<{
   /** Installs the app's failure reporter; called on every invocation, so it must be idempotent. */
   install: () => void;
   /**
-   * Reports a failure no caller will see: a Cron pass, a Queue batch or an
-   * alarm that threw. It never throws, and skips an error already recorded.
+   * Reports a failure no caller will see: a Cron pass, a Queue batch, an alarm
+   * or a Workflow run that threw. It never throws, and skips an error already
+   * recorded.
    */
   reportUncaught: (error: unknown, marker: InvocationMarker) => void;
+  /** Reports a Workflow step attempt that failed, unless the step recorded the error itself. It never throws. */
+  reportStepFailure?: (error: unknown, marker: InvocationMarker, attempt: WorkflowStepAttempt) => void;
+}>;
+
+export type WorkflowStepAttempt = Readonly<{
+  /** The step's name as its Workflow gave it. */
+  step: string;
+  /** Whether the runtime will not try the step again; undefined when it did not say. */
+  terminal: boolean | undefined;
 }>;
 
 type Marker = Omit<InvocationMarker, 'trigger'>;
@@ -222,13 +234,56 @@ function keepName<Value extends object>(value: Value, name: string): Value {
   return value;
 }
 
+type StepCallback = (...args: unknown[]) => unknown;
+
+/**
+ * Reports each failed attempt of the run's steps where it is thrown, with its
+ * original error, before the Sentry SDK's own instrumentation sees it. The
+ * step then rejects with a copy, which shares that record, so a run that
+ * reports or rethrows it does not record the failure twice. `do` is replaced
+ * on the step object itself: the Agents SDK's own steps call it there.
+ */
+function observeWorkflowSteps(
+  step: unknown,
+  report: (error: unknown, attempt: WorkflowStepAttempt & Readonly<{ attempt?: number }>) => void,
+): void {
+  if (typeof step !== 'object' || step === null) return;
+  const run = (step as { do?: unknown }).do;
+  if (typeof run !== 'function') return;
+  const observed = (...args: unknown[]): Promise<unknown> => {
+    const position = typeof args[1] === 'function' ? 1 : 2;
+    const callback = args[position] as StepCallback | undefined;
+    if (typeof callback !== 'function') return Reflect.apply(run, step, args) as Promise<unknown>;
+    const policy = position === 1 ? undefined : args[1];
+    let thrown: unknown;
+    const attempted: StepCallback = (...callbackArgs) => runPromise(portStep(() => {
+      // The runtime can end an attempt itself, as a timeout does: that failure is not the last one thrown.
+      thrown = undefined;
+      return Promise.resolve(callback(...callbackArgs));
+    }).pipe(Effect.tapError((error) => Effect.sync(() => {
+      thrown = error;
+      const [context] = callbackArgs;
+      const attempt = (context as Readonly<{ attempt?: unknown }> | undefined)?.attempt;
+      report(error, {
+        step: String(args[0]),
+        terminal: isLastStepAttempt(error, context, policy),
+        ...(typeof attempt === 'number' ? { attempt } : {}),
+      });
+    }))));
+    return runPromise(portStep(
+      () => Reflect.apply(run, step, args.map((arg, index) => (index === position ? attempted : arg))) as Promise<unknown>,
+    ).pipe(Effect.tapError((error) => Effect.sync(() => shareFailureRecord(thrown, error)))));
+  };
+  Reflect.defineProperty(step, 'do', { value: observed, configurable: true, writable: true });
+}
+
 /**
  * Observes a Workflow class: each replay of `run` installs the reporter and is
  * an announced invocation of its own, which a runtime termination may end.
  * The returned class declares `run` itself, which the Agents SDK requires of
  * the class it wraps. Steps bind their own identity with `markWorkflowStep`.
- * A Workflow reports its failures where it observes them (a step, or the
- * run's own checks), so the wrapper reports nothing itself.
+ * A Workflow reports the failures it can name where it observes them; the
+ * wrapper reports the rest, so none reaches Sentry only as the SDK's capture.
  */
 export function observeWorkflowClass<Base extends Constructor<WorkflowInstance>>(
   WorkflowClass: Base,
@@ -249,14 +304,19 @@ export function observeWorkflowClass<Base extends Constructor<WorkflowInstance>>
         identity = identify?.(workflowEvent) ?? {};
       // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- An unreadable payload is the run's own failure to report.
       } catch {}
-      return runInvocation(
-        { trigger: 'workflow', operation, executionId: workflowEvent.instanceId, ...identity },
-        () => {
-          observation.install();
-          return super.run(event, step);
-        },
-        { announce: true },
-      );
+      const marker: InvocationMarker = {
+        trigger: 'workflow', operation, executionId: workflowEvent.instanceId, ...identity,
+      };
+      return runInvocation(marker, () => {
+        observation.install();
+        const { reportStepFailure } = observation;
+        if (reportStepFailure !== undefined) {
+          observeWorkflowSteps(step, (error, { attempt, ...failed }) => reportStepFailure(error, {
+            ...marker, trigger: 'workflow_step', ...(attempt === undefined ? {} : { attempt }),
+          }, failed));
+        }
+        return reportingUncaught(observation, marker, () => super.run(event, step));
+      }, { announce: true });
     }
   }
   return keepName(ObservedWorkflow, WorkflowClass.name) as unknown as Base;

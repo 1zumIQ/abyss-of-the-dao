@@ -4,11 +4,11 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import {
   shouldWithdrawWorkshopData,
-  WorkshopDataError,
+  workshopDataMismatch,
 } from '@daoyuan/workshop-client/data';
 import type {
   ReviewSubmissionSectionQueryV2,
@@ -206,6 +206,20 @@ export function SubmissionData({
     return () => { cancelAnimationFrame(frame); };
   }, [detail, openWorkspace, submissionId]);
 
+  // One failure per answer, so re-renders keep the reference its details show.
+  const publicationMismatch = useMemo(() => {
+    const publication = publicationState.data;
+    const submission = detail?.submission;
+    return !publication || !submission
+      || (publication.packageId === submission.packageId && publication.version === submission.version)
+      ? null
+      : workshopDataMismatch(
+        'The publication data does not match the review submission.',
+        { subsystem: 'publication', operation: 'get_publication_status' },
+        { code: 'REVIEW_DATA_INTEGRITY_FAILED' },
+      );
+  }, [detail?.submission, publicationState.data]);
+
   const accessError = [
     detailState.error,
     publicationState.error,
@@ -260,13 +274,7 @@ export function SubmissionData({
     ?? (publication ? publicationState.error : undefined);
   const mutationsDisabled = Boolean(staleError);
   const { submission } = detail;
-  if (
-    publication
-    && (
-      publication.packageId !== submission.packageId
-      || publication.version !== submission.version
-    )
-  ) {
+  if (publicationMismatch !== null) {
     return (
       <ReviewPage
         crumbs={crumbs}
@@ -276,12 +284,7 @@ export function SubmissionData({
         <ReviewFrameFailure
           fallbackTitle={translateCopy("reviewerrorview.reviewDataIsTemporarilyUnavailable")}
           contextDescription={translateCopy("reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf")}
-          error={publicationState.error ?? new WorkshopDataError(
-            'decode',
-            'The publication data does not match the review submission.',
-            null,
-            'REVIEW_DATA_INTEGRITY_FAILED',
-          )}
+          error={publicationState.error ?? publicationMismatch}
           onRetry={publicationState.mutate}
           returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
         />

@@ -49,6 +49,7 @@ import {
   type PendingAuthRedirect,
   type ResolvedAuthResultMessage,
 } from '@daoyuan/auth/contracts';
+import { readResponseJson } from '@daoyuan/monitoring/request-failure';
 import { observeRequestLifetime } from '@daoyuan/monitoring/request-lifetime';
 import { z } from 'zod';
 import * as Effect from 'effect/Effect';
@@ -136,35 +137,26 @@ const fetchAuthEndpoint = Effect.fn('auth.browser.fetch-auth-endpoint')(function
   return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error, request } } };
 });
 
-const readJsonBody = Effect.fn('auth.browser.read-json-body')(function* (
+/** The response's JSON as an Auth result. An aborted read keeps its own rejection. */
+function readJsonBody(
   response: Response,
   stage: AuthFailureStage,
   signal: RequestInit['signal'],
-): Effect.fn.Return<AuthHttpResult<unknown>, unknown> {
-  const read = yield* Effect.result(portStep(() => response.text()));
-  if (read._tag === 'Failure') {
-    const error = read.failure;
-    if (signal?.aborted) return yield* Effect.fail(error);
-    return {
-      kind: 'failure',
-      failure: {
-        kind: 'retryable', stage, reason: 'network',
-        diagnostics: { error, status: response.status, failureId: responseFailureId(response) },
-      },
-    };
-  }
-  try {
-    return { kind: 'success', value: JSON.parse(read.success) as unknown };
-  } catch (error) {
-    return {
-      kind: 'failure',
-      failure: {
-        kind: 'terminal', stage, reason: 'response-not-json',
-        diagnostics: { error, status: response.status, failureId: responseFailureId(response) },
-      },
-    };
-  }
-});
+): Effect.Effect<AuthHttpResult<unknown>, unknown> {
+  return readResponseJson(response).pipe(
+    Effect.map((value): AuthHttpResult<unknown> => ({ kind: 'success', value })),
+    Effect.catch(({ reason, cause }): Effect.Effect<AuthHttpResult<unknown>, unknown> => {
+      if (reason === 'response-interrupted' && signal?.aborted) return Effect.fail(cause);
+      const diagnostics = { error: cause, status: response.status, failureId: responseFailureId(response) };
+      return Effect.succeed({
+        kind: 'failure',
+        failure: reason === 'response-interrupted'
+          ? { kind: 'retryable', stage, reason, diagnostics }
+          : { kind: 'terminal', stage, reason, diagnostics },
+      });
+    }),
+  );
+}
 
 /** Frees an unread body without waiting; the HTTP status is the failure the caller returns. */
 function discardBody(response: Response): void {
@@ -235,6 +227,13 @@ function isRetryableFailure(result: AuthHttpResult<unknown>): boolean {
   return result.kind === 'failure' && result.failure.kind === 'retryable';
 }
 
+/** Says how many reads were made, so a report tells a failed recovery from a first failure. */
+function withAttempts<Value>(result: AuthHttpResult<Value>, attempts: number): AuthHttpResult<Value> {
+  return result.kind === 'failure' && result.failure.diagnostics !== undefined
+    ? { kind: 'failure', failure: { ...result.failure, diagnostics: { ...result.failure.diagnostics, attempts } } }
+    : result;
+}
+
 function requireSameOriginSessionPath(value: string): string {
   const base = new URL('https://auth.daoyuan.invalid');
   const resolved = new URL(value, base);
@@ -266,7 +265,9 @@ function createHttpPort(
     : requireSameOriginSessionPath(options.sessionFallbackPath);
   return Object.freeze({
     readSession(signal) {
+      let attempts = 0;
       return runPromise(Effect.gen(function* () {
+        attempts += 1;
         const requestOptions: RequestInit = {
           credentials: 'include',
           cache: 'no-store',
@@ -289,6 +290,7 @@ function createHttpPort(
             )) : primary;
       }).pipe(
         Effect.repeat({ schedule: sessionReadBackoff, while: isRetryableFailure }),
+        Effect.map((result) => withAttempts(result, attempts)),
       ), { runner: options.runner, signal });
     },
     probeEmbedCookie(signal) {

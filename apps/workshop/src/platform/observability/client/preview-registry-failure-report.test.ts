@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { workshopFailureFingerprint } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import type { WorkshopPreviewWorkerLike } from '@daoyuan/previewer/workshop/client/session';
 import type { Envelope, ErrorEvent } from '@sentry/core';
@@ -22,11 +23,11 @@ vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 async function createFixture(startPreview = true) {
   vi.resetModules();
-  const [registry, preview, errors, policy, reporting, failures] = await Promise.all([
+  const [registry, preview, errors, details, reporting, failures] = await Promise.all([
     import('@daoyuan/registry/client/consumer-session'),
     import('@daoyuan/previewer/workshop/client/session'),
     import('@daoyuan/previewer/workshop/client/errors'),
-    import('@daoyuan/previewer/workshop/session/failure-policy'),
+    import('@daoyuan/previewer/workshop/session/failure-details'),
     import('@daoyuan/workshop-observability/browser-reporter'),
     import('@daoyuan/domain/registry/consumer-failure'),
   ]);
@@ -52,17 +53,7 @@ async function createFixture(startPreview = true) {
   });
   const pending = startPreview ? session.start().catch((error: unknown) => error) : Promise.resolve(null);
 
-  function present(error: unknown) {
-    const disposition = policy.classifyWorkshopPreviewFailure(error);
-    if (disposition.report !== null) {
-      reporting.reportWorkshopClientFailure(error, {
-        failureId: disposition.ui?.error.failureId ?? undefined,
-        subsystem: 'registry', operation: 'local_preview_start',
-        errorProjection: disposition.report.projection,
-      }, { capture: disposition.report.error });
-    }
-    return disposition;
-  }
+  const present = (error: unknown) => details.reportWorkshopPreviewFailure(error, 'start');
 
   return {
     ...reporting, ...errors, ...failures, source, session, pending, rejectLoad, disconnect, present,
@@ -98,19 +89,18 @@ describe('Registry failures through Local Preview startup and browser delivery',
 
     const error = await fixture.pending;
     expect(error).toBeInstanceOf(fixture.WorkshopPreviewSessionTerminatedError);
-    const disposition = fixture.present(error);
-    expect(disposition.report).toBeNull();
-    expect(disposition.ui).toMatchObject({ target: 'action', error: { code: 'session-ended' } });
+    expect(fixture.present(error)).toMatchObject({ target: 'action', error: { code: 'session-ended' } });
     expect(destination.reports).toEqual([]);
     expect(console.error).not.toHaveBeenCalled();
     fixture.dispose();
   });
 
-  it('keeps the wrapper deliverable when the original report had no reporter', async () => {
+  it('keeps one operation and one group when the reporter is installed after the failure', async () => {
     const fixture = await createFixture();
-    const original = new fixture.WorkshopRegistrySnapshotUnavailableError('INDEX_INTEGRITY_INVALID', {
-      cause: new Error('Index digest mismatch'),
+    const original = new fixture.WorkshopRegistrySnapshotUnavailableError('INDEX_TRANSFER_INTERRUPTED', {
+      cause: new TypeError('network error'),
     });
+    original.stage = 'index-read';
     fixture.rejectLoad(original);
     const wrapper = await fixture.pending;
     const destination = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
@@ -122,11 +112,14 @@ describe('Registry failures through Local Preview startup and browser delivery',
     expect(destination.reports).toHaveLength(1);
     expect(destination.reports[0]).toMatchObject({
       failure: {
-        failureId: original.failureId, operation: 'local_preview_start',
-        error: { phase: 'registry-load', reason: 'INDEX_INTEGRITY_INVALID' },
+        failureId: original.failureId, operation: 'load_consumer_snapshot',
+        stage: 'index-read', error: { reason: 'INDEX_TRANSFER_INTERRUPTED' },
       },
       error: original,
     });
+    // The same group a page whose reporter was ready from the start reports into.
+    expect(workshopFailureFingerprint(destination.reports[0]!.failure))
+      .toEqual(['workshop', 'component', 'registry_snapshot', 'INDEX_TRANSFER_INTERRUPTED', 'index-read']);
     fixture.dispose();
   });
 
@@ -155,7 +148,8 @@ describe('Registry failures through Local Preview startup and browser delivery',
       await vi.dynamicImportSettled();
       const cause = new TypeError('Descriptor connection interrupted');
       const original = new fixture.WorkshopRegistrySnapshotUnavailableError('DESCRIPTOR_SOURCE_UNAVAILABLE', { cause });
-      original.diagnostic = { phase: 'descriptor-fetch' };
+      original.stage = 'descriptor-fetch';
+      original.diagnostic = { deadlineMs: 30_000 };
       fixture.rejectLoad(original);
       const wrapper = await fixture.pending;
       fixture.present(wrapper);
@@ -168,9 +162,11 @@ describe('Registry failures through Local Preview startup and browser delivery',
       expect(events).toHaveLength(1);
       expect(events[0]).toMatchObject({
         tags: { 'workshop.failure_id': original.failureId, 'workshop.operation': 'load_consumer_snapshot' },
+        fingerprint: ['workshop', 'component', 'registry_snapshot', 'DESCRIPTOR_SOURCE_UNAVAILABLE', 'descriptor-fetch'],
         contexts: {
           WorkshopRegistrySnapshotUnavailableError: {
-            diagnostic: { phase: 'descriptor-fetch' },
+            stage: 'descriptor-fetch',
+            diagnostic: { deadlineMs: 30_000 },
             previewConsumer: { operation: 'local_preview_start', stage: 'registry-load' },
           },
         },

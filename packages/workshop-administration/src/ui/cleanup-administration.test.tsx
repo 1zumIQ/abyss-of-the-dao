@@ -239,7 +239,7 @@ describe('ScriptReviewReportCleanupSection', () => {
       fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.summary }));
 
       await waitFor(() => expect(reporter.reports).toHaveLength(1));
-      expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'reprocess_cleanup' });
+      expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'reprocess_script_review_report_cleanup' });
     });
   });
 

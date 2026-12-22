@@ -3,14 +3,14 @@ import { localize, type Locale, type LocalizedText } from '@daoyuan/i18n/core';
 import { useLocale } from '@daoyuan/i18n/react';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { presentWorkshopMutationFailure } from '@daoyuan/workshop-client/shell/client-http';
-import type { WorkshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { administrationConflictPresentation } from './administration-conflict-presentation';
 
 export type AdministrationNoticeState = Readonly<{
   tone: 'success' | 'error';
   text: LocalizedText;
   error?: unknown;
-  details?: WorkshopMutationFailureDetails | null;
+  details?: WorkshopFailureDetailsData | null;
 }>;
 
 export function resolveAdministrationMessage(text: LocalizedText, locale: Locale, error?: unknown): string {

@@ -62,6 +62,9 @@ export function presentWorkshopRegistryFailure(
       return presentWorkshopRegistryFailureCategory('runtime', locale);
     case 'DESCRIPTOR_SOURCE_UNAVAILABLE':
     case 'INDEX_SOURCE_UNAVAILABLE':
+    // The connection dropped mid-body: nothing is known to be wrong with the content.
+    case 'DESCRIPTOR_TRANSFER_INTERRUPTED':
+    case 'INDEX_TRANSFER_INTERRUPTED':
       return presentWorkshopRegistryFailureCategory('connectivity', locale);
     case 'DESCRIPTOR_EXPIRED':
       return presentWorkshopRegistryFailureCategory('freshness', locale);

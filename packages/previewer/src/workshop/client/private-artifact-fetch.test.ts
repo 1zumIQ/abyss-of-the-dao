@@ -611,8 +611,8 @@ describe('Workshop private artifact client', () => {
       expect(capability).toMatchObject({ reason: 'temporarily-unavailable', stage: 'capability', detail: 'network', status: null });
       await vi.waitFor(() => expect(reporter.reports).toHaveLength(2));
       expect(reporter.reports.map(({ failure }) => failure.error)).toEqual([
-        expect.objectContaining({ phase: 'artifact', classification: 'network' }),
-        expect.objectContaining({ phase: 'capability', classification: 'network' }),
+        expect.objectContaining({ phase: 'artifact', reason: 'temporarily-unavailable', code: 'WORKSHOP_PRIVATE_ARTIFACT_ARTIFACT_NETWORK' }),
+        expect.objectContaining({ phase: 'capability', reason: 'temporarily-unavailable', code: 'WORKSHOP_PRIVATE_ARTIFACT_CAPABILITY_NETWORK' }),
       ]);
       expect(reporter.reports.map(({ failure }) => failure.error)).not.toContainEqual(
         expect.objectContaining({ providerStatus: expect.anything() }),

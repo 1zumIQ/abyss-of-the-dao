@@ -2,7 +2,6 @@ import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { NextRequest, NextResponse } from 'next/server';
 import { runServerEffect } from '@daoyuan/monitoring/effect';
-import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 import { completeDiscordOAuthCallback } from '@daoyuan/auth/wiki/discord-oauth';
 import { derivePseudonymousConsumerSubject } from '@daoyuan/auth/server/dpop-consumer';
 import {
@@ -54,7 +53,7 @@ export function GET(request: NextRequest): Promise<Response> {
   return runServerEffect(completeCallback(request).pipe(
     Effect.catchTag('DiscordOAuthConfigInvalid', ({ cause }) => Effect.sync(() => {
       const failureId = logWikiServerFailure({
-        event: 'oauth_callback_failure', stage: 'config', reason: 'invalid-config', ...readRuntimeFailureFacts(cause),
+        event: 'oauth_callback_failure', stage: 'config', reason: 'invalid-config',
       }, cause);
       return authServiceUnavailable(failureId);
     })),

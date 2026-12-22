@@ -9,12 +9,12 @@ function serverRenderedError(renderDigest: string): Error {
 
 describe('Wiki failure handles', () => {
   it('offers to send a failure the browser raised', () => {
-    expect(wikiClientFailureHandle(new Error('client render failed'), 'render_route').upload).toEqual(expect.any(Function));
+    expect(wikiClientFailureHandle(new Error('client render failed'), { operation: 'render_route' }).upload).toEqual(expect.any(Function));
   });
 
   it('names a server-rendered failure by its render digest and offers no send, as the server recorded it', () => {
     const error = serverRenderedError('3985550598');
-    const handle = wikiClientFailureHandle(error, 'render_route');
+    const handle = wikiClientFailureHandle(error, { operation: 'render_route' });
 
     const report = formatWikiFailureReport({ reference: handle.failureId, operation: 'render_route', error });
 

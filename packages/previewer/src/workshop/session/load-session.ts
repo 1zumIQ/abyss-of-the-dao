@@ -2,7 +2,6 @@
 
 import * as Effect from 'effect/Effect';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   listMissingEmbedCapabilities,
@@ -10,6 +9,7 @@ import {
   type EmbedCapabilities,
   type EmbedCapability,
 } from '@daoyuan/embed/host/capabilities';
+import { importClientModule } from '@daoyuan/monitoring/client-module';
 import {
   WorkshopPreviewBootstrapError,
 } from '@daoyuan/previewer/workshop/client/errors';
@@ -65,11 +65,12 @@ export function loadBrowserWorkshopPreviewSession(input: Readonly<{
       return yield* Effect.fail(new WorkshopPreviewBootstrapError('browser-capabilities', { missingCapabilities }));
     }
 
-    const [sessionModule, workerFactory, registryResourceReader] = yield* portStep(() => Promise.all([
-      input.loadModule(),
-      input.loadWorkerFactory(),
-      input.loadRegistryResourceReader(),
-    ])).pipe(Effect.mapError((error) => new WorkshopPreviewBootstrapError('session-module-load', {
+    // Each part names itself, so every action that meets one missing part reports the same component.
+    const [sessionModule, workerFactory, registryResourceReader] = yield* Effect.all([
+      importClientModule('preview_session', input.loadModule),
+      importClientModule('preview_worker', input.loadWorkerFactory),
+      importClientModule('registry_resource_reader', input.loadRegistryResourceReader),
+    ], { concurrency: 'unbounded' }).pipe(Effect.mapError((error) => new WorkshopPreviewBootstrapError('session-module-load', {
       cause: error,
     })));
 

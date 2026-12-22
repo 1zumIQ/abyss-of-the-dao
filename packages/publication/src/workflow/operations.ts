@@ -45,6 +45,8 @@ export {
 export type PublicationWorkflowOperationContext = Readonly<{
   /** The Workflow instance, reported with failures of this attempt. */
   executionId: string;
+  /** The release publication, when the run's durable input names one. */
+  workItemId?: string;
   attempt: number;
   /** The Workflow step will not retry this attempt. */
   finalAttempt: boolean;
@@ -101,6 +103,7 @@ function executeOperation<Value, Phase extends PublicationWorkflowOperationPhase
     ? Effect.fail(new PublicationWorkflowRetryError(
         execution.failure.safeMessage,
         execution.retryAfterMs,
+        { cause: execution.cause },
       ))
     : Effect.succeed(execution)));
 }

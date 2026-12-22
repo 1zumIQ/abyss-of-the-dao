@@ -19,14 +19,12 @@ export function useWikiRouteFailureReporting(operation: string, reportingAvailab
     const loadReporter = portStep(() => import('./failure'));
     return {
       report: (error) => runPromise(loadReporter.pipe(Effect.map(({ formatWikiFailureReport, reportWikiClientFailure }) => {
-        const failure = reportWikiClientFailure(error, operation);
-        return formatWikiFailureReport({
-          reference: failure.failureId, operation: failure.operation, time: Date.now(), error,
-        });
+        const reference = reportWikiClientFailure(error, { operation });
+        return formatWikiFailureReport({ reference, operation, time: Date.now(), error });
       }))),
       ...(reportingAvailable ? {
         upload: (error: Error) => runPromise(loadReporter.pipe(
-          Effect.andThen(({ sendWikiClientFailure }) => portStep(() => sendWikiClientFailure(error, operation))),
+          Effect.andThen(({ sendWikiClientFailure }) => portStep(() => sendWikiClientFailure(error, { operation }))),
         )),
       } : {}),
     };

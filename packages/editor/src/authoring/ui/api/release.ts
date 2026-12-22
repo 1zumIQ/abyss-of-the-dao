@@ -14,19 +14,20 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
+  authoring,
   draftPath,
   encoded,
   jsonRequest,
   requestEnvelope,
-  requestVersionedData,
 } from './request';
 
 export function getDraftDiff(
   draftId: string,
 ): Promise<WorkshopAuthoringDraftDiffTransport> {
-  return requestVersionedData(
+  return requestEnvelope(
     draftPath(draftId, '/diff'),
     workshopAuthoringDraftDiffTransportCodec.decodedSchema.transform(({ data }) => data),
+    authoring('get_draft_diff'),
   );
 }
 
@@ -38,6 +39,7 @@ export function startValidation(
     const response = yield* awaitPort(requestEnvelope(
       draftPath(draftId, '/validation-runs'),
       workshopAuthorValidationRunTransportResponseSchemaV1,
+      { subsystem: 'validation', operation: 'validate_draft' },
       jsonRequest('POST', {
         schemaVersion: 1,
         data: { draftId, expectedRevision },
@@ -54,6 +56,7 @@ export function getValidationRun(
     const response = yield* awaitPort(requestEnvelope(
       `/workshop/api/validation-runs/${encoded(validationRunId)}`,
       workshopAuthorValidationRunTransportResponseSchemaV1,
+      { subsystem: 'validation', operation: 'get_validation_run' },
     ));
     return response.data;
   }));
@@ -67,6 +70,7 @@ export function submitDraft(
     const response = yield* awaitPort(requestEnvelope(
       draftPath(draftId, '/submissions'),
       workshopAuthorSubmitDraftTransportResponseSchemaV1,
+      { subsystem: 'validation', operation: 'submit_draft' },
       jsonRequest('POST', {
         schemaVersion: 1,
         data: { draftId, expectedRevision },

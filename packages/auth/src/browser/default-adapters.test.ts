@@ -203,7 +203,7 @@ describe.each([
 ])('$stage response body', ({ stage, request }) => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('returns a retryable network failure when the body transfer is interrupted', async () => {
+  it('tells an interrupted body transfer from a request without a response', async () => {
     const error = new TypeError('Failed to fetch');
     const failureId = 'd98249f0-385e-4242-a3b9-1a1f9f143c8a';
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(new ReadableStream({
@@ -215,7 +215,7 @@ describe.each([
     const result = await request();
     expect(result).toMatchObject({
       kind: 'failure',
-      failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { status: 200, failureId } },
+      failure: { kind: 'retryable', stage, reason: 'response-interrupted', diagnostics: { status: 200, failureId } },
     });
     expect(result.kind === 'failure' && result.failure.diagnostics?.error).toBe(error);
   });
@@ -337,6 +337,7 @@ describe('default session HTTP adapter', () => {
 
       const result = await read;
       expect(result.kind === 'failure' && result.failure.diagnostics?.error).toBe(last);
+      expect(result).toMatchObject({ failure: { reason: 'network', diagnostics: { attempts: 4 } } });
       expect(fetchMock).toHaveBeenCalledTimes(4);
       expect(delays[1]).toBeGreaterThan(delays[0]!);
       expect(delays[2]).toBeGreaterThan(delays[1]!);
@@ -390,6 +391,7 @@ describe('default session HTTP adapter', () => {
           diagnostics: {
             error: rejection,
             request: { endpoint: '/session', elapsedMs: expect.any(Number), pageHidden },
+            attempts: expect.any(Number),
           },
         },
       });

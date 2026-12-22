@@ -31,10 +31,10 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Script Review Agent sandbox | — |
 | Maintenance (`10 */2` Cron) | Other overdue items are listed only in cleanup administration |
 | Wiki publication requests | A created instance that never runs shows only in the Workflows dashboard |
-| Wiki publication Workflow | Step attempts before the last are not recorded; the run record repeats if Workflows replays a finished run. [Runbook](./wiki-datasets.md#signals) |
+| Wiki publication Workflow | The run record repeats if Workflows replays a finished run. [Runbook](./wiki-datasets.md#signals) |
 | Wiki generation Workflow | Lane results are logged, not stored; Agent rounds show only as Workflow steps |
-| Cleanup Queues | Asset expiry has no provider step to report |
-| Registry metadata Queue | — |
+| Cleanup Queues | Asset expiry has no provider step to report; [redelivery policy](./observability.md#repeated-attempts) |
+| Registry metadata Queue | A redelivery that fails differently is a warning until the last delivery; an unknown dependency target reads `catalog_invalid`, and the target is only in the cause |
 | Registry reads, current/Index | — |
 | Downloads, counters | — |
 | Asset upload/normalization | Upload intent, attachment and preview paths keep their existing phases |
@@ -56,9 +56,9 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 
 | Workflow | Entry → owner | Stages | Terminal records | Remaining gaps |
 | --- | --- | --- | --- | --- |
-| Applause read/write | `api/applause/**` | `wiki.applause.*`, `wiki.redis.*` | `applause_api_failure`; identical 503 records are limited to one per 30 s and the next one counts the skipped ones in `suppressedRecords`; 1% sampled rate-limit records carry `sampleRate` | Applause 503 responses carry no failure ID, because the matching record may be suppressed |
+| Applause read/write | `api/applause/**` | `wiki.applause.*`, `wiki.redis.*` | `applause_api_failure` with its operation (`apply_applause`, `read_applause_quota`, `read_applause_rankings`, `read_applause_weekly_rankings`); identical 503 records are limited to one per 30 s and the next one counts the skipped ones in `suppressedRecords`; 1% sampled rate-limit records carry `sampleRate` | Applause 503 responses carry no failure ID, because the matching record may be suppressed |
 | Weekly Cron revalidation | `scheduled` → `cron-revalidate` | `dispatch`, `response` | `[applause-cron]` info; `applause_cron_failure` + Sentry with `scheduledAt`, route status, redirect pathname and `revalidation` (`unknown` after a dispatch exception, `not_confirmed` after a rejected response); the error is rethrown, so the scheduled invocation still fails | The run is not retried. Since the [Response Store purge patch](../../patches/README.md#workers-response-store-purge-acknowledgement), a rejected response is expected while refused edge purges, including other purges' work, are still queued on the Wiki's store; the store's alarm still completes them |
-| Image optimization | native `fetch` → `WikiImageBinding` | `wiki.image.source_fetch`, `wiki.image.source_body`, `wiki.image.transform` | `wiki_image_failure` (non-404) with `stage` (`config`, `source`, `source_response`, `transform`, `transform_response`), provider status/code and `rejection` (`status`, `content_type`, `missing_body`); source transport failures add fetch-to-header and first-byte durations beside the existing phase duration, bytes read and safe response metadata (content type/length/encoding, cache status/age/colo); 5xx responses carry `X-DaoYuan-Failure-Id`; discarding a rejected body cannot replace the rejection | — |
+| Image optimization | native `fetch` → `WikiImageBinding` | `wiki.image.source_fetch`, `wiki.image.source_body`, `wiki.image.transform` | `wiki_image_failure` (non-404), operation `optimize_image`, with `stage` (`config`, `source_response`, `transform_response` or the failed phase, such as `wiki.image.source_body`), provider status/code and `rejection` (`status`, `content_type`, `missing_body`); source transport failures add fetch-to-header and first-byte durations beside the existing phase duration, bytes read and safe response metadata (content type/length/encoding, cache status/age/colo); 5xx responses carry `X-DaoYuan-Failure-Id`; discarding a rejected body cannot replace the rejection | — |
 | Discord OAuth callback | `api/auth/discord/callback` | stage variable | `oauth_callback_failure` + `providerRequest/Reason/Status`, runtime facts | — |
 | Other Auth routes (session, logout, avatar, embed, OAuth start, DPoP and external attempts) | `api/auth/**` except the callback, through `defineAuthRoute` in `platform/auth/server` | Fixed operation and actual route stage | `auth_request_failure` with original exception and a correlated 503; normal 4xx/pending responses stay silent | — |
 | Catalog/search, pages | vinext | platform | Workers Issues (5xx, uncaught) | No application spans; static data reads |
@@ -119,11 +119,10 @@ unavailable inputs) as explicit Worker reply fields, so the action notice,
 copied report and Sentry error context agree; diagnostics stay copyable with
 remote reporting off. The action notice uses the preflight overlay's reason and
 subject text and offers a new check only for evidence that was not yet loaded.
-Copied Tavern reports state the known outcome (`not-modified`,
-`partially-written`, `possibly-partial`, `written-unverified`, `written` or
-`unknown`), and the Workshop event's `workshop.outcome` tag records the same
-fact (`partially-written` is `partial`; a possibly partial apply is `unknown`,
-not a known partial change); a session that
+Copied Tavern reports and both events state one outcome (a possibly partial
+apply is `unknown`, not a known partial change); the copied `Tavern change` line
+adds the finer state (`not-modified`, `partially-written`, `possibly-partial`,
+`written-unverified`, `written` or `unknown`); a session that
 ends while an apply awaits its result is presented and copied as unknown
 completion. The preflight overlay shows the reason, code and subject with the
 bounded comparison evidence (four IDs per fact, the rest counted); the copied
@@ -226,7 +225,7 @@ lifecycle in [schema evolution](../architecture/schema-evolution.md).
 | Local Preview main, selected-detail and apply-plan Worker channels | Current-only, one build and session: v4, v3, apply reply v3 | Failure code, stage, reason, subject, bounded evidence or `evidenceOmission`, and the exception as bounded name/message/stack text with up to five causes | An unexpected failure's reply carries the `failureId` of the Worker's Console record, which the page reuses | `worker-failure-report.test.ts` (real Worker responders and codecs, structured clone, session, serialized Sentry envelope, copied report); built-dist Chromium and WebKit test of the emitted Worker | Error own properties are not carried; the selected-detail failure panel shows no copyable ID |
 | Nested resolver Worker | Current-only, same build: v2 | Solver failure stage, exception text, known Worker error source locations and retained omission counts when forwarded to the page | The preview Worker wraps the resolver failure as the cause of its own; the page reports it once | `resolver-channel.test.ts` (both realms, structured clone, browser-shaped `ErrorEvent`) | A solver rejection is recorded only in the Worker Console; the check stays incomplete |
 | Worker `error` events | Browser platform | Message, file, line and column; `error` is null in Chromium and WebKit | — | Chromium and WebKit probe; `worker-exception.test.ts`, `worker-channel.test.ts` | `ErrorEvent` covers parsing, evaluation and runtime errors and is read as `worker-runtime`; a plain Event stays `worker-load` without detailed script error information |
-| Workshop page and Tavern host MessagePort | Independent Scripts release; host messages v1–v9 | v8 failure `evidence`: Ledger, writes, completion, verification, failed host read | `workshop.action_id` and `daoyuan.action_id` in both runtimes' events | Host message codec fixtures and bridge tests | A v7 host or a lost terminal leaves the evidence unavailable |
+| Workshop page and Tavern host MessagePort | Independent Scripts release; host messages v1–v13 | Failure `evidence`: Ledger, writes, completion, verification, failed host read (v8), refusing guard and final-readback facts (v13) | `workshop.action_id` and `daoyuan.action_id` in both runtimes' events | Host message codec fixtures and bridge tests | A v7 host or a lost terminal leaves the evidence unavailable |
 | Creator and Workshop opening-directory iframe | Independent bridge v1 | `reason`, `httpStatus`, `failureId`, `retryAfterSeconds` | The forwarded server failure ID, read from either header | Bridge and route tests | Older bridges send only the code |
 | Workshop, Wiki and Check IP HTTP responses | Additive headers; historical responses may omit them | `X-DaoYuan-Failure-Id` (Workshop also sends the original `X-Workshop-Failure-Id`); public bodies keep their code-only envelopes | The browser event reuses the server record's ID and keeps the response's Ray ID; a response mapped from an error an inner owner already logged carries that record's ID | Route and client tests, `failure-reference.test.ts` | Applause 503 responses carry no ID |
 | Workshop to notification Worker RPC | Service binding | Result codes; an RPC exception as the Workshop record's `cause` | Notification ID (`workItemId`) and time | Handler tests with stubs and a real binding in the workerd suite | The Worker's own record ID does not cross the RPC |

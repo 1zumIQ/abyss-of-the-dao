@@ -9,10 +9,9 @@ import {
 import { WorkshopTavernBridgeActionError } from './errors';
 import {
   presentWorkshopTavernActionError,
-  shouldReportWorkshopTavernActionError,
   type WorkshopTavernAction,
 } from './tavern-action-error';
-import { workshopTavernStateOutcome } from './tavern-diagnostics';
+import { shouldReportWorkshopTavernActionError, workshopTavernStateChange } from './tavern-diagnostics';
 
 type ControllerCode = WorkshopTavernBridgeActionError['controllerCode'];
 
@@ -74,7 +73,7 @@ describe('Tavern action failure presentation', () => {
           expectPresentable('apply', error);
           expect(typeof shouldReportWorkshopTavernActionError(error)).toBe('boolean');
 
-          const outcome = workshopTavernStateOutcome(error);
+          const outcome = workshopTavernStateChange(error);
           // A failure that may have written is never shown as leaving Tavern untouched.
           if (partial || code === 'apply-outcome-unknown') expect(outcome).not.toBe('not-modified');
           else expect(outcome).toBe('not-modified');
@@ -148,7 +147,7 @@ describe('Tavern state outcome with host write evidence', () => {
                   ...(verification === undefined ? {} : { verification }),
                 };
               const error = new WorkshopTavernBridgeActionError(code, partial, diagnostic, 'action', evidence);
-              const outcome = workshopTavernStateOutcome(error);
+              const outcome = workshopTavernStateChange(error);
               const finalStage = diagnostic?.stage === 'apply-final-verification';
 
               if (partial || code === 'apply-outcome-unknown') expect(outcome).not.toBe('not-modified');

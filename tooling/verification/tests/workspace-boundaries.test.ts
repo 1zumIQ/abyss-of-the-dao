@@ -105,6 +105,8 @@ describe('workspace boundary registries', async () => {
       allowedRoots: [
         'packages/tavern-runtime/src/host-operations',
         'packages/effect-kit/src/timer-port.ts',
+        'packages/monitoring/src/failure-facts.ts',
+        'packages/monitoring/src/failure-grouping.ts',
         'packages/monitoring/src/failure-limits.ts',
       ],
       forbiddenPackages: ['effect', 'zod'],

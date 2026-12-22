@@ -1,28 +1,24 @@
 'use client';
-import * as Effect from 'effect/Effect';
+import { z } from 'zod';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   workshopAuthoringErrorCodeSchema,
   workshopAuthoringErrorPresentation,
 } from '@daoyuan/editor/domain/contracts';
-import { reportWorkshopClientFailure, type WorkshopClientFailureContext } from '@daoyuan/workshop-observability/browser-reporter';
-import { z } from 'zod';
-import { readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
-import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
-
 import {
-  parseRetryAfterMilliseconds,
+  exchangeWorkshopJson,
+  requestWorkshopData,
   workshopDataErrorEnvelopeSchema,
-  WorkshopDataError,
+  type WorkshopExchangeFailure,
+  type WorkshopRequestReport,
 } from '@daoyuan/workshop-client/data';
 
 import {
+  authoringMutationOutcome,
   WorkshopAuthoringApiError,
   DraftMutationRequestError,
   DraftRevisionConflictError,
-  recordAuthoringRequestFailure,
 } from '../failures';
 export {
   WorkshopAuthoringApiError,
@@ -30,10 +26,10 @@ export {
   presentWorkshopAuthoringFailure,
 } from '../failures';
 
-const envelopeSchema = z.object({
-  schemaVersion: z.literal(1),
-  data: z.unknown(),
-});
+/** The authoring handler that answers a request, which its failure report names. */
+export function authoring(operation: string): WorkshopRequestReport {
+  return { subsystem: 'authoring', operation };
+}
 
 export function encoded(value: string): string {
   return encodeURIComponent(value);
@@ -51,10 +47,6 @@ export function jsonRequest(method: string, body: unknown): RequestInit {
     body: JSON.stringify(body),
   };
 }
-
-type DecodeResult<Value> =
-  | Readonly<{ success: true; data: Value }>
-  | Readonly<{ success: false; error?: unknown }>;
 
 /**
  * A 5xx mutation response leaves the outcome uncertain unless its code reports
@@ -77,180 +69,81 @@ export function mutationFailureError(
   return new WorkshopAuthoringApiError(status, code, message, failureId, retryAfterMilliseconds, options);
 }
 
+type DraftMutationFailure = DraftMutationRequestError | DraftRevisionConflictError | WorkshopAuthoringApiError;
+
+/** The authoring error of a write that failed: a definite refusal, or an outcome the Draft must confirm. */
+function draftMutationFailure(
+  failure: WorkshopExchangeFailure<z.infer<typeof workshopDataErrorEnvelopeSchema>>,
+): DraftMutationFailure {
+  const { reason, status, rejection, failureId, cause } = failure;
+  const options = cause === undefined ? undefined : { cause };
+  const uncertain = (message: string) => (
+    new DraftMutationRequestError(message, true, failureId, null, options, status, reason)
+  );
+  if (status === null) return uncertain("The network connection was interrupted. Confirming the save result.");
+  if (reason === 'response-incompatible') {
+    return uncertain(status < 400
+      ? "The server returned incompatible Workshop data"
+      : "The server returned an incompatible submission result");
+  }
+  if (reason !== 'http-status' || failure.unreadable) return uncertain("The server returned an unrecognized response");
+  const code = rejection?.data.code ?? 'SERVICE_UNAVAILABLE';
+  const message = rejection?.data.message ?? "The Workshop service is temporarily unavailable";
+  if (status === 409 && (code === 'DRAFT_REVISION_CONFLICT' || code === 'VALIDATION_RUN_STALE')) {
+    return new DraftRevisionConflictError(message, failureId, undefined, status);
+  }
+  return mutationFailureError(status, code, message, failureId, failure.retryAfterMilliseconds, options);
+}
+
+/**
+ * Sends one authoring request. A read is a Workshop data read; a write fails
+ * with the authoring errors the Draft coordinator acts on. `report` names the
+ * request as its server handler does.
+ */
 function requestDecodedData<Value>(
   pathname: string,
-  decode: (body: unknown) => DecodeResult<Value>,
+  response: z.ZodType<Value>,
+  report: WorkshopRequestReport,
   init?: RequestInit,
-  acceptedOutcomeStatuses: readonly number[] = [],
+  outcomeStatuses: readonly number[] = [],
 ): Promise<Value> {
-  // The response's Ray ID locates its Worker invocation even without a failure record.
-  let requestId: string | null = null;
-  const mutating = Boolean(init?.method && init.method !== 'GET');
-  return runPromise(Effect.gen(function* () {
-    const response = yield* portStep(() => fetch(pathname, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      ...init,
-    })).pipe(Effect.mapError((cause) => {
-      if (!mutating) {
-        return new WorkshopDataError(
-          'network',
-          "The network connection was interrupted. Try again later.",
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          { cause },
-        );
-      }
-      return new DraftMutationRequestError("The network connection was interrupted. Confirming the save result.", true, undefined, undefined, { cause });
-    }));
-    const failureId = readWorkshopFailureId(response.headers);
-    requestId = readRayIdHeader(response.headers);
-    const body: unknown = yield* portStep(() => response.json()).pipe(Effect.mapError((cause) => {
-      if (!mutating) {
-        if (!response.ok) {
-          return new WorkshopDataError(
-            'http',
-            "The Workshop service is temporarily unavailable",
-            response.status,
-            'SERVICE_UNAVAILABLE',
-            parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
-            failureId,
-            { cause },
-          );
-        }
-        return new WorkshopDataError(
-          'decode',
-          "The server returned unrecognized Workshop data",
-          response.status,
-          undefined,
-          undefined,
-          failureId,
-          { cause },
-        );
-      }
-      return new DraftMutationRequestError(
-        "The server returned an unrecognized response", true, failureId, undefined, { cause },
-        response.status, 'response',
-      );
-    }));
-    return yield* Effect.try({
-      try: () => decodedResponse(response, body, failureId, mutating, decode, acceptedOutcomeStatuses),
-      catch: (error) => error,
-    });
-  }).pipe(Effect.tapError((error) => Effect.sync(() => {
-    reportRequestFailure(error, pathname, requestId);
-  }))));
-}
-
-/** The decoded data of a read response, or the failure it reports. */
-function decodedResponse<Value>(
-  response: Response,
-  body: unknown,
-  failureId: string | null,
-  mutating: boolean,
-  decode: (body: unknown) => DecodeResult<Value>,
-  acceptedOutcomeStatuses: readonly number[],
-): Value {
-  // A non-2xx status may carry a real submission outcome. Only a validated
-  // outcome bypasses the standard error envelope; status alone is not evidence.
-  const parsed = response.ok || acceptedOutcomeStatuses.includes(response.status)
-    ? decode(body)
-    : { success: false } as const;
-  if (parsed.success) return parsed.data;
-  if (!response.ok) {
-    const error = workshopDataErrorEnvelopeSchema.safeParse(body);
-    if (!error.success && mutating && acceptedOutcomeStatuses.includes(response.status)) {
-      throw new DraftMutationRequestError("The server returned an incompatible submission result", true, failureId, null, { cause: parsed.error ?? error.error }, response.status, 'result');
-    }
-    const code = error.success ? error.data.data.code : 'SERVICE_UNAVAILABLE';
-    const message = error.success ? error.data.data.message : "The Workshop service is temporarily unavailable";
-    if (!mutating) {
-      throw new WorkshopDataError(
-        'http',
-        message,
-        response.status,
-        code,
-        parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
-        failureId,
-        error.success ? undefined : { cause: error.error },
-      );
-    }
-    if (
-      response.status === 409
-      && (code === 'DRAFT_REVISION_CONFLICT' || code === 'VALIDATION_RUN_STALE')
-    ) {
-      throw new DraftRevisionConflictError(message, failureId);
-    }
-    throw mutationFailureError(
-      response.status, code, message, failureId,
-      parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
-      error.success ? undefined : { cause: error.error },
-    );
-  }
-  if (!mutating) {
-    throw new WorkshopDataError(
-      'decode',
-      "The server returned incompatible Workshop data",
-      response.status,
-      undefined,
-      undefined,
-      failureId,
-      { cause: parsed.error },
-    );
-  }
-  throw new DraftMutationRequestError("The server returned incompatible Workshop data", true, failureId, null, { cause: parsed.error }, response.status, 'result');
-}
-
-/** Records a failed request for the surface that shows it, and reports the ones nobody can fix by retrying. */
-function reportRequestFailure(error: unknown, pathname: string, requestId: string | null): void {
-  if (error instanceof DraftMutationRequestError || error instanceof WorkshopDataError
-    || error instanceof WorkshopAuthoringApiError || error instanceof DraftRevisionConflictError) {
-    const report: WorkshopClientFailureContext = { subsystem: 'authoring', operation: 'authoring_request',
-      endpoint: pathname,
-      ...(requestId === null ? {} : { requestId }),
-      ...(error.failureId === null ? {} : { failureId: error.failureId }) };
-    // A surface that shows this failure sends it under the same context.
-    recordAuthoringRequestFailure(error, report);
-    if (error instanceof DraftMutationRequestError
-      || (error instanceof WorkshopDataError && (error.kind !== 'http' || (error.status ?? 0) >= 500))
-      || (error instanceof WorkshopAuthoringApiError && error.status >= 500)) {
-      reportWorkshopClientFailure(error, report, { logToConsole: false });
-    }
-  }
+  if (init?.method === undefined || init.method === 'GET') return requestWorkshopData(pathname, response, report, init);
+  return runPromise(exchangeWorkshopJson({
+    target: pathname,
+    init: { credentials: 'same-origin', cache: 'no-store', ...init },
+    response,
+    rejection: workshopDataErrorEnvelopeSchema,
+    outcomeStatuses,
+    report,
+    fail: (failure) => {
+      const error = draftMutationFailure(failure);
+      return { error, code: failure.rejection?.data.code, outcome: authoringMutationOutcome(error) };
+    },
+  }));
 }
 
 export function requestData<Value>(
   pathname: string,
   schema: z.ZodType<Value>,
-  init?: RequestInit,
-): Promise<Value> {
-  return requestDecodedData(pathname, (body) => {
-    const envelope = envelopeSchema.safeParse(body);
-    return envelope.success
-      ? schema.safeParse(envelope.data.data)
-      : { success: false, error: envelope.error };
-  }, init);
-}
-
-export function requestVersionedData<Value>(
-  pathname: string,
-  envelopeReader: z.ZodType<Value>,
+  report: WorkshopRequestReport,
   init?: RequestInit,
 ): Promise<Value> {
   return requestDecodedData(
     pathname,
-    (body) => envelopeReader.safeParse(body),
+    z.object({ schemaVersion: z.literal(1), data: schema }).transform(({ data }) => data as Value),
+    report,
     init,
   );
 }
 
+/** Reads or sends with a schema for the whole envelope, such as one that carries its own version. */
 export function requestEnvelope<Value>(
   pathname: string,
   schema: z.ZodType<Value>,
+  report: WorkshopRequestReport,
   init?: RequestInit,
-  acceptedOutcomeStatuses: readonly number[] = [],
+  /** Error statuses that may carry a real submission outcome; only a body `schema` accepts is one. */
+  outcomeStatuses: readonly number[] = [],
 ): Promise<Value> {
-  return requestDecodedData(pathname, (body) => schema.safeParse(body), init, acceptedOutcomeStatuses);
+  return requestDecodedData(pathname, schema, report, init, outcomeStatuses);
 }

@@ -256,7 +256,7 @@ function tavernState(step: string, session: string): Pick<WorkshopPreviewContext
             status: 'failed',
             action: 'apply',
             message: { kind: 'text', key: 'checkIncomplete' },
-            diagnostic: { code: 'preflight-incomplete', operation: 'tavern-apply', stage: 'preflight', outcome: 'not_sent' },
+            diagnostic: { code: 'preflight-incomplete', operation: 'tavern-apply', stage: 'preflight', outcome: 'not_submitted' },
           }
             : { status: 'idle' };
   const bridge: TavernBridge = session === 'connecting' ? { status: 'connecting' }

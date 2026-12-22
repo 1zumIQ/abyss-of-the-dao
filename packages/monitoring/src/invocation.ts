@@ -382,3 +382,19 @@ export function markWorkflowStep<Args extends unknown[], Result>(
     );
   };
 }
+
+type StepRetries = Readonly<{ retries?: Readonly<{ limit?: unknown }> }>;
+
+/**
+ * Whether a failed Workflow step attempt was the step's last, by the rule the
+ * runtime and the Sentry SDK follow: it throws a `NonRetryableError`, or no
+ * retry is left. Undefined when the runtime gave neither fact.
+ */
+export function isLastStepAttempt(error: unknown, context: unknown, policy: unknown): boolean | undefined {
+  if (error instanceof Error && (error.name === 'NonRetryableError' || error.message.startsWith('NonRetryableError'))) {
+    return true;
+  }
+  const { attempt, config } = (context ?? {}) as Readonly<{ attempt?: unknown; config?: StepRetries }>;
+  const limit = config?.retries?.limit ?? (policy as StepRetries | undefined)?.retries?.limit;
+  return typeof attempt === 'number' && typeof limit === 'number' ? attempt > limit : undefined;
+}

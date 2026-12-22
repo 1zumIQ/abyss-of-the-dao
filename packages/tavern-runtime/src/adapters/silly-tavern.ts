@@ -19,8 +19,6 @@ import {
   workshopTavernLocatorName,
   type WorkshopTavernFailureDiagnostic,
   boundWorkshopTavernFailureEvidenceV3,
-  workshopTavernConflictCheckpointSchemaV1,
-  workshopTavernConflictOriginSchemaV1,
   workshopTavernFailureDiagnosticSchemaV6,
   type WorkshopTavernConflictCheckpoint,
   type WorkshopTavernConflictOrigin,
@@ -70,7 +68,6 @@ import { withHostReadDeadline } from '../host-operations/deadline';
 import {
   isMutationConflict,
   readMutationConflict,
-  readMutationConflictAttribution,
   readMutationConflictCacheEvidence,
   WorkshopTavernHostError,
   type MutationConflict,
@@ -455,8 +452,10 @@ function adapterFailureMessage(reason: WorkshopTavernFailureDiagnostic['reason']
 }
 
 export class WorkshopTavernAdapterError extends Error {
+  readonly _tag = 'WorkshopTavernAdapterError';
   readonly code = 'WORKSHOP_TAVERN_ADAPTER_INCOMPATIBLE' as const;
   readonly diagnostic: WorkshopTavernFailureDiagnostic;
+  readonly reason: WorkshopTavernFailureDiagnostic['reason'];
 
   constructor(
     diagnostic: WorkshopTavernFailureDiagnostic,
@@ -468,48 +467,46 @@ export class WorkshopTavernAdapterError extends Error {
     super(adapterFailureMessage(failureDiagnostic.reason), options);
     this.name = 'WorkshopTavernAdapterError';
     this.diagnostic = failureDiagnostic;
+    this.reason = failureDiagnostic.reason;
   }
 }
 
 export type WorkshopTavernMutationConflict = MutationConflict;
 
-/** What the refusing guard found and where; null from an owner that named neither. */
-export type WorkshopTavernMutationConflictAttribution = Readonly<{
-  origin: WorkshopTavernConflictOrigin;
-  checkpoint: WorkshopTavernConflictCheckpoint;
-}>;
-
-/**
- * The origin and checkpoint a refusal names. Both must be in the protocol
- * vocabulary: a bridge or native save observer released before refusals
- * named them, or one naming a value this release does not know, gives null.
- */
-function readConflictAttribution(cause: unknown): WorkshopTavernMutationConflictAttribution | null {
-  const { origin, checkpoint } = readMutationConflictAttribution(cause);
-  const parsedOrigin = workshopTavernConflictOriginSchemaV1.safeParse(origin);
-  const parsedCheckpoint = workshopTavernConflictCheckpointSchemaV1.safeParse(checkpoint);
-  return parsedOrigin.success && parsedCheckpoint.success
-    ? Object.freeze({ origin: parsedOrigin.data, checkpoint: parsedCheckpoint.data })
-    : null;
-}
+/** The wire reason naming each owner comparison that refuses a write. */
+const conflictReasons = {
+  'cache-diverged': 'conflict-cache-diverged',
+  'target-exists': 'conflict-target-exists',
+  'target-changed': 'conflict-target-changed',
+} as const satisfies Readonly<Record<WorkshopTavernMutationConflict, WorkshopTavernFailureDiagnostic['reason']>>;
 
 /** A write refused before submission because its admitted target no longer holds. */
 export class WorkshopTavernMutationConflictError extends Error {
+  readonly _tag = 'WorkshopTavernMutationConflictError';
+  /** An expected refusal names its comparison; one from an older owner bundle is unclassified. */
+  readonly reason: typeof conflictReasons[WorkshopTavernMutationConflict] | 'conflict-unclassified';
   /** The comparison that refused it; null when an owner from an older bundle did not name one. */
   readonly conflict: WorkshopTavernMutationConflict | null;
-  /** The refusing guard's origin and checkpoint; null when its owner did not name them. */
-  readonly attribution: WorkshopTavernMutationConflictAttribution | null;
+  /** The adapter guard that refused it. An owner's refusal, the cause, names its own. */
+  declare readonly conflictOrigin?: WorkshopTavernConflictOrigin;
+  declare readonly conflictCheckpoint?: WorkshopTavernConflictCheckpoint;
   /** Bounded Worldbook cache-conflict differences, when the owner reported them. */
   readonly cacheConflict: WorkshopTavernCacheConflictEvidenceV1 | undefined;
 
   constructor(options?: ErrorOptions & Readonly<{
     conflict?: WorkshopTavernMutationConflict;
-    attribution?: WorkshopTavernMutationConflictAttribution;
+    attribution?: Readonly<{ origin: WorkshopTavernConflictOrigin; checkpoint: WorkshopTavernConflictCheckpoint }>;
   }>) {
     super('Workshop Tavern mutation target changed', options);
     this.name = 'WorkshopTavernMutationConflictError';
     this.conflict = options?.conflict ?? readMutationConflict(options?.cause);
-    this.attribution = options?.attribution ?? readConflictAttribution(options?.cause);
+    this.reason = this.conflict === null ? 'conflict-unclassified' : conflictReasons[this.conflict];
+    if (options?.attribution !== undefined) {
+      Object.assign(this, {
+        conflictOrigin: options.attribution.origin,
+        conflictCheckpoint: options.attribution.checkpoint,
+      });
+    }
     const raw = readMutationConflictCacheEvidence(options?.cause);
     this.cacheConflict = raw === undefined ? undefined : boundWorkshopTavernFailureEvidenceV3({ cacheConflict: raw }).cacheConflict;
   }

@@ -132,12 +132,12 @@ describe('DataFailure', () => {
   describe('401 with an authenticated browser session', () => {
     function stillUnauthorized() {
       return vi.fn(async () => {
-        throw new WorkshopDataError('http', 'still unauthorized', 401);
+        throw new WorkshopDataError('http-status', 'still unauthorized', 401);
       });
     }
 
     it('checks the sign-in state first', async () => {
-      renderFailure({ error: new WorkshopDataError('http', 'unauthorized', 401), onRetry: stillUnauthorized() });
+      renderFailure({ error: new WorkshopDataError('http-status', 'unauthorized', 401), onRetry: stillUnauthorized() });
 
       expect(screen.getByRole('heading', { name: t('workshopauthenticationfailure.checkingSignInState') }))
         .toBeInTheDocument();
@@ -146,7 +146,7 @@ describe('DataFailure', () => {
 
     it('reports an out-of-sync sign-in after a forced session read and one retry', async () => {
       const retry = stillUnauthorized();
-      const { auth } = renderFailure({ error: new WorkshopDataError('http', 'unauthorized', 401), onRetry: retry });
+      const { auth } = renderFailure({ error: new WorkshopDataError('http-status', 'unauthorized', 401), onRetry: retry });
 
       expect(await screen.findByRole('heading', { name: t('workshopauthenticationfailure.signInStateIsOutOfSync') }))
         .toBeInTheDocument();
@@ -155,7 +155,7 @@ describe('DataFailure', () => {
     });
 
     it('offers signing in again rather than a first sign-in', async () => {
-      renderFailure({ error: new WorkshopDataError('http', 'unauthorized', 401), onRetry: stillUnauthorized() });
+      renderFailure({ error: new WorkshopDataError('http-status', 'unauthorized', 401), onRetry: stillUnauthorized() });
       await screen.findByRole('heading', { name: t('workshopauthenticationfailure.signInStateIsOutOfSync') });
 
       expect(screen.getByRole('button', { name: t('workshopauthenticationfailure.signInAgain') })).toBeInTheDocument();
@@ -175,7 +175,7 @@ describe('DataFailure', () => {
         const page = (failed: boolean) => (
           <WorkshopBrowserAuthProvider createFacade={() => facade}>
             {failed ? <DataFailure
-              error={new WorkshopDataError('http', 'unauthorized', 401)}
+              error={new WorkshopDataError('http-status', 'unauthorized', 401)}
               forbiddenDescription="This account cannot review content."
               forbiddenTitle="This account does not have review permissions"
               onRetry={retry}
@@ -229,12 +229,12 @@ describe('DataFailure', () => {
 
     it('reconciles only once across later 401s and session refreshes', async () => {
       const retry = stillUnauthorized();
-      const { auth, rerender } = renderFailure({ error: new WorkshopDataError('http', 'unauthorized', 401), onRetry: retry });
+      const { auth, rerender } = renderFailure({ error: new WorkshopDataError('http-status', 'unauthorized', 401), onRetry: retry });
       await screen.findByRole('heading', { name: t('workshopauthenticationfailure.signInStateIsOutOfSync') });
 
-      rerender({ error: new WorkshopDataError('http', 'unauthorized again', 401), onRetry: retry });
+      rerender({ error: new WorkshopDataError('http-status', 'unauthorized again', 401), onRetry: retry });
       auth.publish({ status: 'authenticated', sessionRevision: 2, sessionKey: 'session-a' });
-      rerender({ error: new WorkshopDataError('http', 'unauthorized after refresh', 401), onRetry: retry });
+      rerender({ error: new WorkshopDataError('http-status', 'unauthorized after refresh', 401), onRetry: retry });
 
       await waitFor(() => expect(auth.forcedLoads()).toHaveLength(1));
       expect(retry).toHaveBeenCalledOnce();
@@ -245,7 +245,7 @@ describe('DataFailure', () => {
     const { auth } = renderFailure(
       {
         contextDescription: 'Include this page link in your report.',
-        error: new WorkshopDataError('http', 'unauthorized', 401),
+        error: new WorkshopDataError('http-status', 'unauthorized', 401),
         fallbackTitle: 'Review data is temporarily unavailable',
       },
       createAuthFacade({ status: 'unauthenticated', sessionRevision: 2 }),
@@ -262,7 +262,7 @@ describe('DataFailure', () => {
     function renderForbidden() {
       renderFailure({
         contextDescription: 'Include this page link in your report.',
-        error: new WorkshopDataError('http', 'private permission detail', 403, 'FORBIDDEN', null, FAILURE_ID),
+        error: new WorkshopDataError('http-status', 'private permission detail', 403, 'FORBIDDEN', null, FAILURE_ID),
         fallbackTitle: 'Review data is temporarily unavailable',
       });
     }
@@ -289,7 +289,7 @@ describe('DataFailure', () => {
   describe('failed read', () => {
     function renderUnavailable() {
       renderFailure({
-        error: new WorkshopDataError('http', 'private detail', 503, 'SERVICE_UNAVAILABLE', null, FAILURE_ID),
+        error: new WorkshopDataError('http-status', 'private detail', 503, 'SERVICE_UNAVAILABLE', null, FAILURE_ID),
         pageLabel: 'Works',
         returnTo: '/workshop/admin/packages',
         scopeLabel: 'Administration',
@@ -318,7 +318,7 @@ describe('DataFailure', () => {
     const retry = vi.fn();
     renderFailure({
       contextDescription: 'Include this page link in your report.',
-      error: new WorkshopDataError('network', 'offline'),
+      error: new WorkshopDataError('request-failed', 'offline'),
       fallbackTitle: 'Review data is temporarily unavailable',
       onRetry: retry,
     });
@@ -334,7 +334,7 @@ describe('DataFailure', () => {
 
   it('keeps a missing record in place when the page gives its missing state', () => {
     renderFailure({
-      error: new WorkshopDataError('http', 'missing', 404),
+      error: new WorkshopDataError('http-status', 'missing', 404),
       missing: {
         title: 'This work isn’t here',
         description: 'It may have been deleted, or the link is wrong.',

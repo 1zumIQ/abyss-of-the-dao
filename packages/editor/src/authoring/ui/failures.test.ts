@@ -4,10 +4,11 @@ import { z } from 'zod';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import { sanitizeWorkshopSentryEvent } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
 
-import { requestData } from './api/request';
+import { authoring, requestData } from './api/request';
 
 import {
   DraftMutationObservationError,
@@ -30,22 +31,22 @@ describe('authoring failure details', () => {
       'delete_unpublished_package',
     )).toMatchObject({
       failureId, code: 'SERVICE_UNAVAILABLE', operation: 'delete_unpublished_package',
-      stage: 'rejected', httpStatus: 503, outcome: 'unconfirmed',
+      stage: 'rejected', httpStatus: 503, outcome: 'unknown',
     });
     expect(workshopAuthoringFailureDetails(
       new DraftMutationRequestError('offline', true), 'create_next_version',
-    )).toMatchObject({ stage: 'transport', httpStatus: null, outcome: 'unconfirmed' });
+    )).toMatchObject({ stage: 'transport', reason: 'request-failed', httpStatus: undefined, outcome: 'unknown' });
     expect(workshopAuthoringFailureDetails(
       new WorkshopAuthoringApiError(422, 'INVALID_REQUEST', 'invalid', failureId), 'create_draft_entry',
     )).toMatchObject({ failureId, stage: 'rejected', httpStatus: 422, outcome: 'rejected' });
-    expect(workshopAuthoringFailureDetails(new DraftRevisionConflictError(undefined, failureId), 'draft_save'))
+    expect(workshopAuthoringFailureDetails(new DraftRevisionConflictError(undefined, failureId, undefined, 409), 'draft_save'))
       .toMatchObject({ failureId, code: 'DRAFT_REVISION_CONFLICT', httpStatus: 409, outcome: 'rejected' });
   });
 
   it('records a locally expired upload intent as not sent', () => {
     const expired = new WorkshopAuthoringApiError(410, 'UPLOAD_INTENT_EXPIRED', 'expired', null, null, undefined, 'not-sent');
     expect(workshopAuthoringFailureDetails(expired, 'normalize_image_upload'))
-      .toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED', stage: 'not-sent', httpStatus: null, outcome: 'not_sent' });
+      .toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED', stage: 'not-sent', httpStatus: undefined, outcome: 'not_submitted' });
   });
 
   it('reports a committed action whose refresh failed as committed, not unknown', () => {
@@ -55,8 +56,8 @@ describe('authoring failure details', () => {
 
   it('gives a failed read its stage without a state outcome', () => {
     expect(workshopAuthoringFailureDetails(
-      new WorkshopDataError('http', 'down', 503, 'SERVICE_UNAVAILABLE', null, failureId), 'read_draft_entry',
-    )).toMatchObject({ failureId, stage: 'rejected', httpStatus: 503, outcome: null });
+      new WorkshopDataError('http-status', 'down', 503, 'SERVICE_UNAVAILABLE', null, failureId), 'read_draft_entry',
+    )).toMatchObject({ failureId, stage: 'rejected', httpStatus: 503, outcome: undefined });
   });
 
   it('keeps local validation and stale-editor checks as plain messages', () => {
@@ -84,7 +85,7 @@ describe('authoring failure send', () => {
 
   async function rejectedRequest(response: Response): Promise<unknown> {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
-    return requestData('/workshop/api/drafts/draft/entries', z.unknown(), { method: 'POST' })
+    return requestData('/workshop/api/drafts/draft/entries', z.unknown(), authoring('create_entry'), { method: 'POST' })
       .then(() => { throw new Error('expected a rejection'); }, (error: unknown) => error);
   }
 
@@ -101,7 +102,7 @@ describe('authoring failure send', () => {
     expect(report).not.toContain('private server detail');
     await expect(details?.upload?.()).resolves.toBe('sent');
     expect(reporter.reports.at(-1)?.failure).toMatchObject({
-      failureId, subsystem: 'authoring', operation: 'authoring_request',
+      failureId, subsystem: 'authoring', operation: 'create_entry',
       endpoint: '/workshop/api/drafts/draft/entries', requestId: rayId,
     });
   });
@@ -121,7 +122,7 @@ describe('authoring failure send', () => {
   it('keeps one browser reference and send for a failure without a server ID', async () => {
     const reporter = installReporter();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('private network detail')));
-    const error = await requestData('/workshop/api/drafts/draft/entries', z.unknown(), { method: 'POST' })
+    const error = await requestData('/workshop/api/drafts/draft/entries', z.unknown(), authoring('create_entry'), { method: 'POST' })
       .then(() => { throw new Error('expected a rejection'); }, (rejection: unknown) => rejection);
     const details = workshopAuthoringFailureDetails(error, 'create_draft_entry');
 
@@ -129,20 +130,37 @@ describe('authoring failure send', () => {
     expect(workshopAuthoringFailureDetails(error, 'create_draft_entry')?.upload).toBe(details?.upload);
     await details?.upload?.();
     expect(reporter.reports.at(-1)?.failure).toMatchObject({
-      failureId: details?.failureId, subsystem: 'authoring', operation: 'authoring_request',
+      failureId: details?.failureId, subsystem: 'authoring', operation: 'create_entry',
     });
   });
 
-  it('keeps a failure outside the request client copy-only', () => {
-    // The image normalize upload, for one, reports nothing of its own.
+  it.each(['GET', 'PUT'])('copies the operation, stage, reason and outcome the event of a failed %s carries', async (method) => {
+    const reporter = installReporter();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('private network detail')));
+    const error = await requestData('/workshop/api/drafts/draft/basic', z.unknown(), authoring(method === 'GET' ? 'get_editor_basic' : 'updateBasic'), { method })
+      .then(() => { throw new Error('expected a rejection'); }, (rejection: unknown) => rejection);
+    const { operation, stage, reason, outcome } = workshopAuthoringFailureDetails(error, 'draft_save')!;
+    const event = sanitizeWorkshopSentryEvent({ type: undefined, extra: { failure: reporter.reports.at(-1)?.failure } }, {});
+
+    expect({ operation, stage, reason, outcome }).toEqual({
+      operation: event?.tags?.['daoyuan.operation'],
+      stage: event?.tags?.['daoyuan.stage'],
+      reason: event?.tags?.['daoyuan.reason'],
+      outcome: event?.tags?.['daoyuan.outcome'],
+    });
+    expect(operation).toBe(method === 'GET' ? 'get_editor_basic' : 'updateBasic');
+    expect(outcome).toBe(method === 'GET' ? undefined : 'unknown');
+  });
+
+  it('keeps a failure no client filed copy-only, without an ID that would resolve to nothing', () => {
     const details = workshopAuthoringFailureDetails(new DraftMutationRequestError('interrupted', true), 'normalize_image_upload');
 
-    expect(details?.failureId).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(details?.failureId).toBeNull();
     expect(details?.upload).toBeNull();
   });
 
   it('offers no send for a committed action whose refresh failed', () => {
-    expect(workshopAuthoringFailureDetails(new DraftStructuralReloadError(), 'attach_image')?.upload).toBeUndefined();
+    expect(workshopAuthoringFailureDetails(new DraftStructuralReloadError(), 'attach_image')?.upload).toBeNull();
   });
 });
 

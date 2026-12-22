@@ -3,6 +3,8 @@ import { BrowserClient, Scope } from '@sentry/browser';
 import { SENTRY_DATA_COLLECTION } from '@daoyuan/monitoring/sentry-collection';
 
 import { createHostFailureReport, type HostFailureDiagnostics } from '../host-operations/report';
+import { WorkshopBootstrapError } from '../entrypoint/bootstrap-error';
+import { presentWorkshopTavernFailure } from './console-diagnostics';
 import { WORKSHOP_TAVERN_RUNTIME_KEY } from './contracts';
 import { sentSentryEvent, type SentryDelivery, type SentryEnvelope } from './__fixtures__/sentry-delivery';
 
@@ -181,6 +183,7 @@ describe('Tavern Sentry reporter', () => {
     send(reporter, 'snapshot capture', new Error('Capture failed', { cause: error }), 'action_capture_1234', {
       diagnostic: error.diagnostic,
       partial: false,
+      outcome: 'not_submitted',
     });
     await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(1));
     const event = sentSentryEvent(delivery.envelopes[0]!);
@@ -196,6 +199,7 @@ describe('Tavern Sentry reporter', () => {
       'daoyuan.operation': 'snapshot_capture',
       'daoyuan.stage': 'ownership-scan',
       'daoyuan.reason': 'host-http-error',
+      'daoyuan.outcome': 'not_submitted',
     });
     expect(event.tags).not.toHaveProperty('daoyuan.failure_id');
     expect(event.fingerprint).toEqual(['tavern', 'snapshot capture', 'host-http-error', '-']);
@@ -489,19 +493,27 @@ describe('Tavern Sentry reporter', () => {
     const bootstrap = reporter;
     vi.resetModules();
     const controller = await import('./sentry-reporter');
+    const error = new WorkshopBootstrapError('controller-load-failed', 'controller did not load', undefined, {
+      cause: new TypeError('import failed'),
+    });
     try {
       controller.configureWorkshopTavernSentryReporter(dsn, registration);
       controller.setWorkshopTavernReportingConsent(true);
       bootstrap.reportWorkshopTavernErrorToSentry(createHostFailureReport({
         operation: 'bootstrap',
         traceId: '0123456789abcdef0123456789abcdef',
-        error: new Error('controller did not load'),
+        error,
       }));
-      await waitForMessages(['controller did not load']);
-      expect(sentSentryEvent(delivery.envelopes[0]!).tags).toMatchObject({
+      await waitForMessages(['import failed', 'controller did not load']);
+      const event = sentSentryEvent(delivery.envelopes[0]!);
+      // The notice names the same failure by the same reason.
+      expect(presentWorkshopTavernFailure('bootstrap', error, 'unused').reason).toBe('controller-load-failed');
+      expect(event.tags).toMatchObject({
         'daoyuan.failure_id': '0123456789abcdef0123456789abcdef',
         'daoyuan.operation': 'bootstrap',
+        'daoyuan.reason': 'controller-load-failed',
       });
+      expect(event.fingerprint).toEqual(['tavern', 'bootstrap', 'controller-load-failed', '-']);
     } finally {
       controller.configureWorkshopTavernSentryReporter(null, registration);
     }

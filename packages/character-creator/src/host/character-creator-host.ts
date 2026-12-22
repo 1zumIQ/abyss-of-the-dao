@@ -489,7 +489,7 @@ export async function createCharacterCreatorSession(
         // A late error after an ending is its consequence; the ending says what happened.
         if (!isCreatorOutcome(error)) failure = readAbortReason(scope.signal);
       } else scope.fail(error);
-      recordCreatorFailureTrace(failure, scope.traceId);
+      recordCreatorFailureTrace(failure, scope);
       if (failure instanceof OpeningStorageError && failure.code === 'conflict') reportStorageConflict();
       throw failure;
     } finally {

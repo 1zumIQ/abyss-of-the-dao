@@ -43,23 +43,15 @@ import type {
 import {
   emptyPreviewState,
 } from '@daoyuan/previewer/view-model/empty-projection';
-import {
-  reportWorkshopClientFailure,
-  reportWorkshopClientWatermark,
-  workshopClientFailureHandle,
-  type WorkshopClientFailureHandle,
-} from '@daoyuan/workshop-observability/browser-reporter';
+import { reportWorkshopClientWatermark } from '@daoyuan/workshop-observability/browser-reporter';
 import {
   createWorkshopPreviewPackageSelection,
   emptyWorkshopPreviewPackageSelection,
   equalWorkshopPreviewPackageSelection,
   type WorkshopPreviewPackageSelection,
 } from './package-selection';
-import {
-  classifyWorkshopPreviewFailure,
-  type WorkshopPreviewFailureUi,
-  type WorkshopPreviewUiError,
-} from './failure-policy';
+import { reportWorkshopPreviewFailure } from './failure-details';
+import type { WorkshopPreviewFailureUi, WorkshopPreviewUiError } from './failure-policy';
 import { presentWorkshopPreviewUiMessage, type WorkshopPreviewRegistryFailurePresenter } from './failure-messages';
 
 import {
@@ -680,36 +672,7 @@ class WorkshopPreviewReactStore {
     error: unknown,
     operation: string,
   ): WorkshopPreviewFailureUi | null {
-    const disposition = classifyWorkshopPreviewFailure(error);
-    let failureId: string | null = null;
-    let handle: WorkshopClientFailureHandle | null = null;
-    if (disposition.report !== null) {
-      const context = {
-        ...(disposition.ui?.error.failureId ? { failureId: disposition.ui.error.failureId } : {}),
-        subsystem: disposition.ui?.target === 'registry'
-          ? 'registry'
-          : 'session',
-        operation: `local_preview_${operation}`,
-        retryable: disposition.ui?.error.retryable,
-        errorProjection: disposition.report.projection,
-        ...(disposition.report.outcome === undefined ? {} : { outcome: disposition.report.outcome }),
-      } as const;
-      failureId = reportWorkshopClientFailure(error, context, {
-        capture: disposition.report.error,
-      });
-      // The notice can send this failure on request; it shares the capture above.
-      handle = workshopClientFailureHandle(error, context);
-    }
-    const failure = disposition.ui === null ? null : {
-      ...disposition.ui,
-      error: {
-        ...disposition.ui.error,
-        ...(disposition.ui.error.failureId || !failureId
-          ? {}
-          : { failureId }),
-        ...(handle === null ? {} : { occurredAt: handle.occurredAt, upload: handle.upload }),
-      },
-    };
+    const failure = reportWorkshopPreviewFailure(error, operation);
     if (failure?.target === 'registry' && this.#mounted && this.#pageActive) {
       // Registry capability belongs to the session lifetime, so a later action
       // must not suppress a Registry failure from an earlier in-flight action.

@@ -258,9 +258,12 @@
     "packages/modal/src/escape/index.ts",
     "packages/monitoring/src/browser-sentry-loader.ts",
     "packages/monitoring/src/error-reporting-preference.ts",
+    "packages/monitoring/src/failure-facts.ts",
+    "packages/monitoring/src/failure-grouping.ts",
     "packages/monitoring/src/failure-limits.ts",
     "packages/monitoring/src/failure-reference.ts",
     "packages/monitoring/src/failure-report.ts",
+    "packages/monitoring/src/recorded-failures.ts",
     "packages/monitoring/src/redaction.ts",
     "packages/monitoring/src/sentry-collection.ts",
     "packages/monitoring/src/sentry-error-data.ts",
@@ -322,6 +325,7 @@
     "packages/previewer/src/view-model/unified-diff.ts",
     "packages/previewer/src/worker/detail-protocol.ts",
     "packages/previewer/src/worker/direct-wasm-resolver-kernel.ts",
+    "packages/previewer/src/worker/failure-reporter.ts",
     "packages/previewer/src/worker/protocol.ts",
     "packages/previewer/src/worker/resolver-worker-protocol.ts",
     "packages/previewer/src/worker/resolver.worker.ts",
@@ -455,12 +459,6 @@
     "packages/ui/src/lib/code-point-limit.ts",
     "packages/ui/src/styles/segmented.css",
     "packages/ui/src/styles/tokens.css",
-    "packages/workshop-observability/src/failure/browser-console.ts",
-    "packages/workshop-observability/src/failure/contract.ts",
-    "packages/workshop-observability/src/failure/http.ts",
-    "packages/workshop-observability/src/failure/index.ts",
-    "packages/workshop-observability/src/failure/sanitizer.ts",
-    "packages/workshop-observability/src/failure/sentry-privacy.ts",
     "packages/workshop-observability/src/failure/support.ts"
   ]
 }

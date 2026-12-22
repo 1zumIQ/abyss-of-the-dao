@@ -34,6 +34,9 @@ function initialStateMatchesAuthority(
   return true;
 }
 
+/** One value, so re-renders keep the reference its details show. */
+const authenticationRequiredError = new WorkshopDataError('http-status', 'Authentication required', 401);
+
 /**
  * Each session gets its own list state. The data provider rotates its cache scope with the session, but
  * SWR would keep showing the previous key's page while the new scope loads: remounting drops it. Until
@@ -76,7 +79,7 @@ function SessionAuthoringDashboard({
   );
 
   const failureError = authenticationRequired
-    ? new WorkshopDataError('http', 'Authentication required', 401)
+    ? authenticationRequiredError
     : error;
   if (failureError && (!data || shouldWithdrawWorkshopData(failureError))) {
     return (

@@ -6,6 +6,7 @@ import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
+import { failureCauses } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { readInvocationFacts, type InvocationFacts } from '@daoyuan/monitoring/invocation';
 import { parameterizedQueryMessage, redactUrlQueries } from '@daoyuan/monitoring/redaction';
@@ -25,25 +26,9 @@ function isObject(value: unknown): value is object {
   return (typeof value === 'object' && value !== null) || typeof value === 'function';
 }
 
-/** The error and the causes its report covers. */
-function errorChain(error: unknown): readonly object[] {
-  const chain: object[] = [];
-  let current = error;
-  while (isObject(current) && chain.length <= REPORTED_FAILURE_LIMITS.causes && !chain.includes(current)) {
-    chain.push(current);
-    try {
-      const property = Object.getOwnPropertyDescriptor(current, 'cause');
-      current = property !== undefined && 'value' in property ? property.value : undefined;
-    } catch {
-      break;
-    }
-  }
-  return chain;
-}
-
 function recordedPhase(error: unknown): RecordedPhase | undefined {
   const metadata = phases();
-  for (const cause of errorChain(error)) {
+  for (const cause of failureCauses(error)) {
     const recorded = metadata.get(cause);
     if (recorded !== undefined) return recorded;
   }
@@ -62,7 +47,7 @@ export function readFailurePhase(error: unknown): FailurePhase | undefined {
 export function readFailureStage(error: unknown): string | undefined {
   const phase = readFailurePhase(error)?.phase;
   if (phase !== undefined) return phase;
-  for (const cause of errorChain(error)) {
+  for (const cause of failureCauses(error)) {
     const spans = readFailureSpans(cause);
     if (spans.length > 0) return spans[0];
   }
@@ -74,7 +59,7 @@ export function readFailureStage(error: unknown): string | undefined {
  * Effect with. An owner that names its operation passes that instead.
  */
 export function readFailureOperation(error: unknown): string | undefined {
-  for (const cause of errorChain(error)) {
+  for (const cause of failureCauses(error)) {
     const spans = readFailureSpans(cause);
     if (spans.length > 0) return spans.at(-1);
   }
@@ -114,7 +99,7 @@ export function readFailureKind(error: unknown): FailureKind | undefined {
 
 /** Let application classifiers inspect the original failure after an error mapping. */
 export function readFailureErrorChain(error: unknown): readonly object[] {
-  return errorChain(recordedPhase(error)?.origin ?? error);
+  return failureCauses(recordedPhase(error)?.origin ?? error);
 }
 
 export function recordFailurePhase(error: unknown, phase: string, durationMs: number): void {
@@ -392,7 +377,7 @@ function serializeValue(value: unknown, ancestors: readonly object[]): Serialize
 
 function serializeOrigin(error: unknown): SerializedFailure | undefined {
   const origin = recordedPhase(error)?.origin;
-  return origin === undefined || errorChain(error).includes(origin) ? undefined : serializeValue(origin, []);
+  return origin === undefined || failureCauses(error).includes(origin) ? undefined : serializeValue(origin, []);
 }
 
 /** The original failure after an owner mapping replaced it; otherwise undefined. */

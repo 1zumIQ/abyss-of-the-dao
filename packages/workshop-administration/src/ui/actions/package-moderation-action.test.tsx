@@ -126,7 +126,7 @@ async function submitTwiceWithUnknownOutcomes() {
       true,
       null,
       undefined,
-      'result',
+      'response-incompatible',
     ))
     .mockResolvedValueOnce(packageOutcome({ mutationId: mutationIds[1] }));
   renderAction();
@@ -363,7 +363,8 @@ describe('PackageModerationAction outcomes', () => {
     fireEvent.click(screen.getByText(DIAGNOSTICS));
 
     const report = screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
-    expect(report).toHaveTextContent('Outcome: rejected');
+    // The server did not say whether it wrote anything before it failed.
+    expect(report).toHaveTextContent('Outcome: unknown');
     expect(report).toHaveTextContent('HTTP status: 503');
     expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
   });

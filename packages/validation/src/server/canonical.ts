@@ -33,6 +33,8 @@ import { workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
 export class ValidationCanonicalError extends Error {
+  readonly _tag = 'ValidationCanonicalError';
+
   constructor(readonly code:
     | 'CATALOG_HASH_MISMATCH'
     | 'SNAPSHOT_PAYLOAD_BYTES_MISMATCH'

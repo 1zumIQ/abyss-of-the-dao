@@ -2,7 +2,43 @@ import { describe, expect, it } from 'vitest';
 import { WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT } from '@daoyuan/domain/tavern';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 
-import { applyPersistenceEvidence, wireFailureEvidence, type ApplyWriteRecord } from './failure-diagnostic';
+import { WorkshopTavernAdapterError, WorkshopTavernMutationConflictError } from '../adapters';
+import { WorkshopTavernHostError } from '../host-operations/errors';
+import { createHostFailureReport } from '../host-operations/report';
+
+import {
+  applyPersistenceEvidence,
+  safeFailureDiagnostic,
+  WorkshopTavernFinalSessionInvalidatedError,
+  wireFailureEvidence,
+  type ApplyWriteRecord,
+} from './failure-diagnostic';
+import { WorkshopTavernApplyReadbackMismatchError } from './readback';
+import { WorkshopTavernTargetMaterializationError } from './support';
+
+describe('wire failure diagnostic', () => {
+  const host = new WorkshopTavernHostError('host-http-error', 'rejected', undefined, 503);
+
+  it.each([
+    [host, 'host-http-error'],
+    [new WorkshopTavernAdapterError({ stage: 'ownership-scan' }, { cause: new TypeError('wrapped', { cause: host }) }), 'host-http-error'],
+    [new WorkshopTavernAdapterError({ stage: 'ownership-scan', reason: 'worldbook-missing' }), 'worldbook-missing'],
+    [new WorkshopTavernMutationConflictError({ conflict: 'target-exists' }), 'conflict-target-exists'],
+    [new WorkshopTavernFinalSessionInvalidatedError('reloaded'), 'session-reloaded'],
+    [new WorkshopTavernApplyReadbackMismatchError('bindings', 'readback-uncomparable', 'x'), 'readback-uncomparable'],
+    [new WorkshopTavernTargetMaterializationError('plan', 'source-marker-kind-mismatch', 'x'), 'source-marker-kind-mismatch'],
+    [new Error('a defect'), 'unexpected-error'],
+  ])('sends the page the reason the Tavern event carries, wrapped or not (%#)', (failure, reason) => {
+    for (const error of [failure, new TypeError('wrapped', { cause: failure })]) {
+      const diagnostic = safeFailureDiagnostic(error, { stage: 'content-projection' });
+      expect(diagnostic.reason).toBe(reason);
+      expect(diagnostic.providerStatus).toBe(reason === 'host-http-error' ? 503 : undefined);
+      const report = { operation: 'snapshot capture', traceId: 'trace_12345678', error };
+      expect(createHostFailureReport(report).reason).toBe(reason);
+      expect(createHostFailureReport({ ...report, diagnostics: { diagnostic } }).reason).toBe(reason);
+    }
+  });
+});
 
 describe('wire failure evidence', () => {
   it('keeps the terminal write and the full confirmed count when writes exceed the limit', () => {

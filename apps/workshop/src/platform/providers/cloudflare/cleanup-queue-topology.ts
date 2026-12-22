@@ -21,3 +21,11 @@ export const workshopCleanupQueueNames = Object.freeze({
   WorkshopCleanupDeploymentEnvironment,
   Readonly<Record<WorkshopCleanupOutboxTopic, string>>
 >>);
+
+/** Each queue's `max_retries` in `wrangler.jsonc`, whose topology test compares the two. */
+export const WORKSHOP_CLEANUP_QUEUE_MAX_RETRIES = Object.freeze({
+  asset_expiry: 32,
+  asset_gc: 32,
+  publication_cleanup: 100,
+  script_review_report_cleanup: 32,
+} satisfies Readonly<Record<WorkshopCleanupOutboxTopic, number>>);

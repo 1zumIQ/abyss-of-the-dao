@@ -1,8 +1,11 @@
 'use client';
 import * as Effect from 'effect/Effect';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
+import { readFailureIdHeader, readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
+import { readResponseJson, requestFailureStage, type RequestFailureReason, type RequestFailureStage } from '@daoyuan/monitoring/request-failure';
+import { observeRequestLifetime } from '@daoyuan/monitoring/request-lifetime';
 import {
   adminAnnouncementPageCodec,
   adminMessageListCodec,
@@ -29,7 +32,6 @@ import {
 import type {
   NotificationAdministrationFailureDetails,
   NotificationAdministrationFailureFacts,
-  NotificationAdministrationFailureStage,
   NotificationAdministrationHost,
 } from './host-contract';
 
@@ -38,40 +40,35 @@ import type {
  * delivery's presenter and copyable details apply to it.
  */
 export class NotificationAdministrationClientError extends Error implements NotificationAdministrationFailureFacts {
+  readonly _tag = 'NotificationAdministrationClientError';
+  readonly stage: RequestFailureStage;
+
   constructor(
     readonly code: NotificationErrorCode,
     options?: ErrorOptions,
     readonly failureId: string | null = null,
     readonly status: number | null = null,
     readonly outcomeUnknown = false,
-    readonly stage: NotificationAdministrationFailureStage = status === null ? 'transport' : 'rejected',
+    readonly reason: RequestFailureReason = status === null ? 'request-failed' : 'http-status',
   ) {
     super(code, options);
     this.name = 'NotificationAdministrationClientError';
+    this.stage = requestFailureStage(reason);
   }
 }
 
-export type NotificationOperation =
-  | 'list_announcements'
-  | 'list_messages'
-  | 'retract_notifications'
-  | 'list_senders'
-  | 'pause_sender'
-  | 'read_notification'
-  | 'publish_notification'
-  | 'edit_notification'
-  | 'delete_notification';
-
 export type NotificationAdministrationClient = ReturnType<typeof createNotificationAdministrationClient>;
 
-/** The administration API client over the delivery's path, failure IDs and reporting. */
+/** The administration API client over the delivery's path and failure reporting. */
 export function createNotificationAdministrationClient(host: Pick<
   NotificationAdministrationHost,
-  'apiPath' | 'describeFailure' | 'readFailureId' | 'reportFailure'
+  'apiPath' | 'describeFailure' | 'recordFailure'
 >) {
   const base = host.apiPath;
 
+  /** `operation` is the server record's name for the request, which its failure report carries too. */
   function exchange<Result>(
+    operation: `notifications_${string}`,
     path: string,
     decode: (raw: unknown) => Result,
     method = 'GET',
@@ -79,49 +76,62 @@ export function createNotificationAdministrationClient(host: Pick<
   ): Effect.Effect<Result, NotificationAdministrationClientError> {
     // A failed write after sending may have completed unless the server says otherwise.
     const mutating = method !== 'GET';
-    const exchanged = Effect.gen(function* () {
-      const response = yield* portStep(() => fetch(path, {
+    const endpoint = path.split('?', 1)[0]!;
+    /** Files the failure for the delivery, then fails with it. */
+    const fail = (
+      error: NotificationAdministrationClientError,
+      seen: Pick<Parameters<NotificationAdministrationHost['recordFailure']>[1], 'requestId' | 'lifetime'> = {},
+    ) => Effect.suspend(() => {
+      const outcome: FailureOutcome = error.outcomeUnknown ? 'unknown' : 'rejected';
+      host.recordFailure(error, { operation, endpoint, ...seen, ...(mutating ? { outcome } : {}) });
+      return Effect.fail(error);
+    });
+    return Effect.gen(function* () {
+      const observed = yield* Effect.promise(() => observeRequestLifetime(() => fetch(path, {
         method,
         cache: 'no-store',
         credentials: 'same-origin',
         headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json' } : {}) },
         ...(command ? { body: JSON.stringify(command) } : {}),
-      })).pipe(Effect.mapError((cause) => (
-        new NotificationAdministrationClientError('UNAVAILABLE', { cause }, null, null, mutating, 'transport')
-      )));
-      const failureId = host.readFailureId(response.headers);
-      const unknownAfterResponse = mutating && (response.ok || response.status >= 500);
-      const raw = yield* portStep((): Promise<unknown> => response.json()).pipe(Effect.mapError((cause) => (
-        new NotificationAdministrationClientError('UNAVAILABLE', { cause }, failureId, response.status, unknownAfterResponse, 'response')
+      })));
+      if (observed.status === 'rejected') {
+        return yield* fail(new NotificationAdministrationClientError(
+          'UNAVAILABLE', { cause: observed.reason }, null, null, mutating,
+        ), { lifetime: observed.lifetime });
+      }
+      const response = observed.value;
+      const failureId = readFailureIdHeader(response.headers);
+      const requestId = readRayIdHeader(response.headers);
+      const failed = (
+        code: NotificationErrorCode,
+        reason: RequestFailureReason,
+        outcomeUnknown: boolean,
+        cause?: unknown,
+      ) => fail(new NotificationAdministrationClientError(
+        code, cause === undefined ? undefined : { cause }, failureId, response.status, mutating && outcomeUnknown, reason,
+      ), { requestId });
+      const unknownAfterResponse = response.ok || response.status >= 500;
+      const raw = yield* readResponseJson(response).pipe(Effect.catch(({ reason, cause }) => (
+        // An error status stays the answer; the unreadable body is only its cause.
+        failed('UNAVAILABLE', response.ok ? reason : 'http-status', unknownAfterResponse, cause)
       )));
       const error = notificationErrorCodec.currentSchema.safeParse(raw);
-      if (error.success) {
-        return yield* Effect.fail(new NotificationAdministrationClientError(
-          error.data.data.code, undefined, failureId, response.status, mutating && response.status >= 500,
-        ));
-      }
-      if (!response.ok) {
-        return yield* Effect.fail(
-          new NotificationAdministrationClientError('UNAVAILABLE', { cause: error.error }, failureId, response.status, unknownAfterResponse),
-        );
-      }
-      return yield* Effect.try({
-        try: () => decode(raw),
-        catch: (cause) => new NotificationAdministrationClientError('UNAVAILABLE', { cause }, failureId, response.status, mutating, 'result'),
-      });
+      if (error.success) return yield* failed(error.data.data.code, 'http-status', response.status >= 500);
+      if (!response.ok) return yield* failed('UNAVAILABLE', 'http-status', unknownAfterResponse, error.error);
+      return yield* Effect.try({ try: () => decode(raw), catch: (cause) => cause }).pipe(
+        Effect.catch((cause) => failed('UNAVAILABLE', 'response-incompatible', true, cause)),
+      );
     });
-    return exchanged.pipe(Effect.tapError((error) => Effect.sync(() => {
-      if (error.code === 'UNAVAILABLE') host.reportFailure(error, error.failureId === null ? {} : { failureId: error.failureId });
-    })));
   }
 
   function request<Result>(
+    operation: `notifications_${string}`,
     path: string,
     decode: (raw: unknown) => Result,
     method?: string,
     command?: unknown,
   ): Promise<Result> {
-    return runPromise(exchange(path, decode, method, command));
+    return runPromise(exchange(operation, path, decode, method, command));
   }
 
   /** A list URL that names only the parameters away from their defaults. */
@@ -135,7 +145,7 @@ export function createNotificationAdministrationClient(host: Pick<
 
   function loadAnnouncements(query: AdminAnnouncementQuery): Promise<AdminAnnouncementPage> {
     const path = listPath(base, { q: query.search === '' ? null : query.search, polls: query.polls === 'all' ? null : query.polls }, query.cursor);
-    return request(path, (raw) => adminAnnouncementPageCodec.decode(raw).data);
+    return request('notifications_announcements', path, (raw) => adminAnnouncementPageCodec.decode(raw).data);
   }
   function loadMessages(query: AdminMessageFilter & Readonly<{ cursor: AdminNotificationCursor | null }>): Promise<AdminMessageList> {
     const path = listPath(`${base}/messages`, {
@@ -144,36 +154,37 @@ export function createNotificationAdministrationClient(host: Pick<
       sent: query.sent === 'all' ? null : query.sent,
       read: query.read === 'any' ? null : query.read,
     }, query.cursor);
-    return request(path, (raw) => adminMessageListCodec.decode(raw).data);
+    return request('notifications_messages', path, (raw) => adminMessageListCodec.decode(raw).data);
   }
   function retractNotifications(command: RetractNotificationsCommand) {
-    return request(`${base}/retractions`, (raw) => retractNotificationsResultCodec.decode(raw).data, 'POST', retractNotificationsCommandCodec.encode(command));
+    return request('notifications_retract', `${base}/retractions`, (raw) => retractNotificationsResultCodec.decode(raw).data, 'POST', retractNotificationsCommandCodec.encode(command));
   }
   function loadNotification(id: string): Promise<AdminNotification> {
-    return request(`${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data);
+    return request('notifications_get', `${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data);
   }
   function loadSenders() {
-    return request(`${base}/senders`, (raw) => adminSenderListCodec.decode(raw).data);
+    return request('notifications_senders', `${base}/senders`, (raw) => adminSenderListCodec.decode(raw).data);
   }
   /** Pausing stops the sender's new sends; the answer is the updated list. */
   function pauseSender(command: PauseSenderCommand) {
-    return request(`${base}/senders`, (raw) => adminSenderListCodec.decode(raw).data, 'PUT', pauseSenderCommandCodec.encode(command));
+    return request('notifications_pause_sender', `${base}/senders`, (raw) => adminSenderListCodec.decode(raw).data, 'PUT', pauseSenderCommandCodec.encode(command));
   }
   /** One send from the form; a retry with the same batch ID returns its first result. */
   function sendNotification(command: unknown) {
-    return request(`${base}/sends`, (raw) => notificationSendResultCodec.decode(raw).data, 'POST', command);
+    return request('notifications_send', `${base}/sends`, (raw) => notificationSendResultCodec.decode(raw).data, 'POST', command);
   }
   /** People matching a name or @username, each role's size, and who the form sends as. */
   function loadRecipients(search: string) {
     const path = search === '' ? `${base}/people` : `${base}/people?${new URLSearchParams({ q: search })}`;
-    return request(path, (raw) => notificationRecipientDirectoryCodec.decode(raw).data);
+    return request('notifications_recipients', path, (raw) => notificationRecipientDirectoryCodec.decode(raw).data);
   }
   function editNotification(id: string, command: unknown): Promise<AdminNotification> {
-    return request(`${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data, 'PUT', command);
+    return request('notifications_edit', `${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data, 'PUT', command);
   }
 
   function deleteNotification(id: string, command: unknown): Promise<void> {
     return runPromise(Effect.asVoid(exchange(
+      'notifications_remove',
       `${base}/${encodeURIComponent(id)}`,
       (raw) => deleteNotificationResultCodec.decode(raw).data,
       'DELETE',
@@ -181,11 +192,9 @@ export function createNotificationAdministrationClient(host: Pick<
     )));
   }
 
-  /** Copyable facts of a failed notification request; reads have no state outcome. */
-  function failureDetails(error: unknown, operation: NotificationOperation): NotificationAdministrationFailureDetails | null {
-    if (!(error instanceof NotificationAdministrationClientError)) return null;
-    const details = host.describeFailure(error, operation);
-    return operation.startsWith('list_') || operation === 'read_notification' ? { ...details, outcome: null } : details;
+  /** Copyable facts of a failed notification request, as the delivery filed it. */
+  function failureDetails(error: unknown): NotificationAdministrationFailureDetails | null {
+    return error instanceof NotificationAdministrationClientError ? host.describeFailure(error) : null;
   }
 
   return Object.freeze({

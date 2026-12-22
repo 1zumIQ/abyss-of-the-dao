@@ -671,15 +671,9 @@ function showConnectionFailure(
   modal.failureCapabilities.textContent = capabilities;
   modal.failureBrowser.textContent = browser;
   modal.failureDetails.hidden = false;
-  modal.setFailureReport(formatWorkshopTavernFailureReport({
-    surface: 'connection',
-    failureId: failure.failureId,
-    stage: failure.operation,
-    reason: failure.reason,
-    code: failure.code,
-    releaseId,
-    facts: { capabilities, browser },
-    details: failure.details,
+  modal.setFailureReport(formatWorkshopTavernFailureReport(failure, releaseId, {
+    'Runtime capabilities': capabilities,
+    Browser: browser,
   }));
   modal.diagnostics.append(createEmbedFrameDiagnostics(
     document,
@@ -1895,7 +1889,7 @@ function failFrameStartup(
     state,
     session,
     'frame startup',
-    new WorkshopTavernRuntimeError('frame-startup-failed', { cause: reason }),
+    new WorkshopTavernRuntimeError('frame-startup-failed', { cause: reason, reason }),
   );
 }
 

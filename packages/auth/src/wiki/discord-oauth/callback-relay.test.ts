@@ -390,8 +390,8 @@ describe.each(RELAYS)('%s relay outcome', (_relay, stage, openRelay) => {
     expect(reports).toHaveLength(2);
     for (const secret of [credential!, relay.attemptId]) expect(reports.join('\n')).not.toContain(secret);
     expect(relay.reportFailure).toHaveBeenCalledWith(
-      expect.objectContaining({ stage, errorType: 'UpstashError', relayOutcome: 'unconfirmed' }),
-      expect.objectContaining({ message: expect.stringContaining('[Redacted]') }),
+      expect.objectContaining({ stage, relayOutcome: 'unconfirmed' }),
+      expect.objectContaining({ name: 'UpstashError', message: expect.stringContaining('[Redacted]') }),
     );
   });
 });

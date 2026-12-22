@@ -136,6 +136,8 @@ export type WikiResource = Readonly<{
 
 /** A selected revision that cannot be projected; retrying cannot repair it. */
 export class WikiPublicationSourceError extends Error {
+  readonly _tag = 'WikiPublicationSourceError';
+
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = 'WikiPublicationSourceError';

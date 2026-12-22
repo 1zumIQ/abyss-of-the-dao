@@ -198,9 +198,9 @@ async function expectCleanSectionsWithoutDiagnostics(steps: readonly Step[]): Pr
         code: section.code ?? null,
         failureId: section.failureId ?? null,
         operation: section.operation ?? null,
-        stage: section.stage ?? null,
-        httpStatus: section.httpStatus ?? null,
-      }).toEqual({ message: null, code: null, failureId: null, operation: null, stage: null, httpStatus: null });
+        failure: section.failure,
+        committed: section.committed,
+      }).toEqual({ message: null, code: null, failureId: null, operation: null });
     }
   }
 }

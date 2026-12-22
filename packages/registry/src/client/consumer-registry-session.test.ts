@@ -91,7 +91,7 @@ describe('WorkshopConsumerRegistrySession', () => {
     expect(session.getSnapshot()).toEqual({
       status: 'ready',
       failureReason: null,
-      failureId: null,
+      failure: null,
       registrySnapshotSource: 'current',
       readOnly: false,
     });
@@ -120,7 +120,7 @@ describe('WorkshopConsumerRegistrySession', () => {
     expect(session.getSnapshot()).toEqual({
       status: 'expired',
       failureReason: null,
-      failureId: null,
+      failure: null,
       registrySnapshotSource: 'current',
       readOnly: true,
     });
@@ -245,8 +245,9 @@ describe('WorkshopConsumerRegistrySession', () => {
       query,
       dispose,
     } satisfies WorkshopConsumerReleaseContentSessionPort;
+    const unavailable = new Error('chunk unavailable');
     const loadReleaseContentModule = vi.fn()
-      .mockRejectedValueOnce(new Error('chunk unavailable'))
+      .mockRejectedValueOnce(unavailable)
       .mockResolvedValueOnce({
         createWorkshopConsumerReleaseContentSession: () => releaseSession,
       });
@@ -266,7 +267,10 @@ describe('WorkshopConsumerRegistrySession', () => {
     await expect(session.releaseContent.open(
       'dlc:daoyuan.missing',
       '1.0.0',
-    )).rejects.toThrow('chunk unavailable');
+    )).rejects.toMatchObject({ component: 'registry_release_content', reason: 'module-load-failed', cause: unavailable });
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('registry.load_release_document'), expect.objectContaining({ cause: unavailable }),
+    );
     await expect(session.releaseContent.open(
       'dlc:daoyuan.missing',
       '1.0.0',
@@ -349,7 +353,10 @@ it.each(['factory', 'load'] as const)('attaches a local report identity at the f
   expect(await session.retry()).toBe(false);
   expect(failure.failureId).toEqual(expect.any(String));
   expect(failure.reportedByServer).toBe(false);
-  expect(session.getSnapshot().failureId).toBe(failure.failureId);
+  expect(session.getSnapshot().failure).toMatchObject({
+    failureId: failure.failureId, operation: 'load_consumer_snapshot', component: 'registry_snapshot',
+    reason: 'CRYPTO_OPERATION_FAILED', code: 'WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE',
+  });
   expect(console.error).toHaveBeenCalledOnce();
   expect(console.error).toHaveBeenCalledWith(expect.stringContaining(failure.failureId!), failure);
 });
@@ -365,6 +372,6 @@ it('does not report normal cancellation or successful last-known-good acceptance
     now: () => createdAt + 1,
   });
   expect(await degraded.retry()).toBe(true);
-  expect(degraded.getSnapshot().failureId).toBeNull();
+  expect(degraded.getSnapshot().failure).toBeNull();
   expect(console.error).not.toHaveBeenCalled();
 });

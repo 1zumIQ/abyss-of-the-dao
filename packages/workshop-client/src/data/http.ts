@@ -1,13 +1,16 @@
 'use client';
-import * as Effect from 'effect/Effect';
-
-import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
-import { observeRequestLifetime, type RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
+import { requestFailureStage, type RequestFailureReason, type RequestFailureStage } from '@daoyuan/monitoring/request-failure';
+import type { RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
+import { noteWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { z } from 'zod';
-import { readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
-import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
+
+import {
+  exchangeWorkshopJson,
+  workshopRequestFailureContext,
+  type WorkshopExchangeFailure,
+  type WorkshopRequestReport,
+} from './request-exchange';
 
 export const workshopDataErrorEnvelopeSchema = z.object({
   schemaVersion: z.literal(1),
@@ -16,8 +19,6 @@ export const workshopDataErrorEnvelopeSchema = z.object({
     message: z.string().min(1),
   }),
 });
-
-export type WorkshopDataErrorKind = 'decode' | 'http' | 'network';
 
 export type WorkshopDataFailureKind =
   | 'authentication'
@@ -39,12 +40,15 @@ type WorkshopDataRequestCorrelation = Partial<RequestLifetimeFacts> & Readonly<{
   requestId?: string;
 }>;
 
+/** A failed Workshop data read. */
 export class WorkshopDataError extends Error {
+  readonly _tag = 'WorkshopDataError';
+  readonly stage: RequestFailureStage;
   /** The failed request; reported with the error's own properties. */
   readonly request?: WorkshopDataRequestCorrelation;
 
   constructor(
-    readonly kind: WorkshopDataErrorKind,
+    readonly reason: RequestFailureReason,
     message: string,
     readonly status: number | null = null,
     readonly code: string | null = null,
@@ -54,141 +58,98 @@ export class WorkshopDataError extends Error {
   ) {
     super(message, options);
     this.name = 'WorkshopDataError';
+    this.stage = requestFailureStage(reason);
     if (options?.request !== undefined) this.request = options.request;
   }
 }
 
-export function parseRetryAfterMilliseconds(
-  value: string | null,
-  now = Date.now(),
-): number | null {
-  if (value === null) return null;
-  const normalized = value.trim();
-  if (/^\d+$/u.test(normalized)) {
-    return Number(normalized) * 1_000;
-  }
-  const date = Date.parse(normalized);
-  if (!Number.isFinite(date)) return null;
-  return Math.max(0, date - now);
-}
-
 export function isRetryableWorkshopDataError(error: unknown): boolean {
   return error instanceof WorkshopDataError
-    && (error.kind === 'network' || error.status === 503);
+    && (workshopDataFailureKind(error) === 'network' || error.status === 503);
 }
 
-function endpointOf(pathname: string): string {
-  return pathname.split('?', 1)[0]!;
-}
+const READ_FAILURE_MESSAGES: Readonly<Record<RequestFailureReason, string>> = {
+  'request-failed': "The network connection was interrupted. Try again later.",
+  'response-interrupted': "Workshop data transfer was interrupted. Try again later.",
+  'response-not-json': "The server returned unrecognized Workshop data",
+  'response-incompatible': "The server returned incompatible Workshop data",
+  'http-status': "The Workshop service is temporarily unavailable",
+};
 
-/** The request facts of a received response. */
-function responseCorrelation(pathname: string, response: Response): WorkshopDataRequestCorrelation {
-  const requestId = readRayIdHeader(response.headers);
-  return { endpoint: endpointOf(pathname), ...(requestId === null ? {} : { requestId }) };
-}
-
-function readUnknownJson(pathname: string, response: Response): Effect.Effect<unknown, WorkshopDataError> {
-  return portStep(() => response.text()).pipe(
-    Effect.mapError((cause) => new WorkshopDataError(
-      'network',
-      "Workshop data transfer was interrupted. Try again later.",
-      response.status,
-      null,
-      null,
-      readWorkshopFailureId(response.headers),
-      { cause, request: responseCorrelation(pathname, response) },
-    )),
-    Effect.flatMap((source) => Effect.try({
-      try: () => JSON.parse(source) as unknown,
-      catch: (cause) => new WorkshopDataError(
-        'decode',
-        "The server returned unrecognized Workshop data",
-        response.status,
-        null,
-        null,
-        readWorkshopFailureId(response.headers),
-        { cause, request: responseCorrelation(pathname, response) },
-      ),
-    })),
+function readError(
+  failure: WorkshopExchangeFailure<z.infer<typeof workshopDataErrorEnvelopeSchema>>,
+): WorkshopDataError {
+  const { reason, endpoint, status, rejection, requestId, lifetime, cause } = failure;
+  return new WorkshopDataError(
+    reason,
+    rejection?.data.message ?? READ_FAILURE_MESSAGES[reason],
+    status,
+    rejection?.data.code ?? null,
+    reason === 'http-status' ? failure.retryAfterMilliseconds : null,
+    failure.failureId,
+    {
+      ...(cause === undefined ? {} : { cause }),
+      request: { endpoint, ...(requestId === null ? {} : { requestId }), ...lifetime },
+    },
   );
 }
 
+/**
+ * Reads Workshop data. `report` names the read as its server handler does; a
+ * failure is filed under it once, here, and surfaces only show it.
+ */
 export function requestWorkshopData<Value>(
   pathname: string,
   schema: z.ZodType<Value>,
-  options?: Pick<RequestInit, 'cache' | 'credentials'>,
+  report: WorkshopRequestReport,
+  options?: Pick<RequestInit, 'cache' | 'credentials' | 'signal'>,
 ): Promise<Value> {
-  return runPromise(Effect.gen(function* () {
-    const observed = yield* portStep(() => observeRequestLifetime(() => fetch(pathname, {
+  return runPromise(exchangeWorkshopJson({
+    target: pathname,
+    init: {
       cache: options?.cache ?? 'no-store',
       credentials: options?.credentials ?? 'same-origin',
       headers: { Accept: 'application/json' },
-    })));
-    if (observed.status === 'rejected') {
-      const request = { endpoint: endpointOf(pathname), ...observed.lifetime };
-      return yield* Effect.fail(new WorkshopDataError(
-        'network',
-        "The network connection was interrupted. Try again later.",
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        { cause: observed.reason, request },
-      ));
-    }
-    const response = observed.value;
+      ...(options?.signal == null ? {} : { signal: options.signal }),
+    },
+    response: schema,
+    rejection: workshopDataErrorEnvelopeSchema,
+    report,
+    fail: (failure) => {
+      const error = readError(failure);
+      return { error, code: error.code };
+    },
+  }));
+}
 
-    if (!response.ok) {
-      // Status and Retry-After remain authoritative for non-JSON error bodies;
-      // retain the body-read failure as the diagnostic cause.
-      const parsed = yield* portStep(() => response.json() as Promise<unknown>).pipe(Effect.match({
-        onSuccess: (raw) => workshopDataErrorEnvelopeSchema.safeParse(raw),
-        onFailure: (error) => ({ success: false as const, error }),
-      }));
-      return yield* Effect.fail(new WorkshopDataError(
-        'http',
-        parsed.success ? parsed.data.data.message : "The Workshop service is temporarily unavailable",
-        response.status,
-        parsed.success ? parsed.data.data.code : null,
-        parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
-        readWorkshopFailureId(response.headers),
-        {
-          ...(parsed.success ? {} : { cause: parsed.error }),
-          request: responseCorrelation(pathname, response),
-        },
-      ));
-    }
-
-    const raw = yield* readUnknownJson(pathname, response);
-    const parsed = schema.safeParse(raw);
-    if (!parsed.success) {
-      return yield* Effect.fail(new WorkshopDataError(
-        'decode',
-        "The server returned incompatible Workshop data",
-        response.status,
-        null,
-        null,
-        readWorkshopFailureId(response.headers),
-        { cause: parsed.error, request: responseCorrelation(pathname, response) },
-      ));
-    }
-    return parsed.data;
-  }).pipe(Effect.tapError((error) => Effect.sync(() => {
-    if (error instanceof WorkshopDataError && (error.kind !== 'http' || (error.status ?? 0) >= 500)) {
-      reportWorkshopClientFailure(error, { subsystem: 'observability', operation: 'request_data',
-        endpoint: endpointOf(pathname),
-        ...(error.failureId === null ? {} : { failureId: error.failureId }),
-        ...(error.request?.requestId === undefined ? {} : { requestId: error.request.requestId }) }, { logToConsole: false });
-    }
-  }))));
+/**
+ * A complete answer that contradicts what the page asked for or already
+ * shows, such as another revision. Its surface asks for a reload, so it is
+ * named after the read and not reported.
+ */
+export function workshopDataMismatch(
+  message: string,
+  report: WorkshopRequestReport,
+  options: Readonly<{ code?: string }> = {},
+): WorkshopDataError {
+  const error = new WorkshopDataError('response-incompatible', message, 200, options.code ?? null);
+  noteWorkshopClientFailure(error, workshopRequestFailureContext(error, report, error));
+  return error;
 }
 
 export function workshopDataFailureKind(
   error: unknown,
 ): WorkshopDataFailureKind {
   if (!(error instanceof WorkshopDataError)) return 'unexpected';
-  if (error.kind === 'network') return 'network';
-  if (error.kind === 'decode') return 'contract';
+  switch (error.reason) {
+    // A body that stopped early was lost on the way, like a request without a response.
+    case 'request-failed':
+    case 'response-interrupted':
+      return 'network';
+    case 'response-not-json':
+    case 'response-incompatible':
+      return 'contract';
+  }
   if (error.status === 401) return 'authentication';
   if (error.status === 403) return 'forbidden';
   if (error.status === 404) return 'not_found';

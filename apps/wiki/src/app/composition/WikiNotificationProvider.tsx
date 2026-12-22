@@ -11,19 +11,28 @@ import {
   formatWikiFailureReport,
   reportWikiClientFailure,
   wikiClientFailureHandle,
+  type WikiClientFailureContext,
 } from '@daoyuan/wiki-observability/client';
 
+type NotificationFailure = Parameters<NotificationFailureReporting['report']>[0];
+
 /**
- * Unexpected notification request failures, under the server record's ID when
- * it sent one. A failure the center shows keeps that ID for its copied report
- * and its per-failure send.
+ * A failed notification request under the server record's ID, when it sent
+ * one. The error states its stage and reason itself.
  */
+function notificationFailureContext(error: NotificationFailure): WikiClientFailureContext {
+  return {
+    operation: `notifications_${error.operation}`,
+    outcome: error.outcome ?? undefined,
+    failureId: error.failureId,
+    httpStatus: error.status,
+    details: { code: error.code },
+  };
+}
+
 const notificationFailureReporting: NotificationFailureReporting = {
-  report: (error) => reportWikiClientFailure(error, `notifications_${error.operation}`, {
-    ...(error.failureId === null ? {} : { failureId: error.failureId }),
-    details: { stage: error.stage, code: error.code, httpStatus: error.status },
-  }).failureId,
-  handle: (error) => wikiClientFailureHandle(error, `notifications_${error.operation}`),
+  report: (error) => reportWikiClientFailure(error, notificationFailureContext(error)),
+  handle: (error) => wikiClientFailureHandle(error, notificationFailureContext(error)),
   format: formatWikiFailureReport,
 };
 

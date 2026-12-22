@@ -1,30 +1,58 @@
 'use client';
 
+import { WorkshopPreviewImportError } from '@daoyuan/previewer/workshop/client/errors';
 import type { WorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
+import {
+  reportWorkshopClientFailure,
+  workshopClientFailureDetails,
+} from '@daoyuan/workshop-observability/browser-reporter';
 
-import type { WorkshopPreviewUiError } from './failure-policy';
+import {
+  classifyWorkshopPreviewFailure,
+  type WorkshopPreviewFailureUi,
+  type WorkshopPreviewUiError,
+} from './failure-policy';
 
 /**
- * The copyable facts of one presented failure. The same disposition feeds the
- * notice, this report and the remote event, so they cannot disagree on its
- * code, reason or subject.
+ * Reports a failed Local Preview action when its class is reported, and
+ * returns how to present it; null for an action a newer one replaced. A
+ * failure its owner reported first, such as a Registry load or a download,
+ * keeps that one event, and the presented details are the ones it carries.
  */
+export function reportWorkshopPreviewFailure(
+  error: unknown,
+  operation: string,
+): WorkshopPreviewFailureUi | null {
+  const { ui, report } = classifyWorkshopPreviewFailure(error);
+  if (ui === null) return null;
+  // The import step is context; the failure is the one it met.
+  const failure = report?.error ?? (error instanceof WorkshopPreviewImportError ? error.cause : error);
+  const context = {
+    ...(ui.error.failureId ? { failureId: ui.error.failureId } : {}),
+    subsystem: ui.target === 'registry' ? 'registry' : 'session',
+    operation: `local_preview_${operation}`,
+    retryable: ui.error.retryable,
+    ...(report !== null
+      ? { errorProjection: report.projection }
+      : ui.error.stage === null ? {} : { stage: ui.error.stage }),
+    ...(report?.outcome === undefined ? {} : { outcome: report.outcome }),
+  } as const;
+  if (report !== null) reportWorkshopClientFailure(error, context, { capture: report.error });
+  const details = workshopClientFailureDetails(failure, context);
+  return { ...ui, error: { ...ui.error, details } };
+}
+
+/** The copyable report of one presented failure: its recorded facts and the subject Local Preview knows. */
 export function workshopPreviewUiFailureDetails(
   error: WorkshopPreviewUiError,
-  operation?: string,
 ): WorkshopLocalPreviewFailureDetails {
   return {
-    failureId: error.failureId,
-    code: error.diagnosticCode ?? error.code,
-    stage: error.stage,
-    ...(operation === undefined ? {} : { operation }),
-    ...(error.reason === undefined ? {} : { reason: error.reason }),
+    ...(error.details ?? { failureId: error.failureId, stage: error.stage }),
+    code: error.details?.code ?? error.code,
     ...(error.packageId === undefined
       ? {}
       : { packageId: error.packageId, entryId: error.entryId ?? null }),
     profileViolation: error.profileViolation ?? null,
-    ...(error.occurredAt === undefined ? {} : { occurredAt: error.occurredAt }),
-    ...(error.upload === undefined ? {} : { upload: error.upload }),
     ...(error.evidence === undefined ? {} : { evidence: error.evidence }),
     ...(error.evidenceOmission === undefined ? {} : { evidenceOmission: error.evidenceOmission }),
   };

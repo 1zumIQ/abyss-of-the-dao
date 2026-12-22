@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { recordedServerFailureId } from '@daoyuan/monitoring/failure-record';
+import { recordedFailureId } from '@daoyuan/monitoring/recorded-failures';
 
 import { logNotificationFailure } from './diagnostics';
 
@@ -42,5 +42,5 @@ it('returns the ID a later boundary finds for the same error', () => {
 
   const failureId = logNotificationFailure('ticket', failure);
 
-  expect(recordedServerFailureId(failure)).toBe(failureId);
+  expect(recordedFailureId(failure)).toBe(failureId);
 });

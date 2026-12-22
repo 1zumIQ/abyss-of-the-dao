@@ -36,6 +36,7 @@ import {
 
 import {
   isReportableWorkshopPrivateArtifactFailure,
+  projectWorkshopPrivateArtifactFailure,
   WorkshopPrivateArtifactReadError,
   type WorkshopPrivateArtifactReadFailureReason,
   type WorkshopPrivateArtifactReadStage,
@@ -174,22 +175,6 @@ function httpFailure(
       && retryAfter >= 0 ? retryAfter : null,
     detail: 'http',
   });
-}
-
-/**
- * Safe report labels: the failing step, its reason and the response status.
- * Never the capability URL, its headers or a cause's text.
- */
-function privateArtifactFailureProjection(failure: WorkshopPrivateArtifactReadError) {
-  return {
-    kind: failure.name,
-    code: failure.code,
-    reason: failure.reason,
-    phase: failure.stage,
-    ...(failure.detail === undefined ? {} : { classification: failure.detail }),
-    ...(failure.status !== null && failure.status >= 100 && failure.status <= 599
-      ? { providerStatus: failure.status } : {}),
-  };
 }
 
 function cancelBodyBestEffort(
@@ -518,7 +503,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
             const failureId = reportWorkshopClientFailure(failure, {
               subsystem: 'session', operation: 'download_artifact',
               ...(failure instanceof WorkshopPrivateArtifactReadError ? {
-                errorProjection: privateArtifactFailureProjection(failure),
+                errorProjection: projectWorkshopPrivateArtifactFailure(failure),
                 ...(failure.failureId ? { failureId: failure.failureId } : {}),
               } : {}),
             });

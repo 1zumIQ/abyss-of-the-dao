@@ -12,6 +12,7 @@ import {
   type ScriptReviewCommittedSubmission,
 } from '@daoyuan/script-review/server/admission';
 import { createDrizzleScriptReviewAttemptPersistence } from '@daoyuan/script-review/server/drizzle-persistence';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { evaluateWorkshopScriptReviewAvailability } from '#workshop/provider/production-access';
 import { deferWorkshopTask } from '#workshop/provider/request-lifecycle';
@@ -39,9 +40,7 @@ function reportAdmissionFailure(
     outcome: phase === 'start'
       ? 'committed'
       : rejected || phase === 'handoff' ? 'not_submitted' : 'unknown',
-    errorProjection: rejected
-      ? { kind: 'ScriptReviewAdmissionError', code: error.code, phase }
-      : { kind: 'UnknownFailure', phase },
+    errorProjection: { ...projectWorkshopError(error), phase },
   });
 }
 

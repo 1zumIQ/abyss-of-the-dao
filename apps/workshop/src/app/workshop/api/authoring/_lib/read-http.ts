@@ -1,10 +1,6 @@
 import 'server-only';
 
-import {
-  WorkshopAuthoringReadModelError,
-  encodeAuthoringReadResponse,
-  projectWorkshopAuthoringReadModelError,
-} from '@daoyuan/editor/authoring/server/read-model';
+import { encodeAuthoringReadResponse } from '@daoyuan/editor/authoring/server/read-model';
 import { workshopDraftLocatorSchema } from '@daoyuan/editor/domain/contracts';
 import {
   WorkshopIdentityError,
@@ -76,12 +72,6 @@ function mapAuthoringReadError(error: unknown) {
     if (code) {
       return workshopAuthoringHttpFailure(code, WORKSHOP_API_TRANSPORT_ERROR_STATUSES[code]);
     }
-  }
-  if (error instanceof WorkshopAuthoringReadModelError) {
-    return {
-      ...workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503),
-      errorProjection: projectWorkshopAuthoringReadModelError(error),
-    };
   }
   return workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503);
 }

@@ -17,6 +17,7 @@ import {
 
 import type { DraftSectionSaveResult } from '../state/draft-mutation-coordinator';
 import {
+  authoring,
   draftPath,
   encoded,
   jsonRequest,
@@ -36,6 +37,7 @@ export function getStyleList(
   return requestData(
     draftPath(draftId, '/styles'),
     workshopAuthoringStyleListSchemaV1,
+    authoring('get_style_list'),
   );
 }
 
@@ -46,6 +48,7 @@ export function getStyle(
   return requestData(
     draftPath(draftId, `/styles/${encoded(styleName(path))}`),
     workshopAuthoringStyleReadModelSchemaV1,
+    authoring('get_style'),
   );
 }
 
@@ -59,6 +62,7 @@ export function createStyle(input: Readonly<{
   return requestData(
     draftPath(draftId, '/styles'),
     savedAuthoringDraftSchemaV1,
+    authoring('createStyle'),
     jsonRequest('POST', { schemaVersion: 1, data }),
   );
 }
@@ -73,6 +77,7 @@ export function updateStyle(input: Readonly<{
   return requestData(
     draftPath(draftId, `/styles/${encoded(styleName(path))}`),
     savedAuthoringDraftSchemaV1,
+    authoring('updateStyle'),
     jsonRequest('PUT', { schemaVersion: 1, data }),
   );
 }
@@ -86,6 +91,7 @@ export function deleteStyle(input: Readonly<{
   return requestData(
     draftPath(draftId, `/styles/${encoded(styleName(path))}`),
     savedAuthoringDraftSchemaV1,
+    authoring('deleteStyle'),
     jsonRequest('DELETE', { schemaVersion: 1, data }),
   );
 }
@@ -99,6 +105,7 @@ export function reorderStyles(input: Readonly<{
   return requestData(
     draftPath(draftId, '/style-order'),
     savedAuthoringDraftSchemaV1,
+    authoring('reorderStyles'),
     jsonRequest('PUT', { schemaVersion: 1, data }),
   );
 }
@@ -109,6 +116,7 @@ export function getAssets(
   return requestData(
     draftPath(draftId, '/assets'),
     workshopAuthoringAssetsReadModelSchemaV1,
+    authoring('get_assets'),
   );
 }
 
@@ -122,6 +130,7 @@ export function renameAsset(input: Readonly<{
   return requestData(
     draftPath(draftId, `/assets/${encoded(assetId)}`),
     renamedDraftAssetSchemaV1,
+    authoring('rename_draft_asset'),
     jsonRequest('PATCH', { schemaVersion: 1, data }),
   );
 }
@@ -135,6 +144,7 @@ export function deleteAsset(input: Readonly<{
   return requestData(
     draftPath(draftId, `/assets/${encoded(assetId)}`),
     deletedDraftAssetSchemaV1,
+    authoring('delete_draft_asset'),
     jsonRequest('DELETE', { schemaVersion: 1, data }),
   );
 }
@@ -148,6 +158,7 @@ export function deleteCover(input: Readonly<{
   return requestData(
     draftPath(draftId, '/cover'),
     deletedDraftAssetSchemaV1,
+    authoring('delete_draft_cover'),
     jsonRequest('DELETE', { schemaVersion: 1, data }),
   );
 }

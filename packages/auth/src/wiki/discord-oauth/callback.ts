@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { readRuntimeFailureFacts, serializeFailure } from '@daoyuan/monitoring/failure-phase';
+import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { createEmbedGrant, type EmbedGrantRepository } from '@daoyuan/auth/wiki/embed-session';
@@ -62,7 +62,8 @@ type DiscordOAuthCallbackResult = {
   sessionToken?: string;
 };
 
-type CallbackFailure = Partial<ReturnType<typeof readRuntimeFailureFacts>> & {
+/** The callback's own facts; the deployment's failure record derives the rest from the error. */
+type CallbackFailure = {
   event: 'oauth_callback_failure';
   environment: DiscordOAuthRuntimeConfig['environment'];
   mode: OAuthState['mode'];
@@ -153,7 +154,6 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
       stage,
       reason,
       ...('requestId' in state && state.requestId ? { requestId: state.requestId } : {}),
-      ...(error === undefined ? {} : readRuntimeFailureFacts(error)),
       ...(error instanceof DiscordProviderError ? {
         providerRequest: error.request,
         providerReason: error.reason,

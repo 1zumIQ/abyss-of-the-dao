@@ -1,9 +1,10 @@
 import type { ErrorEvent, EventHint } from '@sentry/core';
 import { daoyuanFailureTags } from '@daoyuan/monitoring/failure-reference';
+import { isFailureRecorded } from '@daoyuan/monitoring/recorded-failures';
 import { redactSentryEventUrlQueries, sentryRuntimeFailureKind } from '@daoyuan/monitoring/sentry';
 
 import { sanitizedWorkshopFailureSchema } from './contract';
-import { wasWorkshopErrorReported, workshopFailureFingerprint } from './sanitizer';
+import { describeWorkshopFailure, workshopFailureFingerprint } from './sanitizer';
 
 /**
  * Keep SDK diagnostics intact apart from URL queries, which signed URLs use for
@@ -18,7 +19,7 @@ export function sanitizeWorkshopSentryEvent(
     event.extra?.failure ?? event.contexts?.workshop,
   );
   if (!parsed.success) {
-    return wasWorkshopErrorReported(hint.originalException) ? null : redactSentryEventUrlQueries(identified);
+    return isFailureRecorded(hint.originalException) ? null : redactSentryEventUrlQueries(identified);
   }
   const failure = parsed.data;
   const projected = failure.error;
@@ -44,9 +45,13 @@ export function sanitizeWorkshopSentryEvent(
         workItemId: failure.workItemId,
         executionId: failure.executionId,
         operation: failure.operation,
-        stage: projected.phase ?? failure.stage,
-        reason: projected.reason ?? projected.code ?? failure.httpCode,
+        ...describeWorkshopFailure(failure),
         outcome: failure.outcome,
+        component: failure.fault?.component,
+        attempt: failure.attempt,
+        terminal: failure.terminal,
+        route: failure.route,
+        hostRelease: projected.hostRelease,
         renderDigest: failure.renderDigest,
       }),
       'workshop.failure_id': failure.failureId,

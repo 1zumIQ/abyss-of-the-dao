@@ -133,7 +133,7 @@ export function createSurfaceFailureReporter(options: SurfaceFailureReporterOpti
       ? undefined
       : { ...surfaceDiagnostics, ...report.diagnostics };
     forwardToWorkshopFailureReporter(start, {
-      operation: surfaceOperation(options.surface, report.operation),
+      operation: options.surface === undefined ? report.operation : surfaceOperation(options.surface, report.operation),
       error: report.error,
       failureId: report.traceId,
       ...(report.actionId === undefined ? {} : { actionId: report.actionId }),
@@ -142,8 +142,8 @@ export function createSurfaceFailureReporter(options: SurfaceFailureReporterOpti
   };
 }
 
-function surfaceOperation(surface: string | undefined, operation: string): string {
-  if (surface === undefined) return operation;
+/** The operation a surface's failure is reported under, which its copied report states too. */
+export function surfaceOperation(surface: string, operation: string): string {
   const name = surface.trim().split(/\s+/u).at(-1)?.toLowerCase();
   const named = name !== undefined && name !== ''
     && operation.toLowerCase().split(/[\s_-]+/u).includes(name);

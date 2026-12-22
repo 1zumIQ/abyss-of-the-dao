@@ -127,11 +127,13 @@ export default {
       'effect-kit.ports',
       'effect-kit.run',
       // Each stage step opens a Cloudflare span correlated by the attempt's identities.
+      'monitoring.invocation',
       'monitoring.tracing',
       // The Tavern Helper module text that scans examine, as publishing validation reads it.
       'rules.entry',
       'script-review.domain',
       'script-review.server',
+      'workshop-observability.failure',
       'workshop-observability.server',
     ],
     'script-review.sandbox': ['script-review.workflow'],

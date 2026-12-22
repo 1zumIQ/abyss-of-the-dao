@@ -24,6 +24,8 @@ export type ScriptReviewCommittedSubmission = Readonly<{
 }>;
 
 export class ScriptReviewAdmissionError extends Error {
+  readonly _tag = 'ScriptReviewAdmissionError';
+
   constructor(readonly code: ScriptReviewPersistenceFailureCode, options?: ErrorOptions) {
     super(`Script Review admission failed: ${code}`, options);
     this.name = 'ScriptReviewAdmissionError';

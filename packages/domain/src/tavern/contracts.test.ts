@@ -37,6 +37,7 @@ import {
   projectWorkshopTavernWorldbookObservableV2,
   boundWorkshopTavernFailureEvidenceV3,
   boundWorkshopTavernFailureEvidenceV4,
+  workshopTavernWriteOutcome,
   workshopTavernCacheConflictFieldNameSchemaV1,
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
@@ -1480,6 +1481,67 @@ describe('Workshop Tavern protocol codecs', () => {
         expect(JSON.stringify(workshopTavernHostMessageCodec.encode({ ...bindingRefusal, evidence: bounded })))
           .not.toContain('Private');
       });
+    });
+
+    describe('a final readback that did not confirm the target', () => {
+      // #1402: every write was confirmed, then ownership of the saved Worldbooks was ambiguous.
+      const blockedReadback = {
+        ...failure,
+        diagnostic: {
+          stage: 'apply-final-verification' as const,
+          field: 'snapshot-blocked' as const,
+          reason: 'readback-mismatch' as const,
+        },
+        evidence: { verification: { status: 'mismatch' as const, slot: 'blocked' as const } },
+      };
+      const readback = {
+        status: 'recorded' as const,
+        blocked: { reasons: ['ownership-ambiguous'], omittedReasonCount: 0 },
+        firstRead: {
+          stage: 'apply-final-verification' as const,
+          field: 'snapshot' as const,
+          reason: 'host-operation-timeout' as const,
+        },
+      };
+
+      it('names the blocking notices and the first read only in host V13', () => {
+        const explained = { ...blockedReadback, evidence: { ...blockedReadback.evidence, readback } };
+        const encoded = workshopTavernHostMessageCodec.encode(explained);
+        expect(encoded.schemaVersion).toBe(13);
+        expect(workshopTavernHostMessageCodec.decode(JSON.parse(JSON.stringify(encoded))).data).toEqual(explained);
+        expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 12, data: explained }).success).toBe(false);
+        // Without them the failure keeps the wire format shipped pages read.
+        expect(workshopTavernHostMessageCodec.encode(blockedReadback).schemaVersion).toBe(9);
+      });
+
+      it('omits free text in place of a notice code without withholding the failure', () => {
+        const bounded = boundWorkshopTavernFailureEvidenceV4({
+          ...blockedReadback.evidence,
+          readback: { ...readback, blocked: { reasons: ['Private Worldbook'], omittedReasonCount: 0 } },
+        });
+        expect(bounded).toEqual({
+          ...blockedReadback.evidence,
+          readback: { status: 'omitted', reason: 'schema-invalid', issueCount: expect.any(Number) },
+        });
+      });
+    });
+
+    it.each([
+      ['not-submitted', 'not_submitted', 'unknown'],
+      ['confirmed', 'committed', 'committed'],
+      ['partial-confirmed', 'partial', 'unknown'],
+      ['partial-unknown', 'unknown', 'unknown'],
+      ['unknown', 'unknown', 'unknown'],
+    ] as const)('reads a %s completion as %s, or %s when refused after submission', (completion, outcome, afterSubmission) => {
+      expect(workshopTavernWriteOutcome(completion)).toBe(outcome);
+      const conflict = { status: 'recorded', origin: 'settings-save-indeterminate' } as const;
+      expect(workshopTavernWriteOutcome(completion, { conflict: { ...conflict, checkpoint: 'settings-admission' } })).toBe(outcome);
+      expect(workshopTavernWriteOutcome(completion, { conflict: { ...conflict, checkpoint: 'settings-receipt' } })).toBe(afterSubmission);
+    });
+
+    it('never calls confirmed writes committed when the readback is not the target', () => {
+      expect(workshopTavernWriteOutcome('confirmed', { targetMissed: true })).toBe('partial');
+      expect(workshopTavernWriteOutcome('partial-unknown', { targetMissed: true })).toBe('unknown');
     });
 
     it('marks a section outside its schema as omitted and keeps the others', () => {

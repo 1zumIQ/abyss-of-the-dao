@@ -8,18 +8,18 @@ import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
 
 import {
   NotificationAdministrationHostProvider,
+  type NotificationAdministrationFailedRequest,
   type NotificationAdministrationFailureDetails,
   type NotificationAdministrationHost,
 } from '@daoyuan/notifications/administration/ui';
 
 export const ADMINISTRATION_TEST_API_PATH = '/api/admin/notifications';
-export const ADMINISTRATION_TEST_FAILURE_ID_HEADER = 'X-Test-Failure-Id';
 
 /** The signed-in session the test host reports; tests switch it to simulate signing in again. */
 export const administrationTestSession: { key: string | null } = { key: 'admin-first-session' };
 
-export type ReportedAdministrationFailure = Readonly<{ error: Error; failureId?: string }>;
-export const reportedAdministrationFailures: ReportedAdministrationFailure[] = [];
+/** Every failed request the client filed, with what it knew about the request. */
+export const recordedAdministrationFailures = new Map<Error, NotificationAdministrationFailedRequest>();
 
 /** Diagnostics as the canonical copied report, so tests read the facts each failure carries. */
 function TestFailureDetails(details: NotificationAdministrationFailureDetails) {
@@ -27,6 +27,7 @@ function TestFailureDetails(details: NotificationAdministrationFailureDetails) {
     reference: details.failureId,
     operation: details.operation,
     stage: details.stage,
+    reason: details.reason,
     code: details.code,
     outcome: details.outcome,
     httpStatus: details.httpStatus,
@@ -92,17 +93,18 @@ export const administrationTestHost: NotificationAdministrationHost = Object.fre
   StaleData: TestStaleData,
   FailureDetails: TestFailureDetails,
   useSessionKey: useTestSessionKey,
-  describeFailure: (facts, operation) => ({
-    failureId: facts.failureId,
-    code: facts.code,
-    operation,
-    stage: facts.stage,
-    httpStatus: facts.status,
-    outcome: facts.stage === 'not-sent' ? 'not_sent' : facts.outcomeUnknown ? 'unconfirmed' : 'rejected',
-  }),
-  readFailureId: (headers) => headers.get(ADMINISTRATION_TEST_FAILURE_ID_HEADER),
-  reportFailure: (error, context) => {
-    reportedAdministrationFailures.push({ error, ...context });
+  recordFailure: (error, request) => { recordedAdministrationFailures.set(error, request); },
+  describeFailure: (error) => {
+    const request = recordedAdministrationFailures.get(error);
+    return {
+      failureId: error.failureId,
+      code: error.code,
+      operation: request?.operation,
+      stage: error.stage,
+      reason: error.reason,
+      httpStatus: error.status,
+      outcome: request?.outcome,
+    };
   },
 });
 

@@ -21,10 +21,10 @@ import type {
 } from '@daoyuan/editor/authoring/domain';
 import type { ValidationFindingV1, ValidationLocatorV1 } from '@daoyuan/rules/findings';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@daoyuan/validation/domain';
-import { shouldWithdrawWorkshopData, WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { shouldWithdrawWorkshopData, workshopDataMismatch, type WorkshopDataError } from '@daoyuan/workshop-client/data';
 
 import { getValidationFindings } from '../api/validation-findings';
-import { presentWorkshopAuthoringFailure } from '../api/request';
+import { authoring, presentWorkshopAuthoringFailure } from '../api/request';
 import { workshopAuthoringFailureDetails } from '../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import * as Effect from 'effect/Effect';
@@ -229,7 +229,7 @@ export function AuthoringIssuesProvider({
       )
     : null;
   const pollFailureDetails = useMemo(() => validationPoll.stopped
-    ? workshopAuthoringFailureDetails(validationPoll.error, 'read_validation_run')
+    ? workshopAuthoringFailureDetails(validationPoll.error, 'get_validation_run')
     : null, [validationPoll.error, validationPoll.stopped]);
   const findingsState = useSWRInfinite<
     WorkshopAuthoringValidationFindingsPageV1,
@@ -256,14 +256,13 @@ export function AuthoringIssuesProvider({
     (key) => runPromise(Effect.gen(function* () {
       const offset = key[5];
       if (typeof offset !== 'number') {
-        throw new WorkshopDataError('decode', translate(messages, 'en', "authoringissuesprovider.invalidValidationPaginationCursor"));
+        throw workshopDataMismatch(translate(messages, 'en', "authoringissuesprovider.invalidValidationPaginationCursor"), authoring('get_validation_findings'));
       }
       const page = yield* awaitPort(getValidationFindings(editor.draft.draftId, offset));
       if (page.validationRunId !== validationRunId) {
-        throw new WorkshopDataError(
-          'decode',
+        throw workshopDataMismatch(
           translate(messages, 'en', "authoringissuesprovider.theValidationReportHasChangedViewTheLatestIssues"),
-          200,
+          authoring('get_validation_findings'),
         );
       }
       return page;

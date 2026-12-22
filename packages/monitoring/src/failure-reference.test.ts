@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   createFailureId,
@@ -46,10 +46,18 @@ describe('failure reference', () => {
     });
   });
 
-  it('creates IDs that its reader accepts', () => {
-    const created = createFailureId();
-    expect(created).not.toBeNull();
-    expect(readFailureIdHeader(new Headers({ 'X-DaoYuan-Failure-Id': created! }))).toBe(created);
+  it.each([
+    ['an HTTP frame, which has no randomUUID', { getRandomValues: crypto.getRandomValues.bind(crypto) }],
+    ['a runtime without Web Crypto', undefined],
+  ])('creates distinct IDs every reader accepts in %s', (_runtime, webCrypto) => {
+    vi.stubGlobal('crypto', webCrypto);
+    try {
+      const created = createFailureId();
+      expect(readFailureIdHeader(new Headers({ 'X-DaoYuan-Failure-Id': created }))).toBe(created);
+      expect(createFailureId()).not.toBe(created);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('reads a Cloudflare Ray ID and nothing else from cf-ray', () => {

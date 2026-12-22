@@ -28,7 +28,7 @@ import {
   WorkshopPreviewSession,
   type WorkshopPreviewWorkerLike,
 } from '@daoyuan/previewer/workshop/client/session';
-import { reportCaughtWorkshopBrowserFailure } from '@daoyuan/workshop-observability/failure';
+import { recordWorkshopPreviewWorkerFailure } from '@daoyuan/previewer/worker/failure-reporter';
 
 const contentBaseUrl = 'https://workshop-content.example/';
 const keyId = 'workshop-preview-session-integration-v1';
@@ -132,7 +132,7 @@ function createInProcessWorker(now: () => number): WorkshopPreviewWorkerLike {
   const messageErrors = new Set<WorkerMessageListener>();
   const errors = new Set<WorkerErrorListener>();
   const runtime = new WorkshopPreviewWorkerRuntime({
-    reportFailure: reportCaughtWorkshopBrowserFailure,
+    reportFailure: recordWorkshopPreviewWorkerFailure,
     postMessage(message) {
       const event = new MessageEvent('message', {
         data: structuredClone(message),

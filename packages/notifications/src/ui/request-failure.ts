@@ -15,7 +15,7 @@ export const NotificationFailureReportingContext = createContext<NotificationFai
 
 /** The message key for a failed request; a lost connection is not "something went wrong". */
 export function notificationFailureMessage(error: unknown) {
-  if (error instanceof NotificationRequestError && error.stage === 'transport') return 'connectionFailed';
+  if (error instanceof NotificationRequestError && error.reason === 'request-failed') return 'connectionFailed';
   return notificationErrorMessage(error instanceof NotificationRequestError ? error.code : undefined);
 }
 
@@ -38,15 +38,14 @@ export function notificationFailureDiagnostics(
 ): NotificationFailureDiagnostics {
   if (!(error instanceof NotificationRequestError)) return { report: '', upload: null };
   const handle = reporting?.handle(error) ?? null;
-  const outcome = error.writeOutcome;
   const input = {
     reference: handle === null ? error.diagnosticId : handle.failureId,
     time: handle?.occurredAt ?? null,
-    operation: `notifications.${error.operation}`,
+    operation: `notifications_${error.operation}`,
     stage: error.stage,
+    reason: error.reason,
     code: error.code,
-    // A rejection below 500 proves the write was not applied.
-    outcome: outcome === 'not_applied' ? 'rejected' : outcome,
+    outcome: error.outcome,
     httpStatus: error.status,
     serverFailureId: error.failureId,
     error,

@@ -1,6 +1,7 @@
-import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
+import { failureCauses, readFailureFault } from '@daoyuan/monitoring/failure-facts';
+import { failureFingerprint } from '@daoyuan/monitoring/failure-grouping';
 
-import { readFailureReason } from './errors';
+import { readStatedFailureReason } from './errors';
 import { isHostRecord, readProperty } from './values';
 
 /** Structured facts the failing owner adds, such as the controller's Ledger and persistence evidence. */
@@ -24,6 +25,8 @@ export type HostFailureEvidence = Readonly<{
   request?: Readonly<Record<string, string | number | boolean | Readonly<Record<string, string | number | boolean>>>>;
   /** Owned host requests at the failure, pending first; timing and framing only. */
   reads?: readonly Readonly<Record<string, string | number | boolean>>[];
+  /** Owned host requests beyond those listed. */
+  omittedReadCount?: number;
   /** What a refusing guard found different, in the host protocol's fixed vocabulary. */
   conflictOrigin?: string;
   /** The guard that refused the write. */
@@ -37,11 +40,13 @@ export type HostFailureReport = Readonly<{
   actionId?: string;
   reason: string;
   /**
-   * Groups a classified failure across messages, values and releases. An
-   * unclassified failure has none, so distinct defects keep the reporter's
-   * own grouping instead of merging under one operation.
+   * Whether an owner or a cause named the reason. A classified failure is the
+   * same one wherever its fingerprint recurs; unclassified failures of one
+   * operation may be distinct defects.
    */
-  fingerprint?: readonly string[];
+  classified: boolean;
+  /** The Sentry grouping, from the policy every producer shares. */
+  fingerprint: readonly string[];
   /** The value actually thrown, which reporters capture as is. */
   error: unknown;
   evidence: HostFailureEvidence;
@@ -52,7 +57,6 @@ export type HostFailureReporter = (report: HostFailureReport) => void;
 
 const REQUEST_ROWS = 16;
 const TEXT_LIMIT = 128;
-const UNCLASSIFIED_REASONS: ReadonlySet<string> = new Set(['unexpected-error', 'non-error-thrown']);
 
 const read = readProperty;
 
@@ -60,19 +64,6 @@ function isErrorLike(value: unknown): value is Error {
   return typeof value === 'object' && value !== null
     && typeof read(value, 'name') === 'string'
     && typeof read(value, 'message') === 'string';
-}
-
-/** The thrown value and the causes its report covers, nearest first. */
-function causeChain(error: unknown): unknown[] {
-  const chain: unknown[] = [];
-  let current = error;
-  while (chain.length <= REPORTED_FAILURE_LIMITS.causes && !chain.includes(current)) {
-    chain.push(current);
-    if (typeof current !== 'object' || current === null) break;
-    current = read(current, 'cause');
-    if (current === undefined) break;
-  }
-  return chain;
 }
 
 function text(value: unknown): string | undefined {
@@ -115,55 +106,82 @@ function readsEvidence(value: unknown): HostFailureEvidence['reads'] {
   return Object.freeze(rows.map((row) => Object.freeze(row)));
 }
 
-const evidenceReaders = {
-  hostOperation: text,
-  hostPhase: text,
-  writeTarget: text,
-  submission: text,
-  timeoutMs: count,
-  deadlineMs: count,
-  elapsedMs: count,
-  timerLagMs: count,
-  providerStatus: count,
-  request: requestEvidence,
-  reads: readsEvidence,
-  conflictOrigin: label,
-  conflictCheckpoint: label,
-} as const satisfies { [Key in keyof HostFailureEvidence]-?: (value: unknown) => HostFailureEvidence[Key] };
+function omittedReadCount(value: unknown): number | undefined {
+  const requests = Array.isArray(value) ? value : read(value, 'requests');
+  if (!Array.isArray(requests)) return undefined;
+  const omitted = (count(read(value, 'omittedCount')) ?? 0) + Math.max(0, requests.length - REQUEST_ROWS);
+  return omitted === 0 ? undefined : omitted;
+}
 
-/** The allowlisted host facts of a failure, each from the nearest error that states it. */
+type EvidenceReader<Key extends keyof HostFailureEvidence> = Readonly<{
+  read: (value: unknown) => HostFailureEvidence[Key];
+  /** The error property that holds the fact, when it has another name. */
+  from?: string;
+  /** Measured by the operation's own wait, so it never mixes with another operation's. */
+  timing?: true;
+}>;
+
+const evidenceReaders: { readonly [Key in keyof HostFailureEvidence]-?: EvidenceReader<Key> } = {
+  hostOperation: { read: text },
+  hostPhase: { read: text, timing: true },
+  writeTarget: { read: text },
+  submission: { read: text },
+  timeoutMs: { read: count, timing: true },
+  deadlineMs: { read: count, timing: true },
+  elapsedMs: { read: count, timing: true },
+  timerLagMs: { read: count, timing: true },
+  providerStatus: { read: count },
+  request: { read: requestEvidence },
+  reads: { read: readsEvidence, timing: true },
+  omittedReadCount: { read: omittedReadCount, from: 'reads', timing: true },
+  conflictOrigin: { read: label },
+  conflictCheckpoint: { read: label },
+};
+
+/**
+ * The one reading of a failure's allowlisted host facts, each from the nearest
+ * error that states it. Its phase, timings and requests all come from the
+ * error that names the failed operation. Reports and the wire evidence are
+ * projections of it.
+ */
 export function readHostFailureEvidence(error: unknown): HostFailureEvidence {
   const evidence: Record<string, unknown> = {};
-  for (const link of causeChain(error)) {
-    for (const [key, readValue] of Object.entries(evidenceReaders)) {
+  const chain = failureCauses(error);
+  const timed = chain.find((link) => text(read(link, 'hostOperation')) !== undefined)
+    ?? chain.find((link) => text(read(link, 'writeTarget')) !== undefined);
+  for (const link of chain) {
+    for (const [key, reader] of Object.entries(evidenceReaders)) {
       if (evidence[key] !== undefined) continue;
-      const value = (readValue as (value: unknown) => unknown)(read(link, key));
+      if (reader.timing === true && timed !== undefined && link !== timed) continue;
+      const value = reader.read(read(link, reader.from ?? key));
       if (value !== undefined) evidence[key] = value;
     }
   }
   return Object.freeze(evidence) as HostFailureEvidence;
 }
 
-function diagnosticReason(diagnostics: HostFailureDiagnostics | undefined): string | undefined {
-  return text(read(read(diagnostics, 'diagnostic'), 'reason'));
+/** The reason of a failure no owner and no cause classifies. */
+function unclassifiedReason(error: unknown): 'unexpected-error' | 'non-error-thrown' {
+  return isErrorLike(error) ? 'unexpected-error' : 'non-error-thrown';
+}
+
+/** The failure's classification, or a fixed category that names none. */
+export function readHostFailureReason(error: unknown): string {
+  return readStatedFailureReason(error) ?? unclassifiedReason(error);
+}
+
+/** The owner's diagnostic decides, unless it only says that the owner could not classify the failure. */
+function classifyReport(error: unknown, diagnostics: HostFailureDiagnostics | undefined): string | null {
+  const owned = text(read(read(diagnostics, 'diagnostic'), 'reason'));
+  return owned === undefined || owned === 'unexpected-error' ? readStatedFailureReason(error) : owned;
 }
 
 /**
- * The failure's classification: the owner's diagnostic reason, then the
- * nearest cause that states a host or schema failure, then a fixed
- * unclassified category.
+ * An operation as the single-token label every app uses. Tavern names its
+ * operations in words; the shared tag and copied reports state them alike.
  */
-export function readHostFailureReason(
-  error: unknown,
-  diagnostics?: HostFailureDiagnostics,
-): string {
-  const owned = diagnosticReason(diagnostics);
-  if (owned !== undefined) return owned;
-  for (const link of causeChain(error)) {
-    const reason = readFailureReason(link);
-    if (reason !== null) return reason;
-  }
-  return isErrorLike(error) ? 'unexpected-error' : 'non-error-thrown';
+export function hostOperationLabel(operation: string): string {
+  return operation.trim().replace(/\s+/gu, '_');
 }
 
 export function createHostFailureReport(input: Readonly<{
@@ -174,31 +192,27 @@ export function createHostFailureReport(input: Readonly<{
   diagnostics?: HostFailureDiagnostics;
 }>): HostFailureReport {
   const evidence = readHostFailureEvidence(input.error);
-  const reason = readHostFailureReason(input.error, input.diagnostics);
+  const classification = classifyReport(input.error, input.diagnostics);
+  const subject = evidence.hostOperation ?? evidence.writeTarget;
   return Object.freeze({
     operation: input.operation,
     traceId: input.traceId,
     ...(input.actionId === undefined ? {} : { actionId: input.actionId }),
-    reason,
-    ...(UNCLASSIFIED_REASONS.has(reason) ? {} : {
-      fingerprint: Object.freeze([
-        'tavern',
-        input.operation,
-        reason,
-        evidence.hostOperation ?? evidence.writeTarget ?? '-',
-      ]),
-    }),
+    reason: classification ?? unclassifiedReason(input.error),
+    classified: classification !== null,
+    fingerprint: Object.freeze(failureFingerprint({
+      app: 'tavern',
+      runtime: 'tavern',
+      owner: [input.operation],
+      fault: readFailureFault(input.error),
+      classification: classification ?? undefined,
+      // Shipped groups end in `-` when the failure names no host operation.
+      detail: [classification === null ? subject : subject ?? '-'],
+    })),
     error: input.error,
     evidence,
     ...(input.diagnostics === undefined ? {} : { diagnostics: input.diagnostics }),
   });
-}
-
-/** Every reported error and cause, so a wrapper of a reported failure is not reported again. */
-export function reportedCauses(error: unknown): readonly object[] {
-  return causeChain(error).filter((link): link is object => (
-    typeof link === 'object' && link !== null
-  ));
 }
 
 const correlationPattern = /^[a-zA-Z0-9_-]{8,128}$/u;

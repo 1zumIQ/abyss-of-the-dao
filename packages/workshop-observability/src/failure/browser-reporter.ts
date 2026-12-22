@@ -1,21 +1,21 @@
-import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
+import type { BrowserFailureReporter } from '@daoyuan/monitoring/browser-failure-channel';
 import {
-  createBrowserFailureChannel,
-  type BrowserFailureReporter,
-  type BrowserFailureUpload,
-} from '@daoyuan/monitoring/browser-failure-channel';
+  createBrowserFailureReports,
+  type BrowserFailureHandle,
+} from '@daoyuan/monitoring/browser-failure-reports';
+import { createFailureId, parseFailureId } from '@daoyuan/monitoring/failure-reference';
 
-import {
-  createSanitizedWorkshopFailure,
-  createWorkshopFailureId,
-  reportCaughtWorkshopBrowserFailure,
-} from './index';
+import { createSanitizedWorkshopFailure, describeWorkshopFailure } from './sanitizer';
+import type { WorkshopFailureDetailsData } from './support';
 import {
   sanitizedWorkshopFailureSchema,
   WORKSHOP_FAILURE_SCHEMA_VERSION,
   type SanitizedWorkshopFailure,
   type WorkshopFailureContext,
 } from './contract';
+
+/** For an owner that adds a duration or a phase to what an error states; without the Sentry filters `/failure` brings. */
+export { projectWorkshopError } from './sanitizer';
 
 /**
  * Remote destinations installed only by the optional browser SDK bootstrap
@@ -25,38 +25,7 @@ import {
  */
 type WorkshopClientWatermarkReporter = (watermark: SanitizedWorkshopFailure) => void;
 
-/** `recorded`: a server-rendered failure the server reported instead of the browser. */
-type WorkshopClientFailureUpload = BrowserFailureUpload;
-
-/** A server-rendered failure's record holds its render digest; the browser sends no second event. */
-const failureChannel = createBrowserFailureChannel<SanitizedWorkshopFailure>({
-  isRecordedElsewhere: (error) => readRenderDigest(error) !== null,
-});
-// Explicit capture projections share delivery with their local wrapper, including
-// a later send-now action. Causes alone do not establish this relationship.
-const capturedErrors = new WeakMap<object, Error>();
-// Errors a reporting rule chose to report. Only these can be sent on request:
-// a failure its owner deliberately leaves unreported, such as a 4xx rejection,
-// never reaches the remote reporter, even with diagnostics on.
-const reportedErrors = new WeakSet<object>();
 let watermarkReporter: WorkshopClientWatermarkReporter | undefined;
-
-export function setWorkshopClientRemoteReporter(
-  reporter: BrowserFailureReporter<SanitizedWorkshopFailure>,
-): void {
-  failureChannel.setReporter(reporter);
-}
-
-export function setWorkshopClientWatermarkReporter(reporter: WorkshopClientWatermarkReporter): void {
-  watermarkReporter = reporter;
-}
-
-type WorkshopClientFailureReportOptions = Readonly<{
-  /** Canonical remote error; explicit uploads reuse this capture's delivery. */
-  capture?: Error;
-  /** HTTP adapters leave local failure presentation to their UI owner. */
-  logToConsole?: boolean;
-}>;
 
 /** Observation-only capacity facts: labels and counters, never user content. */
 type WorkshopClientWatermarkContext = Readonly<{
@@ -66,115 +35,94 @@ type WorkshopClientWatermarkContext = Readonly<{
 
 export type WorkshopClientFailureContext = Omit<WorkshopFailureContext, 'boundary' | 'level'>;
 
-/** A value whose prototype lookup throws (a hostile Proxy) is not an Error. */
-function isError(value: unknown): value is Error {
-  try {
-    return value instanceof Error;
-  } catch {
-    return false;
-  }
-}
-
-function capturedErrorFor(error: unknown): unknown {
-  return typeof error === 'object' && error !== null ? capturedErrors.get(error) ?? error : error;
-}
-
-/**
- * Reports locally, then remotely once per error while consent allows it.
- */
-export function reportWorkshopClientFailure(
+/** The record a browser failure is sent as, and its copied report is read from. */
+function browserFailureRecord(
   error: unknown,
   context: WorkshopClientFailureContext,
-  options: WorkshopClientFailureReportOptions = {},
-): string | null {
-  const localFailureId = reportCaughtWorkshopBrowserFailure(error, context, options.logToConsole !== false);
-  if (typeof error === 'object' && error !== null) reportedErrors.add(error);
-  const capturedError = capturedErrorFor(options.capture ?? error);
-  if (typeof error === 'object' && error !== null && capturedError !== error && isError(capturedError)) {
-    capturedErrors.set(error, capturedError);
-  }
-  void failureChannel.capture(
-    capturedError,
-    () => createBrowserFailure(capturedError, context, localFailureId),
-  );
-  return localFailureId;
-}
-
-function createBrowserFailure(
-  error: unknown,
-  context: WorkshopClientFailureContext,
-  failureId: string | null,
+  failureId: string,
 ): SanitizedWorkshopFailure | null {
   return createSanitizedWorkshopFailure(error, 'browser', {
     ...context,
-    ...(failureId === null ? {} : { failureId }),
+    failureId,
     level: 'error',
     boundary: 'react',
   });
 }
+
+const reports = createBrowserFailureReports<WorkshopClientFailureContext, SanitizedWorkshopFailure>({
+  label: 'DaoYuan Workshop',
+  describe: ({ subsystem, operation }) => `${subsystem}.${operation}`,
+  // A failure its owner deliberately leaves unreported, such as a 4xx
+  // rejection, never reaches the remote reporter, even with diagnostics on.
+  sendsUnreported: false,
+  createRecord: browserFailureRecord,
+});
+
+export function setWorkshopClientRemoteReporter(
+  reporter: BrowserFailureReporter<SanitizedWorkshopFailure>,
+): void {
+  reports.setReporter(reporter);
+}
+
+export function setWorkshopClientWatermarkReporter(reporter: WorkshopClientWatermarkReporter): void {
+  watermarkReporter = reporter;
+}
+
+/** Reports locally, then remotely once per error while consent allows it. Returns the failure ID. */
+export const reportWorkshopClientFailure = reports.report;
+
+/** Names a failure its owner does not report, such as an expected rejection, for the surface that shows it. */
+export const noteWorkshopClientFailure = reports.note;
 
 /**
  * Sends a failure an error screen already shows, under the same diagnostic ID,
  * once user consent has installed the remote reporter. A failure captured
  * earlier is not sent again; its first delivery decides the outcome.
  */
-export function sendWorkshopClientFailure(
-  error: unknown,
-  context: WorkshopClientFailureContext,
-): Promise<WorkshopClientFailureUpload> {
-  const capturedError = capturedErrorFor(error);
-  return failureChannel.send(capturedError, () => (
-    createBrowserFailure(capturedError, context, reportCaughtWorkshopBrowserFailure(error, context, false))
-  ));
-}
+export const sendWorkshopClientFailure = reports.send;
 
 /**
- * The reference a failure surface shows and the send that uploads it: the
- * upload carries the same diagnostic ID, which is the server failure ID when
- * the context supplies one. `upload` is null until `reportWorkshopClientFailure`
- * has reported the error, so a failure its owner leaves unreported stays
- * copy-only, and for a server-rendered failure, which the server recorded.
+ * The reference a failure surface shows and the send that uploads it. `upload`
+ * is null until `reportWorkshopClientFailure` has reported the error, so a
+ * failure its owner leaves unreported stays copy-only, and for a
+ * server-rendered failure, which the server recorded.
  */
-export type WorkshopClientFailureHandle = Readonly<{
-  failureId: string | null;
-  /** When the surface first described this failure, in epoch milliseconds. */
-  occurredAt: number;
-  upload: (() => Promise<WorkshopClientFailureUpload>) | null;
-}>;
+export type WorkshopClientFailureHandle = BrowserFailureHandle;
 
-type ReportedFailureHandle = WorkshopClientFailureHandle & Readonly<{
-  upload: () => Promise<WorkshopClientFailureUpload>;
-}>;
-
-const failureHandles = new WeakMap<object, Readonly<{
-  reported: ReportedFailureHandle;
-  unreported: WorkshopClientFailureHandle;
-}>>();
+/** One handle per error; the ID is the server failure ID when the context supplies one. */
+export const workshopClientFailureHandle = reports.handle;
 
 /**
- * One handle per error, so a surface that re-derives its details on every
- * render keeps one diagnostic ID, time and upload identity for the failure.
- * Nothing is sent until `upload` runs under the user's consent.
+ * The copyable details of a failure, read from the record its event carries:
+ * the ID, operation, stage, reason and outcome a user copies are the ones
+ * Sentry shows. `context` names a failure nothing named before. A surface
+ * adds its own subject facts, never a second reading of these.
  */
-export function workshopClientFailureHandle(
+export function workshopClientFailureDetails(
   error: unknown,
   context: WorkshopClientFailureContext,
-): WorkshopClientFailureHandle {
-  if (typeof error !== 'object' || error === null) {
-    return { failureId: reportCaughtWorkshopBrowserFailure(error, context, false), occurredAt: Date.now(), upload: null };
-  }
-  let handles = failureHandles.get(error);
-  if (handles === undefined) {
-    const reported: ReportedFailureHandle = {
-      failureId: reportCaughtWorkshopBrowserFailure(error, context, false),
-      occurredAt: Date.now(),
-      upload: () => sendWorkshopClientFailure(error, context),
-    };
-    handles = { reported, unreported: { ...reported, upload: null } };
-    failureHandles.set(error, handles);
-  }
-  // A server-rendered failure is already recorded under its render digest.
-  return reportedErrors.has(error) && readRenderDigest(error) === null ? handles.reported : handles.unreported;
+): WorkshopFailureDetailsData {
+  const handle = reports.handle(error, context);
+  const named = reports.contextOf(error) ?? context;
+  const record = browserFailureRecord(error, named, handle.failureId);
+  // An ID nothing recorded resolves to nothing; the server recorded the one its response carried.
+  const recorded = reports.isReported(error) || parseFailureId(named.failureId) !== null;
+  const reference = { failureId: recorded ? handle.failureId : null, occurredAt: handle.occurredAt, error, upload: handle.upload };
+  if (record === null) return { ...reference, operation: named.operation };
+  const { field, code, providerStatus, durationMs, budgetMs, origin, checkpoint, hostOperation, hostRelease } = record.error;
+  return {
+    ...reference,
+    ...describeWorkshopFailure(record),
+    serverFailureId: named.failureId,
+    requestId: record.requestId,
+    actionId: record.actionId,
+    operation: record.operation,
+    component: record.fault?.component,
+    code: code ?? record.httpCode,
+    outcome: record.outcome,
+    httpStatus: record.httpStatus ?? record.fault?.httpStatus,
+    field, providerStatus, durationMs, budgetMs, origin, checkpoint, hostOperation, hostRelease,
+  };
 }
 
 /**
@@ -189,7 +137,7 @@ export function reportWorkshopClientWatermark(
     const watermark = sanitizedWorkshopFailureSchema.safeParse({
       schemaVersion: WORKSHOP_FAILURE_SCHEMA_VERSION,
       event: 'workshop.failure',
-      failureId: createWorkshopFailureId(),
+      failureId: createFailureId(),
       level: 'warning',
       runtime: 'browser',
       environment: 'unknown',

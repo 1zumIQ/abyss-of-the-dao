@@ -53,7 +53,8 @@ export class WorkshopScriptReviewWorkflowBase extends ThinkWorkflow<WorkshopScri
           subsystem: 'script_review',
           operation: 'run_script_review_workflow',
           executionId: event.instanceId,
-          ...(input.success ? { actionId: input.data.data.attemptId } : {}),
+          terminal: true,
+          ...(input.success ? { actionId: input.data.data.attemptId, workItemId: input.data.data.attemptId } : {}),
         });
       })),
     ));

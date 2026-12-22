@@ -38,6 +38,7 @@ export type RegistryReleaseDocumentPublicationPort = Readonly<{
 }>;
 
 export class RegistryReleaseDocumentProjectionError extends Error {
+  readonly _tag = 'RegistryReleaseDocumentProjectionError';
   readonly code = 'REGISTRY_RELEASE_DOCUMENT_PROJECTION_INVALID' as const;
 
   constructor(options?: ErrorOptions) {

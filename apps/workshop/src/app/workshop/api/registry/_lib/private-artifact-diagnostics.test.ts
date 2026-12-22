@@ -80,7 +80,7 @@ describe('download failure diagnostics at the HTTP boundary', () => {
       expect(f.failures).toHaveLength(1);
       expect(response.headers.get('X-Workshop-Failure-Id')).toBe(f.failures[0]!.failureId);
       expect(f.failures[0]!.error).toEqual({
-        kind: 'ArtifactDownloadStepError', phase, classification: 'operation-failed', durationMs: 25,
+        kind: 'ArtifactDownloadStepError', phase, classification: 'unknown', durationMs: 25,
       });
       expect(f.exceptions[0]).toMatchObject({
         properties: { diagnostics: input },
@@ -103,16 +103,16 @@ describe('download failure diagnostics at the HTTP boundary', () => {
     const f = fixture();
     f.admit.mockRejectedValueOnce(new DOMException('expired', 'TimeoutError'));
     expect((await f.request()).status).toBe(503);
-    expect(f.failures[0]!.error.classification).toBe('timeout');
+    expect(f.failures[0]!.error.classification).toBe('network_timeout');
     f.loadPrivateFact.mockRejectedValueOnce(z.string().safeParse(42).error);
     await f.request();
-    expect(f.failures[1]!.error).toMatchObject({ phase: 'file-check', classification: 'invalid-data' });
+    expect(f.failures[1]!.error).toMatchObject({ phase: 'file-check', classification: 'schema_validation' });
   });
 
   it.each([
-    ['WORKSHOP_REGISTRY_OBJECT_TIMEOUT', 'Registry object deadline exceeded', 'timeout'],
-    ['WORKSHOP_BLOB_BODY_TIMEOUT', 'Workshop Blob body timed out', 'timeout'],
-    ['WORKSHOP_REGISTRY_OBJECT_UNAVAILABLE', 'Registry object unavailable', 'operation-failed'],
+    ['WORKSHOP_REGISTRY_OBJECT_TIMEOUT', 'Registry object deadline exceeded', 'network_timeout'],
+    ['WORKSHOP_BLOB_BODY_TIMEOUT', 'Workshop Blob body timed out', 'network_timeout'],
+    ['WORKSHOP_REGISTRY_OBJECT_UNAVAILABLE', 'Registry object unavailable', 'provider_response'],
   ] as const)('classifies a materialized Registry read carrying %s', async (code, message, classification) => {
     const f = fixture();
     f.loadAdmission.mockImplementationOnce(() => runFailurePhase('registry_index_read', async () => {
@@ -145,7 +145,7 @@ describe('download failure diagnostics at the HTTP boundary', () => {
     const failed = await f.request();
     expect(failed.status).toBe(503);
     expect(await failed.text()).not.toContain(signed.url);
-    expect(f.failures[0]!.error).toMatchObject({ phase: 'counting', classification: 'operation-failed' });
+    expect(f.failures[0]!.error).toMatchObject({ phase: 'counting', classification: 'unknown' });
     const success = await f.request();
     expect(success.status).toBe(200);
     expect(await success.json()).toMatchObject({ data: { download: signed } });

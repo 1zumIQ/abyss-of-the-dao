@@ -6,15 +6,21 @@ import {
 } from '@daoyuan/domain/assets';
 
 import { WORKSHOP_ENTRY_SOURCE_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
-import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import {
-  withWorkshopFailureUpload,
-  workshopMutationFailureFactsDetails,
+  WorkshopDataError,
+  workshopDataFailureKind,
+  workshopRequestFailureContext,
+} from '@daoyuan/workshop-client/data';
+import {
   presentWorkshopMutationFailureFacts,
+  workshopMutationFailureStage,
+  workshopMutationOutcome,
   type WorkshopMutationFailureFacts,
+  type WorkshopMutationFailureReason,
   type WorkshopMutationFailureStage,
 } from '@daoyuan/workshop-client/shell/client-http';
-import type { WorkshopClientFailureContext } from '@daoyuan/workshop-observability/browser-reporter';
+import { workshopClientFailureDetails } from '@daoyuan/workshop-observability/browser-reporter';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 export type DraftMutationObservationErrorCode =
@@ -36,8 +42,12 @@ export class DraftMutationObservationError extends Error {
   }
 }
 
+/** An action the server committed whose refreshed content could not be read. */
 export class DraftStructuralReloadError extends Error {
+  readonly _tag = 'DraftStructuralReloadError';
   readonly code = 'DRAFT_RELOAD_REQUIRED' as const;
+  readonly reason = 'reload-failed';
+  readonly stage = 'refresh';
   readonly committed = true as const;
 
   constructor(options?: ErrorOptions) {
@@ -46,11 +56,22 @@ export class DraftStructuralReloadError extends Error {
   }
 }
 
+/**
+ * The server holds another revision of the Draft. The coordinator also raises
+ * it, without a status, for a Draft it blocked; its cause is the failed
+ * request that blocked it.
+ */
 export class DraftRevisionConflictError extends Error {
+  readonly _tag = 'DraftRevisionConflictError';
+  readonly code = 'DRAFT_REVISION_CONFLICT';
+  readonly reason = 'http-status';
+  readonly stage = workshopMutationFailureStage('http-status');
+
   constructor(
     message = "The draft was updated on another page",
     readonly failureId: string | null = null,
     options?: ErrorOptions,
+    readonly status: number | null = null,
   ) {
     super(message, options);
     this.name = 'DraftRevisionConflictError';
@@ -58,6 +79,9 @@ export class DraftRevisionConflictError extends Error {
 }
 
 export class DraftMutationRequestError extends Error {
+  readonly _tag = 'DraftMutationRequestError';
+  readonly stage: WorkshopMutationFailureStage;
+
   constructor(
     message: string,
     readonly uncertain = false,
@@ -66,14 +90,18 @@ export class DraftMutationRequestError extends Error {
     options?: ErrorOptions,
     /** HTTP status of the response, when one arrived. */
     readonly status: number | null = null,
-    readonly stage: WorkshopMutationFailureStage = status === null ? 'transport' : 'rejected',
+    readonly reason: WorkshopMutationFailureReason = status === null ? 'request-failed' : 'http-status',
   ) {
     super(message, options);
     this.name = 'DraftMutationRequestError';
+    this.stage = workshopMutationFailureStage(reason);
   }
 }
 
 export class WorkshopAuthoringApiError extends Error {
+  readonly _tag = 'WorkshopAuthoringApiError';
+  readonly stage: WorkshopMutationFailureStage;
+
   constructor(
     readonly status: number,
     readonly code: string,
@@ -82,10 +110,11 @@ export class WorkshopAuthoringApiError extends Error {
     readonly retryAfterMilliseconds: number | null = null,
     options?: ErrorOptions,
     /** A local precondition can reject the action before anything is sent. */
-    readonly stage: Extract<WorkshopMutationFailureStage, 'rejected' | 'not-sent'> = 'rejected',
+    readonly reason: Extract<WorkshopMutationFailureReason, 'http-status' | 'not-sent'> = 'http-status',
   ) {
     super(message, options);
     this.name = 'WorkshopAuthoringApiError';
+    this.stage = workshopMutationFailureStage(reason);
   }
 }
 
@@ -185,10 +214,11 @@ export function presentWorkshopAuthoringFailure(
     return presentImageValidationFailure(error.code, locale);
   }
   if (error instanceof WorkshopDataError) {
-    if (error.kind === 'network') {
+    const kind = workshopDataFailureKind(error);
+    if (kind === 'network') {
       return translate(messages, locale, "presentworkshopauthoringfailure.theNetworkConnectionWasInterruptedAndTheLatestDraft");
     }
-    if (error.kind === 'decode') {
+    if (kind === 'contract') {
       return translate(messages, locale, "presentworkshopauthoringfailure.theDraftResponseWasUnrecognizedReloadLaterIfIt");
     }
   }
@@ -273,116 +303,63 @@ export function presentWorkshopAuthoringFailure(
   return presentWorkshopMutationFailureFacts(facts, fallback, locale);
 }
 
-/** The shared transport facts of an authoring request failure; local failures have none. */
-function authoringFailureFacts(error: unknown): WorkshopMutationFailureFacts | null {
-  if (error instanceof WorkshopAuthoringApiError) {
-    return {
-      status: error.stage === 'not-sent' ? null : error.status,
-      code: error.code, outcomeUnknown: false, failureId: error.failureId, stage: error.stage,
-    };
-  }
-  if (error instanceof DraftRevisionConflictError) {
-    return { status: 409, code: 'DRAFT_REVISION_CONFLICT', outcomeUnknown: false, failureId: error.failureId, stage: 'rejected' };
-  }
-  if (error instanceof DraftMutationRequestError) {
-    return { status: error.status, code: error.code, outcomeUnknown: error.uncertain, failureId: error.failureId, stage: error.stage };
-  }
-  if (error instanceof WorkshopDataError) {
-    // Reads change nothing, so a failed read never has an unknown outcome.
-    return {
-      status: error.status, code: error.code, outcomeUnknown: false, failureId: error.failureId,
-      stage: error.kind === 'network' ? 'transport' : error.kind === 'decode' ? 'response' : 'rejected',
-    };
-  }
-  return null;
-}
-
-export type WorkshopAuthoringFailureDetails = Readonly<{
-  code: string | null;
-  failureId: string | null;
-  stage: string | null;
-  httpStatus: number | null;
-  outcome: string | null;
-}>;
-
-const NO_FAILURE_DETAILS: WorkshopAuthoringFailureDetails = Object.freeze({
-  code: null, failureId: null, stage: null, httpStatus: null, outcome: null,
-});
+type AuthoringRequestFailure =
+  | WorkshopAuthoringApiError
+  | DraftRevisionConflictError
+  | DraftMutationRequestError
+  | WorkshopDataError;
 
 /**
- * Copyable facts without an operation, for state that records its operation
- * separately. A committed action whose refresh failed is partial, not unknown.
+ * Whether a failure is one of a request, or the conflict that followed one.
+ * Its client already filed it by its own rule; local checks and defects have
+ * no request.
  */
-export function getWorkshopAuthoringFailureDetails(error: unknown): WorkshopAuthoringFailureDetails {
-  if (error instanceof DraftStructuralReloadError) {
-    return { ...NO_FAILURE_DETAILS, code: error.code, stage: 'refresh', outcome: 'committed' };
-  }
-  const facts = authoringFailureFacts(error);
-  if (facts === null) return NO_FAILURE_DETAILS;
-  const details = workshopMutationFailureFactsDetails(facts, 'authoring');
+export function isAuthoringRequestFailure(error: unknown): error is AuthoringRequestFailure {
+  return error instanceof WorkshopAuthoringApiError
+    || error instanceof DraftRevisionConflictError
+    || error instanceof DraftMutationRequestError
+    || error instanceof WorkshopDataError;
+}
+
+/** The shared transport facts of an authoring request failure; local failures have none. */
+function authoringFailureFacts(error: unknown): WorkshopMutationFailureFacts | null {
+  if (!isAuthoringRequestFailure(error)) return null;
+  const { code, failureId, stage, status } = error;
   return {
-    code: facts.code,
-    failureId: facts.failureId,
-    stage: facts.stage,
-    httpStatus: facts.status,
-    // A failed read has no state outcome to report.
-    outcome: error instanceof WorkshopDataError ? null : details.outcome ?? null,
+    code,
+    failureId,
+    stage,
+    // An action refused before sending got no answer, whatever status the server would give.
+    status: stage === 'not-sent' ? null : status,
+    outcomeUnknown: error instanceof DraftMutationRequestError && error.uncertain,
   };
 }
 
-/** The context the authoring request client reports each failed request under. */
-const requestReports = new WeakMap<object, WorkshopClientFailureContext>();
-
-/**
- * Keeps the context a failed authoring request is reported under, so a
- * surface that later sends the failure files it under the same operation,
- * endpoint and Ray ID.
- */
-export function recordAuthoringRequestFailure(error: unknown, report: WorkshopClientFailureContext): void {
-  if (typeof error === 'object' && error !== null) requestReports.set(error, report);
-}
-
-/** Whether the authoring request client saw this failure and applied its own reporting rule to it. */
-export function authoringRequestFailureRecorded(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && requestReports.has(error);
+/** The state effect of a failed authoring write; a failed read has none. */
+export function authoringMutationOutcome(error: unknown): FailureOutcome | undefined {
+  if (error instanceof DraftStructuralReloadError) return 'committed';
+  // The request client raises this class only for a code that says nothing was committed.
+  if (error instanceof WorkshopAuthoringApiError && error.stage === 'rejected') return 'rejected';
+  const facts = error instanceof WorkshopDataError ? null : authoringFailureFacts(error);
+  return facts === null ? undefined : workshopMutationOutcome(facts);
 }
 
 /**
- * Adds the per-failure send to copyable authoring details. Only a failed
- * request can be sent: local checks and a committed action whose refresh
- * failed have no request of their own, so their details stay copy-only. The
- * same error must be passed on every render; its send is kept per error.
- */
-export function withAuthoringFailureUpload(
-  details: WorkshopFailureDetailsData,
-  error: unknown,
-): WorkshopFailureDetailsData {
-  if (authoringFailureFacts(error) === null) return { ...details, error: details.error ?? error };
-  return withWorkshopFailureUpload(details, error, authoringFailureReport(error, details.operation ?? 'authoring_request'));
-}
-
-function authoringFailureReport(error: unknown, operation: string): WorkshopClientFailureContext {
-  const recorded = typeof error === 'object' && error !== null ? requestReports.get(error) : undefined;
-  if (recorded !== undefined) return recorded;
-  // A read through the shared Workshop data client is reported there under these labels.
-  if (error instanceof WorkshopDataError && error.request !== undefined) {
-    return {
-      subsystem: 'observability', operation: 'request_data', endpoint: error.request.endpoint,
-      ...(error.request.requestId === undefined ? {} : { requestId: error.request.requestId }),
-    };
-  }
-  // Requests outside the request client, such as the image upload, file under the surface's operation.
-  return { subsystem: 'authoring', operation };
-}
-
-/**
- * Copyable facts for an authoring action, or null for local validation and
- * stale-editor checks, which stay plain messages. A failed request also
- * carries its send.
+ * Copyable facts for an authoring action, or null for local validation,
+ * stale-editor checks and defects, which stay plain messages. A failed
+ * request shows what its client filed; `operation` names a failure raised
+ * without one.
  */
 export function workshopAuthoringFailureDetails(error: unknown, operation: string): WorkshopFailureDetailsData | null {
-  const details = getWorkshopAuthoringFailureDetails(error);
-  return details.code === null && details.failureId === null && details.stage === null
-    ? null
-    : withAuthoringFailureUpload({ ...details, operation }, error);
+  if (error instanceof DraftRevisionConflictError && isAuthoringRequestFailure(error.cause)) {
+    return workshopAuthoringFailureDetails(error.cause, operation);
+  }
+  const facts = error instanceof DraftStructuralReloadError
+    ? { code: error.code, status: null }
+    : authoringFailureFacts(error);
+  if (facts === null) return null;
+  return workshopClientFailureDetails(error, workshopRequestFailureContext(error, { subsystem: 'authoring', operation }, {
+    ...facts,
+    outcome: authoringMutationOutcome(error),
+  }));
 }

@@ -10,11 +10,7 @@ import * as Effect from 'effect/Effect';
 
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { WorkshopTavernBridgeActionError } from '@daoyuan/previewer/workshop/client/errors';
-import {
-  shouldReportWorkshopTavernActionError,
-  type WorkshopTavernAction,
-} from '@daoyuan/previewer/workshop/client/tavern-action-error';
+import type { WorkshopTavernAction } from '@daoyuan/previewer/workshop/client/tavern-action-error';
 import {
   activateBrowserWorkshopTavernBridgeForDocument,
   getBrowserWorkshopTavernBridgeClient,
@@ -25,12 +21,8 @@ import {
   type WorkshopTavernPreparedGlobalResetV1,
 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import {
-  describeWorkshopTavernClientFailure,
-  reportWorkshopTavernClientFailure,
-  workshopTavernClientFailureHandle,
-  workshopTavernStateOutcome,
+  reportWorkshopTavernActionFailure,
   type WorkshopLocalPreviewFailureDetails,
-  type WorkshopTavernClientFailureOperation,
 } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 
 /** What the user asked to repair; the UI presents the prepared plan by it. */
@@ -92,14 +84,6 @@ export type WorkshopMaintenanceStore = Readonly<{
 
 const IDLE: WorkshopMaintenanceOperation = Object.freeze({ status: 'idle' });
 const UNAVAILABLE: WorkshopTavernBridgeState = Object.freeze({ status: 'unavailable' });
-
-const FAILURE_OPERATIONS = {
-  inspect: 'tavern_inspect_installations',
-  'prepare-maintenance': 'tavern_prepare_maintenance',
-  'prepare-reset': 'tavern_prepare_reset',
-  'prepare-global-reset': 'tavern_prepare_global_reset',
-  'apply-maintenance': 'tavern_apply_maintenance',
-} as const satisfies Record<WorkshopMaintenanceFailure['action'], WorkshopTavernClientFailureOperation>;
 
 /** An inspection, preparation or apply is in flight; another may not start. */
 function isWorking(operation: WorkshopMaintenanceOperation): boolean {
@@ -179,30 +163,9 @@ export function createWorkshopTavernMaintenanceStore(
   }
 
   function fail(action: WorkshopMaintenanceFailure['action'], error: unknown): void {
-    const operation = FAILURE_OPERATIONS[action];
-    // A reported failure can also be sent on request, under the ID it was reported with.
-    const reported = shouldReportWorkshopTavernActionError(error)
-      && reportWorkshopTavernClientFailure(error, operation) !== null
-      ? workshopTavernClientFailureHandle(error, operation)
-      : null;
-    const outcome = workshopTavernStateOutcome(error);
     publish({
       operation: IDLE,
-      failure: Object.freeze({
-        action,
-        error,
-        diagnostic: {
-          // The release the failure itself names wins over the one connected now.
-          ...(state.bridge.status === 'ready' ? { hostRelease: state.bridge.releaseId } : {}),
-          ...describeWorkshopTavernClientFailure(error),
-          failureId: reported?.failureId ?? null,
-          occurredAt: reported?.occurredAt ?? Date.now(),
-          upload: reported?.upload ?? null,
-          operation,
-          ...(outcome === null ? {} : { outcome }),
-          ...(error instanceof WorkshopTavernBridgeActionError ? { hostEvidence: error.evidence } : {}),
-        },
-      }),
+      failure: Object.freeze({ action, error, diagnostic: reportWorkshopTavernActionFailure(error, action) }),
     });
   }
 
