@@ -850,6 +850,38 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         expect(within(await row()).queryByRole('button', { name: graphT('restore_original') })).not.toBeInTheDocument();
       });
 
+      const replacementCheck = (
+        code: 'REPLACEMENT_CONFLICT' | 'REPLACEMENT_TARGET_INVALID',
+        detail: Readonly<{ reason: 'conflict' | 'target-missing'; packageId: string; entryId: string }>,
+      ): Partial<ConfigurationWorkbenchProps> => ({
+        loadNodeDetail: async () => coreDetail(),
+        overlay: { ...empty.overlay, state: 'blocked', items: [{
+          code, severity: 'blocked', nodeIds: [ids.core], edgeIds: [], unresolvedRelationIds: [],
+          details: [{ kind: 'replacement', ownerVersion: '5.7.0', pointer: null, contributors: [], omittedContributorCount: 0, ...detail }],
+          omittedDetailCount: 0, explanations: [],
+        }] },
+      });
+
+      it('opens a built-in DLC entry a check names in the core entry list', async () => {
+        const entryId = RESOURCES[7]!;
+        renderWorkbench({
+          ...replacementCheck('REPLACEMENT_CONFLICT', { reason: 'conflict', packageId: injectionId, entryId }),
+          bundles: [{ packageId: injectionId, displayName: null, installed: true, entries: [] }],
+        });
+        fireEvent.click(screen.getByRole('button', { name: entryId }));
+        expect((await screen.findByText('玄天资源 8')).closest('li')).toHaveFocus();
+      });
+
+      it('leaves an entry its owner lacks as text, with the owner still a link', () => {
+        renderWorkbench(replacementCheck('REPLACEMENT_TARGET_INVALID', {
+          reason: 'target-missing', packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.gone',
+        }));
+        const evidence = within(screen.getByRole('list', { name: t('checks.details') }));
+        expect(evidence.getByText('daoyuan.worldbook.gone')).toBeInTheDocument();
+        expect(evidence.getAllByRole('button').map(({ textContent }) => textContent)).toEqual([CORE]);
+        expect(screen.queryByRole('button', { name: t('checks.openEntry') })).not.toBeInTheDocument();
+      });
+
       it('opens the entry a blocking check names, on its page of the list', async () => {
         const entryId = RESOURCES[7]!;
         renderWorkbench({

@@ -1,4 +1,4 @@
-import { DAOYUAN_CORE_ID, workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, isCardOwner, workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import {
   localPreviewViewModelNodeId,
   localPreviewViewModelRelationTargetKind,
@@ -137,6 +137,17 @@ function ownerNodeId(packageId: string): string {
   return localPreviewViewModelNodeId(localPreviewViewModelRelationTargetKind(packageId), packageId);
 }
 
+/**
+ * Where the entry a replacement check names opens, or null when its owner has no such entry. The core's list holds
+ * the built-in DLC entries too, with their restore actions.
+ */
+export function replacementEntryTarget(
+  { reason, packageId, entryId }: DetailOf<'replacement'>,
+): Readonly<{ nodeId: string; entryId: string }> | null {
+  if (reason === 'target-missing') return null;
+  return { nodeId: ownerNodeId(isCardOwner(packageId) ? DAOYUAN_CORE_ID : packageId), entryId };
+}
+
 function ownerPart(packageId: string, names: NodeNames, t: LocalPreviewGraphTranslator): LocalPreviewDiagnosticPart {
   const nodeId = ownerNodeId(packageId);
   return {
@@ -209,9 +220,8 @@ function replacementEvidence(
   const owner = ownerPart(detail.packageId, names, t);
   // The entry reads by the title the card gives it; its ID is then a fact of its own.
   const title = detail.source?.title;
-  const entry: LocalPreviewDiagnosticPart = {
-    kind: 'entry', nodeId: ownerNodeId(detail.packageId), entryId: detail.entryId, text: title || detail.entryId,
-  };
+  const target = replacementEntryTarget(detail);
+  const entry = target ? { kind: 'entry' as const, ...target, text: title || detail.entryId } : title || diagnosticCode(detail.entryId);
   return {
     text: detail.ownerVersion === null
       ? diagnosticText(t, 'diagnostic.detail.replacement.targetUnselected', { owner, entry })

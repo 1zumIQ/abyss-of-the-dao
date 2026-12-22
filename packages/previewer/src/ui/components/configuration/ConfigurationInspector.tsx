@@ -38,6 +38,7 @@ import {
   type LocalPreviewConflictNodeAction,
 } from '../conflict-action';
 import { getLocalPreviewDiagnosticOverlayCopy, localPreviewDiagnosticFindingCopy } from '../diagnostic-copy';
+import { replacementEntryTarget } from '../diagnostic-detail-text';
 import { diagnosticCode, diagnosticText, type LocalPreviewDiagnosticText } from '../diagnostic-text';
 import { localPreviewDiagnosticCategoryMessageKeys, localPreviewDiagnosticItemMessageKeys } from '../diagnostic-message-keys';
 import { localPreviewNodeLabelText } from '../node-label-text';
@@ -585,13 +586,14 @@ export function ConfigurationChecksPane({
     </Button>
   ));
   // A check that names a built-in entry opens it, where its original can be restored.
-  const coreId = graph.nodes.find(({ kind }) => kind === 'core')?.nodeId;
   const openEntry = ({ details }: (typeof blocked)[number]) => {
-    const entry = details.find((detail) => detail.kind === 'replacement' && isCardOwner(detail.packageId));
-    return entry?.kind !== 'replacement' || coreId === undefined ? null : (
+    const entry = details.map((detail) => (
+      detail.kind === 'replacement' && isCardOwner(detail.packageId) ? replacementEntryTarget(detail) : null
+    )).find((target) => target !== null && nodes.has(target.nodeId));
+    return !entry ? null : (
       <Button
         aria-label={t('checks.openEntry')}
-        onClick={() => onSelectItem(coreId, entry.entryId)}
+        onClick={() => onSelectItem(entry.nodeId, entry.entryId)}
         size="icon-sm"
         title={t('checks.openEntry')}
         type="button"

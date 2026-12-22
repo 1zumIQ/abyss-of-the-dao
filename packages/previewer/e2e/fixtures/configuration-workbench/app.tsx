@@ -205,7 +205,7 @@ function longFindings(): LocalPreviewDiagnosticOverlayViewModelV1['items'] {
     severity: 'blocked',
     nodeIds: [id.core, id.qingyun, id.leijie],
     details: [{
-      kind: 'replacement', reason: 'conflict', packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.heroine', ownerVersion: '5.6.0',
+      kind: 'replacement', reason: 'conflict', packageId: 'daoyuan.core', entryId: TEXT_PATCH_ENTRY, ownerVersion: '5.6.0',
       pointer: '/worldbook/content', line: 12, omittedContributorCount: 0,
       contributors: [
         { packageId: packageId(id.qingyun), version: '0.9.4', entryId: 'entry_heroine_patch' },
