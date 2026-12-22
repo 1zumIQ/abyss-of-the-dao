@@ -11,7 +11,7 @@ import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages'
 
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
-import { CircleAlert, CircleCheck, CircleX, Layers3, Package, TriangleAlert } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleX, FileText, Layers3, LocateFixed, Package, Trash2, TriangleAlert, X } from 'lucide-react';
 import { Fragment, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import type {
@@ -578,22 +578,31 @@ export function ConfigurationChecksPane({
       <RelationList pills={affected.map(({ nodeId, name }) => ({ key: nodeId, label: name, range: null, onSelect: () => onSelectItem(nodeId) }))} />
     </dl>
   ));
+  const focusLabel = t(sheet ? 'checks.focusMap' : 'checks.focus');
   const focusButton = (nodeId: string | undefined) => (nodeId === undefined || !nodes.has(nodeId) ? null : (
-    <Button onClick={() => onSelectItem(nodeId)} size="sm" type="button" variant={sheet ? 'outline' : 'ghost'}>
-      {t(sheet ? 'checks.focusMap' : 'checks.focus')}
+    <Button aria-label={focusLabel} onClick={() => onSelectItem(nodeId)} size="icon-sm" title={focusLabel} type="button" variant="ghost">
+      <LocateFixed aria-hidden="true" />
     </Button>
   ));
   // A check that names a built-in entry opens it, where its original can be restored.
   const coreId = graph.nodes.find(({ kind }) => kind === 'core')?.nodeId;
   const openEntry = ({ details }: (typeof blocked)[number]) => {
     const entry = details.find((detail) => detail.kind === 'replacement' && isCardOwner(detail.packageId));
-    return entry?.kind !== 'replacement' || coreId === undefined ? [] : [(
-      <Button key="entry" onClick={() => onSelectItem(coreId, entry.entryId)} size="sm" type="button" variant="outline">
-        {t('checks.openEntry')}
+    return entry?.kind !== 'replacement' || coreId === undefined ? null : (
+      <Button
+        aria-label={t('checks.openEntry')}
+        onClick={() => onSelectItem(coreId, entry.entryId)}
+        size="icon-sm"
+        title={t('checks.openEntry')}
+        type="button"
+        variant="ghost"
+      >
+        <FileText aria-hidden="true" />
       </Button>
-    )];
+    );
   };
-  // Cancelling a pending installation comes first, as the gentler fix; removing what is installed follows.
+  // Cancelling a pending installation comes first, as the gentler fix; removing what is installed follows. The
+  // item's name stands by its icon: a conflict offers one for each side, and a touch screen shows no tooltip.
   const fixes = (key: string, nodeIds: readonly string[]) => [...nodeIds].sort((left, right) => (
     Number(nodes.get(right)?.membership.actual === false) - Number(nodes.get(left)?.membership.actual === false)
   )).flatMap((nodeId) => {
@@ -601,18 +610,24 @@ export function ConfigurationChecksPane({
     const action = node ? localPreviewConflictNodeAction(node) : null;
     if (!node || !action) return [];
     const actionKey = `${key}:${nodeId}`;
+    const label = localPreviewConflictNodeActionLabel(action, labelOf(nodeId), graphT);
+    const Icon = action.kind === 'cancel-package-install' ? X : Trash2;
     return [(
-      <Button
-        aria-busy={pending === actionKey || undefined}
-        disabled={pending !== null}
-        key={actionKey}
-        onClick={() => run(actionKey, action)}
-        size="sm"
-        type="button"
-        variant={action.kind === 'cancel-package-install' ? 'destructive' : 'outline'}
-      >
-        {localPreviewConflictNodeActionLabel(action, labelOf(nodeId), graphT)}
-      </Button>
+      <span className={styles.finding__fix} key={actionKey}>
+        <span>{labelOf(nodeId)}</span>
+        <Button
+          aria-busy={pending === actionKey || undefined}
+          aria-label={label}
+          disabled={pending !== null}
+          onClick={() => run(actionKey, action)}
+          size="icon-sm"
+          title={label}
+          type="button"
+          variant="destructive"
+        >
+          <Icon aria-hidden="true" />
+        </Button>
+      </span>
     )];
   });
   const card = (
@@ -622,6 +637,7 @@ export function ConfigurationChecksPane({
     focusId: string | undefined,
     body: ReactNode,
     actions: readonly ReactNode[],
+    entryButton: ReactNode = null,
   ) => (
     <article className={styles.finding} data-sev={severity} key={key}>
       <div className={styles.finding__top}>
@@ -630,16 +646,12 @@ export function ConfigurationChecksPane({
           {category}
         </span>
         <span className={styles.spacer} />
-        {sheet ? null : focusButton(focusId)}
+        {entryButton}
+        {focusButton(focusId)}
       </div>
       {body}
-      {actions.length > 0 || (sheet && focusId !== undefined && nodes.has(focusId)) ? (
-        <div className={styles.iacts}>
-          {/* A phone card offers the gentler fix alone, then Focus on map. */}
-          {sheet ? actions.slice(0, 1) : actions}
-          {sheet ? focusButton(focusId) : null}
-        </div>
-      ) : null}
+      {/* A phone card offers the gentler fix alone. */}
+      {actions.length > 0 ? <div className={styles.iacts}>{sheet ? actions.slice(0, 1) : actions}</div> : null}
     </article>
   );
 
@@ -739,7 +751,7 @@ export function ConfigurationChecksPane({
               </>
             ) : (
               <FindingBody affected={affectedItems(copy.affected)} copy={copy} impact={impact} links={links} />
-            ), [...openEntry(finding), ...fixes(finding.code, finding.nodeIds)]);
+            ), fixes(finding.code, finding.nodeIds), openEntry(finding));
           })}
           {unnamed.map((node) => {
             const code = node.diagnosticCodes[0];
