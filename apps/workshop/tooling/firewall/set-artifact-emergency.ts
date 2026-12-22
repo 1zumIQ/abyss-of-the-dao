@@ -3,7 +3,7 @@ import {
   type CloudflareWafDesiredRule,
   type CloudflareWafRuleset,
 } from '@daoyuan/cloudflare-waf/rules';
-import type { CloudflareWafSyncDependencies } from '@daoyuan/cloudflare-waf/sync';
+import type { WafEmergencyDependencies, WafEmergencyProvision } from '@daoyuan/app-manifest/provisions';
 import { rawFirewallFingerprint } from '@daoyuan/cloudflare-waf/fingerprint';
 
 import {
@@ -13,13 +13,6 @@ import {
   decodeManagedCloudflareWafRule,
   desiredCloudflareWafEmergencyRule,
 } from './cloudflare-waf-rules';
-
-type ArtifactEnvironment = keyof typeof CLOUDFLARE_WAF_EMERGENCY_RULE_REF;
-
-export type CloudflareWafEmergencyDependencies = Pick<
-  CloudflareWafSyncDependencies,
-  'readPhase' | 'updateRule' | 'log'
->;
 
 function assertOnlyCloudflareEmergencyChanged(
   before: CloudflareWafRuleset,
@@ -68,12 +61,8 @@ export type WorkshopArtifactEmergencySummary = Readonly<{
 }>;
 
 export async function setWorkshopArtifactCloudflareEmergency(
-  input: Readonly<{
-    environment: ArtifactEnvironment;
-    active: boolean;
-    apply: boolean;
-  }>,
-  dependencies: CloudflareWafEmergencyDependencies,
+  input: Parameters<WafEmergencyProvision['set']>[0],
+  dependencies: WafEmergencyDependencies,
 ): Promise<WorkshopArtifactEmergencySummary> {
   const ref = CLOUDFLARE_WAF_EMERGENCY_RULE_REF[input.environment];
   const ruleset = await dependencies.readPhase(CLOUDFLARE_WAF_PHASES.custom);

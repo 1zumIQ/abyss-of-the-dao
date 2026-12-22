@@ -8,18 +8,19 @@ import {
   TERM_INDEX_SCHEMA_VERSION,
   termIndexCodec,
 } from '@daoyuan/content/terms/index';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import { publishScriptAssets } from './publish-script-assets';
 import {
   LATEST_CACHE_CONTROL,
   RELEASE_CACHE_CONTROL,
-  publishScriptAssets,
-} from './publish-script-assets';
-import {
+  SCRIPT_BUNDLES,
   SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
   createScriptReleaseManifest,
   decodeScriptReleaseManifestJson,
   serializeScriptReleaseManifest,
+  type ScriptReleaseManifest,
 } from './script-release-manifest';
-import { PREVIEW_DIAGNOSTICS_MARKER } from '../build/script-loader-variant';
+import { PREVIEW_DIAGNOSTICS_MARKER } from '@daoyuan/terms-widget/loader/preview-diagnostics/marker';
 import { ScriptPublishError } from './script-publish-outcome';
 
 const LEGACY_LATEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
@@ -54,10 +55,10 @@ function legacyScriptReleaseManifestV1(
   };
 }
 
-function legacyTermIndexV2() {
+function legacyTermIndexV2(sourceVersion = 'v52') {
   return {
     schemaVersion: 2 as const,
-    sourceVersion: 'v52' as const,
+    sourceVersion,
     generatedAt: '2026-07-07T00:00:00.000Z',
     canonicalOrigin: 'https://daoyuan.mayuworld.com',
     assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
@@ -109,19 +110,65 @@ function makePackageRoot(channel: 'prod' | 'preview' = 'prod'): string {
 function makeWorkshopPackageRoot(): string {
   const root = makePackageRoot();
   const packageRoot = path.join(root, 'public', 'scripts', 'prod', 'latest');
-  const manifest = createScriptReleaseManifest({
-    ...legacyScriptReleaseManifestV1(),
-    includeApplause: false,
-  });
-  for (const relativePath of Object.values(manifest.files).flat()) {
-    const pathname = path.join(packageRoot, relativePath);
-    if (!fs.existsSync(pathname)) {
-      fs.writeFileSync(pathname, relativePath.endsWith('.json')
-        ? JSON.stringify(legacyTermIndexV2()) : `fixture ${relativePath}`);
-    }
-  }
+  const complete = createScriptReleaseManifest(legacyScriptReleaseManifestV1());
+  const manifest = {
+    ...complete,
+    files: { ...complete.files, applause: undefined, applauseMin: undefined },
+  };
+  writePackageFiles(packageRoot, manifest);
   fs.writeFileSync(path.join(packageRoot, 'manifest.json'), serializeScriptReleaseManifest(manifest));
   return root;
+}
+
+/** The files `manifest` names, each term index holding the version its path names. */
+function writePackageFiles(packageRoot: string, { files, sourceVersion }: ScriptReleaseManifest) {
+  for (const relativePath of Object.values(files).flat()) {
+    if (relativePath === undefined) continue;
+    const version = relativePath === files.termIndexLatest ? sourceVersion : path.basename(relativePath, '.json');
+    fs.writeFileSync(path.join(packageRoot, relativePath), relativePath.endsWith('.json')
+      ? JSON.stringify(legacyTermIndexV2(version)) : `fixture ${relativePath}`);
+  }
+}
+
+/** A complete package built when v52 was the newest catalog this checkout knows. */
+function makeOlderPackageRoot(): string {
+  const root = makePackageRoot();
+  const packageRoot = path.join(root, 'public', 'scripts', 'prod', 'latest');
+  const complete = createScriptReleaseManifest(legacyScriptReleaseManifestV1());
+  const manifest: ScriptReleaseManifest = {
+    ...complete,
+    sourceVersion: 'v52',
+    files: { ...complete.files, termIndexes: ['term-index/v51.json', 'term-index/v52.json'] },
+  };
+  writePackageFiles(packageRoot, manifest);
+  fs.writeFileSync(path.join(packageRoot, 'manifest.json'), serializeScriptReleaseManifest(manifest));
+  return root;
+}
+
+/** The publish options of an in-memory CDN, and the objects it holds. */
+function memoryCdn() {
+  const objects = new Map<string, Buffer>();
+  const order: string[] = [];
+  return {
+    objects,
+    order,
+    options: {
+      channel: 'prod' as const,
+      getGitStatus: async () => '',
+      uploadObject: async ({ key, bytes }: { key: string; bytes: Buffer }) => {
+        objects.set(key, bytes);
+        order.push(key);
+      },
+      downloadObject: async (key: string) => {
+        const object = objects.get(key);
+        if (object === undefined) throw new Error(`missing ${key}`);
+        return object;
+      },
+      objectExists: async (key: string) => objects.has(key),
+      purgeLatestPrefix: async () => undefined,
+      verifyLatestPackage: async () => undefined,
+    },
+  };
 }
 
 function makePackageRootWithLocalhostTermIndex(channel: 'prod' | 'preview' = 'prod'): string {
@@ -167,6 +214,70 @@ function makePackageRootWithLocalhostTermIndex(channel: 'prod' | 'preview' = 'pr
 }
 
 describe('publishScriptAssets', () => {
+  it('publishes an older package under its own manifest, which a later promotion can follow', async () => {
+    expect(PUBLISHED_VERSION_KEYS.length).toBeGreaterThan(2);
+    const outputRoot = makeOlderPackageRoot();
+    const cdn = memoryCdn();
+    const releaseId = '20260707153022-a1b2c3d';
+    const packagePaths = [
+      ...Object.values(SCRIPT_BUNDLES),
+      'term-index/latest.json', 'term-index/v51.json', 'term-index/v52.json', 'manifest.json',
+    ];
+
+    await publishScriptAssets({ ...cdn.options, outputRoot, releaseId, gitSha: 'a1b2c3d4' });
+
+    expect(cdn.order).toEqual([
+      ...packagePaths.map((file) => `scripts/prod/releases/${releaseId}/${file}`),
+      'policy/region-availability.json',
+      ...packagePaths.map((file) => `scripts/prod/latest/${file}`),
+    ]);
+    for (const prefix of [`scripts/prod/releases/${releaseId}`, 'scripts/prod/latest']) {
+      const { data } = decodeScriptReleaseManifestJson(cdn.objects.get(`${prefix}/manifest.json`)!.toString('utf8'));
+      expect(data).toMatchObject({
+        releaseId, gitSha: 'a1b2c3d4', sourceVersion: 'v52', generatedAt: '2026-07-07T00:00:00.000Z',
+      });
+      expect(Object.values(data.files).flat().sort()).toEqual(packagePaths.filter((file) => file !== 'manifest.json').sort());
+    }
+
+    const published = new Map([...cdn.objects].filter(([key]) => key.startsWith('scripts/prod/latest/')));
+    for (const key of published.keys()) cdn.objects.delete(key);
+    await publishScriptAssets({ ...cdn.options, promote: releaseId });
+    expect(new Map([...cdn.objects].filter(([key]) => key.startsWith('scripts/prod/latest/')))).toEqual(published);
+  });
+
+  it.each([
+    ['a versioned term index', 'term-index/v51.json', 'v52', 'v51'],
+    ['the latest term index', 'term-index/latest.json', 'v51', 'v52'],
+  ])('refuses a package or release whose bytes for %s hold another version', async (_, file, held, expected) => {
+    const outputRoot = makeOlderPackageRoot();
+    const message = `Script package term index mismatch: ${file} holds ${held}, its manifest expects ${expected}`;
+    const wrong = Buffer.from(JSON.stringify(legacyTermIndexV2(held)));
+    const cdn = memoryCdn();
+    const releaseId = '20260707153022-a1b2c3d';
+    await publishScriptAssets({ ...cdn.options, outputRoot, releaseId, gitSha: 'a1b2c3d4' });
+    cdn.objects.set(`scripts/prod/releases/${releaseId}/${file}`, wrong);
+    cdn.order.length = 0;
+
+    await expect(publishScriptAssets({ ...cdn.options, promote: releaseId }))
+      .rejects.toMatchObject({ phase: 'promote_read', cause: new Error(message) });
+    fs.writeFileSync(path.join(outputRoot, 'public', 'scripts', 'prod', 'latest', file), wrong);
+    await expect(publishScriptAssets({ ...cdn.options, outputRoot, releaseId: 'next', gitSha: 'a1b2c3d4' }))
+      .rejects.toThrow(message);
+    expect(cdn.order).toEqual([]);
+  });
+
+  it('refuses a package built for another channel', async () => {
+    const outputRoot = makePackageRoot();
+    fs.writeFileSync(
+      path.join(outputRoot, 'public', 'scripts', 'prod', 'latest', 'manifest.json'),
+      JSON.stringify(legacyScriptReleaseManifestV1('preview')),
+    );
+    const cdn = memoryCdn();
+    await expect(publishScriptAssets({ ...cdn.options, outputRoot, releaseId: 'next', gitSha: 'a1b2c3d4' }))
+      .rejects.toThrow('Script package channel mismatch: expected prod, received preview');
+    expect(cdn.order).toEqual([]);
+  });
+
   it('publishes and verifies the lazy Sentry module with its controllers', async () => {
     const outputRoot = makeWorkshopPackageRoot();
     const uploads = new Map<string, Buffer>();

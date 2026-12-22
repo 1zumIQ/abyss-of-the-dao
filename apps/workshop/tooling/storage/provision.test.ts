@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { workshopBucketCors } from './provision';
-import { privateBucketCorsPolicy } from './sync-private-bucket-cors';
+import { workshopBucketCorsConfiguration } from './bucket-cors';
 
 const readPolicy = vi.fn();
 const applyPolicy = vi.fn();
@@ -58,7 +58,7 @@ describe('workshopBucketCors', () => {
   });
 
   it('reports a converged private bucket as current', async () => {
-    readPolicy.mockResolvedValue(privateBucketCorsPolicy('preview'));
+    readPolicy.mockResolvedValue(workshopBucketCorsConfiguration('private', 'preview').policy);
     const result = await workshopBucketCors.sync({ target: 'preview', bucket: 'private', apply: true, credentials }, await context());
     expect(applyPolicy).not.toHaveBeenCalled();
     expect(result).toMatchObject({ bucketName: 'daoyuan-workshop-preview-private', state: 'current' });

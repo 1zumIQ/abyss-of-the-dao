@@ -4,7 +4,6 @@ import {
   deploymentOriginFromWranglerConfig,
   materializeWranglerConfig,
   parseDeploymentInput,
-  RUNTIME_VARIABLES,
   wranglerArguments,
 } from './run-wrangler';
 
@@ -84,13 +83,14 @@ describe('Cloudflare Wrangler command boundary', () => {
     );
     expect(() => materializeWranglerConfig('preview', {
       name: 'daoyuan-wiki-preview',
+      keep_vars: true,
       main: 'index.js',
       assets: {
         binding: 'ASSETS',
         directory: '../client',
       },
       routes: [{ pattern: 'unexpected.example', custom_domain: true }],
-    }, input, '/tmp/wiki/dist/server')).toThrow('route does not match deployment input');
+    }, input, '/tmp/wiki')).toThrow('route does not match deployment input');
   });
 
   it('materializes one flat environment with plaintext Worker vars', () => {
@@ -101,6 +101,7 @@ describe('Cloudflare Wrangler command boundary', () => {
     );
     const config = materializeWranglerConfig('preview', {
       name: 'daoyuan-wiki-preview',
+      keep_vars: true,
       main: 'index.js',
       assets: {
         binding: 'ASSETS',
@@ -110,7 +111,7 @@ describe('Cloudflare Wrangler command boundary', () => {
         pattern: 'preview.example.com',
         custom_domain: true,
       }],
-    }, input, '/tmp/wiki/dist/server');
+    }, input, '/tmp/wiki');
 
     expect(config.name).toBe('daoyuan-wiki-preview');
     expect(config).not.toHaveProperty('env');
@@ -134,6 +135,7 @@ describe('Cloudflare Wrangler command boundary', () => {
     );
     const config = materializeWranglerConfig('production', {
       name: 'daoyuan-wiki',
+      keep_vars: true,
       main: 'index.js',
       assets: {
         binding: 'ASSETS',
@@ -143,11 +145,10 @@ describe('Cloudflare Wrangler command boundary', () => {
         pattern: 'daoyuan.mayuworld.com',
         custom_domain: true,
       }],
-    }, input, '/tmp/wiki/dist/server');
+    }, input, '/tmp/wiki');
 
-    for (const name of RUNTIME_VARIABLES) {
-      expect(config.vars).toHaveProperty(name);
-    }
+    const { CLOUDFLARE_ACCOUNT_ID: _account, ...variables } = input;
+    expect(config.vars).toEqual(variables);
     expect(config.vars).toMatchObject({
       DAOYUAN_ENVIRONMENT: 'production',
       DAOYUAN_DISCORD_CLIENT_ID: '123456789012345678',
@@ -164,6 +165,7 @@ describe('Cloudflare Wrangler command boundary', () => {
     );
     const config = materializeWranglerConfig('preview', {
       name: 'daoyuan-wiki-preview',
+      keep_vars: true,
       main: 'index.js',
       assets: {
         binding: 'ASSETS',
@@ -177,7 +179,7 @@ describe('Cloudflare Wrangler command boundary', () => {
         DAOYUAN_AUTH_SESSION_SECRET: 'leaked-value',
         DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: 'https://workshop-assets.example',
       },
-    }, input, '/tmp/wiki/dist/server');
+    }, input, '/tmp/wiki');
 
     expect(config.vars).toHaveProperty(
       'DAOYUAN_AUTH_SESSION_SECRET',
@@ -190,6 +192,7 @@ describe('Cloudflare Wrangler command boundary', () => {
   it('omits target-absent optional values from plaintext vars', () => {
     const production = materializeWranglerConfig('production', {
       name: 'daoyuan-wiki',
+      keep_vars: true,
       main: 'index.js',
       assets: { binding: 'ASSETS', directory: '../client' },
       routes: [{ pattern: 'daoyuan.mayuworld.com', custom_domain: true }],
@@ -197,9 +200,10 @@ describe('Cloudflare Wrangler command boundary', () => {
       'production',
       deploymentInput('production'),
       TARGET_ORIGINS.production,
-    ), '/tmp/wiki/dist/server');
+    ), '/tmp/wiki');
     const preview = materializeWranglerConfig('preview', {
       name: 'daoyuan-wiki-preview',
+      keep_vars: true,
       main: 'index.js',
       assets: { binding: 'ASSETS', directory: '../client' },
       routes: [{
@@ -210,7 +214,7 @@ describe('Cloudflare Wrangler command boundary', () => {
       'preview',
       deploymentInput('preview'),
       TARGET_ORIGINS.preview,
-    ), '/tmp/wiki/dist/server');
+    ), '/tmp/wiki');
 
     expect(production.vars).toHaveProperty(
       'DAOYUAN_PRODUCTION_READINESS_SECRET',
@@ -252,10 +256,11 @@ describe('Cloudflare Wrangler command boundary', () => {
     }, TARGET_ORIGINS.preview);
     const config = materializeWranglerConfig('preview', {
       name: 'daoyuan-wiki-preview',
+      keep_vars: true,
       main: 'index.js',
       assets: { binding: 'ASSETS', directory: '../client' },
       routes: [{ pattern: 'preview.example.com', custom_domain: true }],
-    }, input, '/tmp/wiki/dist/server');
+    }, input, '/tmp/wiki');
     expect(config.vars).toMatchObject({
       DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
       SENTRY_DSN: 'https://public_key@sentry.example/42',
@@ -270,6 +275,25 @@ describe('Cloudflare Wrangler command boundary', () => {
       NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
       NEXT_PUBLIC_SENTRY_DSN: 'invalid',
     }, TARGET_ORIGINS.preview)).toThrow('NEXT_PUBLIC_SENTRY_DSN');
+  });
+
+  it('names an empty origin variable like any other invalid one', () => {
+    expect(() => parseDeploymentInput(
+      'preview',
+      { ...deploymentInput('preview'), KV_REST_API_URL: '' },
+      TARGET_ORIGINS.preview,
+    )).toThrow(expect.objectContaining({ variables: ['KV_REST_API_URL'] }));
+  });
+
+  it('rejects a built Worker entry outside its build output', () => {
+    const input = parseDeploymentInput('preview', deploymentInput('preview'), TARGET_ORIGINS.preview);
+    expect(() => materializeWranglerConfig('preview', {
+      name: 'daoyuan-wiki-preview',
+      keep_vars: true,
+      main: '../../src/index.js',
+      assets: { binding: 'ASSETS', directory: '../client' },
+      routes: [{ pattern: 'preview.example.com', custom_domain: true }],
+    }, input, '/tmp/wiki')).toThrow('artifact path is invalid');
   });
 
   it('names each variable the deployment input does not accept', () => {

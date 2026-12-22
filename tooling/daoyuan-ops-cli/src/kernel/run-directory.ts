@@ -26,17 +26,22 @@ export type RunDirectory = Readonly<{
 export const OUTCOME_FILE = 'outcome.json';
 
 /**
- * Writes JSON through a fresh temporary name and a rename, so a reader sees
- * either the previous complete record or the new one, never a partial file.
+ * Writes redacted text through a fresh temporary name and a rename, so a reader
+ * sees either the previous complete file or the new one, never a partial one.
  */
-export const writeJsonAtomically = Effect.fn('ops-cli.write-json-atomically')(function* (path: string, value: unknown) {
+export const writeTextAtomically = Effect.fn('ops-cli.write-text-atomically')(function* (path: string, text: string) {
   const temporary = `${path}.${randomBytes(6).toString('hex')}.tmp`;
   yield* Effect.gen(function* () {
-    yield* portStep(() => writeFile(temporary, redactCliText(`${JSON.stringify(value, null, 2)}\n`), { mode: 0o600, flag: 'wx' }));
+    yield* portStep(() => writeFile(temporary, redactCliText(text), { mode: 0o600, flag: 'wx' }));
     yield* portStep(() => rename(temporary, path));
     // A temporary file that cannot be removed must not hide the write's own failure.
   }).pipe(Effect.onError(() => portStep(() => rm(temporary, { force: true })).pipe(Effect.ignore)));
 });
+
+/** {@link writeTextAtomically} for a JSON record. */
+export function writeJsonAtomically(path: string, value: unknown): Effect.Effect<void, unknown> {
+  return writeTextAtomically(path, `${JSON.stringify(value, null, 2)}\n`);
+}
 
 /** A run's `run.json` and `outcome.json`; `null` when the run directory does not exist. */
 export const readRunRecords = Effect.fn('ops-cli.read-run-records')(function* (

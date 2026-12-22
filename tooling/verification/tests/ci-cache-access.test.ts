@@ -3,6 +3,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+
+import { previousResults } from '../ci-plan/cache.ts';
 
 const script = path.resolve('.github/actions/check-setup/pr-cache.sh');
 
@@ -600,5 +603,165 @@ describe('Promoted results of merged PRs', () => {
         }
       });
     });
+  });
+});
+
+// A lookup that finds nothing is an ordinary miss, so a name changed on one
+// side only would silently stop result reuse. These tests read both sides from
+// the files, run the reader where it is a script, and compare the two.
+describe('Names that one Check workflow or script writes and another reads', () => {
+  type Step = { name?: string; id?: string; uses?: string; with?: Record<string, string>; env?: Record<string, string> };
+  type Workflow = { 'run-name'?: string; jobs?: Record<string, { steps?: Step[] }>; runs?: { steps: Step[] } };
+  const read = (file: string): Workflow => parse(readFileSync(`.github/${file}`, 'utf8'));
+  const check = read('workflows/check.yml');
+  const caller = read('workflows/check-pr-candidate.yml');
+  const promote = read('workflows/check-promote.yml');
+  const setup = read('actions/check-setup/action.yml');
+  const step = (workflow: Workflow, name: string): Step => {
+    const found = [...Object.values(workflow.jobs ?? {}), ...(workflow.runs ? [workflow.runs] : [])]
+      .flatMap(({ steps }) => steps ?? []).filter((candidate) => candidate.name === name);
+    if (found.length !== 1) throw new Error(`Expected one step named "${name}", found ${found.length}`);
+    return found[0]!;
+  };
+
+  /** Fills a value's expressions from `context`: a name, `format(…)`, or a choice between two literals. */
+  function evaluate(value: string | undefined, context: Readonly<Record<string, string>>): string {
+    if (value === undefined) throw new Error('The step no longer has this value');
+    const lookup = (name: string) => {
+      const known = context[name];
+      if (known === undefined) throw new Error(`No value for the expression ${name}`);
+      return known;
+    };
+    return value.trim().replaceAll(/\$\{\{([\s\S]*?)\}\}/gu, (_, source: string) => {
+      const expression = source.trim().replaceAll(/\s+/gu, ' ');
+      const format = /format\('([^']*)', ([^)]*)\)/u.exec(expression);
+      if (format) {
+        const values = format[2]!.split(',').map((name) => lookup(name.trim()));
+        return format[1]!.replaceAll(/\{(\d+)\}/gu, (_placeholder, index: string) => values[Number(index)]!);
+      }
+      const choice = /^(\S+) == '([^']*)' && '([^']*)' \|\| '([^']*)'$/u.exec(expression);
+      return choice ? (lookup(choice[1]!) === choice[2] ? choice[3]! : choice[4]!) : lookup(expression);
+    });
+  }
+
+  const api = `repos/${repository}`;
+  const runner = { 'runner.os': 'Linux', 'runner.arch': 'X64' };
+  const title = (workflow: Workflow, pr: string) => evaluate(workflow['run-name'], { 'inputs.candidate_pr': pr });
+  /** The key an ordinary PR run saves its results under. */
+  const nativeKey = (pr: string, run: string) => evaluate(step(check, 'Restore signed results for this PR').with?.key,
+    { ...runner, 'github.event.number': pr, 'github.run_id': run, 'github.run_attempt': '1' });
+  /** The key a current-base candidate names its results after. */
+  const candidateKey = (pr: string, run: string) => evaluate(step(check, "Name this run's PR results").env?.KEY,
+    { ...runner, 'inputs.candidate_pr': pr, 'github.run_id': run, 'github.run_attempt': '1' });
+  /** The artifact name a lookup script asks GitHub for. */
+  const queriedName = (file: string, args: string[] = [], env = {}, routes: Routes = {}) => {
+    const names = runScript(file, routes, env, args).calls.flatMap((call) => / name=(\S+)/u.exec(call)?.[1] ?? []);
+    expect(names).toHaveLength(1);
+    return names[0];
+  };
+
+  it("restores, finds and accepts a PR's results under the key that PR runs and candidates save", () => {
+    const [native, candidate] = [nativeKey('42', '20'), candidateKey('42', '31')];
+    for (const [name, field] of [['Save signed results for this PR', 'key'], ["Publish signed results for this PR's candidates", 'name']] as const) {
+      expect(evaluate(step(check, name).with?.[field], { 'needs.plan.outputs.results-key': native })).toBe(native);
+    }
+
+    const prefix = evaluate(step(check, 'Restore signed results for this PR').with?.['restore-keys'],
+      { ...runner, 'github.event.number': '42' });
+    expect(native.startsWith(prefix)).toBe(true);
+    expect(nativeKey('421', '20').startsWith(prefix)).toBe(false);
+
+    const finished = { conclusion: 'success', head_repository: { full_name: repository } };
+    const artifact = (name: string) => ({ artifacts: [{ name, expired: false }] });
+    expect(runScript('.github/actions/check-candidate/results.sh', {
+      [`${api}/pulls/42`]: { state: 'open', head: { ref: 'feature/x', repo: { full_name: repository } },
+        base: { ref: 'dev-cf', repo: { full_name: repository } } },
+      [`${api}/actions/workflows/check.yml/runs`]: { workflow_runs: [
+        { ...finished, id: 20, event: 'pull_request', path: '.github/workflows/check.yml', head_branch: 'feature/x' },
+      ] },
+      [`${api}/actions/workflows/check-pr-candidate.yml/runs`]: { workflow_runs: [{
+        ...finished, id: 31, event: 'workflow_dispatch', path: '.github/workflows/check-pr-candidate.yml',
+        head_branch: 'dev-cf', display_title: title(caller, '42'),
+      }] },
+      [`${api}/actions/runs/20/artifacts`]: artifact(native),
+      [`${api}/actions/runs/31/artifacts`]: artifact(candidate),
+    }, { CANDIDATE_PR: '42' }).outputs).toEqual({
+      'pr-run': '20', 'pr-name': native, 'candidate-run': '31', 'candidate-name': candidate,
+    });
+
+    writeFileSync(path.join(dir, 'pr-checks'), 'tags');
+    expect(previousResults({ GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/42/merge', RUNNER_TEMP: dir,
+      PR_PREVIOUS_KEY: native })).toEqual([{ key: native, tags: 'tags' }]);
+    const downloads = path.join(dir, 'pr-results');
+    for (const key of [native, candidate]) {
+      mkdirSync(path.join(downloads, key), { recursive: true });
+      writeFileSync(path.join(downloads, key, 'pr-checks'), key);
+    }
+    expect(previousResults({ GITHUB_EVENT_NAME: 'workflow_dispatch', PR_RESULTS_REF: 'refs/pull/42/merge',
+      PR_PREVIOUS_RESULTS: downloads })).toEqual([native, candidate].map((key) => ({ key, tags: key })));
+  });
+
+  it('looks up and downloads the records under the name the promoter publishes', () => {
+    const published = evaluate(step(promote, 'Publish the records').with?.name, {});
+    expect(queriedName('.github/actions/check-setup/promoted.sh')).toBe(published);
+    expect(evaluate(step(check, 'Download promoted results').with?.name, {})).toBe(published);
+    expect(evaluate(step(promote, 'Download the previous records').with?.name, {})).toBe(published);
+  });
+
+  it("looks up and downloads a merged PR's evidence under the names its Check publishes", () => {
+    const [merge, tree] = ['a'.repeat(40), 'c'.repeat(40)];
+    const published = evaluate(step(check, "Publish this run's Full results for promotion").with?.name,
+      { 'needs.plan.outputs.tree': tree });
+    writeFileSync(path.join(dir, 'git'), `#!/usr/bin/env bash\necho ${tree}\n`);
+    chmodSync(path.join(dir, 'git'), 0o755);
+    const pull = { number: 42, merged_at: '2026-12-14T08:00:00Z', merge_commit_sha: merge,
+      base: { ref: 'dev-cf', repo: { full_name: repository } },
+      head: { ref: 'feature/x', sha: 'b'.repeat(40), repo: { full_name: repository } } };
+    expect(queriedName('.github/actions/check-setup/promote.sh', ['select'], { GITHUB_SHA: merge },
+      { [`${api}/commits/${merge}/pulls`]: [pull] })).toBe(published);
+    expect(evaluate(step(promote, "Download the merged PR's manifest").with?.name, { 'steps.select.outputs.tree': tree }))
+      .toBe(published);
+
+    const pattern = evaluate(step(promote, 'Download the tasks that its Full jobs ran').with?.pattern, {});
+    for (const index of ['0', '11']) {
+      const executed = evaluate(step(check, 'Publish the tasks that ran here').with?.name, { 'strategy.job-index': index });
+      expect(path.matchesGlob(executed, pattern), executed).toBe(true);
+    }
+    expect(path.matchesGlob(published, pattern)).toBe(false);
+  });
+
+  it('looks up the warmup marker under the name an upgraded push publishes', () => {
+    const published = evaluate(step(check, 'Mark this push as the daily Full warmup').with?.name, {});
+    expect(queriedName('.github/actions/check-setup/warmup.sh', [], {},
+      { [`${api}/actions/workflows/check.yml/runs`]: { workflow_runs: [] } })).toBe(published);
+  });
+
+  it("recognizes a candidate run by the title its workflow gives it, and only for that PR", () => {
+    expect(title(check, '42')).toBe(title(caller, '42'));
+    const [merge, tree, base] = ['a'.repeat(40), 'c'.repeat(40), 'd'.repeat(40)];
+    writeFileSync(path.join(dir, 'git'), `#!/usr/bin/env bash\necho ${tree}\n`);
+    chmodSync(path.join(dir, 'git'), 0o755);
+    const select = (titled: string) => runScript('.github/actions/check-setup/promote.sh', {
+      [`${api}/commits/${merge}/pulls`]: [{ number: 42, merged_at: '2026-12-14T08:00:00Z', merge_commit_sha: merge,
+        base: { ref: 'dev-cf', repo: { full_name: repository } },
+        head: { ref: 'feature/x', sha: 'b'.repeat(40), repo: { full_name: repository } } }],
+      [`${api}/actions/artifacts`]: { artifacts: [{ expired: false, workflow_run: { id: 6 } }] },
+      [`${api}/actions/runs/6`]: { path: '.github/workflows/check-pr-candidate.yml', event: 'workflow_dispatch',
+        head_branch: 'dev-cf', head_sha: base, display_title: title(caller, titled), conclusion: 'success',
+        head_repository: { full_name: repository } },
+      [`${api}/compare/${base}...${merge}`]: { files: [] },
+    }, { GITHUB_SHA: merge }, ['select']).outputs;
+    expect(select('42')).toEqual({ run: '6', pr: '42', tree });
+    expect(select('421')).toEqual({});
+  });
+
+  it('checks for the pnpm store under the key that Check setup saves', () => {
+    const context = { ...runner, "hashFiles('pnpm-lock.yaml')": 'lockfile' };
+    const lookup = evaluate(step(check, 'Check for a warm workspace store').with?.key, context);
+    const store = step(setup, 'Restore the pnpm store').with;
+    expect(evaluate(store?.key, { ...context, 'inputs.plan-only': 'false' })).toBe(lookup);
+    expect(lookup.startsWith(evaluate(store?.['restore-keys'], { ...context, 'inputs.plan-only': 'false' }))).toBe(true);
+    expect(evaluate(store?.key, { ...context, 'inputs.plan-only': 'true' })).not.toBe(lookup);
+    expect(evaluate(step(setup, 'Save the pnpm store').with?.key, { 'steps.store.outputs.cache-primary-key': lookup })).toBe(lookup);
   });
 });

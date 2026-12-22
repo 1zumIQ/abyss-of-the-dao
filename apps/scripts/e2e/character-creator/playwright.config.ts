@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { retries } from '@daoyuan/config/testing/playwright';
+import { retries, trace } from '@daoyuan/config/testing/playwright';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -17,7 +17,7 @@ export default defineConfig({
   use: {
     viewport: { width: 1440, height: 1000 },
     actionTimeout: 15_000,
-    trace: 'retain-on-failure',
+    trace,
     screenshot: 'only-on-failure',
   },
 });

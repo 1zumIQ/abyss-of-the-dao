@@ -1,6 +1,6 @@
 import type { OperatorClient } from '@daoyuan/cli/operator';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { encodeCanonicalCursor } from '@daoyuan/schema/canonical-cursor';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import { z } from 'zod';
 import * as Effect from 'effect/Effect';
@@ -29,7 +29,7 @@ const queueSchema = envelope([1], z.object({
 const diffSchema = envelope([2], z.record(z.string(), z.unknown()));
 
 function encodeCursor(value: z.infer<typeof reviewQueueCursorSchema> | null) {
-  return value === null ? null : Buffer.from(requireCanonicalJson(value), 'utf8').toString('base64url');
+  return value === null ? null : encodeCanonicalCursor(value);
 }
 
 export const listReviewSubmissions = Effect.fn('ops-cli.workshop.list-review-submissions')(function* (client: OperatorClient, input: Readonly<{ packageType: 'all' | WorkshopPackageType; limit: number; cursor: string | null }>) {

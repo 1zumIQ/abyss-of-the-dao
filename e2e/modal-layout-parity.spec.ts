@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { registryMessages } from '@daoyuan/registry/messages';
 import { translate } from '@daoyuan/i18n/core';
+import { settleAnimations } from '@daoyuan/config/testing/browser-geometry';
 import { startModalLayoutServer } from './fixtures/modal-layout-server';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
 
@@ -71,14 +72,6 @@ async function openWorkshop(page: Page, name: string, kind = 'character', option
   const dialog = page.getByRole('dialog', { name, exact: true });
   await expect(dialog).toBeVisible();
   return dialog;
-}
-
-async function settleAnimations(page: Page) {
-  await page.evaluate(async () => {
-    await Promise.all(document.getAnimations()
-      .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
-      .map((animation) => animation.finished.catch(() => undefined)));
-  });
 }
 
 async function expectPortraitPreviewPaint(dialog: Locator, visible: boolean) {

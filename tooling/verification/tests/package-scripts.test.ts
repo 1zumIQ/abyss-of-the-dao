@@ -373,7 +373,7 @@ describe('monorepo operational safety', () => {
     ['shared stylesheet', 'packages/ui/src/styles/tokens.css', everySuite.filter((suite) => suite !== 'cookie' && suite !== 'dpop')],
     ['UI stylesheet the DPoP fixture bundles', 'packages/ui/src/components/template-markdown.module.css', everySuite.filter((suite) => suite !== 'cookie')],
     ['UI stylesheet no Auth fixture bundles', 'packages/ui/src/components/help-hint.module.css', everySuite.filter((suite) => suite !== 'cookie' && suite !== 'dpop')],
-    ['schema module only the Workshop DPoP fixture bundles', 'packages/schema/src/discord-avatar.ts', everySuite.filter((suite) => suite !== 'cookie')],
+    ['schema module only the Workshop DPoP fixture bundles', 'packages/schema/src/canonical-json.ts', everySuite.filter((suite) => suite !== 'cookie')],
     ['P-256 signing', 'packages/crypto/src/p256.ts', everySuite],
     ['auth contract', 'packages/auth/src/contracts/dpop-consumer.ts', everySuite],
     ['Wiki auth route', 'apps/wiki/src/app/api/auth/session/route.ts', ['cookie', 'dpop', 'wikiFixtures', 'wikiPages', 'wikiRouting', 'wikiLayout', 'crossZone']],
@@ -401,7 +401,6 @@ describe('monorepo operational safety', () => {
     expect(rootPackage.scripts?.['build:data'])
       .toMatch(/^pnpm\s+--filter\s+@daoyuan\/card-data\s+validate:version-artifacts\s*&&/u);
     expect(cardDataPackage.scripts?.['validate:version-artifacts']).toContain('--check');
-    expect(cardDataPackage.scripts?.['validate:workshop-card-manifests']).toContain('--check');
   });
 
   it('shares non-mutating Catalog freshness validation with builds and checks', () => {
@@ -827,11 +826,13 @@ describe('monorepo operational safety', () => {
       inputs: expect.arrayContaining([
         '$TURBO_ROOT$/.oxlintrc.json',
         '$TURBO_ROOT$/tooling/verification/lint.mjs',
+        '$TURBO_ROOT$/tooling/verification/workspace-dirs.mjs',
         '$TURBO_ROOT$/tooling/verification/lint-config/oxlint.mjs',
         '$TURBO_ROOT$/tooling/verification/oxlint-boundaries.mjs',
         '$TURBO_ROOT$/tooling/verification/oxlint-compat.mjs',
         '$TURBO_ROOT$/tooling/verification/typed-rule-parser.mjs',
         '$TURBO_ROOT$/tooling/verification/isolate-state/eslint-plugin.mjs',
+        '$TURBO_ROOT$/tooling/verification/effect-rules/effect-bindings.mjs',
         '$TURBO_ROOT$/tooling/verification/effect-rules/oxlint-plugin.mjs',
         '$TURBO_ROOT$/tooling/verification/lint-baseline/baseline.mjs',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts',

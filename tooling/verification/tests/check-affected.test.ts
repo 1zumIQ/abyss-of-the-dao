@@ -64,6 +64,7 @@ function task(
     directory,
     command: 'run',
     dependencies,
+    dependents: [],
     inputs: Object.fromEntries(inputs.map((input) => [input, 'hash'])),
     resolvedTaskDefinition: { inputs: declared },
   };

@@ -32,8 +32,7 @@ export default defineOperation(deployCheckContract, Effect.fn('ops-cli.deploy.ch
     const { readInput } = deploy;
     if (!readInput) return;
     yield* portStep(() => readInput(target, app)).pipe(Effect.mapError((error) => (
-      // Parser errors other than the variable list (an empty origin's URL
-      // TypeError) can carry the offending value, so they are not chained.
+      // Any other failure can carry the offending value, so it is not chained.
       blocked(`${worker.name} ${target} Cloudflare deployment input is incomplete or invalid`, {
         missing: invalidDeploymentVariables(error) ?? [targetEnvironmentFileName(workspace, 'cloudflare', target)],
       })

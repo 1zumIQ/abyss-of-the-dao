@@ -1,7 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-
-import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 import { z } from 'zod';
 
 import { blocked, failed } from '@daoyuan/cli/operation';
@@ -17,12 +13,14 @@ import {
   selectWikiBuiltinDataset,
 } from '@daoyuan/wiki-authoring/server/builtin-selection';
 import { readWikiPublicationFingerprint } from '@daoyuan/wiki-authoring/server/publication-source';
+import { readWranglerSource } from '@daoyuan/workers-builds/wrangler-source';
 import { withWorkshopDb } from '@/platform/database';
 
 import { workshopWritableDatabaseEnvironment } from '../database/provision';
+import { publishAgentSdkWithWrangler } from '../agent-sdk/wrangler-publication';
 import { workshopCloudflareCredentials } from '../storage/provision';
 import { exportWikiBuiltinReferences } from './export-references';
-import { publishWikiSdkWithWrangler } from './publish-wiki-sdk';
+import { wikiSdkSource } from './publish-wiki-sdk';
 
 const bindingsSchema = z.looseObject({
   kv_namespaces: z.array(z.looseObject({ binding: z.string(), id: z.string().min(1).optional() })).optional(),
@@ -40,16 +38,12 @@ export async function readWikiPublicationDestination(
   workspaceRoot: string,
   target: Target,
 ): Promise<WikiPublicationDestination> {
-  const errors: ParseError[] = [];
-  let source: unknown;
+  let bindings: z.output<typeof bindingsSchema>;
   try {
-    source = parseJsonc(await readFile(resolve(workspaceRoot, 'wrangler.jsonc'), 'utf8'), errors);
+    bindings = wranglerSchema.parse(readWranglerSource(workspaceRoot)).env[target];
   } catch (error) {
-    throw failed('apps/workshop/wrangler.jsonc is unreadable', { cause: error });
+    throw failed('apps/workshop/wrangler.jsonc is unreadable or invalid', { cause: error });
   }
-  const parsed = wranglerSchema.safeParse(source);
-  if (errors.length > 0 || !parsed.success) throw failed('apps/workshop/wrangler.jsonc is invalid');
-  const bindings = parsed.data.env[target];
   const namespaceId = bindings.kv_namespaces?.find(({ binding }) => binding === 'WIKI_DATASETS')?.id;
   const workflowName = bindings.workflows?.find(({ binding }) => binding === 'WIKI_PUBLICATION_WORKFLOW')?.name;
   if (namespaceId === undefined || workflowName === undefined) {
@@ -66,7 +60,7 @@ export const workshopWikiPublication = {
   destination: (target, context) => readWikiPublicationDestination(context.workspaceRoot, target),
   produce: () => produceBuiltinWikiDatasets(),
   publishesProduced: (request) => publishesSameBuiltinContent(request),
-  database: (target, context) => workshopWritableDatabaseEnvironment(target, `wiki:publication:${target}`, context),
+  database: workshopWritableDatabaseEnvironment,
   readSelections: (environment) => withWorkshopDb(readWikiBuiltinSelections, environment),
   select: (environment, request) => withWorkshopDb((connection) => selectWikiBuiltinDataset(connection, request), environment),
   readSelectionFingerprint: (environment) => withWorkshopDb(readWikiPublicationFingerprint, environment),
@@ -78,7 +72,9 @@ export const workshopWikiPublication = {
     exportWikiBuiltinReferences(sdkDirectory, await produceBuiltinWikiDatasets())
   ),
   // Nothing reads a publication until an operator sets the Wiki Agent's `sdk_revision` to its commit.
-  publishSdk: ({ target, commit, apply }, context) => (
-    publishWikiSdkWithWrangler(target, commit, apply, { environment: context.environment, log: context.log })
-  ),
+  publishSdk: async ({ target, commit, apply }, context) => publishAgentSdkWithWrangler(wikiSdkSource, { target, commit, apply }, {
+    credentials: await workshopCloudflareCredentials(target, context),
+    environment: context.environment,
+    log: context.log,
+  }),
 } satisfies WikiPublicationProvision<ProvisionContext['environment']>;

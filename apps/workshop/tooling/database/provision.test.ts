@@ -15,14 +15,14 @@ function context(workspaceRoot: string, environment: Readonly<Record<string, str
 
 describe('workshopDatabase', () => {
   it('blocks without the target database file', async () => {
-    await expect(workshopDatabase.connection('preview', 'migrate', context('/nonexistent'))).rejects.toMatchObject({
+    await expect(workshopDatabase.connection('preview', context('/nonexistent'))).rejects.toMatchObject({
       status: 'blocked',
       missing: ['apps/workshop/.env.database.preview'],
     });
   });
 
   it('never reports driver messages from a failed preflight', async () => {
-    const connection = await workshopDatabase.connection('preview', 'preflight', context(process.cwd(), {
+    const connection = await workshopDatabase.connection('preview', context(process.cwd(), {
       DAOYUAN_WORKSHOP_DATABASE_ENV_FILE: new URL('../../.env.database.preview.example', import.meta.url).pathname,
     }));
     const failure = await workshopDatabase.preflight('preview', connection).catch((error: unknown) => error);

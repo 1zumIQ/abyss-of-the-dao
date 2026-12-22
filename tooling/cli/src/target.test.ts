@@ -5,12 +5,21 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  httpsOriginSchema,
   requireCloudflareZoneId,
   requireTargetEnvironmentFile,
   resolveCloudflareAccountCredentials,
 } from './target';
 
 const accountId = 'a'.repeat(32);
+
+it.each(['', 'example.com', 'http://example.com', 'https://example.com/', 'https://user@example.com', ' https://example.com'])(
+  'reports %j as an invalid HTTPS origin instead of throwing',
+  (value) => {
+    expect(httpsOriginSchema.safeParse(value).success).toBe(false);
+    expect(httpsOriginSchema.safeParse('https://example.com:8443').success).toBe(true);
+  },
+);
 
 describe('requireCloudflareZoneId', () => {
   it('prefers the flag, falls back to CLOUDFLARE_ZONE_ID and blocks without either', () => {

@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import type { KnipConfiguration, WorkspaceProjectConfig } from 'knip';
-import { listWorkspaceDirs } from '../module-boundaries/workspaces.ts';
+import { loadWorkspaceDeclaration } from '../module-boundaries/workspaces.ts';
+import { listWorkspaceDirs } from '../workspace-dirs.mjs';
 
 /**
  * Unused files, exports and dependencies across the workspace graph.
@@ -43,13 +44,7 @@ const registrationFiles = [
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
 async function loadWorkspaceKnipConfig(dir: string): Promise<WorkspaceKnipConfig> {
-  const file = path.join(repoRoot, dir, workspaceKnipFile);
-  if (!existsSync(file)) return {};
-  const module = await import(pathToFileURL(file).href) as { default?: WorkspaceKnipConfig };
-  if (!module.default || typeof module.default !== 'object') {
-    throw new Error(`${dir}/${workspaceKnipFile} must default-export its Knip workspace settings.`);
-  }
-  return module.default;
+  return await loadWorkspaceDeclaration<WorkspaceKnipConfig>(repoRoot, dir, workspaceKnipFile, 'its Knip workspace settings') ?? {};
 }
 
 export default async function knipConfig(): Promise<KnipConfiguration> {

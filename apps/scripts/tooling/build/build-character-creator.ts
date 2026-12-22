@@ -11,6 +11,7 @@ import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { openingDirectorySchemaV1 } from '@daoyuan/domain/opening/directory';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { openingBuiltinSnapshotSchema } from '@daoyuan/card-data/opening/contracts';
+import { parseHttpOrigin } from '@daoyuan/schema/origin';
 import { createCharacterCreatorStartupScript, createCharacterCreatorBootstrapScript } from '@daoyuan/character-creator/startup';
 
 const scriptsRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
@@ -56,8 +57,7 @@ export type CharacterCreatorBuildResult = {
 };
 
 function origin(input: string): string {
-  const url = new URL(input);
-  if (!['https:', 'http:'].includes(url.protocol) || url.origin !== input || url.username || url.password) {
+  if (parseHttpOrigin(input) === null) {
     throw new TypeError('workshopOrigin must be an explicit HTTP(S) origin without path or credentials');
   }
   return input;

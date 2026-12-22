@@ -1,9 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { availableParallelism, cpus, loadavg, totalmem } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { formatBenchmarkRange as format } from './benchmark-report.ts';
+import { formatBenchmarkRange as format, hostEvidence } from './benchmark-report.ts';
 
 type PhaseSample = Readonly<{
   phase: string;
@@ -48,6 +47,7 @@ const directory = resolve(values['output-dir']
   ?? join(root, '.daoyuan/benchmarks', `tavern-save-${timestamp}-${values.node}-${values.scale}`));
 mkdirSync(directory, { recursive: true });
 const commit = git('rev-parse', 'HEAD');
+const host = hostEvidence();
 const samples: SaveSample[] = [];
 
 for (let run = 1; run <= runs; run += 1) {
@@ -93,11 +93,7 @@ const metadata = {
   resultSnapshotMiB: toMiB(first.resultSnapshotBytes),
   profiledPhases: values.profile ? values.profile.split(',') : [],
   nodeVersion: process.version,
-  platform: `${process.platform} ${process.arch}`,
-  cpu: cpus()[0]?.model ?? null,
-  availableParallelism: availableParallelism(),
-  totalMemoryMiB: Math.round(totalmem() / 1024 / 1024),
-  loadAverageAtStart: loadavg(),
+  ...host,
   coverage: {
     measured: ['settings-read', ...phases.filter((phase) => phase !== 'settings-read')],
     environment: 'Node with jsdom, the real controller, owner bridge and adapter over the Tavern Helper host fixture',

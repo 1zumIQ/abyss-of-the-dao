@@ -1,4 +1,5 @@
-import { previewOrigin } from '@daoyuan/cli/target';
+import { APPLAUSE_API_PATHS } from '@daoyuan/applause/protocol';
+import { targetSiteHost, type Target } from '@daoyuan/cli/target';
 import {
   CLOUDFLARE_WAF_PHASES,
   createCloudflareWafPlanner,
@@ -8,19 +9,19 @@ import {
 import type { CloudflareWafSyncOptions } from '@daoyuan/cloudflare-waf/sync';
 
 const hosts = {
-  preview: new URL(previewOrigin()).hostname,
-  production: 'daoyuan.mayuworld.com',
-} as const;
-const applausePath = '/api/v1/characters/applause';
-const writePaths = [applausePath, `${applausePath}/`];
-const readPaths = ['quota', 'rankings', 'rankings/weekly']
-  .flatMap((route) => [`${applausePath}/${route}`, `${applausePath}/${route}/`]);
+  preview: targetSiteHost('preview'),
+  production: targetSiteHost('production'),
+};
+const withTrailingSlash = (path: string) => [path, `${path}/`];
+const { write, ...reads } = APPLAUSE_API_PATHS;
+const writePaths = withTrailingSlash(write);
+const readPaths = Object.values(reads).flatMap(withTrailingSlash);
 const hostMatch = `http.host in ${wireStringSet([hosts.production, hosts.preview])}`;
 const pathMatch = (paths: readonly string[]) => (
   `http.request.uri.path in ${wireStringSet([...paths].sort())}`
 );
 
-function emergencyRule(environment: keyof typeof hosts): CloudflareWafDesiredRule {
+function emergencyRule(environment: Target): CloudflareWafDesiredRule {
   const label = environment === 'preview' ? 'Preview' : 'Production';
   return {
     ref: `daoyuan_wiki_applause_${environment}_emergency_stop`,

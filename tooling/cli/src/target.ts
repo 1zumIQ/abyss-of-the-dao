@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { blocked } from '@daoyuan/cli/operation';
+import { parseHttpsOrigin } from '@daoyuan/schema/origin';
 
 /**
  * Deployment targets and where their configuration lives. Operations resolve
@@ -18,22 +19,52 @@ import { blocked } from '@daoyuan/cli/operation';
 export const targetSchema = z.enum(['preview', 'production']).describe('Deployment target');
 export type Target = z.infer<typeof targetSchema>;
 
+/** One exact HTTPS origin; a malformed value is an issue, never a thrown `URL` error that hides its variable. */
+export const httpsOriginSchema = z.string().refine((value) => parseHttpsOrigin(value) !== null, 'Expected one HTTPS origin');
+
 const previewFile = resolve(import.meta.dirname, '../../../.env.preview-origins');
 
 /** Load private origins only when a Preview operation needs them. */
 export function previewOrigin(name: 'DAOYUAN_PREVIEW_ORIGIN' | 'DAOYUAN_PREVIEW_SCRIPTS_ORIGIN' = 'DAOYUAN_PREVIEW_ORIGIN'): string {
   const value = process.env[name] ?? (existsSync(previewFile) ? parse(readFileSync(previewFile))[name] : undefined);
-  const parsed = z.url({ protocol: /^https$/u }).safeParse(value);
-  if (!parsed.success || new URL(parsed.data).origin !== value || value === TARGET_SITE_ORIGINS.production) {
+  const parsed = httpsOriginSchema.safeParse(value);
+  if (!parsed.success || parsed.data === TARGET_SITE_ORIGINS.production) {
     throw new Error(`Set ${name} to the Preview HTTPS origin in .env.preview-origins or the environment.`);
   }
-  return value;
+  return parsed.data;
 }
 
 export const TARGET_SITE_ORIGINS: Readonly<Record<Target, string>> = {
   get preview() { return previewOrigin(); },
   production: 'https://daoyuan.mayuworld.com',
 };
+
+/** The site's host for one target, as firewall expressions name it. */
+export function targetSiteHost(target: Target): string {
+  return new URL(TARGET_SITE_ORIGINS[target]).hostname;
+}
+
+/**
+ * A deployment input with missing or invalid variables. It names variables
+ * only, never values, so a command can report them.
+ */
+export class InvalidDeploymentInputError extends Error {
+  readonly variables: readonly string[];
+
+  constructor(subject: 'Cloudflare' | 'Cloudflare Workshop', variables: readonly string[], options?: ErrorOptions) {
+    const names = [...new Set(variables)];
+    super(`Invalid ${subject} deployment input:\n${names.map((name) => `- ${name}`).join('\n')}`, options);
+    this.name = 'InvalidDeploymentInputError';
+    this.variables = names;
+  }
+}
+
+/** The variables a failed input schema rejects, including the ones it does not know. */
+export function invalidInputVariables(error: z.ZodError): readonly string[] {
+  return error.issues.flatMap((issue) => (
+    issue.code === 'unrecognized_keys' ? issue.keys : [String(issue.path[0] ?? 'input')]
+  ));
+}
 
 export type TargetEnvironmentKind = 'cloudflare' | 'database';
 
@@ -125,6 +156,8 @@ export function requireCloudflareZoneId(zoneId: string | undefined, environment:
 
 export const CLOUDFLARE_ACCOUNT_CREDENTIAL_NAMES = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'] as const;
 
+export const cloudflareAccountIdSchema = z.string().regex(/^[0-9a-f]{32}$/u);
+
 export type CloudflareAccountCredentials = Readonly<{ accountId: string; apiToken: string }>;
 
 /** Workers Builds requires a user-scoped token; account-scoped tokens are unsupported. */
@@ -141,7 +174,7 @@ export const resolveCloudflareBuildsApiToken: (repositoryRoot: string, environme
 );
 
 const cloudflareAccountCredentialSchemas = {
-  CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[0-9a-f]{32}$/u),
+  CLOUDFLARE_ACCOUNT_ID: cloudflareAccountIdSchema,
   CLOUDFLARE_API_TOKEN: z.string().min(1),
 } as const;
 
@@ -167,3 +200,20 @@ export function resolveCloudflareAccountCredentials(
   }
   return { accountId: values.CLOUDFLARE_ACCOUNT_ID!, apiToken: values.CLOUDFLARE_API_TOKEN! };
 }
+
+/** {@link resolveCloudflareAccountCredentials} over the workspace's own `.env.cloudflare.<target>`. */
+export const readCloudflareAccountCredentials = Effect.fn('cli.target.read-account-credentials')(function* ({
+  repositoryRoot, workspace, target, environment,
+}: Readonly<{
+  repositoryRoot: string;
+  /** Repository-relative workspace the file belongs to. */
+  workspace: string;
+  target: Target;
+  environment: Environment;
+}>): Effect.fn.Return<CloudflareAccountCredentials, unknown> {
+  const file = yield* readOptionalEnvironmentFile(targetEnvironmentFile(resolve(repositoryRoot, workspace), 'cloudflare', target));
+  return yield* Effect.try({
+    try: () => resolveCloudflareAccountCredentials(environment, file, targetEnvironmentFileName(workspace, 'cloudflare', target)),
+    catch: (error) => error,
+  });
+});

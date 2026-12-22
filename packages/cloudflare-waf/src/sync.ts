@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 
 import {
+  cloudflareRulesService,
   type CloudflareWafPhase,
   type CloudflareWafRulePlan,
   type CloudflareWafRuleToolkit,
@@ -123,7 +124,7 @@ const syncPhases = Effect.fn('cloudflare-waf.sync-phases')(function* (
     return summary;
   }
   if (updates === 0 && additions === 0) {
-    dependencies.log('Cloudflare WAF already matches the repository contract.');
+    dependencies.log(`${label} already matches the repository contract.`);
     return summary;
   }
 
@@ -144,17 +145,18 @@ const syncPhases = Effect.fn('cloudflare-waf.sync-phases')(function* (
   }
 
   for (const { phase, ruleset } of changed) {
+    const service = cloudflareRulesService(phase);
     const readback = yield* portStep(() => dependencies.readPhase(phase));
     if (!readback) {
       return yield* Effect.fail(new Error(
-        'Cloudflare WAF phase readback is missing after synchronization',
+        `${service} phase readback is missing after synchronization`,
       ));
     }
     if (
       toolkit.cloudflareWafPreservationFingerprint(readback.rules)
       !== toolkit.cloudflareWafPreservationFingerprint(ruleset?.rules ?? [])
     ) {
-      return yield* Effect.fail(new Error('Cloudflare WAF synchronization changed an unmanaged rule'));
+      return yield* Effect.fail(new Error(`${service} synchronization changed an unmanaged rule`));
     }
     const readbackPlan = toolkit.planCloudflareWafRules(
       phase,
@@ -162,7 +164,7 @@ const syncPhases = Effect.fn('cloudflare-waf.sync-phases')(function* (
     );
     if (readbackPlan.add.length > 0 || readbackPlan.update.length > 0) {
       return yield* Effect.fail(new Error(
-        'Cloudflare WAF readback does not match the repository contract',
+        `${service} readback does not match the repository contract`,
       ));
     }
   }

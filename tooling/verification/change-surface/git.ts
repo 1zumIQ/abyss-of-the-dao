@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { listRepositoryFiles } from '../path-inventory.ts';
 import type { ChangedFile } from './classify.ts';
 import type { CommitRecord } from './report.ts';
 
@@ -168,11 +169,8 @@ export function firstParentMerges(
  * and untracked files that are not ignored, without deleted ones.
  */
 export function listFiles(repository: GitRepository, revision: string | null): string[] {
-  const list = (args: readonly string[]) => git(repository, args).toString('utf8').split('\0').filter(Boolean);
-  if (revision !== null) return list(['ls-tree', '-r', '-z', '--name-only', revision]);
-  const deleted = new Set(list(['ls-files', '-z', '--deleted']));
-  return [...new Set(list(['ls-files', '-z', '--cached', '--others', '--exclude-standard']))]
-    .filter((filePath) => !deleted.has(filePath));
+  if (revision === null) return listRepositoryFiles(repository.root);
+  return git(repository, ['ls-tree', '-r', '-z', '--name-only', revision]).toString('utf8').split('\0').filter(Boolean);
 }
 
 /** File contents at `revision`, or in the working tree when it is null; null when missing. */

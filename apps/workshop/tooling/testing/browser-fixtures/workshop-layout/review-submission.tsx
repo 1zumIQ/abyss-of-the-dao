@@ -262,9 +262,6 @@ export function ReviewSubmissionFixture() {
     return content(
       <DecisionResult
         decision={approvedDecision}
-        feedback={null}
-        onSelectSection={() => undefined}
-        submissionId={submissionId}
         variant="flat"
       />,
     );

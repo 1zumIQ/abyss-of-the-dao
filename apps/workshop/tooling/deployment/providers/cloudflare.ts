@@ -14,22 +14,29 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { z } from 'zod';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import {
-  parseCloudflareDeployedVersion,
   prepareSentrySourceMaps,
   readSentryBuildMetadata,
   readSentrySourceRevision,
   readSentryUploadConfiguration,
   recordSentryRelease,
+  sentryArtifactDirectory,
   SENTRY_SOURCE_MAPS_ENV,
   uploadSentrySourceMaps,
   writeSentryBuildMetadata,
 } from '@daoyuan/cli/sentry';
 
 import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
-import { containedArtifactPath } from '@daoyuan/workers-builds/artifact';
+import type { Target } from '@daoyuan/cli/target';
+import {
+  containedArtifactPath,
+  generatedWranglerConfigPath,
+  generatedWranglerConfigSchema,
+  workersDeployArguments,
+} from '@daoyuan/workers-builds/artifact';
+import { WRANGLER_ISOLATION, WRANGLER_LOG_DIRECTORY } from '@daoyuan/workers-builds/environment';
 import { readWranglerSource, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
 
 import {
@@ -49,7 +56,6 @@ import {
   writeWorkshopDeploymentManifest,
   type WorkshopDeploymentContext,
   type WorkshopDeploymentProvider,
-  type WorkshopDeploymentTarget,
 } from '../contracts';
 import {
   workshopCloudflareDatabaseCompatibilityTag,
@@ -59,7 +65,11 @@ import {
   type WorkshopRegistryDeploymentHook,
 } from '../registry-metadata-hook';
 import { withoutBuildCacheCredentials, workersBuildCache } from '@daoyuan/workers-builds/cache';
-import { captureWranglerOutput } from '@daoyuan/workers-builds/wrangler-output';
+import {
+  captureWranglerOutput,
+  newestWranglerRecord,
+  parseCloudflareDeployedVersion,
+} from '@daoyuan/workers-builds/wrangler-output';
 
 const generatedQueueProducerSchema = z.looseObject({
   binding: z.string().min(1),
@@ -134,13 +144,7 @@ const generatedContainersSchema = z.array(z.looseObject({
   images: z.record(z.string(), generatedContainerImageSchema).optional(),
 }));
 
-const generatedWranglerConfigSchema = z.looseObject({
-  name: z.string(),
-  keep_vars: z.literal(true),
-  main: z.string(),
-  assets: z.looseObject({
-    directory: z.string(),
-  }),
+const workshopWranglerConfigSchema = generatedWranglerConfigSchema.extend({
   images: z.looseObject({
     binding: z.literal('IMAGES'),
     remote: z.boolean().optional(),
@@ -153,7 +157,6 @@ const generatedWranglerConfigSchema = z.looseObject({
   })).optional(),
   ai: z.looseObject({ binding: z.string() }).optional(),
   vars: z.record(z.string(), z.unknown()),
-  env: z.never().optional(),
 });
 
 const viteClientManifestSchema = z.record(
@@ -195,7 +198,7 @@ type CloudflareBrowserBuildConfiguration = Readonly<{
 }>;
 
 type GeneratedWranglerConfig = z.infer<
-  typeof generatedWranglerConfigSchema
+  typeof workshopWranglerConfigSchema
 >;
 
 export {
@@ -235,7 +238,7 @@ function comparableQueues(queues: z.output<typeof generatedQueuesSchema>) {
 function assertCloudflareDeploymentQueues(
   source: unknown,
   config: GeneratedWranglerConfig,
-  target: WorkshopDeploymentTarget,
+  target: Target,
 ): void {
   const queues = config.queues;
   if (!queues?.consumers) {
@@ -244,8 +247,7 @@ function assertCloudflareDeploymentQueues(
   const parsed = sourceWranglerQueueSchema.safeParse(source);
   if (
     !parsed.success
-    || canonicalizeJson(comparableQueues(queues))
-      !== canonicalizeJson(comparableQueues(parsed.data.env[target].queues))
+    || !canonicalJsonEquals(comparableQueues(queues), comparableQueues(parsed.data.env[target].queues))
   ) {
     throw new Error('Generated Cloudflare Workshop Queue configuration is invalid');
   }
@@ -253,10 +255,6 @@ function assertCloudflareDeploymentQueues(
 
 function artifactManifestPath(projectRoot: string): string {
   return resolve(projectRoot, 'dist/workshop-deployment.json');
-}
-
-function generatedWranglerConfigPath(projectRoot: string): string {
-  return resolve(projectRoot, 'dist/server/wrangler.json');
 }
 
 function readCloudflareBrowserBuildConfiguration(
@@ -345,14 +343,9 @@ export function cloudflareWorkersDeployArguments(
   action: 'deploy' | 'upload',
 ): readonly string[] {
   return [
-    ...(action === 'deploy' ? ['deploy'] : ['versions', 'upload']),
-    '--config',
-    generatedWranglerConfigPath(projectRoot),
-    '--cwd',
-    projectRoot,
+    ...workersDeployArguments({ projectRoot, label: 'Workshop' }, action),
     '--tag',
     workshopCloudflareDatabaseCompatibilityTag,
-    '--keep-vars',
   ];
 }
 
@@ -373,18 +366,14 @@ export function cloudflareDirectDeployArguments(
   ];
 }
 
-const wranglerVersionUploadSchema = z.object({
-  type: z.literal('version-upload'),
-  worker_name: z.string(),
-  version_id: z.uuid(),
-});
-
 function uploadedPreviewVersion(output: string, workerName: string): string {
-  for (const line of output.trim().split('\n').reverse()) {
-    const result = wranglerVersionUploadSchema.safeParse(JSON.parse(line) as unknown);
-    if (result.success && result.data.worker_name === workerName) return result.data.version_id;
-  }
-  throw new Error(`Wrangler output does not identify an uploaded version for ${workerName}`);
+  const record = newestWranglerRecord(output, z.object({
+    type: z.literal('version-upload'),
+    worker_name: z.literal(workerName),
+    version_id: z.uuid(),
+  }));
+  if (record === null) throw new Error(`Wrangler output does not identify an uploaded version for ${workerName}`);
+  return record.version_id;
 }
 
 function assertArtifactPath(
@@ -628,7 +617,7 @@ export async function assertCloudflareBrowserBuildArtifact(
 
 export async function assertCloudflareDeploymentArtifact(
   projectRoot: string,
-  target: WorkshopDeploymentTarget,
+  target: Target,
   productionFlagshipAppId?: string,
 ): Promise<GeneratedWranglerConfig> {
   const expectedFlagshipAppId = resolveCloudflareFlagshipAppId(target, {
@@ -712,7 +701,7 @@ async function readCloudflareArtifactConfig(
       { cause: error },
     );
   }
-  const parsed = generatedWranglerConfigSchema.safeParse(decoded);
+  const parsed = workshopWranglerConfigSchema.safeParse(decoded);
   if (!parsed.success) {
     throw new Error('Generated Cloudflare Workshop configuration is invalid');
   }
@@ -772,16 +761,15 @@ function wranglerEnvironment(
   }
   environment.CLOUDFLARE_ACCOUNT_ID = input.accountId;
   if (input.apiToken) environment.CLOUDFLARE_API_TOKEN = input.apiToken;
-  environment.CLOUDFLARE_INCLUDE_PROCESS_ENV = 'false';
-  environment.CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV = 'false';
-  environment.WRANGLER_LOG = 'error';
-  environment.WRANGLER_LOG_PATH = join(tmpdir(), 'daoyuan-wrangler-logs');
-  return environment;
+  return Object.assign(environment, WRANGLER_ISOLATION, {
+    WRANGLER_LOG: 'error',
+    WRANGLER_LOG_PATH: WRANGLER_LOG_DIRECTORY,
+  });
 }
 
 async function runCloudflareWorkspaceBuild(
   context: WorkshopDeploymentContext,
-  target: WorkshopDeploymentTarget,
+  target: Target,
   input: CloudflareDeploymentInput,
 ): Promise<void> {
   await context.runCommand(
@@ -808,7 +796,7 @@ async function candidateBuild(projectRoot: string) {
 /** Runs the Registry gate once and refuses a build that changed since `candidate` was fingerprinted. */
 async function checkRegistry(
   context: WorkshopDeploymentContext,
-  target: WorkshopDeploymentTarget,
+  target: Target,
   variables: Readonly<Record<string, string | undefined>>,
   candidate: string,
 ) {
@@ -830,7 +818,7 @@ async function checkRegistry(
 
 async function publishCloudflareArtifact(
   context: WorkshopDeploymentContext,
-  target: WorkshopDeploymentTarget,
+  target: Target,
   dryRun: boolean,
 ): Promise<void> {
   const input = await readCloudflareDeploymentInput(
@@ -920,7 +908,7 @@ async function publishCloudflareArtifact(
 
 export async function publishCloudflareWorkersBuildArtifact(
   context: WorkshopDeploymentContext,
-  target: WorkshopDeploymentTarget,
+  target: Target,
   action: 'deploy' | 'upload',
 ): Promise<void> {
   const buildConfigurationSha256 = cloudflareBrowserBuildConfigurationSha256(
@@ -947,7 +935,7 @@ export async function publishCloudflareWorkersBuildArtifact(
   );
   const build = await readSentryBuildMetadata(context.projectRoot);
   await uploadSentrySourceMaps(
-    join(context.projectRoot, '.sentry-sourcemaps'),
+    sentryArtifactDirectory(context.projectRoot),
     sentryConfiguration,
   );
   const output = await captureWranglerOutput(context.environment, context.projectRoot);
@@ -968,9 +956,8 @@ export async function publishCloudflareWorkersBuildArtifact(
             cwd: context.projectRoot,
             environment: Object.assign({ ...context.environment }, {
               CLOUDFLARE_ENV: '',
-              CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
-              CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
-              WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
+              ...WRANGLER_ISOLATION,
+              WRANGLER_LOG_PATH: WRANGLER_LOG_DIRECTORY,
               ...(action === 'deploy' ? output.environment : {}),
             }),
           },
@@ -1025,7 +1012,7 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
         );
       const environment = withoutBuildCacheCredentials(isolatedEnvironment);
       if (environment[SENTRY_SOURCE_MAPS_ENV] === 'true') {
-        await rm(join(context.projectRoot, '.sentry-sourcemaps'), { recursive: true, force: true });
+        await rm(sentryArtifactDirectory(context.projectRoot), { recursive: true, force: true });
       }
       const sourceRevision = environment[SENTRY_SOURCE_MAPS_ENV] === 'true'
         ? readSentrySourceRevision(context.monorepoRoot) : null;
@@ -1075,11 +1062,11 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
       if (environment[SENTRY_SOURCE_MAPS_ENV] === 'true') {
         await prepareSentrySourceMaps(
           join(context.projectRoot, 'dist/client'),
-          join(context.projectRoot, '.sentry-sourcemaps/client'),
+          join(sentryArtifactDirectory(context.projectRoot), 'client'),
         );
         await prepareSentrySourceMaps(
           join(context.projectRoot, 'dist/server'),
-          join(context.projectRoot, '.sentry-sourcemaps/server'),
+          join(sentryArtifactDirectory(context.projectRoot), 'server'),
           { retainSourceMaps: true },
         );
         await writeSentryBuildMetadata(context.projectRoot, sourceRevision, readEnabledSentryDsn(

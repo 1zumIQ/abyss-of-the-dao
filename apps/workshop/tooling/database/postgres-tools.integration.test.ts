@@ -144,7 +144,7 @@ describe.skipIf(!localUrl)('Native PG17 administrative tooling', () => {
           log: () => undefined,
           signal: new AbortController().signal,
         };
-        const config = await workshopDatabase.connection('production', 'preflight', context);
+        const config = await workshopDatabase.connection('production', context);
         const report = await workshopDatabase.preflight('production', config);
         const catalog = await workshopDatabase.verifyRemote('production', config);
         for (const result of [report, catalog]) {

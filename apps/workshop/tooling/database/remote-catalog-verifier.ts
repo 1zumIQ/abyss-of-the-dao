@@ -27,9 +27,7 @@ import {
   workshopTargetIdentitySchema,
   workshopTargetIdentitySql,
 } from '@daoyuan/database/tooling/workshop/migration-plumbing';
-import {
-  reconcileWorkshopMigrationJournal,
-} from '@daoyuan/database/tooling/workshop/migration-contract';
+import { reconcileWorkshopMigrationJournal } from '@daoyuan/database/tooling/workshop/migration-contract';
 import type { WorkshopMigrationSession } from '@daoyuan/database/tooling/workshop/safe-migration-runner';
 import { providerProjectIdSchema, readWorkshopDatabaseEvidence, type WorkshopDatabaseProbe } from './admin-session';
 import {
@@ -41,11 +39,6 @@ import {
 } from './rebaseline-errors';
 
 const journalStateSchema = z.object({ exists: z.boolean() }).strict();
-const journalRowSchema = z.object({
-  id: z.string().regex(/^[1-9][0-9]*$/u),
-  hash: z.string().regex(/^[0-9a-f]{64}$/u),
-  createdAt: z.string().regex(/^[1-9][0-9]*$/u),
-}).strict();
 const ownershipPolicySchema = z.object({
   databaseOwnedByCurrentRole: z.boolean(),
   namespaceOwnedByCurrentRole: z.boolean(),
@@ -309,11 +302,7 @@ export async function verifyWorkshopRemoteCatalog(
       stage: 'WORKSHOP_REMOTE_CATALOG_JOURNAL_MISSING',
     });
   }
-  const journalRows = (
-    await queryRemoteCatalog(session, 'journal', workshopMigrationJournalSql)
-  ).rows.map(
-    (row) => journalRowSchema.parse(row),
-  );
+  const { rows: journalRows } = await queryRemoteCatalog(session, 'journal', workshopMigrationJournalSql);
   const reconciliation = reconcileWorkshopMigrationJournal(
     input.plan,
     journalRows,

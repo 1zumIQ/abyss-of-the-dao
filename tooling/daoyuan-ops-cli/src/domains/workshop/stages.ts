@@ -3,18 +3,17 @@ import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 
-import { failed, type OperationContext } from '@daoyuan/cli/operation';
-import { createOperatorClient, resolveOperatorCredential, type OperatorClient } from '@daoyuan/cli/operator';
+import { failed } from '@daoyuan/cli/operation';
+import type { OperatorClient } from '@daoyuan/cli/operator';
 import type { Target } from '@daoyuan/cli/target';
-import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { untilAborted } from '@daoyuan/effect-kit/dom';
 import { contentDigest, type LocalRegexArtifact } from '../creator/artifact';
 import {
   submitReviewDecision,
   readDraftEntry,
   readPublication,
-  readSubmission,
   readValidationRun,
   startValidationRun,
   submitDraft,
@@ -25,8 +24,7 @@ import {
   type SubmissionDetail,
   type ValidationRun,
 } from './client';
-import { untilAborted, WaitTimedOut } from '../../kernel/waiting';
-import { step } from '../../kernel/step';
+import { WaitTimedOut } from '../../kernel/waiting';
 
 /**
  * Workshop operations shared by the granular commands and `creator release`: each reads the current Workshop state first, so a rerun
@@ -42,11 +40,11 @@ export function requireRevision(editor: DraftEditor, revision: number, target: T
   }
 }
 
-/** Resolves the operator credential as its own step and returns a client for the target. */
-export const operatorClient = Effect.fn('ops-cli.workshop.operator-client')(function* (target: Target, context: OperationContext): Effect.fn.Return<OperatorClient, unknown> {
-  const credential = yield* step(context, 'resolve-credential', portStep(() => resolveOperatorCredential(target, context.environment, context.repositoryRoot)));
-  return createOperatorClient(target, credential, context.signal);
-});
+/** Requires the draft at `revision` and the operator's permission to change it. */
+export function requireEditableDraft(editor: DraftEditor, revision: number, target: Target): void {
+  requireRevision(editor, revision, target);
+  if (!editor.permissions.canEdit) throw failed(`Draft ${editor.draft.draftId} is not editable by this operator`);
+}
 
 export type WaitOptions = Readonly<{ signal?: AbortSignal | undefined; timeoutMs: number }>;
 
@@ -214,17 +212,21 @@ export function approvedPublication(detail: SubmissionDetail): string | null {
   return detail.decision.releasePublication.releasePublicationId;
 }
 
-/** Approves an undecided submission, or returns the existing approval's publication. */
+/** Approves the submission as its detail was read, or returns the existing approval's publication. */
 export const approve = Effect.fn('ops-cli.workshop.approve')(function* (
   client: OperatorClient,
-  submissionId: string,
-  note: string | null,
+  detail: SubmissionDetail,
+  options: Readonly<{ note?: string | undefined; analysisViewToken?: string | undefined }>,
 ): Effect.fn.Return<Readonly<{ releasePublicationId: string; changed: boolean }>, unknown> {
-  const detail = yield* readSubmission(client, submissionId);
+  const { submissionId } = detail.submission;
   const existing = approvedPublication(detail);
   if (existing !== null) return { releasePublicationId: existing, changed: false };
   const { changed, decision } = yield* submitReviewDecision(client, {
-    submissionId, mutationToken: detail.mutationToken, action: 'approve', note,
+    submissionId,
+    mutationToken: detail.mutationToken,
+    action: 'approve',
+    note: options.note ?? null,
+    analysisViewToken: options.analysisViewToken,
   });
   if (decision.outcome !== 'approved') return yield* Effect.fail(failed(`Submission ${submissionId} is ${decision.outcome}, not approved`));
   return { releasePublicationId: decision.releasePublication.releasePublicationId, changed };

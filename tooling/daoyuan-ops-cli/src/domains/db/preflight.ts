@@ -8,7 +8,7 @@ import { step } from '../../kernel/step';
 export default defineOperation(dbPreflightContract, Effect.fn('ops-cli.db.preflight')(function* ({ target }, context) {
   const database = context.subject.provision;
   const connection = yield* step(context, 'resolve-connection', portStep(() => (
-    database.connection(target, 'preflight', provisionContext(context))
+    database.connection(target, provisionContext(context))
   )));
   const evidence = yield* step(context, 'read-preflight', portStep(() => database.preflight(target, connection)));
   const artifactPath = yield* awaitPort(context.artifacts.writeJson('preflight.json', evidence));

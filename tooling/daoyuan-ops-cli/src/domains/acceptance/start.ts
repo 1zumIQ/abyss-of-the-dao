@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 
 import { defineOperation } from '../../kernel/operation';
 import { acceptanceStartContract } from './contract';
-import { updateAcceptance } from './store';
+import { sameCandidate, updateAcceptance } from './store';
 import { plannedChecks, SUITE_NAMES } from './suites';
 import { step } from '../../kernel/step';
 
@@ -17,8 +17,7 @@ export default defineOperation(acceptanceStartContract, Effect.fn('ops-cli.accep
   const now = new Date().toISOString();
   let reopened = false;
   const record = yield* step(context, 'write-record', updateAcceptance(context.repositoryRoot, context.environment, input.acceptance, (current) => {
-    if (current && !current.candidate.commit.toLowerCase().startsWith(input.candidate.toLowerCase())
-      && !input.candidate.toLowerCase().startsWith(current.candidate.commit.toLowerCase())) {
+    if (current && !sameCandidate(current.candidate.commit, input.candidate)) {
       throw failed(`Acceptance ${input.acceptance} is for candidate ${current.candidate.commit}, not ${input.candidate}; start a new acceptance`);
     }
     if (current && current.target !== input.target) {
@@ -32,10 +31,7 @@ export default defineOperation(acceptanceStartContract, Effect.fn('ops-cli.accep
     const suites = [...new Set([...base.suites, ...(input.suite ?? [])])];
     const checks = { ...base.checks };
     for (const planned of [...plannedChecks(suites, input.target, base.candidate.commit), ...(input.check ?? []).map((name) => ({ name }))]) {
-      const existing = checks[planned.name];
-      checks[planned.name] = existing
-        ? { ...existing, planned: true }
-        : { ...('suite' in planned ? { suite: planned.suite } : {}), ...('command' in planned ? { command: planned.command } : {}), planned: true, attempts: [] };
+      checks[planned.name] ??= { ...('suite' in planned ? { suite: planned.suite } : {}), ...('command' in planned ? { command: planned.command } : {}), attempts: [] };
     }
     return { ...base, suites, checks };
   }));

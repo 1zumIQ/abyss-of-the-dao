@@ -9,7 +9,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 /** The fields every vinext Worker artifact's generated `dist/server/wrangler.json` carries. */
-const generatedWranglerConfigSchema = z.looseObject({
+export const generatedWranglerConfigSchema = z.looseObject({
   name: z.string(),
   keep_vars: z.literal(true),
   main: z.string(),
@@ -22,14 +22,14 @@ export type GeneratedWranglerConfig = z.infer<typeof generatedWranglerConfigSche
 /** One App's built Worker; `label` names it in failures ("Wiki", "Check IP"). */
 export type WorkersBuildArtifact = Readonly<{ projectRoot: string; label: string }>;
 
-function generatedConfigPath({ projectRoot }: WorkersBuildArtifact): string {
+export function generatedWranglerConfigPath(projectRoot: string): string {
   return resolve(projectRoot, 'dist/server/wrangler.json');
 }
 
 const generatedWranglerConfig = Effect.fn('workers-builds.read-generated-config')(function* (
   artifact: WorkersBuildArtifact,
 ): Effect.fn.Return<GeneratedWranglerConfig, unknown> {
-  const source = yield* portStep(() => readFile(generatedConfigPath(artifact), 'utf8'));
+  const source = yield* portStep(() => readFile(generatedWranglerConfigPath(artifact.projectRoot), 'utf8'));
   const errors: Array<{ error: number; offset: number; length: number }> = [];
   const decoded: unknown = parseJsonc(source, errors, { allowTrailingComma: true });
   const parsed = generatedWranglerConfigSchema.safeParse(decoded);
@@ -111,7 +111,7 @@ export function workersDeployArguments(
   return [
     ...(action === 'deploy' ? ['deploy'] : ['versions', 'upload']),
     '--config',
-    generatedConfigPath(artifact),
+    generatedWranglerConfigPath(artifact.projectRoot),
     '--cwd',
     artifact.projectRoot,
     '--keep-vars',

@@ -1,6 +1,7 @@
 import { defineOperation } from '../../../kernel/operation';
 import { creatorSubmissionStatusContract } from '../contract';
-import { describeSubmission, operatorClient } from '../../workshop/stages';
+import { operatorClient } from '../../auth/operator-client';
+import { describeSubmission } from '../../workshop/stages';
 import { readSubmission, readSubmissionFindings } from '../../workshop/client';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';

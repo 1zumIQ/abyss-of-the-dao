@@ -73,11 +73,11 @@ const publicationExecutionFiles = [
   'packages/publication/src/server/artifact-builder.ts',
   'packages/publication/src/server/cleanup-',
   'packages/publication/src/server/drizzle-',
-  'packages/publication/src/server/image-verifier.ts',
+  'apps/workshop/src/platform/providers/cloudflare/publication-image-verifier.ts',
   'packages/publication/src/server/object-storage.ts',
   'packages/publication/src/server/persistence.ts',
   'packages/publication/src/server/planner.ts',
-  'packages/publication/src/server/registry-publication-',
+  'packages/publication/src/server/errors.ts',
   'packages/publication/src/server/release-projector.ts',
   'packages/publication/src/server/manual-retry.ts',
   'packages/publication/src/server/service.ts',
@@ -395,7 +395,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/assets/[assetId]/preview/route.ts',
     ],
     forbiddenFiles: [
-      'packages/assets/src/server/image-normalizer.ts',
+      'apps/workshop/src/platform/providers/cloudflare/image-normalizer.ts',
       ...assetMaintenanceFiles,
       ...publicationExecutionFiles,
       'packages/registry/src/server/publication/',
@@ -469,7 +469,6 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/assets/[assetId]/preview/[contentVersion]/route.ts',
     ],
     forbiddenFiles: [
-      'packages/assets/src/server/image-normalizer.ts',
       ...assetMaintenanceFiles,
       'packages/assets/src/server/normalization-operations.ts',
       'apps/workshop/src/platform/cleanup/reconciliation.ts',
@@ -581,7 +580,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       ...publicationExecutionFiles,
       ...validationExecutionFiles,
       'packages/registry/src/server/publication/',
-      'packages/assets/src/server/image-normalizer.ts',
+      'apps/workshop/src/platform/providers/cloudflare/image-normalizer.ts',
       'packages/editor/src/authoring/ui/',
       'packages/previewer/src/workshop/',
       'apps/workshop/src/platform/maintenance/',
@@ -640,7 +639,6 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     boundary: 'Script Review report presentation stays outside analysis execution, storage and credentials',
     entryFiles: [
       'packages/script-review/src/ui/AnalysisSection.tsx',
-      'packages/script-review/src/ui/ReportPanel.tsx',
       'packages/script-review/src/ui/data/hooks.ts',
     ],
     forbiddenFiles: [

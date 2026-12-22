@@ -11,6 +11,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   assertCloudflareRulesSucceeded,
+  cloudflareRulesService,
   cloudflareRulesResponseSchema,
   readCloudflareRuleset,
   type CloudflareWafDesiredRule,
@@ -33,14 +34,16 @@ const wranglerTokenSchema = z.object({
   value: z.string().min(1).optional(),
 });
 
+/** Reads the token of the workspace's Wrangler login; `environment` replaces the inherited one. */
 export function readWranglerAuthToken(
   packageFilter: string,
+  environment?: Readonly<Record<string, string | undefined>>,
 ): Promise<string> {
   return runPromise(Effect.gen(function* () {
     const { stdout } = yield* portStep(() => execFileAsync(
       'pnpm',
       ['--filter', packageFilter, 'exec', 'wrangler', 'auth', 'token', '--json'],
-      { cwd: repoRoot },
+      { cwd: repoRoot, ...(environment ? { env: { ...environment } as NodeJS.ProcessEnv } : {}) },
     ));
     const parsed = yield* Effect.try({
       try: () => wranglerTokenSchema.parse(JSON.parse(stdout) as unknown),
@@ -83,34 +86,39 @@ export function createCloudflareWafClient(
     `/zones/${zoneId}/rulesets/phases/${phase}/entrypoint`
   );
 
+  const write = (phase: CloudflareWafPhase, pathname: string, method: string, body: unknown) => run(
+    cloudflareRulesRequest(token, cloudflareRulesService(phase), pathname, { method, body: JSON.stringify(body) }).pipe(
+      Effect.map((response) => assertCloudflareRulesSucceeded(response.body, cloudflareRulesService(phase))),
+    ),
+  );
+
   return {
-    readPhase: (phase) => run(cloudflareWafRequest(
+    readPhase: (phase) => run(cloudflareRulesRequest(
       token,
+      cloudflareRulesService(phase),
       entrypointPath(phase),
       { method: 'GET' },
     ).pipe(Effect.map((response) => (
-      response.status === 404 ? null : readCloudflareRuleset(response.body, 'Cloudflare WAF')
+      response.status === 404 ? null : readCloudflareRuleset(response.body, cloudflareRulesService(phase))
     )))),
-    createPhase: (phase, rules) => run(cloudflareWafRequest(token, entrypointPath(phase), {
-      method: 'PUT',
-      body: JSON.stringify({ rules: rules.map(cloudflareWafRuleInput) }),
-    }).pipe(Effect.map((response) => assertCloudflareRulesSucceeded(response.body, 'Cloudflare WAF')))),
-    addRule: (rulesetId, rule) => run(cloudflareWafRequest(
-      token,
+    createPhase: (phase, rules) => write(
+      phase,
+      entrypointPath(phase),
+      'PUT',
+      { rules: rules.map(cloudflareWafRuleInput) },
+    ),
+    addRule: (rulesetId, rule) => write(
+      rule.phase,
       `/zones/${zoneId}/rulesets/${rulesetId}/rules`,
-      {
-        method: 'POST',
-        body: JSON.stringify(cloudflareWafRuleInput(rule)),
-      },
-    ).pipe(Effect.map((response) => assertCloudflareRulesSucceeded(response.body, 'Cloudflare WAF')))),
-    updateRule: (rulesetId, ruleId, rule) => run(cloudflareWafRequest(
-      token,
+      'POST',
+      cloudflareWafRuleInput(rule),
+    ),
+    updateRule: (rulesetId, ruleId, rule) => write(
+      rule.phase,
       `/zones/${zoneId}/rulesets/${rulesetId}/rules/${ruleId}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(cloudflareWafRuleInput(rule)),
-      },
-    ).pipe(Effect.map((response) => assertCloudflareRulesSucceeded(response.body, 'Cloudflare WAF')))),
+      'PATCH',
+      cloudflareWafRuleInput(rule),
+    ),
   };
 }
 
@@ -119,8 +127,9 @@ function run<A>(effect: Effect.Effect<A, unknown>): Promise<A> {
   return runPromise(effect.pipe(Effect.catchDefect(Effect.fail)));
 }
 
-const cloudflareWafRequest = Effect.fn('cloudflare-waf.request')(function* (
+const cloudflareRulesRequest = Effect.fn('cloudflare-waf.request')(function* (
   token: Promise<string>,
+  service: string,
   pathname: string,
   init: RequestInit,
 ): Effect.fn.Return<{ status: number; body: CloudflareRulesResponse }, unknown> {
@@ -136,13 +145,13 @@ const cloudflareWafRequest = Effect.fn('cloudflare-waf.request')(function* (
   const body = yield* Effect.try({
     try: () => cloudflareRulesResponseSchema.parse(JSON.parse(source)),
     catch: (error) => new Error(
-      `Cloudflare WAF returned unreadable JSON (${response.status})`,
+      `${service} returned unreadable JSON (${response.status})`,
       { cause: error },
     ),
   });
   if (!response.ok && response.status !== 404) {
-    assertCloudflareRulesSucceeded(body, 'Cloudflare WAF');
-    return yield* Effect.fail(new Error(`Cloudflare WAF request failed (${response.status})`));
+    assertCloudflareRulesSucceeded(body, service);
+    return yield* Effect.fail(new Error(`${service} request failed (${response.status})`));
   }
   return { status: response.status, body };
 });

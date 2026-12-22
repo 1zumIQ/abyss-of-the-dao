@@ -69,6 +69,8 @@
         "$TURBO_ROOT$/.github/actions/check-setup/promote.sh",
         "$TURBO_ROOT$/.github/actions/check-setup/promoted.sh",
         "$TURBO_ROOT$/.github/actions/check-candidate/results.sh",
+        "$TURBO_ROOT$/.github/actions/check-setup/action.yml",
+        "$TURBO_ROOT$/.github/workflows/{check,check-pr-candidate,check-promote}.yml",
         "$TURBO_ROOT$/tooling/dev/*.ts",
         "!tests/{agent-hooks,browser-suite-imports,cookie-auth-fixture,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,native-lint.smoke,package-scripts,probe-suites,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-groups,tooling-layout,wiki-suite-selection,workspace-boundaries,workspace-entrypoints}.test.ts",
         "!ci-plan/weights.json"
@@ -303,7 +305,7 @@
         "$TURBO_ROOT$/packages/config/tsconfig/next.json",
         "$TURBO_ROOT$/apps/wiki/src/app/api/auth/**",
         "$TURBO_ROOT$/apps/wiki/src/platform/{auth,http}/server/**",
-        "$TURBO_ROOT$/apps/wiki/src/platform/providers/cloudflare/{cache-headers,request-identity}.ts",
+        "$TURBO_ROOT$/apps/wiki/src/platform/providers/cloudflare/cache-headers.ts",
         "$TURBO_ROOT$/apps/workshop/{package.json,tsconfig.json}",
         "$TURBO_ROOT$/apps/workshop/tooling/testing/browser-fixtures/auth/**",
         "$TURBO_ROOT$/apps/workshop/src/platform/{access,dymod-keys,registry}/**",

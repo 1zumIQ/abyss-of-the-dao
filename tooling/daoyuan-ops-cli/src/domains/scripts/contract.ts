@@ -1,3 +1,4 @@
+import { scriptChannelSchema } from '@daoyuan/app-manifest/provisions';
 import { switchFlag } from '@daoyuan/cli/operation';
 import { zoneIdSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
@@ -5,7 +6,7 @@ import { z } from 'zod';
 import { defineOperationContract, inProvision } from '../../kernel/operation';
 
 /** Scripts CDN operations; contracts only, so `--help` loads no build or provider code. */
-const channel = z.enum(['preview', 'prod']).describe('Scripts release channel');
+const channel = scriptChannelSchema.describe('Scripts release channel');
 
 export const scriptsBuildContract = defineOperationContract({
   id: 'scripts.build',

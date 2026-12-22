@@ -2,7 +2,8 @@ import { failed } from '@daoyuan/cli/operation';
 import * as Effect from 'effect/Effect';
 
 import { defineOperation } from '../../../kernel/operation';
-import { describeSubmission, operatorClient } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
+import { describeSubmission } from '../stages';
 import { readSubmission, submitReviewDecision } from '../client';
 import { workshopSubmissionRejectContract } from '../review-contract';
 import { step } from '../../../kernel/step';

@@ -1,5 +1,3 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -9,7 +7,6 @@ import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
 import {
   DEFAULT_SCRIPT_PROD_APP_ORIGIN,
   WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV,
-  type ScriptChannel,
 } from '../build/build-script-assets';
 import { DEFAULT_SCRIPT_CDN_ORIGIN } from '../cdn/script-cdn-delivery';
 import {
@@ -18,8 +15,13 @@ import {
   releaseEnvFiles,
   type ReleaseEnvValueResolution,
 } from '../env/release-env';
-import { createScriptReleaseId, parseScriptChannel } from './script-release-manifest';
-import { publishScriptAssets, type PublishScriptAssetsOptions } from './publish-script-assets';
+import {
+  createScriptReleaseId,
+  parseScriptChannel,
+  scriptDeploymentTarget,
+  type ScriptChannel,
+} from './script-release-manifest';
+import type { PublishScriptAssetsOptions } from './publish-script-assets';
 import {
   formatReleaseIntro,
   formatReleaseStep,
@@ -27,7 +29,6 @@ import {
   formatReleaseTrustRoot,
 } from './script-release-ui';
 
-const execFileAsync = promisify(execFile);
 const scriptsAppRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 const root = path.resolve(scriptsAppRoot, '../..');
 export const WORKSHOP_PUBLIC_SENTRY_DSN_ENV = 'NEXT_PUBLIC_SENTRY_DSN';
@@ -44,32 +45,22 @@ export type ReleaseScriptArgs = Readonly<{
 export type ScriptReleaseRequest = Pick<ReleaseScriptArgs, 'channel'>
   & Partial<Omit<ReleaseScriptArgs, 'channel'>>;
 
-type RunPnpmResult = {
-  stdout?: string;
-  stderr?: string;
-};
-
-type RunPnpm = (
-  args: string[],
-  env?: Record<string, string>,
-) => Promise<RunPnpmResult | void>;
-
 export type ScriptReleaseDependencies = {
-  runPnpm?: RunPnpm;
+  runPnpm: (args: string[], env?: Record<string, string>) => Promise<void>;
   /** Publishes the built package; the CLI operation binds its environment and log. */
-  publishAssets?: (options: PublishScriptAssetsOptions) => Promise<void>;
-  getGitStatus?: () => Promise<string>;
-  getGitSha?: () => Promise<string>;
-  readWorkshopDymodPublicKeyRegistry?: (
+  publishAssets: (options: PublishScriptAssetsOptions) => Promise<void>;
+  getGitStatus: () => Promise<string>;
+  getGitSha: () => Promise<string>;
+  readWorkshopDymodPublicKeyRegistry: (
     channel: ScriptChannel,
   ) => ReleaseEnvValueResolution | undefined;
-  readWorkshopPublicSentryDsn?: (
+  readWorkshopPublicSentryDsn: (
     channel: ScriptChannel,
   ) => ReleaseEnvValueResolution | undefined;
   now?: () => Date;
-  log?: (message: string) => void;
-  /** Environment for Sentry upload credentials; defaults to `process.env`. */
-  environment?: Readonly<Record<string, string | undefined>>;
+  log: (message: string) => void;
+  /** Environment for Sentry upload credentials. */
+  environment: Readonly<Record<string, string | undefined>>;
   /** Runs one named release step; the CLI operation records it. */
   runStep?: <T>(step: ReleaseStep, run: () => Promise<T>) => Promise<T>;
 };
@@ -122,7 +113,7 @@ export function resolveScriptReleaseArgs(request: ScriptReleaseRequest): Release
 }
 
 const SCRIPT_RELEASE_STEPS = ['build:data', 'build:script', 'sentry:source-maps', 'publish:script', 'sentry:release'] as const;
-type ReleaseStep = 'build:data' | 'build:script' | 'sentry:source-maps' | 'publish:script' | 'sentry:release';
+type ReleaseStep = (typeof SCRIPT_RELEASE_STEPS)[number];
 
 /** Remote state an operator must assume when the release stops at each step. */
 const RELEASE_STEP_STATE: Readonly<Record<ReleaseStep, string>> = {
@@ -133,25 +124,16 @@ const RELEASE_STEP_STATE: Readonly<Record<ReleaseStep, string>> = {
   'sentry:release': 'The CDN release was published and verified; Sentry release tracking failed. Reconcile this release without republishing.',
 };
 
-export type ScriptReleaseResult = Readonly<{
-  channel: ScriptChannel;
+type ReleaseOrigins = Pick<ReleaseScriptArgs, 'canonicalOrigin' | 'appOrigin' | 'assetOrigin'>;
+
+export type ScriptReleaseResult = Pick<ReleaseScriptArgs, 'channel'> & Readonly<{
   releaseId: string;
   gitSha: string;
   completed: readonly ReleaseStep[];
-  summary: Readonly<{
-    canonicalOrigin: string;
-    appOrigin: string;
-    assetOrigin: string;
-    trustRootSource: string;
-    sentry: boolean;
-  }>;
+  summary: ReleaseOrigins & Readonly<{ trustRootSource: string; sentry: boolean }>;
 }>;
 
-export type ScriptReleasePlan = Readonly<{
-  channel: ScriptChannel;
-  canonicalOrigin: string;
-  appOrigin: string;
-  assetOrigin: string;
+export type ScriptReleasePlan = Pick<ReleaseScriptArgs, 'channel'> & ReleaseOrigins & Readonly<{
   steps: readonly ReleaseStep[];
   cleanTreeRequired: boolean;
   worktreeClean: boolean;
@@ -161,40 +143,76 @@ export type ScriptReleasePlan = Readonly<{
   blockers: readonly string[];
 }>;
 
+/** Production releases build a committed tree unless the operator overrides it. */
+function requiresCleanTree(args: ReleaseScriptArgs): boolean {
+  return args.channel === 'prod' && !args.allowDirty;
+}
+
+async function readWorktreeClean(getGitStatus: ScriptReleaseDependencies['getGitStatus']): Promise<boolean> {
+  return (await getGitStatus()).trim() === '';
+}
+
+function requireCleanTree(args: ReleaseScriptArgs, worktreeClean: boolean): void {
+  if (requiresCleanTree(args) && !worktreeClean) {
+    throw new Error('Production script release requires a clean Git worktree before building.');
+  }
+}
+
+function requireTrustRoot(
+  channel: ScriptChannel,
+  readRegistry: ScriptReleaseDependencies['readWorkshopDymodPublicKeyRegistry'],
+): ReleaseEnvValueResolution {
+  const registry = readRegistry(channel);
+  if (!registry) {
+    throw new Error(
+      [
+        `Workshop controller public key registry is required for ${channel} release builds.`,
+        `Set ${WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV} or add it to`,
+        releaseEnvFileHints(channel).join(' or '),
+      ].join(' '),
+    );
+  }
+  return registry;
+}
+
+function readSentryUpload(channel: ScriptChannel, environment: ScriptReleaseDependencies['environment']) {
+  return readSentryUploadConfiguration(root, scriptDeploymentTarget(channel), environment);
+}
+
 /** Reports what a release would run, without building, uploading or publishing. */
 export async function planScriptRelease(
   args: ReleaseScriptArgs,
   {
-    getGitStatus = defaultGitStatus,
-    readWorkshopDymodPublicKeyRegistry = resolveWorkshopDymodPublicKeyRegistry,
-    readWorkshopPublicSentryDsn = resolveWorkshopPublicSentryDsn,
-    environment = process.env,
-  }: ScriptReleaseDependencies = {},
+    getGitStatus,
+    readWorkshopDymodPublicKeyRegistry,
+    readWorkshopPublicSentryDsn,
+    environment,
+  }: Pick<
+    ScriptReleaseDependencies,
+    'getGitStatus' | 'readWorkshopDymodPublicKeyRegistry' | 'readWorkshopPublicSentryDsn' | 'environment'
+  >,
 ): Promise<ScriptReleasePlan> {
   const blockers: string[] = [];
-  const cleanTreeRequired = args.channel === 'prod' && !args.allowDirty;
-  const worktreeClean = (await getGitStatus()).trim() === '';
-  if (cleanTreeRequired && !worktreeClean) {
-    blockers.push('Production script release requires a clean Git worktree before building.');
-  }
-  const trustRoot = readWorkshopDymodPublicKeyRegistry(args.channel);
-  if (!trustRoot) {
-    blockers.push(`Workshop controller public key registry is required: set ${WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV} or add it to ${releaseEnvFileHints(args.channel).join(' or ')}.`);
-  }
-  let sentry = false;
-  try {
-    sentry = readWorkshopPublicSentryDsn(args.channel) !== undefined;
-    if (sentry) await readSentryUploadConfiguration(root, args.channel === 'prod' ? 'production' : 'preview', environment);
-  } catch (error) {
-    blockers.push(error instanceof Error ? error.message : String(error));
-  }
+  const attempt = async <T>(precondition: () => T | Promise<T>): Promise<T | undefined> => {
+    try {
+      return await precondition();
+    } catch (error) {
+      blockers.push(error instanceof Error ? error.message : String(error));
+      return undefined;
+    }
+  };
+  const worktreeClean = await readWorktreeClean(getGitStatus);
+  await attempt(() => requireCleanTree(args, worktreeClean));
+  const trustRoot = await attempt(() => requireTrustRoot(args.channel, readWorkshopDymodPublicKeyRegistry));
+  const sentry = await attempt(() => readWorkshopPublicSentryDsn(args.channel)) !== undefined;
+  if (sentry) await attempt(() => readSentryUpload(args.channel, environment));
   return {
     channel: args.channel,
     canonicalOrigin: args.canonicalOrigin,
     appOrigin: args.appOrigin,
     assetOrigin: args.assetOrigin,
     steps: SCRIPT_RELEASE_STEPS.filter((step) => sentry || !step.startsWith('sentry:')),
-    cleanTreeRequired,
+    cleanTreeRequired: requiresCleanTree(args),
     worktreeClean,
     trustRootSource: trustRoot?.source ?? null,
     sentry,
@@ -204,44 +222,28 @@ export async function planScriptRelease(
 
 /** Builds and publishes one immutable Scripts release from resolved options. */
 export async function runScriptRelease(args: ReleaseScriptArgs, {
-  runPnpm = runPnpmCommand,
-  publishAssets = publishScriptAssets,
-  getGitStatus = defaultGitStatus,
-  getGitSha = defaultGitSha,
-  readWorkshopDymodPublicKeyRegistry = resolveWorkshopDymodPublicKeyRegistry,
-  readWorkshopPublicSentryDsn = resolveWorkshopPublicSentryDsn,
+  runPnpm,
+  publishAssets,
+  getGitStatus,
+  getGitSha,
+  readWorkshopDymodPublicKeyRegistry,
+  readWorkshopPublicSentryDsn,
   now = () => new Date(),
-  log = console.log,
-  environment = process.env,
+  log,
+  environment,
   runStep = (_step, run) => run(),
-}: ScriptReleaseDependencies = {}): Promise<ScriptReleaseResult> {
-  let sourceDirty: boolean | undefined;
-  if (args.channel === 'prod' && !args.allowDirty) {
-    const gitStatus = await getGitStatus();
-    sourceDirty = gitStatus.trim() !== '';
-    if (sourceDirty) {
-      throw new Error(
-        'Production script release requires a clean Git worktree before building.',
-      );
-    }
+}: ScriptReleaseDependencies): Promise<ScriptReleaseResult> {
+  let worktreeClean: boolean | undefined;
+  if (requiresCleanTree(args)) {
+    worktreeClean = await readWorktreeClean(getGitStatus);
+    requireCleanTree(args, worktreeClean);
   }
 
   const gitSha = (await getGitSha()).trim();
-  const publicKeyRegistry = readWorkshopDymodPublicKeyRegistry(args.channel);
-  if (!publicKeyRegistry) {
-    throw new Error(
-      [
-        `Workshop controller public key registry is required for ${args.channel} release builds.`,
-        `Set ${WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV} or add it to`,
-        releaseEnvFileHints(args.channel).join(' or '),
-      ].join(' '),
-    );
-  }
+  const publicKeyRegistry = requireTrustRoot(args.channel, readWorkshopDymodPublicKeyRegistry);
   const sentryDsn = readWorkshopPublicSentryDsn(args.channel);
-  const sentryUpload = sentryDsn === undefined ? undefined : await readSentryUploadConfiguration(
-    root, args.channel === 'prod' ? 'production' : 'preview', environment,
-  );
-  if (sentryUpload !== undefined) sourceDirty ??= (await getGitStatus()).trim() !== '';
+  const sentryUpload = sentryDsn === undefined ? undefined : await readSentryUpload(args.channel, environment);
+  if (sentryUpload !== undefined) worktreeClean ??= await readWorktreeClean(getGitStatus);
   const releaseId = createScriptReleaseId(now(), gitSha);
   log(formatReleaseIntro({ channel: args.channel, releaseId }));
   log(formatReleaseTrustRoot(publicKeyRegistry.source));
@@ -249,11 +251,11 @@ export async function runScriptRelease(args: ReleaseScriptArgs, {
   const completed: ReleaseStep[] = [];
   let step: ReleaseStep = 'build:data';
   try {
-    await runStep(step, () => runPnpmStep(runPnpm, ['build:data']));
+    await runStep(step, () => runPnpm(['build:data']));
     completed.push(step);
     log(formatReleaseStep(0));
     step = 'build:script';
-    await runStep(step, () => runPnpmStep(runPnpm, [
+    await runStep(step, () => runPnpm([
       'build:script',
       '--channel',
       args.channel,
@@ -293,8 +295,8 @@ export async function runScriptRelease(args: ReleaseScriptArgs, {
     completed.push(step);
     if (sentryUpload !== undefined) {
       step = 'sentry:release';
-      await runStep(step, () => recordSentryRelease(sentryUpload, releaseId, args.channel === 'prod' ? 'production' : 'preview', {
-        commit: sourceDirty ? null : gitSha,
+      await runStep(step, () => recordSentryRelease(sentryUpload, releaseId, scriptDeploymentTarget(args.channel), {
+        commit: worktreeClean ? gitSha : null,
       }));
       completed.push(step);
     }
@@ -326,36 +328,4 @@ export async function runScriptRelease(args: ReleaseScriptArgs, {
       sentry: sentryUpload !== undefined,
     },
   };
-}
-
-async function runPnpmCommand(
-  args: string[],
-  env?: Record<string, string>,
-): Promise<RunPnpmResult> {
-  return execFileAsync('pnpm', args, {
-    cwd: root,
-    env: env ? { ...process.env, ...env } : undefined,
-  });
-}
-
-async function defaultGitSha(): Promise<string> {
-  const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: root });
-  return stdout.trim();
-}
-
-async function defaultGitStatus(): Promise<string> {
-  const { stdout } = await execFileAsync('git', ['status', '--porcelain'], { cwd: root });
-  return stdout;
-}
-
-async function runPnpmStep(
-  runPnpm: RunPnpm,
-  args: string[],
-  env?: Record<string, string>,
-): Promise<void> {
-  const result = await runPnpm(args, env);
-  const stderr = result?.stderr;
-  if (stderr) {
-    process.stderr.write(stderr);
-  }
 }

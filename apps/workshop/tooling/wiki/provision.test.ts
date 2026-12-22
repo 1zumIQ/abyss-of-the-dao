@@ -41,6 +41,12 @@ describe('Wiki publication destination', () => {
   });
 });
 
+it('blocks a Wiki SDK publication without Cloudflare credentials', async () => {
+  await expect(workshopWikiPublication.publishSdk({ target: 'preview', commit: 'main', apply: false }, {
+    workspaceRoot: '/nonexistent', repositoryRoot: '/nonexistent', environment: {}, log: () => undefined, signal: new AbortController().signal,
+  })).rejects.toMatchObject({ status: 'blocked', missing: ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'] });
+});
+
 it('starts operator runs with the persisted Workflow input', () => {
   const entry = { packageId: 'dlc:daoyuan.pack', entryId: '0198c0de-0000-7000-8000-000000000001' };
   expect(wikiPublicationWorkflowInputCodec.safeDecode(workshopWikiPublication.workflowParams({ task: 'publish' })))

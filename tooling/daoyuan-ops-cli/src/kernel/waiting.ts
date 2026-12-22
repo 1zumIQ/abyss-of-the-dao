@@ -1,7 +1,8 @@
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
-import { nextEvent } from '@daoyuan/effect-kit/dom';
+import { untilAborted } from '@daoyuan/effect-kit/dom';
+import { withExchangeSignal } from '@daoyuan/effect-kit/ports';
 
 /** A wait that ran out of time; `waitedFor` names what never happened. */
 export class WaitTimedOut extends Data.TaggedError('WaitTimedOut')<{
@@ -10,18 +11,6 @@ export class WaitTimedOut extends Data.TaggedError('WaitTimedOut')<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}
-
-/**
- * Runs `effect` until `signal` aborts (an operation's deadline), which
- * interrupts it and fails with the signal's reason, as the platform reports
- * an aborted call.
- */
-export function untilAborted<A, E>(effect: Effect.Effect<A, E>, signal: AbortSignal | undefined): Effect.Effect<A, E | unknown> {
-  if (signal === undefined) return effect;
-  const aborted = Effect.suspend(() => (signal.aborted ? Effect.void : nextEvent(signal, 'abort').pipe(Effect.asVoid)))
-    .pipe(Effect.andThen(Effect.suspend(() => Effect.fail(signal.reason as unknown))));
-  return Effect.raceFirst(effect, aborted);
-}
 
 /**
  * A request that did not answer in time. Its name stays the platform's
@@ -49,11 +38,7 @@ export function fetchWithin<A>(
   options: Readonly<{ signal: AbortSignal; timeoutMs: number; waitedFor: string }>,
 ): Effect.Effect<A, unknown> {
   const { signal, timeoutMs, waitedFor } = options;
-  const request = Effect.suspend(() => {
-    const controller = new AbortController();
-    return exchange(controller.signal).pipe(Effect.onInterrupt(() => Effect.sync(() => { controller.abort(); })));
-  });
-  return untilAborted(request, signal).pipe(Effect.timeoutOrElse({
+  return untilAborted(withExchangeSignal(exchange), signal).pipe(Effect.timeoutOrElse({
     duration: timeoutMs,
     orElse: () => Effect.fail(new RequestTimedOut({ waitedFor, timeoutMs, message: `${waitedFor} did not answer within ${timeoutMs} ms` })),
   }));

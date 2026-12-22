@@ -653,11 +653,10 @@ submissions and decisions rather than rewriting their history.
 ### Report presentation
 
 `@daoyuan/script-review/domain/report-view` derives what to show from the
-attempt and its report, and the client entry
-`@daoyuan/script-review/ui/ReportPanel` renders it on its own. Review cannot
-import Script Review, so the App page that shows a submission's review mounts
-Script Review's analysis section (`@daoyuan/script-review/ui/AnalysisSection`),
-which renders the same report inside the analysis view
+attempt and its report. Review cannot import Script Review, so the App page that
+shows a submission's review mounts Script Review's analysis section
+(`@daoyuan/script-review/ui/AnalysisSection`), which renders the report inside
+the analysis view
 ([review integration](#review-integration)), in the slot Review's submission
 workspace offers. From desktop width that slot fills the free space beside the
 workspace. When it has enough width, Risk classification and Checks cards fill

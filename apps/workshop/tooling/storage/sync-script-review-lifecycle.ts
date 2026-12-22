@@ -1,14 +1,16 @@
+import { CLOUDFLARE_API_URL, readCloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
+import type { CloudflareAccountCredentials, Target } from '@daoyuan/cli/target';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
-import type { BucketCorsTarget } from './bucket-cors';
 import {
   planScriptReviewArtifactsLifecycle,
   scriptReviewArtifactsLifecycleRule,
   type LifecycleRule,
 } from './private-bucket-lifecycle';
-import { WORKSHOP_PRIVATE_BUCKET_NAMES } from './private-bucket-names';
+import { WORKSHOP_BUCKET_NAMES } from './bucket-names';
 
-const API_BASE_URL = 'https://api.cloudflare.com/client/v4';
 const REQUEST_TIMEOUT_MS = 30_000;
 
 export type ScriptReviewLifecycleDependencies = Readonly<{
@@ -19,7 +21,7 @@ export type ScriptReviewLifecycleDependencies = Readonly<{
 
 /** What a sync observed: `current`, `drift` left in place, or `applied` and read back. */
 export type ScriptReviewLifecycleSyncResult = Readonly<{
-  target: BucketCorsTarget;
+  target: Target;
   bucketName: string;
   ruleId: string;
   state: 'current' | 'drift' | 'applied';
@@ -29,11 +31,6 @@ export type ScriptReviewLifecycleSyncResult = Readonly<{
   ruleCount: number;
 }>;
 
-const envelopeSchema = z.looseObject({
-  success: z.boolean(),
-  errors: z.array(z.looseObject({ code: z.number().optional(), message: z.string() })).nullish(),
-  result: z.unknown().optional(),
-});
 const lifecycleResultSchema = z.looseObject({ rules: z.array(z.unknown()) });
 
 /**
@@ -43,20 +40,20 @@ const lifecycleResultSchema = z.looseObject({ rules: z.array(z.unknown()) });
 export function createCloudflareLifecycleClient({
   accountId,
   bucket,
-  token,
+  apiToken,
   fetch: fetchImplementation = fetch,
-}: Readonly<{ accountId: string; bucket: string; token: string; fetch?: typeof fetch }>): Pick<
+}: CloudflareAccountCredentials & Readonly<{ bucket: string; fetch?: typeof fetch }>): Pick<
   ScriptReviewLifecycleDependencies,
   'readRules' | 'writeRules'
 > {
-  const url = `${API_BASE_URL}/accounts/${encodeURIComponent(accountId)}/r2/buckets/${
+  const url = `${CLOUDFLARE_API_URL}/accounts/${encodeURIComponent(accountId)}/r2/buckets/${
     encodeURIComponent(bucket)}/lifecycle`;
 
   async function request(method: 'GET' | 'PUT', body?: unknown): Promise<unknown> {
     const response = await fetchImplementation(url, {
       method,
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${apiToken}`,
         // Wrangler sends the catalog check unless forced, so the API refuses
         // rules that conflict with an R2 Data Catalog on the bucket.
         ...(body === undefined ? {} : { 'Content-Type': 'application/json', 'cf-r2-data-catalog-check': 'true' }),
@@ -64,15 +61,18 @@ export function createCloudflareLifecycleClient({
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A non-JSON body is reported as a failed envelope below, with the HTTP status.
-    const parsed = envelopeSchema.safeParse(await response.json().catch(() => null));
-    if (!response.ok || !parsed.success || !parsed.data.success) {
-      const details = parsed.success && parsed.data.errors?.length
-        ? parsed.data.errors.map(({ code, message }) => `${code ?? 'error'}: ${message}`).join('; ')
-        : `HTTP ${response.status}${parsed.success ? '' : ', unexpected response body'}`;
-      throw new Error(`Cloudflare API ${method} lifecycle of ${bucket} failed: ${details}`);
+    const failure = (details: string, options?: ErrorOptions) => (
+      new Error(`Cloudflare API ${method} lifecycle of ${bucket} failed: ${details}`, options)
+    );
+    const envelope = await runPromise(readCloudflareEnvelope(response).pipe(
+      Effect.mapError((cause) => failure(`HTTP ${response.status}, the response could not be read`, { cause })),
+    ));
+    if (!response.ok || !envelope?.success) {
+      throw failure(envelope?.errors?.length
+        ? envelope.errors.map(({ code, message }) => `${code ?? 'error'}: ${message}`).join('; ')
+        : `HTTP ${response.status}${envelope ? '' : ', unexpected response body'}`);
     }
-    return parsed.data.result;
+    return envelope.result;
   }
 
   return {
@@ -94,12 +94,12 @@ function ruleIds(rules: readonly LifecycleRule[]): string {
  * deployment's private bucket. Without `apply` it only reports drift.
  */
 export async function syncScriptReviewLifecycle(
-  target: BucketCorsTarget,
+  target: Target,
   apply: boolean,
   deps: ScriptReviewLifecycleDependencies,
 ): Promise<ScriptReviewLifecycleSyncResult> {
   const plan = planScriptReviewArtifactsLifecycle(await deps.readRules());
-  const bucketName = WORKSHOP_PRIVATE_BUCKET_NAMES[target];
+  const bucketName = WORKSHOP_BUCKET_NAMES.private[target];
   const subject = `${target}: ${bucketName}`;
   const rule = scriptReviewArtifactsLifecycleRule();
   const desired = JSON.stringify(rule);

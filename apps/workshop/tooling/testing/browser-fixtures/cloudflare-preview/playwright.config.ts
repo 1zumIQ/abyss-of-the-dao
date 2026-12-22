@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { defineConfig, devices } from '@playwright/test';
-import { retries } from '@daoyuan/config/testing/playwright';
+import { retries, trace } from '@daoyuan/config/testing/playwright';
 
 import {
   createSignedPublicRouteRegistryFixture,
@@ -95,7 +95,7 @@ export default defineConfig({
   testDir: '..',
   timeout: 30_000,
   use: {
-    trace: 'retain-on-failure',
+    trace,
   },
   webServer: {
     command:

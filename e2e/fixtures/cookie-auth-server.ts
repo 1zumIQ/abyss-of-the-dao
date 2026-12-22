@@ -429,7 +429,7 @@ export async function startCookieAuthFixture(
     }
     await writeFile(routePath, (await getRouteBundle(Boolean(options.workshopReact))).text);
     const routes = (require(routePath) as AuthRouteFactory)({
-      DAOYUAN_ENVIRONMENT: 'preview', VERCEL_ENV: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_AUTH_ORIGIN: authOrigin,
+      DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_AUTH_ORIGIN: authOrigin,
       DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64'),
       CONSUMER_SUBJECT_HMAC_SECRET: randomBytes(32).toString('base64'),
       DAOYUAN_DISCORD_CLIENT_ID: '123456789', DAOYUAN_DISCORD_CLIENT_SECRET: 'fixture-only',

@@ -8,11 +8,9 @@ import { step } from '../../kernel/step';
 
 /** The repository gate's own output goes to the run log; the envelope reports only the outcome. */
 export default defineOperation(verifyLocalContract, Effect.fn('ops-cli.verify.local')(function* (_input, context) {
-  // Child workspaces resolve their own tsconfig paths, not this worker's.
-  const { TSX_TSCONFIG_PATH: _workerTsconfig, ...environment } = context.environment;
   yield* step(context, 'verify-local', portStep(() => runCommand('pnpm', ['verify:local'], {
     cwd: context.repositoryRoot,
-    environment,
+    environment: context.environment as NodeJS.ProcessEnv,
   })));
   return { status: 'passed' };
 }));

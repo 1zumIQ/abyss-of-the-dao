@@ -5,6 +5,7 @@ import {
   checkForbiddenImport,
   checkImportPolicy,
   findArea,
+  isUnderRoot,
   isE2ePath,
   isTestPath,
   normalizeProjectPath,
@@ -356,10 +357,6 @@ function entryKinds(program, kindsFile) {
     .filter((member) => member.isStringLiteral())
     .map((member) => member.value);
   return kinds.length > 0 ? new Set(kinds) : null;
-}
-
-function isUnderRoot(file, root) {
-  return file === root || file.startsWith(`${root}/`);
 }
 
 function isStaticModuleLoaderCall(callee) {

@@ -5,7 +5,7 @@ import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { watches, type WatchPaths } from './watch-paths';
+import { effectiveIncludes, watches, type WatchPaths } from './watch-paths';
 
 /**
  * The build watch paths a Worker's Workers Builds trigger needs: the Worker's
@@ -152,7 +152,7 @@ function overlaps(left: string, right: string): boolean {
 }
 
 export function watchPathDrift(expected: WatchPaths, trigger: WatchPaths): WatchPathDrift {
-  const includes = trigger.includes.length ? trigger.includes : ['*'];
+  const includes = effectiveIncludes(trigger);
   return {
     unwatched: expected.includes.filter((rule) => !includes.some((outer) => covers(outer, rule))),
     excluded: [...trigger.excludes].filter((rule) => expected.includes.some((input) => overlaps(rule, input))).sort(),

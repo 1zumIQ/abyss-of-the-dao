@@ -4,61 +4,92 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
-import { AGENT_SDK_ARCHIVE } from '@daoyuan/agent-runtime/sdk';
-import type { AgentSdkPublishDependencies } from '@daoyuan/agent-runtime/sdk-publication';
+import {
+  AGENT_SDK_ARCHIVE,
+  type AgentSdkDefinition,
+  type AgentSdkDescriptor,
+  type AgentSdkManifest,
+} from '@daoyuan/agent-runtime/sdk';
+import {
+  publishAgentSdk,
+  type AgentSdkPublication,
+  type AgentSdkPublishDependencies,
+} from '@daoyuan/agent-runtime/sdk-publication';
+import type { CloudflareAccountCredentials, Target } from '@daoyuan/cli/target';
 
-import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
 import { wranglerCliEnvironment } from '../storage/bucket-cors';
-import { WORKSHOP_PRIVATE_BUCKET_NAMES } from '../storage/private-bucket-names';
+import { WORKSHOP_BUCKET_NAMES } from '../storage/bucket-names';
 
 const execFileAsync = promisify(execFile);
 const projectRoot = resolve(import.meta.dirname, '../..');
 const wranglerPath = resolve(projectRoot, 'node_modules/.bin/wrangler');
 
-type Target = 'preview' | 'production';
-
 /** One SDK repository as its publication reads it. */
-export type AgentSdkCheckout = Readonly<{
+type AgentSdkCheckout = Readonly<{
   /** The checkout `tooling/agent-environment/third-party.sh` clones, relative to the repository's `third-party/`. */
   directory: string;
   /** What the Agent's workspace receives: the tracked files under these paths. */
   trustedPaths: readonly string[];
 }>;
 
-type WranglerOptions = Readonly<{
+/** One Agent's SDK as its commits are published: its contract, repository and private object prefix. */
+type AgentSdkSource<Descriptor extends AgentSdkDescriptor, Manifest extends Descriptor & AgentSdkManifest> = Readonly<{
+  sdk: AgentSdkDefinition<Descriptor, Manifest>;
+  checkout: AgentSdkCheckout;
+  /** The object prefix of a commit's publication. */
+  prefix(revision: string): string;
+}>;
+
+type AgentSdkPublicationRequest = Readonly<{ target: Target; commit: string; apply: boolean }>;
+
+type WranglerSdkOptions = Readonly<{
+  credentials: CloudflareAccountCredentials;
   environment: Readonly<Record<string, string | undefined>>;
   log(message: string): void;
 }>;
 
-/** The private bucket an SDK commit is published to for a deployment. */
-export function agentSdkBucket(target: Target): string {
-  return WORKSHOP_PRIVATE_BUCKET_NAMES[target];
+/** Publishes one SDK commit to a deployment's private bucket, through the shared SDK publication. */
+export function publishAgentSdkCommit<Descriptor extends AgentSdkDescriptor, Manifest extends Descriptor & AgentSdkManifest>(
+  { sdk, prefix }: AgentSdkSource<Descriptor, Manifest>,
+  { target, commit, apply }: AgentSdkPublicationRequest,
+  dependencies: AgentSdkPublishDependencies,
+): Promise<AgentSdkPublication> {
+  return publishAgentSdk(
+    { sdk, target, bucket: WORKSHOP_BUCKET_NAMES.private[target], prefix, commit, apply },
+    dependencies,
+  );
 }
 
 /**
- * Runs one SDK publication through Git and Wrangler, staging files in a
+ * Publishes one SDK commit through Git and Wrangler, staging files in a
  * temporary directory removed afterwards.
  */
-export async function withWranglerSdkPublication<Result>(
-  checkout: AgentSdkCheckout,
-  target: Target,
-  options: WranglerOptions,
-  publish: (dependencies: AgentSdkPublishDependencies) => Promise<Result>,
-): Promise<Result> {
-  const temporaryDirectory = await mkdtemp(join(tmpdir(), `daoyuan-${checkout.directory}-`));
+export async function publishAgentSdkWithWrangler<
+  Descriptor extends AgentSdkDescriptor,
+  Manifest extends Descriptor & AgentSdkManifest,
+>(
+  source: AgentSdkSource<Descriptor, Manifest>,
+  request: AgentSdkPublicationRequest,
+  options: WranglerSdkOptions,
+): Promise<AgentSdkPublication> {
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), `daoyuan-${source.checkout.directory}-`));
   try {
-    return await publish(await createWranglerDependencies(checkout, target, temporaryDirectory, options));
+    return await publishAgentSdkCommit(
+      source,
+      request,
+      createWranglerDependencies(source.checkout, request.target, temporaryDirectory, options),
+    );
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
 }
 
-async function createWranglerDependencies(
+function createWranglerDependencies(
   checkout: AgentSdkCheckout,
   target: Target,
   temporaryDirectory: string,
-  options: WranglerOptions,
-): Promise<AgentSdkPublishDependencies> {
+  options: WranglerSdkOptions,
+): AgentSdkPublishDependencies {
   const checkoutRoot = resolve(projectRoot, '../../third-party', checkout.directory);
   const git = async (...arguments_: string[]): Promise<string> => {
     const { stdout } = await execFileAsync('git', ['-C', checkoutRoot, ...arguments_], {
@@ -67,11 +98,8 @@ async function createWranglerDependencies(
     });
     return stdout;
   };
-  const environment = wranglerCliEnvironment(
-    await readCloudflareEnvironment(projectRoot, target, options.environment),
-    options.environment,
-  );
-  const bucket = agentSdkBucket(target);
+  const environment = wranglerCliEnvironment(options.credentials, options.environment);
+  const bucket = WORKSHOP_BUCKET_NAMES.private[target];
   const wrangler = (...arguments_: string[]) => execFileAsync(wranglerPath, arguments_, {
     cwd: projectRoot,
     encoding: 'utf8',
