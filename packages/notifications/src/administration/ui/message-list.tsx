@@ -1,12 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import useSWR, { useSWRConfig } from 'swr';
+import useSWR from 'swr';
 import { ChevronDown, Copy, Inbox, PanelRightOpen, Pencil, Undo2 } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,6 +14,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@daoyuan/ui/dropdown-menu';
+import { ListRowMenu, ListRowMenuCopy } from '@daoyuan/ui/list-controls';
 import {
   adminMessageReadFilterSchema,
   adminMessageSentFilterSchema,
@@ -34,7 +34,6 @@ import {
   AdministrationDot,
   AdministrationFilter,
   AdministrationPager,
-  AdministrationRowMenu,
   AdministrationSearch,
   AdministrationTable,
   AdministrationToolbar,
@@ -45,19 +44,16 @@ import {
 } from './administration-list';
 import { NotificationAdministrationClientError } from './client';
 import { useNotificationAdministration } from './host';
-import { accessFailureOf, ListState, type NotificationListProps } from './list-state';
+import { ListState, type NotificationListProps } from './list-state';
 import { messages } from './messages';
+import { RetractedNotice, RetractionDialog, useRetraction } from './retraction';
 
 type Message = AdminMessageList['items'][number];
-type Retraction = Readonly<{ target: RetractNotificationsCommand['target']; count: number }>;
 /** A page of messages with the scope and filter it was read for, so its rows and total name what they count. */
 type LoadedMessages = Readonly<{ scope: string; filter: AdminMessageFilter; list: AdminMessageList }>;
 
 /** The list opens on the last seven days; older messages are one filter away. */
 const DEFAULT_SENT = '7d';
-
-/** A retraction repeats until nothing it selects remains, within a bound against a runaway loop. */
-const RETRACT_ROUNDS = 100;
 
 /** A filter chip whose menu picks one value; it takes the gold tone while it narrows the list. */
 function ChipFilter<Value extends string>({ label, value, options, onChange }: Readonly<{
@@ -193,8 +189,7 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
   const copy = useTranslations(messages);
   const date = useAdministrationDateFormat();
   const number = useAdministrationNumberFormat();
-  const { client, host: { FailureDetails } } = useNotificationAdministration();
-  const { mutate } = useSWRConfig();
+  const { client } = useNotificationAdministration();
   const filter: AdminMessageFilter = {
     search: url.values.q ?? '',
     sender: notificationSenderKeySchema.nullable().catch(null).parse(url.values.sender),
@@ -220,11 +215,13 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
   const [selection, setSelection] = useState<Readonly<{ key: string; ids: ReadonlySet<string>; all: boolean }>>({ key: scope, ids: new Set(), all: false });
   const selected = verified && selection.key === scope ? selection : { key: scope, ids: new Set<string>(), all: false };
   const [drawer, setDrawer] = useState<Message | null>(null);
-  const [retraction, setRetraction] = useState<Retraction | null>(null);
-  const [retracting, setRetracting] = useState(false);
-  const [retractError, setRetractError] = useState<unknown>(null);
-  const [retracted, setRetracted] = useState<number | null>(null);
+  const retraction = useRetraction({
+    onAccessFailure,
+    onRetracted: () => { setDrawer(null); select(new Set()); },
+  });
   const data = loaded?.list;
+  // A failed refresh pauses the rows, so a menu left open must not act on them.
+  const paused = busy || state.error !== undefined;
   const narrowed = filter.search !== '' || filter.sender !== null || filter.read !== 'any';
   const filtered = narrowed || filter.sent !== 'all';
   const pageIds = data?.items.map((item) => item.id) ?? [];
@@ -235,51 +232,17 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
     setSelection({ key: scope, ids, all });
   }
 
-  function askRetract(target: Retraction['target'], count: number) {
-    setRetractError(null);
-    setRetracted(null);
-    setRetraction({ target, count });
+  /** `count` is null for a whole send, whose size the row does not know. */
+  function askRetract(target: RetractNotificationsCommand['target'], count: number | null) {
+    retraction.ask({ target, heading: count === null ? copy('retractBatchHeading') : copy('retractHeading', { count: number(count) }) });
   }
-
-  function retract() {
-    return runPromise(Effect.gen(function* () {
-      if (!retraction || retracting) return;
-      setRetracting(true);
-      setRetractError(null);
-      let total = 0;
-      yield* Effect.gen(function* () {
-        for (let round = 0; round < RETRACT_ROUNDS; round += 1) {
-          const result = yield* awaitPort(client.retractNotifications({ target: retraction.target }));
-          total += result.retracted;
-          if (!result.remaining) break;
-        }
-        setRetraction(null);
-        setDrawer(null);
-        select(new Set());
-        setRetracted(total);
-        void mutate((key) => Array.isArray(key) && key[0] === 'notification-administration');
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.catch((error) => Effect.sync(() => {
-          const failure = accessFailureOf(error);
-          if (failure) onAccessFailure(failure);
-          else setRetractError(error);
-          if (total > 0) void mutate((key) => Array.isArray(key) && key[0] === 'notification-administration');
-        })),
-        Effect.ensuring(Effect.sync(() => { setRetracting(false); })),
-      );
-    }));
-  }
-
-  const retractDetails = client.failureDetails(retractError);
-  const unconfirmed = retractError instanceof NotificationAdministrationClientError && retractError.outcomeUnknown;
 
   return <ListState
     state={state}
     onAccessFailure={onAccessFailure}
     head={data ? <>
       {renderTabs(data.tabs)}
-      {retracted !== null ? <p className="c-workshop-notice" data-tone="success" role="status">{copy('retracted', { count: number(retracted) })}</p> : null}
+      <RetractedNotice retracted={retraction.retracted} />
       <AdministrationToolbar>
         <AdministrationSearch label={copy('searchPersonal')} placeholder={copy('searchPersonalPlaceholder')} value={filter.search} onCommit={(value) => url.update({ q: value === '' ? null : value })} />
         <ChipFilter
@@ -386,13 +349,13 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
               <td><ReadState read={message.read} /></td>
               <td data-cell="actions">
                 <div className="c-notification-admin-table__actions">
-                  <AdministrationRowMenu label={copy('moreFor', { title: message.title })} disabled={busy}>
+                  <ListRowMenu label={copy('moreFor', { title: message.title })} disabled={paused}>
                     <DropdownMenuItem onSelect={() => setDrawer(message)}><PanelRightOpen aria-hidden="true" />{copy('openMessage')}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => onOpen(message.id, 'edit')}><Pencil aria-hidden="true" />{copy('edit')}</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => { void writeClipboardText(message.id, { operation: 'copy_notification_id' }); }}><Copy aria-hidden="true" />{copy('copyId')}</DropdownMenuItem>
-                    {message.batchId ? <DropdownMenuItem data-tone="danger" onSelect={() => askRetract({ type: 'batch', batchId: message.batchId! }, 0)}><Undo2 aria-hidden="true" />{copy('retractBatch')}</DropdownMenuItem> : null}
+                    <ListRowMenuCopy label={copy('copyId')} operation="copy_notification_id" value={message.id} />
+                    {message.batchId ? <DropdownMenuItem data-tone="danger" onSelect={() => askRetract({ type: 'batch', batchId: message.batchId! }, null)}><Undo2 aria-hidden="true" />{copy('retractBatch')}</DropdownMenuItem> : null}
                     <DropdownMenuItem data-tone="danger" onSelect={() => askRetract({ type: 'ids', ids: [message.id] }, 1)}><Undo2 aria-hidden="true" />{copy('retractAction')}</DropdownMenuItem>
-                  </AdministrationRowMenu>
+                  </ListRowMenu>
                 </div>
               </td>
             </tr>;
@@ -416,17 +379,6 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
       onSender={(sender) => { setDrawer(null); url.update({ sender: sender.key }); }}
       onRetract={(message) => askRetract({ type: 'ids', ids: [message.id] }, 1)}
     />
-    <Dialog open={retraction !== null} onOpenChange={(open) => { if (!open && !retracting) setRetraction(null); }}>
-      <DialogContent className="c-notification-management__dialog" showCloseButton={!retracting}>
-        <DialogTitle>{retraction?.count ? copy('retractHeading', { count: number(retraction.count) }) : copy('retractBatchHeading')}</DialogTitle>
-        <DialogDescription>{copy('retractDescription')}</DialogDescription>
-        {retractError ? <p className="c-feedback-text" data-tone="error" role="alert">{copy(unconfirmed ? 'retractUnconfirmed' : 'retractFailed')}</p> : null}
-        {retractDetails ? <FailureDetails {...retractDetails} /> : null}
-        <div className="c-notification-management__actions">
-          <Button variant="outline" disabled={retracting} onClick={() => setRetraction(null)}>{copy('cancel')}</Button>
-          <Button variant="destructive" disabled={retracting} onClick={() => { void retract(); }}>{copy(retracting ? 'retracting' : 'retract')}</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <RetractionDialog retraction={retraction} />
   </ListState>;
 }

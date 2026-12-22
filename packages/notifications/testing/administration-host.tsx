@@ -9,7 +9,6 @@ import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
 import {
   NotificationAdministrationHostProvider,
   type NotificationAdministrationFailedRequest,
-  type NotificationAdministrationFailureDetails,
   type NotificationAdministrationHost,
 } from '@daoyuan/notifications/administration/ui';
 
@@ -22,16 +21,16 @@ export const administrationTestSession: { key: string | null } = { key: 'admin-f
 export const recordedAdministrationFailures = new Map<Error, NotificationAdministrationFailedRequest>();
 
 /** Diagnostics as the canonical copied report, so tests read the facts each failure carries. */
-function TestFailureDetails(details: NotificationAdministrationFailureDetails) {
+function TestFailureDetails({ failure }: ComponentProps<NotificationAdministrationHost['FailureDetails']>) {
+  const request = recordedAdministrationFailures.get(failure);
   const report = formatFailureReport({
-    reference: details.failureId,
-    operation: details.operation,
-    stage: details.stage,
-    reason: details.reason,
-    code: details.code,
-    outcome: details.outcome,
-    httpStatus: details.httpStatus,
-    serverFailureId: details.serverFailureId,
+    reference: failure.failureId,
+    operation: request?.operation,
+    stage: failure.stage,
+    reason: failure.reason,
+    code: failure.code,
+    outcome: request?.outcome,
+    httpStatus: failure.status,
   });
   return <details><summary>Diagnostics</summary><p>{report}</p></details>;
 }
@@ -94,18 +93,6 @@ export const administrationTestHost: NotificationAdministrationHost = Object.fre
   FailureDetails: TestFailureDetails,
   useSessionKey: useTestSessionKey,
   recordFailure: (error, request) => { recordedAdministrationFailures.set(error, request); },
-  describeFailure: (error) => {
-    const request = recordedAdministrationFailures.get(error);
-    return {
-      failureId: error.failureId,
-      code: error.code,
-      operation: request?.operation,
-      stage: error.stage,
-      reason: error.reason,
-      httpStatus: error.status,
-      outcome: request?.outcome,
-    };
-  },
 });
 
 /** Notification administration under the test host, with one data cache per session. */

@@ -7,6 +7,7 @@ import {
   NOTIFICATION_PING,
   NOTIFICATION_PONG,
   NOTIFICATION_SOCKET_PROTOCOL,
+  type NotificationResponseFrame,
 } from '@daoyuan/notifications/contracts';
 
 import { logNotificationFailure } from './diagnostics';
@@ -22,13 +23,21 @@ const MAX_SOCKETS_PER_ACCOUNT = 16;
 
 export type NotificationConnection = Readonly<{ account: string; expiresAt: number }>;
 
+function respond(socket: WebSocket, frame: NotificationResponseFrame): void {
+  socket.send(JSON.stringify(frame));
+}
+
 /**
  * A hibernating socket endpoint. The gateway authenticates before it forwards an
  * upgrade, so the connect headers are trusted; browsers never reach this object directly.
  */
-export abstract class NotificationSocketObject<Env, Request_ extends Readonly<{ id: number }>> extends DurableObject<Env> {
+export abstract class NotificationSocketObject<
+  Env,
+  Request_ extends Readonly<{ id: number }>,
+  Frame extends Readonly<{ type: string }>,
+> extends DurableObject<Env> {
   protected abstract readonly requestSchema: z.ZodType<Request_>;
-  protected abstract hello(connection: NotificationConnection): object;
+  protected abstract hello(connection: NotificationConnection): Extract<Frame, { type: 'hello' }>;
   protected abstract handle(request: Request_, connection: NotificationConnection): unknown;
 
   constructor(context: DurableObjectState, environment: Env) {
@@ -51,7 +60,7 @@ export abstract class NotificationSocketObject<Env, Request_ extends Readonly<{ 
     if (existing.length >= MAX_SOCKETS_PER_ACCOUNT) existing[0]?.close(1013, 'Too many connections');
     // One synchronous turn: nothing can commit between this snapshot and accept,
     // and a snapshot that throws leaves no accepted socket behind.
-    const hello = JSON.stringify({ type: 'hello', ...this.hello(connection) });
+    const hello = JSON.stringify(this.hello(connection));
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, tags);
     server.serializeAttachment(connection);
@@ -87,7 +96,7 @@ export abstract class NotificationSocketObject<Env, Request_ extends Readonly<{ 
     }
     const request = this.requestSchema.safeParse(raw);
     if (!request.success) {
-      socket.send(JSON.stringify({ type: 'res', id: requestId, ok: false, code: 'INVALID_REQUEST' }));
+      respond(socket, { type: 'res', id: requestId, ok: false, code: 'INVALID_REQUEST' });
       return;
     }
     let data: unknown;
@@ -95,22 +104,23 @@ export abstract class NotificationSocketObject<Env, Request_ extends Readonly<{ 
       data = this.handle(request.data, connection);
     } catch (error) {
       if (error instanceof NotificationDomainError) {
-        socket.send(JSON.stringify({ type: 'res', id: requestId, ok: false, code: error.code }));
+        respond(socket, { type: 'res', id: requestId, ok: false, code: error.code });
         return;
       }
       const failureId = logNotificationFailure('socket_request', error, { account: connection.account });
-      socket.send(JSON.stringify({ type: 'res', id: requestId, ok: false, code: 'UNAVAILABLE', failureId }));
+      respond(socket, { type: 'res', id: requestId, ok: false, code: 'UNAVAILABLE', failureId });
       return;
     }
-    socket.send(JSON.stringify({ type: 'res', id: requestId, ok: true, data }));
+    respond(socket, { type: 'res', id: requestId, ok: true, data });
   }
 
-  /** Sends one already-encoded frame; a dead or expired socket never blocks the rest. */
-  protected broadcast(frame: string, tag?: string): void {
+  /** Encodes a frame once and sends it; a dead or expired socket never blocks the rest. */
+  protected broadcast(frame: Frame, tag?: string): void {
+    const encoded = JSON.stringify(frame);
     for (const socket of this.ctx.getWebSockets(tag)) {
       if (!this.liveConnection(socket)) continue;
       try {
-        socket.send(frame);
+        socket.send(encoded);
       } catch {
         // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- workerd throws when closing a socket the peer already closed; a dead socket must not block the broadcast to the rest.
         try { socket.close(1011, 'Connection unavailable'); } catch { /* Already closed. */ }

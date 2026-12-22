@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -157,6 +158,31 @@ describe('personal notifications', () => {
     await waitFor(() => expect(Object.fromEntries(lists(calls).at(-1)!.url.searchParams))
       .toEqual({ sent: '7d', sender: review.key, read: 'unread', q: '@qingfeng' }));
     expect(screen.getByRole('button', { name: chip(t('senderColumn'), review.name) })).toBeVisible();
+  });
+
+  it('keeps typing that follows its own search when the list catches up', async () => {
+    const calls = serve(() => undefined);
+    mount();
+    await openTable();
+    const field = screen.getByRole('searchbox', { name: t('searchPersonal') });
+    fireEvent.change(field, { target: { value: 'abc ' } });
+    await act(() => test.advance('300 millis'));
+    await waitFor(() => expect(lists(calls).at(-1)!.url.searchParams.get('q')).toBe('abc'));
+
+    expect(field).toHaveValue('abc ');
+  });
+
+  it('confirms a copied notification ID in the open menu', async () => {
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as Navigator, { clipboard: { writeText: async () => undefined } }));
+    serve(() => undefined);
+    mount();
+    await openTable();
+    fireEvent.pointerDown(screen.getByRole('button', { name: t('moreFor', { title: approved.title }) }), { button: 0, ctrlKey: false });
+    const menu = await screen.findByRole('menu');
+
+    fireEvent.click(within(menu).getByRole('menuitem', { name: t('copyId') }));
+
+    expect(await within(menu).findByRole('status')).toHaveTextContent(translate(uiMessages, 'en', 'copied'));
   });
 
   it('widens a full-page selection to everything matching', async () => {

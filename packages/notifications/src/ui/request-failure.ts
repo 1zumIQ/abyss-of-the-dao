@@ -41,7 +41,7 @@ export function notificationFailureDiagnostics(
   const input = {
     reference: handle === null ? error.diagnosticId : handle.failureId,
     time: handle?.occurredAt ?? null,
-    operation: `notifications_${error.operation}`,
+    operation: error.reportOperation,
     stage: error.stage,
     reason: error.reason,
     code: error.code,

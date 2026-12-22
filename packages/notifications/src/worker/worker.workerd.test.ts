@@ -51,10 +51,16 @@ function votingContent(title: string, closesAt = Date.now() + 3_600_000) {
   };
 }
 
+const SENDER = { key: 'administrator:pub_v1_tester', kind: 'administrator', name: 'Tester', username: 'tester' };
+const everyMessage = { search: '', sender: null, sent: 'all', read: 'any', recipientDiscordIds: [] };
+
+function send(content: object, audience: object, batchId = uuid()) {
+  return harness.admin('send', envelope({ ...content, batchId, sender: SENDER, audience })) as Promise<{ data: { batchId: string; count: number; first: { id: string; contentRevision: number } } }>;
+}
+
 async function publish(content: object, audience: object = { type: 'global' }) {
-  const id = uuid();
-  const result = await harness.admin('create', envelope({ ...content, notificationId: id, audience })) as { data: { contentRevision: number } };
-  return { id, revision: result.data.contentRevision };
+  const { first } = (await send(content, audience)).data;
+  return { id: first.id, revision: first.contentRevision };
 }
 
 async function connectFeed(discordId: string): Promise<{ socket: TestSocket; hello: Record<string, unknown> }> {
@@ -153,7 +159,7 @@ describe('audience isolation', () => {
   it('shows a personal notice only to its recipient, in every read path and event', async () => {
     const { socket: alice } = await connectFeed(ALICE);
     const { socket: bob } = await connectFeed(BOB);
-    const { id, revision } = await publish(votingContent('Private to Alice'), { type: 'personal', recipientDiscordId: ALICE });
+    const { id, revision } = await publish(votingContent('Private to Alice'), { type: 'people', recipientDiscordIds: [ALICE] });
 
     const aliceEvent = await alice.next();
     expect(aliceEvent).toMatchObject({ type: 'upsert', row: { id, audience: 'personal' } });
@@ -321,11 +327,10 @@ describe('administration', () => {
     await expect(harness.admin('env')).rejects.toThrow('does not implement the method "env"');
   });
 
-  it('retries a create by ID without a duplicate and rejects stale edits and deletes', async () => {
-    const id = uuid();
-    const command = envelope({ ...plainContent('Once'), notificationId: id, audience: { type: 'global' } });
-    await harness.admin('create', command);
-    await harness.admin('create', command);
+  it('retries a send by batch ID without a duplicate and rejects stale edits and deletes', async () => {
+    const batchId = uuid();
+    const { id } = (await send(plainContent('Once'), { type: 'global' }, batchId)).data.first;
+    await send(plainContent('Once'), { type: 'global' }, batchId);
     const { socket, hello } = await connectFeed(ALICE);
     expect(rowIds(hello).filter((candidate) => candidate === id)).toHaveLength(1);
 
@@ -365,10 +370,8 @@ describe('administration', () => {
     socket.socket.close(1000);
   });
 
-  it('pages the shared list and refuses a past deadline at creation', async () => {
-    await expect(harness.admin('list', 0)).resolves.toMatchObject({ data: { page: 0 } });
-    const id = uuid();
-    await expect(harness.admin('create', envelope({ ...votingContent('Late', Date.now() - 1), notificationId: id, audience: { type: 'global' } })))
+  it('refuses a past deadline at creation', async () => {
+    await expect(send(votingContent('Late', Date.now() - 1), { type: 'global' }))
       .resolves.toEqual(envelope({ code: 'DEADLINE_CHANGE_NOT_ALLOWED' }));
   });
 });
@@ -397,7 +400,7 @@ describe('administration lists', () => {
 
   it('keeps announcements and personal messages in separate lists and pages each by cursor', async () => {
     const tag = `Split ${uuid()}`;
-    const personal = await publish(plainContent(`${tag} personal`), { type: 'personal', recipientDiscordId: ALICE });
+    const personal = await publish(plainContent(`${tag} personal`), { type: 'people', recipientDiscordIds: [ALICE] });
     const announcements = await adminList('announcements', { search: tag, polls: 'all', cursor: null });
     expect(announcements.items).toEqual([]);
     const messages = await adminList('messages', { search: '', sender: null, sent: 'all', read: 'any', recipientDiscordIds: [], cursor: null });
@@ -432,13 +435,6 @@ describe('administration lists', () => {
   });
 });
 
-const SENDER = { key: 'administrator:pub_v1_tester', kind: 'administrator', name: 'Tester', username: 'tester' };
-const everyMessage = { search: '', sender: null, sent: 'all', read: 'any', recipientDiscordIds: [] };
-
-function send(content: object, audience: object, batchId = uuid()) {
-  return harness.admin('send', envelope({ ...content, batchId, sender: SENDER, audience })) as Promise<{ data: { batchId: string; count: number; first: { id: string } } }>;
-}
-
 async function messagesOf(batchId: string) {
   const page = await adminList('messages', { ...everyMessage, cursor: null });
   return page.items.filter((item) => item.batchId === batchId);
@@ -462,7 +458,8 @@ describe('sends, marks and retraction', () => {
   });
 
   it('reads older rows without sender, batch, recipient account or marks as unknown', async () => {
-    const legacy = await publish(plainContent('Legacy'), { type: 'personal', recipientDiscordId: ALICE });
+    const legacy = await publish(plainContent('Legacy'), { type: 'people', recipientDiscordIds: [ALICE] });
+    await harness.forgetSend(legacy.id);
     const page = await adminList('messages', { ...everyMessage, cursor: null });
     expect(page.items.find((item) => item.id === legacy.id)).toMatchObject({ sender: null, batchId: null, recipientDiscordId: null, read: null });
     // A recipient search still finds it through the account key.
@@ -485,8 +482,16 @@ describe('sends, marks and retraction', () => {
       expect(copies.find((copy) => copy.id === bobCopy.id)?.read).toBe('dismissed');
     });
     expect((await messagesOf(batchId)).find((copy) => copy.id === aliceCopy.id)?.read).toBe('unread');
-    const dismissed = await adminList('messages', { ...everyMessage, read: 'dismissed', cursor: null });
-    expect(dismissed.items.map((item) => item.id)).toContain(bobCopy.id);
+    const listedAs = async (read: string) => (await adminList('messages', { ...everyMessage, read, cursor: null })).items.map((item) => item.id);
+    expect(await listedAs('dismissed')).toContain(bobCopy.id);
+    expect(await listedAs('unread')).toContain(aliceCopy.id);
+    expect(await listedAs('read')).not.toEqual(expect.arrayContaining([aliceCopy.id]));
+    const alice = await harness.connect(NOTIFICATION_PATHS.user, ALICE);
+    await alice.next();
+    await alice.request('read', { notificationId: aliceCopy.id, stage: 1 });
+    await vi.waitFor(async () => expect(await listedAs('read')).toContain(aliceCopy.id));
+    expect(await listedAs('unread')).not.toContain(aliceCopy.id);
+    alice.socket.close(1000);
     bob.socket.close(1000);
   });
 

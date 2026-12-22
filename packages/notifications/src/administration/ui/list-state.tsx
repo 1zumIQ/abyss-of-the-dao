@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from 'react';
 import type { SWRResponse } from 'swr';
 import { useTranslations } from '@daoyuan/i18n/react';
+import type { AdminAnnouncementPage } from '@daoyuan/notifications/contracts';
 
 import { NotificationAdministrationClientError } from './client';
 import { useNotificationAdministration } from './host';
@@ -23,7 +24,7 @@ export function accessFailureError(failure: AccessFailure): NotificationAdminist
 }
 
 /** Row counts of every list, which each list response carries for the tab bar. */
-export type NotificationListTabs = Readonly<Record<string, number>>;
+export type NotificationListTabs = AdminAnnouncementPage['tabs'];
 
 /** The list state the URL keeps; null clears a parameter back to its default. */
 export const NOTIFICATION_LIST_PARAMETERS = ['q', 'polls', 'sender', 'sent', 'read'] as const;
