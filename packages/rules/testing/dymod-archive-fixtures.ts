@@ -7,7 +7,7 @@ import {
   type JsonWebKey,
 } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import type { ManifestPayloadV3, PackageIdentityV1 } from '@daoyuan/domain/mod-content/manifest';
 import {
@@ -41,7 +41,7 @@ export const dymodTestPublicKeyValue = Buffer.from(
 const utf8Encoder = new TextEncoder();
 
 function canonicalBytes(value: unknown): Uint8Array {
-  return utf8Encoder.encode(requireCanonicalJson(value));
+  return utf8Encoder.encode(canonicalizeJson(value));
 }
 
 function blobHash(index: number): string {

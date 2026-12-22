@@ -1,3 +1,4 @@
+import { CARD_MANIFEST_CORE_VERSIONS, getCardManifestCoreVersionLineage } from '@daoyuan/content/versioning/cards';
 import {
   companionFieldsSchema, companionSchema, fortuneSchema,
   openingPartialValuesSchema, openingPresetDataSchema, openingSchema, openingUniqueNames,
@@ -8,23 +9,43 @@ import {
 } from '@daoyuan/domain/opening/contracts';
 import type { AtomicField } from '@daoyuan/domain/opening/directory';
 import {
-  createOpeningDraft, createOpeningRandomState, openingDraftSchema, sameOpeningFortuneCandidate,
+  createOpeningDraft, createOpeningRandomState, OPENING_SPIRIT_ROOT_MAX_ROLLS, openingDraftSchema, sameOpeningFortuneCandidate,
   type OpeningDraft,
 } from '@daoyuan/domain/opening/draft';
 import { OpeningRuleError, openingSchemaIssueCode, type OpeningIssueCode } from '@daoyuan/domain/opening/issues';
 
-export const OPENING_NORMAL_REALMS = ['未修炼', '练气一层', '筑基初期'] as const;
-const OPENING_MODE_RULES = Object.freeze({
-  simple: { spiritRootRolls: 0, fortuneRolls: null, manualFortunes: true, companions: true, cheat: true, customSelection: true },
-  normal: { spiritRootRolls: 10, fortuneRolls: 10, manualFortunes: false, companions: false, cheat: true, customSelection: false },
-  hard: { spiritRootRolls: 3, fortuneRolls: 5, manualFortunes: false, companions: false, cheat: false, customSelection: false },
+type ModeRules = Readonly<{
+  spiritRootRolls: number;
+  /** null: unlimited. */
+  fortuneRolls: number | null;
+  manualFortunes: boolean; companions: boolean; cheat: boolean; customSelection: boolean;
+  /** The realms a protagonist may start in; null: any. */
+  realms: readonly string[] | null;
+}>;
+const OPENING_MODE_RULES: Readonly<Record<Mode, ModeRules>> = Object.freeze({
+  simple: { spiritRootRolls: 0, fortuneRolls: null, manualFortunes: true, companions: true, cheat: true, customSelection: true, realms: null },
+  normal: { spiritRootRolls: 10, fortuneRolls: 10, manualFortunes: false, companions: false, cheat: true, customSelection: false, realms: ['未修炼', '练气一层', '筑基初期'] },
+  hard: { spiritRootRolls: 3, fortuneRolls: 5, manualFortunes: false, companions: false, cheat: false, customSelection: false, realms: ['未修炼'] },
 });
+const EXPANDED_OPENING_CORE_VERSIONS: ReadonlySet<string> = new Set(
+  CARD_MANIFEST_CORE_VERSIONS.filter((version) => getCardManifestCoreVersionLineage(version).includes('5.7.0')),
+);
+
+/**
+ * Whether a card has the opening 5.7.0 introduced: more rolls, batches, mixed
+ * fortunes and spirit stones in place of the crafting records. A card that
+ * inherits from 5.7.0 keeps it; an unknown version takes the earlier rules.
+ */
+export function hasExpandedOpening(coreVersion: string | undefined): boolean {
+  return coreVersion !== undefined && EXPANDED_OPENING_CORE_VERSIONS.has(coreVersion);
+}
+
 export function openingModeRules(mode: Mode, coreVersion?: string) {
   const base = OPENING_MODE_RULES[mode];
-  const expanded = coreVersion === '5.7.0';
+  const expanded = hasExpandedOpening(coreVersion);
   return {
     ...base,
-    spiritRootRolls: !expanded || mode === 'simple' ? base.spiritRootRolls : mode === 'normal' ? 20 : 5,
+    spiritRootRolls: !expanded || mode === 'simple' ? base.spiritRootRolls : mode === 'normal' ? OPENING_SPIRIT_ROOT_MAX_ROLLS : 5,
     cheat: base.cheat || expanded,
     batchRoots: expanded && mode !== 'hard',
     mixedFortunes: expanded && mode === 'hard',
@@ -41,6 +62,12 @@ export function canRollOpeningRoots(
   if (mode === 'simple') return rules.batchRoots;
   if (random.spiritRootRolls + count > rules.spiritRootRolls) return false;
   return count === 1 || (count === 10 && rules.batchRoots && !random.spiritRootTenUsed);
+}
+
+/** The fortune draws a draft has left; null when its mode does not limit them. */
+export function openingFortuneRollsLeft({ mode, random }: Pick<OpeningDraft, 'mode' | 'random'>): number | null {
+  const limit = OPENING_MODE_RULES[mode].fortuneRolls;
+  return limit === null ? null : limit - random.fortuneRolls;
 }
 
 /** Older hard-mode draws add five extra candidates. A mixed draw uses five slots in total. */
@@ -70,7 +97,8 @@ export type OpeningApplyResult = {
 
 function clone<T>(value: T): T { return structuredClone(value); }
 function realmAllowed(mode: Mode, realm: string): boolean {
-  return mode === 'simple' || (mode === 'hard' ? realm === '未修炼' : OPENING_NORMAL_REALMS.some((allowed) => allowed === realm));
+  const { realms } = OPENING_MODE_RULES[mode];
+  return realms === null || realms.includes(realm);
 }
 
 function finish(current: OpeningDraft, next: OpeningDraft, applied: string[], skipped: OpeningIssue[], conflicts: OpeningConflict[], options: OpeningApplyOptions): OpeningApplyResult {
@@ -85,6 +113,7 @@ export function applyOpeningPreset(current: OpeningDraft, input: OpeningPresetDa
   const complete = preset.scope === 'complete';
   const next = complete ? createOpeningDraft(preset.values.mode) : clone(current);
   const values = preset.values;
+  const rules = OPENING_MODE_RULES[next.mode];
   const applied: string[] = complete ? ['complete'] : [];
   const skipped: OpeningIssue[] = [];
   const conflicts: OpeningConflict[] = [];
@@ -106,24 +135,24 @@ export function applyOpeningPreset(current: OpeningDraft, input: OpeningPresetDa
     for (const field of scalarFields) {
       const value = profile[field];
       if (value === undefined) continue;
-      if (field === 'spiritRoot' && next.mode !== 'simple') { skip('protagonist.spiritRoot', 'spiritRootRollRequired'); continue; }
+      if (field === 'spiritRoot' && rules.spiritRootRolls > 0) { skip('protagonist.spiritRoot', 'spiritRootRollRequired'); continue; }
       if (field === 'realm' && !realmAllowed(next.mode, value)) { skip('protagonist.realm', 'realmUnavailable'); continue; }
       next.protagonist[field] = value;
       applied.push(`protagonist.${field}`);
     }
     if (profile.fortunes !== undefined) {
-      if (next.mode !== 'simple') { if (profile.fortunes.length) skip('protagonist.fortunes', 'manualFortunesUnavailable'); }
+      if (!rules.manualFortunes) { if (profile.fortunes.length) skip('protagonist.fortunes', 'manualFortunesUnavailable'); }
       else next.protagonist.fortunes = complete ? clone(profile.fortunes) : append('protagonist.fortunes', next.protagonist.fortunes, profile.fortunes);
     }
     if (profile.techniques !== undefined) next.protagonist.techniques = complete ? clone(profile.techniques) : append('protagonist.techniques', next.protagonist.techniques, profile.techniques);
   }
   if (values.companions !== undefined) {
-    if (next.mode !== 'simple') { if (values.companions.length) skip('companions', 'addingCompanionsUnavailable'); }
+    if (!rules.companions) { if (values.companions.length) skip('companions', 'addingCompanionsUnavailable'); }
     else next.companions = complete ? clone(values.companions) : append('companions', next.companions, values.companions);
   }
   if (preset.scope === 'partial' && preset.values.companion) {
     const index = options.companionIndex;
-    if (next.mode !== 'simple') skip('companion', 'editingCompanionsUnavailable');
+    if (!rules.companions) skip('companion', 'editingCompanionsUnavailable');
     else if (index === undefined || !Number.isSafeInteger(index) || index < 0 || !next.companions[index]) skip('companion', 'companionSelectionRequired');
     else {
       const existing = next.companions[index]!;
@@ -146,7 +175,10 @@ export function applyOpeningPreset(current: OpeningDraft, input: OpeningPresetDa
 
 const atomicPresetIdentity = { entryId: 'entry_00000000-0000-7000-8000-000000000000', displayName: '选用内容', scope: 'partial' as const };
 export type OpeningAtomicTarget = 'protagonist' | 'companion';
-const commonFields = new Set(['name', 'gender', 'race', 'appearance', 'realm']);
+/** The profile fields a protagonist and a companion both have, so one can take the other's value. */
+export const OPENING_SHARED_PROFILE_FIELDS: ReadonlySet<string> = new Set(
+  Object.keys(protagonistFieldsSchema.shape).filter((key) => key in companionFieldsSchema.shape),
+);
 
 /** Takes an already-resolved value, never a URL or a directory index. */
 export function applyOpeningAtom(current: OpeningDraft, field: AtomicField, value: unknown, options: OpeningApplyOptions & { target?: OpeningAtomicTarget } = {}): OpeningApplyResult {
@@ -164,7 +196,7 @@ export function applyOpeningAtom(current: OpeningDraft, field: AtomicField, valu
   else {
     const [source, key] = field.split('.');
     const target = options.target ?? (source === 'protagonist' ? 'protagonist' : 'companion');
-    if (!key || (target !== (source === 'protagonist' ? 'protagonist' : 'companion') && !commonFields.has(key))) throw new OpeningRuleError('fieldTargetMismatch');
+    if (!key || (target !== (source === 'protagonist' ? 'protagonist' : 'companion') && !OPENING_SHARED_PROFILE_FIELDS.has(key))) throw new OpeningRuleError('fieldTargetMismatch');
     patch = target === 'protagonist'
       ? { protagonist: protagonistFieldsSchema.parse({ [key]: value }) }
       : { companion: companionFieldsSchema.parse({ [key]: value }) };
@@ -178,12 +210,17 @@ export function switchOpeningMode(current: OpeningDraft, mode: Mode): OpeningApp
   const skipped: OpeningIssue[] = [];
   next.mode = mode;
   next.random = createOpeningRandomState();
-  if (mode !== 'simple') {
+  const rules = OPENING_MODE_RULES[mode];
+  if (rules.spiritRootRolls > 0) {
     if (next.protagonist.spiritRoot) skipped.push({ field: 'protagonist.spiritRoot', code: 'spiritRootRerollRequired' });
-    if (next.protagonist.fortunes.length) skipped.push({ field: 'protagonist.fortunes', code: 'manualFortunesUnavailable' });
-    if (next.companions.length) skipped.push({ field: 'companions', code: 'companionsUnavailable' });
     next.protagonist.spiritRoot = '';
+  }
+  if (!rules.manualFortunes) {
+    if (next.protagonist.fortunes.length) skipped.push({ field: 'protagonist.fortunes', code: 'manualFortunesUnavailable' });
     next.protagonist.fortunes = [];
+  }
+  if (!rules.companions) {
+    if (next.companions.length) skipped.push({ field: 'companions', code: 'companionsUnavailable' });
     next.companions = [];
   }
   if (!realmAllowed(mode, next.protagonist.realm)) {
@@ -194,10 +231,10 @@ export function switchOpeningMode(current: OpeningDraft, mode: Mode): OpeningApp
 }
 
 export function getOpeningEffectiveSpiritRoot(draft: OpeningDraft): string {
-  return draft.mode === 'simple' ? draft.protagonist.spiritRoot : draft.random.spiritRootResult ?? '';
+  return OPENING_MODE_RULES[draft.mode].spiritRootRolls === 0 ? draft.protagonist.spiritRoot : draft.random.spiritRootResult ?? '';
 }
 export function getOpeningEffectiveFortunes(draft: OpeningDraft): Fortune[] {
-  return [...(draft.mode === 'simple' ? draft.protagonist.fortunes : []), ...draft.random.selected.map((item) => item.fortune)].map(clone);
+  return [...(OPENING_MODE_RULES[draft.mode].manualFortunes ? draft.protagonist.fortunes : []), ...draft.random.selected.map((item) => item.fortune)].map(clone);
 }
 /** Shared by start validation and draws; it does not require completed character fields. */
 export function validateOpeningRandomRules({ mode, random }: Pick<OpeningDraft, 'mode' | 'random'>, coreVersion?: string): OpeningIssue[] {
@@ -228,7 +265,13 @@ export function validateOpeningRandomRules({ mode, random }: Pick<OpeningDraft, 
 export function validateOpeningStart(draft: OpeningDraft, coreVersion?: string): OpeningIssue[] {
   const result = openingDraftSchema.safeParse(draft);
   if (!result.success) return result.error.issues.map((issue) => ({ field: issue.path.join('.'), code: openingSchemaIssueCode(issue) }));
-  return validateParsedOpeningStart(draft, coreVersion);
+  // The saved draft accepts any text here; starting needs text that can be stored and sent.
+  const { name: _name, techniques: _techniques, fortunes: _fortunes, ...profile } = draft.protagonist;
+  const text = protagonistFieldsSchema.safeParse(profile);
+  return [
+    ...(text.error?.issues ?? []).map((issue) => ({ field: `protagonist.${issue.path.join('.')}`, code: openingSchemaIssueCode(issue) })),
+    ...validateParsedOpeningStart(draft, coreVersion),
+  ];
 }
 
 /** The start rules beyond the draft schema, for a draft its caller has just parsed with `openingDraftSchema`. */
@@ -239,12 +282,23 @@ export function validateParsedOpeningStart(draft: OpeningDraft, coreVersion?: st
   if (!protagonist.name.trim()) add('protagonist.name', 'protagonistNameRequired');
   if (draft.opening.kind === 'fixed') for (const code of validateOpeningFirstText(draft.opening.text)) add('opening', code);
   if (!realmAllowed(mode, protagonist.realm)) add('protagonist.realm', 'realmUnavailable');
-  if (mode !== 'simple') {
+  const rules = OPENING_MODE_RULES[mode];
+  if (rules.spiritRootRolls > 0) {
     if (!random.spiritRootResult?.trim() || !random.spiritRootRolls) add('protagonist.spiritRoot', 'spiritRootRollMissing');
     if (protagonist.spiritRoot) add('protagonist.spiritRoot', 'spiritRootRollRequired');
-    if (protagonist.fortunes.length) add('protagonist.fortunes', 'manualFortunesUnavailable');
-    if (draft.companions.length) add('companions', 'companionsUnavailable');
   }
+  if (!rules.manualFortunes && protagonist.fortunes.length) add('protagonist.fortunes', 'manualFortunesUnavailable');
+  if (!rules.companions && draft.companions.length) add('companions', 'companionsUnavailable');
   if (!openingUniqueNames(getOpeningEffectiveFortunes(draft))) add('protagonist.fortunes', 'duplicateEffectiveFortunes');
   return [...issues, ...validateOpeningRandomRules(draft, coreVersion)];
+}
+
+/**
+ * The start rules for an opening that is already checkpointed. Shipped creators
+ * gave 5.7.1 the rules from before 5.7.0, and the chat may hold that opening's
+ * first writes, so a checkpoint either rule set admits still resumes.
+ */
+export function validateCheckpointedOpeningStart(draft: OpeningDraft, coreVersion: string): OpeningIssue[] {
+  const issues = validateParsedOpeningStart(draft, coreVersion);
+  return issues.length && coreVersion === '5.7.1' && !validateParsedOpeningStart(draft).length ? [] : issues;
 }

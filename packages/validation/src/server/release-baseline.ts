@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { readNormalizedImageRow, sameNormalizedPrivateImageMetadata } from '@daoyuan/domain/assets';
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
+import { workshopAssetId } from '@daoyuan/content/workshop-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPackageReleaseAuthoringSnapshots,
@@ -90,22 +93,16 @@ export function verifiedInheritedContent(
 ): StoredSubmissionContentData | null {
   const content = verifiedReleaseBaselineContent(row, address);
   if (!content || content.package.id !== address.packageId || content.package.type !== address.packageType) return null;
-  const byId = new Map(assets.map(asset => [`asset_${asset.assetId}`, asset]));
+  const byId = new Map(assets.map(asset => [workshopAssetId(asset.assetId), asset]));
   if (byId.size !== assets.length || byId.size !== Object.keys(content.assets).length) return null;
   for (const [assetId, asset] of Object.entries(content.assets)) {
     const released = byId.get(assetId);
     const { source } = asset;
+    const image = released && readNormalizedImageRow({ ...released, blurDataURL: released.blurDataUrl });
     // The codec already binds the inherited asset ID, blob and release to the snapshot.
-    if (!released || source.kind !== 'inherited_release'
+    if (!released || !image?.success || source.kind !== 'inherited_release'
       || source.environment !== row.releaseEnvironment
-      || source.blobId !== released.blobId
-      || source.sha256 !== released.sha256
-      || source.normalizerVersion !== released.normalizerVersion
-      || source.mimeType !== released.mimeType
-      || source.width !== released.width
-      || source.height !== released.height
-      || source.byteLength !== released.byteLength
-      || source.blurDataURL !== released.blurDataUrl
+      || !sameNormalizedPrivateImageMetadata(source, image.data)
       || asset.label !== released.label
       || asset.path !== released.virtualPath) return null;
   }
@@ -119,7 +116,7 @@ export function verifiedInheritedContent(
 export const readInheritedReleaseContent = Effect.fn('validation.read-inherited-release-content')(function* (
   transaction: Pick<WorkshopDatabaseTransaction, 'select'>,
   address: InheritedReleaseAddress,
-  admissionEnvironment?: 'preview' | 'production',
+  admissionEnvironment?: PackageReleaseEnvironment,
 ) {
   const source = transaction.select({
     releaseId: workshopPackageReleases.releaseId,

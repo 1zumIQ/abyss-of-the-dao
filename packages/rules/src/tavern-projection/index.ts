@@ -138,7 +138,7 @@ type ProjectionResult<T> =
       findings: readonly WorkshopDymodTavernIncompatibilityFinding[];
     }>;
 
-/** Decodes source content and prepares one target parse for rules and writing. */
+/** Prepares one target parse of a structurally valid body, which its caller has parsed or patched. */
 export function prepareWorkshopDymodTavernProjection(
   input: Extract<WorkshopDymodTavernInstallabilityInput, { kind: 'regex' }>,
 ): RegexProjectionFacts;
@@ -171,12 +171,6 @@ export const tavernInstallabilityRule = defineRule<
   evaluate: tavernInstallabilityFindings,
 });
 
-export const tavernInstallabilityCheckRuleset = defineRuleset({
-  rulesetVersion: 'tavern-installability-check.v1',
-  rules: [{ definition: tavernInstallabilityRule, severity: 'error' }],
-});
-
-// Installation deliberately selects no author-only character naming policy.
 export const tavernInstallationRuleset = defineRuleset({
   rulesetVersion: 'tavern-installation.v1',
   rules: [{ definition: tavernInstallabilityRule, severity: 'error' }],

@@ -3,6 +3,8 @@ import 'server-only';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type {
+  CompletedValidationExecutionReportV1,
+  FailedValidationExecutionReportV1,
   SubmittedVersionV1,
   ValidationExecutionReportDataV1,
   WorkshopValidationErrorCode,
@@ -18,7 +20,6 @@ type ValidationPersistenceFailure = Readonly<{
   ok: false;
   code: WorkshopValidationErrorCode;
   cause?: unknown;
-  retryAfterSeconds?: number;
 }>;
 
 type ValidationPersistenceSuccess<Value> = Readonly<{
@@ -56,14 +57,11 @@ export type ValidationRunPreparationDecision =
   }>;
 
 type PrepareValidationRunRecord = Readonly<{
-  actor: WorkshopActor;
-  draftId: string;
-  expectedRevision: number;
+  /** The actor, Draft revision and ruleset admission accepted in this transaction. */
+  admission: AdmittedValidationRunPreparation;
   snapshotId: string;
   validationRunId: string;
   catalog: FrozenWorkshopValidationCatalog;
-  registry: Readonly<{ rulesetVersion: string }>;
-  admission: AdmittedValidationRunPreparation;
 }>;
 
 export type PreparedValidationRun = Readonly<{
@@ -96,7 +94,27 @@ type FinalizeValidationRunRecord = Readonly<{
   report: ValidationExecutionReportDataV1;
 }>;
 
-export type PersistedValidationRunRead = Readonly<{
+type PersistedValidationRunState =
+  | Readonly<{ status: 'queued'; reportHash: null; report: null }>
+  | Readonly<{ status: 'running'; startedAt: Date; reportHash: null; report: null }>
+  | Readonly<{
+      status: 'completed';
+      startedAt: Date;
+      completedAt: Date;
+      reportHash: string;
+      report: CompletedValidationExecutionReportV1;
+    }>
+  | Readonly<{
+      status: 'failed';
+      /** Null exactly when the Workflow never started. */
+      startedAt: Date | null;
+      completedAt: Date;
+      reportHash: string;
+      report: FailedValidationExecutionReportV1;
+    }>;
+
+/** A run row whose snapshot lineage, report and times were verified against each other. */
+export type PersistedValidationRunRead = PersistedValidationRunState & Readonly<{
   validationRunId: string;
   snapshotId: string;
   draftId: string;
@@ -104,12 +122,7 @@ export type PersistedValidationRunRead = Readonly<{
   snapshotHash: string;
   catalogHash: string;
   rulesetVersion: string;
-  status: 'queued' | 'running' | 'completed' | 'failed';
   createdAt: Date;
-  startedAt: Date | null;
-  completedAt: Date | null;
-  reportHash: string | null;
-  report: ValidationExecutionReportDataV1 | null;
   currentRevision: number;
   currentWorkflowStatus: string;
   draftFrozen: boolean;
@@ -163,7 +176,7 @@ export type ValidationSubmissionCandidate = Readonly<{
   snapshot: StoredValidationSnapshotData;
   rulesetVersion: string;
   reportHash: string;
-  report: ValidationExecutionReportDataV1 & Readonly<{ status: 'completed' }>;
+  report: CompletedValidationExecutionReportV1;
   content: VerifiedSubmissionContent;
 }>;
 
@@ -186,12 +199,9 @@ export type VerifiedSubmissionContent = EncodedSubmissionContent & Readonly<{
 }>;
 
 export type PromoteValidationSubmissionRecord = Readonly<{
-  actor: WorkshopActor;
-  target: LockedSubmissionTarget;
+  /** Names its locked target, so it is valid only in the transaction that loaded it. */
   candidate: ValidationSubmissionCandidate;
   submissionId: string;
-  /** The candidate's own verified content; any other value is a conflict. */
-  content: EncodedSubmissionContent;
 }>;
 
 export type PromotedValidationSubmission = Readonly<{

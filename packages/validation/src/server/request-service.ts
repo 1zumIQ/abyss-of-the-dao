@@ -1,7 +1,6 @@
 import 'server-only';
 
 import {
-  submitDraftOutcomeSchemaV1,
   WorkshopValidationError,
   type SubmitDraftCommandV1,
   type SubmitDraftOutcomeV1,
@@ -13,7 +12,6 @@ import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import * as Effect from 'effect/Effect';
@@ -134,28 +132,10 @@ export function createWorkshopValidationRequestService<Transaction>(
           'The Workshop validation run is no longer current',
         ));
       }
-      const outcome = runFailurePhaseSync('response_projection', () => {
-        if (run.status === 'failed') {
-          return submitDraftOutcomeSchemaV1.parse({
-            outcome: 'validation_failed',
-            report: run.report,
-          });
-        }
-        if (run.status === 'queued' || run.status === 'running') {
-          return submitDraftOutcomeSchemaV1.parse({
-            outcome: 'validation_pending',
-            run,
-          });
-        }
-        if (run.report.summary.gate === 'blocked') {
-          return submitDraftOutcomeSchemaV1.parse({
-            outcome: 'validation_blocked',
-            report: run.report,
-          });
-        }
-        return null;
-      });
-      return outcome ?? (yield* submitOnce(request, command, environment));
+      if (run.status === 'failed') return { outcome: 'validation_failed', report: run.report };
+      if (run.status !== 'completed') return { outcome: 'validation_pending', run };
+      if (run.report.summary.gate === 'blocked') return { outcome: 'validation_blocked', report: run.report };
+      return yield* submitOnce(request, command, environment);
     })),
   });
 }

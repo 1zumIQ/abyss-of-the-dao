@@ -27,7 +27,6 @@ import type {
 import {
   createWorkshopValidationService,
 } from './service';
-import { WorkshopValidationAdmissionError } from './admission-error';
 import {
   createValidScriptValidationDraft,
   createValidTrustedCatalog,
@@ -79,50 +78,38 @@ function persistenceMock<Transaction = null>(
   } as WorkshopValidationPersistence<Transaction>;
 }
 
+const persistedRunFacts = {
+  validationRunId: validationTestIds.validationRunId,
+  snapshotId: validationTestIds.snapshotId,
+  draftId: validationTestIds.draftId,
+  revision: snapshot.revision,
+  snapshotHash: encodedSnapshot.snapshotHash,
+  catalogHash: snapshot.catalogHash,
+  createdAt: new Date('2026-07-18T00:00:00.000Z'),
+  currentRevision: snapshot.revision,
+  currentWorkflowStatus: 'draft',
+  draftFrozen: false,
+};
+
 function persistedRun(
   report: Parameters<WorkshopValidationPersistence<null>['finalizeRun']>[1]['report'],
 ): PersistedValidationRunRead {
-  return {
-    validationRunId: validationTestIds.validationRunId,
-    snapshotId: validationTestIds.snapshotId,
-    draftId: validationTestIds.draftId,
-    revision: snapshot.revision,
-    snapshotHash: encodedSnapshot.snapshotHash,
-    catalogHash: snapshot.catalogHash,
+  const terminal = {
+    ...persistedRunFacts,
     rulesetVersion: report.rulesetVersion,
-    status: report.status,
-    createdAt: new Date('2026-07-18T00:00:00.000Z'),
     startedAt: new Date('2026-07-18T00:00:01.000Z'),
     completedAt: new Date('2026-07-18T00:00:02.000Z'),
     reportHash: encodeValidationExecutionReport(report).reportHash,
-    report,
-    currentRevision: snapshot.revision,
-    currentWorkflowStatus: 'draft',
-    draftFrozen: false,
   };
+  return report.status === 'completed'
+    ? { ...terminal, status: report.status, report }
+    : { ...terminal, status: report.status, report };
 }
 
 function queuedPersistedRun(
   rulesetVersion: string,
 ): PersistedValidationRunRead {
-  return {
-    validationRunId: validationTestIds.validationRunId,
-    snapshotId: validationTestIds.snapshotId,
-    draftId: validationTestIds.draftId,
-    revision: snapshot.revision,
-    snapshotHash: encodedSnapshot.snapshotHash,
-    catalogHash: snapshot.catalogHash,
-    rulesetVersion,
-    status: 'queued',
-    createdAt: new Date('2026-07-18T00:00:00.000Z'),
-    startedAt: null,
-    completedAt: null,
-    reportHash: null,
-    report: null,
-    currentRevision: snapshot.revision,
-    currentWorkflowStatus: 'draft',
-    draftFrozen: false,
-  };
+  return { ...persistedRunFacts, rulesetVersion, status: 'queued', reportHash: null, report: null };
 }
 
 const executionId = `validation-${validationTestIds.validationRunId}`;
@@ -434,33 +421,6 @@ describe('Workshop validation service execution fences', () => {
     expect([first.created, second.created].sort()).toEqual([false, true]);
     expect(first.validationRunId).toBe(second.validationRunId);
     expect(acceptedCount).toBe(1);
-  });
-
-  it('returns a retryable admission error without reading the catalog', async () => {
-    const readCurrent = vi.fn(async () => frozenCatalog);
-    const service = createWorkshopValidationService({
-      createEntryContentResolver: () => unusedEntryContent,
-      persistence: persistenceMock({
-        admitRunPreparation: async () => ({
-          ok: false,
-          code: 'VALIDATION_INFRASTRUCTURE_FAILED',
-          retryAfterSeconds: 60,
-        }),
-      }),
-      catalog: { readCurrent },
-      registry: activeWorkshopValidationRuleset,
-      runTransaction: (operation) => operation(null),
-      generateId: () => generatedId,
-    });
-
-    await expect(service.prepareValidationRun(actor, null, {
-      schemaVersion: 1,
-      data: {
-        draftId: validationTestIds.draftId,
-        expectedRevision: snapshot.revision,
-      },
-    })).rejects.toEqual(new WorkshopValidationAdmissionError(60));
-    expect(readCurrent).not.toHaveBeenCalled();
   });
 
   it('unwraps execution load failures inside the transaction callback', async () => {
@@ -977,10 +937,9 @@ describe('Workshop validation service submission evidence', () => {
       ...submittedVersion(reportHash),
       changed: false,
     };
-    const persisted = {
-      ...persistedRun(report),
-      reportHash,
-    };
+    const run = persistedRun(report);
+    if (run.status !== 'completed') throw new Error('Expected a completed run');
+    const persisted: PersistedValidationRunRead = { ...run, reportHash };
     const persistence = persistenceMock({
       beginSubmission: async () => ({
         ok: true,

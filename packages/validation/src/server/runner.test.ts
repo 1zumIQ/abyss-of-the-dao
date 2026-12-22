@@ -30,11 +30,12 @@ import {
   EntryContentIntegrityError,
   EntryContentUnavailableError,
 } from '@daoyuan/assets/server/entry-content-read-operations';
-import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
+import { encodeSubmissionCandidate } from './submission-projection';
 import {
   createValidScriptValidationDraft,
   createValidValidationDraft,
   createStoredValidationSnapshot,
+  createValidTrustedCatalog,
   createValidValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
@@ -213,11 +214,7 @@ describe('validation ruleset runner', () => {
       findings: [],
       summary: { errorCount: 0, gate: 'passed' },
     });
-    expect(encodeValidatedSnapshotSubmissionCandidate({
-      ...input,
-      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
-      report,
-    })).toMatchObject({ success: true });
+    expect(encodeSubmissionCandidate(input.snapshot)).not.toBeNull();
   });
 
   it.each([
@@ -245,15 +242,34 @@ describe('validation ruleset runner', () => {
         locator: expect.objectContaining({ area: 'entries', target: { kind: 'entry', entryId: validationTestIds.scriptEntryId } }),
       })],
     });
-    expect(encodeValidatedSnapshotSubmissionCandidate({
-      ...input,
-      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
-      report,
-    })).toMatchObject({
-      success: true,
+    expect(encodeSubmissionCandidate(input.snapshot)).toMatchObject({
       // The candidate keeps the script as a reference to the resource validation read.
       data: { entries: { [validationTestIds.scriptEntryId]: { type: 'script', name: 'Round counter' } } },
     });
+  });
+
+  it('reports a missing dependency beside the fields of an invalid entry', async () => {
+    const draft = createValidValidationDraft();
+    const entry = draft.entries[validationTestIds.entryId];
+    if (!isWorkshopEntityEntry(entry) || entry.operation === 'replace') throw new Error('Expected entity fixture');
+    draft.dependencies = {};
+    draft.summary = '';
+    draft.entries[validationTestIds.entryId] = {
+      ...entry,
+      content: { ...entry.content, worldbook: { ...entry.content.worldbook, insertion_order: '01' } },
+    };
+    const report = await runValidationRuleset(runInput(
+      activeWorkshopValidationRuleset,
+      createValidValidationSnapshot({ draft }),
+    ));
+
+    expect(report).toMatchObject({ status: 'completed', summary: { gate: 'blocked' } });
+    if (report.status !== 'completed') throw new Error('Expected completed report');
+    expect(report.findings.map(({ code, locator }) => `${code} ${'pointer' in locator ? locator.pointer : ''}`)).toEqual(expect.arrayContaining([
+      'dependency_required /dependencies',
+      'submission_schema_invalid /summary',
+      'submission_schema_invalid /content/worldbook/insertion_order',
+    ]));
   });
 
   it('keeps version and resource errors blocking beside script warnings', async () => {
@@ -277,11 +293,6 @@ describe('validation ruleset runner', () => {
         expect.objectContaining({ code: 'readme_raw_html_forbidden', severity: 'error' }),
       ]),
     });
-    expect(encodeValidatedSnapshotSubmissionCandidate({
-      ...input,
-      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
-      report,
-    })).toMatchObject({ success: false, reason: 'validation_not_passed' });
   });
 
   it('accepts an enabled character without its direct character-pool DLC dependency', async () => {
@@ -430,18 +441,36 @@ describe('validation ruleset runner', () => {
     const report = await runValidationRuleset(input);
 
     expect(report).toMatchObject({ status: 'completed', findings: [] });
-    const candidate = encodeValidatedSnapshotSubmissionCandidate({
-      validationRunId: validationTestIds.validationRunId,
-      snapshotId: validationTestIds.snapshotId,
-      snapshotHash: input.snapshotHash,
-      rulesetVersion: registry.rulesetVersion,
-      snapshot: input.snapshot,
-      report,
-    });
+    const candidate = encodeSubmissionCandidate(input.snapshot);
     expect(candidate).toMatchObject({
-      success: true,
       data: { package: { displayName: originalDisplayName } },
     });
+  });
+
+  it('reports every dependency of a Draft whose many dependencies do not resolve', async () => {
+    const draft = createValidValidationDraft();
+    const catalog = createValidTrustedCatalog();
+    // No package reaches a core, so nothing resolves.
+    const ids = Array.from({ length: 40 }, (_, index) => `dlc:daoyuan.orphan_${index + 100}`);
+    const report = await runValidationRuleset(runInput(activeWorkshopValidationRuleset, createValidValidationSnapshot({
+      draft: { ...draft, dependencies: Object.fromEntries(ids.map((id) => [id, '^1.0.0'])) },
+      catalog: {
+        ...catalog,
+        packages: ids.map((id) => ({
+          availability: 'available' as const, id, type: 'dlc' as const,
+          releases: [{
+            contentVersion: 1 as const, availability: 'available' as const, version: '1.0.0',
+            artifactSha256: 'a'.repeat(64), blobIds: [], dependencies: { [id]: '^1.0.0' }, conflicts: {}, entries: [],
+          }],
+        })),
+      },
+    })));
+
+    expect(report.status).toBe('completed');
+    if (report.status !== 'completed') return;
+    const finding = report.findings.find(({ code }) => code === 'dependency_graph_unresolvable');
+    expect(finding?.relatedLocators.map(({ target }) => target.kind === 'relation' && target.targetId)).toEqual(ids);
+    expect(report.summary.gate).toBe('blocked');
   });
 
   it('turns thrown exceptions into infrastructure failure without findings', async () => {

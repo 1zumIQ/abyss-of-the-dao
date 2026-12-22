@@ -2,6 +2,7 @@ import 'server-only';
 
 import { sql, type SQL } from 'drizzle-orm';
 
+import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPackageReleaseAssetLineage,
@@ -13,11 +14,9 @@ import {
   workshopTrustedCatalogIdentity,
 } from '@daoyuan/database/workshop/schema';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
-  projectTrustedPackage,
   WorkshopTrustedPackageCatalogIntegrityError,
   type WorkshopCatalogPackageRecord,
   type WorkshopCatalogReleaseEntryRecord,
@@ -87,7 +86,7 @@ function groupByRelease<Row extends Readonly<{ releaseId: string }>>(
 
 /** The table's shape check makes each operation's own columns present. */
 function projectEntryRow(row: EntryRow): WorkshopCatalogReleaseEntryRecord {
-  const entryId = 'entry_' + row.entryId;
+  const entryId = workshopEntryId(row.entryId);
   if (row.operation === 'replace') {
     if (row.targetOwnerId === null || row.targetEntryId === null) {
       throw new WorkshopTrustedPackageCatalogIntegrityError();
@@ -323,32 +322,15 @@ const loadRecordsReusing = Effect.fn('validation.load-catalog-reusing')(function
   )));
 });
 
-const loadCatalog = Effect.fn('validation.load-trusted-packages')(function* (
+/**
+ * The current rows and their catalog identity. With `known`, the facts of
+ * releases recorded there are reused instead of read again.
+ */
+export function loadTrustedCatalogRecords(
   transaction: WorkshopDatabaseTransaction,
+  known?: WorkshopCatalogReleaseFactsById,
 ) {
-  const records = yield* loadCompleteRecords(transaction);
-  return yield* integrityFailure(Effect.sync(() => Object.freeze(records.packages.flatMap((record) => {
-    const projected = projectTrustedPackage(record);
-    return projected === null ? [] : [projected];
-  }))));
-});
-
-export function createDrizzleWorkshopTrustedPackageCatalogReadPort() {
-  return Object.freeze({
-    loadTrustedPackages(transaction: WorkshopDatabaseTransaction) {
-      return runPromise(loadCatalog(transaction));
-    },
-    /**
-     * The current rows and their catalog identity. With `known`, the facts of
-     * releases recorded there are reused instead of read again.
-     */
-    loadRecords(
-      transaction: WorkshopDatabaseTransaction,
-      known?: WorkshopCatalogReleaseFactsById,
-    ) {
-      return known === undefined || known.size === 0
-        ? loadCompleteRecords(transaction, catalogIdentity)
-        : loadRecordsReusing(transaction, known);
-    },
-  });
+  return known === undefined || known.size === 0
+    ? loadCompleteRecords(transaction, catalogIdentity)
+    : loadRecordsReusing(transaction, known);
 }

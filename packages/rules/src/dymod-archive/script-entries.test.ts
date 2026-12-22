@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { DymodArchiveError } from '@daoyuan/domain/dymod/archive-profile';
 
 import { buildDymodArchive, rebuildSignedDymodArchive } from './builder';
@@ -20,7 +20,7 @@ const script = {
 };
 
 function bytes(value: unknown): Uint8Array {
-  return new TextEncoder().encode(requireCanonicalJson(value));
+  return new TextEncoder().encode(canonicalizeJson(value));
 }
 
 function scriptBuild(document: unknown = script, defaultEnabled = script.enabled, manifestVersion?: 3) {

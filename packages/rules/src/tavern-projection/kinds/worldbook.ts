@@ -1,6 +1,10 @@
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import {
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  TAVERN_WORLDBOOK_POSITIONS,
+  TAVERN_WORLDBOOK_ROLES,
+  TAVERN_WORLDBOOK_SECONDARY_LOGIC,
   observableWorkshopTavernWorldbookSecondaryKeys,
+  tavernWorldbookCardContent,
   workshopTavernWorldbookEntrySchemaV1,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernWorldbookEntryV1,
@@ -32,27 +36,6 @@ const worldbookFieldsSchemaV2 = workshopTavernWorldbookEntrySchemaV2.omit({ uid:
 
 export { workshopDymodWorldbookEntrySchemaV1 };
 
-const positionByLocalValue = Object.freeze([
-  'before_character_definition',
-  'after_character_definition',
-  'before_author_note',
-  'after_author_note',
-  'at_depth',
-  'before_example_messages',
-  'after_example_messages',
-  'outlet',
-] as const);
-const roleByLocalValue = Object.freeze([
-  'system',
-  'user',
-  'assistant',
-] as const);
-const logicByLocalValue = Object.freeze([
-  'and_any',
-  'not_all',
-  'not_any',
-  'and_all',
-] as const);
 export const workshopDymodWorldbookObservableSourceSchemaV1 =
   workshopDymodWorldbookEntrySchemaV1.strip();
 
@@ -73,9 +56,9 @@ function worldbookFieldsCandidate(
   secondaryKeys: readonly string[],
 ) {
   const extensions = source.extensions;
-  const position = positionByLocalValue[extensions.position];
-  const role = roleByLocalValue[extensions.role];
-  const logic = logicByLocalValue[extensions.selectiveLogic];
+  const position = TAVERN_WORLDBOOK_POSITIONS[extensions.position];
+  const role = TAVERN_WORLDBOOK_ROLES[extensions.role];
+  const logic = TAVERN_WORLDBOOK_SECONDARY_LOGIC[extensions.selectiveLogic];
   if (!position || !role || !logic) {
     throw new TypeError('Workshop Worldbook projection invariant failed');
   }
@@ -168,13 +151,13 @@ function worldbookProjectionFindings(
   if (primary) findings.push(finding(
     'worldbook_primary_keywords_out_of_range',
     sourceListPath('keys', primary, 2),
-    `Worldbook primary keywords are limited to ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords} items and ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keyword} characters per item.`,
+    `Worldbook primary keywords are limited to ${WORKSHOP_CONTENT_LIMITS.keywords} items and ${WORKSHOP_CONTENT_LIMITS.keyword} characters per item.`,
   ));
   const secondary = issueAt(issues, 'strategy', 'keysSecondary', 'keys');
   if (secondary) findings.push(finding(
     'worldbook_secondary_keywords_out_of_range',
     sourceListPath('secondary_keys', secondary, 3),
-    `Worldbook secondary keywords are limited to ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords} items and ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keyword} characters per item.`,
+    `Worldbook secondary keywords are limited to ${WORKSHOP_CONTENT_LIMITS.keywords} items and ${WORKSHOP_CONTENT_LIMITS.keyword} characters per item.`,
   ));
   if (findings.length === 0) findings.push(finding(
     'worldbook_projection_incompatible',
@@ -199,7 +182,7 @@ export function isLegacyWorldbookV1Source(
   source: WorkshopDymodWorldbookEntryV1,
 ): boolean {
   const extensions = source.extensions;
-  return extensions.position !== 7
+  return TAVERN_WORLDBOOK_POSITIONS[extensions.position] !== 'outlet'
     && extensions.outlet_name === ''
     && extensions.group === ''
     && !extensions.group_override
@@ -218,33 +201,15 @@ export function isLegacyWorldbookV1Source(
     && !extensions.ignore_budget;
 }
 
-function localValue<Value>(values: readonly Value[], value: Value): number {
-  const index = values.indexOf(value);
-  if (index < 0) throw new WorkshopTavernOriginalUnrepresentableError('worldbook');
-  return index;
-}
-
 /**
  * The Worldbook body whose Tavern projection is `fields`: the exact inverse
  * of the forward projection on every field it keeps. The identity supplies
  * the fields a Tavern entry states outside its behavior: `id` (the Tavern
  * UID), `comment` (the Tavern name) and `enabled` (the switch).
  *
- * Fields the forward projection does not keep take fixed values:
- * - `selective` is `true`: secondary keys then reach Tavern exactly as
- *   listed, and an entry without them behaves the same either way;
- * - `extensions.vectorized` is `false` for a constant entry, whose constant
- *   activation dominates;
- * - `extensions.useProbability` is `true`, with `probability` the Tavern
- *   probability, which also holds `100` for an entry that ignored it;
- * - `extensions.sticky`, `cooldown` and `delay` are `null` when Tavern has
- *   no effect, never `0`;
- * - `extensions.delay_until_recursion` is `false` for no delay and `true`
- *   for a delay of `1`;
- * - `extensions.display_index` is `0`: a display order that never reaches
- *   Tavern behavior;
- * - `position` is derived from `extensions.position` and `use_regex` is
- *   `true`, as their schema requires.
+ * `tavernWorldbookCardContent` fixes the fields the forward projection does
+ * not keep. `selective` is `true`: secondary keys then reach Tavern exactly
+ * as listed, and an entry without them behaves the same either way.
  *
  * Throws `WorkshopTavernOriginalUnrepresentableError` when no body projects
  * to `fields`, for example a group scoring that follows the global setting.
@@ -259,53 +224,11 @@ function restoreWorldbookSource(
     throw new WorkshopTavernOriginalUnrepresentableError('worldbook');
   }
   const fields = parsed.data;
-  const position = localValue(positionByLocalValue, fields.position.type);
-  const { delayUntil } = fields.recursion;
   const candidate = workshopDymodWorldbookEntrySchemaV1.safeParse({
+    ...tavernWorldbookCardContent(fields, { selective: true, useGroupScoring: parsed.data.useGroupScoring }),
     id: identity.id,
-    keys: [...fields.strategy.keys],
-    secondary_keys: [...fields.strategy.keysSecondary.keys],
     comment: identity.comment,
-    content: fields.content,
-    constant: fields.strategy.type === 'constant',
-    selective: true,
-    insertion_order: fields.position.order,
     enabled: identity.enabled,
-    position: position === 0 ? 'before_char' : 'after_char',
-    use_regex: true,
-    extensions: {
-      position,
-      exclude_recursion: fields.recursion.preventIncoming,
-      display_index: 0,
-      probability: fields.probability,
-      useProbability: true,
-      depth: fields.position.depth,
-      selectiveLogic: localValue(logicByLocalValue, fields.strategy.keysSecondary.logic),
-      outlet_name: fields.outletName,
-      group: fields.group,
-      group_override: fields.groupOverride,
-      group_weight: fields.groupWeight,
-      prevent_recursion: fields.recursion.preventOutgoing,
-      delay_until_recursion: delayUntil === null ? false : delayUntil === 1 ? true : delayUntil,
-      scan_depth: fields.strategy.scanDepth === 'same_as_global' ? null : fields.strategy.scanDepth,
-      match_whole_words: fields.matchWholeWords,
-      use_group_scoring: fields.useGroupScoring,
-      case_sensitive: fields.caseSensitive,
-      automation_id: fields.automationId,
-      role: localValue(roleByLocalValue, fields.position.role),
-      vectorized: fields.strategy.type === 'vectorized',
-      sticky: fields.effect.sticky,
-      cooldown: fields.effect.cooldown,
-      delay: fields.effect.delay,
-      match_persona_description: fields.matchPersonaDescription,
-      match_character_description: fields.matchCharacterDescription,
-      match_character_personality: fields.matchCharacterPersonality,
-      match_character_depth_prompt: fields.matchCharacterDepthPrompt,
-      match_scenario: fields.matchScenario,
-      match_creator_notes: fields.matchCreatorNotes,
-      triggers: [...fields.triggers],
-      ignore_budget: fields.ignoreBudget,
-    },
   });
   if (!candidate.success) throw new WorkshopTavernOriginalUnrepresentableError('worldbook');
   const facts = prepareWorldbookProjection(candidate.data, kind);
@@ -346,7 +269,7 @@ export function worldbookTavernProjection(
   kind: WorkshopEntityEntryKind,
 ): RulesTavernProjection<WorkshopEntityEntryKind> {
   return {
-    prepare: (content) => prepareWorldbookProjection(workshopDymodWorldbookEntrySchemaV1.parse(content), kind),
+    prepare: (content) => prepareWorldbookProjection(content, kind),
     installabilityFindings(facts) {
       const source = facts.source;
       if (

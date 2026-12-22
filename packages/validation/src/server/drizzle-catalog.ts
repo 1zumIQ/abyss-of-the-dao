@@ -3,7 +3,7 @@ import 'server-only';
 import { eq } from 'drizzle-orm';
 
 import {
-  createDrizzleWorkshopTrustedPackageCatalogReadPort,
+  loadTrustedCatalogRecords,
   type WorkshopTrustedCatalogRecords,
 } from '@daoyuan/validation/resolution/server/drizzle-trusted-package-catalog';
 import {
@@ -132,7 +132,6 @@ export function createDrizzleWorkshopValidationCatalogPort(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ):
   WorkshopValidationCatalogPort<WorkshopDatabaseTransaction> {
-  const trustedPackages = createDrizzleWorkshopTrustedPackageCatalogReadPort();
   return Object.freeze({
     readCurrent: promiseFunction(Effect.fn('validation.read-current-catalog')(function* (
       transaction: WorkshopDatabaseTransaction,
@@ -144,7 +143,7 @@ export function createDrizzleWorkshopValidationCatalogPort(
         if (cached?.identity === identity) return cached.catalog;
 
         const build = (reuse: CachedCatalog | undefined) => Effect.gen(function* () {
-          const records = yield* trustedPackages.loadRecords(transaction, reuse?.releaseFacts);
+          const records = yield* loadTrustedCatalogRecords(transaction, reuse?.releaseFacts);
           const cardManifests = yield* portStep(loadPublishedTrustedCardManifests);
           const packages = new Map<string, CatalogPackagePart>();
           for (const record of records.packages) {

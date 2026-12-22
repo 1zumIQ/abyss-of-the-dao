@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
-import { validationExecutionReportCodec } from './contracts';
+import {
+  validationExecutionReportCodec,
+  validationExecutionReportMatchesLineage,
+  validationReportLineage,
+  validationReportMatchesRunCounts,
+  validationRunStaleReasons,
+} from './contracts';
 import { legacyValidationSnapshotCodecV3, validationSnapshotCodec } from '@daoyuan/domain/submission/validation-snapshot';
 import { LegacyInlineEntryContentError } from '@daoyuan/domain/mod-content/draft';
 
@@ -126,5 +132,45 @@ describe('validation execution report persistence codec', () => {
       ...decodeFrozenBytes(validationExecutionReportCodec, frozenValidationReportFailedV1),
       schemaVersion: 2,
     }).success).toBe(false);
+  });
+});
+
+describe('validation run facts', () => {
+  const run = { validationRunId, snapshotId: '01890d57-02d8-7cc1-98a1-123456789a05', rulesetVersion: 'workshop-v1' };
+  const snapshot = { draftId: '01890d57-02d8-7cc1-98a1-123456789a04', revision: 0, sourceDraftHash: hash, catalogHash: hash };
+
+  it('matches a stored report only to the exact run and snapshot it was made from', () => {
+    const report = decodeFrozenBytes(validationExecutionReportCodec, frozenValidationReportCompletedV1).data;
+    const lineage = validationReportLineage(run, hash, snapshot);
+
+    expect(validationExecutionReportMatchesLineage(report, lineage)).toBe(true);
+    for (const [field, value] of Object.entries(lineage)) {
+      const other = typeof value === 'number' ? value + 1 : `${value}0`;
+      expect(validationExecutionReportMatchesLineage(report, { ...lineage, [field]: other })).toBe(false);
+    }
+  });
+
+  it('expects the counts of a completed report on its row, and none for a failed one', () => {
+    const none = { errorCount: null, warningCount: null, infoCount: null };
+    const zero = { errorCount: 0, warningCount: 0, infoCount: 0 };
+    const completed = decodeFrozenBytes(validationExecutionReportCodec, frozenValidationReportCompletedV1).data;
+    const failed = decodeFrozenBytes(validationExecutionReportCodec, frozenValidationReportFailedV1).data;
+
+    expect(validationReportMatchesRunCounts(completed, zero)).toBe(true);
+    expect(validationReportMatchesRunCounts(completed, { ...zero, warningCount: 1 })).toBe(false);
+    expect(validationReportMatchesRunCounts(completed, none)).toBe(false);
+    expect(validationReportMatchesRunCounts(failed, none)).toBe(true);
+    expect(validationReportMatchesRunCounts(failed, zero)).toBe(false);
+  });
+
+  it('names every reason a run is stale in one order', () => {
+    const facts = { revision: 1, rulesetVersion: 'workshop-v1', catalogHash: hash };
+
+    expect(validationRunStaleReasons(facts, { ...facts, editable: true })).toEqual([]);
+    expect(validationRunStaleReasons(facts, { ...facts, catalogHash: 'b'.repeat(64), editable: true }))
+      .toEqual(['catalog_changed']);
+    expect(validationRunStaleReasons(facts, {
+      revision: 2, rulesetVersion: 'workshop-v2', catalogHash: 'b'.repeat(64), editable: false,
+    })).toEqual(['revision_changed', 'ruleset_changed', 'catalog_changed', 'workflow_not_editable']);
   });
 });
