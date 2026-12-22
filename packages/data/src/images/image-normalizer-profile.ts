@@ -1,5 +1,4 @@
 const IMAGE_LQIP_MAX_EDGE = 10;
-export const IMAGE_BLUR_DATA_URL_MAX_LENGTH = 2_048;
 
 export const LOSSLESS_IMAGE_NORMALIZER_PROFILE = Object.freeze({
   resize: Object.freeze({

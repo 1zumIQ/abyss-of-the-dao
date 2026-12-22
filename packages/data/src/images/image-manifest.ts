@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { MANAGED_IMAGE_OG_PROFILE } from '@daoyuan/content/images';
+import { MANAGED_IMAGE_OG_PROFILE, imageBlurDataUrlSchema } from '@daoyuan/content/images';
+import { CATALOG_IMAGE_NAMESPACE } from '@daoyuan/content/images/limits';
 import {
   isRegisteredVersionKey,
   type ConcreteVersionKey,
@@ -10,28 +11,30 @@ import {
 import {
   createCurrentVersionedEnvelopeCodec,
   type SchemaEnvelope,
+  schemaVersionLabel,
 } from '@daoyuan/schema/versioned-envelope';
-import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
+import { canonicalIsoTimestampSchema, compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
-import { catalogDataPath } from '@daoyuan/data/paths';
+import { catalogInputPath } from '@daoyuan/data/paths';
 import {
   IMAGE_LQIP_PROFILE,
   LOSSLESS_IMAGE_NORMALIZER_PROFILE,
 } from '@daoyuan/data/image-normalizer-profile';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
-export const IMAGE_NAMESPACE = 'characters/images/v1';
+export const IMAGE_NAMESPACE = CATALOG_IMAGE_NAMESPACE;
+/** The R2 bucket that image sync writes and image cleanup deletes from. */
+export const IMAGE_BUCKET = 'daoyuan';
+/** The checked-in manifest that sync writes and that the build and cleanup read. */
+export const IMAGE_ASSET_MANIFEST_PATH = catalogInputPath('image-assets.json');
 /**
  * The shared OG profile as `sharp` executes it. `mozjpeg` is this encoder's
  * own option; the fingerprint below covers the whole object.
  */
 export const OG_PROFILE = Object.freeze({
-  format: MANAGED_IMAGE_OG_PROFILE.format,
+  ...MANAGED_IMAGE_OG_PROFILE,
   input: 'normalized-image',
-  width: MANAGED_IMAGE_OG_PROFILE.width,
-  fit: MANAGED_IMAGE_OG_PROFILE.fit,
-  withoutEnlargement: MANAGED_IMAGE_OG_PROFILE.withoutEnlargement,
-  quality: MANAGED_IMAGE_OG_PROFILE.quality,
   mozjpeg: true,
 });
 
@@ -59,9 +62,7 @@ const imageAssetVariantRecordSchema = z.strictObject({
 });
 
 const imageAssetImageVariantRecordSchema = imageAssetVariantRecordSchema.extend({
-  blurDataURL: z.string()
-    .max(2_048)
-    .regex(/^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u),
+  blurDataURL: imageBlurDataUrlSchema,
 });
 
 const imageAssetUsageSchema = z.strictObject({
@@ -74,11 +75,6 @@ export function usageKey(usage: ImageAssetUsage): string {
   return `${usage.version}\u0000${usage.name}\u0000${usage.index}`;
 }
 
-function compareCodeUnits(left: string, right: string): number {
-  if (left === right) return 0;
-  return left < right ? -1 : 1;
-}
-
 /**
  * Collation orders usages for people; code units break its ties, because
  * collation equates distinct names (an ignorable `​`, a decomposed
@@ -87,7 +83,7 @@ function compareCodeUnits(left: string, right: string): number {
 export function compareUsages(left: ImageAssetUsage, right: ImageAssetUsage): number {
   return left.version.localeCompare(right.version)
     || left.name.localeCompare(right.name)
-    || compareCodeUnits(left.name, right.name)
+    || compareUtf16CodeUnits(left.name, right.name)
     || left.index - right.index;
 }
 
@@ -155,7 +151,7 @@ export const imageAssetManifestDataSchema = z.strictObject({
       usageSources.set(key, entry.sourceUrl);
     }
     if (manifest.profileFingerprint === createImageProfileFingerprint()) {
-      const ogIdentity = stableJson(entry.variants.og);
+      const ogIdentity = canonicalizeJson(entry.variants.og);
       const existingOgIdentity = ogByImageUrl.get(entry.variants.image.url);
       if (existingOgIdentity && existingOgIdentity !== ogIdentity) {
         context.addIssue({
@@ -183,22 +179,9 @@ const imageAssetManifestCodec = createCurrentVersionedEnvelopeCodec({
   dataSchema: imageAssetManifestDataSchema,
 });
 
-function stableJson(value: unknown): string {
-  if (Array.isArray(value)) {
-    return `[${value.map(stableJson).join(',')}]`;
-  }
-  if (value && typeof value === 'object') {
-    return `{${Object.entries(value as Record<string, unknown>)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, nested]) => `${JSON.stringify(key)}:${stableJson(nested)}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
-
 export function createImageProfileFingerprint(): string {
   return createHash('sha256')
-    .update(stableJson({
+    .update(canonicalizeJson({
       namespace: IMAGE_NAMESPACE,
       image: LOSSLESS_IMAGE_NORMALIZER_PROFILE,
       lqip: IMAGE_LQIP_PROFILE,
@@ -237,7 +220,7 @@ function serializeImageAssetManifest(manifest: ImageAssetManifest): string {
 }
 
 export function readImageAssetManifest(
-  pathname = catalogDataPath('data', 'catalog', 'image-assets.json'),
+  pathname = IMAGE_ASSET_MANIFEST_PATH,
 ): ImageAssetManifest {
   if (!fs.existsSync(pathname)) return createImageAssetManifest();
   return decodeImageAssetManifest(readJson(pathname)).data;
@@ -245,18 +228,10 @@ export function readImageAssetManifest(
 
 export function writeImageAssetManifest(
   manifest: ImageAssetManifest,
-  pathname = catalogDataPath('data', 'catalog', 'image-assets.json'),
+  pathname = IMAGE_ASSET_MANIFEST_PATH,
 ): void {
   fs.mkdirSync(path.dirname(pathname), { recursive: true });
   fs.writeFileSync(pathname, serializeImageAssetManifest(manifest), 'utf8');
-}
-
-function schemaVersionLabel(value: unknown): string {
-  if (!value || typeof value !== 'object' || !('schemaVersion' in value)) return 'missing';
-  const schemaVersion = value.schemaVersion;
-  return typeof schemaVersion === 'number' || typeof schemaVersion === 'string'
-    ? String(schemaVersion)
-    : 'invalid';
 }
 
 function readJson(pathname: string): unknown {

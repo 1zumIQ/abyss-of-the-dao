@@ -11,9 +11,10 @@ import {
   getCardManifestRegistration,
 } from '@daoyuan/content/versioning/cards';
 
-import { extractOpeningSourceData, OPENING_CREATOR_GREETING } from '@daoyuan/card-data/opening/build';
+import { extractOpeningSourceData } from '@daoyuan/card-data/opening/build';
+import { OPENING_CREATOR_GREETING } from '@daoyuan/domain/opening/contracts';
 import { matchReviewedCardEntries } from '../manifests/build/builtin-entry-registry';
-import { planReviewedCardSource } from '../manifests/build/reviewed-source-plan';
+import { reviewedSourceMappings } from '../manifests/build/reviewed-source-plan';
 import { buildWorkshopCharacterPoolArtifacts, cardSourceJsonSchema, readCardSourceLocators } from '../manifests/build/source-builder';
 
 /**
@@ -81,8 +82,7 @@ export function checkCardCompatibility(request: Readonly<{
     : { name: 'formal-name', status: 'passed', detail: `data.name ${JSON.stringify(source.data.name)} is a new exact identity` });
 
   const parentSource = cardSourceJsonSchema.parse(request.fromSource);
-  const { plan: parentPlan, characterPoolArtifacts } = planReviewedCardSource(parentSource, from);
-  const parentEntries = parentPlan.entries.flatMap((entry) => (entry.provenance === 'source-backed' ? [entry] : []));
+  const { sourceBackedEntries: parentEntries, characterPoolArtifacts } = reviewedSourceMappings(parentSource, from);
 
   // The identities the new card resolves when it inherits from the parent.
   const sourceLocators = new Map(readCardSourceLocators(source, semver.gte(request.to, '5.4.0'))

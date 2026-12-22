@@ -4,16 +4,14 @@ import {
   buildLoreData,
   classifyLoreEntry,
   cleanupAffiliations,
-  deriveLoreTitle,
   extractAffiliationMap,
   extractKnownFactions,
   isCharacterEntry,
-  mergeCharacterOverlayMaps,
   parseCharacterEntry,
   parseVersionedCharacterOverlayMap,
   resolveCharacterOverlaysForVersion,
 } from './data-cleaner';
-import { loadExtractionConfig } from './extraction-config';
+import { deriveLoreTitleFromConfig, loadExtractionConfig } from './extraction-config';
 import {
   appendSourceImageHistory,
   applySourceImageOverrides,
@@ -412,7 +410,6 @@ describe('buildCharacterData', () => {
       defaultTestConfig,
     );
 
-    expect(result.schemaVersion).toBe(4);
     expect(result.sourceVersion).toBe('v50');
     expect(result.stats.sourceEntries).toBe(2);
     expect(result.stats.characterCount).toBe(1);
@@ -726,7 +723,7 @@ describe('parseVersionedCharacterOverlayMap', () => {
       'test overrides',
     );
 
-    expect(resolveCharacterOverlaysForVersion(mergeCharacterOverlayMaps(), parsed, 'v52')).toEqual({
+    expect(resolveCharacterOverlaysForVersion(parsed, 'v52')).toEqual({
       广慧: { gender: '男' },
     });
     expect(parsed.sourceImages).toEqual({
@@ -826,7 +823,7 @@ describe('parseVersionedCharacterOverlayMap', () => {
       'test overrides',
     );
 
-    expect(resolveCharacterOverlaysForVersion(mergeCharacterOverlayMaps(), parsed, 'v49')).toEqual({
+    expect(resolveCharacterOverlaysForVersion(parsed, 'v49')).toEqual({
       林若悠: { gender: '女', realm: '金仙初期' },
     });
   });
@@ -875,7 +872,7 @@ describe('extractAffiliationMap', () => {
       },
     ];
 
-    const map = extractAffiliationMap(entries);
+    const map = extractAffiliationMap(entries, extractKnownFactions(entries));
     expect(map).toMatchObject({
       玖柒: ['云上瑶池'],
       南可熙: ['云上瑶池'],
@@ -905,7 +902,7 @@ describe('extractAffiliationMap', () => {
       },
     ];
 
-    const map = extractAffiliationMap(entries);
+    const map = extractAffiliationMap(entries, extractKnownFactions(entries));
     expect(map).toMatchObject({
       龙傲飞: ['散修'],
       李牧: ['大周仙朝'],
@@ -932,7 +929,7 @@ describe('extractAffiliationMap', () => {
       },
     ];
 
-    const map = extractAffiliationMap(entries);
+    const map = extractAffiliationMap(entries, extractKnownFactions(entries));
     expect(map).toMatchObject({
       孔灵月: ['五色孔雀族'],
       长孙镜华: ['柳蛇族'],
@@ -1050,18 +1047,18 @@ describe('classifyLoreEntry', () => {
   });
 });
 
-describe('deriveLoreTitle', () => {
+describe('deriveLoreTitleFromConfig with the default titles', () => {
   it('strips detail prefixes', () => {
-    expect(deriveLoreTitle('势力详情：广寒宫', defaultTestConfig)).toBe('广寒宫');
-    expect(deriveLoreTitle('地点详情：中央神州', defaultTestConfig)).toBe('中央神州');
-    expect(deriveLoreTitle('详细物品:青竹蜂云剑', defaultTestConfig)).toBe('青竹蜂云剑');
-    expect(deriveLoreTitle('详细:血遁术', defaultTestConfig)).toBe('血遁术');
-    expect(deriveLoreTitle('妖族势力：九尾天狐族', defaultTestConfig)).toBe('九尾天狐族');
+    expect(deriveLoreTitleFromConfig('势力详情：广寒宫', defaultTestConfig)).toBe('广寒宫');
+    expect(deriveLoreTitleFromConfig('地点详情：中央神州', defaultTestConfig)).toBe('中央神州');
+    expect(deriveLoreTitleFromConfig('详细物品:青竹蜂云剑', defaultTestConfig)).toBe('青竹蜂云剑');
+    expect(deriveLoreTitleFromConfig('详细:血遁术', defaultTestConfig)).toBe('血遁术');
+    expect(deriveLoreTitleFromConfig('妖族势力：九尾天狐族', defaultTestConfig)).toBe('九尾天狐族');
   });
 
   it('keeps plain titles unchanged', () => {
-    expect(deriveLoreTitle('境界', defaultTestConfig)).toBe('境界');
-    expect(deriveLoreTitle('玄天界宗门体系', defaultTestConfig)).toBe('玄天界宗门体系');
+    expect(deriveLoreTitleFromConfig('境界', defaultTestConfig)).toBe('境界');
+    expect(deriveLoreTitleFromConfig('玄天界宗门体系', defaultTestConfig)).toBe('玄天界宗门体系');
   });
 });
 
@@ -1086,7 +1083,6 @@ describe('buildLoreData', () => {
 
   it('extracts only lore entries sorted by id with stats', () => {
     const data = buildLoreData(source, new Date('2024-01-01T00:00:00Z'), 'v51', defaultTestConfig);
-    expect(data.schemaVersion).toBe(2);
     expect(data.sourceVersion).toBe('v51');
     expect(data.stats.sourceEntries).toBe(9);
     expect(data.stats.loreCount).toBe(6);

@@ -19,8 +19,6 @@
   },
   "scripts": {
     "build": "pnpm validate:version-artifacts",
-    "generate:workshop-card-manifests": "tsx src/manifests/build/generate-published-manifests.ts",
-    "validate:workshop-card-manifests": "tsx src/manifests/build/generate-published-manifests.ts --check",
     "validate:version-artifacts": "tsx src/versions/generate-version-data.ts --check",
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",

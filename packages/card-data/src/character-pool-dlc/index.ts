@@ -1,3 +1,7 @@
+import {
+  isWorkshopCharacterPoolCoreVersion,
+  type WorkshopCharacterPoolCoreVersion,
+} from '@daoyuan/content/versioning/cards';
 import { directoryControllersFor, type workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
 import {
   lowestWorkshopEntryContentVersion,
@@ -12,9 +16,9 @@ import {
   workshopCharacterPoolSlotPatch,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
-const { coreVersions, dlcPackageId, members } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+const { dlcPackageId, members } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
 
-export type WorkshopCharacterPoolDlcCoreVersion = (typeof coreVersions)[number];
+export type WorkshopCharacterPoolDlcCoreVersion = WorkshopCharacterPoolCoreVersion;
 
 type InjectionTarget = Readonly<{
   operation: 'replace';
@@ -39,10 +43,6 @@ export type WorkshopCharacterPoolDlcRelease = Readonly<{
   entries: readonly WorkshopCharacterPoolDlcReplacement[];
 }>;
 
-function isCharacterPoolDlcCoreVersion(coreVersion: string): coreVersion is WorkshopCharacterPoolDlcCoreVersion {
-  return (coreVersions as readonly string[]).includes(coreVersion);
-}
-
 /**
  * The official character-pool DLC release for one exact supported core
  * version: it requires exactly that core, conflicts with nothing and patches
@@ -54,7 +54,7 @@ function isCharacterPoolDlcCoreVersion(coreVersion: string): coreVersion is Work
  * Preview and Tavern derive the same declarations without a download.
  */
 export function buildWorkshopCharacterPoolDlcRelease(coreVersion: string): WorkshopCharacterPoolDlcRelease {
-  if (!isCharacterPoolDlcCoreVersion(coreVersion)) {
+  if (!isWorkshopCharacterPoolCoreVersion(coreVersion)) {
     throw new RangeError(`Core ${coreVersion} has no official character-pool DLC release`);
   }
   const entries = members.map(({ sourceEntryId }, slotIndex): WorkshopCharacterPoolDlcReplacement => {

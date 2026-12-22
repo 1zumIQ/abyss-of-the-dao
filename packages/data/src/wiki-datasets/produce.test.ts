@@ -11,7 +11,7 @@ import {
   wikiEntryDocumentCodec,
   type WikiDatasetManifest,
 } from '@daoyuan/content/wiki-dataset';
-import { applauseCharacterIdOfEntry } from '@daoyuan/content/wiki-dataset/identity';
+import { builtinWikiEntryNumber } from '@daoyuan/content/wiki-dataset/identity';
 import {
   createDatasetCatalogSource,
   createPinnedCatalogSource,
@@ -19,13 +19,7 @@ import {
   WikiDatasetNotListedError,
   WikiDatasetUnavailableError,
 } from '@daoyuan/data/dataset-reader';
-import {
-  generatedCatalogSource,
-  loadDatasetCharacter,
-  loadDatasetIndex,
-  loadLoreEntry,
-  loadLoreIndex,
-} from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import {
   createMemoryWikiDatasetStore as createMemoryStore,
@@ -136,8 +130,8 @@ describe('produceBuiltinWikiDatasets', () => {
 
   it('carries one entry per generated character and Lore entry', async () => {
     for (const produced of datasets) {
-      const index = await loadDatasetIndex(produced.version);
-      const lore = await loadLoreIndex(produced.version);
+      const index = await generatedCatalogSource.loadDatasetIndex(produced.version);
+      const lore = await generatedCatalogSource.loadLoreIndex(produced.version);
       const entries = manifestOf(produced).entries;
       expect(entries.filter(({ kind }) => kind === 'character')).toHaveLength(index.stats.characterCount);
       expect(entries.filter(({ kind }) => kind === 'lore')).toHaveLength(lore.stats.loreCount);
@@ -152,29 +146,20 @@ describe('produceBuiltinWikiDatasets', () => {
     expect(character).toMatchObject({ kind: 'character', builtin: { id: 241 } });
   });
 
-  it('maps only character entries to their permanent applause identity', () => {
+  it('numbers every character by its permanent applause identity', () => {
     for (const produced of datasets) {
-      for (const entry of manifestOf(produced).entries) {
-        const characterId = applauseCharacterIdOfEntry(entry);
-        if (entry.kind === 'lore') {
-          expect(characterId).toBeNull();
-        } else {
-          expect(getActiveApplauseCharacterById(characterId ?? Number.NaN)?.name).toBe(entry.title);
-        }
+      for (const entry of manifestOf(produced).entries.filter(({ kind }) => kind === 'character')) {
+        expect(getActiveApplauseCharacterById(builtinWikiEntryNumber(entry.id) ?? Number.NaN)?.name).toBe(entry.title);
       }
     }
-    const [lore241] = manifestOf(dataset('v51')).entries.filter(({ id }) => id === 'wiki:241');
-    const [character241] = manifestOf(dataset('v52')).entries.filter(({ id }) => id === 'wiki:241');
-    expect(lore241 && applauseCharacterIdOfEntry(lore241)).toBeNull();
-    expect(character241 && applauseCharacterIdOfEntry(character241)).toBe(241);
   });
 
   it('holds the complete generated record and its builtin source', async () => {
     const produced = dataset('v55');
-    const { characters } = await loadDatasetIndex('v55');
+    const { characters } = await generatedCatalogSource.loadDatasetIndex('v55');
     const characterId = characters[0]!.id;
     const character = documentOf(produced, `wiki:${characterId}`);
-    const record = (await loadDatasetCharacter('v55', characterId)).character;
+    const record = (await generatedCatalogSource.loadDatasetCharacter('v55', characterId)).character;
     expect(character).toMatchObject({
       kind: 'character',
       title: record.name,
@@ -186,8 +171,8 @@ describe('produceBuiltinWikiDatasets', () => {
     expect(character.kind === 'character' && character.builtin).toEqual(record);
     expect(character.summary).not.toBe('');
 
-    const { entries } = await loadLoreIndex('v55');
-    const loreRecord = (await loadLoreEntry('v55', entries[0]!.id)).entry;
+    const { entries } = await generatedCatalogSource.loadLoreIndex('v55');
+    const loreRecord = (await generatedCatalogSource.loadLoreEntry('v55', entries[0]!.id)).entry;
     const lore = documentOf(produced, `wiki:${loreRecord.id}`);
     expect(lore).toMatchObject({ kind: 'lore', title: loreRecord.title.trim(), category: loreRecord.category });
     expect(lore.kind === 'lore' && lore.builtin).toEqual(loreRecord);

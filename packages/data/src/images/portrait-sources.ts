@@ -5,10 +5,12 @@ import {
   type ImageV2,
 } from '@daoyuan/content/images';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
+import { usageKey } from '@daoyuan/data/image-manifest';
 import validator from 'validator';
 import { z } from 'zod';
 
 import { decodeSourceRegexScripts, readSourceLiteral } from '@daoyuan/data/source-json';
+import { normalizeInlineText, type ImageDiscovery } from '@daoyuan/data/extraction-config';
 import { getOwnRecordValue, setOwnRecordValue } from '../own-record';
 
 export const PORTRAIT_TYPES = ['default', 'female', 'special'] as const;
@@ -34,10 +36,6 @@ export interface SourceImageEntry extends ImageV2 {
 
 const legacyImageMapSchema = z.record(z.string(), z.string());
 const PORTRAIT_URL_SEPARATOR = /[|｜]/u;
-
-function normalizeInlineText(value: string): string {
-  return value.replace(/\s+/gu, ' ').trim();
-}
 
 function isAbsoluteHttpUrl(value: string): boolean {
   return validator.isURL(value, {
@@ -201,7 +199,7 @@ export function decodeLegacySourcePortraits(
 }
 
 export function discoverSourceImages(input: Readonly<{
-  imageDiscovery: 'legacy' | 'images-json';
+  imageDiscovery: ImageDiscovery;
   source: unknown;
   sourceLabel: string;
   imagesJson?: unknown;
@@ -394,7 +392,7 @@ export function flattenSourceImageDomains(
   ];
   const owners = new Map<string, SourceImageEntityType>();
   for (const entry of entries) {
-    const key = `${entry.version}\u0000${entry.name}\u0000${entry.index}`;
+    const key = usageKey(entry);
     const previousType = owners.get(key);
     if (previousType && previousType !== entry.entityType) {
       throw new Error(

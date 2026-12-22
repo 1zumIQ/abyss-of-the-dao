@@ -35,7 +35,6 @@ export default {
       'data.image-index-snapshot',
       'data.paths',
       'data.source-diff',
-      'data.term-summaries',
       'data.term-summaries-generate',
       'data.version-registration',
     ],

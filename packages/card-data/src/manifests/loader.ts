@@ -15,15 +15,10 @@ import {
   type CardCoreVersion,
   type CardManifestData,
   type CardManifestDataV1,
-  type CardManifestEnvelopeV1,
   type PersistedCardManifestEnvelope,
   type SourceContentHash,
 } from '@daoyuan/domain/card-manifest';
-import {
-  cardManifestExternalNodeInventorySchemaV1,
-  validateDecodedCardManifestCatalogIntegrity,
-  type CardManifestExternalNodeV1,
-} from '@daoyuan/rules/card-manifest-integrity';
+import { validateCardManifestIntegrity } from '@daoyuan/rules/card-manifest-integrity';
 
 export type PublishedCardManifestSource = () => unknown | Promise<unknown>;
 
@@ -39,13 +34,6 @@ export function defaultExportOf(
 export type PublishedCardManifestSources = Readonly<
   Record<string, PublishedCardManifestSource>
 >;
-export type PublishedCardManifestExternalNodeInventories = Readonly<
-  Record<string, readonly CardManifestExternalNodeV1[]>
->;
-export type PublishedCardManifestLoaderOptions = Readonly<{
-  externalNodesByCoreVersion?: PublishedCardManifestExternalNodeInventories;
-}>;
-
 export class UnsupportedCardCoreVersionError extends Error {
   readonly code = 'UNSUPPORTED_CARD_CORE_VERSION' as const;
 
@@ -94,9 +82,6 @@ export type PublishedCardManifestLoader = Readonly<{
    * `CardManifestComponentViewUnavailableError`.
    */
   load(coreVersion: unknown): Promise<CardManifestDataV1>;
-  loadReviewedSnapshot(
-    coreVersion: unknown,
-  ): Promise<PublishedCardManifestReviewedSnapshot>;
   loadSnapshot(coreVersion: unknown): Promise<PublishedCardManifestSnapshot>;
 }>;
 
@@ -114,17 +99,7 @@ export type PublishedCardCoreSnapshot = Readonly<{
   card: CardManifestData;
 }>;
 
-/**
- * A schema-reviewed snapshot of a manifest published as v1, whose graph proof
- * is intentionally deferred until the caller can join it with the exact
- * package catalog. `envelope` and `manifest` are the v1 component view;
- * `published` and `card` are the same card as its single-core snapshot.
- */
-export type PublishedCardManifestReviewedSnapshot = PublishedCardCoreSnapshot & Readonly<{
-  envelope: CardManifestEnvelopeV1;
-  manifest: CardManifestDataV1;
-}>;
-
+/** A card published as v1, with its component view after its complete graph proof. */
 export type PublishedCardManifestSnapshot = PublishedCardCoreSnapshot & Readonly<{
   manifest: CardManifestDataV1;
 }>;
@@ -137,7 +112,6 @@ export type PublishedCardManifestSnapshot = PublishedCardCoreSnapshot & Readonly
  */
 export function createPublishedCardManifestLoader(
   sources: PublishedCardManifestSources,
-  options: PublishedCardManifestLoaderOptions = {},
 ): PublishedCardManifestLoader {
   const sourceEntries = Object.entries(sources);
   const invalidKey = sourceEntries.find(([coreVersion]) => (
@@ -150,36 +124,6 @@ export function createPublishedCardManifestLoader(
   if (invalidSource) {
     throw new TypeError(`Invalid published CardManifest source: ${invalidSource[0]}`);
   }
-  const externalNodeInventoryEntries = Object.entries(
-    options.externalNodesByCoreVersion ?? {},
-  );
-  const sourceCoreVersions = new Set(sourceEntries.map(([coreVersion]) => coreVersion));
-  const invalidInventoryKey = externalNodeInventoryEntries.find(([coreVersion]) => (
-    !cardCoreVersionSchema.safeParse(coreVersion).success
-    || !sourceCoreVersions.has(coreVersion)
-  ));
-  if (invalidInventoryKey) {
-    throw new TypeError(
-      `Invalid CardManifest external-node inventory key: ${invalidInventoryKey[0]}`,
-    );
-  }
-  const parsedInventoryEntries = externalNodeInventoryEntries.map(([
-    coreVersion,
-    inventory,
-  ]) => {
-    const parsed = cardManifestExternalNodeInventorySchemaV1.safeParse(inventory);
-    if (!parsed.success) {
-      throw new TypeError(
-        `Invalid CardManifest external-node inventory for core ${coreVersion}`,
-        { cause: parsed.error },
-      );
-    }
-    return [coreVersion, deepFreeze(parsed.data)] as const;
-  });
-  const externalNodesByCoreVersion = Object.freeze(Object.fromEntries(
-    parsedInventoryEntries,
-  )) as PublishedCardManifestExternalNodeInventories;
-
   const coreVersions = Object.freeze(
     sourceEntries
       .map(([coreVersion]) => coreVersion as CardCoreVersion)
@@ -234,7 +178,7 @@ export function createPublishedCardManifestLoader(
     return pending;
   };
 
-  const reviewedSnapshot = Effect.fn('card-data.load-reviewed-manifest-snapshot')(function* (
+  const snapshot = Effect.fn('card-data.load-manifest-snapshot')(function* (
     coreVersion: CardCoreVersion,
   ) {
     const core = yield* portStep(() => loadCoreSnapshot(coreVersion));
@@ -245,49 +189,12 @@ export function createPublishedCardManifestLoader(
         published.schemaVersion,
       ));
     }
-    return Object.freeze({
-      ...core,
-      envelope: published,
-      manifest: published.data,
-    });
-  });
-
-  const reviewedSnapshotPromises = new Map<
-    CardCoreVersion,
-    Promise<PublishedCardManifestReviewedSnapshot>
-  >();
-  const loadReviewedSnapshot = (
-    coreVersion: unknown,
-  ): Promise<PublishedCardManifestReviewedSnapshot> => {
-    if (!has(coreVersion)) {
-      return Promise.reject(new UnsupportedCardCoreVersionError(coreVersion));
-    }
-
-    const cached = reviewedSnapshotPromises.get(coreVersion);
-    if (cached) return cached;
-
-    const pending = runPromise(reviewedSnapshot(coreVersion));
-    reviewedSnapshotPromises.set(coreVersion, pending);
-    return pending;
-  };
-
-  const snapshot = Effect.fn('card-data.load-manifest-snapshot')(function* (
-    coreVersion: CardCoreVersion,
-  ) {
-    const reviewed = yield* portStep(() => loadReviewedSnapshot(coreVersion));
-    const validatedManifest = yield* Effect.try({
-      try: () => validateDecodedCardManifestCatalogIntegrity(
-        reviewed.manifest,
-        externalNodesByCoreVersion[coreVersion] ?? [],
-      ),
+    const manifest = published.data;
+    yield* Effect.try({
+      try: () => validateCardManifestIntegrity(manifest),
       catch: (error) => new InvalidPublishedCardManifestError(coreVersion, { cause: error }),
     });
-    return Object.freeze({
-      cardManifestHash: reviewed.cardManifestHash,
-      published: reviewed.published,
-      card: reviewed.card,
-      manifest: validatedManifest,
-    });
+    return Object.freeze({ ...core, manifest });
   });
 
   const snapshotPromises = new Map<CardCoreVersion, Promise<PublishedCardManifestSnapshot>>();
@@ -308,7 +215,6 @@ export function createPublishedCardManifestLoader(
     coreVersions,
     has,
     loadCoreSnapshot,
-    loadReviewedSnapshot,
     loadSnapshot,
     load(coreVersion: unknown): Promise<CardManifestDataV1> {
       return runPromise(portStep(() => loadSnapshot(coreVersion)).pipe(

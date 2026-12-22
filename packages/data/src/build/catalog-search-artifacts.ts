@@ -8,6 +8,8 @@ import {
   type CatalogSearchDocument,
 } from '@daoyuan/search/contracts';
 import {
+  CATALOG_SEARCH_SCOPES,
+  fortuneSearchKey,
   wikiEntrySearchKey,
   catalogSearchArtifactPolicy,
   catalogSearchManifestCodec,
@@ -19,6 +21,7 @@ import type { FortuneRecord } from '@daoyuan/content/fortune/domain';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import type { CatalogSearchArtifactKind } from '@daoyuan/search/resource';
 import { projectSearchDocument as projectDocument } from '@daoyuan/search/document';
 import {
   clearCustomDict,
@@ -44,10 +47,7 @@ export type CatalogSearchVersionArtifacts = Readonly<{
   manifest: CatalogSearchManifest;
   manifestPayload: CatalogSearchPayload;
   searchRevision: `sha256:${string}`;
-  scopes: Readonly<Record<CatalogSearchScope, Readonly<{
-    orama: CatalogSearchPayload;
-    legacy: CatalogSearchPayload;
-  }>>>;
+  scopes: Readonly<Record<CatalogSearchScope, Readonly<Record<CatalogSearchArtifactKind, CatalogSearchPayload>>>>;
 }>;
 
 function sha256(value: string): `sha256:${string}` {
@@ -153,7 +153,7 @@ export function buildCatalogSearchProjection({
       ),
       fortunes: canonicalizeCatalogSearchDocuments(
         fortunes.fortunes.map((fortune) => projectDocument({
-          key: `fortune:${fortune.id}`,
+          key: fortuneSearchKey(fortune.id),
           title: fortune.name,
           aliases: [],
           keywords: fortune.spiritRoot ? [fortune.categoryLabel, fortune.spiritRoot] : [fortune.categoryLabel],
@@ -175,34 +175,19 @@ export const buildCatalogSearchVersionArtifacts = Effect.fn('data.build-catalog-
   generatedAt: string;
   projection: CatalogSearchProjection;
 }>): Effect.fn.Return<CatalogSearchVersionArtifacts, unknown> {
-  const byScope = {
-    characters: (yield* buildSearchScopeArtifacts(
+  const byScope = {} as Record<CatalogSearchScope, Effect.Success<ReturnType<typeof buildSearchScopeArtifacts>>>;
+  for (const scope of CATALOG_SEARCH_SCOPES) {
+    byScope[scope] = yield* buildSearchScopeArtifacts(
       sourceVersion,
-      'characters',
-      projection.characters,
+      scope,
+      projection[scope],
       catalogSearchArtifactPolicy,
-    )),
-    lore: (yield* buildSearchScopeArtifacts(
-      sourceVersion,
-      'lore',
-      projection.lore,
-      catalogSearchArtifactPolicy,
-    )),
-    fortunes: (yield* buildSearchScopeArtifacts(
-      sourceVersion,
-      'fortunes',
-      projection.fortunes,
-      catalogSearchArtifactPolicy,
-    )),
-  };
+    );
+  }
   const built = yield* buildSearchManifest({
     sourceVersion,
     generatedAt,
-    scopes: {
-      characters: byScope.characters.descriptor,
-      lore: byScope.lore.descriptor,
-      fortunes: byScope.fortunes.descriptor,
-    },
+    scopes: Object.fromEntries(CATALOG_SEARCH_SCOPES.map((scope) => [scope, byScope[scope].descriptor])),
     policy: catalogSearchArtifactPolicy,
   });
   const manifest = catalogSearchManifestCodec.decode(built.manifest);
@@ -212,20 +197,7 @@ export const buildCatalogSearchVersionArtifacts = Effect.fn('data.build-catalog-
     manifest,
     manifestPayload,
     searchRevision,
-    scopes: Object.freeze({
-      characters: Object.freeze({
-        orama: byScope.characters.orama,
-        legacy: byScope.characters.legacy,
-      }),
-      lore: Object.freeze({
-        orama: byScope.lore.orama,
-        legacy: byScope.lore.legacy,
-      }),
-      fortunes: Object.freeze({
-        orama: byScope.fortunes.orama,
-        legacy: byScope.fortunes.legacy,
-      }),
-    }),
+    scopes: Object.freeze(byScope),
   });
 });
 
