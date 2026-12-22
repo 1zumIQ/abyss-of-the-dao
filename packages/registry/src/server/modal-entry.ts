@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { projectMaterializedArtifactAdmission } from './materialized/artifact';
 import { assertRegistrySnapshotDescriptorFreshAtV1 } from '@daoyuan/domain/registry/snapshot';
 import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 
@@ -58,14 +57,13 @@ const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
     const snapshot = yield* portStep(() => dependencies.loadSnapshot());
     const now = dependencies.now ?? Date.now;
     assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
-    projectMaterializedArtifactAdmission(snapshot, identities);
     const runtime = dependencies.getRuntime();
     const verified = yield* portStep(() => dependencies.loadVerified(
       snapshot,
       identities.packageId,
       identities.version,
       runtime.fetchReleaseDocumentBytes,
-      'listed',
+      'available',
       runtime.releaseDocuments,
     ));
     assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());

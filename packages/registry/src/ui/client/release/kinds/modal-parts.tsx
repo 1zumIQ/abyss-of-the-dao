@@ -22,21 +22,3 @@ export function EntryDetailSettings({
     </details>
   );
 }
-
-export function EntryModalSummaryHead({
-  children,
-  kindLabel,
-  title,
-}: Readonly<{
-  children?: React.ReactNode;
-  kindLabel: string;
-  title: string;
-}>) {
-  return (
-    <header className="c-workshop-modal__header">
-      <span className="c-workshop-modal__badge">{kindLabel}</span>
-      <h1 className="c-workshop-modal__title">{title}</h1>
-      {children}
-    </header>
-  );
-}

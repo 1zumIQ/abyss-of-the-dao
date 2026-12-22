@@ -6,7 +6,7 @@ import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import { DirectoryFilters } from '@daoyuan/registry/ui/DirectoryFilters';
 import { VirtualizedPackageMasonry } from '@daoyuan/registry/ui/client/directory/VirtualizedPackageMasonry';
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
-import type { PublicDirectoryQuery } from '@daoyuan/registry/domain/presentation';
+import type { PackageListQueryScopeV1 } from '@daoyuan/registry/domain/contracts';
 import 'tailwindcss/preflight.css';
 import '@daoyuan/registry/ui/registry.css';
 import './fixture.css';
@@ -29,7 +29,7 @@ const items: PublicPackageListItemV1[] = Array.from({ length: 120 }, (_, index) 
 
 function App() {
   const [sidebarOpen, setSidebarOpen] = useSidebarState(true);
-  const [query, setQuery] = useState<PublicDirectoryQuery>({ query: null, type: 'all', tag: null, cursor: null, limit: 24 });
+  const [query, setQuery] = useState<PackageListQueryScopeV1>({ query: null, type: 'all', tag: null });
   return <div className={`c-workshop-shell c-workshop-shell--directory${sidebarOpen ? '' : ' c-workshop-shell--sidebar-collapsed'}`}>
     <Topbar><button type="button" className="c-topbar__icon" aria-label="Toggle directory sidebar"
       aria-controls="workshop-directory-sidebar" aria-expanded={sidebarOpen}

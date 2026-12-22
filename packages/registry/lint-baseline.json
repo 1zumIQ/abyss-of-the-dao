@@ -22,7 +22,6 @@
     "src/server/publication/opening-directory-composer.ts": 1,
     "src/server/readiness/registry-readiness.ts": 1,
     "src/ui/client/directory/use-directory-collection.ts": 1,
-    "src/ui/client/opening-directory-bridge.ts": 1,
     "src/ui/client/use-package-download-counts.ts": 1
   }
 }

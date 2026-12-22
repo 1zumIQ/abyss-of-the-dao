@@ -1,4 +1,3 @@
-import { openingDirectorySchemaV1 } from '@daoyuan/domain/opening/directory';
 import 'server-only';
 
 import {
@@ -10,12 +9,11 @@ import {
   registryReleaseDocumentPathnameSchemaV1,
   assertReleaseDocumentMatchesIndexReleaseV1,
   type VerifiedRegistryIndex,
-  encodeRegistryCanonicalJson,
   type RegistryCanonicalIdentity,
   type RegistryAvailablePackageV6,
 } from '@daoyuan/domain/registry/snapshot';
 import { registryIndexPathnameV1, registryIndexPathnameSchemaV1 } from '@daoyuan/domain/registry/authority';
-import { verifyOpeningDirectoryCanonicalBytes, openingDirectoryLocator, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
+import { openingDirectoryLocator, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
 import {
   isCanonicalWorkshopPublicUrlPair,
 } from '@daoyuan/domain/assets/object-url';
@@ -328,8 +326,8 @@ export const publishReleaseDocumentObjectV1 = Effect.fn('registry.publication.pu
 export const publishOpeningDirectoryObjectV1 = Effect.fn('registry.publication.publish-opening-directory-object-v1')(function* (input: Readonly<{
   store: WorkshopBlobStorePort<'public'>; pathname: ServerOwnedBlobPathname; verifiedDirectory: VerifiedOpeningDirectoryV1; signal?: AbortSignal;
 }>): Effect.fn.Return<PublishedRegistryImmutableObjectV1, unknown> {
-  const verified = yield* awaitPort(verifyOpeningDirectoryCanonicalBytes(input.verifiedDirectory.identity.bytes, input.verifiedDirectory.identity));
-  if (openingDirectoryLocator(verified).pathname !== input.pathname) return fail('unauthenticated-pathname');
-  if (encodeRegistryCanonicalJson(openingDirectorySchemaV1, input.verifiedDirectory.wire).canonicalJson !== verified.identity.canonicalJson) return fail('invalid-canonical-input');
-  return yield* publishPreparedObject(input.store, { kind: 'opening-directory', pathname: input.pathname, identity: verified.identity }, input.signal);
+  // As with the Index, the verifier owns these bytes; the readback below stays a separate proof.
+  const { verifiedDirectory: directory, pathname } = input;
+  if (openingDirectoryLocator(directory).pathname !== pathname) return fail('unauthenticated-pathname');
+  return yield* publishPreparedObject(input.store, { kind: 'opening-directory', pathname, identity: directory.identity }, input.signal);
 });

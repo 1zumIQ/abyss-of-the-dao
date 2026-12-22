@@ -25,8 +25,8 @@ import {
 } from '@daoyuan/workshop-client/data';
 
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { portCall } from './effect-port';
 
 // A null value means a successful read omitted the package: the current Registry
 // no longer lists it, so this page's pinned generation has no count to rank.
@@ -95,7 +95,7 @@ class DownloadCountCache {
   }
 
   #loadBatch(packageIds: readonly string[], now: () => number): Effect.Effect<void, unknown> {
-    return portCall(() => requestWorkshopData(
+    return portStep(() => requestWorkshopData(
       registryPackageDownloadCountsApiUrl(packageIds),
       packageDownloadCountsEnvelopeSchemaV1,
       { subsystem: 'registry', operation: 'get_package_counts' },
@@ -201,7 +201,7 @@ export function usePackageDownloadCounts(packageIds: readonly string[]): Readonl
       fork(
         // A failed retry is shown through `failed`: SWR keeps the read's error
         // and the session its failure state.
-        Effect.ignore(portCall(() => (cache ? mutate() : registry.retry()))),
+        Effect.ignore(portStep(() => (cache ? mutate() : registry.retry()))),
         { runner },
       );
     },

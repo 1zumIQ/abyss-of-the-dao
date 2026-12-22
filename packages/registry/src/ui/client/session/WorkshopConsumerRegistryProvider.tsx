@@ -16,13 +16,13 @@ import * as Effect from 'effect/Effect';
 
 import {
   type WorkshopConsumerRegistryClient,
-  type WorkshopConsumerRegistryPinnedBytesV1,
   type WorkshopConsumerRegistrySessionPort,
   type WorkshopConsumerRegistrySessionSnapshot,
   type WorkshopConsumerReleaseContentClient,
 } from '@daoyuan/registry/client';
 import {
   createBrowserWorkshopConsumerRegistrySession,
+  INITIAL_CONSUMER_REGISTRY_SNAPSHOT,
 } from '@daoyuan/registry/client/consumer-session';
 import { useToast } from '@daoyuan/ui/toast';
 import { createLifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
@@ -43,11 +43,7 @@ type DeferredWorkshopConsumerRegistrySessionSnapshot =
   }>;
 
 const INITIAL_SESSION_SNAPSHOT = Object.freeze({
-  status: 'loading',
-  failureReason: null,
-  failure: null,
-  registrySnapshotSource: null,
-  readOnly: true,
+  ...INITIAL_CONSUMER_REGISTRY_SNAPSHOT,
   sessionRevision: 0,
 }) satisfies DeferredWorkshopConsumerRegistrySessionSnapshot;
 
@@ -77,6 +73,8 @@ implements WorkshopConsumerRegistrySessionPort {
   #snapshot: DeferredWorkshopConsumerRegistrySessionSnapshot = (
     INITIAL_SESSION_SNAPSHOT
   );
+  /** The session's own snapshot behind `#snapshot`; a session replaces it only when it changes. */
+  #published: WorkshopConsumerRegistrySessionSnapshot = INITIAL_CONSUMER_REGISTRY_SNAPSHOT;
   #consumerRegistry = this.#createConsumerRegistryClient();
   #releaseContent = this.#createReleaseContentClient();
 
@@ -167,14 +165,22 @@ implements WorkshopConsumerRegistrySessionPort {
 
   readonly retry = (): Promise<boolean> => this.#ensureSession().retry();
 
-  readonly copyPinnedBytesForPreview = ():
-    Promise<WorkshopConsumerRegistryPinnedBytesV1> => {
+  readonly copyPinnedBytesForPreview = () => (
+    this.#readLeased((session) => session.copyPinnedBytesForPreview())
+  );
+
+  readonly cardManifest = (coreVersion: string) => (
+    this.#readLeased((session) => session.cardManifest(coreVersion))
+  );
+
+  /** Keeps the session connected for one read, even when no boundary holds it. */
+  #readLeased<A>(read: (session: WorkshopConsumerRegistrySessionPort) => Promise<A>): Promise<A> {
     const release = this.connect();
     return runPromise(Effect.tryPromise({
-      try: () => this.#ensureSession().copyPinnedBytesForPreview(),
+      try: () => read(this.#ensureSession()),
       catch: (error) => error,
     }).pipe(Effect.ensuring(Effect.sync(release))));
-  };
+  }
 
   #ensureSession(): WorkshopConsumerRegistrySessionPort {
     if (this.#session) return this.#session;
@@ -220,14 +226,10 @@ implements WorkshopConsumerRegistrySessionPort {
 
   #publishSnapshot(snapshot: WorkshopConsumerRegistrySessionSnapshot): void {
     if (
-      this.#snapshot.status === snapshot.status
-      && this.#snapshot.failureReason === snapshot.failureReason
-      && this.#snapshot.failure === snapshot.failure
-      && this.#snapshot.registrySnapshotSource
-        === snapshot.registrySnapshotSource
-      && this.#snapshot.readOnly === snapshot.readOnly
+      this.#published === snapshot
       && this.#snapshot.sessionRevision === this.#sessionRevision
     ) return;
+    this.#published = snapshot;
     this.#snapshot = Object.freeze({
       ...snapshot,
       sessionRevision: this.#sessionRevision,
@@ -330,17 +332,17 @@ export function WorkshopConsumerRegistrySessionBoundary({
   useEffect(() => () => closeToast('workshop-registry-stale'), [closeToast]);
 
   const value = useMemo<WorkshopConsumerRegistryContextValue>(
-    () => Object.freeze({
-      status: snapshot.status,
-      failureReason: snapshot.failureReason,
-      failure: snapshot.failure,
-      registrySnapshotSource: snapshot.registrySnapshotSource,
-      readOnly: snapshot.readOnly,
-      consumerRegistry: session.consumerRegistry,
-      releaseContent: session.releaseContent,
-      retry: session.retry,
-      copyPinnedBytesForPreview: session.copyPinnedBytesForPreview,
-    }),
+    () => {
+      const { sessionRevision: _revision, ...published } = snapshot;
+      return Object.freeze({
+        ...published,
+        consumerRegistry: session.consumerRegistry,
+        releaseContent: session.releaseContent,
+        retry: session.retry,
+        copyPinnedBytesForPreview: session.copyPinnedBytesForPreview,
+        cardManifest: session.cardManifest,
+      });
+    },
     [session, snapshot],
   );
 

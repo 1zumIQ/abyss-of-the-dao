@@ -17,6 +17,7 @@ import { composeRegistryIndexPublicationV1 } from './index-composer';
 import { publishReleaseDocumentObjectV1 } from './object-publisher';
 import type {
   RegistryPublicationRequestRead,
+  RegistryReleasePublicationRequestRead,
 } from './persistence';
 import type { RegistryPublicationContext } from './publication-context';
 import {
@@ -51,7 +52,6 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     runTransaction,
     blobPlatform,
     signingKeys,
-    publicationBusiness,
     deferCleanupOutbox,
     generateId,
   } = context;
@@ -129,7 +129,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
   const prepareRegistryPublication = Effect.fn('registry.publication.prepare-registry-publication')(function* (
     input: Readonly<{ fence: PublicationExecutionFenceV1 }>,
   ): Effect.fn.Return<Readonly<{ registryRequestId: string }>, unknown> {
-    const fence = publicationBusiness.parseExecutionFence(input.fence);
+    const { fence } = input;
     const idempotencyKey = releaseRequestIdempotencyKey(fence);
     const completed = yield* awaitPort(runTransaction(transaction => registryPersistence.readRequestByIdempotencyKey(transaction, {
       environment: blobPlatform.environment, idempotencyKey,
@@ -309,9 +309,8 @@ export function createRegistryReleasePublicationSteps<Transaction>(
   });
 
   const publishReleaseRequest = Effect.fn('registry.publication.publish-release-request')(function* (
-    request: RegistryPublicationRequestRead,
+    request: RegistryReleasePublicationRequestRead,
   ): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
-    if (request.releasePublicationId === null) throw releaseRequestInvalid();
     const { releasePublicationId } = request;
     const attemptId = request.idempotencyKey.split(':').at(-1);
     if (attemptId === undefined || releaseRequestIdempotencyKey({
@@ -332,7 +331,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
       Effect.as(undefined),
       failWithRecordedDefects,
       Effect.catch((cause) => Effect.gen(function* (): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
-        const { failure } = classifyRegistryPublicationFailure(publicationBusiness, cause);
+        const { failure } = classifyRegistryPublicationFailure(cause);
         if (failure.retryable) return yield* Effect.fail(cause);
         const failureEnvelope = registryFailureEnvelope(failure, phase);
         yield* awaitPort(runTransaction(transaction => runPromise(Effect.gen(function* () {

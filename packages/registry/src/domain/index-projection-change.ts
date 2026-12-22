@@ -6,7 +6,7 @@ import {
   type RegistryIndex,
   type RegistryPackageV6,
 } from '@daoyuan/domain/registry/snapshot';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 /**
  * What one Index composition changed, for each projection that reuses its

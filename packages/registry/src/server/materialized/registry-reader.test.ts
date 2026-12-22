@@ -1,5 +1,5 @@
 import { contentBaseUrl, createSignedChain, emptyIndex, keyId } from '../../../testing/signed-snapshot';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
@@ -499,7 +499,7 @@ describe('materialized Registry SSR reader', () => {
 
   it('fails closed on unknown schema, signature, domain, key, or content base', async () => {
     const chain = await createSignedChain();
-    const unknownSchemaBytes = utf8Encoder.encode(requireCanonicalJson({
+    const unknownSchemaBytes = utf8Encoder.encode(canonicalizeJson({
       ...chain.descriptor,
       schemaVersion: 2,
     }));
@@ -563,7 +563,7 @@ describe('materialized Registry SSR reader', () => {
 
   it('rejects a displaced Index and hides provider and verification detail', async () => {
     const chain = await createSignedChain();
-    const wrongIndex = utf8Encoder.encode(requireCanonicalJson({
+    const wrongIndex = utf8Encoder.encode(canonicalizeJson({
       ...emptyIndex,
       packages: [],
       displaced: 'private payload',

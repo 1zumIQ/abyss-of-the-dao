@@ -3,15 +3,6 @@ import 'server-only';
 import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
 import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
 import type {
-  ClassifiedPublicationWorkflowFailure,
-} from '@daoyuan/publication/domain';
-import type {
-  PublicationExecutionFenceV1,
-} from '@daoyuan/publication/domain/attempt';
-import type {
-  PublicationFailureV1,
-} from '@daoyuan/publication/domain/shared';
-import type {
   WorkshopPublicationPersistence,
   WorkshopPublicationTransactionRunner,
 } from '@daoyuan/publication/server/persistence';
@@ -21,18 +12,8 @@ import type {
 } from '@daoyuan/blob/workshop';
 
 import type { RegistryPublicationPersistence } from './persistence';
-import type { RegistryReleaseDocumentPublicationPort } from './release-document-projector';
 
 type RegistryPublicationCardManifestLoader = () => Promise<readonly unknown[]>;
-
-export type WorkshopRegistryPublicationBusinessPort =
-RegistryReleaseDocumentPublicationPort & Readonly<{
-  parseExecutionFence(input: unknown): PublicationExecutionFenceV1;
-  parseFailure(input: unknown): PublicationFailureV1;
-  classifyFinalizationFailure(
-    error: unknown,
-  ): ClassifiedPublicationWorkflowFailure;
-}>;
 
 /** Dependencies shared by every Registry publication workflow in this directory. */
 export type RegistryPublicationContext<Transaction> = Readonly<{
@@ -53,7 +34,6 @@ export type RegistryPublicationContext<Transaction> = Readonly<{
   signingKeys: DymodSigningKeyring;
   trustedPublicKeys: DymodTrustedPublicKeyRegistry;
   loadCardManifests: RegistryPublicationCardManifestLoader;
-  publicationBusiness: WorkshopRegistryPublicationBusinessPort;
   deferCleanupOutbox: ((outboxId: string) => void) | undefined;
   generateId: () => string;
   now: () => string;

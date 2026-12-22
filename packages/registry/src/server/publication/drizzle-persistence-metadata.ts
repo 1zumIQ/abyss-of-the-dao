@@ -7,7 +7,6 @@ import {
   inArray,
 } from 'drizzle-orm';
 
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   workshopPackageReleases,
   workshopPackages,
@@ -34,12 +33,12 @@ import {
   type RegistryPackageWithdrawalReservationRead,
   type RegistryWithdrawalReservationInput,
   type RegistryPublicationEnvironment,
-  type RegistryPublicationPersistence,
   type RegistryPublicationRequestRead,
   type RegistryPublicationSnapshotRead,
-  type RegistryReleasePackageProjectionRead,
+  type RegistryReleasePackageAuthorityBase,
 } from './persistence';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 export const readReleasePackageProjection = Effect.fn('registry.publication.persistence.read-release-package-projection')(function* (
   transaction: WorkshopDatabaseTransaction,
@@ -47,23 +46,9 @@ export const readReleasePackageProjection = Effect.fn('registry.publication.pers
     packageRecordId: string;
     environment: RegistryPublicationEnvironment;
   }>,
-  publication: RegistryPublicationPersistence<WorkshopDatabaseTransaction>,
-): Effect.fn.Return<RegistryReleasePackageProjectionRead | null, unknown> {
-  const authority = yield* awaitPort(createDrizzleRegistryAvailabilityAuthorityPersistence(
-    input.environment,
-    publication,
-  ).readCurrentReleasePackageAuthorityBase(
-    transaction,
-    input.packageRecordId,
-  ));
-  const { package: pkg, publisherAuthority, ...state } = authority;
-  if (pkg.type === 'dlc' && publisherAuthority.type === 'dlc') {
-    return Object.freeze({ ...pkg, ...state, publisherAuthority });
-  }
-  if (pkg.type === 'mod' && publisherAuthority.type === 'mod') {
-    return Object.freeze({ ...pkg, ...state, publisherAuthority });
-  }
-  throw persistenceError('data_integrity', 'Registry publisher authority does not match its package type');
+): Effect.fn.Return<RegistryReleasePackageAuthorityBase, unknown> {
+  return yield* awaitPort(createDrizzleRegistryAvailabilityAuthorityPersistence(input.environment)
+    .readCurrentReleasePackageAuthorityBase(transaction, input.packageRecordId));
 });
 
 export const lockPackageWithdrawalReservation = Effect.fn('registry.publication.persistence.lock-package-withdrawal-reservation')(function* (
@@ -209,15 +194,11 @@ export const lockPackageWithdrawalReservation = Effect.fn('registry.publication.
       : publicationById.get(request.releasePublicationId);
     if (
       request.kind !== 'release_published'
-      || request.source.kind !== 'release_published'
-      || request.packageRecordId !== packageRecordId
-      || request.releasePublicationId !== request.source.releasePublicationId
-      || request.plannedReleaseId !== request.source.plannedReleaseId
       || publication === undefined
       || publication.packageRecordId !== packageRecordId
       || publication.packageId !== request.source.package.packageId
       || publication.version !== request.source.release.version
-      || publication.plannedReleaseId !== request.source.plannedReleaseId
+      || publication.plannedReleaseId !== request.plannedReleaseId
       || (snapshot !== null && (
         snapshot.requestId !== request.requestId
         || snapshot.environment !== request.environment

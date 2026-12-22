@@ -25,8 +25,6 @@ describe('useDirectoryQueryState', () => {
       query: null,
       type: 'all',
       tag: null,
-      cursor: null,
-      limit: 30,
     });
   });
 
@@ -43,8 +41,6 @@ describe('useDirectoryQueryState', () => {
       query: 'café snow',
       type: 'mod',
       tag: 'visual',
-      cursor: null,
-      limit: 30,
     });
   });
 
@@ -61,8 +57,6 @@ describe('useDirectoryQueryState', () => {
       query: null,
       type: 'all',
       tag: null,
-      cursor: null,
-      limit: 30,
     });
   });
 

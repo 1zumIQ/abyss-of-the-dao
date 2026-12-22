@@ -12,7 +12,6 @@ import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import * as schema from '@daoyuan/database/workshop/schema';
 import type { DymodSigningKeyring, DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
 import { createDrizzleWorkshopPublicationPersistence } from '@daoyuan/publication/server/drizzle-persistence';
-import { workshopRegistryPublicationBusinessPort } from '@daoyuan/publication/server/registry-publication-business-port';
 
 import { createDrizzleRegistryPublicationPersistence } from '../src/server/publication/drizzle-persistence';
 import { registryPublicationHandoff } from '../src/server/publication/handoff';
@@ -112,7 +111,6 @@ const workshopDatabase = drizzle(database, { schema }) as unknown as WorkshopDat
 const service = createWorkshopRegistryPublicationService({
   registryPersistence: createDrizzleRegistryPublicationPersistence(),
   publicationPersistence: createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff),
-  publicationBusiness: workshopRegistryPublicationBusinessPort,
   runTransaction: operation => workshopDatabase.transaction(operation),
   blobPlatform,
   currentPointerStore: {

@@ -107,13 +107,10 @@ beforeEach(async () => {
 describe('private artifact fact projection', () => {
   it('returns only a verified private object whose release and ledger identities agree', async () => {
     await expect(readFact()).resolves.toEqual({
-      packageRecordId,
       packageId,
       version: '1.2.3',
       environment: 'preview',
-      storeIdentity: 'workshop-preview-blob-private',
       pathname,
-      etag,
       artifact: {
         sha256,
         byteLength: 2_048,

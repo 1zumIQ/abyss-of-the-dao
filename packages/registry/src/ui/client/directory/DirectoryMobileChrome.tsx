@@ -3,6 +3,7 @@
 import * as Effect from 'effect/Effect';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { MAX_REGISTRY_SEARCH_QUERY_CHARS } from '@daoyuan/registry/domain/search-limits';
 import { registryMessages } from '@daoyuan/registry/messages';
 import { DIRECTORY_TYPE_OPTIONS } from '@daoyuan/registry/ui/DirectoryFilters';
 
@@ -29,8 +30,9 @@ import {
 } from '@daoyuan/domain/dymod/package-tags';
 import { useDirectorySortMenuTarget } from './DirectorySortMenuSlot';
 import { useDirectoryQueryState } from './use-directory-query-state';
+import { clearDirectoryFilters } from './DirectoryFilterChips';
 import { DirectoryScopeFilters, type DirectoryScopeControls } from './DirectoryScopeFilters';
-import { DIRECTORY_SEARCH_MODES, useDirectorySearchMode } from './use-directory-search-mode';
+import { getDirectorySearchModes, useDirectorySearchMode } from './use-directory-search-mode';
 
 /**
  * Mobile directory chrome moves debounced search into the topbar and type/theme filters into a sheet. The URL
@@ -95,9 +97,7 @@ export function DirectoryMobileChrome({
   function clearFilters(): void {
     lastPushedQueryRef.current = '';
     setSearchDraft('');
-    setQuery(null);
-    setType('all');
-    setTag(null);
+    clearDirectoryFilters({ setQuery, setType, setTag });
     onScopeChange?.('all');
   }
 
@@ -123,9 +123,10 @@ export function DirectoryMobileChrome({
       <MobileShellChrome
         title={title}
         search={{
-          prefix: <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={DIRECTORY_SEARCH_MODES} />,
+          prefix: <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={getDirectorySearchModes(locale)} />,
           label: t("search_public_content"),
           value: searchDraft,
+          maximumCodePoints: MAX_REGISTRY_SEARCH_QUERY_CHARS,
           onValueChange: setSearchDraft,
           placeholder: searchMode === 'brief' ? t("search_titles_descriptions_or_publishers") : t("search_titles_descriptions_publishers_and_entries"),
         }}

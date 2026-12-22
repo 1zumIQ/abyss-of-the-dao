@@ -486,7 +486,7 @@ describe('consumer Registry Index projections', () => {
         items: [directory.items[0], directory.items[0]],
         nextCursor: null,
       },
-    }))).toContainEqual(expect.objectContaining({ code: 'custom', path: ['data', 'items', 1, 'packageId'] }));
+    }))).toContainEqual(expect.objectContaining({ code: 'custom', path: ['data', 'items', 1] }));
     expect(zodIssues(() => consumerDirectoryPageCodec.decode({
       schemaVersion: 2,
       data: {

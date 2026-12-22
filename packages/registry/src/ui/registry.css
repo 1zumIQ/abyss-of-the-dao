@@ -549,15 +549,6 @@ a.c-pub-byline:hover strong {
 }
 
 /* Publisher profile header. */
-.c-pub-profile {
-  display: flex;
-  padding: var(--space-5);
-  align-items: center;
-  gap: var(--space-4);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-xl);
-  background: var(--panel-raised);
-}
 
 .c-pub-profile__avatar {
   display: grid;
@@ -591,28 +582,7 @@ a.c-pub-byline:hover strong {
   overflow-wrap: anywhere;
 }
 
-.c-pub-profile__name {
-  margin: 0;
-  font-size: clamp(var(--text-xl), 2.5vw, var(--text-2xl));
-  font-weight: 650;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-.c-pub-profile__id {
-  overflow: hidden;
-  min-width: 0;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 @media (min-width: 40rem) {
-  .c-pub-profile {
-    padding: var(--space-6);
-    gap: var(--space-5);
-  }
 
   .c-pub-profile__avatar {
     width: 4.5rem;
@@ -661,15 +631,6 @@ a.c-pub-byline:hover strong {
 
 .c-pub-hero__cover img {
   object-fit: cover;
-}
-
-.c-pub-hero__identity {
-  display: flex;
-  min-width: 0;
-  max-width: 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
 }
 
 /* A link to the package's pages elsewhere on the site, after its facts. */
@@ -746,7 +707,7 @@ a.c-pub-byline:hover strong {
   background: var(--panel);
   box-shadow: var(--shadow-surface);
   scroll-margin-block-start: calc(
-    var(--mobile-shell-topbar-size, 4rem)
+    var(--mobile-shell-topbar-size)
     + env(safe-area-inset-top, 0rem)
     + 1rem
   );
@@ -989,36 +950,6 @@ a.c-pub-byline:hover strong {
   font-size: var(--text-xs);
 }
 
-/* Skeleton dimensions are local; motion uses the shared skeleton primitive. */
-.c-pub-loading {
-  display: grid;
-  min-height: 60dvh;
-  padding-block: var(--space-8);
-  align-content: start;
-  gap: var(--space-4);
-}
-
-.c-pub-loading__title {
-  width: min(18rem, 60%);
-  height: 2rem;
-}
-
-.c-pub-loading__line {
-  width: min(26rem, 80%);
-  height: 1rem;
-}
-
-.c-pub-loading__grid {
-  display: grid;
-  margin-top: var(--space-4);
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-}
-
-.c-pub-loading__card {
-  height: 8rem;
-}
-
 /* Responsive layout. */
 @media (max-width: 40rem) {
   .c-pub-hero__actions,
@@ -1042,8 +973,7 @@ a.c-pub-byline:hover strong {
 }
 
 @media (forced-colors: active) {
-  .c-pub-card,
-  .c-pub-profile {
+  .c-pub-card {
     border-color: CanvasText;
   }
 
@@ -1063,9 +993,6 @@ a.c-pub-byline:hover strong {
 }
 
 @media (min-width: 40rem) {
-  .c-pub-loading__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 
   .c-pub-release {
     padding-block-start: var(--space-4);

@@ -1,5 +1,4 @@
 import { projectBoundedReleaseRelations, releaseIneligibleComponentIds } from '@daoyuan/registry/domain';
-import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import 'server-only';
 
 import {
@@ -8,6 +7,7 @@ import {
 import {
   publicExactReleaseDetailSchema,
   publicPackageDetailSchema,
+  publicReleaseArtifactUrl,
   publicReleaseAssetsProjectionSchemaV1,
   publicReleaseEntriesProjectionSchema,
   publicReleaseReadmeSchemaV1,
@@ -31,13 +31,13 @@ import {
 import {
   registryReleaseReadmeRawApiPath,
 } from '@daoyuan/registry/domain/routes';
-import { registryEntryCountKey } from '@daoyuan/domain/registry/release-document';
+import { releaseEntryCounts } from '@daoyuan/registry/domain/public-index-query';
 import {
   projectOrderedReleaseAssets,
   projectPublicReleaseEntries,
 } from '@daoyuan/registry/domain/release-document-presentation';
 import { createReadmePreview } from '@daoyuan/domain/readme-preview';
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 
 import * as Effect from 'effect/Effect';
 
@@ -108,8 +108,7 @@ function projectOverview(
     tags: release.tags,
     contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     contentCounts: {
-      ...Object.fromEntries(workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
-        .map((kind) => [kind, release.counts[registryEntryCountKey(kind)]])),
+      ...releaseEntryCounts(release),
       assets: release.counts.assets,
       openingPresets: release.counts.openingPresets,
     },
@@ -124,12 +123,7 @@ function projectOverview(
       sha256: release.artifact.sha256,
       byteLength: release.artifact.byteLength,
       contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-      downloadUrl: release.availability === 'available'
-        ? registryArtifactDownloadApiPath(
-            workshopPackage.packageId,
-            release.version,
-          )
-        : null,
+      downloadUrl: publicReleaseArtifactUrl({ packageId: workshopPackage.packageId, ...release }),
     },
     publishedAt: release.publishedAt,
   });
@@ -201,9 +195,7 @@ function projectRelations(
     conflicts: relations.conflicts,
     ineligibleComponentIds: relations.ineligibleComponentIds,
     truncated: relations.truncated,
-    completeArtifactUrl: verified.release.availability === 'available'
-      ? registryArtifactDownloadApiPath(packageId, version)
-      : null,
+    completeArtifactUrl: publicReleaseArtifactUrl({ packageId, ...verified.release }),
   });
 }
 
@@ -232,21 +224,10 @@ export function createMaterializedRegistryPublicReader(
   const latestPackage = Effect.fn('registry.materialized.public-latest-package')(function* (input: PackageInput) {
     const snapshot = yield* currentSnapshot;
     const detail = createMaterializedRegistryQuery(snapshot).getPackage(input.packageId);
-    if (detail.latestRelease === null) {
-      return publicPackageDetailSchema.parse({
-        packageId: detail.packageId,
-        type: detail.type,
-        publisher: detail.publisher,
-        latestRelease: null,
-      });
-    }
-    const verified = yield* releaseDocument(snapshot, detail.packageId, detail.latestRelease.version);
-    return publicPackageDetailSchema.parse({
-      packageId: detail.packageId,
-      type: detail.type,
-      publisher: detail.publisher,
-      latestRelease: projectOverview(verified),
-    });
+    const latestRelease = detail.latestRelease === null
+      ? null
+      : projectOverview(yield* releaseDocument(snapshot, detail.packageId, detail.latestRelease.version));
+    return publicPackageDetailSchema.parse({ ...detail, latestRelease });
   });
 
   // The Index query throws its refusals, so a throw of these reads is a failure.

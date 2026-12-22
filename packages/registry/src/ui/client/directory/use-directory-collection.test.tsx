@@ -5,7 +5,6 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  consumerDirectoryPageCodec,
   type ConsumerDirectoryPageV1,
 } from '@daoyuan/registry/domain/public-index-query';
 import {
@@ -63,7 +62,7 @@ async function serveDirectoryPage(input: CursorQuery) {
   if (unavailable) throw new Error('continuation unavailable');
   const page = pages.get(input.query.data.cursor);
   if (!page) throw new Error(`No page for cursor ${input.query.data.cursor}`);
-  return { kind: 'directory', projection: consumerDirectoryPageCodec.encode(page) };
+  return { kind: 'directory', projection: page };
 }
 
 /** Preserve Registry client identity within each case for session-shared completion state. */
@@ -99,11 +98,11 @@ describe('directory collection walk', () => {
       status: 'ready',
       failureReason: null,
       registrySnapshotSource: 'current',
-      readOnly: false,
       consumerRegistry: { query },
       releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
       retry: vi.fn(),
       copyPinnedBytesForPreview: vi.fn(),
+      cardManifest: vi.fn(),
     };
   });
 

@@ -3,7 +3,6 @@ import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 
 import { readFailureKind } from '@daoyuan/monitoring/failure-phase';
-import { workshopRegistryPublicationBusinessPort } from '@daoyuan/publication/server/registry-publication-business-port';
 import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain/snapshot-publication';
 
 import { persistenceError, protect, releasePackageRelationIds } from './drizzle-persistence-records';
@@ -111,7 +110,7 @@ describe('the Registry publication persistence port', () => {
 
     expect(error).toBeInstanceOf(RegistryPublicationPersistenceError);
     expect(error).toMatchObject({ code: 'infrastructure', cause: outage });
-    expect(classifyRegistryPublicationFailure(workshopRegistryPublicationBusinessPort, error).failure)
+    expect(classifyRegistryPublicationFailure(error).failure)
       .toMatchObject({ code: 'REGISTRY_PERSISTENCE_UNAVAILABLE', retryable: true });
   });
 
@@ -124,7 +123,7 @@ describe('the Registry publication persistence port', () => {
 
     expect(error).toBe(defect);
     expect(readFailureKind(defect)).toBe('defect');
-    expect(classifyRegistryPublicationFailure(workshopRegistryPublicationBusinessPort, error).failure)
+    expect(classifyRegistryPublicationFailure(error).failure)
       .toMatchObject({ code: 'PUBLICATION_FAILURE_CLASSIFICATION_FAILED', retryable: false });
   });
 });

@@ -145,7 +145,6 @@ function CoverImage({
         event.currentTarget.hidden = true;
       }}
       placeholder="blur"
-      quality={75}
       sizes={sizes}
       src={thumbnail.url}
     />

@@ -6,10 +6,7 @@ import { registryMessages } from '@daoyuan/registry/messages';
 import { useEffect, useRef } from 'react';
 
 import type { ConsumerReleaseAssetItemV1 } from '@daoyuan/registry/domain/release-document-presentation';
-import {
-  ReleaseImageGallery,
-  type ReleaseGalleryImage,
-} from '@daoyuan/release-presentation/ui/client/ReleaseImageGallery';
+import { ReleaseImageGallery } from '@daoyuan/release-presentation/ui/client/ReleaseImageGallery';
 
 export function AssetsSection({
   images,
@@ -39,16 +36,7 @@ export function AssetsSection({
         <h2 id={`${regionId}-assets-title`}>{t("image_assets")}</h2>
         <span className="c-pub-showcase__count">{t("total")} {images.length} {t("items")}</span>
       </div>
-      <ReleaseImageGallery
-        images={images.map((asset): ReleaseGalleryImage | null => (asset === null
-          ? null
-          : {
-            url: asset.url,
-            label: asset.label,
-            width: asset.width,
-            height: asset.height,
-          }))}
-      />
+      <ReleaseImageGallery images={images} />
     </section>
   );
 }

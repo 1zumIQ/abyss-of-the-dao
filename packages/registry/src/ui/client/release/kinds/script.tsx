@@ -8,11 +8,11 @@ import {
 import { entryKindLabelForLocale } from '@daoyuan/registry/domain/presentation';
 import { registryMessages } from '@daoyuan/registry/messages';
 import { entryEnabledBadgeVariant } from '@daoyuan/release-presentation/ui/entry-badge-tones';
+import { EntryModalSummaryHead } from '@daoyuan/release-presentation/ui/EntryModalSummaryHead';
 import { ScriptEntryDetails } from '@daoyuan/release-presentation/ui/ScriptEntryDetails';
 import { Badge } from '@daoyuan/ui/badge';
 
 import type { RegistryEntryKind, RegistryEntrySourceModalProps } from './behavior';
-import { EntryModalSummaryHead } from './modal-parts';
 import { parseCompleteSource } from './source';
 
 function ScriptSourceModal({

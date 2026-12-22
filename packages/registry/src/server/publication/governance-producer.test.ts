@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -31,7 +31,7 @@ type Transaction = Readonly<{ id: number }>;
 
 function sha256Canonical(value: unknown): string {
   return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
+    .update(canonicalizeJson(value), 'utf8')
     .digest('hex');
 }
 
@@ -75,7 +75,8 @@ function requestFixture(input: Readonly<{
 }>): RegistryPublicationRequestRead {
   const sourceEnvelope = input.sourceEnvelope
     ?? registrySnapshotPublicationSourceCodec.encode(input.target.source);
-  const decoded = registrySnapshotPublicationSourceCodec.decode(sourceEnvelope);
+  const source = registrySnapshotPublicationSourceCodec.decode(sourceEnvelope).data;
+  if (source.kind === 'release_published') throw new Error('Expected a governance source');
   const failureEnvelope = input.status === 'failed'
     ? registryPublicationFailureCodec.encode({
         code: 'GOVERNANCE_TEST_FAILURE',
@@ -88,7 +89,7 @@ function requestFixture(input: Readonly<{
     requestId: input.requestId,
     environment: 'preview',
     trustDomain: 'preview',
-    kind: input.target.source.kind,
+    kind: source.kind,
     idempotencyKey: input.idempotencyKey,
     packageRecordId: PACKAGE_RECORD_ID,
     releaseId: null,
@@ -97,7 +98,7 @@ function requestFixture(input: Readonly<{
     sourceAvailabilityRevision: input.target.source.availabilityRevision,
     sourceChangedAt: input.target.sourceChangedAt,
     sourceEnvelope,
-    source: decoded.data,
+    source,
     sourceHash: sha256Canonical(sourceEnvelope),
     status: input.status,
     allocatedGeneration: input.status === 'succeeded' ? '1' : null,
@@ -140,7 +141,6 @@ function createHarness(input: Readonly<{
     ]
   >(async () => input.target);
   const authority: RegistryAvailabilityAuthorityPersistence<Transaction> = {
-    lockPackageWithdrawalReservation: async () => unexpected(),
     readCurrentPackageAvailabilityTarget,
     readCurrentReleasePackageAuthorityBase: async () => unexpected(),
     readCurrentReleaseAvailabilityTarget: async () => unexpected(),
@@ -162,7 +162,6 @@ function createHarness(input: Readonly<{
       status: 'pending',
       sourceEnvelope: preparation.sourceEnvelope,
     }),
-    releaseDocumentObject: null,
   }));
   const publication = {
     readRequestByIdempotencyKey,

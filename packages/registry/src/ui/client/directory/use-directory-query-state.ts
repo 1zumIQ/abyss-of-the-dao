@@ -7,7 +7,6 @@ import {
 } from 'nuqs';
 
 import {
-  DEFAULT_PACKAGE_LIST_PAGE_SIZE,
   packageListTypeFilterSchemaV1,
   registrySearchQuerySchemaV1,
   type PackageListQueryScopeV1,
@@ -21,7 +20,6 @@ import {
   publicDirectorySorts,
   type PublicDirectorySort,
 } from '@daoyuan/registry/domain/directory-sort';
-import type { PublicDirectoryQuery } from '@daoyuan/registry/domain/presentation';
 
 const QUERY_URL_OPTIONS = Object.freeze({
   history: 'replace' as const,
@@ -44,7 +42,7 @@ function sanitizeSearchQuery(value: string): string | null {
  * no page position to deep-link to and every query starts at the first page.
  */
 export function useDirectoryQueryState(): {
-  query: PublicDirectoryQuery;
+  query: PackageListQueryScopeV1;
   setQuery: (query: string | null) => void;
   setType: (type: PackageListQueryScopeV1['type']) => void;
   setTag: (tag: WorkshopPackageTagId | null) => void;
@@ -71,8 +69,8 @@ export function useDirectoryQueryState(): {
     const parsed = workshopPackageTagIdSchema.safeParse(rawTag);
     return parsed.success ? parsed.data : null;
   }, [rawTag]);
-  const directoryQuery = useMemo<PublicDirectoryQuery>(() => (
-    Object.freeze({ query, type, tag, cursor: null, limit: DEFAULT_PACKAGE_LIST_PAGE_SIZE })
+  const directoryQuery = useMemo<PackageListQueryScopeV1>(() => (
+    Object.freeze({ query, type, tag })
   ), [query, tag, type]);
 
   const setQuery = useCallback((next: string | null) => {

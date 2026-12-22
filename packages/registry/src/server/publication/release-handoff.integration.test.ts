@@ -48,7 +48,7 @@ async function prepareReleaseRequest(fence: ReturnType<typeof initialPublication
     const current = await publication.assertCurrentAttempt(transaction, fence);
     if (!current.ok) throw new Error('Publication attempt is not current');
     const pkg = await registry.readReleasePackageProjection(transaction, { packageRecordId: ids.packageRecord, environment: 'preview' });
-    if (pkg?.type !== 'mod') throw new Error('Publication fixture has no publisher authority');
+    if (pkg.package.type !== 'mod') throw new Error('Publication fixture has no publisher authority');
     const { version } = sourceLineage;
     const release = {
       version, availability: 'available' as const, displayName: 'Registry handoff',
@@ -70,8 +70,8 @@ async function prepareReleaseRequest(fence: ReturnType<typeof initialPublication
       sourceEnvelope: registrySnapshotPublicationSourceCodec.encode({
         kind: 'release_published', releasePublicationId: fence.releasePublicationId,
         plannedReleaseId: ids.plannedRelease, release, publisherAuthority: pkg.publisherAuthority,
-        package: { packageRecordId: ids.packageRecord, packageId, type: 'mod', publisher: pkg.publisher },
-        targetPackage: { packageId, type: 'mod', availability: 'available', publisher: pkg.publisher, releases: [release] },
+        package: { packageRecordId: ids.packageRecord, packageId, type: 'mod', publisher: pkg.package.publisher },
+        targetPackage: { packageId, type: 'mod', availability: 'available', publisher: pkg.package.publisher, releases: [release] },
       }),
     });
   });

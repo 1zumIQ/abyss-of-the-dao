@@ -8,6 +8,7 @@ import {
 } from '@daoyuan/registry/domain/errors';
 import {
   packageListQueryCodec,
+  publicReleaseArtifactUrl,
   publisherPackageListQueryCodec,
   registryTargetsQueryCodec,
 } from '@daoyuan/registry/domain/contracts';
@@ -291,7 +292,7 @@ describe('materialized Registry public query', () => {
     const registry = query();
     const detail = registry.getPackage(alphaPackageId);
     const history = registry.getReleaseHistory(alphaPackageId);
-    const release = registry.getExactRelease(alphaPackageId, '3.0.0');
+    const { release } = registry.getConsumerExactReleasePage(alphaPackageId, '3.0.0');
 
     expect(detail.latestRelease).toMatchObject({
       version: '2.0.0',
@@ -310,23 +311,16 @@ describe('materialized Registry public query', () => {
         sha256: sha('f'),
         mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
       },
-      releaseDocument: {
-        pathname: `packages/${records.alpha}/releases/3.0.0/release-document.json`,
-      },
     });
-    expect('pathname' in release.artifact).toBe(false);
-    expect('downloadUrl' in release.artifact).toBe(false);
+    expect(Object.keys(release.artifact).sort()).toEqual(['byteLength', 'mediaType', 'sha256']);
+    expect(publicReleaseArtifactUrl(release)).toBeNull();
 
-    const available = registry.getExactRelease(alphaPackageId, '2.0.0');
-    expect(available).toMatchObject({
-      availability: 'available',
-      artifact: {
-        downloadUrl:
-          `/workshop/api/registry/packages/${encodeURIComponent(alphaPackageId)}`
-          + '/releases/2.0.0/artifact',
-      },
-    });
-    expect('pathname' in available.artifact).toBe(false);
+    const { release: available } = registry.getConsumerExactReleasePage(alphaPackageId, '2.0.0');
+    expect(available.availability).toBe('available');
+    expect(Object.keys(available.artifact).sort()).toEqual(['byteLength', 'mediaType', 'sha256']);
+    expect(publicReleaseArtifactUrl(available)).toBe(
+      `/workshop/api/registry/packages/${encodeURIComponent(alphaPackageId)}/releases/2.0.0/artifact`,
+    );
   });
 
   it('keeps an all-yanked available package exact-addressable but out of discovery', async () => {
@@ -336,15 +330,20 @@ describe('materialized Registry public query', () => {
       packageId: allYankedPackageId,
       latestRelease: null,
     });
-    expect(registry.getLatestRelease(allYankedPackageId)).toBeNull();
     expect(registry.getReleaseHistory(allYankedPackageId).releases).toMatchObject([
       { version: '1.0.0', availability: 'yanked' },
     ]);
-    expect(registry.getExactRelease(allYankedPackageId, '1.0.0')).toMatchObject({
+    expect(registry.getConsumerExactReleasePage(allYankedPackageId, '1.0.0').release).toMatchObject({
       availability: 'yanked',
     });
     await expect(registry.listPackages(listQuery({ query: 'Only yanked release' })))
       .resolves.toEqual({ items: [], nextCursor: null });
+  });
+
+  it('refuses to offer a release whose download path exceeds the public limit', () => {
+    const release = { packageId: `mod:${publisherA}.${'a'.repeat(2_048)}`, version: '1.0.0' };
+    expect(() => publicReleaseArtifactUrl({ ...release, availability: 'available' })).toThrow();
+    expect(publicReleaseArtifactUrl({ ...release, availability: 'yanked' })).toBeNull();
   });
 
   it('projects publishers from the same Index and excludes their non-discoverable packages', async () => {
@@ -385,7 +384,7 @@ describe('materialized Registry public query', () => {
       'PACKAGE_NOT_FOUND',
     );
     expectRegistryCode(
-      () => registry.getExactRelease(withdrawnPackageId, '1.0.0'),
+      () => registry.getConsumerExactReleasePage(withdrawnPackageId, '1.0.0'),
       'PACKAGE_NOT_FOUND',
     );
     expectRegistryCode(
@@ -393,7 +392,7 @@ describe('materialized Registry public query', () => {
       'PUBLISHER_NOT_FOUND',
     );
     expectRegistryCode(
-      () => registry.getExactRelease(alphaPackageId, '9.0.0'),
+      () => registry.getConsumerExactReleasePage(alphaPackageId, '9.0.0'),
       'RELEASE_NOT_FOUND',
     );
   });

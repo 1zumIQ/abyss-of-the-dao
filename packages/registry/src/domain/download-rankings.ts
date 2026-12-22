@@ -2,9 +2,11 @@ import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-enve
 import { z } from 'zod';
 
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { registrySha256Schema } from '@daoyuan/domain/registry/authority';
 
 const DownloadRankingSchemaVersion = 1 as const;
 export const PackageDownloadCountsMaxItems = 60 as const;
+export const DownloadRankingMaxPageSize = 100 as const;
 
 const downloadCountSchemaV1 = z.number().int().nonnegative().safe();
 
@@ -64,9 +66,9 @@ const downloadRankingItemSchemaV1 = z.object({
 export const downloadRankingPageDataSchemaV1 = z.object({
   asOf: z.iso.datetime({ offset: true }),
   pn: z.number().int().positive().safe(),
-  ps: z.number().int().positive().max(100).safe(),
+  ps: z.number().int().positive().max(DownloadRankingMaxPageSize).safe(),
   totalItems: z.number().int().nonnegative().safe(),
-  items: z.array(downloadRankingItemSchemaV1).max(100),
+  items: z.array(downloadRankingItemSchemaV1).max(DownloadRankingMaxPageSize),
 });
 
 export const downloadRankingPageCodec = createSingleVersionEnvelopeCodec({
@@ -109,7 +111,7 @@ export const packageDownloadCountCodec = createSingleVersionEnvelopeCodec({
 
 const downloadRankingSnapshotDataSchemaV2 = z.object({
   asOf: z.iso.datetime({ offset: true }),
-  registryIdentity: z.string().regex(/^[0-9a-f]{64}$/u),
+  registryIdentity: registrySha256Schema,
   rankedPackageIds: z.array(packageIdSchemaV1),
   visiblePackageCounts: z.record(packageIdSchemaV1, downloadCountSchemaV1),
 }).superRefine((snapshot, context) => {

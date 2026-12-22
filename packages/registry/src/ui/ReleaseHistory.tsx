@@ -5,6 +5,7 @@ import { registryMessages } from '@daoyuan/registry/messages';
 
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 
+import type { ConsumerPackagePageV1 } from '@daoyuan/registry/domain/public-index-query';
 import {
   exactReleasePageRoute,
   formatPublishedDate,
@@ -16,12 +17,10 @@ import { Badge } from '@daoyuan/ui/badge';
 interface ReleaseHistoryProps {
   history: Readonly<{
     packageId: string;
-    releases: readonly Readonly<{
-      version: string;
-      displayName: string;
-      publishedAt: string;
-      availability: 'available' | 'yanked';
-    }>[];
+    releases: readonly Pick<
+      ConsumerPackagePageV1['history']['releases'][number],
+      'version' | 'displayName' | 'publishedAt' | 'availability'
+    >[];
   }>;
   selectedVersion: string | null;
   latestAvailableVersion: string | null;

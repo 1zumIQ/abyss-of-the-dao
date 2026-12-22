@@ -7,7 +7,7 @@ import { registryMessages } from '@daoyuan/registry/messages';
 
 import { useCallback, useMemo } from 'react';
 
-import { packageListQueryCodec } from '@daoyuan/registry/domain/contracts';
+import { DEFAULT_PACKAGE_LIST_PAGE_SIZE, packageListQueryCodec } from '@daoyuan/registry/domain/contracts';
 import { workshopDirectoryPath } from '@daoyuan/registry/domain/presentation';
 import type {
   ConsumerDirectoryPackageActionProps,
@@ -86,7 +86,7 @@ export function ConsumerDirectoryPage({
   const { type, tag } = query;
   const registryQuery = useMemo(() => ({
     kind: 'directory' as const,
-    query: packageListQueryCodec.encode({ cursor: null, type, tag, query: null, limit: 60 }),
+    query: packageListQueryCodec.encode({ cursor: null, type, tag, query: null, limit: DEFAULT_PACKAGE_LIST_PAGE_SIZE }),
   }), [tag, type]);
   const routeKey = workshopDirectoryPath({ query: null, type, tag });
   const pinned = usePinnedDirectoryProjection({

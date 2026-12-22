@@ -6,6 +6,7 @@ import { registryMessages } from '@daoyuan/registry/messages';
 import {
   type WorkshopModalAssetDataV4,
 } from '@daoyuan/domain/modal-asset';
+import { worldbookRecursionDisabled } from '@daoyuan/domain/entry-content/facts';
 import { ModalEntryLayout } from '@daoyuan/modal/entry';
 
 import type {
@@ -16,6 +17,7 @@ import {
   entryKindLabelForLocale,
   worldbookPositionLabelsForLocale,
 } from '@daoyuan/registry/domain/presentation';
+import { EntryModalSummaryHead } from '@daoyuan/release-presentation/ui/EntryModalSummaryHead';
 import { openingModeLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 import {
   entryEnabledBadgeVariant,
@@ -26,7 +28,7 @@ import { Badge } from '@daoyuan/ui/badge';
 
 import { ConsumerReleaseTextFragment } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseTextFragment';
 import { WorkshopEntryModalContent } from '../WorkshopEntryModalContent';
-import { EntryDetailSettings, EntryModalSummaryHead, registryEntryKind } from './kinds';
+import { EntryDetailSettings, registryEntryKind } from './kinds';
 
 type WorkshopEntryDocument = WorkshopModalAssetDataV4['document'];
 
@@ -56,9 +58,7 @@ function WorkshopEntryHeaderMeta({
 }>) {
   const t = useTranslations(registryMessages);
   const { worldbook } = entity;
-  const isRecursionSafe =
-    worldbook.extensions.exclude_recursion === true &&
-    worldbook.extensions.prevent_recursion === true;
+  const isRecursionSafe = worldbookRecursionDisabled(worldbook.extensions);
   return (
     <>
       <Badge variant={entryEnabledBadgeVariant(worldbook.enabled)}>
