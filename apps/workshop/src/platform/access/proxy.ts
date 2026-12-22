@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
-import { WORKSHOP_OPENING_PRESETS_EMBED_PATH } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_DATABASE_COLUMNS_PATH, WORKSHOP_OPENING_PRESETS_EMBED_PATH } from '@daoyuan/content/workshop-identity';
 import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 import type { WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 import {
@@ -120,6 +120,7 @@ export function classifyWorkshopAccessRequest(
   }
   if (
     pathname === WORKSHOP_HEALTHZ_PATH
+    || pathname === WORKSHOP_DATABASE_COLUMNS_PATH
     || isPathOrDescendant(pathname, WORKSHOP_READINESS_ROOT_PATH)
   ) {
     return 'monitoring-machine';
