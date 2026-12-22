@@ -104,6 +104,7 @@ methods retain their own method rejection contract.
 | `/workshop/api/configurations` and every route under it | GET, HEAD, POST, PATCH, DELETE | Retired: 410 private/no-store when enabled; disabled zone 404. No legacy configuration storage or execution. | Retired configurations transport |
 | `/workshop/api/drafts/[draftId]/assets/[assetId]/preview/[contentVersion]` | GET | Private immutable preview in browser; shared no-store. Blob/content-version identity in URL. | Assets / Blob |
 | `/workshop/api/healthz` | GET | Operational liveness; no-store; excluded from public Registry invalidation. | Monitoring |
+| `/workshop/api/healthz/database` | GET | Anonymous column names for the deployment gate, read from the database on every request; no-store; limited by the artifact rate limiter. | Monitoring |
 | `/workshop/api/internal/maintenance/consumer-cache` | GET | Bearer-authenticated maintenance; no-store. Acknowledges refresh only after page/API invalidation completes. | Registry invalidation adapter |
 | `/workshop/api/readyz/authoring` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Owning readiness component |
 | `/workshop/api/readyz/downloads` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Download-metrics readiness |
