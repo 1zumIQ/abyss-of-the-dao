@@ -21,7 +21,7 @@ type RequestFailure = {
 };
 
 export type ParsedApplausePostRequest =
-  | { ok: true; value: ApplausePostRequest; totalDelta: number }
+  | { ok: true; value: ApplausePostRequest }
   | RequestFailure;
 
 export type ParsedApplauseQuotaRequest =
@@ -109,11 +109,7 @@ export const parseApplausePostRequest = Effect.fn('applause.parse_post_request')
     if (totalDelta > APPLAUSE_MAX_BATCH_DELTA) return failure(413, 'PAYLOAD_TOO_LARGE');
   }
 
-  return {
-    ok: true,
-    value: { schemaVersion: APPLAUSE_SCHEMA_VERSION, increments },
-    totalDelta,
-  };
+  return { ok: true, value: { schemaVersion: APPLAUSE_SCHEMA_VERSION, increments } };
 });
 
 export function parseApplauseQuotaRequest(request: Request): ParsedApplauseQuotaRequest {

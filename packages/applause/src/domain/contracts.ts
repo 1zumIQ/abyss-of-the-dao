@@ -38,12 +38,11 @@ export type ApplauseWeeklyCharacter = {
   week: number;
 };
 
-export type ApplauseFeaturedTopSource = 'previous' | 'current';
-
+/** The first Gallery row, which always shows the previous week; a current-week top is never derived. */
 export type ApplauseFeaturedTop =
   | {
     state: 'ready';
-    source: ApplauseFeaturedTopSource;
+    source: 'previous';
     weekId: string;
     /** Producers emit positive weeks only; readers keep accepting `week >= 0`. */
     characters: ApplauseWeeklyCharacter[];
@@ -51,9 +50,6 @@ export type ApplauseFeaturedTop =
   | {
     state: 'unavailable';
   };
-
-/** Catalog version values are deliberately opaque inside Applause. */
-export type ApplauseVersionKey = string;
 
 export function isNonNegativeSafeInteger(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;

@@ -1,4 +1,5 @@
 import { runCommand } from '@daoyuan/cli/command';
+import { workersDeployArguments } from '@daoyuan/workers-builds/artifact';
 import type { DeployProvision, ProvisionContext } from '@daoyuan/app-manifest/provisions';
 
 /** Check IP has one environment and no secrets. */
@@ -14,12 +15,8 @@ export const checkIpDeploy = {
     await runCommand('pnpm', [
       'exec',
       'wrangler',
-      'versions',
-      'upload',
+      ...workersDeployArguments({ projectRoot: context.workspaceRoot, label: 'Check IP' }, 'upload'),
       '--dry-run',
-      '--config',
-      'dist/server/wrangler.json',
-      '--keep-vars',
     ], options(context));
     return {};
   },

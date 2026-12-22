@@ -114,10 +114,6 @@ export class InertApplauseStore implements ApplauseStorePort {
 
   registerWeeklyConsumer = (): (() => void) => NOOP;
 
-  registerRankingConsumer = (): (() => void) => NOOP;
-
-  registerCharacterConsumer = (): (() => void) => NOOP;
-
   ensureWeeklyRanking = (): Promise<void> => RESOLVED;
 
   refreshWeeklyRanking = (): Promise<void> => RESOLVED;

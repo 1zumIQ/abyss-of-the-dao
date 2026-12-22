@@ -5,7 +5,7 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { useApplauseAuthorizationSource } from '@daoyuan/applause/client/ui-dependencies';
-import { WIKI_APPLAUSE_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
+import { WIKI_APPLAUSE_CONSUMER_POLICY_ID, hasConsumerAuthorization } from '@daoyuan/auth/contracts';
 
 /**
  * De-duplicates one embedded or first-party authentication attempt and drops
@@ -44,14 +44,7 @@ export function useApplauseAuthorization(identity: number): {
   useEffect(() => invalidate, [invalidate]);
 
   const authorize = useCallback((): boolean | Promise<boolean> => {
-    if (
-      session
-      || consumerAuthorizations.some(
-        (authorization) => (
-          authorization.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID
-        ),
-      )
-    ) return true;
+    if (session || hasConsumerAuthorization(consumerAuthorizations, WIKI_APPLAUSE_CONSUMER_POLICY_ID)) return true;
     if (promiseRef.current) return promiseRef.current;
 
     const attempt = attemptRef.current + 1;

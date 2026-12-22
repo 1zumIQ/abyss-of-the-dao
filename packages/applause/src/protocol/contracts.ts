@@ -6,6 +6,14 @@ export {
 } from '@daoyuan/cache/live-stats';
 export const APPLAUSE_ORIGIN_AGE_HEADER = 'X-Applause-Origin-Age';
 
+/** Every Applause API route: one write, and the reads that share an ingress limit. */
+export const APPLAUSE_API_PATHS = {
+  write: '/api/v1/characters/applause',
+  quota: '/api/v1/characters/applause/quota',
+  rankings: '/api/v1/characters/applause/rankings',
+  weeklyRankings: '/api/v1/characters/applause/rankings/weekly',
+} as const;
+
 export const APPLAUSE_ERROR_CODES = [
   'INVALID_REQUEST',
   'METHOD_NOT_ALLOWED',

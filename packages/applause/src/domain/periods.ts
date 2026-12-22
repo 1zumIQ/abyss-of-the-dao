@@ -26,6 +26,11 @@ function isoWeekForCalendarDate(year: number, month: number, day: number): { wee
   return { weekYear, week };
 }
 
+/** The period ID of a calendar month, numbered from 1. */
+export function getApplauseMonthId(year: number, month: number): string {
+  return `${year}-${pad2(month)}`;
+}
+
 export function getBeijingPeriods(date: Date): ApplausePeriods {
   const timestampMs = date.getTime();
   if (!Number.isFinite(timestampMs)) {
@@ -36,7 +41,7 @@ export function getBeijingPeriods(date: Date): ApplausePeriods {
   return {
     day: `${year}-${pad2(month)}-${pad2(day)}`,
     week: `${weekYear}-W${pad2(week)}`,
-    month: `${year}-${pad2(month)}`,
+    month: getApplauseMonthId(year, month),
     year: String(year),
   };
 }
@@ -105,8 +110,17 @@ export function getApplausePeriodEndMs(period: ApplausePeriodKey, id: string): n
   return Date.UTC(Number(match[1]) + 1, 0, 1) - BEIJING_OFFSET_MS;
 }
 
+/** The Monday an ISO week starts on, as a UTC-midnight calendar date; null for an invalid ID. */
+export function getApplauseWeekMonday(id: string): Date | null {
+  const endMs = getApplausePeriodEndMs('week', id);
+  return endMs === null ? null : new Date(endMs + BEIJING_OFFSET_MS - 7 * DAY_MS);
+}
+
+export function applausePeriodsEqual(left: ApplausePeriods, right: ApplausePeriods): boolean {
+  return APPLAUSE_PERIOD_KEYS.every((period) => left[period] === right[period]);
+}
+
 export function periodsMatchInstant(periods: ApplausePeriods, timestampMs: number): boolean {
   if (!Number.isFinite(timestampMs)) return false;
-  const expected = getBeijingPeriods(new Date(timestampMs));
-  return APPLAUSE_PERIOD_KEYS.every((period) => periods[period] === expected[period]);
+  return applausePeriodsEqual(periods, getBeijingPeriods(new Date(timestampMs)));
 }

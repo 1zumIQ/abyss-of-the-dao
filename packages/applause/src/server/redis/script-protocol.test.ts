@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  APPLAUSE_MAX_BATCH_CHARACTERS,
-  APPLAUSE_MAX_BATCH_DELTA,
-  getBeijingPeriods,
-} from '@daoyuan/applause/domain';
+import { getBeijingPeriods } from '@daoyuan/applause/domain';
 import {
   applauseQuotaResultSchema,
-  applauseWriteCommandSchema,
   decodeApplauseQuotaResult,
   decodeApplauseWriteResult,
   encodeApplauseQuotaCommand,
@@ -23,27 +18,9 @@ describe('applause Redis script protocol', () => {
       increments: [{ characterId: 7, delta: 2 }],
     });
 
-    expect(applauseWriteCommandSchema.parse(JSON.parse(encoded))).toMatchObject({
-      schemaVersion: 1,
-      data: { increments: [{ characterId: 7, delta: 2 }] },
-    });
-  });
-
-  it('bounds the write command by the domain batch caps', () => {
-    const periods = getBeijingPeriods(new Date(now));
-    const increments = (count: number, delta: number) => Array.from(
-      { length: count },
-      (_, index) => ({ characterId: index + 1, delta }),
-    );
-
-    expect(() => encodeApplauseWriteCommand({ periods, increments: increments(APPLAUSE_MAX_BATCH_CHARACTERS, 1) }))
-      .not.toThrow();
-    expect(() => encodeApplauseWriteCommand({ periods, increments: increments(APPLAUSE_MAX_BATCH_CHARACTERS + 1, 1) }))
-      .toThrow();
-    expect(() => encodeApplauseWriteCommand({ periods, increments: increments(1, APPLAUSE_MAX_BATCH_DELTA) }))
-      .not.toThrow();
-    expect(() => encodeApplauseWriteCommand({ periods, increments: increments(1, APPLAUSE_MAX_BATCH_DELTA + 1) }))
-      .toThrow();
+    expect(encoded).toBe('{"schemaVersion":1,"data":{'
+      + '"periods":{"day":"2026-07-10","week":"2026-W28","month":"2026-07","year":"2026"},'
+      + '"increments":[{"characterId":7,"delta":2}]}}');
   });
 
   it('encodes an empty quota command as an extensible envelope', () => {

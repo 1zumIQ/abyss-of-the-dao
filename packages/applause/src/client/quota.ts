@@ -31,7 +31,6 @@ export type ApplauseQuotaBroadcastMessage = z.output<typeof quotaBroadcastDataSc
 export type ApplauseQuotaSessionRecord = z.output<typeof quotaSessionDataSchema>;
 
 type LocalAuthority = {
-  resetDeadlineMono: number;
   /** HTTP Date from the server response, used to reject older local authority. */
   authorityAtEpochMs?: number;
 };
@@ -40,6 +39,8 @@ export type ApplauseQuotaAuthority = ApplauseQuotaValue & LocalAuthority;
 export type ApplauseCharacterQuotaAuthority = ApplauseCharacterQuotaValue & LocalAuthority;
 
 export type ApplauseQuotaAuthorities = {
+  /** When the authorities' day ends, on the receiver's monotonic clock. */
+  resetDeadlineMono: number;
   account: ApplauseQuotaAuthority;
   characters: ApplauseCharacterQuotaAuthority[];
 };
@@ -65,12 +66,6 @@ export type ApplauseQuotaSnapshot = ApplauseQuotaDimensionSnapshot & {
   effectiveRemaining: number;
   limitingDimension: 'account' | 'character';
 };
-
-function isDayId(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const end = getApplausePeriodEndMs('day', value);
-  return end !== null;
-}
 
 function parseHttpDate(value: string | null): number | null {
   if (!value || value !== value.trim()) return null;
@@ -262,10 +257,10 @@ export function parseApplauseQuotaAuthorities(
   )) return null;
   const authority = {
     ...window,
-    resetDeadlineMono: receivedAtMono + Math.max(0, window.resetAtEpochMs - serverDateEpochMs),
     authorityAtEpochMs: serverDateEpochMs,
   };
   return {
+    resetDeadlineMono: receivedAtMono + Math.max(0, window.resetAtEpochMs - serverDateEpochMs),
     account: { policy: APPLAUSE_QUOTA_POLICY, remaining: rateLimit.account.remaining, ...authority },
     characters: rateLimit.characters.map(({ characterId, remaining }) => ({
       policy: APPLAUSE_CHARACTER_QUOTA_POLICY, characterId, remaining, ...authority,
@@ -282,7 +277,10 @@ export function getClientBeijingDayWindow(wallNowMs: number): QuotaWindow | null
   return resetAtEpochMs === null ? null : { dayId, resetAtEpochMs };
 }
 
-const dayIdSchema = z.string().refine(isDayId, 'Invalid Beijing day id');
+const dayIdSchema = z.string().refine(
+  (value) => getApplausePeriodEndMs('day', value) !== null,
+  'Invalid Beijing day id',
+);
 const resetAtEpochMsSchema = z.number().int().safe().positive();
 const activeCharacterIdSchema = z.number().int().safe().positive().refine(
   (characterId) => Boolean(getActiveApplauseCharacterById(characterId)),
