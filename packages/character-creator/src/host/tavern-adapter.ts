@@ -34,7 +34,12 @@ export const worldbookSchema = z.object({
 }).catchall(z.json());
 export type OpeningWorldbook = z.infer<typeof worldbookSchema>;
 export type OpeningMessage = z.infer<typeof openingMessageSchema>;
-export type OpeningMessages = { target: OpeningTarget; message: OpeningMessage; reply: OpeningMessage | null; messageCount: number };
+export type OpeningMessages = {
+  target: OpeningTarget; message: OpeningMessage;
+  /** What Tavern recorded between floor zero and the reply for tool calls; `messageCount` leaves these out. */
+  toolMessages: OpeningMessage[];
+  reply: OpeningMessage | null; messageCount: number;
+};
 export type OpeningCapture = OpeningMessages & { metadata: z.infer<typeof jsonObjectSchema>; worldbookName: string | null };
 
 const MVU_REPLY_MARKER = '<StatusPlaceHolderImpl/>';
@@ -169,7 +174,8 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     }
     const replyIndex = openingReplyIndex(chat);
     const reply = chat[replyIndex] === undefined ? null : liveMessage(chat, replyIndex);
-    return { target, message, reply, messageCount: chat.length - replyIndex + 1 };
+    const toolMessages = chat.slice(1, replyIndex).map((_message, index) => liveMessage(chat, index + 1));
+    return { target, message, toolMessages, reply, messageCount: chat.length - replyIndex + 1 };
   };
   const capture = (): OpeningCapture => {
     const current = currentChat();
@@ -186,7 +192,8 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     const replyIndex = openingReplyIndex(list.slice(1));
     const savedReply = list[replyIndex + 1];
     const reply = savedReply === undefined ? null : parseHost(['chatFile', replyIndex + 1], hostMessageSchema, savedReply);
-    return { target, message, reply, messageCount: list.length - replyIndex, metadata,
+    const toolMessages = list.slice(2, replyIndex + 1).map((saved, index) => parseHost(['chatFile', index + 2], hostMessageSchema, saved));
+    return { target, message, toolMessages, reply, messageCount: list.length - replyIndex, metadata,
       worldbookName: parseHost(['chatFile', 0, 'chat_metadata', 'world_info'], worldbookNameSchema, metadata.world_info ?? null) };
   };
   const readWorldbook = async (scope: HostOperationScope, name: string): Promise<OpeningWorldbook | null> => {
@@ -313,7 +320,7 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
       // read still proves persistence.
       await host.saveWorldbook(scope, name, worldbook);
     },
-    setMessage: async (target: OpeningTarget, message: OpeningMessage): Promise<void> => {
+    setMessage: async (target: { messageId: number }, message: OpeningMessage): Promise<void> => {
       // Keep native swipe_info wrappers intact. The helper's message overload
       // resets that array, and its swiped overload unwraps extra incorrectly.
       // This synchronous slot update is persisted by the host's saveChat lock.

@@ -196,6 +196,17 @@ function sameReplyContent(a: OpeningMessage, b: OpeningMessage): boolean {
     && jsonEqual(messageValues(a), messageValues(b));
 }
 
+/** The opening's messages in chat order. */
+function openingFloors({ message, toolMessages, reply }: OpeningMessages): OpeningMessage[] {
+  return [message, ...toolMessages, ...reply ? [reply] : []];
+}
+
+/** Whether both are one message, edited or not. Tavern dates every message but its own tool records. */
+function isSameMessage(a: OpeningMessage, b: OpeningMessage | undefined): boolean {
+  return b !== undefined && a.send_date === b.send_date && (a.send_date !== undefined || a.is_system === true)
+    && a.is_user === b.is_user && (a.is_system ?? false) === (b.is_system ?? false);
+}
+
 function hasOwnWorldbook(book: OpeningWorldbook, pending: OpeningPending): boolean {
   return [book, ...Object.values(book.entries)].some((value, index) => {
     const extra = jsonObjectSchema.safeParse(value.extra);
@@ -855,8 +866,28 @@ export async function createCharacterCreatorSession(
     // another window saved while the model wrote. Refuse them when that window changed
     // the opening, or when the saved chat cannot be read.
     let refusal: unknown;
-    /** Floor zero as this page last read and last held it. */
-    let known: OpeningMessage[] = [];
+    /** The opening's messages as this page last read and last held them. */
+    let known: OpeningMessage[][] = [openingFloors(memory)];
+    /** Takes over what another window changed in the messages before the reply. */
+    const adoptSavedMessages = async (page: OpeningCapture, saved: OpeningCapture) => {
+      const live = openingFloors(page);
+      for (const [index, message] of openingFloors(saved).slice(0, page.toolMessages.length + 1).entries()) {
+        // A message this page has only just written has no other version yet.
+        const versions = known.flatMap((floors) => floors[index] ?? []);
+        if (!versions.length || (index > 0 && !isSameMessage(message, live[index]))) continue;
+        if ([...versions, live[index]!].some((version) => jsonEqual(message, version))) continue;
+        const adopted = structuredClone(message);
+        if (index === 0) preserveActiveEjsFlag(adopted, page.message, pending.target.swipeId);
+        await adapter.setMessage({ messageId: index }, adopted);
+      }
+    };
+    // A save writes the page's whole chat. A processed reply already saved with
+    // other content is newer than this page, so keep it and recovery.
+    const requireSavedReply = (page: OpeningMessage, saved: OpeningMessage | null) => {
+      if (!saved || !hasParsedReply(saved, pending) || sameReplyContent(saved, page)) return;
+      throw new CreatorError('The saved first turn changed in another window. Refresh the chat, then continue the opening.', undefined,
+        'The saved first turn changed in another window. Refresh the chat, then continue the opening. Changed fields: /reply.');
+    };
     const takeOverSavedChat = async () => {
       // Independent of Stop: Tavern can still save the reply it is stopping.
       const reading = createHostOperationScope({ operation: 'opening reply save', ...clock });
@@ -869,25 +900,23 @@ export async function createCharacterCreatorSession(
       try {
         if (result.status === 'rejected') throw result.reason;
         const { value: saved } = result;
-        // An extension's save during the turn can already hold this very reply.
-        const own = saved.reply && page.reply && saved.reply.send_date !== undefined && saved.reply.send_date === page.reply.send_date;
-        const other = own ? { ...saved, reply: null, messageCount: saved.messageCount - 1 } : saved;
+        // A save during the turn can already hold messages of this very turn.
+        const live = openingFloors(page);
+        const own = saved.messageCount <= 2 && openingFloors(saved).every((message, index) => index === 0 || isSameMessage(message, live[index]));
+        const other = own ? { ...saved, reply: null, messageCount: 1 } : { ...saved, messageCount: Math.max(2, saved.messageCount) };
         requireBaseline(pending, other);
         requirePageReply({ ...page, reply: null }, other);
+        if (page.reply && saved.toolMessages.length === page.toolMessages.length) requireSavedReply(page.reply, saved.reply);
       } catch (error) {
         adapter.refuseSaves();
         throw error;
       }
       const { value: saved } = result;
-      if (!known.some((message) => jsonEqual(saved.message, message))) {
-        const message = structuredClone(saved.message);
-        preserveActiveEjsFlag(message, page.message, pending.target.swipeId);
-        await adapter.setMessage(pending.target, message);
-      }
+      await adoptSavedMessages(page, saved);
       const { metadata, removed } = mergeMetadata(page, saved, pending);
       if (!jsonEqual(metadata, page.metadata)) adapter.setMetadata(metadata, removed);
       const current = adapter.capture();
-      known = [saved.message, current.message];
+      known = [openingFloors(saved), openingFloors(current)];
       metadataBaseline = { memory: saved.metadata, server: saved.metadata, own: current.metadata };
     };
     const beforeReplySave = async () => {
@@ -903,7 +932,7 @@ export async function createCharacterCreatorSession(
       emit({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
       await waitForMvu();
       // A page that was already behind the saved chat takes it over too.
-      known = [adapter.capture().message];
+      known = [openingFloors(adapter.capture())];
       try {
         await cancellableStep(scope, () => adapter.generateReply(scope, pending.setupText, extra, (text) => {
           const [issue] = validateOpeningFirstText(text, 'generated');
@@ -961,12 +990,8 @@ export async function createCharacterCreatorSession(
     requireBaseline(pending, server);
     memory = adapter.capture();
     requireMvuReply(memory);
-    // The save below writes the page's whole chat. A processed reply already
-    // saved with other content is newer than this page, so keep it and recovery.
-    if (server.reply && hasParsedReply(server.reply, pending) && !sameReplyContent(server.reply, memory.reply!)) {
-      throw new CreatorError('The saved first turn changed in another window. Refresh the chat, then continue the opening.', undefined,
-        'The saved first turn changed in another window. Refresh the chat, then continue the opening. Changed fields: /reply.');
-    }
+    requireSavedReply(memory.reply!, server.reply);
+    await adoptSavedMessages(memory, server);
     // Native MVU owns floor one's variables. Finalization changes only the setup
     // text/receipt and saves the current chat; it never restores that reply's data.
     const message = structuredClone(server.message);
