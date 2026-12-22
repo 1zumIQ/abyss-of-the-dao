@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState, type ComponentProps } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -14,6 +14,8 @@ const defaultProps = {
   totalCount: 166, resultCount: 166, activeFilterCount: 0,
   isCollapsed: false, onCollapsedChange: vi.fn(),
 } satisfies ComponentProps<typeof FilterPanel>;
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('FilterPanel', () => {
   it('reports collapsed and expanded state through the desktop control', async () => {
@@ -31,6 +33,21 @@ describe('FilterPanel', () => {
     expect(expandButton).toHaveAttribute('aria-expanded', 'false');
     await user.click(expandButton);
     expect(screen.getByRole('button', { name: "Collapse filter panel" })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('returns to the top at once under reduced motion', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }) as unknown as MediaQueryList);
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    render(<FilterPanel {...defaultProps} />);
+
+    await user.click(screen.getByRole('button', { name: "Back to top" }));
+
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
   });
 
   it('submits the selected version when it participates in a form', () => {

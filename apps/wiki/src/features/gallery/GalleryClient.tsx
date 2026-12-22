@@ -8,17 +8,12 @@ import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Route } from 'next';
-import { publicWikiRoute } from '@/shared/routing/public-route';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQueryState } from 'nuqs';
 import {
   ArrowUpRight,
-  Users,
-  BookOpen,
-  History,
   Menu,
   Settings,
-  Sparkles,
   Store,
   Trophy,
 } from 'lucide-react';
@@ -33,6 +28,7 @@ import { CatalogSearchProgressStatus } from '@/shared/search/CatalogSearchContro
 import { useHydrated } from '@/shared/shell/useHydrated';
 import { useToast } from '@daoyuan/ui/toast';
 import { RankingsToggle } from '@/shared/shell/RankingsToggle';
+import { wikiMainNavigation } from '@/shared/shell/main-navigation';
 import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
 import {
   MobileShellChrome,
@@ -52,7 +48,6 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 import { versionPath } from '@daoyuan/content/versioning';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
 import type { GalleryData, GalleryOrderMode, GalleryPackage, GallerySource } from '@/features/gallery/gallery';
-import { catalogListPath } from '@/shared/routing/catalog-list-path';
 import { gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { useModalInteractionActions, useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
@@ -69,7 +64,6 @@ import {
 } from '@daoyuan/applause/client/provider';
 import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import { useAuth } from '@daoyuan/auth/wiki/client';
-import { fortuneIndexPath } from '@/features/fortune/routes';
 import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
 import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 
@@ -86,6 +80,12 @@ const SOURCE_TITLES = {
   workshop: { mobileTitle: 'workshopCharacters', heading: 'workshopCharacters' },
 } as const satisfies Record<GallerySource['kind'], Readonly<Record<string, keyof typeof messages.en>>>;
 
+const MENU_SECTION_LABELS = {
+  character: 'characterList',
+  lore: 'lore',
+  fortune: 'fortuneLibrary',
+  changelog: 'changelog',
+} as const;
 const NO_PACKAGES: readonly GalleryPackage[] = [];
 
 // Narrow subscriptions: a modal's sequence patch or presence change that keeps
@@ -218,8 +218,7 @@ function GalleryClientContent({
     freezeWeeklyRanking: freezeGridMeasurements,
   });
   const {
-    characterSequenceEntries,
-    getGalleryModalRouteScope,
+    galleryModalOrigin,
     selectCharacter,
     buildCharacterRouteTarget,
     prefetchCharacterRoute,
@@ -233,8 +232,7 @@ function GalleryClientContent({
   useGalleryPendingModalTargetOpening({
     source,
     characters: data.characters,
-    characterSequenceEntries,
-    getGalleryModalRouteScope,
+    galleryModalOrigin,
     consumePendingTarget: consumeShareModalPendingTarget,
   });
 
@@ -401,6 +399,13 @@ function GalleryClientContent({
     weeklyRanking.state,
   ]);
 
+  // The trophy beside the menu opens rankings; the Workshop's gallery offers no fortunes.
+  const menuSections = wikiMainNavigation(version, version ?? defaultVersion).flatMap((item) => (
+    item.section === 'rankings' || (item.section === 'fortune' && version === null)
+      ? []
+      : [{ ...item, labelKey: MENU_SECTION_LABELS[item.section] }]
+  ));
+
   return (
     <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed}>
       <PageScrollProgress label={t('characterBrowsingProgress')} />
@@ -435,12 +440,11 @@ function GalleryClientContent({
           <a className="c-topbar__brand" href="/">{t('daoyuan')}<em>WIKI</em></a>
           <TopbarMenu label={t('characterList')}>
             <nav aria-label={t('wikiMainNavigation')}>
-              <WikiMainNavigationLink href={galleryPath} aria-current="page"><Users aria-hidden="true" />{t('characterList')}</WikiMainNavigationLink>
-              <WikiMainNavigationLink href={catalogListPath('lore', version)}><BookOpen aria-hidden="true" />{t('lore')}</WikiMainNavigationLink>
-              {version === null ? null : (
-                <WikiMainNavigationLink href={fortuneIndexPath(version)}><Sparkles aria-hidden="true" />{t('fortuneLibrary')}</WikiMainNavigationLink>
-              )}
-              <WikiMainNavigationLink href={publicWikiRoute('/changelog')}><History aria-hidden="true" />{t('changelog')}</WikiMainNavigationLink>
+              {menuSections.map(({ section, icon: Icon, href, labelKey }) => (
+                <WikiMainNavigationLink key={section} href={href} aria-current={section === 'character' ? 'page' : undefined}>
+                  <Icon aria-hidden="true" />{t(labelKey)}
+                </WikiMainNavigationLink>
+              ))}
             </nav>
           </TopbarMenu>
           <div className="c-gallery-topbar__version"><VersionControl version={version} onVersionChange={changeVersion} /></div>

@@ -16,6 +16,7 @@ export function FortuneDirectory() {
     setSelectedCategory,
     search,
     preloadSearch,
+    searchPlaceholder,
   } = useFortunePage();
   const { query, setQuery } = useFortuneSearchInput();
   const searchProgress = getCatalogSearchProgress(search);
@@ -36,7 +37,7 @@ export function FortuneDirectory() {
         value={query}
         onValueChange={setQuery}
         onSearchIntent={preloadSearch}
-        placeholder={t(data.stats.byCategory.tiandao || data.stats.byCategory.jiuqi ? 'companionSearch' : 'searchFortunesPlaceholder')}
+        placeholder={t(searchPlaceholder)}
         className="c-fortune-directory__search"
       />
       <FortuneDirectoryList

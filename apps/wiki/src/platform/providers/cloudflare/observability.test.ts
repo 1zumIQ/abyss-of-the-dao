@@ -362,7 +362,7 @@ describe('wiki Cron failures in Sentry', () => {
     // The Worker's own Sentry options: no default integrations, so no dedupe integration.
     const worker = Sentry.withSentry(wikiCloudflareSentryOptions, {
       scheduled: async () => {
-        await dispatchWeeklyCronRevalidation(async () => { throw new TypeError('dispatch failed'); }, {
+        await dispatchWeeklyCronRevalidation('https://wiki.internal', async () => { throw new TypeError('dispatch failed'); }, {
           env: { APPLAUSE_CRON_TOKEN: 'cron-token' },
           scheduledTime: Date.UTC(2026, 11, 6, 16),
         });

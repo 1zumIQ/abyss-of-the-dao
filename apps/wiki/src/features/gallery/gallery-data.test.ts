@@ -4,7 +4,7 @@ import type { CharacterRecord } from '@daoyuan/content/character/domain/contract
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import { createCatalogReader } from '@/shared/catalog/reader';
-import { generatedCatalogSource } from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import { workshopCharacter, workshopImage, TEMPLATE_PACKAGE_ID } from '@/shared/testing/workshop-datasets';
 import {
   projectGalleryCharacter,

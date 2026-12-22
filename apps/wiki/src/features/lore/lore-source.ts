@@ -20,6 +20,7 @@ import {
   type LoreTermLinkSource,
 } from '@daoyuan/content/terms/domain';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
+import type { WikiWorkshopLoreSummary, WikiWorkshopPackage } from '@daoyuan/content/wiki-dataset';
 import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { distinctWikiEntryKeywords } from '@daoyuan/content/wiki-dataset/presentation';
 import {
@@ -46,8 +47,6 @@ import { workshopEntryTermLinks, type WorkshopEntryView } from '@/shared/worksho
  * beside the entry, as a builtin entry route does.
  */
 
-type WorkshopLorePackage = Readonly<{ packageId: string; title: string }>;
-
 type BuiltinLoreSource = Readonly<{ kind: 'builtin'; version: VersionKey }>;
 
 /**
@@ -56,7 +55,7 @@ type BuiltinLoreSource = Readonly<{ kind: 'builtin'; version: VersionKey }>;
  */
 export type WorkshopLoreSource = Readonly<{
   kind: 'workshop';
-  packages: readonly WorkshopLorePackage[];
+  packages: readonly WikiWorkshopPackage[];
   packageId?: string;
 }>;
 
@@ -87,13 +86,7 @@ type LoreEntryView = Readonly<{
 }>;
 
 /** A Workshop Lore summary as the Lore pages show it; its aliases are its keys. */
-export type WorkshopLoreEntry = Readonly<{
-  id: string;
-  packageId: string;
-  category: string;
-  title: string;
-  keys: readonly string[];
-}>;
+export type WorkshopLoreEntry = Readonly<Omit<WikiWorkshopLoreSummary, 'aliases'> & { keys: readonly string[] }>;
 
 export type LoreListEntry = LoreIndexEntry | WorkshopLoreEntry;
 

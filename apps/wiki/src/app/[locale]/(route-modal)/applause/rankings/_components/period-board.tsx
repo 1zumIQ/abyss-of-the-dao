@@ -15,7 +15,7 @@ import {
   enumerateYearlyBoardParams,
   isBoardPeriodId,
 } from '@/features/rankings/rankings-board';
-import { type ApplauseBoardPeriodKind } from '@daoyuan/applause/application';
+import type { ApplauseBoardPeriodKind } from '@/features/rankings/rankings-presentation';
 import { tryResolveWikiBoardPresentation, tryResolveWikiRankingsBoard } from '@/platform/applause';
 import { RankingsBoard } from '@/features/rankings/RankingsBoard';
 import { RankingsBoardChrome } from '@/features/rankings/RankingsBoardChrome';
@@ -25,6 +25,7 @@ import { RankingsBoardUnavailable } from '@/features/rankings/RankingsBoardUnava
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { rankingsBoardPath } from '@/features/rankings/rankings-presentation';
 
 export function rankingsPeriodMetadata(
   kind: ApplauseBoardPeriodKind,
@@ -37,7 +38,7 @@ export function rankingsPeriodMetadata(
   return {
     title: formatWikiTitle(translate(messages, locale, `${kind}PopularityRankings`)),
     description: translate(messages, locale, `${kind}PopularityHistory`),
-    ...localizedPageMetadata(`/applause/rankings/${kind}/${periodId}`, locale),
+    ...localizedPageMetadata(rankingsBoardPath(kind, periodId), locale),
   };
 }
 
@@ -67,11 +68,6 @@ export function RankingsRouteFrame({
       <RankingsBoardShell>
         <RankingsBoardChrome
           period={period}
-          latest={{
-            ...(weeks.length > 0 ? { weekly: weeks[weeks.length - 1] } : {}),
-            ...(months.length > 0 ? { monthly: months[months.length - 1] } : {}),
-            ...(years.length > 0 ? { yearly: years[years.length - 1] } : {}),
-          }}
           periods={{ weekly: weeks, monthly: months, yearly: years }}
         />
         {children}
@@ -84,9 +80,9 @@ export function RankingsRouteFrame({
 export function RankingsPeriodBoard({ kind, periodId }: { kind: ApplauseBoardPeriodKind; periodId: string }) {
   return runPromise(Effect.gen(function* () {
     const board = yield* portStep(() => tryResolveWikiRankingsBoard(kind, periodId));
-    const presentation = board ? (yield* portStep(() => tryResolveWikiBoardPresentation(board))) : undefined;
+    const entries = board ? (yield* portStep(() => tryResolveWikiBoardPresentation(board))) : undefined;
 
-    if (!presentation) {
+    if (!entries) {
       return (
         <RankingsBoardUnavailable
           titleId={`rankings-${kind}-unavailable`}
@@ -94,7 +90,7 @@ export function RankingsPeriodBoard({ kind, periodId }: { kind: ApplauseBoardPer
         />
       );
     }
-    return <RankingsBoard entries={presentation.entries} />;
+    return <RankingsBoard entries={entries} />;
   }));
 }
 

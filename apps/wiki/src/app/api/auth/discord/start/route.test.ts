@@ -2,7 +2,7 @@ import {
   AUTH_FAILURE_ID_HEADER,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-  decodeDiscordAuthStartResponse,
+  discordAuthStartResponseCodec,
   encodeBoundDpopAttempt,
   encodeDiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
@@ -87,7 +87,7 @@ function formRequest(body: unknown = FORM_REQUEST, origin = ORIGIN): NextRequest
 
 describe('/api/auth/discord/start', () => {
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', Buffer.alloc(32, 3).toString('base64'));
     vi.stubEnv('DAOYUAN_AUTH_ORIGIN', ORIGIN);
     vi.stubEnv('DAOYUAN_DISCORD_CLIENT_ID', '123456789012345678');
@@ -157,7 +157,7 @@ describe('/api/auth/discord/start', () => {
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
     const response = await POST(postRequest(body));
-    const decoded = decodeDiscordAuthStartResponse(await response.json());
+    const decoded = discordAuthStartResponseCodec.decode(await response.json()).data;
 
     expect(response.status).toBe(201);
     expect(new URL(decoded!.authorizeUrl).origin).toBe('https://discord.com');

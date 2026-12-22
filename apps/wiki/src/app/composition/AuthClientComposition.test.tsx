@@ -36,7 +36,7 @@ import {
   DPOP_GRANT_SCHEMA_VERSION,
   DPOP_GRANT_TYPE,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-  decodeDiscordAuthStartRequest,
+  discordAuthStartRequestCodec,
   decodeEmbedCookieProbeRequest,
   encodeAuthResultChannelMessage,
   encodeAuthSessionBroadcast,
@@ -92,7 +92,7 @@ const AUTHENTICATED_SESSION = {
   expiresAt: new Date(Date.now() + 60_000).toISOString(),
 } as const;
 
-let submittedStarts: Array<NonNullable<ReturnType<typeof decodeDiscordAuthStartRequest>>> = [];
+let submittedStarts: Array<ReturnType<typeof discordAuthStartRequestCodec.decode>['data']> = [];
 
 const REPLACEMENT_AUTHENTICATED_SESSION = {
   ...AUTHENTICATED_SESSION,
@@ -428,7 +428,7 @@ describe('AuthProvider', () => {
       expect(new URL(this.action).pathname).toBe('/api/auth/discord/start');
       expect(this.target).toBe('_blank');
       const value = new FormData(this).get('request');
-      const decoded = decodeDiscordAuthStartRequest(JSON.parse(String(value)));
+      const decoded = discordAuthStartRequestCodec.decode(JSON.parse(String(value))).data;
       if (!decoded) throw new Error('Expected a current Discord start form');
       submittedStarts.push(decoded);
     });

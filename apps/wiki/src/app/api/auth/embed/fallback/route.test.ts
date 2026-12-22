@@ -20,7 +20,7 @@ function browserRequest(method: 'PUT' | 'DELETE', cookie?: string): Request {
 
 describe('/api/auth/embed/fallback', () => {
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
     vi.stubEnv(
       'DAOYUAN_AUTH_SESSION_SECRET',
       Buffer.alloc(32, 3).toString('base64'),

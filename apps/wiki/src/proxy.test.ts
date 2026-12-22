@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
@@ -8,8 +8,6 @@ const handleWikiProviderZoneRequest = vi.hoisted(() => vi.fn(() => new Response(
   headers: { 'x-zone-result': 'forwarded' },
 })));
 vi.mock('#wiki/provider/zone-proxy', () => ({ handleWikiProviderZoneRequest }));
-
-afterEach(() => vi.unstubAllEnvs());
 
 describe('Wiki hidden locale routing', () => {
   it.each([
@@ -45,16 +43,6 @@ describe('Wiki hidden locale routing', () => {
     expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: path })).toBe(true);
     const response = await proxy(new NextRequest(`https://wiki.example${path}`, { headers: { 'accept-language': 'zh' } }));
     expect(response.headers.get('x-middleware-rewrite')).toBe(`https://wiki.example/zh${path}`);
-  });
-
-  it('negotiates Markdown for Workshop detail pages', async () => {
-    vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
-    const response = await proxy(new NextRequest(`https://wiki.example/lore/workshop/${workshopEntry}`, {
-      headers: { accept: 'text/markdown' },
-    }));
-    expect(response.headers.get('x-middleware-rewrite'))
-      .toBe(`https://wiki.example/md/negotiated/lore/workshop/${workshopEntry}`);
-    expect(response.headers.get('vary')).toBe('Accept');
   });
 
   it('preserves authentication and preference cookies without overriding the request', async () => {
@@ -116,15 +104,6 @@ describe('Wiki hidden locale routing', () => {
     const response = await proxy(new NextRequest(`https://wiki.example${path}`));
     expect(response.headers.get('x-zone-result')).toBe('forwarded');
     expect(response.headers.get('x-middleware-rewrite')).toBeNull();
-  });
-
-  it('negotiates Markdown before selecting a UI locale and retains query parameters', async () => {
-    vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
-    const response = await proxy(new NextRequest('https://wiki.example/v54/characters/Lin?source=agent', {
-      headers: { accept: 'text/markdown', cookie: 'daoyuan.locale=zh' },
-    }));
-    expect(response.headers.get('x-middleware-rewrite')).toBe('https://wiki.example/md/negotiated/v54/characters/Lin?source=agent');
-    expect(response.headers.get('vary')).toBe('Accept');
   });
 
   it('keeps Accept in the Vary set for a localized HTML representation', async () => {

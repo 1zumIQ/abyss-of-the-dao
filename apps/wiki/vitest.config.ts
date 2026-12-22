@@ -52,7 +52,7 @@ export default defineDaoyuanVitestConfig({
       },
       {
         find: /^#publishing\/agent-friendly$/u,
-        replacement: fromProjectRoot('./src/platform/publishing/config/agent-friendly.mjs'),
+        replacement: fromProjectRoot('./src/platform/publishing/config/agent-friendly.ts'),
       },
       {
         find: /^#test\/global-css$/u,

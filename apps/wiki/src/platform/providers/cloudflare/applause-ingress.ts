@@ -1,24 +1,18 @@
 import 'server-only';
 
-import { encodeApplauseErrorResponse } from '@daoyuan/applause/protocol';
+import { APPLAUSE_API_PATHS, encodeApplauseErrorResponse } from '@daoyuan/applause/protocol';
 import * as Effect from 'effect/Effect';
-import * as Result from 'effect/Result';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { portStep } from '@daoyuan/effect-kit/ports';
 
-const applausePath = '/api/v1/characters/applause';
-const readPaths = new Set([
-  `${applausePath}/quota`,
-  `${applausePath}/rankings`,
-  `${applausePath}/rankings/weekly`,
-]);
+import { boundaryPathname } from './boundary-path';
+import { admitIngress, type IngressRateLimiter } from './ingress-rate-limit';
 
-type RateLimiter = {
-  limit(input: { key: string }): Promise<{ success: boolean }>;
-};
+const { write: writePath, ...reads } = APPLAUSE_API_PATHS;
+const readPaths: ReadonlySet<string> = new Set(Object.values(reads));
+
 type ApplauseIngressBindings = {
-  APPLAUSE_WRITE_RATE_LIMITER?: RateLimiter;
-  APPLAUSE_READ_RATE_LIMITER?: RateLimiter;
+  APPLAUSE_WRITE_RATE_LIMITER?: IngressRateLimiter;
+  APPLAUSE_READ_RATE_LIMITER?: IngressRateLimiter;
 };
 
 function applauseIngressError(status: 429 | 503, head: boolean): Response {
@@ -42,19 +36,14 @@ export function checkApplauseIngress(
 ): Promise<Response | undefined> {
   return runPromise(Effect.gen(function* () {
     const { method } = request;
-    const path = new URL(request.url).pathname.replace(/\/$/u, '');
-    const write = method === 'POST' && path === applausePath;
+    const path = boundaryPathname(request)?.replace(/\/$/u, '') ?? '';
+    const write = method === 'POST' && path === writePath;
     const head = method === 'HEAD';
     if (!write && !((method === 'GET' || head) && readPaths.has(path))) return;
 
     const limiter = write ? bindings.APPLAUSE_WRITE_RATE_LIMITER : bindings.APPLAUSE_READ_RATE_LIMITER;
-    if (!limiter) return applauseIngressError(503, head);
-    // Cloudflare supplies this header at ingress. Requests without it (including
-    // local requests) share a bucket instead of trusting a forwarded address.
-    const key = request.headers.get('CF-Connecting-IP') || 'unattributed';
-    const outcome = yield* Effect.result(portStep(() => limiter.limit({ key })));
-    if (Result.isFailure(outcome)) return applauseIngressError(503, head);
-    if (outcome.success.success) return;
-    return applauseIngressError(429, head);
+    const admission = yield* admitIngress(request, limiter);
+    if (admission === 'admitted') return;
+    return applauseIngressError(admission === 'limited' ? 429 : 503, head);
   }));
 }

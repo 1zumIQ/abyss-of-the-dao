@@ -11,7 +11,6 @@ import {
   enumerateWeeklyBoardParams,
   enumerateYearlyBoardParams,
   isBoardPeriodId,
-  monthIdFor,
   resolveWeeklyRankingsBoard,
   tryResolveRankingsBoard,
 } from "./rankings-board";
@@ -36,7 +35,7 @@ describe('rankings board period enumeration', () => {
     expect(enumerateYearlyBoardParams(NOW)).toEqual(['2026']);
   });
 
-  it('accepts only well-formed period ids', () => {
+  it('accepts only ids of real calendar periods', () => {
     expect(isBoardPeriodId('weekly', '2026-W31')).toBe(true);
     expect(isBoardPeriodId('weekly', '2026-W1')).toBe(false);
     expect(isBoardPeriodId('weekly', '2026-07')).toBe(false);
@@ -44,11 +43,8 @@ describe('rankings board period enumeration', () => {
     expect(isBoardPeriodId('monthly', '2026-W31')).toBe(false);
     expect(isBoardPeriodId('yearly', '2026')).toBe(true);
     expect(isBoardPeriodId('yearly', '26')).toBe(false);
-  });
-
-  it('formats month ids with zero padding', () => {
-    expect(monthIdFor(2026, 7)).toBe('2026-07');
-    expect(monthIdFor(2026, 12)).toBe('2026-12');
+    expect(isBoardPeriodId('weekly', '2026-W54')).toBe(false);
+    expect(isBoardPeriodId('monthly', '2026-13')).toBe(false);
   });
 });
 

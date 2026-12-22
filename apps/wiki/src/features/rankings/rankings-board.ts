@@ -4,26 +4,19 @@ import {
   ACTIVE_APPLAUSE_CHARACTERS,
 } from '@daoyuan/content/character/registry';
 import {
+  getApplausePeriodEndMs,
   getBeijingPeriods,
   getPreviousBeijingWeekId,
+  getApplauseMonthId,
+  type ApplausePeriodKey,
 } from '@daoyuan/applause/domain';
-import type {
-  ApplauseBoardPeriodKind,
-  ApplauseRepository,
-  ApplauseRankingsBoardEntry,
-  ApplauseRankingsBoardData,
-} from '@daoyuan/applause/application';
-
+import type { ApplauseRepository } from '@daoyuan/applause/application';
+import type { ApplauseBoardPeriodKind, ApplauseRankingsBoardData } from '@/features/rankings/rankings-presentation';
 import type { ApplauseRankingSnapshots } from '@daoyuan/applause/server/ranking-snapshots';
 import { withholdFromResponseCache } from '@/platform/catalog/response-cache';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-
-export type {
-  ApplauseBoardPeriodKind,
-  ApplauseRankingsBoardData,
-} from '@daoyuan/applause/application';
 
 /**
  * Fixed first historical period. Weeks/months begin at 2026-07; the yearly
@@ -38,18 +31,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const ACTIVE_CHARACTER_IDS = Object.freeze(
   ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId),
 );
-const NAME_BY_CHARACTER_ID = new Map(
-  ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId, name }) => [characterId, name]),
-);
 
-const PERIOD_ID_PATTERNS: Record<ApplauseBoardPeriodKind, RegExp> = {
-  weekly: /^\d{4}-W\d{2}$/,
-  monthly: /^\d{4}-\d{2}$/,
-  yearly: /^\d{4}$/,
-};
+const BOARD_PERIODS = {
+  weekly: 'week',
+  monthly: 'month',
+  yearly: 'year',
+} as const satisfies Record<ApplauseBoardPeriodKind, ApplausePeriodKey>;
 
+/** Whether the id names a real calendar period of the board's kind. */
 export function isBoardPeriodId(kind: ApplauseBoardPeriodKind, value: string): boolean {
-  return PERIOD_ID_PATTERNS[kind].test(value);
+  return getApplausePeriodEndMs(BOARD_PERIODS[kind], value) !== null;
 }
 
 /**
@@ -73,7 +64,7 @@ export function tryResolveRankingsBoard(
         return yield* portStep(() => resolveWeeklyRankingsBoard(periodId, rankingSnapshots, now));
       case 'monthly':
       case 'yearly':
-        return yield* resolvePeriodBoard(kind, periodId, repository, now);
+        return yield* resolvePeriodBoard(kind, periodId, repository);
     }
   }).pipe(
     Effect.catchDefect(Effect.fail),
@@ -84,30 +75,10 @@ export function tryResolveRankingsBoard(
   ));
 }
 
-function pad2(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
-export function monthIdFor(year: number, month: number): string {
-  return `${year}-${pad2(month)}`;
-}
-
-function sortByCountDesc(entries: ApplauseRankingsBoardEntry[]): ApplauseRankingsBoardEntry[] {
-  return entries.sort((left, right) => {
-    const countDelta = right.count - left.count;
-    if (countDelta !== 0) return countDelta;
-    return left.characterId - right.characterId;
-  });
-}
-
-function projectEntries(
-  countFor: (characterId: number) => number | undefined,
-): ApplauseRankingsBoardEntry[] {
-  return sortByCountDesc(ACTIVE_CHARACTER_IDS.map((characterId) => ({
-    characterId,
-    name: NAME_BY_CHARACTER_ID.get(characterId) ?? "Unknown character",
-    count: countFor(characterId) ?? 0,
-  })));
+function projectEntries(counts: ReadonlyMap<number, number>): ApplauseRankingsBoardData['entries'] {
+  return ACTIVE_APPLAUSE_CHARACTERS
+    .map(({ characterId, name }) => ({ characterId, name, count: counts.get(characterId) ?? 0 }))
+    .sort((left, right) => right.count - left.count || left.characterId - right.characterId);
 }
 
 export function resolveWeeklyRankingsBoard(
@@ -121,8 +92,7 @@ export function resolveWeeklyRankingsBoard(
     return {
       period: 'weekly',
       periodId: weekId,
-      generatedAt: snapshot.asOf,
-      entries: projectEntries((characterId) => counts.get(characterId)),
+      entries: projectEntries(counts),
     };
   }));
 }
@@ -131,16 +101,14 @@ const resolvePeriodBoard = Effect.fn('wiki.rankings.resolve-period-board')(funct
   kind: 'monthly' | 'yearly',
   periodId: string,
   repository: Pick<ApplauseRepository, 'readPeriodRankings'>,
-  now: () => Date,
 ): Effect.fn.Return<ApplauseRankingsBoardData, unknown> {
   const counts = yield* portStep(() => repository.readPeriodRankings(
-    ACTIVE_CHARACTER_IDS, kind === 'monthly' ? 'month' : 'year', periodId,
+    ACTIVE_CHARACTER_IDS, BOARD_PERIODS[kind], periodId,
   ));
   return {
     period: kind,
     periodId,
-    generatedAt: now().toISOString(),
-    entries: projectEntries((characterId) => counts.get(characterId)),
+    entries: projectEntries(counts),
   };
 });
 
@@ -149,7 +117,7 @@ export function enumerateWeeklyBoardParams(now: Date): string[] {
   const lastClosedWeekId = getPreviousBeijingWeekId(now);
   const weekIds: string[] = [];
   for (
-    let at = new Date(Date.UTC(APPLAUSE_RANKINGS_HISTORY_ORIGIN.year, 6, 1));
+    let at = new Date(Date.UTC(APPLAUSE_RANKINGS_HISTORY_ORIGIN.year, APPLAUSE_RANKINGS_HISTORY_ORIGIN.month - 1, 1));
     getBeijingPeriods(at).week <= lastClosedWeekId;
     at = new Date(at.getTime() + 7 * DAY_MS)
   ) {
@@ -170,7 +138,7 @@ export function enumerateMonthlyBoardParams(now: Date): string[] {
       ? APPLAUSE_RANKINGS_HISTORY_ORIGIN.month
       : 1;
     const to = year === currentYear ? currentMonth - 1 : 12;
-    for (let month = from; month <= to; month += 1) monthIds.push(monthIdFor(year, month));
+    for (let month = from; month <= to; month += 1) monthIds.push(getApplauseMonthId(year, month));
   }
   return monthIds;
 }

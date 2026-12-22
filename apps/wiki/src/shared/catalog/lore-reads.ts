@@ -30,7 +30,6 @@ import {
 } from '@daoyuan/data/server/catalog';
 import { projectManagedImagesToAssetOrigin } from './image-origin';
 import { listNeighbours } from './list-neighbours';
-import { requireWikiCatalogVersion } from './version';
 
 export type WikiLoreIndexData = LoreIndexData;
 
@@ -46,16 +45,15 @@ export function createLoreReads(
   assetOrigin: () => string | null,
   publishedVersions: () => Promise<readonly VersionKey[]>,
 ) {
-  const getLoreIndexData = Effect.fn('wiki.lore-reads.index-data')(function* (versionValue: unknown) {
-    const version = requireWikiCatalogVersion(versionValue);
+  const getLoreIndexData = Effect.fn('wiki.lore-reads.index-data')(function* (version: VersionKey) {
     return yield* portStep((): Promise<WikiLoreIndexData> => loadLoreCatalogIndex(source, version));
   });
 
   const getLoreCategoryData = Effect.fn('wiki.lore-reads.category-data')(function* (
-    versionValue: unknown,
+    version: VersionKey,
     rawCategory: string,
   ) {
-    const indexData = yield* getLoreIndexData(versionValue);
+    const indexData = yield* getLoreIndexData(version);
     const category = resolveLoreCategory(rawCategory);
     if (!category) return null;
 
@@ -64,7 +62,7 @@ export function createLoreReads(
 
     // A card shows its entry's summary, never the body or images themselves.
     const categoryEntries = yield* Effect.forEach(categoryIndexEntries, (entry) => Effect.map(
-      portStep(() => source.loadLoreEntry(indexData.version, entry.id)),
+      portStep(() => source.loadLoreEntry(version, entry.id)),
       (file) => loreEntryCard(file.entry),
     ), { concurrency: 'unbounded' });
 
@@ -76,11 +74,11 @@ export function createLoreReads(
   });
 
   const getLoreEntryData = Effect.fn('wiki.lore-reads.entry-data')(function* (
-    versionValue: unknown,
+    version: VersionKey,
     rawCategory: string,
     rawEntry: string,
   ) {
-    const indexData = yield* getLoreIndexData(versionValue);
+    const indexData = yield* getLoreIndexData(version);
     const category = resolveLoreCategory(rawCategory);
     if (!category) return null;
 
@@ -90,7 +88,7 @@ export function createLoreReads(
     const indexEntry = indexData.entries.find((entry) => entry.id === parsed.id);
     if (!indexEntry || indexEntry.category !== category || indexEntry.title !== parsed.title) return null;
 
-    const file = yield* portStep(() => source.loadLoreEntry(indexData.version, indexEntry.id));
+    const file = yield* portStep(() => source.loadLoreEntry(version, indexEntry.id));
     if (file.entry.category !== category || !matchesLoreEntrySlug(rawEntry, file.entry)) return null;
     const projectedEntry = projectLoreAssetOrigin(file.entry);
 
@@ -106,7 +104,6 @@ export function createLoreReads(
       entry: projectedEntry,
       previousEntry: previous,
       nextEntry: next,
-      categoryEntries,
     } satisfies LoreEntryData;
   });
 
@@ -125,10 +122,9 @@ export function createLoreReads(
   }
 
   const findLoreSummary = Effect.fn('wiki.lore-reads.summary')(function* (
-    versionValue: unknown,
+    version: VersionKey,
     entry: LoreRecord,
   ) {
-    const version = requireWikiCatalogVersion(versionValue);
     return yield* portStep((): Promise<string | null> => findLoreTermSummary(source, version, entry));
   });
 

@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { fortuneSearchKey } from '@daoyuan/content/search';
 import type { FortuneCategoryId } from '@daoyuan/content/fortune/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { FortuneSummaryData } from '@/features/fortune/contracts';
@@ -18,6 +19,7 @@ import {
   type CatalogSearchState,
 } from '@/shared/search/use-catalog-search';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
+import { readCatalogSearchQuery } from '@/shared/search/search-query';
 import { replaceCatalogSearchQuery, SearchHighlightProvider, useCatalogLocationSearch } from '@/shared/search/SearchHighlight';
 
 type FortunePageContextValue = {
@@ -29,7 +31,10 @@ type FortunePageContextValue = {
   selectFortune: (id: number) => void;
   /** The query results and highlights follow: deferred behind typing. */
   searchQuery: string;
-  setQuery: (value: string) => void;
+  /** Clears the query and the category. */
+  resetFilters: () => void;
+  /** What the search fields suggest: a version with companion fortunes also finds those. */
+  searchPlaceholder: 'companionSearch' | 'searchFortunesPlaceholder';
   descriptions: FortuneDescriptionsState;
   preloadDescriptions: () => void;
   retryDescriptions: () => void;
@@ -60,7 +65,7 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
   const [selectedFortuneId, setSelectedFortuneId] = useState<number | null>(null);
   const locationSearch = useCatalogLocationSearch();
   const query = useMemo(
-    () => new URLSearchParams(locationSearch).get('q') ?? '',
+    () => readCatalogSearchQuery(locationSearch),
     [locationSearch],
   );
   const [descriptionsEnabled, setDescriptionsEnabled] = useState(false);
@@ -79,7 +84,7 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
     enabled: descriptionsEnabled,
   });
   const expectedSearchKeys = useMemo(
-    () => fortuneIds.map((id) => `fortune:${id}`),
+    () => fortuneIds.map(fortuneSearchKey),
     [fortuneIds],
   );
   const searchQuery = useDeferredValue(query);
@@ -107,6 +112,13 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
     replaceCatalogSearchQuery(value);
   }, []);
 
+  const resetFilters = useCallback(() => {
+    replaceCatalogSearchQuery('');
+    setSelectedCategory('all');
+  }, []);
+  const { tiandao, jiuqi } = initialData.stats.byCategory;
+  const searchPlaceholder = tiandao || jiuqi ? 'companionSearch' : 'searchFortunesPlaceholder';
+
   const value = useMemo<FortunePageContextValue>(
     () => ({
       version,
@@ -116,7 +128,8 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
       selectedFortuneId,
       selectFortune,
       searchQuery,
-      setQuery,
+      resetFilters,
+      searchPlaceholder,
       descriptions,
       preloadDescriptions,
       retryDescriptions,
@@ -131,7 +144,8 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
       selectedFortuneId,
       selectFortune,
       searchQuery,
-      setQuery,
+      resetFilters,
+      searchPlaceholder,
       descriptions,
       preloadDescriptions,
       retryDescriptions,

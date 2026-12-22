@@ -1,17 +1,16 @@
 import 'server-only';
 
+import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { notFound, redirect } from 'next/navigation';
 import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/routes';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import {
   createMarkdownDetailResponse,
   renderCharacterMarkdown,
   renderLoreMarkdown,
   renderWorkshopEntryMarkdown,
 } from '@daoyuan/publishing/markdown';
-import { absoluteAgentUrl } from './agent-markdown-paths';
 import { characterMarkdownPath, loreMarkdownPath } from '@daoyuan/publishing/paths';
 import { resolveMetadataBaseUrl } from './site-url';
 import { requirePublishedVersion, wikiCatalog, wikiWorkshopDatasets } from '@/platform/catalog';
@@ -34,53 +33,52 @@ export type WorkshopEntryMarkdownParams = {
   entryId: string;
 };
 
+/** Whether a request names the `/md` address or negotiates Markdown at the page's own. */
 type MarkdownAccessMode = 'direct' | 'negotiated';
 
 export function handleCharacterMarkdownRoute(
   paramsPromise: Promise<CharacterMarkdownParams>,
   mode: MarkdownAccessMode,
-  enabled = true,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    if (!enabled) notFound();
+    if (!isAgentFriendlyEnabled(process.env)) notFound();
 
     const { version: rawVersion, name: rawName } = yield* portStep(() => paramsPromise);
     // A thrown 404 is not stored for a route handler; unusable bytes fail it.
     const version = yield* portStep(() => requirePublishedVersion(rawVersion));
 
-    const resolution = yield* portStep(() => wikiCatalog.resolveCharacterRouteName(version, rawName));
-    if (!resolution) notFound();
+    const character = yield* portStep(() => wikiCatalog.findDatasetCharacterByName(version, rawName));
+    if (!character) notFound();
 
-    if (resolution.matchedBy === 'alias' || !isCanonicalRouteName(rawName, resolution.canonicalName)) {
+    if (!isCanonicalRouteName(rawName, character.name)) {
       redirect(mode === 'direct'
-        ? characterMarkdownPath(version, resolution.canonicalName)
-        : characterPath(version, resolution.canonicalName));
+        ? characterMarkdownPath(version, character.name)
+        : characterPath(version, character.name));
     }
 
     const [charactersForNavigation, loreData] = yield* Effect.all([
       portStep(() => wikiCatalog.getCharacterNavigationEntries(version)),
       portStep(() => wikiCatalog.getLoreIndexData(version)),
     ], { concurrency: 'unbounded' });
-    const markdown = yield* portStep(() => renderCharacterMarkdown({
-      ...resolution,
+    const detail = yield* portStep(() => renderCharacterMarkdown({
+      character,
+      canonicalName: character.name,
       siteUrl: resolveMetadataBaseUrl(),
       version,
       charactersForNavigation,
       loreEntriesForLinks: loreData.entries,
     }));
-    const canonicalUrl = absoluteAgentUrl(characterPath(version, resolution.canonicalName));
 
-    return createMarkdownDetailResponse(markdown, canonicalUrl);
+    return createMarkdownDetailResponse(detail);
   }));
 }
 
 export function handleLoreMarkdownRoute(
   paramsPromise: Promise<LoreMarkdownParams>,
   mode: MarkdownAccessMode,
-  enabled = true,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    if (!enabled) notFound();
+    if (!isAgentFriendlyEnabled(process.env)) notFound();
 
     const { version: rawVersion, category: rawCategory, entry: rawEntry } = yield* portStep(() => paramsPromise);
     // A thrown 404 is not stored for a route handler; unusable bytes fail it.
@@ -97,16 +95,15 @@ export function handleLoreMarkdownRoute(
         : loreEntryPath(version, loreData.entry));
     }
 
-    const markdown = yield* portStep(() => renderLoreMarkdown({
+    const detail = yield* portStep(() => renderLoreMarkdown({
       siteUrl: resolveMetadataBaseUrl(),
       version,
       entry: loreData.entry,
-      characterLinks: characterNavigation.map(({ name, aliases }) => ({ name, aliases })),
+      characterLinks: characterNavigation,
       loreEntriesForLinks: loreData.entries,
     }));
-    const canonicalUrl = absoluteAgentUrl(loreEntryPath(version, loreData.entry));
 
-    return createMarkdownDetailResponse(markdown, canonicalUrl);
+    return createMarkdownDetailResponse(detail);
   }));
 }
 
@@ -120,19 +117,17 @@ export function handleLoreMarkdownRoute(
 export function handleWorkshopEntryMarkdownRoute(
   paramsPromise: Promise<WorkshopEntryMarkdownParams>,
   kind: WikiEntryKind,
-  enabled = true,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    if (!enabled) notFound();
+    if (!isAgentFriendlyEnabled(process.env)) notFound();
 
     const { entryId } = yield* portStep(() => paramsPromise);
     const { workshopPackage, document } = yield* portStep(() => wikiWorkshopDatasets.requireEntry(entryId, kind));
-    const markdown = renderWorkshopEntryMarkdown({
+    return createMarkdownDetailResponse(renderWorkshopEntryMarkdown({
       siteUrl: resolveMetadataBaseUrl(),
       packageId: workshopPackage.packageId,
       packageTitle: workshopPackage.title,
       document,
-    });
-    return createMarkdownDetailResponse(markdown, absoluteAgentUrl(workshopEntryPath(kind, document.id)));
+    }));
   }));
 }

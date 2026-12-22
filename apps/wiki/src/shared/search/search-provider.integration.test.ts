@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { webcrypto } from 'node:crypto';
-import { loadDatasetIndex, loadFortuneIndex, loadLoreIndex } from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import {
   afterEach,
   beforeAll,
@@ -32,7 +32,7 @@ let identity: CatalogSearchIdentity;
 let expectedKeys: string[];
 
 beforeAll(async () => {
-  const index = await loadDatasetIndex('v53');
+  const index = await generatedCatalogSource.loadDatasetIndex('v53');
   identity = {
     sourceVersion: 'v53',
     scope: 'characters',
@@ -70,7 +70,7 @@ describe('Wiki Catalog browser search provider', () => {
   });
 
   it('accepts an immutable cached manifest after a timestamp-only data rebuild', async () => {
-    const pageData = await loadDatasetIndex('v53');
+    const pageData = await generatedCatalogSource.loadDatasetIndex('v53');
     const { manifest } = await generatedCatalogSearchAssets.loadManifest('v53');
     const cachedManifest = {
       ...manifest,
@@ -100,8 +100,8 @@ describe('Wiki Catalog browser search provider', () => {
     ['fortunes', '命之子机', 'fortune:1'],
   ] as const)('supplements complete content fragments in %s', async (scope, query, key) => {
     const dataset = scope === 'lore'
-      ? await loadLoreIndex('v53')
-      : await loadFortuneIndex('v53');
+      ? await generatedCatalogSource.loadLoreIndex('v53')
+      : await generatedCatalogSource.loadFortuneIndex('v53');
     const keys = 'entries' in dataset
       ? dataset.entries.map(({ id }) => `lore:${id}`)
       : dataset.fortunes.map(({ id }) => `fortune:${id}`);

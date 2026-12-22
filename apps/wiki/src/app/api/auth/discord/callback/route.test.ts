@@ -124,7 +124,7 @@ async function dpopCallbackRequest(
 
 describe('/api/auth/discord/callback', () => {
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', Buffer.alloc(32, 3).toString('base64'));
     vi.stubEnv('DAOYUAN_AUTH_ORIGIN', ORIGIN);
     vi.stubEnv('DAOYUAN_DISCORD_CLIENT_ID', '123456789012345678');

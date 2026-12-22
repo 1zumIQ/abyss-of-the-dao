@@ -5,7 +5,7 @@ import { useDocumentShuffleSeed } from '@daoyuan/ui/use-document-shuffle-seed';
 import type { ApplauseFeaturedTop } from '@daoyuan/applause/domain';
 import type { ApplauseWeeklyRankingSnapshot } from '@daoyuan/applause/client/store-contract';
 import { isBuiltinGalleryCharacter, type GalleryCharacter } from '@/features/gallery/gallery';
-import { orderGalleryCharacters, type GalleryFeaturedTop, type GalleryOrderingResult } from './gallery-ordering';
+import { orderGalleryCharacters, type GalleryOrderingResult } from './gallery-ordering';
 import { type GalleryOrderMode } from './gallery';
 
 type UseGalleryOrderingInput = {
@@ -33,19 +33,6 @@ export function useRetainedWeeklyRanking(
   return frozen ? retained.current : weeklyRanking;
 }
 
-function toGalleryFeaturedTop(
-  featuredTop: ApplauseFeaturedTop | undefined,
-): GalleryFeaturedTop | undefined {
-  if (featuredTop?.state !== 'ready') {
-    return featuredTop ? { state: 'unavailable' } : undefined;
-  }
-  return {
-    state: 'ready',
-    source: featuredTop.source,
-    characterIds: featuredTop.characters.map(({ characterId }) => characterId),
-  };
-}
-
 export function useGalleryOrdering({
   candidates,
   searchActive,
@@ -65,7 +52,6 @@ export function useGalleryOrdering({
   return useMemo(() => {
     // Workshop characters have no record number or applause to order by: their gallery keeps its index order.
     if (!candidates.every(isBuiltinGalleryCharacter)) return { characters: [...candidates], appliedMode: 'legacy' };
-    const galleryFeaturedTop = toGalleryFeaturedTop(featuredTop);
 
     return orderGalleryCharacters(candidates, {
       mode,
@@ -75,7 +61,7 @@ export function useGalleryOrdering({
       // placeholder seed never reaches the viewport.
       shuffleSeed: shuffleSeed ?? 0,
       weeklyRanking: orderingWeeklyRanking,
-      featuredTop: galleryFeaturedTop,
+      featuredTop,
       featuredColumnCount,
       featureEnabled,
     });

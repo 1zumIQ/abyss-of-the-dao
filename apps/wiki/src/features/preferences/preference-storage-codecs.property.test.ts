@@ -54,13 +54,13 @@ describe('Wiki preference storage', () => {
   });
 
   it('reads the named cookie wherever it sits, never one whose name it only prefixes', () => {
-    const cookieName = fc.constantFrom('default-portrait', 'default-portrait-x', 'x-default-portrait', 'default', 'other');
+    const cookieName = fc.constantFrom('default-version', 'default-version-x', 'x-default-version', 'default', 'other');
     const cookieValue = fc.string({ maxLength: 6 }).map((value) => value.replace(/[;\s]/gu, ''));
     fc.assert(
       fc.property(fc.array(fc.tuple(cookieName, cookieValue), { maxLength: 6 }), fc.constantFrom(';', '; ', ' ;  '), (pairs, separator) => {
         const cookieString = pairs.map(([name, value]) => `${name}=${value}`).join(separator);
-        expect(readCookieValue('default-portrait', cookieString))
-          .toBe(pairs.find(([name]) => name === 'default-portrait')?.[1]);
+        expect(readCookieValue('default-version', cookieString))
+          .toBe(pairs.find(([name]) => name === 'default-version')?.[1]);
       }),
       { numRuns: 200, seed: 20261228 },
     );

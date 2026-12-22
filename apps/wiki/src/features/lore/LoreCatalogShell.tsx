@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { Button } from '@daoyuan/ui/button';
 import { groupRankedLoreEntries } from '@/features/lore/lore-filtering';
-import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } from '@daoyuan/content/lore/routes';
+import { CATALOG_SEARCH_QUERY_PARAM, readCatalogSearchQuery, withCatalogSearchQuery } from '@/shared/search/search-query';
 import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { LoreDirectory, LoreMobileControls } from "./LoreDirectory";
@@ -65,7 +65,7 @@ export function LoreCatalogShell({
   const locationSearch = useCatalogLocationSearch();
   const searchAvailable = useLoreSearchAvailable(source);
   const query = useMemo(
-    () => (searchAvailable ? readLoreSearchQuery(locationSearch) : ''),
+    () => (searchAvailable ? readCatalogSearchQuery(locationSearch) : ''),
     [locationSearch, searchAvailable],
   );
   const setQuery = useCallback((value: string) => {
@@ -284,8 +284,8 @@ function followLoreAnchorClick(
   const { anchor, url } = target;
   if (!isLoreShellPath(source, url.pathname)) return;
 
-  if (query.trim() && !url.searchParams.has(LORE_SEARCH_QUERY_PARAM)) {
-    anchor.setAttribute('href', withLoreSearchQuery(`${url.pathname}${url.search}${url.hash}`, query));
+  if (query.trim() && !url.searchParams.has(CATALOG_SEARCH_QUERY_PARAM)) {
+    anchor.setAttribute('href', withCatalogSearchQuery(`${url.pathname}${url.search}${url.hash}`, query));
   }
   const href = anchor.getAttribute('href')!;
   if (source.kind === 'workshop' && url.pathname === workshopListPath('lore')) {

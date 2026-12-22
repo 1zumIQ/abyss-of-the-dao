@@ -26,13 +26,6 @@
   border-color: color-mix(in srgb, var(--gold-bright) 52%, transparent);
 }
 
-.c-character-detail-content__actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
 .c-character-modal__media {
   border-right: 0.0625rem solid var(--wiki-modal-line-soft);
   background: var(--panel-soft);
@@ -466,7 +459,7 @@ button.c-version-track__node {
 
 .c-version-track__note {
   min-height: 1em;
-  color: var(--text-faint, var(--text-muted));
+  color: var(--text-faint);
   font-size: 0.6875rem;
   line-height: 1;
   white-space: nowrap;
@@ -654,7 +647,7 @@ button.c-version-track__node:focus-visible,
   transform: translateY(-0.5rem) scale(0.94);
   transition:
     opacity 0.16s ease,
-    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    transform 0.18s var(--ease-out);
 }
 
 .c-action-drawer__panel[data-open="true"] {
@@ -675,7 +668,7 @@ button.c-version-track__node:focus-visible,
   justify-content: center;
   transition:
     opacity 0.16s ease,
-    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    transform 0.18s var(--ease-out);
 }
 
 .c-action-drawer__icon--close {

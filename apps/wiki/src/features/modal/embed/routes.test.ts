@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { characterPath } from '@daoyuan/content/character/routes';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
-import { embedCharacterPath, embedLoreEntryPath, resolveEmbedModalPath, resolveEmbedModalRoute } from './embed-modal-routes';
+import { resolveEmbedModalPath, resolveEmbedModalRoute } from './embed-modal-routes';
 
 const loreEntry = {
   id: 10,
@@ -17,9 +17,9 @@ const slashLoreEntry = {
 
 describe('embed modal route helpers', () => {
   it('builds embed character and lore URLs', () => {
-    expect(embedCharacterPath('v52', '林雪')).toBe('/embed/v52/characters/%E6%9E%97%E9%9B%AA');
-    expect(embedLoreEntryPath('v52', loreEntry)).toBe('/embed/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
-    expect(embedLoreEntryPath('v52', slashLoreEntry)).toBe('/embed/v52/lore/%E5%85%B6%E5%AE%83%E5%BA%95%E5%B1%82%E6%9C%BA%E5%88%B6/1-%E7%A7%98%E5%A2%83~2F%E9%81%97%E8%BF%B9%E7%94%9F%E6%88%90');
+    expect(resolveEmbedModalPath(characterPath('v52', '林雪'))).toBe('/embed/v52/characters/%E6%9E%97%E9%9B%AA');
+    expect(resolveEmbedModalPath(loreEntryPath('v52', loreEntry))).toBe('/embed/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+    expect(resolveEmbedModalPath(loreEntryPath('v52', slashLoreEntry))).toBe('/embed/v52/lore/%E5%85%B6%E5%AE%83%E5%BA%95%E5%B1%82%E6%9C%BA%E5%88%B6/1-%E7%A7%98%E5%A2%83~2F%E9%81%97%E8%BF%B9%E7%94%9F%E6%88%90');
   });
 
   it('keeps a Workshop entry embed on its embed path', () => {

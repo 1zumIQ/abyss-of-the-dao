@@ -1,23 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseAssetOriginConfig } from './config';
+import { parseBareHttpOriginConfig } from './config';
 
 describe('Wiki asset origin config', () => {
   it('requires a valid asset origin for deployed environments', () => {
-    expect(parseAssetOriginConfig({
+    expect(parseBareHttpOriginConfig({
       DAOYUAN_ENVIRONMENT: 'production',
     }, 'DAOYUAN_ASSET_ORIGIN').invalidVariables).toEqual([
       'DAOYUAN_ASSET_ORIGIN',
     ]);
-    expect(parseAssetOriginConfig({
+    expect(parseBareHttpOriginConfig({
       DAOYUAN_ENVIRONMENT: 'preview',
       DAOYUAN_ASSET_ORIGIN: 'https://assets.example',
     }, 'DAOYUAN_ASSET_ORIGIN').invalidVariables).toEqual([]);
-    expect(parseAssetOriginConfig({
-      VERCEL_ENV: 'production',
-      NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://legacy-assets.example',
-    }, 'NEXT_PUBLIC_ASSET_CDN_BASE_URL').origin).toBe(
-      'https://legacy-assets.example',
-    );
+    expect(parseBareHttpOriginConfig({
+      DAOYUAN_ENVIRONMENT: 'production',
+      DAOYUAN_ASSET_ORIGIN: 'https://assets.example/path',
+    }, 'DAOYUAN_ASSET_ORIGIN')).toEqual({ origin: null, invalidVariables: ['DAOYUAN_ASSET_ORIGIN'] });
   });
 });

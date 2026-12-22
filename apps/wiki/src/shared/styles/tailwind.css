@@ -22,89 +22,9 @@
 @source not "../../../../../packages/ui/src/**/*.{test,spec}.*";
 @source not "../../../../../packages/ui/src/**/{__tests__,__fixtures__}/**";
 
-/* @daoyuan/ui/tailwind-theme.css supplies the shared color, font and dark-variant bridge; this file adds Wiki-only variants and stacking layers. */
-
-@custom-variant data-open {
-
-  &:where([data-state="open"]),
-  &:where([data-open]:not([data-open="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-closed {
-
-  &:where([data-state="closed"]),
-  &:where([data-closed]:not([data-closed="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-checked {
-
-  &:where([data-state="checked"]),
-  &:where([data-checked]:not([data-checked="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-unchecked {
-
-  &:where([data-state="unchecked"]),
-  &:where([data-unchecked]:not([data-unchecked="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-selected {
-  &:where([data-selected="true"]) {
-    @slot;
-  }
-}
-
-@custom-variant data-disabled (&:where([data-disabled]));
-
-@custom-variant data-active {
-
-  &:where([data-state="is-active"]),
-  &:where([data-active]:not([data-active="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-horizontal {
-  &:where([data-orientation="horizontal"]) {
-    @slot;
-  }
-}
-
-@custom-variant data-vertical {
-  &:where([data-orientation="vertical"]) {
-    @slot;
-  }
-}
+/* @daoyuan/ui/tailwind-theme.css supplies the shared color, font and variant bridge; this file adds the Wiki's stacking layers. */
 
 @theme inline {
-  @keyframes accordion-down {
-    from {
-      height: 0;
-    }
-
-    to {
-      height: var(--radix-accordion-content-height, var(--accordion-panel-height, auto));
-    }
-  }
-
-  @keyframes accordion-up {
-    from {
-      height: var(--radix-accordion-content-height, var(--accordion-panel-height, auto));
-    }
-
-    to {
-      height: 0;
-    }
-  }
-
   /* Z-Index Stacking Context Layers */
   --z-filter-panel: 5;
   --z-dropdown: 10;
@@ -123,7 +43,4 @@
   --z-modal-popover: 15;
   --z-modal-scroll-arrow: 20;
   --z-modal-nav: 21;
-  --z-preview-overlay: 9999;
-  --z-preview-close: 10000;
-  --z-preview-tip: 10000;
 }

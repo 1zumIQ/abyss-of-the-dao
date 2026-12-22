@@ -14,8 +14,6 @@ describe('fortune query', () => {
 
     const data = await getFortuneSummaryData('v52');
 
-    expect(data.sourceVersion).toBe('v52');
-    expect(data.generatedAt).toMatch(/Z$/u);
     expect(data.fortunes).toHaveLength(data.stats.fortuneCount);
     expect(data.fortunes[0]).toEqual({
       id: expect.any(Number),
@@ -40,10 +38,7 @@ describe('fortune query', () => {
     ]);
     const descriptions = resource.envelope.data;
 
-    expect(descriptions).toMatchObject({
-      sourceVersion: summary.sourceVersion,
-      generatedAt: summary.generatedAt,
-    });
+    expect(descriptions).toMatchObject({ sourceVersion: 'v52', generatedAt: expect.stringMatching(/Z$/u) });
     expect(descriptions.descriptions.map(({ id }) => id))
       .toEqual(summary.fortunes.map(({ id }) => id));
     expect(descriptions.descriptions[0]).toEqual({
@@ -53,10 +48,5 @@ describe('fortune query', () => {
     expect(descriptions.descriptions[0]).not.toHaveProperty('name');
     expect(summary.descriptionsRevision).toBe(resource.revision);
     expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('rejects non-published versions', async () => {
-    await expect(getFortuneSummaryData('latest')).rejects.toThrow('Invalid version');
-    await expect(getFortuneDescriptionsResource('latest')).rejects.toThrow('Invalid version');
   });
 });

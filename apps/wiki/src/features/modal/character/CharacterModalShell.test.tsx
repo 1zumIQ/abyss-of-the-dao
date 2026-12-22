@@ -11,7 +11,7 @@ import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { CharacterModalShell, MissingCharacterModalShell } from "./CharacterModalShell";
-import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
+import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
 import { ShareLandingInteractionInitializer } from '@/features/modal/share-landing/ShareLandingInteractionInitializer';
@@ -19,7 +19,6 @@ import {
   createEmbedCloseMessage,
   encodeDaoyuanEmbedMessage,
 } from '@daoyuan/embed/protocol/messages';
-import { EMBED_MODAL_ROUTE_ADAPTER } from '../modal-surface';
 import type { LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import { TestImageAdapterProvider } from '@/shared/testing/catalog-image-adapter';
@@ -272,7 +271,6 @@ function renderShellElement({
       loreEntriesForLinks={loreEntriesForLinks}
       availableVersions={availableVersions}
       surface={surface}
-      routeAdapter={surface === 'embed' ? EMBED_MODAL_ROUTE_ADAPTER : undefined}
     />
   );
 
@@ -375,7 +373,6 @@ function renderMissingShell({
           version={version}
           availableVersions={availableVersions}
           surface={surface}
-          routeAdapter={surface === 'embed' ? EMBED_MODAL_ROUTE_ADAPTER : undefined}
         />
       </ModalInteractionProvider>
     </UserPreferencesProvider>,
@@ -383,7 +380,7 @@ function renderMissingShell({
 }
 
 function ModalInteractionSnapshot() {
-  const { state } = useModalInteraction();
+  const state = useModalInteractionSelector((current) => current);
   return (
     <pre data-testid="modal-interaction-snapshot">
       {JSON.stringify(state)}

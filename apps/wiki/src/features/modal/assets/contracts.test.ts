@@ -1,3 +1,4 @@
+import { MODAL_ASSET_SCHEMA_VERSION } from '@daoyuan/content/modal/asset';
 import { describe, expect, it } from 'vitest';
 import {
   decodeFrozenBytes,
@@ -5,12 +6,10 @@ import {
 } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
-  MODAL_CHARACTER_ASSET_SCHEMA_VERSION,
   modalCharacterAssetCodec,
   modalLinksAssetCodec,
   publishedModalCharacterAssetPath,
   publishedModalLinksAssetPath,
-  wikiCatalogAssetReferenceSchema,
 } from './contracts';
 
 const GENERATED_AT = '2026-07-16T11:36:40.000Z';
@@ -58,7 +57,7 @@ describe('Wiki Modal asset contracts', () => {
       versionsWithCharacter: ['v51', 'v52'],
     });
 
-    expect(encoded.schemaVersion).toBe(MODAL_CHARACTER_ASSET_SCHEMA_VERSION);
+    expect(encoded.schemaVersion).toBe(MODAL_ASSET_SCHEMA_VERSION);
     expect(modalCharacterAssetCodec.decode(encoded).data.character).toEqual(character);
     expect(() => modalCharacterAssetCodec.decode({
       ...encoded,
@@ -108,44 +107,12 @@ describe('Wiki Modal asset contracts', () => {
     expect(() => publishedModalLinksAssetPath('c'.repeat(64), 'v52', 'sha256:short')).toThrow();
   });
 
-  it('ties modal asset identity to its fingerprinted pathname', () => {
-    const reference = {
-      pathname: `/api/v1/catalog/modal/links/${'c'.repeat(64)}/v52.${'a'.repeat(64)}.json`,
-      identity: {
-        sourceVersion: 'v52' as const,
-        revision: REVISION,
-      },
-    };
-    expect(wikiCatalogAssetReferenceSchema.parse(reference)).toEqual(reference);
-    expect(() => wikiCatalogAssetReferenceSchema.parse({
-      ...reference,
-      pathname: `/api/v1/catalog/modal/links/${'c'.repeat(64)}/v52.${'b'.repeat(64)}.json`,
-    })).toThrow('revision digest');
-  });
-
-  it('admits published asset routes: builtin characters by digest, links by Dataset manifest, legacy catalog pins', () => {
+  it('names builtin characters by digest and links by Dataset manifest', () => {
     const pin = 'c'.repeat(64);
-    const identity = { sourceVersion: 'v52' as const, revision: REVISION };
     const character = publishedModalCharacterAssetPath('v52', 2, REVISION);
     const links = publishedModalLinksAssetPath(pin, 'v52', REVISION);
     expect(character).toBe(`/api/v1/catalog/modal/builtin-characters/v52/2.${'a'.repeat(64)}.json`);
     expect(links).toBe(`/api/v1/catalog/modal/links/${pin}/v52.${'a'.repeat(64)}.json`);
-    // Pages of earlier deployments still name their catalog.
-    const legacy = `/api/v1/catalog/modal/characters/${pin}/v52/2.${'a'.repeat(64)}.json`;
-    for (const pathname of [character, links, legacy]) {
-      expect(wikiCatalogAssetReferenceSchema.parse({ pathname, identity })).toEqual({ pathname, identity });
-    }
-    for (const pathname of [
-      `/api/v1/catalog/modal/characters/${pin}/v52/2.${'b'.repeat(64)}.json`,
-      `/api/v1/catalog/modal/characters/short/v52/2.${'a'.repeat(64)}.json`,
-      `/api/v1/catalog/modal/builtin-characters/${pin}/v52/2.${'a'.repeat(64)}.json`,
-      `/api/v1/catalog/modal/links/${pin}/v52/2.${'a'.repeat(64)}.json`,
-      `/api/v1/catalog/v52/search/manifest.${'a'.repeat(64)}.json`,
-      // Deployment Modal assets were retired with the asset catalog.
-      `/_daoyuan/catalog-modal/v52/links.${'a'.repeat(64)}.json`,
-    ]) {
-      expect(wikiCatalogAssetReferenceSchema.safeParse({ pathname, identity }).success).toBe(false);
-    }
     expect(() => publishedModalLinksAssetPath('latest', 'v52', REVISION)).toThrow();
     expect(() => publishedModalCharacterAssetPath('v52', -1, REVISION)).toThrow();
   });

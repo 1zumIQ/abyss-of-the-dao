@@ -5,19 +5,16 @@ import { publicWikiRoute } from '@/shared/routing/public-route';
 import { useModalInteractionActions } from '@/features/modal/navigation/ModalInteractionProvider';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
-import {
-  PUBLISHED_VERSION_KEYS,
-  type VersionKey,
-} from '@daoyuan/content/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import { getPreviousChangelogVersion, type ChangelogItem } from '../_lib/changelog-item';
 
 function addCharacterSequenceEntry(
   entries: ModalCharacterSequenceEntry[],
   seen: Set<string>,
   version: VersionKey | undefined,
-  character: { name: string } | undefined,
+  character: { name: string },
 ) {
-  if (!version || !character) return;
+  if (!version) return;
   const name = character.name.trim();
   if (!name) return;
 
@@ -33,10 +30,8 @@ function buildCharacterSequenceEntries(items: ChangelogItem[]): ModalCharacterSe
   const seen = new Set<string>();
 
   for (const item of items) {
-    const version = PUBLISHED_VERSION_KEYS.includes(item.version as VersionKey)
-      ? item.version as VersionKey
-      : undefined;
-    const previousVersion = version ? getPreviousChangelogVersion(version) : undefined;
+    const { version } = item;
+    const previousVersion = getPreviousChangelogVersion(version);
 
     for (const character of item.added) {
       addCharacterSequenceEntry(entries, seen, version, character);

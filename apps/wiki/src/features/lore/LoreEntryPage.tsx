@@ -6,13 +6,14 @@ import { useMemo } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 import type { CharacterLinkEntry } from '@daoyuan/content/character/domain';
 import type { LoreIndexEntry } from '@daoyuan/content/lore/domain';
+import { loreTerms } from '@daoyuan/content/terms/domain';
 import { LoreEntryBottomNavigation } from '@/features/lore/LoreSearchNavigation';
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
 import type { WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import { LoreEntryFacts } from './LoreEntryFacts';
-import { LorePageSeparator } from "./LorePageSeparator";
+import { ReaderSeparator } from '@/shared/shell/ReaderSeparator';
 import { useLoreShellNavigation } from './lore-shell-navigation';
 import {
   loreEntryTermLinks,
@@ -56,7 +57,7 @@ export function LoreEntryPage({
     () => loreEntryTermLinks(source, { characters: characterLinks, lore: entries }),
     [characterLinks, entries, source],
   );
-  const excludeLoreTerms = useMemo(() => [view.title, ...view.keys], [view.keys, view.title]);
+  const excludeLoreTerms = useMemo(() => loreTerms(view), [view]);
 
   return (
     <>
@@ -85,12 +86,11 @@ export function LoreEntryPage({
 
       <LoreEntryFacts source={source} className="c-lore-page__facts" />
 
-      <LorePageSeparator />
+      <ReaderSeparator />
 
       <MarkdownSection
         sourceKind={source.kind}
         value={view.body}
-        characterNames={NO_NAMES}
         excludeNames={NO_NAMES}
         characterLinks={termLinks.characters}
         loreLinks={termLinks.lore}

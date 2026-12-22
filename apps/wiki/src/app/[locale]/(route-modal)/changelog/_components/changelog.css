@@ -2,13 +2,6 @@
    Changelog Styling (BEM)
    ========================================================================== */
 
-.c-changelog {
-  --changelog-section-title-text: var(--text);
-  --changelog-setting-label-text: var(--text);
-  padding: 1.5rem 0;
-  color: var(--text);
-}
-
 .c-changelog__layout {
   display: grid;
   grid-template-columns: 13.5rem 1fr;
@@ -205,7 +198,7 @@
   font-family: var(--font-serif);
   font-size: 1.125rem;
   font-weight: 600;
-  color: var(--changelog-section-title-text);
+  color: inherit;
   margin-bottom: 0;
   border-left: 0.1875rem solid var(--gold-bright);
   padding-left: 0.5rem;
@@ -444,7 +437,7 @@
 
 .c-changelog__setting-label {
   font-weight: 500;
-  color: var(--changelog-setting-label-text);
+  color: inherit;
 }
 
 .c-changelog__setting-arrow {

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { notFound } from 'next/navigation';
 import {
+  wikiDatasetEntryReleases,
   wikiDatasetKeys,
   wikiEntryCitations,
   type WikiDatasetEntrySummary,
@@ -9,6 +10,7 @@ import {
   type WikiEntryDocument,
   type WikiWorkshopCharacterIndex,
   type WikiWorkshopLoreIndex,
+  type WikiWorkshopPackage,
 } from '@daoyuan/content/wiki-dataset';
 import { workshopWikiDatasetId, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { parseWorkshopEntrySegment } from '@daoyuan/content/wiki-dataset/routes';
@@ -24,11 +26,9 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { notFoundOutsideRouteDomain } from './response-cache';
 
-/** A Workshop package as an entry page names it: the presentation of the entry's Dataset. */
-type WorkshopPackage = Readonly<{ packageId: string; title: string }>;
-
 export type WorkshopEntry<Kind extends WikiEntryKind = WikiEntryKind> = Readonly<{
-  workshopPackage: WorkshopPackage;
+  /** The presentation of the entry's Dataset. */
+  workshopPackage: WikiWorkshopPackage;
   document: Extract<WikiEntryDocument, { kind: Kind }>;
   /** Every entry of the package, in its Dataset manifest's order. */
   packageEntries: readonly WikiDatasetEntrySummary[];
@@ -83,15 +83,13 @@ export type WorkshopDatasets = Readonly<{
   /** The same read for metadata: null wherever `requireEntry` answers 404. */
   findEntry<Kind extends WikiEntryKind>(rawSegment: string, kind: Kind): Promise<WorkshopEntry<Kind> | null>;
   /**
-   * The index a list route shows: null when the catalog publishes no entry of
+   * The index a list route and the sitemaps show: null when the catalog publishes no entry of
    * this kind.
    */
-  requireIndex<Kind extends WikiEntryKind>(kind: Kind): Promise<WorkshopIndex<Kind> | null>;
-  /** The same read for sitemaps. */
   findIndex<Kind extends WikiEntryKind>(kind: Kind): Promise<WorkshopIndex<Kind> | null>;
 }>;
 
-function packageOf(dataset: PinnedWikiDataset): WorkshopPackage {
+function packageOf(dataset: PinnedWikiDataset): WikiWorkshopPackage {
   const { presentation } = dataset;
   if (presentation.kind !== 'workshop' || workshopWikiDatasetId(presentation.packageId) !== dataset.datasetId) {
     const key = wikiDatasetKeys.dataset(dataset.manifestRevision);
@@ -149,7 +147,7 @@ export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'
         document,
         packageEntries: dataset.entries,
         citedEntries,
-        releases: [summary.source.version, ...(summary.editions ?? []).map(({ source }) => source.version)],
+        releases: wikiDatasetEntryReleases(summary),
       };
     }).pipe(Effect.withSpan('wiki.workshop-datasets.read-entry'));
   }
@@ -168,7 +166,6 @@ export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'
     findEntry: <Kind extends WikiEntryKind>(rawSegment: string, kind: Kind) => (
       runPromise(Effect.map(readEntry(rawSegment, kind), optional))
     ),
-    requireIndex: readIndex,
     findIndex: readIndex,
   });
 }

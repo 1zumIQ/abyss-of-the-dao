@@ -1,5 +1,4 @@
 import type { DatasetFortuneIndex } from '@daoyuan/data/artifacts';
-import type { VersionKey } from '@daoyuan/content/versioning';
 
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
@@ -18,8 +17,7 @@ type DatasetFortuneRecord = DatasetFortuneIndex['fortunes'][number];
 /** A fortune's card; its category's label is the category list's. */
 export type FortuneSummaryRecord = Pick<DatasetFortuneRecord, 'id' | 'category' | 'name' | 'spiritRoot'>;
 
-export type FortuneSummaryData = Pick<DatasetFortuneIndex, 'generatedAt' | 'stats' | 'categories'> & {
-  sourceVersion: VersionKey;
+export type FortuneSummaryData = Pick<DatasetFortuneIndex, 'stats' | 'categories'> & {
   descriptionsRevision: string;
   fortunes: FortuneSummaryRecord[];
 };

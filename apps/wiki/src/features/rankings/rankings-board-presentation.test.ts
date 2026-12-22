@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ApplauseRankingsBoardData } from '@daoyuan/applause/application';
+import type { ApplauseRankingsBoardData } from '@/features/rankings/rankings-presentation';
 
 const getVersionDatasetMock = vi.hoisted(() => vi.fn());
 
@@ -9,7 +9,6 @@ function boardOf(entries: { characterId: number; name: string; count: number }[]
   return {
     period: 'weekly',
     periodId: '2026-W31',
-    generatedAt: '2026-08-07T12:00:00.000Z',
     entries,
   };
 }
@@ -46,14 +45,14 @@ describe('tryResolveBoardPresentation', () => {
     });
     const resolve = await loadResolver();
 
-    const presentation = await resolve(boardOf([
+    const entries = await resolve(boardOf([
       { characterId: 1, name: '甲', count: 1234 },
       { characterId: 2, name: '乙', count: 5 },
       { characterId: 3, name: '丙', count: 0 },
     ]));
 
-    expect(presentation.entries).toHaveLength(2);
-    expect(presentation.entries[0]).toMatchObject({
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({
       rank: 1,
       characterId: 1,
       name: '甲',
@@ -61,25 +60,25 @@ describe('tryResolveBoardPresentation', () => {
       formattedCount: '1,234',
       affiliation: '青云宗',
     });
-    expect(presentation.entries[0].portrait?.url).toBe('/portraits/1.webp');
-    expect(presentation.entries[0].href).toContain('/characters/%E7%94%B2');
-    expect(presentation.entries[1]).toMatchObject({ rank: 2, characterId: 2, name: '乙' });
-    expect(presentation.entries[1].portrait).toBeUndefined();
-    expect(presentation.entries[1].affiliation).toBeUndefined();
+    expect(entries[0].portrait?.url).toBe('/portraits/1.webp');
+    expect(entries[0].href).toContain('/characters/%E7%94%B2');
+    expect(entries[1]).toMatchObject({ rank: 2, characterId: 2, name: '乙' });
+    expect(entries[1].portrait).toBeUndefined();
+    expect(entries[1].affiliation).toBeUndefined();
   });
 
   it('still emits names and links when the catalog dataset fails', async () => {
     getVersionDatasetMock.mockRejectedValue(new Error('dataset unavailable'));
     const resolve = await loadResolver();
 
-    const presentation = await resolve(boardOf([
+    const entries = await resolve(boardOf([
       { characterId: 1, name: '甲', count: 9 },
     ]));
 
-    expect(presentation.entries).toHaveLength(1);
-    expect(presentation.entries[0]).toMatchObject({ rank: 1, name: '甲', count: 9 });
-    expect(presentation.entries[0].portrait).toBeUndefined();
-    expect(presentation.entries[0].href).toContain('/characters/%E7%94%B2');
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ rank: 1, name: '甲', count: 9 });
+    expect(entries[0].portrait).toBeUndefined();
+    expect(entries[0].href).toContain('/characters/%E7%94%B2');
   });
 
   it('fails on unusable published bytes instead of degrading the stored board', async () => {
@@ -121,12 +120,11 @@ describe('tryResolveBoardPresentation', () => {
       ...boardOf([{ characterId: 1, name: '甲', count: 9 }]),
       period,
       periodId,
-      generatedAt: '2027-01-01T12:00:00.000Z',
     };
 
-    const presentation = await resolve(board);
+    const entries = await resolve(board);
 
-    expect(presentation.entries[0].portrait).toEqual({
+    expect(entries[0].portrait).toEqual({
       url: expectedUrl, width: 640, height: 960, blurDataURL: 'data:portrait',
     });
   });

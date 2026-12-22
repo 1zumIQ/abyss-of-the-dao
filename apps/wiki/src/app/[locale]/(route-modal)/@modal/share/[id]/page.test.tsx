@@ -31,15 +31,10 @@ vi.mock('@/platform/sharing/landing', async () => {
 
 const readyResult = {
   kind: 'ready',
-  source: 'short',
   backgroundVersion: 'v51',
   modalClosePath: '/v51',
-  title: '林若悠 的角色设定片段 - 《道渊》WIKI',
   description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
   ogImagePath: '/api/og?share=frag123xyz',
-  version: 'v49',
-  shareId: 'frag123xyz',
-  character: { name: '林若悠' },
   shareLanding: {
     name: '林若悠',
     version: 'v49',
@@ -47,7 +42,7 @@ const readyResult = {
     message: '这段很关键',
     fragment: '功法/能力：空明幻体',
   },
-} as ReadyShareLanding;
+} satisfies ReadyShareLanding;
 
 function renderShareModal(node: React.ReactNode) {
   return renderWithProviders(node, {
@@ -113,9 +108,6 @@ describe('/(route-modal)/@modal/share/[id] page', () => {
       kind: 'expired',
       backgroundVersion: 'v51',
       modalClosePath: '/v51',
-      toastMessage: 'This share link has expired',
-      title: '分享已过期 - 《道渊》WIKI',
-      description: 'This share link has expired. Visit the Daoyuan WIKI home page.',
       ogImagePath: '/api/og?expired=1',
     } satisfies ShareLandingResult);
 

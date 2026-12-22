@@ -1,38 +1,20 @@
+import type { ApplauseWeeklyRankingSnapshot } from '@daoyuan/applause/client/store-contract';
+import { APPLAUSE_FEATURED_TOP_LIMIT, type ApplauseFeaturedTop } from '@daoyuan/applause/domain';
 import {
-  APPLAUSE_FEATURED_TOP_LIMIT,
-  type ApplauseFeaturedTopSource,
-} from '@daoyuan/applause/domain';
-import {
+  compareCharactersByRealm,
   compareWeeklyCharacters,
-  realmSortWeight,
 } from '@daoyuan/content/character/domain';
 import { mixUint32 } from '@daoyuan/ui/stable-random';
 import type { BuiltinGalleryCharacter, GalleryCharacter, GalleryFeaturedRow, GalleryOrderMode } from '@/features/gallery/gallery';
 
-/** `localeCompare(…, 'zh-CN')` as one collator instead of one per comparison. */
-const ZH_CN_COLLATOR = new Intl.Collator('zh-CN');
-
-export interface WeeklyRanking {
-  state: 'idle' | 'loading' | 'ready' | 'failed';
-  counts?: ReadonlyMap<number, number>;
-}
-
-export type GalleryFeaturedTop =
-  | {
-    state: 'ready';
-    source: ApplauseFeaturedTopSource;
-    characterIds: readonly number[];
-  }
-  | {
-    state: 'unavailable';
-  };
+export type WeeklyRanking = Pick<ApplauseWeeklyRankingSnapshot, 'state' | 'counts'>;
 
 export interface GalleryOrderingOptions {
   mode: GalleryOrderMode;
   searchActive: boolean;
   shuffleSeed: number;
   weeklyRanking: WeeklyRanking;
-  featuredTop?: GalleryFeaturedTop;
+  featuredTop?: ApplauseFeaturedTop;
   featuredColumnCount?: number;
   featureEnabled: boolean;
 }
@@ -87,14 +69,7 @@ function rankedOrder(
 function legacyOrder(
   characters: readonly BuiltinGalleryCharacter[],
 ): BuiltinGalleryCharacter[] {
-  return [...characters].sort((a, b) => {
-    const realmDelta = realmSortWeight(a.realmTier) - realmSortWeight(b.realmTier);
-    if (realmDelta !== 0) return realmDelta;
-
-    const nameDelta = ZH_CN_COLLATOR.compare(a.name, b.name);
-    if (nameDelta !== 0) return nameDelta;
-    return a.id - b.id;
-  });
+  return [...characters].sort(compareCharactersByRealm);
 }
 
 function isKnownColumnCount(value: number | undefined): value is number {
@@ -103,7 +78,7 @@ function isKnownColumnCount(value: number | undefined): value is number {
 
 function resolveFeaturedCharacters(
   candidates: readonly BuiltinGalleryCharacter[],
-  featuredTop: GalleryFeaturedTop | undefined,
+  featuredTop: ApplauseFeaturedTop | undefined,
   count: number,
 ): BuiltinGalleryCharacter[] {
   if (featuredTop?.state !== 'ready') return [];
@@ -111,7 +86,7 @@ function resolveFeaturedCharacters(
   const candidatesById = new Map(candidates.map((character) => [character.id, character]));
   const featuredCharacters: BuiltinGalleryCharacter[] = [];
   const seenIds = new Set<number>();
-  for (const characterId of featuredTop.characterIds) {
+  for (const { characterId } of featuredTop.characters) {
     if (featuredCharacters.length >= count || seenIds.has(characterId)) continue;
     const character = candidatesById.get(characterId);
     if (!character) continue;
@@ -185,7 +160,6 @@ export function orderGalleryCharacters(
     featuredRow: {
       state: 'ready',
       count: featuredCharacters.length,
-      source: options.featuredTop.source,
     },
     appliedMode,
   };

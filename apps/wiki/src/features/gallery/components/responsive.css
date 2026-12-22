@@ -32,18 +32,8 @@
     display: none;
   }
 
-  .c-filter-panel.is-pinned {
-    border-color: var(--line);
-    background: var(--panel);
-    box-shadow: 0 0.75rem 1.75rem -1.25rem color-mix(in srgb, var(--shadow-color) 40%, transparent);
-  }
-
   [data-theme='light'] .c-filter-panel {
     box-shadow: 0 0.25rem 0.75rem -0.75rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
-  }
-
-  [data-theme='light'] .c-filter-panel.is-pinned {
-    box-shadow: 0 0.75rem 1.75rem -1.25rem color-mix(in srgb, var(--shadow-color) 18%, transparent);
   }
 
   .c-filter-panel__toolbar {
@@ -76,9 +66,5 @@
 
   .c-filter-panel__desktop {
     grid-template-columns: 1fr;
-  }
-
-  .c-page-header h1 {
-    font-size: clamp(1.75rem, 5.5vw, 3.1rem);
   }
 }

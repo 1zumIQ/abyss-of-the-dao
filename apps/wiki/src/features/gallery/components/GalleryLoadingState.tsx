@@ -2,12 +2,13 @@
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
+import type { CSSProperties } from 'react';
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
 import { CharacterCardSkeleton } from "./CharacterCardSkeleton";
+import { GALLERY_FACETS } from '../filter-characters';
+import { GALLERY_REVEAL_TIMING, galleryRevealDelay } from './gallery-reveal';
 import { INITIAL_STATIC_CARD_COUNT } from "./grid-window";
-
-const galleryLoadingFilterGroups = ['gender', 'world', 'realm', 'affiliation'] as const;
 
 function GalleryTopbarLoading() {
   const t = useTranslations(messages);
@@ -52,7 +53,7 @@ function GalleryFilterLoading() {
 
       <div className="c-filter-panel__desktop" aria-hidden="true">
         <div className="c-filter-panel__groups">
-          {galleryLoadingFilterGroups.map((group) => (
+          {GALLERY_FACETS.map((group) => (
             <div className="c-filter-group c-filter-group--loading" key={group}>
               <div className="c-filter-group__head">
                 <LoadingSkeleton className="c-skeleton--group-title" />
@@ -89,9 +90,10 @@ export function GalleryLoadingState() {
         <GalleryFilterLoading />
 
         <div className="l-results-panel c-character-virtual-grid">
-          <section className="l-character-grid c-gallery-loading__grid" aria-hidden="true">
+          <section className="l-character-grid c-gallery-loading__grid" aria-hidden="true"
+            style={GALLERY_REVEAL_TIMING as CSSProperties}>
             {Array.from({ length: INITIAL_STATIC_CARD_COUNT }, (_, index) => (
-              <CharacterCardSkeleton key={index} index={index} />
+              <CharacterCardSkeleton key={index} index={index} revealDelay={galleryRevealDelay(0, index)} />
             ))}
           </section>
         </div>

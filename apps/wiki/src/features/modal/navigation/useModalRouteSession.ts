@@ -6,7 +6,6 @@ import { useEffectRunner } from '@daoyuan/effect-kit/react';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { versionPath } from '@daoyuan/content/versioning';
 import {
-  buildActiveModalRoutePathSet,
   buildNextModalNavigationSession,
   buildPreviousModalNavigationSession,
   clearModalCloseToPath,
@@ -14,9 +13,6 @@ import {
   clearModalNavigationState,
   getCurrentModalRoutePath,
   isModalNavigationPendingStale,
-  modalRoutePathSetHas,
-  MODAL_ROUTE_NAVIGATION_OPTIONS,
-  normalizeModalNavigationDepth,
   readModalCloseToPath,
   readModalNavigationPendingPath,
   readModalNavigationHistoryState,
@@ -27,14 +23,18 @@ import {
   type ModalNavigationSession,
 } from "./modal-history";
 import { restoreModalRouterHistoryPath, scheduleModalDisplayPath } from '@/features/modal/navigation/route-history';
-import { resolveModalRoute } from '@/features/modal/navigation/route-path';
+import {
+  buildActiveModalRoutePathSet,
+  isSameModalRoute,
+  MODAL_ROUTE_NAVIGATION_OPTIONS,
+  modalRoutePathSetHas,
+  resolveModalRoute,
+} from '@/features/modal/navigation/route-path';
 import type { ScopedModalRouteTarget } from '@/features/modal/navigation/route-types';
 import { prefetchFullModalRoute } from "./prefetch";
 import type { ModalSurfaceRouteAdapter } from '@/features/modal/navigation/route-types';
 import { useModalInteractionActions, useModalInteractionSelector, type ModalInteractionState } from "./ModalInteractionProvider";
 import { useRouteModalActions, useRouteModalStatus, type RouteModalStatus } from "./RouteModalCoordinator";
-
-const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 const selectCloseToPath = (state: ModalInteractionState) => state.closeToPath;
 const selectCloseStrategy = (state: ModalInteractionState) => state.closeStrategy;
@@ -169,7 +169,7 @@ export function useModalRouteSession({
     backgroundPathRef.current = backgroundPath;
   }, [backgroundPath, router]);
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     if (isOpeningCancelled) {
       redirectCancelledRouteModal(modalRouteTarget.href, modalRouteTarget.displayPath);
       return;
@@ -215,10 +215,9 @@ export function useModalRouteSession({
   }, [closeToPath, isOpeningCancelled]);
 
   const updateModalNavigationState = useCallback((nextDepth: number, nextSession?: ModalNavigationSession, pendingPath?: string) => {
-    const normalizedDepth = normalizeModalNavigationDepth(nextDepth);
-    modalNavigationDepthRef.current = normalizedDepth;
-    writeModalNavigationState(normalizedDepth, nextSession, pendingPath);
-    setModalNavigationDepth(normalizedDepth);
+    modalNavigationDepthRef.current = nextDepth;
+    writeModalNavigationState(nextDepth, nextSession, pendingPath);
+    setModalNavigationDepth(nextDepth);
   }, []);
 
   const reconcilePendingNavigation = useCallback(() => {
@@ -242,18 +241,18 @@ export function useModalRouteSession({
   const replaceCurrentModalNavigationEntry = useCallback((nextPath: string) => {
     const currentPath = getCurrentModalRoutePath();
     const { depth, session } = readModalNavigationState();
-    const normalizedDepth = normalizeModalNavigationDepth(depth);
-    const canPreserveLinkedHistory = normalizedDepth > 0
-      && session?.currentPath === currentPath
-      && session.pathStack.length === normalizedDepth + 1
-      && session.pathStack.at(-1) === currentPath;
+    const canPreserveLinkedHistory = depth > 0
+      && session !== null
+      && isSameModalRoute(session.currentPath, currentPath)
+      && session.pathStack.length === depth + 1
+      && isSameModalRoute(session.pathStack.at(-1), currentPath);
 
     if (!canPreserveLinkedHistory) {
       updateModalNavigationState(0);
       return;
     }
 
-    updateModalNavigationState(normalizedDepth, {
+    updateModalNavigationState(depth, {
       currentPath: nextPath,
       pathStack: [...session.pathStack.slice(0, -1), nextPath],
     });
@@ -367,7 +366,7 @@ export function useModalRouteSession({
     const depth = modalNavigationDepthRef.current;
     if (depth <= 0) return;
 
-    const nextDepth = normalizeModalNavigationDepth(depth - 1);
+    const nextDepth = depth - 1;
     const nextSession = buildPreviousModalNavigationSession();
     writeModalNavigationState(
       nextDepth,

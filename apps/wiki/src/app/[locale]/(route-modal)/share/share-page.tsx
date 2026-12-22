@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import { defineMessages, selectMessage, translate, type Locale } from '@daoyuan/i18n/core';
-import { localeAlternates, openGraphLocale } from '@daoyuan/i18n/routing';
+import { SHARE_OG_IMAGE_SIZE } from '@daoyuan/sharing/domain';
 import { shareOgImagePathForLocale } from '@daoyuan/sharing/server/landing';
 import { VersionGallery } from '@/app/composition/VersionGallery';
-import { formatWikiTitle, WIKI_SITE_NAME } from '@/platform/publishing/metadata';
+import { formatWikiTitle, localizedPageMetadata, WIKI_SITE_NAME } from '@/platform/publishing/metadata';
 import type { ShareLandingResult } from '@/platform/sharing/landing';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -34,33 +34,30 @@ export function metadataFromShareLanding(
   sharePath: string,
   locale: Locale,
 ): Metadata {
-  const title = result.kind === 'expired'
-    ? formatWikiTitle(translate(messages, locale, 'expiredTitle'))
-    : result.shareLanding.rev === 2 || result.shareLanding.fragment
-      ? formatWikiTitle(translate(messages, locale, 'characterLoreExcerpt', { name: result.character.name }))
-      : result.title;
+  const title = formatWikiTitle(result.kind === 'expired'
+    ? translate(messages, locale, 'expiredTitle')
+    : result.shareLanding.rev === 2
+      ? translate(messages, locale, 'characterLoreExcerpt', { name: result.shareLanding.name })
+      : result.shareLanding.name);
   const description = result.kind === 'expired'
     ? translate(messages, locale, 'expiredDescription', { siteName: WIKI_SITE_NAME })
     : result.description;
-  const alternates = localeAlternates(sharePath, locale);
+  const page = localizedPageMetadata(sharePath, locale);
   const ogImagePath = shareOgImagePathForLocale(result.ogImagePath, locale);
 
   return {
     title,
     description,
-    alternates,
+    alternates: page.alternates,
     openGraph: {
-      ...openGraphLocale(locale),
+      ...page.openGraph,
       type: 'website',
-      url: alternates.canonical,
-      siteName: WIKI_SITE_NAME,
       title,
       description,
       images: [
         {
           url: ogImagePath,
-          width: 1200,
-          height: 630,
+          ...SHARE_OG_IMAGE_SIZE,
           alt: title,
           type: 'image/png',
         },

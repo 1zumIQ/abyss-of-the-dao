@@ -1,10 +1,6 @@
 export const AGENT_FRIENDLY_ENV_KEY = 'DAOYUAN_ENABLE_AGENT_FRIENDLY';
 
-/**
- * @param {string | undefined} value
- * @returns {boolean}
- */
-export function parseAgentFriendlyEnabled(value) {
+export function parseAgentFriendlyEnabled(value: string | undefined): boolean {
   if (value === undefined || value === 'true') return true;
   if (value === 'false') return false;
 
@@ -13,10 +9,6 @@ export function parseAgentFriendlyEnabled(value) {
   );
 }
 
-/**
- * @param {Record<string, string | undefined>} environment
- * @returns {boolean}
- */
-export function isAgentFriendlyEnabled(environment) {
+export function isAgentFriendlyEnabled(environment: Record<string, string | undefined>): boolean {
   return parseAgentFriendlyEnabled(environment[AGENT_FRIENDLY_ENV_KEY]);
 }

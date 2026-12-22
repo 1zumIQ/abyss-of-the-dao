@@ -8,7 +8,6 @@ import {
   createWikiCatalogProjectionResource,
   type WikiCatalogProjectionResource,
 } from '@/shared/catalog/projection-resource';
-import { requireWikiCatalogVersion } from '@/shared/catalog/version';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -28,16 +27,13 @@ function projectFortuneDescriptions(
 }
 
 export function getFortuneSummaryData(
-  versionValue: unknown,
+  version: VersionKey,
 ): Promise<FortuneSummaryData> {
   return runPromise(Effect.gen(function* () {
-    const version = requireWikiCatalogVersion(versionValue);
     const data = yield* portStep(() => wikiCatalogSource.loadFortuneIndex(version));
     const descriptionsResource = projectFortuneDescriptions(version, data);
 
     return {
-      sourceVersion: version,
-      generatedAt: data.generatedAt,
       descriptionsRevision: descriptionsResource.revision,
       stats: data.stats,
       categories: data.categories,
@@ -52,10 +48,9 @@ export function getFortuneSummaryData(
 }
 
 export function getFortuneDescriptionsResource(
-  versionValue: unknown,
+  version: VersionKey,
 ): Promise<WikiCatalogProjectionResource<FortuneDescriptionsData>> {
   return runPromise(Effect.gen(function* () {
-    const version = requireWikiCatalogVersion(versionValue);
     return projectFortuneDescriptions(version, (yield* portStep(() => wikiCatalogSource.loadFortuneIndex(version))));
   }));
 }

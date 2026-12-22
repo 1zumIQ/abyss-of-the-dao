@@ -1,26 +1,16 @@
 'use client';
 
-import type { CharacterLinkEntry } from '@daoyuan/content/character/domain';
-import type { LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { LoreModalShell } from "./LoreModalShell";
-import type { ModalSurfaceName } from '../modal-surface';
+import type { ModalLoreRouteData } from '../queries/lore-projection';
 import { ModalSearchHighlightProvider } from '../ModalSearchHighlightProvider';
-
-type ModalLoreRouteViewData = {
-  entry: LoreRecord;
-  loreEntries: LoreIndexEntry[];
-  characterLinks: CharacterLinkEntry[];
-};
 
 export function ModalLoreRouteView({
   version,
   data,
-  surface = 'default',
 }: {
   version: VersionKey;
-  data: ModalLoreRouteViewData;
-  surface?: ModalSurfaceName;
+  data: Omit<ModalLoreRouteData, 'version'>;
 }) {
   return (
     <ModalSearchHighlightProvider>
@@ -28,7 +18,7 @@ export function ModalLoreRouteView({
         source={{ kind: 'builtin', version, entry: data.entry }}
         loreEntries={data.loreEntries}
         characterLinks={data.characterLinks}
-        surface={surface}
+        surface="default"
       />
     </ModalSearchHighlightProvider>
   );

@@ -1,12 +1,12 @@
 import 'server-only';
 
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import type { Locale } from '@daoyuan/i18n/core';
 import { requestLocale } from '@daoyuan/i18n/routing';
 import type {
   CreateSharePayload,
   CreateShareResult,
 } from '@daoyuan/sharing/domain';
-import { requireWikiCatalogVersion } from '@/shared/catalog/version';
 import {
   getRequestHeadersOrigin,
   type HttpHeaderReader,
@@ -20,7 +20,8 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 /** Wiki shares catalog characters of a published Wiki version. */
 export const resolveWikiShareSubject: ShareSubjectResolver = ({ name, version }) => runPromise(Effect.gen(function* () {
-  const catalogVersion = requireWikiCatalogVersion(version);
+  const catalogVersion = normalizeVersionKey(version);
+  if (!catalogVersion) return yield* Effect.die(new Error('Invalid version'));
   const character = yield* portStep(() => wikiCatalog.findDatasetCharacterByName(catalogVersion, name));
   return character ? { name: character.name, version: catalogVersion } : null;
 }));

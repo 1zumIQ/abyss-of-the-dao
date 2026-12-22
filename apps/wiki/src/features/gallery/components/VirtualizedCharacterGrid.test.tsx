@@ -254,7 +254,7 @@ describe('VirtualizedCharacterGrid', () => {
           onToggleFavorite={() => undefined}
           onOpen={() => undefined}
           featuredRow={columnCount
-            ? { state: 'ready', count: columnCount, source: 'current' }
+            ? { state: 'ready', count: columnCount }
             : { state: 'loading' }}
           onColumnCountChange={setColumnCount}
         />
@@ -263,20 +263,20 @@ describe('VirtualizedCharacterGrid', () => {
 
     render(<ResponsiveFeaturedGrid />);
 
-    await screen.findByRole('group', { name: "This week’s top 6, 6 characters" });
+    await screen.findByRole('group', { name: "Last week’s top 6, 6 characters" });
 
     act(() => {
       layout.setGridWidth(400);
     });
 
-    await screen.findByRole('group', { name: "This week’s top 2, 2 characters" });
+    await screen.findByRole('group', { name: "Last week’s top 2, 2 characters" });
   });
 
   it('limits the weekly group to its ten-character cap when a row has more columns', async () => {
     installLayoutMocks(2200);
     render(<VirtualizedCharacterGrid characters={makeCharacters(24)} source={{ kind: 'builtin', version: 'v52' }}
       favoriteIds={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
-      featuredRow={{ state: 'ready', count: APPLAUSE_FEATURED_TOP_LIMIT, source: 'previous' }} />);
+      featuredRow={{ state: 'ready', count: APPLAUSE_FEATURED_TOP_LIMIT }} />);
     const group = await screen.findByRole('group', { name: `Last week’s top ${APPLAUSE_FEATURED_TOP_LIMIT}, ${APPLAUSE_FEATURED_TOP_LIMIT} characters` });
     expect(within(group).getAllByRole('link')).toHaveLength(APPLAUSE_FEATURED_TOP_LIMIT);
     expect(within(group).queryByRole('link', { name: /测试角色11/ })).not.toBeInTheDocument();

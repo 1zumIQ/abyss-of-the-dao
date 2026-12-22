@@ -3,13 +3,14 @@ import { messages } from "../messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Button } from '@daoyuan/ui/button';
+import { getRootFontSize } from '@daoyuan/ui/grid-geometry';
 import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { ActionDrawer } from './ActionDrawer';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/content/character/domain';
+import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import type { CharacterRecord, PortraitAsset } from '@daoyuan/content/character/domain/contracts';
 import {
   characterPath,
@@ -54,7 +55,6 @@ import {
   modalCharacterSequencePath,
   resolveModalCharacterSequence,
 } from '@/features/modal/navigation/character-sequence';
-import type { ModalSurfaceRouteAdapter } from '@/features/modal/navigation/route-types';
 import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
 import { useApplauseCharacterConsumer } from '@daoyuan/applause/client/provider';
 import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
@@ -63,9 +63,15 @@ import {
   ModalFrame,
 } from '@daoyuan/modal/frame';
 import { isModalMediaTouchGestureClaimed } from '@daoyuan/modal/media';
-import { useModalVerticalCover } from '@daoyuan/modal/vertical-cover';
+import { modalTouchDirection, useModalVerticalCover } from '@daoyuan/modal/vertical-cover';
 
 const MODAL_ROUTE_SLIDE_TRANSITION_MS = 240;
+/** A card dragged too short of a step settles back in place. */
+const CARD_SWIPE_RESET_MS = 200;
+
+function cardSwipeTransition(durationMs: number): string {
+  return `transform ${durationMs}ms var(--ease-out), opacity ${durationMs}ms ease`;
+}
 
 type LinkableCharacter = Pick<CharacterRecord, 'name' | 'aliases'>;
 
@@ -94,7 +100,6 @@ type CharacterModalShellProps = {
   loreEntriesForLinks?: readonly LoreTermLinkSource[];
   availableVersions?: readonly VersionKey[];
   surface: ModalSurfaceName;
-  routeAdapter?: ModalSurfaceRouteAdapter;
 };
 
 type MissingCharacterModalShellProps = {
@@ -104,7 +109,6 @@ type MissingCharacterModalShellProps = {
   /** The aliases of the latest version that has the character. */
   aliases?: readonly string[];
   surface: ModalSurfaceName;
-  routeAdapter?: ModalSurfaceRouteAdapter;
 };
 
 export function MissingCharacterModalShell({
@@ -113,13 +117,11 @@ export function MissingCharacterModalShell({
   availableVersions,
   aliases,
   surface,
-  routeAdapter: routeAdapterOverride,
 }: MissingCharacterModalShellProps) {
   const t = useTranslations(messages);
   const availableVersionSet = useMemo(() => new Set(availableVersions), [availableVersions]);
   const canonicalPath = characterPath(version, name) as import('next').Route;
-  const { routeAdapter: surfaceRouteAdapter } = resolveModalSurface(surface);
-  const routeAdapter = routeAdapterOverride ?? surfaceRouteAdapter;
+  const { routeAdapter } = resolveModalSurface(surface);
   const {
     modalNavigationDepth,
     isOpeningCancelled,
@@ -201,7 +203,6 @@ function CharacterModalShellContent({
   loreEntriesForLinks = EMPTY_LORE_ENTRIES,
   availableVersions,
   surface,
-  routeAdapter: routeAdapterOverride,
   workshopRelease,
 }: CharacterModalShellProps & {
   /** The release switch of a Workshop character. */
@@ -233,7 +234,7 @@ function CharacterModalShellContent({
   const { favoriteIds, toggleFavorite, portraitPreferences, imagePreferences } = useUserPreferences();
   const favoriteId = view.entryId;
   const favorite = favoriteIds.has(favoriteId);
-  const shareLandingPortrait = normalizePortraitVariant(shareLanding?.portrait);
+  const shareLandingPortrait = shareLanding?.portrait;
   const preferredPortraitVariant = resolvePreferredPortraitVariant(
     portraitPreferences,
     characterEntryPortraitVariants(entry),
@@ -277,8 +278,7 @@ function CharacterModalShellContent({
   const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [sharedMessageDismissSignal, setSharedMessageDismissSignal] = useState(0);
   const [mediaPreviewCloseSignal, setMediaPreviewCloseSignal] = useState(0);
-  const { routeAdapter: surfaceRouteAdapter, policy: surfacePolicy } = modalSurface;
-  const routeAdapter = routeAdapterOverride ?? surfaceRouteAdapter;
+  const { routeAdapter, policy: surfacePolicy } = modalSurface;
   // The swipe's exit slide runs before the route changes; the card's reset slide before it settles.
   const routeNavigationTimer = useTimerSlot();
   const swipeResetTimer = useTimerSlot();
@@ -454,14 +454,13 @@ function CharacterModalShellContent({
   }), [currentSequenceEntry, characterSequenceEntries, modalNavigationDepth, surfacePolicy.supportsSequentialCharacterNavigation]);
 
   const prefetchAdjacentCharacter = useCallback((target: typeof previousCharacter) => {
-    if (!surfacePolicy.prefetchAdjacentCharacterSequenceTargets) return;
     if (!canNavigateCharacters || !target) return;
     const targetPath = modalCharacterSequencePath(target, sharePortraitVariant);
     if (targetPath === characterRoutePath) return;
 
     const targetHref = resolveModalPath(targetPath).href;
     prefetchFullModalRoute(routerRef.current, targetHref);
-  }, [canNavigateCharacters, characterRoutePath, resolveModalPath, sharePortraitVariant, surfacePolicy.prefetchAdjacentCharacterSequenceTargets]);
+  }, [canNavigateCharacters, characterRoutePath, resolveModalPath, sharePortraitVariant]);
 
   const prefetchPreviousCharacter = useCallback(() => {
     prefetchAdjacentCharacter(previousCharacter);
@@ -510,7 +509,7 @@ function CharacterModalShellContent({
       const title = titleRow?.querySelector<HTMLElement>('h2');
       if (!header || !titleRow || !title) return;
 
-      const rootRem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const rootRem = getRootFontSize();
       const headerStyle = getComputedStyle(header);
       const headerGap = Number.parseFloat(headerStyle.columnGap || headerStyle.gap) || rootRem * 0.5;
       const menuStyle = getComputedStyle(menu);
@@ -584,18 +583,8 @@ function CharacterModalShellContent({
     const diffY = touchY - touchStartY.current;
 
     if (gestureType.current === 'none') {
-      const absX = Math.abs(diffX);
-      const absY = Math.abs(diffY);
-      if (absX > 10 || absY > 10) {
-        if (absX > absY) {
-          gestureType.current = 'horizontal';
-          if (canNavigateCharacters) {
-            setIsDraggingCard(true);
-          }
-        } else {
-          gestureType.current = 'vertical';
-        }
-      }
+      gestureType.current = modalTouchDirection(diffX, diffY) ?? 'none';
+      if (gestureType.current === 'horizontal' && canNavigateCharacters) setIsDraggingCard(true);
     }
 
     if (gestureType.current !== 'horizontal' || !canNavigateCharacters) return;
@@ -632,7 +621,7 @@ function CharacterModalShellContent({
       } else {
         setAnimState('is-resetting');
         setDragX(0);
-        swipeResetTimer.arm(200, () => {
+        swipeResetTimer.arm(CARD_SWIPE_RESET_MS, () => {
           setAnimState('is-idle');
         });
       }
@@ -691,7 +680,7 @@ function CharacterModalShellContent({
   }, [characterFrameStateKey]);
 
   const desktopNavigationHidden = isMobileViewport;
-  const shareFragment = selectedShareFragment?.trim();
+  const shareFragment = selectedShareFragment ?? undefined;
   const isFragmentShare = Boolean(shareFragment);
   const mediaStyle = getModalMediaStyle(portrait);
   const fgStyle: CSSProperties = isMobileViewport && (
@@ -705,9 +694,7 @@ function CharacterModalShellContent({
         opacity: 1 - Math.abs(dragX) / (window.innerWidth * 1.5),
         transition: isDraggingCard
           ? 'none'
-          : animState === 'is-resetting'
-            ? 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease'
-            : 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease',
+          : cardSwipeTransition(animState === 'is-resetting' ? CARD_SWIPE_RESET_MS : MODAL_ROUTE_SLIDE_TRANSITION_MS),
       }
     : {};
   const modalClassName = [
@@ -930,8 +917,6 @@ function CharacterModalShellContent({
             entry={entry}
             characterLinks={termLinks.characters}
             loreLinks={termLinks.lore}
-            favorite={favorite}
-            onToggleFavorite={toggleFavorite}
             onVersionChange={version === null ? undefined : changeVersion}
             workshopRelease={workshopRelease ?? undefined}
             availableVersions={availableVersions}
@@ -943,7 +928,6 @@ function CharacterModalShellContent({
             onFragmentSelectionChange={version === null ? undefined : setSelectedShareFragment}
             isFragmentShareOpen={isShareDialogOpen}
             sharedMessageDismissSignal={sharedMessageDismissSignal}
-            showDesktopActions={false}
             openingImage={openingImage}
             mediaPreviewCloseSignal={mediaPreviewCloseSignal}
             contentRef={contentRef}
@@ -965,7 +949,6 @@ function CharacterModalShellContent({
             isMobileViewport={isMobileViewport}
             excludedPortraitThemes={excludedPortraitThemes}
             activePortraitVariant={portraitState.activeVariant}
-            sharePortraitVariant={sharePortraitVariant}
             onPortraitVariantChange={character ? changePortraitVariant : undefined}
             onActivePortraitChange={changeActivePortrait}
             openLinksInNewTab={surfacePolicy.opensPageLinksInNewTab}

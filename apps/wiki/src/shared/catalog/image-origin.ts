@@ -1,12 +1,13 @@
 import 'server-only';
 
 import type { ManagedImageAsset } from '@daoyuan/content/images';
+import { CATALOG_IMAGE_NAMESPACE } from '@daoyuan/content/images/limits';
 
 /** Projects a generated character image URL onto the configured asset origin. */
 export function projectAssetUrl(url: string, assetOrigin: string | null): string {
   if (!assetOrigin) return url;
   const parsed = new URL(url);
-  if (!parsed.pathname.startsWith('/characters/images/v1/')) return url;
+  if (!parsed.pathname.startsWith(`/${CATALOG_IMAGE_NAMESPACE}/`)) return url;
   return new URL(`${parsed.pathname}${parsed.search}${parsed.hash}`, assetOrigin).toString();
 }
 

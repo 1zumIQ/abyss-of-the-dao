@@ -4,8 +4,8 @@ import {
   getDiscordLoginDisclosure,
   getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_VERSION,
-  type AuthPromptState,
 } from '@daoyuan/auth/contracts';
+import type { AuthDialogsRenderProps } from '@daoyuan/auth/wiki/client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
@@ -85,15 +85,7 @@ export function AuthPromptDialog({
   title,
   onOpenChange,
   onLogin,
-}: {
-  loginPending: boolean;
-  continuation?: 'authorize' | 'confirm-session';
-  onContinueLogin(): void;
-  state: AuthPromptState;
-  title: ReactNode;
-  onOpenChange: (open: boolean) => void;
-  onLogin: () => void;
-}) {
+}: Omit<AuthDialogsRenderProps['prompt'], 'consumerPolicyId'> & { title: ReactNode }) {
   const t = useTranslations(authPromptMessages);
   const chrome = useTranslations(chromeMessages);
   return (

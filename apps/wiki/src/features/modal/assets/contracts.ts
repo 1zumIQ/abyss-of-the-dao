@@ -1,5 +1,4 @@
 import {
-  MODAL_ASSET_SCHEMA_VERSION,
   wikiModalAssetCodecV4,
   type WikiModalAssetDataV4,
 } from '@daoyuan/content/modal/asset';
@@ -16,7 +15,6 @@ import {
   publishedVersionSchema,
 } from '@/shared/catalog/projection-contracts';
 
-export const MODAL_CHARACTER_ASSET_SCHEMA_VERSION = MODAL_ASSET_SCHEMA_VERSION;
 const MODAL_LINKS_ASSET_SCHEMA_VERSION = 2 as const;
 
 export const modalCharacterAssetCodec = wikiModalAssetCodecV4;
@@ -57,41 +55,19 @@ export type ModalCharacterAssetData = WikiModalAssetDataV4;
 export type ModalLinksAssetData = z.infer<typeof modalLinksAssetDataSchema>;
 
 /**
- * A Modal asset is a route whose URL pins the catalog (character) or the
- * Dataset manifest (links) it was projected from.
+ * A Modal asset by its route, whose URL pins the catalog (character) or the
+ * Dataset manifest (links) it was projected from and carries its revision.
  */
-const MODAL_ASSET_PATHNAME = new RegExp([
-  String.raw`^\/api\/v1\/catalog\/modal\/(?:builtin-characters\/v\d+\/\d+|characters\/[a-f0-9]{64}\/v\d+\/\d+|links\/[a-f0-9]{64}\/v\d+)`,
-  String.raw`\.[a-f0-9]{64}\.json$`,
-].join(''), 'u');
+export type WikiCatalogAssetReference = Readonly<{
+  pathname: string;
+  identity: Readonly<{ sourceVersion: VersionKey; revision: `sha256:${string}` }>;
+}>;
 
-export const wikiCatalogAssetReferenceSchema = z.object({
-  pathname: z.string().regex(MODAL_ASSET_PATHNAME),
-  identity: z.object({
-    sourceVersion: publishedVersionSchema,
-    revision: z.custom<`sha256:${string}`>(
-      (value) => typeof value === 'string' && /^sha256:[a-f0-9]{64}$/u.test(value),
-      { message: 'Expected a SHA-256 revision' },
-    ),
-  }),
-}).superRefine((value, context) => {
-  const digest = value.identity.revision.slice('sha256:'.length);
-  if (!value.pathname.endsWith(`.${digest}.json`)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['pathname'],
-      message: 'Modal asset pathname must contain its revision digest',
-    });
-  }
-});
-
-export type WikiCatalogAssetReference = z.infer<typeof wikiCatalogAssetReferenceSchema>;
 export type ModalCharacterAssetRouteResolution =
   | Readonly<{
     kind: 'found';
     version: VersionKey;
     canonicalName: string;
-    matchedBy: 'name' | 'alias';
     characterAsset: WikiCatalogAssetReference;
     linksAsset: WikiCatalogAssetReference;
   }>
@@ -99,7 +75,6 @@ export type ModalCharacterAssetRouteResolution =
     kind: 'missing-in-version';
     version: VersionKey;
     canonicalName: string;
-    matchedBy: 'name' | 'alias';
     versionsWithCharacter: VersionKey[];
     /** The aliases of the latest version that has the character. */
     aliases?: readonly string[];

@@ -28,6 +28,7 @@ import {
 import { galleryCharacterPath } from '@/features/gallery/gallery-source';
 import { DEFAULT_PORTRAIT_PREFERENCES, type PortraitPreferences } from '@/features/preferences/preferences';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
+import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 
 export type CharacterCardRouteTarget = {
   href: import('next').Route;
@@ -115,7 +116,7 @@ function CharacterCardComponent({
         className="c-character-card__open-btn"
         aria-label={t('viewCharacterDetails', { p0: character.name })}
         onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-          if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          if (!isPlainPrimaryClick(event)) return;
 
           event.preventDefault();
           onOpen(

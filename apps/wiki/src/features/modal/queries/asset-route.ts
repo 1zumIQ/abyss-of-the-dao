@@ -5,10 +5,8 @@ import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versionin
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import {
-  getModalCharacterAssetRouteData,
-  type ModalCharacterAssetRouteData,
-} from "./character-asset-projection";
+import type { ModalCharacterAssetRouteResolution } from '@/features/modal/assets/contracts';
+import { resolvePublishedModalCharacterAssetRoute } from './published-asset-route';
 
 export type ModalCharacterAssetPageParams = {
   version: string;
@@ -18,7 +16,7 @@ export type ModalCharacterAssetPageParams = {
 export type ModalCharacterAssetPageResolution =
   | { kind: 'not-found' }
   | { kind: 'redirect'; href: import('next').Route }
-  | { kind: 'render'; version: VersionKey; data: ModalCharacterAssetRouteData };
+  | { kind: 'render'; version: VersionKey; data: ModalCharacterAssetRouteResolution };
 
 export function resolveModalCharacterAssetPage(
   params: ModalCharacterAssetPageParams,
@@ -27,10 +25,10 @@ export function resolveModalCharacterAssetPage(
     const version = normalizeVersionKey(params.version);
     if (!version) return { kind: 'not-found' };
 
-    const data = yield* portStep(() => getModalCharacterAssetRouteData(version, params.name));
+    const data = yield* portStep(() => resolvePublishedModalCharacterAssetRoute(version, params.name));
     if (!data) return { kind: 'not-found' };
 
-    if (data.matchedBy === 'alias' || !isCanonicalRouteName(params.name, data.canonicalName)) {
+    if (!isCanonicalRouteName(params.name, data.canonicalName)) {
       return {
         kind: 'redirect',
         href: characterPath(version, data.canonicalName) as import('next').Route,

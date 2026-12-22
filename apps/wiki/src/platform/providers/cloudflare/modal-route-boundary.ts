@@ -6,6 +6,7 @@ import {
   createCanonicalRscRequestUrl,
 } from 'vinext/internal/server/app-rsc-cache-busting';
 
+import { boundaryPathname } from './boundary-path';
 import { notFoundResponse } from './boundary-response';
 
 function isRscRequest(request: Request, pathname: string): boolean {
@@ -27,10 +28,12 @@ function isLegacyModalNamespace(pathname: string): boolean {
  * must be rejected before the framework can return an empty 200 shell.
  */
 export function rejectDirectModalRouteRequest(request: Request): Response | null {
-  const pathname = new URL(request.url).pathname;
+  const { pathname } = new URL(request.url);
+  const requested = boundaryPathname(request) ?? pathname;
 
-  if (isLegacyModalNamespace(pathname)) return notFoundResponse();
-  if (!isCurrentModalNamespace(pathname) || isRscRequest(request, pathname)) return null;
+  if (isLegacyModalNamespace(requested)) return notFoundResponse();
+  // The transport suffix is read as sent: an encoded one is an ordinary document path.
+  if (!isCurrentModalNamespace(requested) || isRscRequest(request, pathname)) return null;
 
   return notFoundResponse();
 }

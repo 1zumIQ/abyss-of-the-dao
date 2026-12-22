@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_PORTRAIT_COOKIE_NAME,
   DEFAULT_VERSION_COOKIE_NAME,
   FAVORITES_STORAGE_KEY,
   PORTRAIT_STORAGE_KEY,
   VERSION_STORAGE_KEY,
-  buildDefaultPortraitCookie,
   buildDefaultVersionCookie,
   excludedImageThemesFor,
   portraitPreferencesFromVariant,
@@ -22,7 +20,6 @@ describe('preferences domain helpers', () => {
     expect(VERSION_STORAGE_KEY).toBe('daoyuan_character_gallery_version');
     expect(PORTRAIT_STORAGE_KEY).toBe('daoyuan_character_gallery_portrait');
     expect(DEFAULT_VERSION_COOKIE_NAME).toBe('default-version');
-    expect(DEFAULT_PORTRAIT_COOKIE_NAME).toBe('default-portrait');
   });
 
   it('keeps only string favorite names', () => {
@@ -65,11 +62,5 @@ describe('preferences domain helpers', () => {
     expect(buildDefaultVersionCookie('v49')).toBe('default-version=v49; path=/; max-age=31536000; SameSite=Lax');
     expect(readCookieValue('default-version', 'foo=1; default-version=v50; bar=2')).toBe('v50');
     expect(readCookieValue('missing', 'foo=1')).toBeUndefined();
-  });
-
-  it('builds and reads the default-portrait cookie value', () => {
-    expect(buildDefaultPortraitCookie({ female: true, special: false })).toBe('default-portrait=female; path=/; max-age=31536000; SameSite=Lax');
-    expect(buildDefaultPortraitCookie({ female: true, special: true })).toBe('default-portrait=female+special; path=/; max-age=31536000; SameSite=Lax');
-    expect(readCookieValue('default-portrait', 'foo=1; default-portrait=male; bar=2')).toBe('male');
   });
 });

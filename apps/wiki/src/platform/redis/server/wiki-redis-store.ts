@@ -25,7 +25,14 @@ export function createWikiRedisStoreWithPolicy(
   });
 }
 
-/** Repository binding: one operation deadline, no retries or pipelining. */
+/** How the repositories use Redis, which the readiness probe exercises: one attempt, no pipelining, no telemetry. */
+const WIKI_REDIS_CLIENT_POLICY = {
+  retry: { retries: 0 },
+  enableAutoPipelining: false,
+  enableTelemetry: false,
+} as const satisfies WikiRedisStoreOptions;
+
+/** Repository binding: one operation deadline under the client policy. */
 export function createWikiRedisStore(
   config: RedisRestConfig,
   operationDeadlineMs: number,
@@ -33,10 +40,8 @@ export function createWikiRedisStore(
 ): RedisStore {
   return createWikiRedisStoreWithPolicy(config, {
     ...options,
+    ...WIKI_REDIS_CLIENT_POLICY,
     operationDeadlineMs,
-    retry: { retries: 0 },
-    enableAutoPipelining: false,
-    enableTelemetry: false,
   });
 }
 
@@ -50,11 +55,12 @@ export function createWikiRedisStoreFromClient(
 
 export function probeWikiRedisReadiness(
   config: RedisRestConfig,
-  options: WikiRedisStoreOptions,
+  operationDeadlineMs: number,
 ): Promise<void> {
   return probeUpstashRedisReadiness({
     ...config,
-    ...options,
+    ...WIKI_REDIS_CLIENT_POLICY,
+    operationDeadlineMs,
     failurePhasePrefix: WIKI_REDIS_FAILURE_PHASE_PREFIX,
   });
 }

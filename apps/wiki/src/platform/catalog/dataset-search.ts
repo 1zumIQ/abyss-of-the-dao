@@ -24,7 +24,6 @@ import type { CatalogSearchAssets } from '@daoyuan/data/search';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
-  CATALOG_SEARCH_LIMITS,
   searchShardPrefixes,
   type CatalogSearchManifest,
 } from '@daoyuan/search/contracts';
@@ -32,12 +31,13 @@ import {
   decodeCatalogSearchArtifactResource,
   decodeCatalogSearchManifestResource,
   hashSearchResourceBytes,
+  SearchArtifactBytesError,
+  verifyCatalogSearchArtifactBytes,
   type CatalogSearchArtifactKind,
   type CatalogSearchResource,
 } from '@daoyuan/search/resource';
 
 import type {
-  CatalogSearchResourceAssets,
   CatalogSearchResourceLocator,
   SearchResourceLocator,
   SearchResources,
@@ -276,25 +276,15 @@ const servedSearchArtifact = Effect.fn('wiki.catalog-search.served-artifact')(fu
   manifest?: CatalogSearchManifest,
 ) {
   const artifact = yield* publishedArtifact(search, scope, kind, manifest);
-  const descriptor = Object.hasOwn(artifact.manifest.data.scopes, scope)
-    ? artifact.manifest.data.scopes[scope]
-    : undefined;
-  if (descriptor === undefined) {
-    return yield* Effect.fail(unusable(search, 'search', 'not-listed', `Unusable ${scope}.${kind} search artifact`));
-  }
-  const byteLimit = kind === 'orama' ? CATALOG_SEARCH_LIMITS.oramaBytes : CATALOG_SEARCH_LIMITS.legacyBytes;
-  if (artifact.bytes.byteLength > byteLimit) {
-    return yield* Effect.fail(unusable(search, 'search', 'undecodable', `Unusable ${scope}.${kind} search artifact`, new RangeError(
-      `Catalog search resource exceeds its server budget of ${byteLimit} bytes`,
-    )));
-  }
-  const sha256 = yield* hashSearchResourceBytes(artifact.bytes);
-  if (sha256 !== descriptor.artifacts[kind].sha256) {
-    return yield* Effect.fail(unusable(search, 'search', 'mismatched', `Unusable ${scope}.${kind} search artifact`, new TypeError(
-      `Catalog search ${scope}.${kind} bytes do not hash to the manifest's SHA-256`,
-    )));
-  }
-  return Object.freeze<CatalogSearchResource>({ bytes: artifact.bytes, sha256 });
+  return yield* verifyCatalogSearchArtifactBytes(scope, kind, artifact.bytes, artifact.manifest).pipe(
+    Effect.mapError((error) => unusable(
+      search,
+      'search',
+      error instanceof SearchArtifactBytesError && error.fault !== 'over-budget' ? error.fault : 'undecodable',
+      `Unusable ${scope}.${kind} search artifact`,
+      error,
+    )),
+  );
 });
 
 /** The resources of one published search as its URLs serve them. */
@@ -341,11 +331,7 @@ export function createDatasetSearchResourceLocator(reader: WikiDatasetReader): C
     const dataset = yield* portStep(() => reader.datasetAt(token));
     if (dataset === null) return 410 as const;
     if (dataset.datasetId !== builtinWikiDatasetId(version)) return 404 as const;
-    const resources = publishedSearchResources(builtinDatasetSearch(dataset));
-    return Object.freeze({
-      loadManifest: (_version, request) => resources.loadManifest(request),
-      loadArtifact: (_version, scope, kind, request, manifest) => resources.loadArtifact(scope, kind, request, manifest),
-    } satisfies CatalogSearchResourceAssets);
+    return publishedSearchResources(builtinDatasetSearch(dataset));
   }));
 }
 

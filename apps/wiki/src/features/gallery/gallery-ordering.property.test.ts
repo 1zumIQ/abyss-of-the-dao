@@ -46,7 +46,12 @@ function optionsArb(ids: readonly number[]): fc.Arbitrary<GalleryOrderingOptions
     ),
     featuredTop: fc.option(fc.oneof(
       fc.constant({ state: 'unavailable' as const }),
-      fc.record({ state: fc.constant('ready' as const), source: fc.constantFrom('previous', 'current') as fc.Arbitrary<'previous' | 'current'>, characterIds: someIds }),
+      someIds.map((characterIds) => ({
+        state: 'ready' as const,
+        source: 'previous' as const,
+        weekId: '2026-W30',
+        characters: characterIds.map((characterId) => ({ characterId, week: 1 })),
+      })),
     ), { nil: undefined }),
     featuredColumnCount: fc.option(fc.oneof(fc.integer({ min: -2, max: 14 }), fc.constant(Number.NaN)), { nil: undefined }),
     featureEnabled: fc.boolean(),
@@ -103,7 +108,7 @@ describe('gallery ordering', () => {
         const top = options.featuredTop;
         if (top?.state !== 'ready') throw new Error('a ready row needs a ready Top');
         const present = new Set(ids(characters));
-        const expected = [...new Set(top.characterIds.filter((id) => present.has(id)))]
+        const expected = [...new Set(top.characters.map(({ characterId }) => characterId).filter((id) => present.has(id)))]
           .slice(0, Math.min(options.featuredColumnCount!, APPLAUSE_FEATURED_TOP_LIMIT));
 
         expect(result.featuredRow.count).toBe(expected.length);
