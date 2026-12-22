@@ -2072,6 +2072,54 @@
   color: var(--text-muted);
 }
 
+/* The head's icon buttons share the category's line without raising it, their icons on the card's edge. */
+.finding__top [data-slot="button"] {
+  margin-block: -0.25rem;
+  color: var(--text-muted);
+}
+
+.finding__top [data-slot="button"]:hover {
+  color: var(--text);
+}
+
+.finding__top [data-slot="button"] + [data-slot="button"] {
+  margin-inline-start: -0.375rem;
+}
+
+.finding__top [data-slot="button"]:last-child {
+  margin-inline-end: -0.375rem;
+}
+
+/* A fix: the item it applies to, then its icon button. */
+.finding__fix {
+  display: inline-flex;
+  max-inline-size: 100%;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.0625rem 0.0625rem 0.0625rem 0.625rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 0.78125rem;
+  font-weight: 600;
+}
+
+.finding__fix > span {
+  overflow: hidden;
+  min-inline-size: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The pill is the outline; the button in it draws none of its own. */
+.finding .finding__fix [data-slot="button"][data-variant="destructive"] {
+  border-color: transparent;
+  background: transparent;
+}
+
+.finding .finding__fix [data-slot="button"][data-variant="destructive"]:hover {
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+}
+
 .finding .iacts {
   margin-block-start: 0.25rem;
 }
@@ -3630,6 +3678,15 @@
   overflow-x: auto;
   padding: 0 1rem;
   scrollbar-width: none;
+}
+
+.phoneSheet__body .finding [data-size="icon-sm"] {
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+}
+
+.phoneSheet__body .finding__top [data-slot="button"] {
+  margin-block: -0.5rem;
 }
 
 .phoneSheet__body .finding .iacts {
