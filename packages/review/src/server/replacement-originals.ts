@@ -9,6 +9,7 @@ import { evaluateSubmissionReplacement } from '@daoyuan/domain/submission/conten
 import type { WorkshopReleasedReplacementEntry } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryPatchFailure } from '@daoyuan/domain/entry-patch';
 import {
+  WORKSHOP_REVIEW_REPLACEMENT_FAILURE_MESSAGE_MAX_CHARS,
   WORKSHOP_REVIEW_REPLACEMENT_ISSUE_MAX_ITEMS,
   type ReviewReplacementEffectTransport,
   type ReviewReplacementFailureTransport,
@@ -18,10 +19,8 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 export type { ReviewReplacementOriginal, ReviewReplacementOriginalRequest, ReviewReplacementOriginalReader };
 
-const FAILURE_MESSAGE_MAX_CHARS = 512;
-
 function boundedMessage(message: string): string {
-  return message.length <= FAILURE_MESSAGE_MAX_CHARS ? message : message.slice(0, FAILURE_MESSAGE_MAX_CHARS);
+  return message.slice(0, WORKSHOP_REVIEW_REPLACEMENT_FAILURE_MESSAGE_MAX_CHARS);
 }
 
 function projectFailure(failure: WorkshopEntryPatchFailure): ReviewReplacementFailureTransport {

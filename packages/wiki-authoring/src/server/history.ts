@@ -1,9 +1,8 @@
 import 'server-only';
 
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
-import semver from 'semver';
 
-import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import { WORKSHOP_READ_SNAPSHOT, type WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import {
   wikiEntries,
   wikiEntryRevisions,
@@ -16,6 +15,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
 import { wikiGenerationOperationId } from '../generation-operation-id';
+import { wikiReleaseEdition } from './release-source';
 
 type PruneRequest = Readonly<{
   runIds: readonly string[];
@@ -51,14 +51,11 @@ function revisionBlockers(
   for (const revisions of bySource.values()) {
     const newest = revisions[0]!;
     const headVersion = headVersions.get(newest.entryId);
-    if (newest.yankedAt === null && headVersion !== undefined && semver.lt(newest.version, headVersion)
-      && removing.has(newest.revisionId)) {
-      // Publication uses the newest revision even when it hides the whole edition.
-      const remaining = revisions.find(({ revisionId }) => !removing.has(revisionId));
-      if (newest.visibility === 'listed' || remaining?.visibility === 'listed') {
-        blockers.push({ kind: 'published_edition', id: newest.revisionId });
-      }
-    }
+    const release = { version: newest.version, available: newest.yankedAt === null };
+    const edition = wikiReleaseEdition(revisions, release, headVersion);
+    const remaining = wikiReleaseEdition(revisions.filter(({ revisionId }) => !removing.has(revisionId)), release, headVersion);
+    // Removing the newest revision changes the edition, also when it hid one.
+    if (edition?.revisionId !== remaining?.revisionId) blockers.push({ kind: 'published_edition', id: newest.revisionId });
     if (newest.yankedAt !== null) {
       const evidence = revisions.filter(({ visibility, contentAuthor }) => visibility === 'listed' && contentAuthor === 'agent');
       if (evidence.length > 0 && evidence.every(({ revisionId }) => removing.has(revisionId))) {
@@ -192,5 +189,7 @@ export function pruneWikiHistory(database: WorkshopDatabase, request: PruneReque
       yield* portStep(() => transaction.delete(wikiEntryRevisions).where(inArray(wikiEntryRevisions.revisionId, revisionIds)));
     }
     return { ...plan, applied: true };
-  }), request.apply ? { isolationLevel: 'repeatable read' } : { isolationLevel: 'repeatable read', accessMode: 'read only' }));
+  }), request.apply
+    ? { isolationLevel: WORKSHOP_READ_SNAPSHOT.isolationLevel }
+    : WORKSHOP_READ_SNAPSHOT));
 }

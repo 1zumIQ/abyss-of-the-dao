@@ -1,7 +1,6 @@
 import 'server-only';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { scriptReviewViewTokenSchema } from '@daoyuan/script-review/domain/analysis-view';
 import type {
   ScriptReviewDecisionAnalysisState,
   ScriptReviewShownState,
@@ -88,9 +87,7 @@ export function deriveScriptReviewDecisionEvidence(input: Readonly<{
     ? { kind: 'no_attempt' }
     : { kind: 'attempt', attemptId: latest.attemptId, status: latest.status };
   if (viewToken === null) return { kind: 'record', shown: { kind: 'not_shown' }, atDecision };
-  const shown = scriptReviewViewTokenSchema.safeParse(viewToken).success
-    ? scriptReviewViewTokenCandidates(input.submissionId, history.attempts).get(viewToken)
-    : undefined;
+  const shown = scriptReviewViewTokenCandidates(input.submissionId, history.attempts).get(viewToken);
   return shown === undefined ? { kind: 'rejected' } : { kind: 'record', shown, atDecision };
 }
 

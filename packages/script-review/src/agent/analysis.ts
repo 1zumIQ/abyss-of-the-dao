@@ -3,6 +3,7 @@ import 'server-only';
 import type { ThinkWorkflowStep } from '@cloudflare/think/workflows';
 import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
 
+import type { AgentWorkflowStep } from '@daoyuan/agent-runtime/conversation';
 import type { AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import { promptWithDeadline, type AgentPromptSubmissions } from '@daoyuan/agent-runtime/prompt-deadline';
 import type { ScriptReviewAttemptPersistence } from '@daoyuan/script-review/server/persistence';
@@ -11,7 +12,6 @@ import { createScriptReviewAgentStage, type ScriptReviewAgentRuntime } from '@da
 import {
   createScriptReviewAnalysis,
   type ScriptReviewAnalysisOutcome,
-  type ScriptReviewWorkflowStep,
 } from '@daoyuan/script-review/workflow/analysis';
 import { createScriptReviewClassificationStage } from '@daoyuan/script-review/workflow/classification-stage';
 import { SCRIPT_REVIEW_MODELS, type ScriptReviewClassifier } from '@daoyuan/script-review/workflow/classifier';
@@ -55,13 +55,13 @@ function analysisStep(
   step: ThinkWorkflowStep,
   agent: AgentPromptSubmissions,
   workflowRunId: string,
-): ScriptReviewWorkflowStep {
+): AgentWorkflowStep {
   // Each step callback is an invocation of its own, whose start record names the step and run.
-  const stepDo = (name: string, policy: Parameters<ScriptReviewWorkflowStep['do']>[1], callback: (...context: unknown[]) => Promise<never>) => (
+  const stepDo = (name: string, policy: Parameters<AgentWorkflowStep['do']>[1], callback: (...context: unknown[]) => Promise<never>) => (
     step.do(name, policy, markWorkflowStep({ operation: name, executionId: workflowRunId }, callback))
   );
   return Object.freeze({
-    do: stepDo as ScriptReviewWorkflowStep['do'],
+    do: stepDo as AgentWorkflowStep['do'],
     prompt: (name, options) => promptWithDeadline(step, agent, name, options),
   });
 }

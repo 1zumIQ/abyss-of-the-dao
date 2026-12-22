@@ -4,7 +4,9 @@ import 'server-only';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import type { WorkshopPublisherReferenceV1 } from '@daoyuan/workshop-governance/identity/domain';
+import { publisherReferenceColumns } from '@daoyuan/workshop-governance/identity/server/publisher-reference';
+import { utcMicrosecondText, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   reviewDecisionDetailsCodec,
   reviewDecisionReadModelSchemaV1,
@@ -17,6 +19,7 @@ import {
   reviewQueueReadModelSchemaV1,
   reviewQueueRowSchemaV1,
   reviewSubmissionLineageSchemaV1,
+  reviewValidationStaleReasons,
   type ReviewDecidedItemV1,
   type ReviewDecisionReadModelV1,
   type ReviewDecisionsReadModelV1,
@@ -28,6 +31,7 @@ import {
   type ReviewUnavailableQueueItemV1,
   type WorkshopReviewErrorCode,
 } from '@daoyuan/review/domain';
+import { validationExecutionReportMatchesLineage, validationReportLineage } from '@daoyuan/validation/domain';
 import {
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
@@ -75,7 +79,7 @@ import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { hashPersistedReviewEnvelope } from './canonical';
 import { presentReviewersSql } from './presence';
-import { waitingSubmissionCondition, waitingSubmissionWorkflowJoin } from './waiting-submissions';
+import { waitingSubmissionCondition, submissionWorkflowJoin } from './waiting-submissions';
 import type {
   ReviewPersistenceResult,
   ReviewSubmissionAccessRead,
@@ -121,9 +125,7 @@ const readReviewSubmissionContextRows = Effect.fn('review.read-review-submission
     packageDeletedAt: workshopPackages.deletedAt,
     workflowStatus: workshopPackageVersionWorkflows.status,
     baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
-    ownerPublisherId: submissionOwnerProfile.publisherId,
-    ownerDisplayName: submissionOwnerProfile.lastKnownDisplayName,
-    ownerUsername: submissionOwnerProfile.lastKnownUsername,
+    owner: publisherReferenceColumns(submissionOwnerProfile),
   }).from(workshopPackages).innerJoin(
     workshopPackageVersionWorkflows,
     and(
@@ -138,14 +140,10 @@ const readReviewSubmissionContextRows = Effect.fn('review.read-review-submission
     eq(submissionOwnerProfile.profileId, workshopPackages.ownerProfileId),
   ).where(eq(workshopPackages.packageRecordId, submission.packageRecordId)));
   if (row === undefined) return null;
-  const { ownerPublisherId, ownerDisplayName, ownerUsername, ...context } = row;
   return {
     submission,
     submittedAt: submission.submittedAt.toISOString(),
-    ...context,
-    owner: ownerPublisherId === null || ownerDisplayName === null || ownerUsername === null
-      ? null
-      : { publisherId: ownerPublisherId, displayName: ownerDisplayName, username: ownerUsername },
+    ...row,
   };
 });
 
@@ -179,13 +177,7 @@ const readSubmissionAccess = Effect.fn('review.read-submission-access')(function
     eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
   ).innerJoin(
     workshopPackageVersionWorkflows,
-    and(
-      eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
-      eq(
-        workshopPackageVersionWorkflows.packageRecordId,
-        workshopPackages.packageRecordId,
-      ),
-    ),
+    submissionWorkflowJoin,
   ).where(and(
     eq(workshopSubmissions.submissionId, submissionId),
     isNull(workshopPackages.deletedAt),
@@ -243,13 +235,7 @@ const readSubmissionSource = Effect.fn('review.read-submission-source')(function
     eq(workshopValidationSnapshots.snapshotId, workshopValidationRuns.snapshotId),
   ).innerJoin(
     workshopPackageVersionWorkflows,
-    and(
-      eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
-      eq(
-        workshopPackageVersionWorkflows.packageRecordId,
-        workshopSubmissions.packageRecordId,
-      ),
-    ),
+    submissionWorkflowJoin,
   ).where(eq(workshopSubmissions.submissionId, submissionId)));
   return row;
 });
@@ -257,20 +243,7 @@ const readSubmissionSource = Effect.fn('review.read-submission-source')(function
 function submissionLineage(
   row: Pick<SubmissionRow, keyof typeof reviewSubmissionLineageColumns>,
 ): ReviewSubmissionLineageV1 | null {
-  const parsed = reviewSubmissionLineageSchemaV1.safeParse({
-    submissionId: row.submissionId,
-    packageRecordId: row.packageRecordId,
-    workItemId: row.workItemId,
-    snapshotId: row.snapshotId,
-    snapshotHash: row.snapshotHash,
-    validationRunId: row.validationRunId,
-    rulesetVersion: row.rulesetVersion,
-    reportHash: row.reportHash,
-    contentHash: row.contentHash,
-    packageId: row.packageId,
-    version: row.version,
-  });
-  return parsed.success ? parsed.data : null;
+  return reviewSubmissionLineageSchemaV1.safeParse(row).data ?? null;
 }
 
 export const readPersistedReviewDecision = Effect.fn('review.read-persisted-review-decision')(function* (
@@ -461,13 +434,13 @@ function verifyCompletedValidationReport(
   if (
     report.status !== 'completed'
     || report.summary.gate !== 'passed'
-    || report.validationRunId !== row.validationRunId
-    || report.snapshotId !== row.snapshotId
-    || report.snapshotHash !== row.snapshotHash
-    || report.rulesetVersion !== row.rulesetVersion
-    || report.draftId !== row.snapshotDraftId
-    || report.revision !== row.snapshotRevision
-    || report.sourceDraftHash !== row.snapshotSourceDraftHash
+    || !validationExecutionReportMatchesLineage(report, validationReportLineage(row, row.snapshotHash, {
+      draftId: row.snapshotDraftId,
+      revision: row.snapshotRevision,
+      sourceDraftHash: row.snapshotSourceDraftHash,
+      // No row column repeats the snapshot's catalog; the report's own hash covers this field.
+      catalogHash: report.catalogHash,
+    }))
   ) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
@@ -648,30 +621,15 @@ const listQueue = Effect.fn('review.list-queue')(function* (
   ).innerJoin(
     workshopPackages,
     eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
-  ).innerJoin(workshopPackageVersionWorkflows, waitingSubmissionWorkflowJoin).where(waiting));
+  ).innerJoin(workshopPackageVersionWorkflows, submissionWorkflowJoin).where(waiting));
 
   const rows = yield* awaitPort(transaction.select({
-    submissionId: workshopSubmissions.submissionId,
-    packageRecordId: workshopSubmissions.packageRecordId,
-    workItemId: workshopSubmissions.workItemId,
-    snapshotId: workshopValidationSnapshots.snapshotId,
-    snapshotHash: workshopValidationSnapshots.snapshotHash,
-    validationRunId: workshopSubmissions.validationRunId,
-    rulesetVersion: workshopValidationRuns.rulesetVersion,
-    reportHash: workshopValidationRuns.reportHash,
-    contentHash: workshopSubmissions.contentHash,
-    packageId: workshopSubmissions.packageId,
-    version: workshopSubmissions.version,
-    submittedAt: sql<string>`to_char(
-      ${workshopSubmissions.submittedAt} at time zone 'UTC',
-      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
-    )`,
+    ...reviewSubmissionLineageColumns,
+    submittedAt: utcMicrosecondText(workshopSubmissions.submittedAt),
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
     reviewQueueSummaryEnvelope: workshopSubmissions.reviewQueueSummaryEnvelope,
-    ownerPublisherId: queueOwnerProfile.publisherId,
-    ownerDisplayName: queueOwnerProfile.lastKnownDisplayName,
-    ownerUsername: queueOwnerProfile.lastKnownUsername,
+    publisher: publisherReferenceColumns(queueOwnerProfile),
     baseVersion: queueBaseRelease.version,
     warningCount: workshopValidationRuns.warningCount,
     infoCount: workshopValidationRuns.infoCount,
@@ -689,7 +647,7 @@ const listQueue = Effect.fn('review.list-queue')(function* (
   ).innerJoin(
     workshopPackages,
     eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
-  ).innerJoin(workshopPackageVersionWorkflows, waitingSubmissionWorkflowJoin).leftJoin(
+  ).innerJoin(workshopPackageVersionWorkflows, submissionWorkflowJoin).leftJoin(
     queueOwnerProfile,
     eq(queueOwnerProfile.profileId, workshopPackages.ownerProfileId),
   ).leftJoin(
@@ -736,25 +694,12 @@ const reviewQueuePageSchemaV1 = z.strictObject({
   nextCursor: reviewQueueReadModelSchemaV1.shape.nextCursor,
 });
 
-type QueueRow = Readonly<{
-  submissionId: string;
-  packageRecordId: string;
-  workItemId: string;
-  snapshotId: string;
-  snapshotHash: string;
-  validationRunId: string;
-  rulesetVersion: string;
-  reportHash: string | null;
-  contentHash: string;
-  packageId: string;
-  version: string;
+type QueueRow = Pick<SubmissionRow, keyof typeof reviewSubmissionLineageColumns> & Readonly<{
   submittedAt: string;
   packageType: WorkshopPackageType;
   ownerProfileId: string | null;
   reviewQueueSummaryEnvelope: unknown;
-  ownerPublisherId: string | null;
-  ownerDisplayName: string | null;
-  ownerUsername: string | null;
+  publisher: WorkshopPublisherReferenceV1 | null;
   baseVersion: string | null;
   warningCount: number | null;
   infoCount: number | null;
@@ -765,48 +710,44 @@ type QueueRow = Readonly<{
   reviewers: unknown;
 }>;
 
+/**
+ * The title of a submission's stored queue summary, or null when the summary does not decode or
+ * names another work or version. The codec binds the summary's package type to its package ID.
+ */
+function submissionSummaryDisplayName(row: Readonly<{
+  packageId: string;
+  version: string;
+  reviewQueueSummaryEnvelope: unknown;
+}>): string | null {
+  const summary = submissionReviewQueueSummaryCodec.safeDecode(row.reviewQueueSummaryEnvelope);
+  return summary.success
+    && summary.data.data.packageId === row.packageId
+    && summary.data.data.version === row.version
+    ? summary.data.data.displayName
+    : null;
+}
+
 /** One queue row decoded and bound to its summary, or null when either fails verification. */
 function verifyQueueRow(row: QueueRow, query: QueueLaneQuery): ReviewQueueRowV1 | null {
-  const summary = submissionReviewQueueSummaryCodec.safeDecode(row.reviewQueueSummaryEnvelope);
-  if (
-    !summary.success
-    || summary.data.data.packageId !== row.packageId
-    || summary.data.data.version !== row.version
-    || summary.data.data.packageType !== row.packageType
-  ) {
-    return null;
-  }
+  const displayName = submissionSummaryDisplayName(row);
+  if (displayName === null) return null;
   const parsed = reviewQueueRowSchemaV1.safeParse({
     submission: {
-      submissionId: row.submissionId,
-      packageRecordId: row.packageRecordId,
-      workItemId: row.workItemId,
-      snapshotId: row.snapshotId,
-      snapshotHash: row.snapshotHash,
-      validationRunId: row.validationRunId,
-      rulesetVersion: row.rulesetVersion,
-      reportHash: row.reportHash,
-      contentHash: row.contentHash,
-      packageId: row.packageId,
-      version: row.version,
+      ...submissionLineage(row),
       packageType: row.packageType,
-      displayName: summary.data.data.displayName,
+      displayName,
       ownerProfileId: row.ownerProfileId,
       submittedAt: row.submittedAt,
     },
-    publisher: reviewAccountReference({
-      publisherId: row.ownerPublisherId,
-      displayName: row.ownerDisplayName,
-      username: row.ownerUsername,
-    }),
+    publisher: row.publisher,
     baseVersion: row.baseVersion,
     checks: {
       warningCount: row.warningCount,
       infoCount: row.infoCount,
-      staleReasons: [
-        ...(row.rulesetVersion === query.currentRulesetVersion ? [] : ['ruleset_changed']),
-        ...(row.reportCatalogHash === query.currentCatalogHash ? [] : ['catalog_changed']),
-      ],
+      staleReasons: reviewValidationStaleReasons(
+        { rulesetVersion: row.rulesetVersion, catalogHash: row.reportCatalogHash },
+        { rulesetVersion: query.currentRulesetVersion, catalogHash: query.currentCatalogHash },
+      ),
     },
     contents: {
       imageCount: row.imageCount,
@@ -853,20 +794,13 @@ const listDecisions = Effect.fn('review.list-decisions')(function* (
     decisionId: workshopReviewDecisions.decisionId,
     submissionId: workshopReviewDecisions.submissionId,
     outcome: workshopReviewDecisions.outcome,
-    decidedAt: sql<string>`to_char(
-      ${workshopReviewDecisions.decidedAt} at time zone 'UTC',
-      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
-    )`,
+    decidedAt: utcMicrosecondText(workshopReviewDecisions.decidedAt),
     packageId: workshopSubmissions.packageId,
     version: workshopSubmissions.version,
     reviewQueueSummaryEnvelope: workshopSubmissions.reviewQueueSummaryEnvelope,
     packageType: workshopPackages.type,
-    ownerPublisherId: decisionOwnerProfile.publisherId,
-    ownerDisplayName: decisionOwnerProfile.lastKnownDisplayName,
-    ownerUsername: decisionOwnerProfile.lastKnownUsername,
-    reviewerPublisherId: decisionReviewerProfile.publisherId,
-    reviewerDisplayName: decisionReviewerProfile.lastKnownDisplayName,
-    reviewerUsername: decisionReviewerProfile.lastKnownUsername,
+    publisher: publisherReferenceColumns(decisionOwnerProfile),
+    reviewer: publisherReferenceColumns(decisionReviewerProfile),
   }).from(workshopReviewDecisions).innerJoin(
     workshopSubmissions,
     and(
@@ -935,61 +869,28 @@ function verifyDecidedRow(row: Readonly<{
   version: string;
   reviewQueueSummaryEnvelope: unknown;
   packageType: WorkshopPackageType;
-  ownerPublisherId: string | null;
-  ownerDisplayName: string | null;
-  ownerUsername: string | null;
-  reviewerPublisherId: string;
-  reviewerDisplayName: string;
-  reviewerUsername: string;
+  publisher: WorkshopPublisherReferenceV1 | null;
+  reviewer: WorkshopPublisherReferenceV1;
 }>): ReviewDecidedItemV1 | null {
-  const summary = submissionReviewQueueSummaryCodec.safeDecode(row.reviewQueueSummaryEnvelope);
-  if (
-    !summary.success
-    || summary.data.data.packageId !== row.packageId
-    || summary.data.data.version !== row.version
-  ) {
-    return null;
-  }
+  const displayName = submissionSummaryDisplayName(row);
+  if (displayName === null) return null;
   const parsed = reviewDecidedItemSchemaV1.safeParse({
     decisionId: row.decisionId,
     submissionId: row.submissionId,
     packageId: row.packageId,
     packageType: row.packageType,
     version: row.version,
-    displayName: summary.data.data.displayName,
-    publisher: reviewAccountReference({
-      publisherId: row.ownerPublisherId,
-      displayName: row.ownerDisplayName,
-      username: row.ownerUsername,
-    }),
+    displayName,
+    publisher: row.publisher,
     outcome: row.outcome,
     decidedAt: row.decidedAt,
-    reviewer: {
-      publisherId: row.reviewerPublisherId,
-      displayName: row.reviewerDisplayName,
-      username: row.reviewerUsername,
-    },
+    reviewer: row.reviewer,
   });
   return parsed.success ? parsed.data : null;
 }
 
 const publicationOwnerProfile = alias(workshopPublisherProfiles, 'review_publication_owner');
 const publicationReviewerProfile = alias(workshopPublisherProfiles, 'review_publication_reviewer');
-
-/** An account a desk row names, or null when the joined profile is absent. */
-function reviewAccountReference(profile: Readonly<{
-  publisherId: string | null;
-  displayName: string | null;
-  username: string | null;
-}>) {
-  return profile.publisherId === null
-    ? null
-    : {
-      publisherId: profile.publisherId,
-      displayName: profile.displayName,
-      username: profile.username,
-    };
-}
 
 /**
  * The approvals that started the given publications: the approved submission, the work's title
@@ -1009,13 +910,9 @@ export function readReviewPublicationApprovals(
       version: workshopReleasePublications.version,
       packageId: workshopSubmissions.packageId,
       reviewQueueSummaryEnvelope: workshopSubmissions.reviewQueueSummaryEnvelope,
-      ownerPublisherId: publicationOwnerProfile.publisherId,
-      ownerDisplayName: publicationOwnerProfile.lastKnownDisplayName,
-      ownerUsername: publicationOwnerProfile.lastKnownUsername,
+      publisher: publisherReferenceColumns(publicationOwnerProfile),
       decidedAt: workshopReviewDecisions.decidedAt,
-      reviewerPublisherId: publicationReviewerProfile.publisherId,
-      reviewerDisplayName: publicationReviewerProfile.lastKnownDisplayName,
-      reviewerUsername: publicationReviewerProfile.lastKnownUsername,
+      reviewer: publisherReferenceColumns(publicationReviewerProfile),
     }).from(workshopReleasePublications).innerJoin(
       workshopSubmissions,
       and(
@@ -1040,25 +937,17 @@ export function readReviewPublicationApprovals(
     ).where(inArray(workshopReleasePublications.releasePublicationId, [...releasePublicationIds])));
 
     return rows.map((row) => {
-      const summary = submissionReviewQueueSummaryCodec.decode(row.reviewQueueSummaryEnvelope).data;
-      if (summary.packageId !== row.packageId || summary.version !== row.version) {
+      const displayName = submissionSummaryDisplayName(row);
+      if (displayName === null) {
         throw new TypeError('Publication submission summary identity is inconsistent');
       }
       return reviewPublicationApprovalSchemaV1.parse({
         releasePublicationId: row.releasePublicationId,
         submissionId: row.submissionId,
-        displayName: summary.displayName,
-        publisher: reviewAccountReference({
-          publisherId: row.ownerPublisherId,
-          displayName: row.ownerDisplayName,
-          username: row.ownerUsername,
-        }),
+        displayName,
+        publisher: row.publisher,
         decidedAt: row.decidedAt.toISOString(),
-        reviewer: {
-          publisherId: row.reviewerPublisherId,
-          displayName: row.reviewerDisplayName,
-          username: row.reviewerUsername,
-        },
+        reviewer: row.reviewer,
       });
     });
   }));

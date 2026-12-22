@@ -12,8 +12,9 @@ import {
   entryIdSchema,
   packageSummaryInputSchema,
   packageIdSchemaV1,
+  stylePathSchemaV1,
+  workshopRelationKindSchema,
 } from '@daoyuan/domain/mod-content/primitives';
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import {
@@ -21,9 +22,9 @@ import {
   packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
-  semverRangeSchema,
 } from '@daoyuan/domain/mod-content/manifest';
-import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
+import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
 import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -77,8 +78,11 @@ import {
   MAX_REVIEW_NOTE_CHARS,
   MAX_REVIEW_QUEUE_PAGE_SIZE,
   MAX_REVIEW_REASON_CHARS,
+  refineOwnerByPackageType,
+  refinePackageTypeById,
   refineReviewDeskPageSize,
   reviewQueueCursorSchemaV1,
+  reviewQueueRowSchemaV1,
   reviewUnavailableQueueItemSchemaV1,
   reviewQueueLaneCountsSchemaV1,
   reviewDecisionActionSchemaV1,
@@ -163,13 +167,7 @@ export const reviewQueueItemTransportSchemaV1 = z.object({
   owner: reviewSubmissionOwnerTransportSchemaV1,
   submittedAt: z.iso.datetime({ offset: true }),
 }).superRefine(({ packageId, packageType, owner }, context) => {
-  if (workshopPackageTypeOf(packageId) !== packageType) {
-    context.addIssue({
-      code: 'custom',
-      path: ['packageType'],
-      message: 'Queue package type must match its immutable package ID',
-    });
-  }
+  refinePackageTypeById(packageId, packageType, context);
   if (
     (packageType === 'dlc' && owner.kind !== 'official')
     || (packageType === 'mod' && owner.kind !== 'community')
@@ -201,37 +199,24 @@ export const reviewAllowedPackageTypesSchemaV1 = z.array(packageTypeSchemaV1)
     }
   });
 
-const reviewCountTransportSchema = z.number().int().nonnegative().safe();
+const queueRowShape = reviewQueueRowSchemaV1.shape;
 
 /**
  * A waiting submission as the desk lists it: the submission, its publisher by name, whether it
  * is a new work or an update and from which version, its submission-time checks, and what it
- * carries. Per-row diff sizes are not here: they need the full content and its baseline.
+ * carries. Per-row diff sizes are not here: they need the full content and its baseline. Unlike
+ * the server's row, a reader strips fields it does not know.
  */
 export const reviewQueueRowTransportSchemaV1 = z.object({
   submission: reviewQueueItemTransportSchemaV1,
-  publisher: workshopPublisherReferenceSchemaV1.nullable(),
-  baseVersion: packageVersionSchema.nullable(),
-  checks: z.object({
-    warningCount: reviewCountTransportSchema,
-    infoCount: reviewCountTransportSchema,
-    staleReasons: z.array(reviewValidationStaleReasonSchemaV1).max(2),
-  }),
-  contents: z.object({
-    imageCount: reviewCountTransportSchema,
-    scriptCount: reviewCountTransportSchema,
-    regexCount: reviewCountTransportSchema,
-  }),
+  publisher: queueRowShape.publisher,
+  baseVersion: queueRowShape.baseVersion,
+  checks: z.object(queueRowShape.checks.shape),
+  contents: z.object(queueRowShape.contents.shape),
   /** Who has the submission open, most recently seen first; a second decision fails. */
   reviewers: z.array(reviewPresenceReviewerTransportSchemaV1).max(MAX_REVIEW_PRESENCE_REVIEWERS),
 }).superRefine(({ submission, publisher }, context) => {
-  if ((submission.packageType === 'dlc') !== (publisher === null)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['publisher'],
-      message: 'Official DLC has no publisher while a MOD names its own',
-    });
-  }
+  refineOwnerByPackageType(submission.packageType, publisher, context, ['publisher']);
 });
 
 /**
@@ -393,7 +378,7 @@ const reviewLocatorOptionsTransportSchemaV1 = z.object({
     .max(WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS),
   assets: z.array(reviewLocatorOptionSchemaV1)
     .max(WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS),
-  styles: z.array(draftStylePathSchemaV1)
+  styles: z.array(stylePathSchemaV1)
     .max(WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS),
   relations: z.object({
     dependency: z.array(reviewLocatorOptionSchemaV1)
@@ -472,10 +457,9 @@ export const reviewDiffDataTransportCodec = createCurrentVersionedEnvelopeCodec(
 });
 export type ReviewSubmissionDiffTransport = z.infer<typeof reviewSubmissionDiffTransportSchemaV2>;
 export type ReviewDiffReplacementTransportV1 = z.infer<typeof reviewDiffReplacementTransportSchemaV1>;
-export const reviewDiffDataTransportResponseSchemaV2 = reviewDiffDataTransportCodec.currentSchema;
 
 const reviewRelationTransportSchemaV1 = z.object({
-  relation: z.enum(['dependency', 'conflict']),
+  relation: workshopRelationKindSchema,
   targetId: workshopNormalizedLabelSchema,
   range: semverRangeSchema,
 });
@@ -496,15 +480,6 @@ export const reviewDecisionTransportCommandSchemaV1 = createEnvelopeSchema(
     }),
     reviewDecisionActionSchemaV1,
   ),
-);
-
-export const reviewDecisionRequestCommandSchemaV1 = z.intersection(
-  z.object({
-    submissionId: reviewSubmissionIdSchema,
-    mutationToken: reviewSubmissionMutationTokenSchemaV1,
-    analysisViewToken: reviewAnalysisViewTokenSchemaV1.optional(),
-  }),
-  reviewDecisionActionSchemaV1,
 );
 
 const reviewPaginationShapeV1 = {
@@ -557,7 +532,7 @@ export type ReviewRelationsSummaryTransportV1 = z.infer<
 >;
 
 const reviewStyleSummaryTransportSchemaV1 = z.object({
-  path: draftStylePathSchemaV1,
+  path: stylePathSchemaV1,
   position: z.number().int().nonnegative().safe(),
 });
 
@@ -574,7 +549,7 @@ const reviewSubmissionSectionQuerySchemaV1 = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('entry'), entryId: entryIdSchema }),
   z.object({ kind: z.literal('readme') }),
-  z.object({ kind: z.literal('style'), path: draftStylePathSchemaV1 }),
+  z.object({ kind: z.literal('style'), path: stylePathSchemaV1 }),
 ]);
 
 function reviewEntrySectionTransportShape<Kind extends string>(
@@ -610,7 +585,7 @@ const reviewReadmeSectionTransportSchemaV1 = z.object({
 
 const reviewStyleSectionTransportSchemaV1 = z.object({
   kind: z.literal('style'),
-  path: draftStylePathSchemaV1,
+  path: stylePathSchemaV1,
   preview: boundedReviewSourcePreviewSchemaV1,
   sourceByteLength: z.number().int().nonnegative().safe(),
   truncated: z.boolean(),
@@ -747,12 +722,12 @@ export const reviewSubmissionDetailTransportResponseSchemaV4 = reviewSubmissionD
 export type ReviewSubmissionDetailTransport = z.infer<typeof reviewSubmissionDetailTransportSchemaV4>;
 
 /** The longest failure message a raw replacement carries. */
-const REVIEW_REPLACEMENT_FAILURE_MESSAGE_MAX_CHARS = 512;
+export const WORKSHOP_REVIEW_REPLACEMENT_FAILURE_MESSAGE_MAX_CHARS = 512;
 /** At most this many issues of a rejected patched result are named. */
 export const WORKSHOP_REVIEW_REPLACEMENT_ISSUE_MAX_ITEMS = 32;
 
 const reviewReplacementPointerSchemaV1 = z.string().max(WORKSHOP_ENTRY_PATCH_LIMITS.pointerLength);
-const reviewReplacementMessageSchemaV1 = z.string().max(REVIEW_REPLACEMENT_FAILURE_MESSAGE_MAX_CHARS);
+const reviewReplacementMessageSchemaV1 = z.string().max(WORKSHOP_REVIEW_REPLACEMENT_FAILURE_MESSAGE_MAX_CHARS);
 const reviewReplacementIssuesSchemaV1 = z.array(z.object({
   pointer: reviewReplacementPointerSchemaV1,
   message: reviewReplacementMessageSchemaV1,
@@ -877,11 +852,6 @@ export const createAuthorRejectedRevisionCommandSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export const createAuthorRejectedRevisionRequestCommandSchemaV1 = z.object({
-  submissionId: reviewSubmissionIdSchema,
-  revisionCasToken: authorRejectionRevisionCasTokenSchemaV1,
-});
-
 export const authorRejectedRevisionTransportSchemaV1 = z.object({
   draftId: z.uuidv7(),
 });
@@ -916,15 +886,17 @@ export type ReviewSubmissionSectionQueryV1 = z.infer<
 export type ReviewDecisionTransportCommandV1 = z.infer<
   typeof reviewDecisionTransportCommandSchemaV1
 >;
-export type ReviewDecisionRequestCommandV1 = z.infer<
-  typeof reviewDecisionRequestCommandSchemaV1
->;
+/** The decision command with the submission its route names. */
+export type ReviewDecisionRequestCommandV1 = ReviewDecisionTransportCommandV1['data'] & Readonly<{
+  submissionId: string;
+}>;
 export type AuthorSubmissionRejectionTransportV1 = z.infer<
   typeof authorSubmissionRejectionTransportSchemaV1
 >;
+/** The revision command with the submission its route names. */
 export type CreateAuthorRejectedRevisionRequestCommandV1 = z.infer<
-  typeof createAuthorRejectedRevisionRequestCommandSchemaV1
->;
+  typeof createAuthorRejectedRevisionCommandSchemaV1
+>['data'] & Readonly<{ submissionId: string }>;
 export type AuthorRejectedRevisionTransportV1 = z.infer<
   typeof authorRejectedRevisionTransportSchemaV1
 >;

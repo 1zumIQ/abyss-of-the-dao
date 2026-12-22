@@ -2,7 +2,6 @@ import 'server-only';
 
 export {
   readWikiEntryRevisionDocument,
-  wikiEntryDocumentRevision,
   WikiPublicationSourceError,
   type WikiPublicationSelections,
   type WikiSelectedEntry,

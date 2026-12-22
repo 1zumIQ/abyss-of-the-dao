@@ -91,9 +91,9 @@ describe('startWikiGeneration', () => {
       version: '1.2.0',
       fallback: false,
       entries: [
-        { entryId: A, kind: 'character', refusal: null, headFromRelease: false, inProgress: false },
-        { entryId: B, kind: 'lore', refusal: 'human', headFromRelease: false, inProgress: false },
-        { entryId: C, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false },
+        { entryId: A, refusal: null, headFromRelease: false, inProgress: false },
+        { entryId: B, refusal: 'human', headFromRelease: false, inProgress: false },
+        { entryId: C, refusal: null, headFromRelease: false, inProgress: false },
       ],
     }],
   };
@@ -166,9 +166,9 @@ describe('startWikiGeneration', () => {
     const own: WikiGenerationTargets = {
       ...targets,
       releases: [{ ...targets.releases[0]!, entries: [
-        { entryId: A, kind: 'character', refusal: 'newer_source', headFromRelease: true, inProgress: false },
-        { entryId: B, kind: 'lore', refusal: 'human', headFromRelease: true, inProgress: false },
-        { entryId: C, kind: 'lore', refusal: 'newer_source', headFromRelease: false, inProgress: false },
+        { entryId: A, refusal: 'newer_source', headFromRelease: true, inProgress: false },
+        { entryId: B, refusal: 'human', headFromRelease: true, inProgress: false },
+        { entryId: C, refusal: 'newer_source', headFromRelease: false, inProgress: false },
       ] }],
     };
     const deps = runtime({ readTargets: async () => own });
@@ -219,7 +219,7 @@ describe('startWikiGeneration', () => {
     releases: [{
       ...targets.releases[0]!,
       entries: Array.from({ length: 200 }, (_, index) => ({
-        entryId: entryId(index + 1), kind: 'lore' as const, refusal: null, headFromRelease: false, inProgress: false,
+        entryId: entryId(index + 1), refusal: null, headFromRelease: false, inProgress: false,
       })),
     }],
   };
@@ -326,7 +326,7 @@ describe('startWikiGeneration', () => {
         ...targets,
         releases: [
           ...targets.releases,
-          { releaseId: older, version: '1.1.0', fallback: true, entries: [{ entryId: B, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false }] },
+          { releaseId: older, version: '1.1.0', fallback: true, entries: [{ entryId: B, refusal: null, headFromRelease: false, inProgress: false }] },
         ],
       }),
     });

@@ -9,7 +9,7 @@ import { AdministrationFilter } from '@daoyuan/workshop-administration/ui/admini
 import { useManagementNavigationAccess } from '@daoyuan/workshop-administration/ui/administration-navigation';
 import { Notice } from '@daoyuan/ui/notice';
 
-import { formatAbsoluteTime } from './display/format';
+import { formatAbsoluteTime } from '@daoyuan/release-presentation/domain/format-time';
 
 import { messages } from './messages';
 

@@ -2,6 +2,8 @@
 
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { translate } from '@daoyuan/i18n/core';
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { openingModeLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 import { reviewDisplayMessages } from '@daoyuan/review/testing/messages';
 import { fireEvent, render, screen, within } from '@testing-library/react';
@@ -151,7 +153,7 @@ describe('ReviewSubmissionModal', () => {
     render(modal({ detail: entryDetail(scriptRaw), title: 'entry_script_1' }));
 
     const dialog = screen.getByRole('dialog', { name: '回合计数' });
-    expect(within(dialog).getByText(t('reviewsubmissionmodal.tavernHelperScript'))).toBeVisible();
+    expect(within(dialog).getByText(display('entrytypelabels.tavernHelperScript'))).toBeVisible();
     expect(within(dialog).getByText(t('entrysummarybadges.disable'))).toBeVisible();
     expect(within(dialog).getByText(registry('script_shown_as_text'))).toBeVisible();
     expect(within(dialog).getAllByRole('code')).toContainEqual(expect.objectContaining({
@@ -194,6 +196,27 @@ describe('ReviewSubmissionModal', () => {
     expect(within(dialog).getByRole('heading', { name: display('replacemententry.patchedEntry') })).toBeVisible();
     expect(within(dialog).getByText('https://assets.example.test/snow.webp')).toBeVisible();
     expect(dialog.querySelector('img[src^="https://"]')).toBeNull();
+  });
+
+  it('names the kind of a replacement and the mode of a preset in the language of the page', () => {
+    const { rerender } = render(
+      <LocaleProvider initialLocale="zh">
+        {modal({ detail: entryDetail(replacementRaw({ status: 'original-unavailable' })) })}
+      </LocaleProvider>,
+    );
+    expect(within(screen.getByRole('dialog')).getAllByText(
+      translate(reviewDisplayMessages, 'zh', 'regexplacementlabels.worldbook'),
+    ).length).toBeGreaterThan(0);
+
+    const preset = { displayName: '雪原开局', scope: 'complete', values: { mode: 'simple', protagonist: { name: '林青' } } } as const;
+    rerender(
+      <LocaleProvider initialLocale="zh">
+        {modal({ detail: { kind: 'opening-preset', entryId: 'entry_preset_1', preset } })}
+      </LocaleProvider>,
+    );
+    expect(within(screen.getByRole('dialog')).getByText(translate(messages, 'zh', 'reviewsubmissionmodal.completeOpeningMode', {
+      value1: openingModeLabel(preset.values.mode, 'zh'),
+    }))).toBeVisible();
   });
 
   it('states an unavailable original and lists only the patch, never as the result', () => {

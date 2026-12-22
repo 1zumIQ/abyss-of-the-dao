@@ -1,10 +1,13 @@
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
 import {
-  buildReleaseImageBlobPathname,
   type WorkshopBlobPlatformPort,
+  asServerOwnedPathname,
 } from '@daoyuan/blob/workshop';
 
 import { createWorkshopReviewAssetPreviewPort } from './asset-preview';
@@ -15,11 +18,11 @@ const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac37702';
 const assetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac37703';
 const bytes = new TextEncoder().encode('review release bytes');
 const sha256 = createHash('sha256').update(bytes).digest('hex');
-const pathname = buildReleaseImageBlobPathname({
+const pathname = asServerOwnedPathname(buildWorkshopDymodReleaseAssetPathnameV1({
   packageRecordId,
   version: '1.0.0',
   sha256,
-});
+}));
 const url = `https://workshop-preview.public.blob.example.test/${pathname}`;
 const source: Extract<ReviewAssetStorageSource, { access: 'public' }> = {
   kind: 'release_asset',

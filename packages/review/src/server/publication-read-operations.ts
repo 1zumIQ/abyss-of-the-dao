@@ -1,14 +1,12 @@
 import 'server-only';
 
-import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
-  hasWorkshopReviewCapability,
+  reviewableWorkshopPackageTypes,
   requireWorkshopCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
   publicationStatusReadSchema,
-  workshopPublicationOperationsDataSchema,
   workshopPublicationStatusDataSchemaV1,
   type WorkshopPublicationOperationsQuery,
   type WorkshopPublicationStatusDataV1,
@@ -27,14 +25,6 @@ import {
 } from '@daoyuan/review/domain';
 import * as Effect from 'effect/Effect';
 import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
-
-function publicationOperationPackageTypes(
-  actor: WorkshopActor,
-): readonly WorkshopPackageType[] {
-  return Object.freeze(WORKSHOP_PACKAGE_TYPES.filter((packageType) => (
-    hasWorkshopReviewCapability(actor, packageType)
-  )));
-}
 
 function projectPublicationStatus(rawStatus: unknown): WorkshopPublicationStatusDataV1 {
   const status = publicationStatusReadSchema.parse(rawStatus);
@@ -84,12 +74,10 @@ export function createWorkshopPublicationReviewReads(reads: PublicationAdministr
     query: WorkshopPublicationOperationsQuery,
   ): Effect.fn.Return<ReviewPublicationTasksV1, unknown> {
     requireWorkshopCapability(actor, 'review_mod');
-    const operations = workshopPublicationOperationsDataSchema.parse(
-      (yield* awaitPort(reads.listPublicationOperations({
-        allowedPackageTypes: publicationOperationPackageTypes(actor),
-        query,
-      }))),
-    );
+    const operations = yield* awaitPort(reads.listPublicationOperations({
+      allowedPackageTypes: reviewableWorkshopPackageTypes(actor),
+      query,
+    }));
     const approvals = new Map((yield* awaitPort(reads.readPublicationApprovals(
       operations.items.map((operation) => operation.releasePublicationId),
     ))).map(({ releasePublicationId, ...approval }) => [releasePublicationId, approval]));

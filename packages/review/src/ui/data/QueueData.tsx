@@ -12,8 +12,9 @@ import {
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
 } from '@daoyuan/review/domain';
-import type {
-  WorkshopPublicationOperationsQuery,
+import {
+  WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE,
+  type WorkshopPublicationOperationsQuery,
 } from '@daoyuan/publication/domain/browser-transport';
 import {
   shouldWithdrawWorkshopData,
@@ -66,9 +67,6 @@ export function QueueData({ desk }: Readonly<{ desk: ReviewDeskQuery }>) {
   return <PublishingData key={desk.packageType} packageType={desk.packageType} />;
 }
 
-/** The publishing tab reads its tasks 20 at a time, newest first. */
-const PUBLISHING_PAGE_LIMIT = 20;
-
 type PublicationOperationsPage = NonNullable<ReturnType<typeof useReviewPublicationOperations>['data']>;
 
 function failedPublications(page: PublicationOperationsPage | undefined): number | undefined {
@@ -84,7 +82,7 @@ function usePublishingFailures(packageType: 'all' | WorkshopPackageType, enabled
   const operations = useReviewPublicationOperations({
     packageType,
     cursor: null,
-    limit: PUBLISHING_PAGE_LIMIT,
+    limit: WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE,
   }, { enabled });
   return operations.error ? undefined : failedPublications(operations.data);
 }
@@ -210,7 +208,7 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
   const operationsQuery = {
     packageType,
     cursor: operationsPages.cursors.operations,
-    limit: PUBLISHING_PAGE_LIMIT,
+    limit: WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE,
   };
   const operations = useReviewPublicationOperations(operationsQuery);
   const operationsNextCursor = operations.data?.nextCursor ?? null;

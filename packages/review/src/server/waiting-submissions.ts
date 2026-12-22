@@ -13,7 +13,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 /** Joins a submission to the version workflow it was submitted from. */
-export const waitingSubmissionWorkflowJoin = and(
+export const submissionWorkflowJoin = and(
   eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
   eq(workshopPackageVersionWorkflows.packageRecordId, workshopSubmissions.packageRecordId),
 )!;
@@ -47,7 +47,7 @@ export function countWaitingReviewSubmissions(
         workshopPackages,
         eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
       )
-      .innerJoin(workshopPackageVersionWorkflows, waitingSubmissionWorkflowJoin)
+      .innerJoin(workshopPackageVersionWorkflows, submissionWorkflowJoin)
       .where(waitingSubmissionCondition(packageTypes))
       .limit(limit));
     return rows.length;

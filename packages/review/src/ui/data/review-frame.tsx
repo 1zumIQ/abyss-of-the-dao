@@ -9,14 +9,14 @@ import { Button } from '@daoyuan/ui/button';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { ReviewDataFailure } from '@daoyuan/review/ui/client/review-data-failure';
 import type { ReviewPageCrumbs } from '@daoyuan/review/ui/review-page';
-import { reviewQueueFilterPath } from '@daoyuan/review/ui/routes';
+import { reviewDeskViewPath } from '@daoyuan/review/ui/routes';
 
 import { messages } from './messages';
 
 /** The crumb trail of a page under the review desk: the desk itself. */
 export function reviewDeskCrumbs(locale: Locale): NonNullable<ReviewPageCrumbs> {
   return [{
-    href: reviewQueueFilterPath('all'),
+    href: reviewDeskViewPath('waiting', 'all'),
     label: translate(messages, locale, 'reviewframe.reviewDesk'),
   }];
 }
@@ -51,7 +51,7 @@ export function ReviewFrameFailure({
         <StatePanel
           action={(
             <Button asChild variant="outline">
-              <NavigationLink href={reviewQueueFilterPath('all')}>
+              <NavigationLink href={reviewDeskViewPath('waiting', 'all')}>
                 {translateCopy('reviewframe.backToTheReviewDesk')}
               </NavigationLink>
             </Button>

@@ -6,6 +6,8 @@ import type {
   ReviewSubmissionEntryRawTransport,
 } from '@daoyuan/review/domain';
 
+import { reviewSubmissionEntryApiPath } from '@daoyuan/review/ui/routes';
+
 import { reviewEntryKind } from '../kinds';
 import { formatStructuredValue } from './format';
 import { ReplacementEntryView } from './ReplacementEntryView';
@@ -60,7 +62,7 @@ function AddedEntryView({
       )}
       <div>
         <a
-          href={`/workshop/api/review/submissions/${submissionId}/entries/${entry.entryId}`}
+          href={reviewSubmissionEntryApiPath(submissionId, entry.entryId)}
           rel="noopener"
           target="_blank"
         >

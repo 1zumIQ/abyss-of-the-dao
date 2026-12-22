@@ -1,12 +1,13 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+  WORKSHOP_PUBLICATION_OPERATIONS_MAX_PAGE_SIZE,
   workshopPublicationOperationSchema,
   workshopPublicationOperationsCursorSchema,
 } from '@daoyuan/publication/domain/browser-transport';
@@ -14,16 +15,16 @@ import { releasePublicationIdSchema } from '@daoyuan/publication/domain/release-
 import { workshopPublisherReferenceSchemaV1 } from '@daoyuan/workshop-governance/identity/domain';
 
 import {
+  DEFAULT_REVIEW_DESK_PAGE_SIZE,
   MAX_REVIEW_QUEUE_PAGE_SIZE,
+  refineOwnerByPackageType,
+  refinePackageTypeById,
   refineReviewDeskPageSize,
   reviewSubmissionIdSchema,
   WorkshopReviewProtocolSchemaVersion,
 } from './contracts';
 import { reviewPresenceReviewersSchemaV1 } from './presence';
 import { reviewAllowedPackageTypesSchemaV1 } from './transport';
-
-/** The most publication tasks one desk page lists, matching the publication operations read. */
-export const MAX_REVIEW_PUBLICATION_TASKS_PAGE_SIZE = 50;
 
 /**
  * The approval that started a publication, as the desk names it: the work's title from the
@@ -44,17 +45,11 @@ export const reviewPublicationTaskSchemaV1 = z.strictObject({
   operation: workshopPublicationOperationSchema,
   approval: reviewPublicationApprovalSchemaV1.omit({ releasePublicationId: true }),
 }).superRefine(({ operation, approval }, context) => {
-  if ((operation.packageType === 'dlc') !== (approval.publisher === null)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['approval', 'publisher'],
-      message: 'Official DLC has no publisher while a MOD names its own',
-    });
-  }
+  refineOwnerByPackageType(operation.packageType, approval.publisher, context, ['approval', 'publisher']);
 });
 
 export const reviewPublicationTasksSchemaV1 = z.strictObject({
-  items: z.array(reviewPublicationTaskSchemaV1).max(MAX_REVIEW_PUBLICATION_TASKS_PAGE_SIZE),
+  items: z.array(reviewPublicationTaskSchemaV1).max(WORKSHOP_PUBLICATION_OPERATIONS_MAX_PAGE_SIZE),
   nextCursor: workshopPublicationOperationsCursorSchema.nullable(),
 });
 
@@ -81,7 +76,7 @@ export const listReviewDecisionsQuerySchemaV1 = createEnvelopeSchema(
   z.object({
     packageType: z.enum(['all', ...WORKSHOP_PACKAGE_TYPES]).default('all'),
     cursor: reviewDecisionsCursorSchemaV1.nullable().default(null),
-    limit: z.number().int().min(1).max(MAX_REVIEW_QUEUE_PAGE_SIZE).default(30),
+    limit: z.number().int().min(1).max(MAX_REVIEW_QUEUE_PAGE_SIZE).default(DEFAULT_REVIEW_DESK_PAGE_SIZE),
   }),
 );
 
@@ -101,20 +96,8 @@ export const reviewDecidedItemSchemaV1 = z.strictObject({
   decidedAt: z.iso.datetime({ offset: true }),
   reviewer: workshopPublisherReferenceSchemaV1,
 }).superRefine(({ packageId, packageType, publisher }, context) => {
-  if (workshopPackageTypeOf(packageId) !== packageType) {
-    context.addIssue({
-      code: 'custom',
-      path: ['packageType'],
-      message: 'Decided package type must match its immutable package ID',
-    });
-  }
-  if ((packageType === 'dlc') !== (publisher === null)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['publisher'],
-      message: 'Official DLC has no publisher while a MOD names its own',
-    });
-  }
+  refinePackageTypeById(packageId, packageType, context);
+  refineOwnerByPackageType(packageType, publisher, context, ['publisher']);
 });
 
 /**

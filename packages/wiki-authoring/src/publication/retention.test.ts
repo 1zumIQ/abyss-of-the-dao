@@ -7,7 +7,7 @@ import {
   publishWikiCatalog,
   readCurrentWikiCatalog,
   retainWikiDatasets,
-  wikiEntryDocumentRevision,
+  readWikiEntryRevisionDocument,
 } from '@daoyuan/wiki-authoring/publication';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from './testing/memory-store';
 import { selectedEdition, selectedEntry, selectionReaders } from './testing/selections';
@@ -169,7 +169,7 @@ describe('retainWikiDatasets', () => {
 
     await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(400) }));
 
-    expect(store.values.has(wikiDatasetKeys.entry(wikiEntryDocumentRevision(edition.document)!))).toBe(true);
+    expect(store.values.has(wikiDatasetKeys.entry(readWikiEntryRevisionDocument(edition.document)!.revision))).toBe(true);
   });
 
   it('keeps the named resources and search artifacts of a selected builtin manifest', async () => {

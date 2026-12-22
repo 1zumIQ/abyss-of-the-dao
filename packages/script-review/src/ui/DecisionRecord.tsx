@@ -10,7 +10,6 @@ import type {
   ScriptReviewShownState,
 } from '@daoyuan/script-review/domain/decision-evidence';
 
-import { scriptReviewIntlLocale } from './format';
 import { scriptReviewMessages } from './messages';
 
 /**
@@ -73,7 +72,7 @@ export function DecisionRecord({ record }: Readonly<{ record: ScriptReviewDecisi
   const t = useTranslations(scriptReviewMessages);
   const { locale } = useLocale();
   const headingId = useId();
-  const recordedAt = useMemo(() => new Intl.DateTimeFormat(scriptReviewIntlLocale(locale), {
+  const recordedAt = useMemo(() => new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(record.recordedAt)), [locale, record.recordedAt]);

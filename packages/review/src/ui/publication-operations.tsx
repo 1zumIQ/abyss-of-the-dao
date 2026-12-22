@@ -26,7 +26,7 @@ import {
   AdministrationStackRow,
 } from '@daoyuan/workshop-administration/ui/administration-list';
 import { getPublicationStatusPresentation } from './display/PublicationFailureNotice';
-import { formatAbsoluteTime, formatMonthDay } from './display/format';
+import { formatAbsoluteTime, formatMonthDay } from '@daoyuan/release-presentation/domain/format-time';
 
 const statusTones = { pending: 'none', running: 'gold', failed: 'error' } as const;
 

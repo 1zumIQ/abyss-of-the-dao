@@ -28,6 +28,8 @@ import {
 } from '@daoyuan/review/ui/client/review-data-failure';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 
+import { reviewSubmissionPagePath } from '@daoyuan/review/ui/routes';
+
 import { useReviewSubmissionDiff } from './hooks';
 
 function metadataMatches(
@@ -81,7 +83,7 @@ export function DiffData({
       <ReviewDataFailure
         error={state.error}
         onRetry={state.mutate}
-        returnTo={`/workshop/review/submissions/${encodeURIComponent(submissionId)}`}
+        returnTo={reviewSubmissionPagePath(submissionId, null)}
       />
     );
   }
@@ -114,7 +116,7 @@ export function DiffData({
           contextDescription={translateCopy("reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf")}
           error={state.error ?? mismatch}
           onRetry={state.mutate}
-          returnTo={`/workshop/review/submissions/${encodeURIComponent(submissionId)}`}
+          returnTo={reviewSubmissionPagePath(submissionId, null)}
         />
       </>
     );

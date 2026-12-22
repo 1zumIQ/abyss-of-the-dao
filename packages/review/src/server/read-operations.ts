@@ -1,11 +1,12 @@
 import 'server-only';
 
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { reviewableWorkshopPackageTypes, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   listReviewDecisionsQuerySchemaV1,
   listReviewQueueQuerySchemaV1,
   reviewSubmissionEntryRawTransportSchemaV3,
   reviewSubmissionSectionTransportSchemaV3,
+  reviewValidationStaleReasons,
   WorkshopReviewError,
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
@@ -54,7 +55,6 @@ import type {
   WorkshopReviewReadPersistence,
 } from './persistence';
 import {
-  allowedReviewPackageTypes,
   canReadSubmissionDiff,
   readReviewSubmission,
   readReviewSubmissionAccess,
@@ -231,7 +231,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
     listQueue(actor, transaction, rawQuery) {
       return runPromise(Effect.gen(function* () {
         const query = listReviewQueueQuerySchemaV1.parse(rawQuery);
-        const allowedPackageTypes = allowedReviewPackageTypes(actor);
+        const allowedPackageTypes = reviewableWorkshopPackageTypes(actor);
         if (allowedPackageTypes.length === 0) {
           throw reviewFailure('REVIEW_FORBIDDEN');
         }
@@ -246,14 +246,14 @@ export function createWorkshopReviewReadOperations<Transaction>(
             currentCatalogHash: currentCatalog.catalogHash,
           },
         ))));
-        return projectReviewQueueTransport(queue, actor);
+        return projectReviewQueueTransport(queue, actor, allowedPackageTypes);
       }));
     },
 
     listDecisions(actor, transaction, rawQuery) {
       return runPromise(Effect.gen(function* () {
         const query = listReviewDecisionsQuerySchemaV1.parse(rawQuery);
-        const allowedPackageTypes = allowedReviewPackageTypes(actor);
+        const allowedPackageTypes = reviewableWorkshopPackageTypes(actor);
         if (allowedPackageTypes.length === 0) {
           throw reviewFailure('REVIEW_FORBIDDEN');
         }
@@ -281,13 +281,10 @@ export function createWorkshopReviewReadOperations<Transaction>(
           throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
         }
         const report = submission.validationReportEnvelope.data;
-        const staleReasons: Array<'ruleset_changed' | 'catalog_changed'> = [];
-        if (report.rulesetVersion !== options.currentRulesetVersion) {
-          staleReasons.push('ruleset_changed');
-        }
-        if (report.catalogHash !== currentCatalog.catalogHash) {
-          staleReasons.push('catalog_changed');
-        }
+        const staleReasons = reviewValidationStaleReasons(report, {
+          rulesetVersion: options.currentRulesetVersion,
+          catalogHash: currentCatalog.catalogHash,
+        });
         return projectReviewSubmissionDetailTransport({
           submission: submission.queueItem,
           publisher: submission.owner,

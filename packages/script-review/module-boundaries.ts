@@ -45,6 +45,7 @@ export default {
     // attempt persistence and report store.
     'script-review.agent': [
       'agent-runtime.attempt-agent',
+      'agent-runtime.conversation',
       // The gateway classifier's budget runs on an injected Effect runner's clock;
       // the Agent's RPC methods run their Effects through the shared ports.
       'effect-kit.ports',
@@ -146,6 +147,5 @@ export default {
   forbiddenImports: {
     workspace: ['@daoyuan/publication', '@daoyuan/review', '@daoyuan/tavern-runtime'],
   },
-  srcTopLevelRoots: [root],
   strictSourceRoots: [root],
 } satisfies WorkspaceBoundaries;

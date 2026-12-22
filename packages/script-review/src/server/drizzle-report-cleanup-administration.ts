@@ -2,7 +2,7 @@ import 'server-only';
 
 import { and, asc, eq, gt, lte, or, sql } from 'drizzle-orm';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { timestampMilliseconds, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopScriptReviewReportCleanups } from '@daoyuan/database/workshop/schema';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -33,8 +33,7 @@ export type ScriptReviewReportCleanupOverdueQuery = Readonly<{
 const ledger = workshopScriptReviewReportCleanups;
 
 function plannedAt() {
-  return sql<Date>`date_trunc('milliseconds', min(${ledger.createdAt}))`
-    .mapWith(ledger.createdAt);
+  return timestampMilliseconds(sql`min(${ledger.createdAt})`, ledger.createdAt);
 }
 
 /**

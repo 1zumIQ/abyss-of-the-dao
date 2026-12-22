@@ -17,7 +17,8 @@ export type ReviewListSectionKind =
   | 'assets'
   | 'styles'
   | 'opening-presets'
-  | 'validation';
+  | 'validation'
+  | 'feedback';
 
 export type ReviewListSectionPage<K extends ReviewListSectionKind> = Extract<
   ReviewSubmissionSectionTransport,
@@ -35,11 +36,15 @@ function decodeOffsets(value: unknown): number[] | null {
 export function useReviewSectionPage<K extends ReviewListSectionKind>(
   submissionId: string,
   kind: K,
-  enabled = true,
+  { enabled = true, initialOffset = 0 }: Readonly<{
+    enabled?: boolean;
+    /** The page a deep link names; the first page stays reachable before it. */
+    initialOffset?: number;
+  }> = {},
 ) {
   const [offsets, setOffsets] = useHistoryEntryState<number[]>(
     `review-section:${submissionId}:${kind}`,
-    [0],
+    initialOffset === 0 ? [0] : [0, initialOffset],
     decodeOffsets,
   );
   const offset = offsets.at(-1) ?? 0;

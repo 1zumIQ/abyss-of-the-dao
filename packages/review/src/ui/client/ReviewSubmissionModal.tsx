@@ -1,11 +1,12 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
 import { ModalEntryLayout } from '@daoyuan/modal/entry';
 
-import { OPENING_MODE_LABELS } from '@daoyuan/release-presentation/domain/opening-preset-fields';
+import { EntryModalSummaryHead } from '@daoyuan/release-presentation/ui/EntryModalSummaryHead';
+import { openingModeLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 import type {
   ReviewSubmissionEntryRawTransport,
   ReviewSubmissionSectionTransport,
@@ -15,11 +16,13 @@ import { ConsumerReleaseTextFragment } from '@daoyuan/release-presentation/ui/cl
 import { Badge } from '@daoyuan/ui/badge';
 import { EntryView } from '@daoyuan/review/ui/display/EntryView';
 import { ReplacementEntryView } from '@daoyuan/review/ui/display/ReplacementEntryView';
+import { reviewSubmissionStyleApiPath } from '@daoyuan/review/ui/routes';
 import {
   RefreshActionButton,
 } from '@daoyuan/ui/refresh-action-button';
 
-import { ModalSummaryHead, reviewEntryKind } from '../kinds';
+import { reviewEntryKind } from '../kinds';
+import { reviewEntryKindLabel } from '../kinds/labels';
 
 import '@daoyuan/release-presentation/ui/workshop-modal.css';
 
@@ -69,6 +72,7 @@ export function ReviewSubmissionModal({
   title,
 }: ReviewSubmissionModalProps) {
   const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
 
   if (detail === null) {
     const label = failed ? title : translateCopy("reviewsubmissionmodal.loadingDetails");
@@ -79,7 +83,7 @@ export function ReviewSubmissionModal({
         onRequestClose={onClose}
         resetKey={`review-modal:${title}`}
         summaryClassName="c-workshop-modal__summary"
-        summary={<ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.submittedContent")} title={label} />}
+        summary={<EntryModalSummaryHead kindLabel={translateCopy("reviewsubmissionmodal.submittedContent")} title={label} />}
       >
         {failed ? (
           <div className="c-workshop-notice c-review-failure" data-tone="error" role="alert">
@@ -104,13 +108,13 @@ export function ReviewSubmissionModal({
         resetKey={`review-modal:preset:${detail.entryId}`}
         summaryClassName="c-workshop-modal__summary"
         summary={(
-          <ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.openingPresets")} title={preset.displayName}>
+          <EntryModalSummaryHead kindLabel={translateCopy("reviewsubmissionmodal.openingPresets")} title={preset.displayName}>
             <Badge variant="outline">
               {preset.scope === 'complete'
-                ? translateCopy("reviewsubmissionmodal.completeOpeningMode", { value1: String(OPENING_MODE_LABELS[preset.values.mode]) })
+                ? translateCopy("reviewsubmissionmodal.completeOpeningMode", { value1: openingModeLabel(preset.values.mode, locale) })
                 : translateCopy("reviewsubmissionmodal.partialCombination")}
             </Badge>
-          </ModalSummaryHead>
+          </EntryModalSummaryHead>
         )}
       >
         <OpeningPresetDetails preset={preset} />
@@ -127,7 +131,7 @@ export function ReviewSubmissionModal({
         onRequestClose={onClose}
         resetKey={`review-modal:style:${section.path}`}
         summaryClassName="c-workshop-modal__summary"
-        summary={<ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.style")} title={section.path} />}
+        summary={<EntryModalSummaryHead kindLabel={translateCopy("reviewsubmissionmodal.style")} title={section.path} />}
       >
         <ConsumerReleaseTextFragment
           caption={translateCopy("reviewsubmissionmodal.styleSourceBytes", { value1: String(section.sourceByteLength) })}
@@ -143,7 +147,7 @@ export function ReviewSubmissionModal({
         ) : null}
         <div>
           <a
-            href={`/workshop/api/review/submissions/${submissionId}/styles/${section.path}`}
+            href={reviewSubmissionStyleApiPath(submissionId, section.path)}
             rel="noopener"
             target="_blank"
           >
@@ -164,11 +168,11 @@ export function ReviewSubmissionModal({
         resetKey={`review-modal:entry:${raw.entryId}`}
         summaryClassName="c-workshop-modal__summary"
         summary={(
-          <ModalSummaryHead badge={reviewEntryKind(raw.type).label} title={raw.target.entryId}>
+          <EntryModalSummaryHead kindLabel={reviewEntryKindLabel(raw.type, locale)} title={raw.target.entryId}>
             <div className="c-pub-entry-modal__badges">
               <Badge variant="outline">{translateCopy("reviewsubmissionmodal.inPlaceReplacement")}</Badge>
             </div>
-          </ModalSummaryHead>
+          </EntryModalSummaryHead>
         )}
       >
         <ReplacementEntryView entry={raw} submissionId={submissionId} />
@@ -186,7 +190,7 @@ export function ReviewSubmissionModal({
       onRequestClose={onClose}
       resetKey={`review-modal:entry:${raw.entryId}`}
       summaryClassName="c-workshop-modal__summary"
-      summary={<ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.entry")} title={title} />}
+      summary={<EntryModalSummaryHead kindLabel={translateCopy("reviewsubmissionmodal.entry")} title={title} />}
     >
       <EntryView entry={raw} submissionId={submissionId} />
     </ModalEntryLayout>

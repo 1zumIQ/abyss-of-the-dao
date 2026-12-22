@@ -49,6 +49,7 @@ import {
 } from '@daoyuan/review/ui/display/ReviewSection';
 import { useWorkshopCommand } from '@daoyuan/workshop-client/shell/use-workshop-command';
 import { reviewDataInvalidations } from '@daoyuan/review/ui/data/keys';
+import { reviewSubmissionDecisionsApiPath } from '@daoyuan/review/ui/routes';
 import { presentReviewMutationFailure } from './failure-presentation';
 
 const DECIDE_SUBMISSION: WorkshopRequestReport = { subsystem: 'review', operation: 'decide_submission' };
@@ -146,7 +147,7 @@ export function ReviewDecisionForm({
     setPreparationFailureCode(null);
     void command.submit(decision.action, () => sendWorkshopMutation({
       report: DECIDE_SUBMISSION,
-      pathname: `/workshop/api/review/submissions/${submissionId}/decisions`,
+      pathname: reviewSubmissionDecisionsApiPath(submissionId),
       body: decision.command,
       responseSchema: reviewDecisionTransportCodec.decodedSchema,
     }));

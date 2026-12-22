@@ -712,15 +712,6 @@
   margin: 0;
 }
 
-/* Collaborative claims. */
-.c-review-feedback-group {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 0.0625rem dashed var(--line-strong);
-  border-radius: var(--radius-md);
-}
-
 .c-review-feedback-group__head {
   display: flex;
   flex-wrap: wrap;
@@ -771,7 +762,7 @@
   position: fixed;
   inset-inline-end: max(var(--workshop-gutter), calc((100vw - var(--admin-layout-max, var(--workshop-max))) / 2));
   inset-block-end: var(--space-4);
-  z-index: calc(var(--mobile-shell-z, 40) - 1);
+  z-index: calc(var(--mobile-shell-z) - 1);
   box-shadow: var(--shadow-lg);
 }
 
@@ -925,12 +916,6 @@
 
 .c-review-workspace .c-review-attempt + .c-review-attempt {
   border-block-start: 0.0625rem solid var(--line);
-}
-
-.c-review-workspace .c-review-feedback-group {
-  padding: var(--space-3) 0;
-  border: 0;
-  border-radius: 0;
 }
 
 /* Review decision form. */

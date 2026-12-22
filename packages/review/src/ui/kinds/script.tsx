@@ -1,19 +1,20 @@
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { ModalEntryLayout } from '@daoyuan/modal/entry';
 
 import {
   scriptEntrySchemaV1,
   type ScriptEntryV1,
 } from '@daoyuan/domain/entry-content/kind-content';
+import { EntryModalSummaryHead } from '@daoyuan/release-presentation/ui/EntryModalSummaryHead';
 import { entryEnabledBadgeVariant } from '@daoyuan/release-presentation/ui/entry-badge-tones';
 import { ScriptEntryDetails } from '@daoyuan/release-presentation/ui/ScriptEntryDetails';
+import { reviewSubmissionEntryApiPath } from '@daoyuan/review/ui/routes';
 import { Badge } from '@daoyuan/ui/badge';
 
 import { messages as modalMessages } from '../client/messages';
 import { messages as detailMessages } from '../display/messages';
 import type { ReviewEntryKind, ReviewEntryModalProps } from './behavior';
 import { reviewEntryKindLabel } from './labels';
-import { ModalSummaryHead } from './modal-summary-head';
 
 function ScriptEntryContent({
   entryId,
@@ -41,6 +42,7 @@ function ScriptModal({
   script,
   submissionId,
 }: ReviewEntryModalProps & Readonly<{ script: ScriptEntryV1 }>) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(modalMessages);
   return (
     <ModalEntryLayout
@@ -50,19 +52,19 @@ function ScriptModal({
       resetKey={`review-modal:entry:${raw.entryId}`}
       summaryClassName="c-workshop-modal__summary"
       summary={(
-        <ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.tavernHelperScript")} title={script.name}>
+        <EntryModalSummaryHead kindLabel={reviewEntryKindLabel('script', locale)} title={script.name}>
           <div className="c-pub-entry-modal__badges">
             <Badge variant={entryEnabledBadgeVariant(script.enabled)}>
               {script.enabled ? translateCopy("entrysummarybadges.enable") : translateCopy("entrysummarybadges.disable")}
             </Badge>
           </div>
-        </ModalSummaryHead>
+        </EntryModalSummaryHead>
       )}
     >
       <ScriptEntryDetails fragmentIdPrefix={`review-modal-${raw.entryId}-`} script={script} />
       <div>
         <a
-          href={`/workshop/api/review/submissions/${submissionId}/entries/${raw.entryId}`}
+          href={reviewSubmissionEntryApiPath(submissionId, raw.entryId)}
           rel="noopener"
           target="_blank"
         >
@@ -78,7 +80,6 @@ function parseScript(content: unknown): ScriptEntryV1 | null {
 }
 
 export const scriptReviewKind: ReviewEntryKind = {
-  label: reviewEntryKindLabel('script'),
   detail(entry) {
     const script = parseScript(entry.content);
     return script === null ? null : <ScriptEntryContent entryId={entry.entryId} script={script} />;

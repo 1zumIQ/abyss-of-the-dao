@@ -10,7 +10,6 @@ import { MAX_README_PREVIEW_BYTES } from '@daoyuan/domain/readme-preview/limits'
 import {
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
   reviewQueueTransportResponseSchemaV1,
-  reviewDecisionRequestCommandSchemaV1,
   reviewDecisionTransportCodec,
   reviewDecisionTransportCommandSchemaV1,
   reviewSubmissionDetailTransportSchemaV4,
@@ -147,7 +146,7 @@ describe('Workshop review browser transport', () => {
   });
 
   it('projects owner visibility without any profile identifier', () => {
-    const queue = projectReviewQueueTransport(internalQueue(), viewer());
+    const queue = projectReviewQueueTransport(internalQueue(), viewer(), ['mod']);
     const serialized = JSON.stringify(reviewQueueTransportResponseSchemaV1.parse({
       schemaVersion: 1,
       data: queue,
@@ -165,17 +164,10 @@ describe('Workshop review browser transport', () => {
   });
 
   it('marks the viewer among the reviewers who have a submission open', () => {
-    expect(projectReviewQueueTransport(internalQueue(), viewer()).items[0]?.reviewers).toEqual([
+    expect(projectReviewQueueTransport(internalQueue(), viewer(), ['mod']).items[0]?.reviewers).toEqual([
       { publisherId: otherPublisherId, displayName: '墨轩', username: 'moxuan', viewer: false },
       { publisherId, displayName: 'Snow Studio', username: 'snowstudio', viewer: true },
     ]);
-  });
-
-  it('projects queue filters from the current reviewer capabilities', () => {
-    expect(projectReviewQueueTransport(internalQueue(), viewer(['moderator'])))
-      .toMatchObject({ allowedPackageTypes: ['mod'] });
-    expect(projectReviewQueueTransport(internalQueue(), viewer(['admin'])))
-      .toMatchObject({ allowedPackageTypes: ['mod', 'dlc'] });
   });
 
   it('projects the reviewer role while keeping the internal audit identity private', () => {
@@ -201,7 +193,7 @@ describe('Workshop review browser transport', () => {
   });
 
   it('strips additive identity fields from queue transport', () => {
-    const queue = projectReviewQueueTransport(internalQueue(), viewer());
+    const queue = projectReviewQueueTransport(internalQueue(), viewer(), ['mod']);
     expect(reviewQueueTransportResponseSchemaV1.parse({
       schemaVersion: 1,
       additiveEnvelopeField: true,
@@ -227,7 +219,7 @@ describe('Workshop review browser transport', () => {
   });
 
   it('names a MOD row by its publisher and an official DLC row by none', () => {
-    const queue = projectReviewQueueTransport(internalQueue(), viewer(['admin']));
+    const queue = projectReviewQueueTransport(internalQueue(), viewer(['admin']), ['mod', 'dlc']);
     const row = queue.items[0]!;
     expect(reviewQueueTransportResponseSchemaV1.safeParse({
       schemaVersion: 1,
@@ -402,8 +394,7 @@ describe('review decision command v1', () => {
     expect(approve.data).toEqual({ mutationToken, action: 'approve', note: null });
     const reject = decodeFrozenBytes(reviewDecisionTransportCommandSchemaV1, frozenRejectV1);
     expect(reject.data).not.toHaveProperty('analysisViewToken');
-    expect(reviewDecisionRequestCommandSchemaV1.parse({ submissionId: ids.submission, ...reject.data }))
-      .toMatchObject({ submissionId: ids.submission, action: 'reject', reason: 'Needs changes' });
+    expect(reject.data).toMatchObject({ action: 'reject', reason: 'Needs changes' });
   });
 
   const shownApproval = JSON.parse(frozenApproveV1) as { schemaVersion: 1; data: Record<string, unknown> };
@@ -412,17 +403,11 @@ describe('review decision command v1', () => {
     const withToken = { ...shownApproval, data: { ...shownApproval.data, analysisViewToken: 'opaque_analysis-view_1' } };
     expect(reviewDecisionTransportCommandSchemaV1.parse(withToken).data)
       .toMatchObject({ analysisViewToken: 'opaque_analysis-view_1' });
-    expect(reviewDecisionRequestCommandSchemaV1.parse({ submissionId: ids.submission, ...withToken.data }))
-      .toMatchObject({ analysisViewToken: 'opaque_analysis-view_1' });
   });
 
   it.each(['', 'has space', 'x'.repeat(257), null, 7])('rejects the malformed analysis view token %j', (analysisViewToken) => {
     const malformed = { ...shownApproval, data: { ...shownApproval.data, analysisViewToken } };
     expect(reviewDecisionTransportCommandSchemaV1.safeParse(malformed).success).toBe(false);
-    expect(reviewDecisionRequestCommandSchemaV1.safeParse({
-      submissionId: ids.submission,
-      ...malformed.data,
-    }).success).toBe(false);
   });
 });
 

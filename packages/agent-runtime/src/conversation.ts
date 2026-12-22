@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { AGENT_TURN_UNRECOVERED_MESSAGE } from '@daoyuan/agent-runtime/model-retry';
+import { AGENT_TURN_UNRECOVERED_MESSAGE, type AgentDuration } from '@daoyuan/agent-runtime/model-retry';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -90,6 +90,32 @@ export type AgentConversationStep = Readonly<{
     options: Readonly<{ prompt: string; output: Schema; timeoutMinutes: number }>,
   ): Promise<z.infer<Schema>>;
 }>;
+
+/** How often a durable step is retried and how long each attempt may take. */
+export type AgentStepPolicy = Readonly<{
+  retries: Readonly<{ limit: number; delay: AgentDuration; backoff: 'exponential' }>;
+  timeout: AgentDuration;
+}>;
+
+/** The durable step surface a task's Workflow core sequences; the App adapts its Workflow step to it. */
+export type AgentWorkflowStep = Readonly<{
+  do<Result>(
+    name: string,
+    policy: AgentStepPolicy,
+    /** The runtime tells each attempt its number. */
+    callback: (context?: Readonly<{ attempt: number }>) => Promise<Result>,
+  ): Promise<Result>;
+  prompt<Schema extends z.ZodObject>(
+    name: string,
+    options: Readonly<{ prompt: string; output: Schema; timeout: AgentDuration }>,
+  ): Promise<z.infer<Schema>>;
+}>;
+
+/** How long a prompt waits: as long as its settings ask, within one minute and the task's own maximum. */
+export function agentPromptTimeout(minutes: number, maxMinutes: number): AgentDuration {
+  const bounded = Math.min(Math.max(Math.trunc(minutes) || 1, 1), maxMinutes);
+  return bounded === 1 ? '1 minute' : `${bounded} minutes`;
+}
 
 /**
  * A gate's decision: the conversation's result, or problems to send back, with

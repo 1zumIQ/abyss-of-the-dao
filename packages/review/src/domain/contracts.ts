@@ -12,7 +12,7 @@ import {
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   reviewFeedbackSchemaV1,
 } from './feedback';
@@ -20,7 +20,6 @@ import { reviewPresenceReviewersSchemaV1 } from './presence';
 import {
   validationLocatorSchemaV1,
 } from '@daoyuan/rules/findings';
-import { reviewDiffDataSchemaV1 } from '@daoyuan/domain/content-diff';
 import {
   workshopPublisherReferenceSchemaV1,
   workshopRoleSchema,
@@ -29,31 +28,27 @@ import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
 } from '@daoyuan/publication/domain/release-publication';
-import { prePublicationCandidateResolutionSchemaV1 } from '@daoyuan/domain/resolution';
-import {
-  passingValidationExecutionReportSchemaV1,
-  ValidationExecutionReportSchemaVersion,
-  validationRulesetVersionSchema,
-} from '@daoyuan/validation/domain';
-import {
-  submissionContentEnvelopeSchemaV1,
-  submissionContentCodec,
-} from '@daoyuan/domain/submission/content';
+import { validationRulesetVersionSchema } from '@daoyuan/validation/domain';
 
 export const WorkshopReviewProtocolSchemaVersion = 1 as const;
 const ReviewDecisionSchemaVersion = 1 as const;
-const ReviewFeedbackSchemaVersion = 1 as const;
 
 export const MAX_REVIEW_REASON_CHARS = 4_000;
 export const MAX_REVIEW_FEEDBACK_MESSAGE_CHARS = 1_000;
 export const MAX_REVIEW_NOTE_CHARS = 2_000;
 export const MAX_REVIEW_FEEDBACK_ITEMS = 256;
 export const MAX_REVIEW_QUEUE_PAGE_SIZE = 100;
+/** The rows a Waiting or Decided page lists when its address names no limit. */
+export const DEFAULT_REVIEW_DESK_PAGE_SIZE = 30;
 
 export const reviewSubmissionIdSchema = z.uuidv7();
 const reviewDecisionIdSchema = z.uuidv7();
 
-export const reviewSubmissionLineageSchemaV1 = z.strictObject({
+/**
+ * The facts that bind a submission to its validated snapshot. Parsing a queue
+ * item, a relational row or a publication's source lineage picks exactly these.
+ */
+export const reviewSubmissionLineageSchemaV1 = z.object({
   submissionId: reviewSubmissionIdSchema,
   packageRecordId: z.uuidv7(),
   workItemId: z.uuidv7(),
@@ -71,13 +66,6 @@ const reviewFeedbackInputSchemaV1 = z.strictObject({
   message: workshopNormalizedLabelSchema.max(MAX_REVIEW_FEEDBACK_MESSAGE_CHARS),
   locator: validationLocatorSchemaV1,
   relatedLocators: z.array(validationLocatorSchemaV1).max(32).default([]),
-});
-
-const reviewFeedbackEnvelopeDataSchemaV1 = z.object(reviewFeedbackSchemaV1.shape);
-
-export const reviewFeedbackCodec = createSingleVersionEnvelopeCodec({
-  schemaVersion: ReviewFeedbackSchemaVersion,
-  dataSchema: reviewFeedbackEnvelopeDataSchemaV1,
 });
 
 const reviewRejectionReadShapeV1 = {
@@ -99,24 +87,15 @@ export const reviewDecisionActionSchemaV1 = z.discriminatedUnion('action', [
   }),
 ]);
 
-const getReviewSubmissionDataSchemaV1 = z.object({
+/** The path parameters of one submission's routes. */
+export const reviewSubmissionParametersSchema = z.object({
   submissionId: reviewSubmissionIdSchema,
 });
 
-export const getReviewSubmissionCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  getReviewSubmissionDataSchemaV1,
-);
-
-const getReviewAssetPreviewDataSchemaV1 = z.object({
-  submissionId: reviewSubmissionIdSchema,
+/** The path parameters of one submitted image's preview. */
+export const reviewAssetPreviewParametersSchema = reviewSubmissionParametersSchema.extend({
   assetId: assetIdSchema,
 });
-
-export const getReviewAssetPreviewCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  getReviewAssetPreviewDataSchemaV1,
-);
 
 const reviewDecisionDetailsDataSchemaV1 = z.discriminatedUnion('outcome', [
   z.object({
@@ -193,7 +172,7 @@ const listReviewQueueDataSchemaV1 = z.object({
   lane: reviewQueueLaneSchemaV1.default('all'),
   /** Queue pages run oldest first; the cursor is the last row shown. */
   cursor: reviewQueueCursorSchemaV1.nullable().default(null),
-  limit: z.number().int().min(1).max(MAX_REVIEW_QUEUE_PAGE_SIZE).default(30),
+  limit: z.number().int().min(1).max(MAX_REVIEW_QUEUE_PAGE_SIZE).default(DEFAULT_REVIEW_DESK_PAGE_SIZE),
 });
 
 export const listReviewQueueQuerySchemaV1 = createEnvelopeSchema(
@@ -201,37 +180,63 @@ export const listReviewQueueQuerySchemaV1 = createEnvelopeSchema(
   listReviewQueueDataSchemaV1,
 );
 
+/** A package ID names its type; every row that repeats the type must agree. */
+export function refinePackageTypeById(
+  packageId: string,
+  packageType: WorkshopPackageType,
+  context: z.RefinementCtx,
+): void {
+  if (workshopPackageTypeOf(packageId) !== packageType) {
+    context.addIssue({
+      code: 'custom',
+      path: ['packageType'],
+      message: 'The package type must match its immutable package ID',
+    });
+  }
+}
+
+/** Official DLC has no owner while a MOD names its own, whichever way a row names it. */
+export function refineOwnerByPackageType(
+  packageType: WorkshopPackageType,
+  owner: unknown,
+  context: z.RefinementCtx,
+  path: PropertyKey[],
+): void {
+  if ((packageType === 'dlc') !== (owner === null)) {
+    context.addIssue({
+      code: 'custom',
+      path,
+      message: 'Official DLC has no owner while a MOD names its own',
+    });
+  }
+}
+
 export const reviewQueueItemSchemaV1 = z.strictObject({
   ...reviewSubmissionLineageSchemaV1.shape,
   packageType: packageTypeSchemaV1,
   displayName: workshopNormalizedLabelSchema,
   ownerProfileId: z.uuidv7().nullable(),
   submittedAt: z.iso.datetime({ offset: true }),
-}).superRefine(({ packageId, packageType }, context) => {
-  if (workshopPackageTypeOf(packageId) !== packageType) {
-    context.addIssue({
-      code: 'custom',
-      path: ['packageType'],
-      message: 'Queue package type must match its immutable package ID',
-    });
-  }
-}).superRefine(({ ownerProfileId, packageType }, context) => {
-  const ownerMatchesType = packageType === 'dlc'
-    ? ownerProfileId === null
-    : ownerProfileId !== null;
-  if (!ownerMatchesType) {
-    context.addIssue({
-      code: 'custom',
-      path: ['ownerProfileId'],
-      message: 'DLC queue items are ownerless while MOD queue items require an owner',
-    });
-  }
+}).superRefine(({ packageId, packageType, ownerProfileId }, context) => {
+  refinePackageTypeById(packageId, packageType, context);
+  refineOwnerByPackageType(packageType, ownerProfileId, context, ['ownerProfileId']);
 });
 
 export const reviewValidationStaleReasonSchemaV1 = z.enum([
   'ruleset_changed',
   'catalog_changed',
 ]);
+
+/** Why a frozen submission's checks no longer hold; its content cannot change, so only these can. */
+export function reviewValidationStaleReasons(
+  validated: Readonly<{ rulesetVersion: string; catalogHash: string | null }>,
+  current: Readonly<{ rulesetVersion: string; catalogHash: string }>,
+): z.infer<typeof reviewValidationStaleReasonSchemaV1>[] {
+  const reasons: z.infer<typeof reviewValidationStaleReasonSchemaV1>[] = [];
+  if (validated.rulesetVersion !== current.rulesetVersion) reasons.push('ruleset_changed');
+  if (validated.catalogHash !== current.catalogHash) reasons.push('catalog_changed');
+  return reasons;
+}
 
 const reviewCountSchema = z.number().int().nonnegative().safe();
 
@@ -258,13 +263,7 @@ export const reviewQueueRowSchemaV1 = z.strictObject({
   }),
   reviewers: reviewPresenceReviewersSchemaV1,
 }).superRefine(({ submission, publisher }, context) => {
-  if ((submission.packageType === 'dlc') !== (publisher === null)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['publisher'],
-      message: 'Official DLC has no publisher while a MOD names its own',
-    });
-  }
+  refineOwnerByPackageType(submission.packageType, publisher, context, ['publisher']);
 });
 
 /** How many waiting submissions each triage lane holds under the current type filter. */
@@ -305,99 +304,6 @@ export const reviewQueueReadModelSchemaV1 = z.object({
   unavailable: z.array(reviewUnavailableQueueItemSchemaV1).max(MAX_REVIEW_QUEUE_PAGE_SIZE),
   nextCursor: reviewQueueCursorSchemaV1.nullable(),
 }).superRefine(refineReviewDeskPageSize);
-
-const reviewValidationEvidenceSchemaV1 = z.strictObject({
-  isStale: z.boolean(),
-  staleReasons: z.array(reviewValidationStaleReasonSchemaV1).max(2),
-}).superRefine((evidence, context) => {
-  if (
-    evidence.isStale !== (evidence.staleReasons.length > 0)
-    || new Set(evidence.staleReasons).size !== evidence.staleReasons.length
-  ) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Validation evidence staleness must match unique stable reasons',
-    });
-  }
-});
-
-const reviewSubmissionDetailReadModelBaseSchemaV1 = z.object({
-  submission: reviewQueueItemSchemaV1,
-  content: submissionContentEnvelopeSchemaV1,
-  validationReport: createEnvelopeSchema(
-    ValidationExecutionReportSchemaVersion,
-    passingValidationExecutionReportSchemaV1,
-  ),
-  decision: reviewDecisionReadModelSchemaV1.nullable(),
-  diff: reviewDiffDataSchemaV1,
-  resolutionEvidence: prePublicationCandidateResolutionSchemaV1,
-  validationEvidence: reviewValidationEvidenceSchemaV1,
-});
-const reviewSubmissionDetailReadModelBaseSchemaV2 = reviewSubmissionDetailReadModelBaseSchemaV1.extend({ content: submissionContentCodec.decodedSchema });
-function refineReviewSubmissionLineage(
-  { submission, content, validationReport, decision, diff }: z.infer<typeof reviewSubmissionDetailReadModelBaseSchemaV1> | z.infer<typeof reviewSubmissionDetailReadModelBaseSchemaV2>,
-  context: z.RefinementCtx,
-) {
-  const report = validationReport.data;
-  if (
-    content.data.package.id !== submission.packageId
-    || content.data.package.version !== submission.version
-    || content.data.package.displayName !== submission.displayName
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['content'],
-      message: 'Review content must match the immutable submission package identity',
-    });
-  }
-  if (
-    diff.currentPackage.id !== submission.packageId
-    || diff.currentPackage.version !== submission.version
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['diff'],
-      message: 'Review diff must target the immutable submission package identity',
-    });
-  }
-  if (
-    report.validationRunId !== submission.validationRunId
-    || report.snapshotId !== submission.snapshotId
-    || report.snapshotHash !== submission.snapshotHash
-    || report.rulesetVersion !== submission.rulesetVersion
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['validationReport'],
-      message: 'Review report must match the immutable submission validation lineage',
-    });
-  }
-  if (
-    decision !== null
-    && (
-      decision.submissionId !== submission.submissionId
-      || decision.packageRecordId !== submission.packageRecordId
-      || decision.workItemId !== submission.workItemId
-      || decision.snapshotId !== submission.snapshotId
-      || decision.snapshotHash !== submission.snapshotHash
-      || decision.validationRunId !== submission.validationRunId
-      || decision.rulesetVersion !== submission.rulesetVersion
-      || decision.reportHash !== submission.reportHash
-      || decision.contentHash !== submission.contentHash
-      || decision.packageId !== submission.packageId
-      || decision.version !== submission.version
-    )
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['decision'],
-      message: 'Review decision must match the immutable submission lineage',
-    });
-  }
-}
-
-export const reviewSubmissionDetailReadModelSchemaV2 = reviewSubmissionDetailReadModelBaseSchemaV2.superRefine(refineReviewSubmissionLineage);
-export type ReviewSubmissionDetailReadModelV2 = z.infer<typeof reviewSubmissionDetailReadModelSchemaV2>;
 
 export const submissionRejectionReadModelSchemaV1 = z.object({
   decisionId: reviewDecisionIdSchema,

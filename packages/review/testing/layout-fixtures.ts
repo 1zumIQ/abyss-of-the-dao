@@ -3,7 +3,7 @@
  * package can render them and find them again by their text.
  */
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
-import { semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
 import { packageSummarySchema } from '@daoyuan/domain/mod-content/primitives';
 
 import type { ReviewRelationsSummaryTransportV1 } from '../src/domain/transport';

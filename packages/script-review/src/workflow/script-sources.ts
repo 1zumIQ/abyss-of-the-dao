@@ -2,9 +2,7 @@ import 'server-only';
 
 import type {
   ScriptReviewAttemptPersistence,
-  ScriptReviewDeferredRead,
   ScriptReviewPersistenceFailureCode,
-  ScriptReviewPersistenceResult,
   ScriptReviewScriptSource,
   ScriptReviewSubject,
 } from '@daoyuan/script-review/server/persistence';
@@ -19,20 +17,31 @@ import {
   type ScriptReviewStageInput,
 } from './stages';
 
-type Reader<Transaction, Read extends keyof ScriptReviewAttemptPersistence<Transaction>> = Readonly<{
-  persistence: Pick<ScriptReviewAttemptPersistence<Transaction>, Read>;
+/** Reads the verified frozen review subject through the attempt repositories. */
+export type ScriptReviewSubjectReader<Transaction> = Readonly<{
+  persistence: Pick<ScriptReviewAttemptPersistence<Transaction>, 'readSubmissionReviewSubject'>;
   runTransaction: <Result>(operation: (transaction: Transaction) => Promise<Result>) => Promise<Result>;
 }>;
 
-/** Reads a stage's verified frozen source through the attempt repositories. */
-export type ScriptReviewSourceReader<Transaction> = Reader<Transaction, 'readSubmissionScripts'>;
-/** Reads the Agent's verified frozen review subject through the attempt repositories. */
-export type ScriptReviewSubjectReader<Transaction> = Reader<Transaction, 'readSubmissionReviewSubject'>;
+/**
+ * Why a stage has no source to analyse, and the finite failure it returns. A script replacement
+ * that cannot be evaluated names its own reason; any other read failure is unverified source. The
+ * Agent stage records the reason in its `prepare workspace` step, so these names never change.
+ */
+export const SCRIPT_REVIEW_SOURCE_FAILURES = {
+  source_unavailable: SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
+  replacement_original_unavailable: SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE,
+  replacement_patch_invalid: SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID,
+} as const satisfies Record<string, ScriptReviewStageFailure>;
 
-/** A stage's verified source, or the finite failure the stage returns without analysing anything. */
-export type ScriptReviewSourceRead<Value> =
-  | Readonly<{ ok: true; value: Value }>
-  | Readonly<{ ok: false; failure: ScriptReviewStageFailure }>;
+type SourceUnread = Readonly<{
+  ok: false;
+  reason: keyof typeof SCRIPT_REVIEW_SOURCE_FAILURES;
+  failure: ScriptReviewStageFailure;
+}>;
+
+/** A stage's verified source, or why the stage analyses nothing. */
+type ScriptReviewSourceRead<Value> = Readonly<{ ok: true; value: Value }> | SourceUnread;
 
 /** Whether scripts are exactly the ones the precheck verified, in their order, replacements included. */
 function coversVerifiedScripts(
@@ -43,28 +52,29 @@ function coversVerifiedScripts(
     && scripts.every(({ entryId }, index) => entryId === input.scriptEntryIds[index]);
 }
 
-/** A script replacement that cannot be evaluated names its own reason; any other read failure is unverified source. */
-function sourceFailure(code: ScriptReviewPersistenceFailureCode): ScriptReviewStageFailure {
-  if (code === 'replacement_original_unavailable') return SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE;
-  if (code === 'replacement_patch_invalid') return SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID;
-  return SCRIPT_REVIEW_SOURCE_UNAVAILABLE;
+function unread(code: ScriptReviewPersistenceFailureCode | 'source_unavailable'): SourceUnread {
+  const reason = code === 'replacement_original_unavailable' || code === 'replacement_patch_invalid'
+    ? code
+    : 'source_unavailable';
+  return { ok: false, reason, failure: SCRIPT_REVIEW_SOURCE_FAILURES[reason] };
 }
 
-function readCovered<Value>(
-  open: () => Promise<ScriptReviewPersistenceResult<ScriptReviewDeferredRead<Value>>>,
-  scriptsOf: (value: Value) => readonly Readonly<{ entryId: string }>[],
+/** The verified frozen review subject, under the same conditions as the stage sources. */
+export const readScriptReviewSubject = Effect.fn('script-review.read-subject')(function* <Transaction>(
+  reader: ScriptReviewSubjectReader<Transaction>,
   input: ScriptReviewStageInput,
-): Effect.Effect<ScriptReviewSourceRead<Value>, unknown> {
-  return Effect.gen(function* (): Effect.fn.Return<ScriptReviewSourceRead<Value>, unknown> {
-    const opened = yield* portStep(open);
-    if (!opened.ok) return { ok: false, failure: sourceFailure(opened.code) };
-    const read = yield* portStep(() => opened.value());
-    if (!read.ok) return { ok: false, failure: sourceFailure(read.code) };
-    return coversVerifiedScripts(scriptsOf(read.value), input)
-      ? { ok: true, value: read.value }
-      : { ok: false, failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
-  });
-}
+): Effect.fn.Return<ScriptReviewSourceRead<ScriptReviewSubject>, unknown> {
+  const opened = yield* portStep(() => reader.runTransaction((transaction) => (
+    reader.persistence.readSubmissionReviewSubject(
+      transaction,
+      { submissionId: input.submissionId, expectedSnapshotHash: input.snapshotHash },
+    )
+  )));
+  if (!opened.ok) return unread(opened.code);
+  const read = yield* portStep(() => opened.value());
+  if (!read.ok) return unread(read.code);
+  return coversVerifiedScripts(read.value.scripts, input) ? { ok: true, value: read.value } : unread('source_unavailable');
+});
 
 /**
  * The verified frozen source of exactly the scripts the precheck verified, in
@@ -74,30 +84,10 @@ function readCovered<Value>(
  * from earlier step output.
  */
 export function readScriptReviewStageSources<Transaction>(
-  reader: ScriptReviewSourceReader<Transaction>,
-  input: ScriptReviewStageInput,
-): Effect.Effect<ScriptReviewSourceRead<readonly ScriptReviewScriptSource[]>, unknown> {
-  return readCovered<readonly ScriptReviewScriptSource[]>(
-    () => reader.runTransaction((transaction) => reader.persistence.readSubmissionScripts(
-      transaction,
-      { submissionId: input.submissionId, expectedSnapshotHash: input.snapshotHash },
-    )),
-    (scripts) => scripts,
-    input,
-  ).pipe(Effect.withSpan('script-review.read-stage-sources'));
-}
-
-/** The verified frozen review subject, under the same conditions as the stage sources. */
-export function readScriptReviewSubject<Transaction>(
   reader: ScriptReviewSubjectReader<Transaction>,
   input: ScriptReviewStageInput,
-): Effect.Effect<ScriptReviewSourceRead<ScriptReviewSubject>, unknown> {
-  return readCovered<ScriptReviewSubject>(
-    () => reader.runTransaction((transaction) => reader.persistence.readSubmissionReviewSubject(
-      transaction,
-      { submissionId: input.submissionId, expectedSnapshotHash: input.snapshotHash },
-    )),
-    (subject) => subject.scripts,
-    input,
-  ).pipe(Effect.withSpan('script-review.read-subject'));
+): Effect.Effect<ScriptReviewSourceRead<readonly ScriptReviewScriptSource[]>, unknown> {
+  return Effect.map(readScriptReviewSubject(reader, input), (read) => (
+    read.ok ? { ok: true, value: read.value.scripts.map(({ entryId, content }) => ({ entryId, content })) } : read
+  ));
 }
