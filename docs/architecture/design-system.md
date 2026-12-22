@@ -125,7 +125,7 @@ layout would also reach the embeds.
 | A control's icon changes with its state (Copy to Copied) | `IconSwap` (`@daoyuan/ui/icon-swap`): both icons stay mounted and cross-fade |
 | A filter or search changes a count | `ChangingCount` (`@daoyuan/ui/changing-count`); the first count stays still |
 | Short text follows the reader's selection, such as the fortune detail | Key it by the selection and play `c-tick-in` |
-| A collapsible group opens or closes | `c-disclosure`, which moves its content through `::details-content` |
+| A collapsible group opens | `c-disclosure`, which moves its content in through `::details-content`; closing hides it at once, so its links leave the tab order |
 | An action finishes or fails | A toast; updating it by `id` with another tone replays its icon |
 
 A card that opens one destination is a target as a whole: its title's link covers the card, and other
@@ -190,7 +190,7 @@ height. Keep completion and reset actions outside scrolling results.
 Collapsible groups use `<details class="c-disclosure">`: one chevron summary that reaches the touch
 target height, and the mobile control height in mobile layouts. `c-disclosure--boxed` frames a group
 that stands alone, such as a card manifest Entry Group or an entry's raw JSON; the plain one separates
-groups inside a form. Opening and closing move the content; a group rendered open stays still.
+groups inside a form. Opening moves the content in; a group rendered open stays still, and closing is immediate.
 `c-disclosure__body` holds the content with the frame's padding. Compact
 "details" links inside content views (`c-pub-entry-detail__settings`) stay with the release-content
 views in `@daoyuan/release-presentation`, which Registry's release pages and Review share.
