@@ -37,7 +37,11 @@ export type CapturedHost = Readonly<{
   /** Null when the host cannot read and install Tavern Helper scripts. */
   characterScriptCapture: unknown;
   locators: Readonly<{
-    scripts: Readonly<{ byId: ReadonlyMap<string, WorkshopTavernObservedScriptV1 | null> }>;
+    scripts: Readonly<{
+      byId: ReadonlyMap<string, WorkshopTavernObservedScriptV1 | null>;
+      /** Every ID in the character's collection, folder members included. */
+      counts: ReadonlyMap<string, number>;
+    }>;
   }>;
   managedWorldbook: Readonly<{ name: string }> | null;
   inventory: Readonly<{

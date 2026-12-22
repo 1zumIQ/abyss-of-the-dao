@@ -1,11 +1,12 @@
 import { replacementWrite } from '@daoyuan/domain/tavern/installation';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
-import { encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import * as Effect from 'effect/Effect';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { replacementFailure, type BuiltinOf, type CoreKindOriginal } from './core';
 import {
   builtinScriptOriginal,
+  omitTavernHelperScriptRuntimeStateV1,
   workshopScriptContent,
   projectScriptEntryToObservedTavernHelperScriptV1,
   type WorkshopTavernObservedScriptV1,
@@ -45,24 +46,38 @@ export const deriveScriptId: CreateScriptId = (characterId, entryKey, attempt) =
   random: uuidv5(JSON.stringify([characterId, entryKey, attempt]), SCRIPT_ID_NAMESPACE, new Uint8Array(16)),
 });
 
+/** The content an install writes, without the switch and what a running script rewrites. */
+function installedContent(script: WorkshopTavernObservedScriptV1): unknown {
+  return omitTavernHelperScriptRuntimeStateV1(workshopScriptContent(script));
+}
+
 /**
  * The script an install stored before it was interrupted without a Ledger
- * record. Installing another copy would run the entry twice. Both the entry's
- * derived ID and the signed code must match; `data`, buttons and the switch
- * may have changed since Helper ran it.
+ * record. The derived ID says the entry's install wrote it, so another copy
+ * would run the entry twice. Content that differs from what this install
+ * writes is the player's edit or another release: refuse, never overwrite it.
  */
 function interruptedScript(
-  capture: CapturedHost,
+  { locators: { scripts: { byId, counts } } }: CapturedHost,
   occupied: ReadonlySet<string>,
   createId: (attempt: number) => string,
-  signed: ScriptContent,
+  target: WorkshopTavernObservedScriptV1,
+  subject: Readonly<{ packageId: string; entryId: string }>,
 ): WorkshopTavernObservedScriptV1 | null {
   for (let attempt = 0; attempt < MANAGED_ID_ATTEMPTS; attempt++) {
     const id = createId(attempt);
     // The ID a first install takes.
     if (!occupied.has(id)) return null;
-    const stored = capture.locators.scripts.byId.get(id);
-    if (stored?.name === signed.name && stored.content === signed.content) return stored;
+    // Only a global or preset script holds it.
+    if (!counts.has(id)) continue;
+    const stored = byId.get(id);
+    if (stored && canonicalJsonEquals(installedContent(stored), installedContent(target))) return stored;
+    targetMaterializationFailure(
+      'character-scripts',
+      'source-script-ledger-mismatch',
+      'An unrecorded script of the entry differs from its target content',
+      subject,
+    );
   }
   return null;
 }
@@ -119,7 +134,13 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
     // The same logical entry keeps its current host ID across versions.
     const current = sourceScripts.get(sourceKey)?.script
       ?? (recorded === undefined && signed !== undefined && entry.body.mode === 'restore-signed'
-        ? interruptedScript(capture, occupiedScriptIds, createId, signed.content)
+        ? interruptedScript(
+            capture, occupiedScriptIds, createId,
+            projectScriptEntryToObservedTavernHelperScriptV1(
+              replacement?.content ?? signed.content, createId(0), entry.enabled,
+            ),
+            { packageId: pkg.release.packageId, entryId: entry.entryId },
+          )
         : null);
     if (
       entry.body.mode === 'preserve-current'

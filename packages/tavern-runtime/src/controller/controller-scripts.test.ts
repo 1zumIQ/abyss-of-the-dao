@@ -356,18 +356,27 @@ describe('Workshop Tavern controller character scripts', () => {
       return { adapter, host: reopened, harness: createHarness(adapter), stored };
     }
 
-    /** The page proves the stored Regex by its marker, so its plan names it as the source. */
-    async function retry(harness: ReturnType<typeof createHarness>) {
+    /** The page proves the stored Regex by its marker, so its plan names it as the source and keeps its body. */
+    async function retryPlan(harness: ReturnType<typeof createHarness>) {
       const snapshot = await capture(harness);
       expect(snapshot.installation).toBeNull();
       const install = scriptPlan(snapshot.snapshotId, [{ index: 0 }], { worldbook: true, regex: true });
-      const { release, entries } = install.target.packages[0]!;
-      return apply(harness, currentPlan({ ...install, source: { ...install.source, packages: [{
-        release,
-        entries: entries.filter(({ kind }) => kind === 'regex')
-          .map(({ entryId, kind, enabled }) => ({ entryId, kind, enabled })),
-      }] } }), 'action_scripts_interrupted_02');
+      const pkg = install.target.packages[0]!;
+      return currentPlan({
+        ...install,
+        source: { ...install.source, packages: [{
+          release: pkg.release,
+          entries: pkg.entries.filter(({ kind }) => kind === 'regex')
+            .map(({ entryId, kind, enabled }) => ({ entryId, kind, enabled })),
+        }] },
+        target: { ...install.target, packages: [{ ...pkg, entries: pkg.entries.map((entry) => (
+          entry.kind === 'regex' ? { ...entry, body: { mode: 'preserve-current' } } : entry
+        )) }] },
+      });
     }
+    const retry = async (harness: ReturnType<typeof createHarness>) => (
+      apply(harness, await retryPlan(harness), 'action_scripts_interrupted_02')
+    );
 
     const recordedScript = (adapter: FakeAdapter) => (
       managedLedger(adapter).packages[0]!.entries.find(({ kind }) => kind === 'script')
@@ -387,7 +396,10 @@ describe('Workshop Tavern controller character scripts', () => {
       ]);
       if (saved) expect(scripts[2]?.id).toBe(stored[0]?.id);
       expect(recordedScript(adapter)).toMatchObject({ scriptId: scripts[2]?.id });
+      // The confirmed Regex is not written again.
       expect(adapter.state.regexes).toHaveLength(1);
+      expect(adapter.calls).toContain('scripts');
+      expect(adapter.calls).not.toContain('regex');
     });
 
     it('takes over a script that changed its own data after Tavern reopened', async () => {
@@ -399,6 +411,42 @@ describe('Workshop Tavern controller character scripts', () => {
         helperSavedUnrelated, folder, signedNativeScript(0, '1.0.0', String(stored[0]?.id)),
       ]);
       expect(recordedScript(adapter)).toMatchObject({ scriptId: stored[0]?.id });
+    });
+
+    it.each([
+      ['name', { name: 'Renamed by the player' }],
+      ['code', { content: 'console.info("mine");' }],
+      ['button switch', { button: { enabled: false, buttons: [] } }],
+      ['export options', { export_with: { data: false, button: true } }],
+    ])('refuses to replace the stored script or add a second one after its %s changed', async (_title, changes) => {
+      const { adapter, host, harness } = await interruptedInstall(true, changes);
+      const before = storedScripts(host);
+
+      await expect(retry(harness)).rejects.toThrow();
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure', partial: false,
+        diagnostic: { field: 'character-scripts', reason: 'source-script-ledger-mismatch', entryId: scriptEntryIds[0] },
+      });
+      expect(storedScripts(host)).toEqual(before);
+      expect(adapter.calls).toEqual([]);
+    });
+
+    it.each([
+      ['renamed', { name: 'Renamed by the player' }],
+      ['disabled', { enabled: false }],
+      ['given other export options', { export_with: { data: false, button: true } }],
+    ])('refuses a prepared retry as stale once the stored script is %s', async (_title, changes) => {
+      const { adapter, host, harness, stored } = await interruptedInstall(true);
+      const prepared = await prepare(harness, await retryPlan(harness));
+      host.helper.editScript(String(stored[0]?.id), changes);
+      await host.helper.settle();
+
+      await harness.send(applyPreparedMessage(prepared.previewId, 'action_scripts_interrupted_02'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'stale', partial: false });
+      expect(storedScripts(host)[2]).toMatchObject({ id: stored[0]?.id, ...changes });
+      expect(adapter.calls).toEqual([]);
     });
   });
 
@@ -481,10 +529,9 @@ describe('Workshop Tavern controller character scripts', () => {
       .toEqual([foldedId, unrelatedId].sort());
   });
 
-  it.each([
-    ['name and code', signedNativeScript(0, '1.0.0', managedScriptIds[2]), managedScriptIds[0]],
-    ['name and ID', { ...signedNativeScript(0, '1.0.0', managedScriptIds[0]), content: 'console.info("mine");' }, managedScriptIds[1]],
-  ] as const)('never adopts a foreign script with the same %s', async (_title, foreign, installedId) => {
+  it('never adopts a foreign script with the same name and code', async () => {
+    const foreign = signedNativeScript(0, '1.0.0', managedScriptIds[2]);
+    const installedId = managedScriptIds[0];
     const { adapter, host, harness } = scriptHarness({ tavernHelper: { scripts: [foreign] } });
     const initial = await capture(harness);
     expect(initial.scripts).toEqual([expect.objectContaining({ managed: null })]);
