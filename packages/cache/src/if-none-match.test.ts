@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { matchesIfNoneMatch } from '@daoyuan/cache/if-none-match';
+import { matchesIfMatch, matchesIfNoneMatch } from '@daoyuan/cache/if-none-match';
 
 describe('If-None-Match weak comparison', () => {
   it('matches when any listed entity-tag matches the current one', () => {
@@ -38,5 +38,24 @@ describe('If-None-Match weak comparison', () => {
     expect(matchesIfNoneMatch('"v1"', 'v1')).toBe(false);
     expect(matchesIfNoneMatch('"v1"', '"v1" ')).toBe(false);
     expect(matchesIfNoneMatch('"v1"', 'W/v1')).toBe(false);
+  });
+});
+
+describe('If-Match strong comparison', () => {
+  it('matches a listed strong tag or a wildcard', () => {
+    expect(matchesIfMatch('"other", "v1"', '"v1"')).toBe(true);
+    expect(matchesIfMatch('*', '"v1"')).toBe(true);
+  });
+
+  it('never matches a weak tag on either side', () => {
+    expect(matchesIfMatch('W/"v1"', '"v1"')).toBe(false);
+    expect(matchesIfMatch('"v1"', 'W/"v1"')).toBe(false);
+    expect(matchesIfMatch('W/"v1"', 'W/"v1"')).toBe(false);
+  });
+
+  it('does not match another tag or a malformed list', () => {
+    expect(matchesIfMatch('"v2"', '"v1"')).toBe(false);
+    expect(matchesIfMatch('"v1", bogus', '"v1"')).toBe(false);
+    expect(matchesIfMatch('', '"v1"')).toBe(false);
   });
 });

@@ -35,8 +35,9 @@ export function defineMessages<const English extends Readonly<Record<string, str
 export function selectMessage<Key extends string>(
   messages: LocalizedMessages<Key>,
   key: Key,
+  parameters?: MessageParameters,
 ): LocalizedText {
-  return { en: messages.en[key], zh: messages.zh[key] };
+  return { en: interpolate(messages.en[key], parameters), zh: interpolate(messages.zh[key], parameters) };
 }
 
 export function translate<Key extends string>(

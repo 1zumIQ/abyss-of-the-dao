@@ -2,15 +2,10 @@ import {
   CryptoOperationError,
   exceptionName,
   operationFailure,
-  type CryptoOperation,
 } from '@daoyuan/crypto/errors';
-import { nativeBufferInput, nativeSubtle, type NativeSubtleMethod } from '@daoyuan/crypto/native';
+import { nativeBufferInput, requireNativeSubtle } from '@daoyuan/crypto/native';
 
-function requireSubtle(method: NativeSubtleMethod, operation: CryptoOperation): SubtleCrypto {
-  const subtle = nativeSubtle(method);
-  if (!subtle) throw new CryptoOperationError('CRYPTO_UNAVAILABLE', 'Ed25519', operation);
-  return subtle;
-}
+import { isPrimeOrderPoint } from './prime-order';
 
 type Ed25519Input = Readonly<{
   publicKeyBytes: Uint8Array;
@@ -44,15 +39,8 @@ async function verifyFallbackEd25519(input: Ed25519Input, nativeFailure: CryptoO
     throw new CryptoOperationError(nativeFailure.reason, 'Ed25519', nativeFailure.operation, { cause: error });
   }
   try {
-    for (const encoded of [input.publicKeyBytes, input.signatureBytes.subarray(0, 32)]) {
-      let point;
-      try {
-        point = ed25519.Point.fromBytes(encoded, false);
-      } catch {
-        return false;
-      }
-      if (point.isSmallOrder() || !point.isTorsionFree()) return false;
-    }
+    const points = [input.publicKeyBytes, input.signatureBytes.subarray(0, 32)];
+    if (!points.every((encoded) => isPrimeOrderPoint(ed25519, encoded))) return false;
     return ed25519.verify(input.signatureBytes, input.protectedBytes, input.publicKeyBytes, { zip215: false });
   } catch (error) {
     throw operationFailure(error, 'Ed25519', 'verify');
@@ -62,7 +50,7 @@ async function verifyFallbackEd25519(input: Ed25519Input, nativeFailure: CryptoO
 async function verifyNativeEd25519(input: Ed25519Input): Promise<boolean> {
   let key: CryptoKey;
   try {
-    key = await requireSubtle('importKey', 'import-key').importKey(
+    key = await requireNativeSubtle('importKey', 'Ed25519', 'import-key').importKey(
       'raw', nativeBufferInput(input.publicKeyBytes), 'Ed25519', false, ['verify'],
     );
   } catch (error) {
@@ -71,7 +59,7 @@ async function verifyNativeEd25519(input: Ed25519Input): Promise<boolean> {
     throw operationFailure(error, 'Ed25519', 'import-key');
   }
   try {
-    return await requireSubtle('verify', 'verify').verify(
+    return await requireNativeSubtle('verify', 'Ed25519', 'verify').verify(
       'Ed25519', key,
       nativeBufferInput(input.signatureBytes),
       nativeBufferInput(input.protectedBytes),

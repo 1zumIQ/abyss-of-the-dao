@@ -5,6 +5,13 @@ export const DAOYUAN_EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
 export const DAOYUAN_EMBED_LEGACY_MESSAGE_VERSION = 1 as const;
 export const DAOYUAN_EMBED_MESSAGE_VERSION = 2 as const;
 
+/**
+ * The paths a Wiki embed reports when its content is missing or failed to
+ * render. Shipped hosts compare them, so they do not change.
+ */
+export const WIKI_EMBED_NOT_FOUND_PATH = '/embed/not-found';
+export const WIKI_EMBED_ERROR_PATH = '/embed/error';
+
 const controlCharacterPattern = /\p{Cc}/u;
 
 function isInternalEmbedPath(path: string): boolean {

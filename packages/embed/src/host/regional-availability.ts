@@ -1,9 +1,9 @@
 import { windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 
-import { findAccessibleParentWindow, isTavernChatWindow } from './parent-window';
+import { REGIONAL_AVAILABILITY_HEADER } from '@daoyuan/embed/protocol/regional-availability';
+import { findTavernPageWindow } from './parent-window';
 
 export const REGIONAL_AVAILABILITY_PATH = '/policy/region-availability.json';
-export const REGIONAL_AVAILABILITY_HEADER = 'x-daoyuan-region-availability';
 export const DEFAULT_REGIONAL_PROBE_TIMEOUT_MS = 800;
 
 export type RegionalAvailabilityState = 'available' | 'restricted' | 'unknown';
@@ -58,8 +58,7 @@ type Store = {
 type OwnerWindow = Window & { [storeKey]?: Store };
 
 function ownerOf(sourceWindow: Window): OwnerWindow {
-  const parent = findAccessibleParentWindow(sourceWindow, isTavernChatWindow);
-  return parent?.document?.defaultView ?? parent ?? sourceWindow;
+  return findTavernPageWindow(sourceWindow) ?? sourceWindow;
 }
 
 function storeFor(owner: OwnerWindow): Store {
