@@ -23,6 +23,12 @@ import { jsSafeNonnegativeIntegerCheck } from './shared';
  */
 export const WORKSHOP_PROFILE_ROW_LOCK = 'no key update';
 
+/** The unique constraints two profiles of one Discord account violate; conflict mapping matches them. */
+export const workshopProfileDiscordConstraints = {
+  subjectKey: 'workshop_publisher_profiles_discord_subject_key_unique',
+  accountId: 'workshop_publisher_profiles_discord_account_id_unique',
+} as const;
+
 export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', {
   profileId: uuid('profile_id').primaryKey(),
   discordAccountId: text('discord_account_id'),
@@ -73,9 +79,9 @@ export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', 
     sql`${table.publicProjectionChangedAt} >= ${table.createdAt}
       and ${table.updatedAt} >= ${table.publicProjectionChangedAt}`,
   ),
-  unique('workshop_publisher_profiles_discord_subject_key_unique')
+  unique(workshopProfileDiscordConstraints.subjectKey)
     .on(table.discordSubjectKey),
-  unique('workshop_publisher_profiles_discord_account_id_unique')
+  unique(workshopProfileDiscordConstraints.accountId)
     .on(table.discordAccountId),
   unique('workshop_publisher_profiles_publisher_id_unique').on(table.publisherId),
   unique('workshop_publisher_profiles_profile_publisher_unique')

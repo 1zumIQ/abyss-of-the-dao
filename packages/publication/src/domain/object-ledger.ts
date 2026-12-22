@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
+import { normalizedPrivateImageMetadataSchemaV1, type NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
@@ -17,6 +17,7 @@ import {
 import { releasePublicationIdSchema } from './release-publication';
 import {
   PUBLICATION_MAX_OBJECTS,
+  PUBLICATION_OBJECT_STORAGE,
   publicationEnvironmentSchema,
   publicationEtagSchema,
   publicationDownloadUrlMatchesObjectUrl,
@@ -43,6 +44,15 @@ const publicationAssetObjectDescriptorSchema = z.strictObject({
   assetId: assetIdSchema,
   ...normalizedPrivateImageMetadataSchemaV1.shape,
 });
+
+export type PublicationAssetObjectDescriptor = z.output<typeof publicationAssetObjectDescriptorSchema>;
+
+/** The image a descriptor names, without the identity the strict image contracts refuse. */
+export function publicationAssetImageMetadata(
+  { kind: _kind, assetId: _assetId, ...metadata }: PublicationAssetObjectDescriptor,
+): NormalizedPrivateImageMetadataV1 {
+  return metadata;
+}
 
 export const publicationArtifactObjectDescriptorSchema = z.strictObject({
   kind: z.literal('artifact'),
@@ -141,11 +151,9 @@ export const publicationObjectLedgerSchema = z.discriminatedUnion('status', [
       message: 'Publication object pathname must derive from immutable content identity',
     });
   }
-  const storeMatchesObject = ledger.object.kind === 'artifact'
-    ? ledger.store === 'private'
-    : ledger.store === 'public';
+  const storage = PUBLICATION_OBJECT_STORAGE[ledger.object.kind];
   if (
-    !storeMatchesObject
+    ledger.store !== storage.store
     || ledger.storeIdentity !== publicationStoreIdentityForEnvironment(
       ledger.environment,
       ledger.store,
@@ -158,9 +166,6 @@ export const publicationObjectLedgerSchema = z.discriminatedUnion('status', [
     });
   }
   if (ledger.destination !== null) {
-    const expectedContentType = ledger.object.kind === 'asset'
-      ? WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
-      : DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE;
     const destinationMatchesPathname = ledger.destination.store === 'private'
       ? isCanonicalWorkshopPrivateObjectUrl(
           ledger.destination.url,
@@ -172,7 +177,7 @@ export const publicationObjectLedgerSchema = z.discriminatedUnion('status', [
         );
     if (
       ledger.destination.store !== ledger.store
-      || ledger.destination.contentType !== expectedContentType
+      || ledger.destination.contentType !== storage.contentType
       || !destinationMatchesPathname
       || (
         ledger.destination.store === 'public'

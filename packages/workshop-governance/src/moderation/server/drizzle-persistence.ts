@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { z } from 'zod';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { timestampMilliseconds, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopModerationAuditCodec,
   workshopModerationAuditDataSchemaV1,
@@ -25,8 +25,6 @@ import {
   eq,
   isNotNull,
   isNull,
-  sql,
-  type SQLWrapper,
 } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -38,6 +36,7 @@ import type {
   WorkshopRestorePackageRecord,
   WorkshopSoftDeletePackageRecord,
 } from './persistence';
+import { matchesExpectedAvailability, nextAvailabilityRevision } from './availability-token';
 import type { WorkshopModerationRegistryAvailability } from './registry-availability';
 import {
   lockPublishedPackage,
@@ -82,36 +81,11 @@ function abortClaimedMutation(options?: ErrorOptions): never {
 
 function projectState(
   row: WorkshopPackageModerationRow,
-): z.ZodSafeParseResult<WorkshopPackageModerationStateV1>
-  | Readonly<{ success: false; error: Error }> {
-  function invalid(reason:
-    | 'missing_package_identity'
-    | 'invalid_availability_revision'
-    | 'availability_revision_parity_mismatch'
-    | 'availability_predates_creation'
-  ) {
-    return {
-      success: false as const,
-      error: Object.assign(new Error(`Package moderation state failed invariant: ${reason}`), {
-        reason, packageRecordId: row.packageRecordId,
-      }),
-    };
-  }
-  const deleted = row.deletedAt !== null;
-  if (row.packageId === null) return invalid('missing_package_identity');
-  if (!Number.isSafeInteger(row.availabilityRevision) || row.availabilityRevision < 0) {
-    return invalid('invalid_availability_revision');
-  }
-  if ((row.availabilityRevision % 2 === 1) !== deleted) {
-    return invalid('availability_revision_parity_mismatch');
-  }
-  if (row.availabilityUpdatedAt.getTime() < row.createdAt.getTime()) {
-    return invalid('availability_predates_creation');
-  }
+): z.ZodSafeParseResult<WorkshopPackageModerationStateV1> {
   const parsed = workshopPackageModerationStateSchemaV1.safeParse({
     packageRecordId: row.packageRecordId,
     packageId: row.packageId,
-    availability: deleted ? 'withdrawn' : 'available',
+    availability: row.deletedAt === null ? 'available' : 'withdrawn',
     availabilityRevision: row.availabilityRevision,
     availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
     deletedAt: row.deletedAt?.toISOString() ?? null,
@@ -120,16 +94,6 @@ function projectState(
   });
   if (!parsed.success) Object.assign(parsed.error, { packageRecordId: row.packageRecordId });
   return parsed;
-}
-
-function matchesExpectedState(
-  state: WorkshopPackageModerationStateV1,
-  command: WorkshopPackageModerationCommand,
-): boolean {
-  return state.availability === command.expectedAvailability
-    && state.availabilityRevision === command.expectedAvailabilityRevision
-    && Date.parse(state.availabilityUpdatedAt)
-      === Date.parse(command.expectedAvailabilityUpdatedAt);
 }
 
 function transitionTime(
@@ -153,31 +117,6 @@ function mutationResult(
     mutationId: command.mutationId,
     changed,
     state,
-  });
-}
-
-function commandLineage(
-  command: WorkshopPackageModerationCommand,
-): WorkshopModerationAuditDataV1['commandLineage'] {
-  return {
-    sourceCommandSchemaVersion: 1,
-    mutationId: command.mutationId,
-    expectedAvailability: command.expectedAvailability,
-    expectedAvailabilityRevision: command.expectedAvailabilityRevision,
-    expectedAvailabilityUpdatedAt: command.expectedAvailabilityUpdatedAt,
-  };
-}
-
-function auditState(
-  state: WorkshopPackageModerationStateV1,
-): WorkshopModerationAuditDataV1['before'] {
-  return Object.freeze({
-    availability: state.availability,
-    availabilityRevision: state.availabilityRevision,
-    availabilityUpdatedAt: state.availabilityUpdatedAt,
-    deletedAt: state.deletedAt,
-    deletedByProfileId: state.deletedByProfileId,
-    updatedAt: state.updatedAt,
   });
 }
 
@@ -235,7 +174,6 @@ const readExactReplay = Effect.fn('governance.read-exact-replay')(function* (
   const expectedEventType = action === 'soft_delete'
     ? 'package_soft_deleted'
     : 'package_restored';
-  const lineage = data.commandLineage;
   if (
     event.eventType !== expectedEventType
     || event.packageRecordId !== record.command.packageRecordId
@@ -247,11 +185,9 @@ const readExactReplay = Effect.fn('governance.read-exact-replay')(function* (
     || data.target.packageRecordId !== record.command.packageRecordId
     || data.target.packageId !== event.canonicalPackageId
     || data.reason !== record.command.reason
-    || lineage.mutationId !== record.command.mutationId
-    || lineage.expectedAvailability !== record.command.expectedAvailability
-    || lineage.expectedAvailabilityRevision
-      !== record.command.expectedAvailabilityRevision
-    || lineage.expectedAvailabilityUpdatedAt
+    || !matchesExpectedAvailability(data.before, record.command)
+    // A mutation ID names one exact command, so a respelled token conflicts too.
+    || data.commandLineage.expectedAvailabilityUpdatedAt
       !== record.command.expectedAvailabilityUpdatedAt
   ) {
     return mutationIdConflict;
@@ -269,15 +205,6 @@ const readExactReplay = Effect.fn('governance.read-exact-replay')(function* (
     registryRequestId: null,
   };
 });
-
-function nextAvailabilityRevision(current: number): number | null {
-  const next = current + 1;
-  return Number.isSafeInteger(next) ? next : null;
-}
-
-function timestampMilliseconds(column: SQLWrapper) {
-  return sql<Date>`date_trunc('milliseconds', ${column})`;
-}
 
 function updateConditions(
   action: WorkshopPackageModerationAction,
@@ -337,14 +264,7 @@ const mutatePackage = Effect.fn('governance.mutate-package')(function* (
   const beforeProjection = projectState(row);
   if (!beforeProjection.success) return { ...integrityFailure, cause: beforeProjection.error };
   const before = beforeProjection.data;
-  if (!matchesExpectedState(before, record.command)) return stateConflict;
-
-  const changing = action === 'soft_delete'
-    ? before.availability === 'available'
-    : before.availability === 'withdrawn';
-  if (!changing) {
-    return stateConflict;
-  }
+  if (!matchesExpectedAvailability(before, record.command)) return stateConflict;
 
   const reservation = yield* awaitPort(registryGovernance
     .lockPackageWithdrawalReservation(transaction, row.packageRecordId));
@@ -377,18 +297,19 @@ const mutatePackage = Effect.fn('governance.mutate-package')(function* (
   });
   if (!afterProjection.success) return { ...integrityFailure, cause: afterProjection.error };
   const projectedAfter = afterProjection.data;
+  // The audit schema keeps only the fields it names.
   const details = workshopModerationAuditDataSchemaV1.parse({
     sourceAuditSchemaVersion: 1,
     eventId: record.command.mutationId,
     action,
-    commandLineage: commandLineage(record.command),
+    commandLineage: { sourceCommandSchemaVersion: 1, ...record.command },
     actor: { profileId: record.actor.profileId },
     target: {
       packageRecordId: before.packageRecordId,
       packageId: before.packageId,
     },
-    before: auditState(before),
-    after: auditState(projectedAfter),
+    before,
+    after: projectedAfter,
     reason: record.command.reason,
   });
   const claimed = yield* insertAudit(transaction, {

@@ -11,6 +11,11 @@ export default {
   },
   testSupportEntries: [
     {
+      id: 'assets.test.image-normalizer',
+      entryFile: 'packages/assets/testing/image-normalizer.ts',
+      importPath: '@daoyuan/assets/testing/image-normalizer',
+    },
+    {
       id: 'assets.test.memory-blob-platform',
       entryFile: 'packages/assets/testing/memory-blob-platform.ts',
       importPath: '@daoyuan/assets/testing/memory-blob-platform',
@@ -18,17 +23,16 @@ export default {
   ],
   allowedEdges: {
     'assets.server': [
-      'effect-kit.dom',
       'effect-kit.ports',
       'effect-kit.run',
       'monitoring.expected-rejection',
       'domain.entry-content.resource',
       'schema.canonical-json',
+      'schema.text',
       'blob.workshop',
       'blob.workshop.server',
       'content.images',
       'content.workshop-identity',
-      'data.image-normalizer',
       'database.workshop.cleanup-outbox',
       'database.workshop.contract',
       'database.workshop.schema',
@@ -36,11 +40,9 @@ export default {
       'domain.dymod',
       'domain.mod-content',
       'domain.normalized-image',
-      'schema.versioned-envelope',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
     ],
   },
-  srcTopLevelRoots: ['packages/assets/src'],
   strictSourceRoots: ['packages/assets/src'],
 } satisfies WorkspaceBoundaries;

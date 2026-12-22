@@ -2,7 +2,6 @@ import 'server-only';
 
 import {
   restoreWorkshopPackageReleaseCommandCodec,
-  workshopPackageReleaseModerationMutationSchemaV1,
   WorkshopReleaseModerationError,
   yankWorkshopPackageReleaseCommandCodec,
   type WorkshopPackageReleaseModerationMutationV1,
@@ -49,7 +48,6 @@ export function createWorkshopReleaseModerationCommands(
     hiddenCode: 'RELEASE_NOT_FOUND',
     integrityCode: 'RELEASE_MODERATION_DATA_INTEGRITY_FAILED',
     fail: (code, options) => new WorkshopReleaseModerationError(code, failureMessages[code], options),
-    mutationSchema: workshopPackageReleaseModerationMutationSchemaV1,
     persistence: createDrizzleWorkshopPackageReleaseModerationPersistence(registryAvailability),
   });
 

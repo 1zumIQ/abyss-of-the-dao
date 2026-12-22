@@ -1,23 +1,14 @@
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
-  packageTypeSchemaV1,
-  packageVersionSchema,
-} from '@daoyuan/domain/mod-content/manifest';
-import { packageIdSchemaV1, packageTitleSchema } from '@daoyuan/domain/mod-content/primitives';
-import {
+  addPublishedWorkIssues,
+  publishedWorkShape,
   workshopAdminSearchSchemaV1,
   workshopPublisherDisplayNameSchemaV1,
 } from '@daoyuan/workshop-governance/identity/domain';
-
-import {
-  workshopPackageAvailabilityRevisionSchema,
-  workshopPackageAvailabilitySchema,
-  workshopPackageAvailabilityUpdatedAtSchema,
-  workshopModerationPackageRecordIdSchema,
-} from './contracts';
 
 const WORKSHOP_PACKAGE_GOVERNANCE_MAX_ITEMS = 100;
 export const WorkshopPackageGovernanceSchemaVersion = 1 as const;
@@ -46,20 +37,12 @@ export const listWorkshopPackageGovernanceQuerySchemaV1 = z.object({
 
 /** One published work: named by its latest release and its publisher, with the availability token moderation needs. */
 export const workshopPackageGovernanceItemSchemaV1 = z.object({
-  packageRecordId: workshopModerationPackageRecordIdSchema,
-  packageId: packageIdSchemaV1,
-  packageType: packageTypeSchemaV1,
-  /** The display name of the latest release. */
-  title: packageTitleSchema,
+  ...publishedWorkShape,
   /** Null for official DLC, which has no publisher. */
   publisherDisplayName: workshopPublisherDisplayNameSchemaV1.nullable(),
   firstPublishedAt: z.iso.datetime({ offset: true }),
-  latestVersion: packageVersionSchema,
-  releaseCount: z.number().int().positive().safe(),
-  availability: workshopPackageAvailabilitySchema,
-  availabilityRevision: workshopPackageAvailabilityRevisionSchema,
-  availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
 }).superRefine((item, context) => {
+  addPublishedWorkIssues(item, context);
   const publisherMatchesType = item.packageType === 'dlc'
     ? item.publisherDisplayName === null
     : item.publisherDisplayName !== null;
@@ -68,20 +51,6 @@ export const workshopPackageGovernanceItemSchemaV1 = z.object({
       code: 'custom',
       path: ['publisherDisplayName'],
       message: 'DLC governance rows are ownerless while MOD rows require a publisher',
-    });
-  }
-  if (workshopPackageTypeOf(item.packageId) !== item.packageType) {
-    context.addIssue({
-      code: 'custom',
-      path: ['packageId'],
-      message: 'Governance package identity must match its package type',
-    });
-  }
-  if ((item.availabilityRevision % 2 === 0) !== (item.availability === 'available')) {
-    context.addIssue({
-      code: 'custom',
-      path: ['availabilityRevision'],
-      message: 'Available governance revisions must be even and withdrawn revisions odd',
     });
   }
 });

@@ -5,6 +5,7 @@ import * as Effect from 'effect/Effect';
 import { portStep, withLent } from '@daoyuan/effect-kit/ports';
 import { isExpectedRejection, markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
+  isAuthenticWorkshopImageError,
   WorkshopImageError,
   type WorkshopImageErrorCode,
 } from '@daoyuan/domain/assets';
@@ -97,6 +98,12 @@ export function runCommittedImageMutation<Transaction, Result>(
     ),
     ({ actor, transaction }) => mutation(actor, transaction),
   );
+}
+
+/** Another request already settled the intent; its own outcome stands. */
+export function isConcurrentIntentSettlement(error: unknown): boolean {
+  return isAuthenticWorkshopImageError(error)
+    && (error.code === 'UPLOAD_INTENT_NOT_FOUND' || error.code === 'UPLOAD_INTENT_STATE_CONFLICT');
 }
 
 export type WorkshopImageIdGenerator = () => string;

@@ -10,6 +10,7 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import type { PublicationFailureV1 } from '@daoyuan/publication/domain/shared';
+import type { RuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import * as Effect from 'effect/Effect';
 import { awaitPort, promiseFunction, withLent } from '@daoyuan/effect-kit/ports';
 import { settleLockedAttemptFailure } from './drizzle-persistence/attempt-lifecycle';
@@ -17,8 +18,6 @@ import { lockAttempt, lockPublicationState } from './drizzle-persistence/shared'
 import type { WorkshopPublicationTransactionRunner } from './persistence';
 import type { PublicationRegistryHandoff } from './registry-handoff';
 import { pendingPublicationAttemptCondition } from './workflow-attempt';
-
-type PublicationEnvironment = 'development' | 'preview' | 'production';
 
 export type UnsettledPublicationWorkflow = Readonly<{
   releasePublicationId: string;
@@ -30,7 +29,7 @@ export type PublicationWorkflowSettlement = 'settled' | 'stale' | 'handed_off';
 
 const listUnsettled = Effect.fn('publication.list-unsettled')(function* (
   transaction: WorkshopDatabaseTransaction,
-  environment: PublicationEnvironment,
+  environment: RuntimeEnvironment,
   registryHandoff: PublicationRegistryHandoff,
 ): Effect.fn.Return<readonly UnsettledPublicationWorkflow[], unknown> {
   const attempts = yield* awaitPort(transaction.select({
@@ -111,7 +110,7 @@ const settleTerminal = Effect.fn('publication.settle-terminal')(function* (
 });
 
 export function createWorkshopPublicationReconciliationService(
-  environment: PublicationEnvironment,
+  environment: RuntimeEnvironment,
   runTransaction: WorkshopPublicationTransactionRunner<WorkshopDatabaseTransaction>,
   registryHandoff: PublicationRegistryHandoff,
 ) {

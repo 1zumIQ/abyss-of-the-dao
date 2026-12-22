@@ -11,6 +11,14 @@ export const WORKSHOP_CLEANUP_OUTBOX_TOPICS = workshopCleanupOutboxTopic.enumVal
 
 export type WorkshopCleanupOutboxTopic = (typeof WORKSHOP_CLEANUP_OUTBOX_TOPICS)[number];
 
+/** Cloudflare Queues delay a message by at most 24 hours. */
+const MAX_QUEUE_DELAY_SECONDS = 24 * 60 * 60;
+
+/** A wait as whole Queue delay seconds, rounded up and capped; a due wait is zero or less. */
+export function workshopQueueDelaySeconds(waitMs: number): number {
+  return Math.min(MAX_QUEUE_DELAY_SECONDS, Math.ceil(waitMs / 1_000));
+}
+
 /** The module that owns each topic's cleanup work and its failure reports. */
 export const WORKSHOP_CLEANUP_TOPIC_OWNERS = Object.freeze({
   asset_expiry: 'assets',

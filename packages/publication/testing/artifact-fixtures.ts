@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
@@ -51,11 +51,11 @@ export const publicationArtifactTestCoverAssetId =
 export const publicationArtifactTestCoverSha256 = '4'.repeat(64);
 
 export const hashPublicationArtifactTestValue = (value: unknown) => createHash('sha256')
-  .update(requireCanonicalJson(value), 'utf8')
+  .update(canonicalizeJson(value), 'utf8')
   .digest('hex');
 
 export const publicationArtifactTestPayloadBytes = (value: unknown) => Buffer.byteLength(
-  requireCanonicalJson(value),
+  canonicalizeJson(value),
   'utf8',
 );
 
@@ -168,7 +168,6 @@ export function createPublicationArtifactTestFixture(
     entryContent: publicationArtifactTestEntryContent.resolver,
     trustedCatalog: trustedCatalogSnapshotDataSchemaV2.parse(catalog),
     assets: [],
-    verificationContext: dymod.options.verificationContext,
     manifestSigner: dymod.options.manifestSigner,
     signatureVerifier: dymod.options.signatureVerifier,
   };
@@ -320,7 +319,6 @@ export function createLargePublicationArtifactTestFixture(shape: 'dense' | 'pros
   });
   return {
     ...input,
-    verificationContext: { ...input.verificationContext, expectedPackage: submissionContent.data.package },
     buildPlan: verifiedPublicationArtifactTestBuildPlan({
       ...input.buildPlan.data,
       buildProfile: { ...input.buildPlan.data.buildProfile, archive: DYMOD_ARCHIVE_WRITER_PROFILE },

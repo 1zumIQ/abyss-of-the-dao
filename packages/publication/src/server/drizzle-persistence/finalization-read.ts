@@ -12,7 +12,6 @@ import { isExternalWorkshopPackage } from '@daoyuan/domain/resolution/historical
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import semver from 'semver';
 
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import type { PublicationBuildData } from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
@@ -29,6 +28,7 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 import {
   publicationCanonicalIdentity,
@@ -53,6 +53,7 @@ import {
   mapObject,
   publicationPlanMatchesLineage,
   readStatementTimestamp,
+  sameSourceLineage,
   success,
   type ObjectRow,
   type PublicationStateRow,
@@ -195,7 +196,7 @@ const lockPublicationPackageFacts = Effect.fn('publication.lock-publication-pack
 });
 
 /** The existing release's lineage, without its build or plan payloads. */
-const existingReleaseLineageColumns = {
+export const existingReleaseLineageColumns = {
   releaseId: workshopPackageReleaseLineage.releaseId,
   releasePublicationId: workshopPackageReleaseLineage.releasePublicationId,
   approvalDecisionId: workshopPackageReleaseLineage.approvalDecisionId,
@@ -210,6 +211,7 @@ const existingReleaseLineageColumns = {
   contentHash: workshopPackageReleaseLineage.contentHash,
   packageId: workshopPackageReleaseLineage.packageId,
   version: workshopPackageReleaseLineage.version,
+  baseReleaseId: workshopPackageReleaseLineage.baseReleaseId,
 };
 
 function exactExistingReleaseLineage(
@@ -219,21 +221,8 @@ function exactExistingReleaseLineage(
   >,
   build: PublicationBuildFacts,
 ): boolean {
-  const lineage = build.data.buildPlan.data.sourceLineage;
-  return row.releaseId === build.data.buildPlan.data.plannedReleaseId
-    && row.releasePublicationId === lineage.releasePublicationId
-    && row.approvalDecisionId === lineage.approvalDecisionId
-    && row.submissionId === lineage.submissionId
-    && row.packageRecordId === lineage.packageRecordId
-    && row.workItemId === lineage.workItemId
-    && row.snapshotId === lineage.snapshotId
-    && row.snapshotHash === lineage.snapshotHash
-    && row.validationRunId === lineage.validationRunId
-    && row.rulesetVersion === lineage.rulesetVersion
-    && row.reportHash === lineage.reportHash
-    && row.contentHash === lineage.contentHash
-    && row.packageId === lineage.packageId
-    && row.version === lineage.version;
+  const plan = build.data.buildPlan.data;
+  return row.releaseId === plan.plannedReleaseId && sameSourceLineage(row, plan.sourceLineage);
 }
 
 export const lockCurrentEligibility = Effect.fn('publication.lock-current-eligibility')(function* (
@@ -372,7 +361,7 @@ const lockFinalizationState = Effect.fn('publication.lock-finalization-state')(f
   }));
 });
 
-function selectLockedBuildIdentity(
+export function selectLockedBuildIdentity(
   transaction: WorkshopDatabaseTransaction,
   releasePublicationId: string,
 ) {
@@ -403,7 +392,7 @@ type LockedBuildIdentity = Readonly<{ buildId: string; buildHash: string }>;
  * identity. Its embedded plan, hash-verified with it, must still name the
  * publication's relational approval lineage.
  */
-function lockedBuildMatches(
+export function lockedBuildMatches(
   build: PublicationBuildFacts,
   publication: PublicationStateRow,
   lockedBuild: LockedBuildIdentity,

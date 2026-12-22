@@ -1,18 +1,21 @@
 import 'server-only';
 
+import { workshopAssetUuid, workshopAssetId } from '@daoyuan/content/workshop-identity';
 import {
-  normalizedPrivateImageMetadataSchemaV1,
+  readNormalizedImageRow,
   sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
 import {
+  publicationDownloadUrlMatchesObjectUrl,
   publicationEtagSchema,
   publicationObjectDownloadUrlSchema,
   publicationObjectUrl,
-  publicationObjectUrlSchema,
-  publicationPublicStoreIdentitySchema,
   publicStoreIdentityForEnvironment,
+  releaseAssetPathname,
+  type PublicationEnvironment,
   type PublicationImagePathnameVersion,
+  type PublicationPublicStoreIdentity,
 } from '@daoyuan/publication/domain/shared';
 import {
   publicationBuildPlanWithoutCatalogWireSchema,
@@ -25,57 +28,29 @@ import {
   workshopReleasePublications,
 } from '@daoyuan/database/workshop/schema';
 import {
-  buildPackageImageBlobPathname,
-  buildReleaseImageBlobPathname,
+  asServerOwnedPathname,
+  type ServerOwnedBlobPathname,
 } from '@daoyuan/blob/workshop';
 import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-export type PersistedPackageReleaseAssetIdentity = Readonly<{
-  packageRecordId: string;
-  releaseId: string;
-  releasePublicationId: string;
-  submissionId: string;
-  assetId: string;
-  blobId: string;
-  sha256: string;
-  normalizerVersion: string;
-  mimeType: string;
-  width: number;
-  height: number;
-  byteLength: number;
-  blurDataURL: string;
-  storeIdentity: string;
-  pathname: string;
-  url: string;
-  downloadUrl: string;
-  etag: string;
-  environment: 'preview' | 'production';
-  version: string;
-  publicationStatus: string;
-  plannedReleaseId: string | null;
-}>;
+export type PersistedPackageReleaseAssetIdentity = Readonly<Omit<
+  Awaited<ReturnType<typeof selectReleaseAsset>>[number],
+  'buildPlan'
+>>;
 
-export type VerifiedPackageReleaseAssetIdentity = Readonly<{
+export type VerifiedPackageReleaseAssetIdentity = Readonly<NormalizedPrivateImageMetadataV1 & {
   releasePublicationId: string;
   submissionId: string;
-  environment: 'preview' | 'production';
+  environment: PublicationEnvironment;
   releaseId: string;
   assetId: string;
-  storeIdentity: 'workshop-blob-public' | 'workshop-preview-blob-public';
-  pathname: ReturnType<typeof buildReleaseImageBlobPathname>;
+  storeIdentity: PublicationPublicStoreIdentity;
+  pathname: ServerOwnedBlobPathname;
   url: string;
   downloadUrl: string;
   etag: string;
-  normalizerVersion: NormalizedPrivateImageMetadataV1['normalizerVersion'];
-  blobId: string;
-  sha256: string;
-  mimeType: NormalizedPrivateImageMetadataV1['mimeType'];
-  byteLength: number;
-  width: number;
-  height: number;
-  blurDataURL: string;
 }>;
 
 /**
@@ -87,7 +62,7 @@ export function projectVerifiedPackageReleaseAssetIdentity(input: Readonly<{
   expectedPackageRecordId: string;
   expectedReleaseId: string;
   expectedAssetId: string;
-  expectedEnvironment: 'preview' | 'production';
+  expectedEnvironment: PublicationEnvironment;
   expectedPublicOrigin: string;
   /** The layout the release's frozen build profile published its images in. */
   expectedPathnameVersion: PublicationImagePathnameVersion;
@@ -95,102 +70,59 @@ export function projectVerifiedPackageReleaseAssetIdentity(input: Readonly<{
   persisted: PersistedPackageReleaseAssetIdentity;
 }>): VerifiedPackageReleaseAssetIdentity | null {
   const { frozen, persisted } = input;
-  let pathname: ReturnType<typeof buildReleaseImageBlobPathname>;
-  let expectedUrl: string;
+  const metadata = readNormalizedImageRow(persisted);
+  if (!metadata.success || !sameNormalizedPrivateImageMetadata(frozen, metadata.data)) return null;
+  let pathname: ServerOwnedBlobPathname;
+  let url: string;
   try {
-    pathname = input.expectedPathnameVersion === 2
-      ? buildPackageImageBlobPathname({
-          packageRecordId: persisted.packageRecordId,
-          sha256: persisted.sha256,
-        })
-      : buildReleaseImageBlobPathname({
-          packageRecordId: persisted.packageRecordId,
-          version: persisted.version,
-          sha256: persisted.sha256,
-        });
-    expectedUrl = publicationObjectUrl(input.expectedPublicOrigin, pathname);
+    pathname = asServerOwnedPathname(releaseAssetPathname(
+      input.expectedPathnameVersion,
+      persisted.packageRecordId,
+      persisted.version,
+      metadata.data.sha256,
+    ));
+    url = publicationObjectUrl(input.expectedPublicOrigin, pathname);
   } catch {
     return null;
   }
-  const storeIdentity = publicationPublicStoreIdentitySchema.safeParse(
-    persisted.storeIdentity,
-  );
-  const url = publicationObjectUrlSchema.safeParse(persisted.url);
-  const downloadUrl = publicationObjectDownloadUrlSchema.safeParse(
-    persisted.downloadUrl,
-  );
+  const storeIdentity = publicStoreIdentityForEnvironment(input.expectedEnvironment);
+  const downloadUrl = publicationObjectDownloadUrlSchema.safeParse(persisted.downloadUrl);
   const etag = publicationEtagSchema.safeParse(persisted.etag);
-  const persistedMetadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
-    normalizerVersion: persisted.normalizerVersion,
-    blobId: persisted.blobId,
-    sha256: persisted.sha256,
-    mimeType: persisted.mimeType,
-    width: persisted.width,
-    height: persisted.height,
-    byteLength: persisted.byteLength,
-    blurDataURL: persisted.blurDataURL,
-  });
   if (
     persisted.packageRecordId !== input.expectedPackageRecordId
-    || `asset_${persisted.assetId}` !== input.expectedAssetId
+    || workshopAssetId(persisted.assetId) !== input.expectedAssetId
     || persisted.releaseId !== input.expectedReleaseId
     || persisted.plannedReleaseId !== input.expectedReleaseId
     || persisted.publicationStatus !== 'succeeded'
     || persisted.environment !== input.expectedEnvironment
-    || !persistedMetadata.success
-    || !sameNormalizedPrivateImageMetadata(frozen, persistedMetadata.data)
+    || persisted.storeIdentity !== storeIdentity
     || persisted.pathname !== pathname
-    || !storeIdentity.success
-    || storeIdentity.data !== publicStoreIdentityForEnvironment(input.expectedEnvironment)
-    || !url.success
+    || persisted.url !== url
     || !downloadUrl.success
+    || !publicationDownloadUrlMatchesObjectUrl(url, downloadUrl.data)
     || !etag.success
-  ) {
-    return null;
-  }
-  const objectUrl = new URL(url.data);
-  const providerDownloadUrl = new URL(downloadUrl.data);
-  if (
-    url.data !== expectedUrl
-    || objectUrl.pathname !== `/${pathname}`
-    || providerDownloadUrl.origin !== objectUrl.origin
-    || providerDownloadUrl.pathname !== objectUrl.pathname
-  ) {
-    return null;
-  }
+  ) return null;
   return Object.freeze({
+    ...metadata.data,
     releasePublicationId: persisted.releasePublicationId,
     submissionId: persisted.submissionId,
     environment: input.expectedEnvironment,
     releaseId: input.expectedReleaseId,
     assetId: input.expectedAssetId,
-    storeIdentity: storeIdentity.data,
+    storeIdentity,
     pathname,
-    url: url.data,
+    url,
     downloadUrl: downloadUrl.data,
     etag: etag.data,
-    normalizerVersion: persistedMetadata.data.normalizerVersion,
-    blobId: frozen.blobId,
-    sha256: frozen.sha256,
-    mimeType: frozen.mimeType,
-    byteLength: frozen.byteLength,
-    width: frozen.width,
-    height: frozen.height,
-    blurDataURL: frozen.blurDataURL,
   });
 }
 
-export const readVerifiedPackageReleaseAssetIdentity = Effect.fn('publication.read-verified-package-release-asset-identity')(function* (
+/** One release image's stored row, its publication lineage and the plan that placed it. */
+function selectReleaseAsset(
   transaction: WorkshopDatabaseTransaction,
-  input: Readonly<{
-    packageRecordId: string;
-    releaseId: string;
-    assetId: string;
-    environment: 'preview' | 'production';
-    frozen: NormalizedPrivateImageMetadataV1;
-  }>,
-): Effect.fn.Return<VerifiedPackageReleaseAssetIdentity | null, unknown> {
-  const [releaseAsset] = yield* awaitPort(transaction.select({
+  input: Readonly<{ packageRecordId: string; releaseId: string; assetId: string }>,
+) {
+  return transaction.select({
     packageRecordId: workshopPackageReleaseAssetLineage.packageRecordId,
     releaseId: workshopPackageReleaseAssetLineage.releaseId,
     releasePublicationId: workshopPackageReleases.releasePublicationId,
@@ -240,31 +172,31 @@ export const readVerifiedPackageReleaseAssetIdentity = Effect.fn('publication.re
     eq(workshopPackageReleaseAssetLineage.releaseId, input.releaseId),
     eq(
       workshopPackageReleaseAssetLineage.assetId,
-      input.assetId.slice('asset_'.length),
+      workshopAssetUuid(input.assetId),
     ),
-  )).limit(1));
-  if (
-    !releaseAsset
-    || !releaseAsset.blobId
-    || !releaseAsset.sha256
-    || !releaseAsset.normalizerVersion
-    || releaseAsset.width === null
-    || releaseAsset.height === null
-    || releaseAsset.byteLength === null
-    || releaseAsset.blurDataURL === null
-    || releaseAsset.url === null
-    || releaseAsset.downloadUrl === null
-    || releaseAsset.etag === null
-  ) return null;
+  )).limit(1);
+}
 
-  const { buildPlan: buildPlanEnvelope, ...persistedRow } = releaseAsset;
+export const readVerifiedPackageReleaseAssetIdentity = Effect.fn('publication.read-verified-package-release-asset-identity')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  input: Readonly<{
+    packageRecordId: string;
+    releaseId: string;
+    assetId: string;
+    environment: PublicationEnvironment;
+    frozen: NormalizedPrivateImageMetadataV1;
+  }>,
+): Effect.fn.Return<VerifiedPackageReleaseAssetIdentity | null, unknown> {
+  const [releaseAsset] = yield* awaitPort(selectReleaseAsset(transaction, input));
+  if (!releaseAsset) return null;
+
+  const { buildPlan: buildPlanEnvelope, ...persisted } = releaseAsset;
   // The image needs the plan's lineage, origin and profile, never its catalog.
   const decodedPlan = publicationBuildPlanWithoutCatalogWireSchema.safeParse(buildPlanEnvelope);
   if (!decodedPlan.success) return null;
   const buildPlan = decodedPlan.data.data;
   if (
-    buildPlan.configuration !== 'configured'
-    || buildPlan.plannedReleaseId !== releaseAsset.releaseId
+    buildPlan.plannedReleaseId !== releaseAsset.releaseId
     || buildPlan.sourceLineage.releasePublicationId
       !== releaseAsset.releasePublicationId
     || buildPlan.sourceLineage.submissionId !== releaseAsset.submissionId
@@ -283,18 +215,6 @@ export const readVerifiedPackageReleaseAssetIdentity = Effect.fn('publication.re
     expectedPublicOrigin,
     expectedPathnameVersion,
     frozen: input.frozen,
-    persisted: {
-      ...persistedRow,
-      blobId: releaseAsset.blobId,
-      sha256: releaseAsset.sha256,
-      normalizerVersion: releaseAsset.normalizerVersion,
-      width: releaseAsset.width,
-      height: releaseAsset.height,
-      byteLength: releaseAsset.byteLength,
-      blurDataURL: releaseAsset.blurDataURL,
-      url: releaseAsset.url,
-      downloadUrl: releaseAsset.downloadUrl,
-      etag: releaseAsset.etag,
-    },
+    persisted,
   });
 });

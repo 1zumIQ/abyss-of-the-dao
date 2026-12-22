@@ -1,10 +1,11 @@
 import 'server-only';
+import { workshopAssetUuid } from '@daoyuan/content/workshop-identity';
 import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 
-import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
+  PUBLICATION_OBJECT_STORAGE,
   privateStoreIdentityForEnvironment,
   publicationObjectPathnameSchema,
 } from '@daoyuan/publication/domain/shared';
@@ -260,10 +261,10 @@ export const sealBuild = Effect.fn('publication.seal-build')(function* (
         version: publication.version,
         kind: descriptor.kind,
         assetId: descriptor.kind === 'asset'
-          ? descriptor.assetId.slice('asset_'.length)
+          ? workshopAssetUuid(descriptor.assetId)
           : null,
         environment: plan.environment,
-        store: descriptor.kind === 'artifact' ? 'private' as const : 'public' as const,
+        store: PUBLICATION_OBJECT_STORAGE[descriptor.kind].store,
         storeIdentity: descriptor.kind === 'artifact'
           ? privateStoreIdentityForEnvironment(plan.environment)
           : plan.publicStoreIdentity,
@@ -277,7 +278,7 @@ export const sealBuild = Effect.fn('publication.seal-build')(function* (
           : null,
         mimeType: descriptor.kind === 'asset'
           ? descriptor.mimeType
-          : DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+          : PUBLICATION_OBJECT_STORAGE.artifact.contentType,
         width: descriptor.kind === 'asset' ? descriptor.width : null,
         height: descriptor.kind === 'asset' ? descriptor.height : null,
         blurDataUrl: descriptor.kind === 'asset' ? descriptor.blurDataURL : null,

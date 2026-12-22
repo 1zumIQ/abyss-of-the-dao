@@ -1,11 +1,13 @@
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+  buildWorkshopDymodReleaseAssetPathnameV2,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { createHash } from 'node:crypto';
 
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  buildPackageImageBlobPathname,
-  buildReleaseImageBlobPathname,
   buildReleaseImageOgBlobPathname,
 } from '@daoyuan/blob/workshop';
 import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
@@ -77,8 +79,8 @@ async function publishedImage(width: number, height: number, layout: ImageLayout
   }).webp({ lossless: true }).toBuffer();
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const pathname = layout === 'package'
-    ? buildPackageImageBlobPathname({ packageRecordId, sha256 })
-    : buildReleaseImageBlobPathname({ packageRecordId, version: '1.0.0', sha256 });
+    ? buildWorkshopDymodReleaseAssetPathnameV2({ packageRecordId, sha256 })
+    : buildWorkshopDymodReleaseAssetPathnameV1({ packageRecordId, version: '1.0.0', sha256 });
   const image: ReleaseImageOgSource = { pathname, byteLength: bytes.byteLength, width, height };
   return { bytes, sha256, image, objects: new Map<string, Stored>([[pathname, { bytes, contentType: 'image/webp' }]]) };
 }
@@ -131,6 +133,27 @@ describe('prepareReleaseImageOg', () => {
     objects.delete(image.pathname);
     await expect(prepareReleaseImageOg({ publicStore: publicStore(objects), image, derive: sharpDeriver }))
       .rejects.toMatchObject({ code: 'SOURCE_MISSING' });
+  });
+
+  it.each([
+    ['shorter', (bytes: Buffer) => bytes.subarray(0, -1)],
+    ['longer', (bytes: Buffer) => Buffer.concat([bytes, Buffer.from([0])])],
+  ])('refuses a published image %s than its recorded size', async (_label, resize) => {
+    const { image, objects, bytes } = await publishedImage(64, 64);
+    objects.set(image.pathname, { bytes: resize(bytes), contentType: 'image/webp' });
+    await expect(prepareReleaseImageOg({ publicStore: publicStore(objects), image, derive: sharpDeriver }))
+      .rejects.toMatchObject({ code: 'SOURCE_MISMATCH' });
+  });
+
+  it('keeps a failed transfer as the store raised it', async () => {
+    const { image, objects } = await publishedImage(64, 64);
+    const store = publicStore(objects);
+    const disconnected = new Error('transfer interrupted');
+    store.get.mockResolvedValueOnce({
+      ...(await store.get(image.pathname as never))!,
+      stream: new ReadableStream<Uint8Array>({ start(controller) { controller.error(disconnected); } }),
+    });
+    await expect(prepareReleaseImageOg({ publicStore: store, image, derive: sharpDeriver })).rejects.toBe(disconnected);
   });
 
   it('stores nothing when the executor returns another size or format', async () => {

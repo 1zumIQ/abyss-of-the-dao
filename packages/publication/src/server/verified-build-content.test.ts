@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { createDymodTestBuild } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { dymodManifestPayloadSourceSchemaV1, dymodManifestPayloadSourceSchemaV2, type DymodManifestWire } from '@daoyuan/domain/dymod/manifest-wire';
@@ -16,7 +16,7 @@ import { submissionContentDataSchema } from '@daoyuan/domain/submission/content'
 import type { PublicationArtifactContent } from '@daoyuan/publication/server/verified-build-content';
 
 function evidence(manifest: DymodManifestWire, bytes: Uint8Array) {
-  const text = requireCanonicalJson(manifest);
+  const text = canonicalizeJson(manifest);
   return {
     verification: 'hostile_reader_verified' as const,
     artifact: { sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.byteLength },
@@ -79,7 +79,7 @@ async function replacementArtifact(field: 'patch' | 'textPatch' | 'script') {
     },
   } as Parameters<ReturnType<typeof createEd25519DymodManifestSigner>['sign']>[0]);
   const bytes = await writeDymodArchiveContainer([
-    { path: 'manifest.json', bytes: new TextEncoder().encode(requireCanonicalJson(manifest)) },
+    { path: 'manifest.json', bytes: new TextEncoder().encode(canonicalizeJson(manifest)) },
     ...compiled.files.map(({ path, bytes: body }) => ({ path, bytes: body })),
   ]);
   const verifier = createEd25519DymodManifestVerifier({ trustDomain: 'preview', keyIds: [keyId], getPublicKey: () => publicKey });

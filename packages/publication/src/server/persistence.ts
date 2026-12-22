@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { PublicationEnvironment } from '@daoyuan/publication/domain/shared';
 import type { z } from 'zod';
 
 import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
@@ -13,10 +14,12 @@ import type {
   FrozenPublicationPlan,
 } from '@daoyuan/publication/domain/build-plan';
 import type {
+  PublicationAssetObjectDescriptor,
   PublicationBuildData,
   PublicationObjectDescriptor,
   PublicationObjectDestination,
   PublicationObjectLedger,
+  PublicationWorkflowClaimResult,
   VerifiedPublicationObjectLedger,
 } from '@daoyuan/publication/domain';
 import type {
@@ -61,17 +64,10 @@ export type RegisterManualPublicationRetryResult = Readonly<{
   changed: boolean;
 }>;
 
-export type ClaimPublicationAttemptResult =
-  | Readonly<{ status: 'acquired' }>
-  | Readonly<{
-      status: 'terminal';
-      publicationStatus: 'succeeded' | 'terminated';
-    }>;
-
 export type PublicationResolvedAssetSource = Readonly<{
   assetId: string;
   sourceKind: 'draft_private' | 'inherited_release';
-  environment: 'preview' | 'production';
+  environment: PublicationEnvironment;
   access: 'private' | 'public';
   pathname: ServerOwnedBlobPathname;
   etag: string;
@@ -116,9 +112,13 @@ export type PublicationPlannedObjectInput = Readonly<{
   object: PublicationObjectDescriptor;
 }>;
 
+export type PublicationPlannedAssetInput = Omit<PublicationPlannedObjectInput, 'object'> & Readonly<{
+  object: PublicationAssetObjectDescriptor;
+}>;
+
 export type PublicationAssetTask = Readonly<{
   ledger: PublicationObjectLedger & Readonly<{
-    object: Extract<PublicationObjectDescriptor, { kind: 'asset' }>;
+    object: PublicationAssetObjectDescriptor;
   }>;
   source: PublicationResolvedAssetSource;
 }>;
@@ -142,7 +142,7 @@ export type SealedPublicationBuildResult = Readonly<{
     object: Extract<PublicationObjectDescriptor, { kind: 'artifact' }>;
   }>;
   assets: readonly (PublicationObjectLedger & Readonly<{
-    object: Extract<PublicationObjectDescriptor, { kind: 'asset' }>;
+    object: PublicationAssetObjectDescriptor;
   }>)[];
 }>;
 
@@ -152,13 +152,10 @@ export type PublicationFinalizationRead = Readonly<{
   build: VerifiedPublicationEnvelope<PublicationBuildData>;
   submissionContent: VerifiedSizedPublicationEnvelope<StoredSubmissionContentData>;
   artifact: VerifiedPublicationObjectLedger & Readonly<{
-    object: Extract<PublicationObjectDescriptor, { kind: 'artifact' }> & Readonly<{
-      sha256: string;
-      byteLength: number;
-    }>;
+    object: Extract<PublicationObjectDescriptor, { kind: 'artifact' }>;
   }>;
   assets: readonly (VerifiedPublicationObjectLedger & Readonly<{
-    object: Extract<PublicationObjectDescriptor, { kind: 'asset' }>;
+    object: PublicationAssetObjectDescriptor;
   }>)[];
   /** package target ID -> immutable packageRecordId; components are absent. */
   relationPackageRecords: Readonly<Record<string, string>>;
@@ -263,7 +260,7 @@ export interface WorkshopPublicationPersistence<Transaction> {
   claimAttempt(
     transaction: Transaction,
     record: PublicationFence,
-  ): Promise<PublicationPersistenceResult<ClaimPublicationAttemptResult>>;
+  ): Promise<PublicationPersistenceResult<PublicationWorkflowClaimResult>>;
   readRegistryHandoffFence(
     transaction: Transaction,
     attempt: PublicationFence,

@@ -11,9 +11,6 @@ import { z } from 'zod';
 import type {
   WorkshopConsolidationReference,
 } from './database-consolidation-reference';
-import type {
-  FullRecordedMigrationJournalRow,
-} from './migration-plumbing';
 
 const repositoryRoot = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -28,16 +25,6 @@ const journalSchema = z.object({
     breakpoints: z.boolean(),
   }).passthrough()),
 }).passthrough();
-
-type PinnedWorkshopConsolidationMigration =
-  FullRecordedMigrationJournalRow & Readonly<{
-    tag: string;
-  }>;
-
-export type PinnedWorkshopConsolidationSource = Readonly<{
-  migrationsFolder: string;
-  migrations: readonly PinnedWorkshopConsolidationMigration[];
-}>;
 
 function sha256(value: string | Uint8Array): string {
   return createHash('sha256').update(value).digest('hex');
@@ -54,13 +41,13 @@ function pathWithin(root: string, path: string): string {
 
 /**
  * Materializes the reviewed pre-rebaseline migration tree from its pinned Git
- * commit and returns the exact rows Drizzle would have recorded. The caller
+ * commit, checks it against the reference and returns its folder. The caller
  * owns and removes the supplied temporary directory.
  */
 export async function materializePinnedWorkshopConsolidationSource(
   temporaryDirectory: string,
   reference: WorkshopConsolidationReference,
-): Promise<PinnedWorkshopConsolidationSource> {
+): Promise<string> {
   const tree = await execFileAsync(
     'git',
     ['rev-parse', `${reference.source.commit}:apps/workshop/drizzle`],
@@ -113,7 +100,7 @@ export async function materializePinnedWorkshopConsolidationSource(
   if (drizzleMigrations.length !== journal.entries.length) {
     throw new Error('Pinned consolidation source Drizzle plan count differs');
   }
-  const migrations = journal.entries.map((entry, index) => {
+  journal.entries.forEach((entry, index) => {
     const migration = drizzleMigrations[index];
     if (
       entry.idx !== index
@@ -124,12 +111,6 @@ export async function materializePinnedWorkshopConsolidationSource(
     ) {
       throw new Error(`Pinned source journal differs at ${entry.tag}`);
     }
-    return Object.freeze({
-      id: String(index + 1),
-      tag: entry.tag,
-      hash: migration.hash,
-      createdAt: String(migration.folderMillis),
-    });
   });
 
   const waterlineBytes = await readFile(pathWithin(
@@ -139,11 +120,8 @@ export async function materializePinnedWorkshopConsolidationSource(
   if (sha256(waterlineBytes) !== reference.source.waterline.sha256) {
     throw new Error('Pinned consolidation source waterline hash differs');
   }
-  if (migrations.at(-1)?.hash !== reference.source.waterline.sha256) {
+  if (drizzleMigrations.at(-1)?.hash !== reference.source.waterline.sha256) {
     throw new Error('Pinned consolidation source waterline journal hash differs');
   }
-  return Object.freeze({
-    migrationsFolder,
-    migrations: Object.freeze(migrations),
-  });
+  return migrationsFolder;
 }

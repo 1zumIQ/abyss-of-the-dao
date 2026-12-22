@@ -17,7 +17,6 @@ import {
   publicationWorkflowInputCodec,
   publicationWorkflowPrepareRegistryResultSchema,
   publicationWorkflowPrepareRegistryStepOutputCodec,
-  type ClassifiedPublicationWorkflowFailure,
   type PublicationWorkflowOperationPhase,
   type PublicationWorkflowStepOutcome,
   type WorkshopPublicationWorkflowStepService,
@@ -34,6 +33,8 @@ import {
 } from './operation-policy';
 import {
   executePublicationWorkflowOperation,
+  type PublicationWorkflowFailureClassifier,
+  type PublicationWorkflowOperationContext,
 } from './step-execution';
 
 export {
@@ -41,16 +42,6 @@ export {
   PublicationWorkflowRetryError,
   PUBLICATION_WORKFLOW_STEP_RETRIES,
 } from './operation-policy';
-
-export type PublicationWorkflowOperationContext = Readonly<{
-  /** The Workflow instance, reported with failures of this attempt. */
-  executionId: string;
-  /** The release publication, when the run's durable input names one. */
-  workItemId?: string;
-  attempt: number;
-  /** The Workflow step will not retry this attempt. */
-  finalAttempt: boolean;
-}>;
 
 type StepInputCodec<Data> = Readonly<{
   safeDecode: (persisted: unknown) =>
@@ -79,15 +70,8 @@ function claimedFence(persisted: unknown) {
   );
 }
 
-type FailureClassifier<Phase> = Readonly<{
-  classifyFailure(
-    phase: Phase,
-    error: unknown,
-  ): ClassifiedPublicationWorkflowFailure;
-}>;
-
 function executeOperation<Value, Phase extends PublicationWorkflowOperationPhase>(
-  service: FailureClassifier<Phase>,
+  service: PublicationWorkflowFailureClassifier<Phase>,
   phase: Phase,
   context: PublicationWorkflowOperationContext,
   valueSchema: z.ZodType<Value>,

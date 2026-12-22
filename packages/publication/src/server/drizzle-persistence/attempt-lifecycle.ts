@@ -18,6 +18,7 @@ import {
 } from '@daoyuan/publication/domain/shared';
 import {
   publicationWorkflowInputDataSchemaV1,
+  type PublicationWorkflowClaimResult,
 } from '@daoyuan/publication/domain';
 import {
   projectVisiblePublicationState,
@@ -26,7 +27,7 @@ import {
   WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS,
   workshopPublicationOperationSchema,
 } from '@daoyuan/publication/domain/browser-transport';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { utcMicrosecondText, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   workshopPackageAuditEvents,
@@ -38,7 +39,6 @@ import {
 } from '@daoyuan/database/workshop/schema';
 
 import type {
-  ClaimPublicationAttemptResult,
   PublicationFence,
   PublicationOperationsRead,
   PublicationOperationsReadQuery,
@@ -50,9 +50,7 @@ import type {
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
-import {
-  decodePersistedPublicationFailure,
-} from '../canonical';
+import { projectLatestAttemptOutcome } from '../publication-evidence';
 import { requirePublicationReviewAccess } from '../publication-review-authorization';
 import type { PublicationRegistryHandoff } from '../registry-handoff';
 import {
@@ -117,14 +115,8 @@ export const listOperations = Effect.fn('publication.list-operations')(function*
     version: workshopReleasePublications.version,
     aggregateStatus: workshopReleasePublications.status,
     activeAttemptId: workshopReleasePublications.activeAttemptId,
-    createdAt: sql<string>`to_char(
-      ${workshopReleasePublications.createdAt} at time zone 'UTC',
-      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
-    )`,
-    activityUpdatedAt: sql<string>`to_char(
-      ${operationUpdatedAt} at time zone 'UTC',
-      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
-    )`,
+    createdAt: utcMicrosecondText(workshopReleasePublications.createdAt),
+    activityUpdatedAt: utcMicrosecondText(operationUpdatedAt),
     latestAttemptId: latestAttempt.attemptId,
     latestAttemptStatus: latestAttempt.status,
     failureEnvelope: latestAttempt.failureEnvelope,
@@ -152,42 +144,26 @@ export const listOperations = Effect.fn('publication.list-operations')(function*
 
   try {
     const items = rows.slice(0, input.query.limit).map((row) => {
-      if ((row.failureEnvelope === null) !== (row.failureHash === null)) {
-        throw new TypeError('Publication attempt failure identity is invalid');
-      }
-      const failure = row.failureEnvelope === null
-        ? null
-        : decodePersistedPublicationFailure(
-            row.failureEnvelope,
-            row.failureHash!,
-          ).data;
-      const projection = projectVisiblePublicationState({
+      const outcome = projectLatestAttemptOutcome({
         aggregateStatus: row.aggregateStatus,
         activeAttemptId: row.activeAttemptId,
         activityUpdatedAt: row.activityUpdatedAt,
-        latestAttemptFailureRetryable: failure?.retryable ?? null,
         latestAttempt: {
           attemptId: row.latestAttemptId,
           status: row.latestAttemptStatus,
         },
-      });
-      if (
-        projection.status !== 'failed'
-        && failure !== null
-      ) {
-        throw new TypeError('Active publication operation cannot expose a failure');
-      }
+      }, row);
       return workshopPublicationOperationSchema.parse({
         releasePublicationId: row.releasePublicationId,
         latestAttemptId: row.latestAttemptId,
         packageId: row.packageId,
         packageType: row.packageType,
         version: row.version,
-        status: projection.status,
-        canRetry: projection.canRetry,
-        failure: projection.status === 'failed' ? failure : null,
+        status: outcome.status,
+        canRetry: outcome.canRetry,
+        failure: outcome.failure,
         createdAt: row.createdAt,
-        updatedAt: projection.updatedAt,
+        updatedAt: outcome.updatedAt,
       });
     });
     const last = items.at(-1);
@@ -239,19 +215,16 @@ export const readStatus = Effect.fn('publication.read-status')(function* (
     )).limit(WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS)), awaitPort(transaction.select({ releaseId: workshopPackageReleases.releaseId }).from(
       workshopPackageReleases,
     ).where(eq(workshopPackageReleases.releasePublicationId, releasePublicationId))), awaitPort(transaction.select({
-      activityUpdatedAt: sql<string>`to_char(
-        greatest(
-          ${workshopReleasePublications.updatedAt},
-          (
-            select attempt.updated_at
-            from workshop_publication_attempts attempt
-            where attempt.release_publication_id = ${releasePublicationId}
-            order by attempt.created_at desc, attempt.attempt_id desc
-            limit 1
-          )
-        ) at time zone 'UTC',
-        'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
-      )`,
+      activityUpdatedAt: utcMicrosecondText(sql`greatest(
+        ${workshopReleasePublications.updatedAt},
+        (
+          select attempt.updated_at
+          from workshop_publication_attempts attempt
+          where attempt.release_publication_id = ${releasePublicationId}
+          order by attempt.created_at desc, attempt.attempt_id desc
+          limit 1
+        )
+      )`),
     }).from(workshopReleasePublications).where(eq(
       workshopReleasePublications.releasePublicationId,
       releasePublicationId,
@@ -435,7 +408,7 @@ export function registerTerminalRecovery(
 export const claimAttempt = Effect.fn('publication.claim-attempt')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: PublicationFence,
-): Effect.fn.Return<PublicationPersistenceResult<ClaimPublicationAttemptResult>, unknown> {
+): Effect.fn.Return<PublicationPersistenceResult<PublicationWorkflowClaimResult>, unknown> {
   const publication = yield* lockPublication(transaction, record.releasePublicationId);
   if (!publication) return failure('not_found');
   const attempt = yield* lockAttempt(transaction, record.releasePublicationId, record.attemptId);

@@ -1,7 +1,7 @@
 import 'server-only';
 
 export {
-  deriveDiscordSubjectKeyCandidates,
+  deriveDiscordSubjectKeys,
   derivePublisherId,
 } from './identifiers';
 export { createDrizzleProfilePersistence } from './drizzle-profile-persistence';
@@ -11,7 +11,7 @@ export {
 } from './profile-persistence';
 export {
   createWorkshopIdentityService,
-  type WorkshopExistingActorOutcome,
+  type WorkshopActorOutcome,
 } from './profile-service';
 export {
   createDrizzleAdminBootstrapPersistence,
