@@ -58,9 +58,13 @@ describe('Redis Auth embed grant repository', () => {
         futureRoot: true,
         data: { sessionToken: 'current-token', futureData: true },
       })
-      .mockResolvedValueOnce({ schemaVersion: 2, data: { sessionToken: 'future-token' } });
+      .mockResolvedValueOnce({ schemaVersion: 2, data: { sessionToken: 'future-token' } })
+      .mockResolvedValueOnce({ schemaVersion: 1, data: { sessionToken: 'x'.repeat(4_097) } })
+      .mockResolvedValueOnce('x'.repeat(4_097));
 
     await expect(repository.consumeOneTimeGrant('current')).resolves.toBe('current-token');
     await expect(repository.consumeOneTimeGrant('future')).resolves.toBeNull();
+    await expect(repository.consumeOneTimeGrant('oversized')).resolves.toBeNull();
+    await expect(repository.consumeOneTimeGrant('oversized-legacy')).resolves.toBeNull();
   });
 });

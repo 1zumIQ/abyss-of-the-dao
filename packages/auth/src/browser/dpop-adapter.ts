@@ -8,27 +8,23 @@ import { digestSha256 } from '@daoyuan/crypto/sha256';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
+import { publicP256JwkSchema } from '@daoyuan/auth/contracts';
 import { z } from 'zod';
 
 import {
   createFallbackDpopKeyMaterial,
   dpopJwkThumbprint,
   dpopProofAlgorithm,
-  publicP256JwkSchema,
   signWithDpopKey,
 } from './dpop-keys';
 import type {
   AuthDpopConsumerPort,
+  AuthDpopKeyBinding,
   AuthDpopKeyHandle,
   AuthHttpResult,
 } from './ports';
 
 const UTF8_ENCODER = new TextEncoder();
-
-type AuthDpopKeyBinding = Readonly<{
-  key: AuthDpopKeyHandle;
-  jkt: string;
-}>;
 
 type DpopAdapterOptions = Readonly<{
   fetch: typeof globalThis.fetch;

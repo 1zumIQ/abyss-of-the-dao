@@ -5,11 +5,11 @@ import { createHash } from 'node:crypto';
 import {
   consumerPolicyIdSchema,
   dpopJwkThumbprintSchema,
+  dpopProofIdSchema,
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
-import { z } from 'zod';
 
 export type DpopConsumerClockPort = Readonly<{
   now(): Date;
@@ -25,8 +25,6 @@ export type DpopConsumerReplayClaim = Readonly<{
 export interface DpopConsumerReplayPort {
   claimProof(claim: DpopConsumerReplayClaim): Promise<boolean>;
 }
-
-const dpopProofIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22,128}$/u);
 
 export function createDpopProofReplayKey(
   environment: AuthEnvironment,

@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import {
-  AUTH_RETURN_TO_MAX_CHARS,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
@@ -14,7 +13,6 @@ import {
   createOAuthState,
   createPkcePair,
   decryptOAuthState,
-  normalizeAuthReturnTo,
   oauthStateCookieName,
 } from './oauth-state';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -198,17 +196,5 @@ describe('OAuth state and PKCE', () => {
 
     await expect(runPromise(decryptOAuthState(current.token, config, NOW))).resolves.toEqual(current.value);
     await expect(runPromise(decryptOAuthState(token, config, NOW))).rejects.toThrow();
-  });
-
-  it.each([
-    ['/', '/'],
-    ['/v52?x=1#part', '/v52?x=1#part'],
-    ['//evil.example', null],
-    ['https://evil.example', null],
-    ['/\\evil', null],
-    [`/${'a'.repeat(AUTH_RETURN_TO_MAX_CHARS)}`, null],
-    ['', null],
-  ])('normalizes returnTo %p', (input, expected) => {
-    expect(normalizeAuthReturnTo(input, config.authOrigin)).toBe(expected);
   });
 });

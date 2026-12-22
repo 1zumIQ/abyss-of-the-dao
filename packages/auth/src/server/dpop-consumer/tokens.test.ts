@@ -112,13 +112,7 @@ describe('shared DPoP token primitives', () => {
       WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
       CONFIG,
       CLOCK,
-    ))).resolves.toMatchObject({
-      subject: SUBJECT,
-      jkt: JKT,
-      policyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-      tokenId: 't'.repeat(32),
-    });
+    ))).resolves.toEqual({ subject: SUBJECT, jkt: JKT });
     await expect(runPromise(verifyDpopAccessToken(
       accessToken,
       WIKI_APPLAUSE_CONSUMER_POLICY,

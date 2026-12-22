@@ -4,6 +4,10 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   dpopCompactJwtSchema,
   dpopJwkThumbprintSchema,
+  dpopProofIdSchema,
+  isDpopConsumerRequest,
+  publicEd25519JwkSchema,
+  publicP256JwkSchema,
 } from '@daoyuan/auth/contracts';
 import { isStrictEd25519PublicKey } from '@daoyuan/crypto/ed25519-keys';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
@@ -20,26 +24,12 @@ import type {
   DpopConsumerClockPort,
   DpopConsumerReplayPort,
 } from './ports';
-import {
-  matchesDpopConsumerResource,
-  type DpopConsumerPolicy,
-} from './policy';
+import type { DpopConsumerPolicy } from './policy';
 import {
   verifyDpopAccessToken,
   type DpopTokenKeyConfig,
 } from './tokens';
 
-const publicP256JwkSchema = z.strictObject({
-  kty: z.literal('EC'),
-  crv: z.literal('P-256'),
-  x: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
-  y: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
-});
-const publicEd25519JwkSchema = z.strictObject({
-  kty: z.literal('OKP'),
-  crv: z.literal('Ed25519'),
-  x: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
-});
 // Each algorithm accepts exactly one key type, so a header can never confuse them. `EdDSA` is
 // deliberately absent: RFC 9864 deprecates it, and only the fully specified name is shipped.
 const dpopProtectedHeaderSchema = z.union([
@@ -55,7 +45,7 @@ const dpopProtectedHeaderSchema = z.union([
   }),
 ]);
 const dpopProofBasePayloadSchema = z.strictObject({
-  jti: z.string().regex(/^[A-Za-z0-9_-]{22,128}$/u),
+  jti: dpopProofIdSchema,
   htm: z.string().regex(/^[A-Z]+$/u),
   htu: z.string().url().max(2_048),
   iat: z.number().int().nonnegative(),
@@ -66,18 +56,12 @@ const dpopResourceProofPayloadSchema = dpopProofBasePayloadSchema.extend({
 const dpopExchangeProofPayloadSchema = dpopProofBasePayloadSchema.strict();
 
 export type DpopProofVerification =
-  | Readonly<{ kind: 'verified'; jkt: string; proofId: string }>
+  | Readonly<{ kind: 'verified' }>
   | Readonly<{ kind: 'invalid' }>
   | Readonly<{ kind: 'unavailable'; cause?: unknown }>;
 
 export type DpopConsumerAuthentication =
-  | Readonly<{
-      kind: 'authenticated';
-      subject: string;
-      policyId: DpopConsumerPolicy['id'];
-      tokenId: string;
-      tokenExpiresAt: number;
-    }>
+  | Readonly<{ kind: 'authenticated'; subject: string }>
   | Readonly<{ kind: 'unauthorized' }>
   | Readonly<{ kind: 'unavailable'; cause?: unknown }>;
 
@@ -89,23 +73,10 @@ function sameDigest(left: string, right: string): boolean {
   return timingSafeEqual(Buffer.from(left, 'ascii'), Buffer.from(right, 'ascii'));
 }
 
-function canonicalPublicOrigin(value: string): string | null {
-  try {
-    const url = new URL(value);
-    return (
-      (url.protocol === 'https:' || url.protocol === 'http:')
-      && url.username === ''
-      && url.password === ''
-      && url.pathname === '/'
-      && url.search === ''
-      && url.hash === ''
-      && value === url.origin
-    )
-      ? url.origin
-      : null;
-  } catch {
-    return null;
-  }
+/** The request's one bounded DPoP proof, or null. Nothing decodes a longer one. */
+export function readDpopProofHeader(request: Request): string | null {
+  const proof = request.headers.get('dpop');
+  return proof && proof.length <= 8_192 && !proof.includes(',') ? proof : null;
 }
 
 function readResourceAuthorization(request: Request): {
@@ -113,14 +84,8 @@ function readResourceAuthorization(request: Request): {
   proof: string;
 } | null {
   const authorization = request.headers.get('authorization');
-  const proof = request.headers.get('dpop');
-  if (
-    !authorization
-    || !proof
-    || authorization.includes(',')
-    || proof.includes(',')
-    || proof.length > 8_192
-  ) return null;
+  const proof = readDpopProofHeader(request);
+  if (!authorization || !proof || authorization.includes(',')) return null;
   const match = /^DPoP (.+)$/u.exec(authorization);
   if (!match || !dpopCompactJwtSchema.safeParse(match[1]).success) return null;
   return { accessToken: match[1], proof };
@@ -145,7 +110,6 @@ class ProofUnavailable {
 }
 
 const verifyProof = Effect.fn('auth.verify-proof')(function* (input: ProofInput): Effect.fn.Return<DpopProofVerification> {
-  if (input.proof.length > 8_192) return INVALID_PROOF;
   return yield* checkProof(input).pipe(
     // A proof that cannot be decoded, imported or verified is invalid; only an
     // unavailable dependency leaves its validity open.
@@ -212,7 +176,7 @@ function checkProof(input: ProofInput): Effect.Effect<DpopProofVerification, unk
       ttlSeconds: input.policy.proofReplayTtlSeconds,
     })).pipe(Effect.mapError((cause) => new ProofUnavailable(cause)));
     return claimed
-      ? { kind: 'verified', jkt, proofId }
+      ? { kind: 'verified' }
       : INVALID_PROOF;
   });
 }
@@ -226,7 +190,6 @@ export const verifyDpopGrantExchangeProof = Effect.fn('auth.verify-dpop-grant-ex
   replay: DpopConsumerReplayPort;
   clock: DpopConsumerClockPort;
 }>): Effect.fn.Return<DpopProofVerification, unknown> {
-  const origin = canonicalPublicOrigin(input.publicOrigin);
   let url: URL;
   try {
     url = new URL(input.requestUrl);
@@ -234,8 +197,7 @@ export const verifyDpopGrantExchangeProof = Effect.fn('auth.verify-dpop-grant-ex
     return { kind: 'invalid' };
   }
   if (
-    !origin
-    || (url.protocol !== 'https:' && url.protocol !== 'http:')
+    (url.protocol !== 'https:' && url.protocol !== 'http:')
     || url.pathname !== '/api/auth/dpop/token'
     || url.search !== ''
     || url.hash !== ''
@@ -243,7 +205,7 @@ export const verifyDpopGrantExchangeProof = Effect.fn('auth.verify-dpop-grant-ex
   return yield* verifyProof({
     proof: input.proof,
     method: 'POST',
-    expectedHtu: `${origin}/api/auth/dpop/token`,
+    expectedHtu: `${input.publicOrigin}/api/auth/dpop/token`,
     expectedJkt: input.expectedJkt,
     policy: input.policy,
     replay: input.replay,
@@ -261,7 +223,6 @@ export const authenticateDpopConsumerRequest = Effect.fn('auth.authenticate-dpop
     clock: DpopConsumerClockPort;
   }>,
 ): Effect.fn.Return<DpopConsumerAuthentication, unknown> {
-  const origin = canonicalPublicOrigin(input.publicOrigin);
   let requestUrl: URL;
   try {
     requestUrl = new URL(request.url);
@@ -269,10 +230,9 @@ export const authenticateDpopConsumerRequest = Effect.fn('auth.authenticate-dpop
     return { kind: 'unauthorized' };
   }
   if (
-    !origin
-    || (requestUrl.protocol !== 'https:' && requestUrl.protocol !== 'http:')
-    || !matchesDpopConsumerResource(
-      input.policy,
+    (requestUrl.protocol !== 'https:' && requestUrl.protocol !== 'http:')
+    || !isDpopConsumerRequest(
+      input.policy.id,
       request.method,
       `${requestUrl.pathname}${requestUrl.search}`,
     )
@@ -293,7 +253,7 @@ export const authenticateDpopConsumerRequest = Effect.fn('auth.authenticate-dpop
   const proof = yield* verifyProof({
     proof: authorization.proof,
     method: request.method,
-    expectedHtu: `${origin}${requestUrl.pathname}`,
+    expectedHtu: `${input.publicOrigin}${requestUrl.pathname}`,
     expectedJkt: access.jkt,
     expectedAth: ath,
     policy: input.policy,
@@ -303,11 +263,5 @@ export const authenticateDpopConsumerRequest = Effect.fn('auth.authenticate-dpop
   if (proof.kind !== 'verified') return proof.kind === 'unavailable'
     ? { kind: 'unavailable', cause: proof.cause }
     : { kind: 'unauthorized' };
-  return {
-    kind: 'authenticated',
-    subject: access.subject,
-    policyId: access.policyId,
-    tokenId: access.tokenId,
-    tokenExpiresAt: access.expiresAt,
-  };
+  return { kind: 'authenticated', subject: access.subject };
 });

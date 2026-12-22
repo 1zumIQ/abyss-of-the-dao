@@ -24,6 +24,7 @@ import {
 } from './tokens';
 import {
   authenticateDpopConsumerRequest,
+  readDpopProofHeader,
   verifyDpopGrantExchangeProof,
 } from './verifier';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -127,11 +128,7 @@ describe('shared DPoP proof verifier', () => {
     } as const;
 
     await expect(runPromise(authenticateDpopConsumerRequest(request, verifierInput)))
-      .resolves.toMatchObject({
-        kind: 'authenticated',
-        subject: SUBJECT,
-        policyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY.id,
-      });
+      .resolves.toEqual({ kind: 'authenticated', subject: SUBJECT });
     expect(replay.claims).toEqual([{
       policyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY.id,
       jkt: fixture.jkt,
@@ -140,6 +137,16 @@ describe('shared DPoP proof verifier', () => {
     }]);
     await expect(runPromise(authenticateDpopConsumerRequest(request, verifierInput)))
       .resolves.toEqual({ kind: 'unauthorized' });
+  });
+
+  it('reads only one bounded proof header', () => {
+    const read = (proof?: string) => readDpopProofHeader(new Request(PUBLIC_ORIGIN, {
+      headers: proof === undefined ? {} : { DPoP: proof },
+    }));
+    expect(read('p'.repeat(8_192))).toHaveLength(8_192);
+    expect(read('p'.repeat(8_193))).toBeNull();
+    expect(read('one, two')).toBeNull();
+    expect(read()).toBeNull();
   });
 
   it('keeps policy audiences and resources isolated', async () => {
@@ -189,7 +196,7 @@ describe('shared DPoP proof verifier', () => {
       policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
       replay,
       clock: CLOCK,
-    }))).resolves.toMatchObject({ kind: 'verified', jkt: fixture.jkt });
+    }))).resolves.toEqual({ kind: 'verified' });
 
     const resourceProof = await createProof({
       ...fixture,
@@ -239,7 +246,7 @@ describe('shared DPoP proof verifier', () => {
       const jkt = await calculateJwkThumbprint(jwk, 'sha256');
       const proof = compact({ typ: 'dpop+jwt', alg: 'Ed25519', jwk }, privateKey);
       const replay = new MemoryReplayPort();
-      await expect(exchange(proof, jkt, replay)).resolves.toMatchObject({ kind: 'verified', jkt });
+      await expect(exchange(proof, jkt, replay)).resolves.toEqual({ kind: 'verified' });
       await expect(exchange(proof, jkt, replay)).resolves.toEqual({ kind: 'invalid' });
     });
 

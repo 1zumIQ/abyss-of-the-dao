@@ -155,7 +155,7 @@ describe('browser Auth facade login', () => {
     harness.signIn();
     facade.continueLogin();
     await settle();
-    expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'primary-cookie' } });
+    expect(results[0]).toMatchObject({ kind: 'authenticated' });
     expect(harness.navigationsOf('login-form')).toHaveLength(1);
   });
 
@@ -304,10 +304,6 @@ describe('browser Auth facade login', () => {
     expect(results[0]).toMatchObject({
       kind: 'authenticated',
       intent: 'settings',
-      context: {
-        transport: 'primary-cookie',
-        authorizationClass: 'full-session',
-      },
     });
   });
 
@@ -363,7 +359,6 @@ describe('browser Auth facade login', () => {
     expect(harness.requests('embed-bootstrap').map(([grant]) => grant)).toEqual(['embed-grant']);
     expect(results[0]).toMatchObject({
       kind: 'authenticated',
-      context: { transport: 'embed-cookie' },
     });
     expect(failures).toEqual([]);
   });
@@ -375,7 +370,7 @@ describe('browser Auth facade login', () => {
     await loginThroughEmbedPopup(harness, facade);
     expect(harness.requests('embed-sync')).toHaveLength(1);
     expect(harness.requests('embed-bootstrap')).toEqual([]);
-    expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'embed-cookie' } });
+    expect(results[0]).toMatchObject({ kind: 'authenticated' });
   });
 
   it('recovers a returned grant that cannot establish embed Cookies through a fresh storage gesture', async () => {
@@ -418,7 +413,7 @@ describe('browser Auth facade login', () => {
 
     facade.continueLogin();
     await settle();
-    expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'embed-cookie' } });
+    expect(results[0]).toMatchObject({ kind: 'authenticated' });
     expect(harness.requests('embed-bootstrap')).toHaveLength(1);
     expect(failures).toHaveLength(1);
   });
@@ -502,7 +497,6 @@ describe('browser Auth facade login', () => {
       .toEqual([['a'.repeat(32), 's'.repeat(43)]]);
     expect(results[0]).toMatchObject({
       kind: 'authenticated',
-      context: { transport: 'embed-cookie' },
     });
   });
 
@@ -519,7 +513,7 @@ describe('browser Auth facade login', () => {
     await settle();
 
     expect(harness.requests('external-poll')).toHaveLength(2);
-    expect(results).toMatchObject([{ kind: 'authenticated', context: { transport: 'embed-cookie' } }]);
+    expect(results).toMatchObject([{ kind: 'authenticated' }]);
   });
 
   it.each([

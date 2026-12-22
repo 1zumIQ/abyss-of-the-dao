@@ -3,14 +3,15 @@ import 'server-only';
 import { z } from 'zod';
 import { boundDpopAttemptCodec, dpopCompactJwtSchema, type BoundDpopAttemptEnvelope } from '@daoyuan/auth/contracts';
 
-export const secretDigestSchema = z.string().regex(/^[a-f0-9]{64}$/u);
+import { attemptSecretDigestSchema } from '../attempt-secret';
+
 export const completionSchema = z.discriminatedUnion('ok', [
   z.strictObject({ ok: z.literal(true), grant: dpopCompactJwtSchema }),
   z.strictObject({ ok: z.literal(false), error: z.enum(['cancelled', 'failed']) }),
 ]);
 const fields = {
   attempt: boundDpopAttemptCodec.currentSchema,
-  secretDigest: secretDigestSchema,
+  secretDigest: attemptSecretDigestSchema,
 };
 export const dpopAttemptStateSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('created'), ...fields }),

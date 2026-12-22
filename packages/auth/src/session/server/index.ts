@@ -5,8 +5,11 @@ import { randomBytes } from 'node:crypto';
 import {
   authIdentitySnapshotSchema,
   authSessionKeySchema,
+  authTokenIssuer,
   daoyuanWikiLegalVersionSchema,
   discordSubjectSchema,
+  type AuthSessionResponse,
+  type AuthSessionUnauthenticatedReason,
   type DiscordIdentity,
   type DaoyuanWikiLegalVersion,
 } from '@daoyuan/auth/contracts';
@@ -38,6 +41,9 @@ const discordSessionClaimsCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: AUTH_SESSION_SCHEMA_VERSION,
   dataSchema: discordSessionClaimsDataSchema,
 });
+/** A sealed session token as the sign-in relays store it. */
+export const sessionTokenSchema = z.string().min(1).max(4_096);
+
 const jwtTimingSchema = z.object({
   iat: z.number().int().nonnegative(),
   exp: z.number().int().positive(),
@@ -61,7 +67,7 @@ export type RequestSession = Readonly<{
   source: AuthSessionSource;
 }>;
 
-export type RequestSessionUnauthenticatedReason = 'cookie-missing' | 'session-invalid';
+export type RequestSessionUnauthenticatedReason = Exclude<AuthSessionUnauthenticatedReason, 'unknown'>;
 
 export type RequestSessionInspection =
   | Readonly<{
@@ -73,8 +79,8 @@ export type RequestSessionInspection =
     reason: RequestSessionUnauthenticatedReason;
   }>;
 
-function issuerFor(config: AuthSessionRuntimeConfig): string {
-  return `daoyuan:${config.environment}`;
+export function authSessionCookieName(config: AuthSessionRuntimeConfig, source: AuthSessionSource): string {
+  return source === 'primary' ? config.primaryCookieName : config.embedCookieName;
 }
 
 const sessionToken = Effect.fn('auth.session.create-token')(function* (
@@ -95,7 +101,7 @@ const sessionToken = Effect.fn('auth.session.create-token')(function* (
   const session = sessionFromClaims(claims.data, issuedAt, expiresAt);
   const token = yield* portStep(() => new EncryptJWT(claims)
     .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-session+jwe' })
-    .setIssuer(issuerFor(config))
+    .setIssuer(authTokenIssuer(config.environment))
     .setAudience(AUTH_SESSION_AUDIENCE)
     .setIssuedAt(issuedAt)
     .setExpirationTime(expiresAt)
@@ -122,7 +128,7 @@ const sessionFromToken = Effect.fn('auth.session.decrypt-token')(function* (
     token,
     new Uint8Array(config.sessionSecret),
     {
-      issuer: issuerFor(config),
+      issuer: authTokenIssuer(config.environment),
       audience: AUTH_SESSION_AUDIENCE,
       currentDate: now,
       clockTolerance: 1,
@@ -149,7 +155,9 @@ export function decryptDiscordSessionToken(
   return runPromise(sessionFromToken(token, config, now));
 }
 
-function readCookie(header: string | null, name: string): string | null {
+/** The first Cookie of a name, without percent-decoding. An empty value reads as absent. */
+export function readCookie(request: Request, name: string): string | null {
+  const header = request.headers.get('cookie');
   if (!header) return null;
   const value = parseCookie(header, { decode: (candidate) => candidate })[name];
   return value || null;
@@ -161,11 +169,9 @@ const requestSessionInspection = Effect.fn('auth.session.inspect-request')(funct
   now: Date,
   sources: readonly AuthSessionSource[],
 ): Effect.fn.Return<RequestSessionInspection> {
-  const cookieHeader = request.headers.get('cookie');
   let foundSessionCookie = false;
   for (const source of sources) {
-    const cookieName = source === 'primary' ? config.primaryCookieName : config.embedCookieName;
-    const token = readCookie(cookieHeader, cookieName);
+    const token = readCookie(request, authSessionCookieName(config, source));
     if (!token) continue;
     foundSessionCookie = true;
     const session = yield* sessionFromToken(token, config, now).pipe(
@@ -206,4 +212,17 @@ export function readRequestSession(
   return runPromise(requestSessionInspection(request, config, now, sources).pipe(
     Effect.map((inspection) => (inspection.authenticated ? inspection.requestSession : null)),
   ));
+}
+
+/** The session a browser may see. Only the Wiki proxies avatars, so each application passes its own URL. */
+export function toAuthSessionResponse(
+  session: DiscordSession,
+  avatarUrl: Extract<AuthSessionResponse, { authenticated: true }>['profile']['avatarUrl'],
+): AuthSessionResponse {
+  return {
+    authenticated: true,
+    profile: { username: session.username, displayName: session.displayName, avatarUrl },
+    sessionKey: session.sessionKey,
+    expiresAt: new Date(session.expiresAt * 1_000).toISOString(),
+  };
 }

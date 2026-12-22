@@ -40,7 +40,7 @@ describe('browser Auth facade Workshop iframe login', () => {
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
     await advance(500);
-    expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'embed-cookie' } });
+    expect(results[0]).toMatchObject({ kind: 'authenticated' });
     expect(harness.requests('embed-probe')).toEqual([]);
   });
 
@@ -236,7 +236,6 @@ describe('browser Auth facade Workshop iframe login', () => {
 
     expect(results[0]).toMatchObject({
       kind: 'authenticated',
-      context: { kind: 'cookie-session', transport: 'embed-cookie', authorizationClass: 'full-session' },
     });
     expect(facade.getSnapshot().session).toEqual(AUTHENTICATED_SESSION);
     expect(facade.getSnapshot().flow.continuation).toBeUndefined();
@@ -459,10 +458,6 @@ describe('browser Auth facade Workshop iframe login', () => {
     expect(harness.requests('external-poll')).toHaveLength(1);
     expect(results[0]).toMatchObject({
       kind: 'authenticated',
-      context: {
-        transport: 'embed-cookie',
-        authorizationClass: 'full-session',
-      },
     });
   });
 

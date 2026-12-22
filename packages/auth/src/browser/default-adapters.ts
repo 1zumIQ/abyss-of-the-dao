@@ -9,6 +9,7 @@ import {
   EXTERNAL_AUTH_SCHEMA_VERSION,
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   DPOP_CONSUMER_SCHEMA_VERSION,
+  DPOP_TOKEN_EXCHANGE_ERROR_STATUS,
   decodeAuthResultChannelMessage,
   decodeAuthSessionBroadcast,
   authSessionResponseCodec,
@@ -39,6 +40,7 @@ import {
   type AuthSessionResponse,
   type ExternalAuthAttemptCreateResponse,
   type ExternalAuthAttemptResultResponse,
+  type EmbedCookieProbeRequest,
   type EmbedCookieProbeResponse,
   type BoundDpopAttemptEnvelope,
   type DpopAttemptCreateResponse,
@@ -257,6 +259,40 @@ function isMissingSessionEndpoint(
     && result.failure.status === 404;
 }
 
+/** The Cookie and cache rule of the Auth API's JSON writes. */
+function jsonPost(body: unknown, signal: AbortSignal): RequestInit {
+  return {
+    method: 'POST',
+    credentials: 'include',
+    cache: 'no-store',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  };
+}
+
+function probe(request: EmbedCookieProbeRequest, signal: AbortSignal) {
+  return requestJson<EmbedCookieProbeResponse>(
+    '/api/auth/embed/cookie-probe',
+    jsonPost(encodeEmbedCookieProbeRequest(request), signal),
+    'capability-probe',
+    EMBED_COOKIE_PROBE_SCHEMA_VERSION,
+    (value) => embedCookieProbeResponseCodec.decode(value).data,
+  );
+}
+
+function unexpectedProbeOperation(): AuthHttpResult<never> {
+  return {
+    kind: 'failure',
+    failure: {
+      kind: 'terminal',
+      stage: 'capability-probe',
+      reason: 'invalid-schema',
+      diagnostics: { error: new Error('Cookie probe response has an unexpected operation') },
+    },
+  };
+}
+
 function createHttpPort(
   options: DefaultBrowserAuthPortsOptions = {},
 ): AuthHttpPort {
@@ -295,69 +331,12 @@ function createHttpPort(
     },
     probeEmbedCookie(signal) {
       return runPromise(Effect.gen(function* () {
-        const issued = yield* requestJson<EmbedCookieProbeResponse>(
-          '/api/auth/embed/cookie-probe',
-          {
-            method: 'POST',
-            credentials: 'include',
-            cache: 'no-store',
-            headers: {
-              Accept: 'application/json',
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(encodeEmbedCookieProbeRequest({
-              operation: 'issue',
-            })),
-            signal,
-          },
-          'capability-probe',
-          EMBED_COOKIE_PROBE_SCHEMA_VERSION,
-          (value) => embedCookieProbeResponseCodec.decode(value).data,
-        );
+        const issued = yield* probe({ operation: 'issue' }, signal);
         if (issued.kind === 'failure') return issued;
-        if (issued.value.operation !== 'issued') {
-          return {
-            kind: 'failure',
-            failure: {
-              kind: 'terminal',
-              stage: 'capability-probe',
-              reason: 'invalid-schema',
-              diagnostics: { error: new Error('Cookie probe response has an unexpected operation') },
-            },
-          };
-        }
-        const confirmed = yield* requestJson<EmbedCookieProbeResponse>(
-          '/api/auth/embed/cookie-probe',
-          {
-            method: 'POST',
-            credentials: 'include',
-            cache: 'no-store',
-            headers: {
-              Accept: 'application/json',
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(encodeEmbedCookieProbeRequest({
-              operation: 'confirm',
-              challenge: issued.value.challenge,
-            })),
-            signal,
-          },
-          'capability-probe',
-          EMBED_COOKIE_PROBE_SCHEMA_VERSION,
-          (value) => embedCookieProbeResponseCodec.decode(value).data,
-        );
+        if (issued.value.operation !== 'issued') return unexpectedProbeOperation();
+        const confirmed = yield* probe({ operation: 'confirm', challenge: issued.value.challenge }, signal);
         if (confirmed.kind === 'failure') return confirmed;
-        if (confirmed.value.operation !== 'confirmed') {
-          return {
-            kind: 'failure',
-            failure: {
-              kind: 'terminal',
-              stage: 'capability-probe',
-              reason: 'invalid-schema',
-              diagnostics: { error: new Error('Cookie probe response has an unexpected operation') },
-            },
-          };
-        }
+        if (confirmed.value.operation !== 'confirmed') return unexpectedProbeOperation();
         return confirmed.value.cookieRoundTrip === 'available'
           ? { kind: 'success', value: 'available' }
           : {
@@ -395,20 +374,10 @@ function createHttpPort(
     createExternalAttempt(returnTo, legalVersion, signal) {
       return runPromise(requestJson<ExternalAuthAttemptCreateResponse>(
         '/api/auth/embed/external/attempt',
-        {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(encodeExternalAuthAttemptCreateRequest({
+        jsonPost(encodeExternalAuthAttemptCreateRequest({
             returnTo,
             legalVersion,
-          })),
-          signal,
-        },
+          }), signal),
         'attempt-create',
         EXTERNAL_AUTH_SCHEMA_VERSION,
         (value) => externalAuthAttemptCreateResponseCodec.decode(value).data,
@@ -417,20 +386,10 @@ function createHttpPort(
     pollExternalAttempt(attemptId, pollSecret, signal) {
       return runPromise(requestJson<ExternalAuthAttemptResultResponse>(
         '/api/auth/embed/external/attempt/result',
-        {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(encodeExternalAuthAttemptResultRequest({
+        jsonPost(encodeExternalAuthAttemptResultRequest({
             attemptId,
             pollSecret,
-          })),
-          signal,
-        },
+          }), signal),
         'result-poll',
         EXTERNAL_AUTH_SCHEMA_VERSION,
         (value) => externalAuthAttemptResultResponseCodec.decode(value).data,
@@ -439,17 +398,7 @@ function createHttpPort(
     createDpopAttempt(attempt: BoundDpopAttemptEnvelope, signal) {
       return runPromise(requestJson<DpopAttemptCreateResponse>(
         '/api/auth/dpop/attempt',
-        {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(attempt),
-          signal,
-        },
+        jsonPost(attempt, signal),
         'attempt-create',
         DPOP_CONSUMER_SCHEMA_VERSION,
         (value) => dpopAttemptCreateResponseCodec.decode(value).data,
@@ -458,20 +407,10 @@ function createHttpPort(
     pollDpopAttempt(attempt, pollSecret, signal) {
       return runPromise(requestJson<DpopAttemptResultResponse>(
         '/api/auth/dpop/attempt/result',
-        {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(encodeDpopAttemptResultRequest({
+        jsonPost(encodeDpopAttemptResultRequest({
             attempt,
             pollSecret,
-          })),
-          signal,
-        },
+          }), signal),
         'result-poll',
         DPOP_CONSUMER_SCHEMA_VERSION,
         (value) => dpopAttemptResultResponseCodec.decode(value).data,
@@ -515,15 +454,7 @@ function createHttpPort(
             ),
           };
         }
-        const expectedStatus: Readonly<Record<DpopTokenExchangeError, number>> = {
-          'invalid-request': 400,
-          'invalid-dpop-proof': 400,
-          'reauth-required': 401,
-          'consumer-not-authorized': 403,
-          'rate-limited': 429,
-          'service-unavailable': 503,
-        };
-        if (response.status !== expectedStatus[decoded.error]) {
+        if (response.status !== DPOP_TOKEN_EXCHANGE_ERROR_STATUS[decoded.error]) {
           return {
             kind: 'failure',
             failure: {
@@ -538,7 +469,6 @@ function createHttpPort(
         const retryAfter = Number.parseInt(response.headers.get('retry-after') ?? '', 10);
         return {
           kind: 'error',
-          status: response.status,
           error: decoded.error,
           ...(decoded.error === 'service-unavailable'
             ? { diagnostics: { error: new Error('Auth service returned HTTP 503'), status: response.status, failureId: responseFailureId(response) } }

@@ -3,13 +3,15 @@ import 'server-only';
 import { z } from 'zod';
 import { daoyuanWikiLegalVersionSchema, type DaoyuanWikiLegalVersion } from '@daoyuan/auth/contracts';
 
-export const secretDigestSchema = z.string().regex(/^[a-f0-9]{64}$/u);
+import { sessionTokenSchema } from '@daoyuan/auth/session/server';
+import { attemptSecretDigestSchema } from '../attempt-secret';
+
 export const completionSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), sessionToken: z.string().min(1).max(4_096) }),
+  z.strictObject({ ok: z.literal(true), sessionToken: sessionTokenSchema }),
   z.strictObject({ ok: z.literal(false), error: z.enum(['cancelled', 'failed']) }),
 ]);
 const fields = {
-  secretDigest: secretDigestSchema,
+  secretDigest: attemptSecretDigestSchema,
   legalVersion: daoyuanWikiLegalVersionSchema,
 };
 export const externalEmbedAttemptStateSchema = z.discriminatedUnion('status', [

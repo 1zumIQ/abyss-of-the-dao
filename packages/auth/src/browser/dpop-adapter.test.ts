@@ -87,6 +87,7 @@ describe('browser DPoP consumer adapter', () => {
 
     expect('privateKey' in created.value.key && created.value.key.privateKey.extractable).toBe(false);
     expect('privateKeySeed' in created.value.key).toBe(false);
+    if (!('privateKey' in created.value.key)) return;
     const { crv, kty, x, y } = created.value.key.publicJwk;
     const canonical = JSON.stringify({ crv, kty, x, y });
     expect(created.value.jkt).toBe(

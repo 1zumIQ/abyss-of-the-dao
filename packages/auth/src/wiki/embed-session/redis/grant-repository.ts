@@ -8,20 +8,21 @@ import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/sch
 import { z } from 'zod';
 import type { RedisStringStore } from '@daoyuan/redis/server';
 import type { AuthEnvironment } from '@daoyuan/auth/session/config';
+import { sessionTokenSchema } from '@daoyuan/auth/session/server';
 import type { EmbedGrantRepository } from '../embed-grant-repository';
 
 const EMBED_GRANT_REDIS_DEADLINE_MS = 2_000;
 const EMBED_GRANT_SCHEMA_VERSION = 1 as const;
 
 const embedGrantDataSchema = z.object({
-  sessionToken: z.string().min(1).max(4096),
+  sessionToken: sessionTokenSchema,
 });
 const embedGrantCodec = createVersionedEnvelopeCodec({
   schemaVersion: EMBED_GRANT_SCHEMA_VERSION,
   dataSchema: embedGrantDataSchema,
   persistedSchema: z.union([
     createEnvelopeSchema(EMBED_GRANT_SCHEMA_VERSION, embedGrantDataSchema),
-    z.string().min(1).max(4096).transform((sessionToken) => ({
+    sessionTokenSchema.transform((sessionToken) => ({
       schemaVersion: 0 as const,
       data: { sessionToken },
     })),

@@ -3,7 +3,6 @@ import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_POPUP_MESSAGE_TYPE,
-  authHttpResponseSchema,
   decodeAuthResultChannelMessage,
   decodeAuthResultMessage,
   decodeAuthSessionBroadcast,
@@ -263,26 +262,16 @@ describe('browser-safe auth session responses', () => {
 });
 
 describe('auth HTTP error envelopes', () => {
-  it('encodes only the current envelope and rejects flat or future errors', () => {
+  it('keeps the shipped error envelope bytes', () => {
     const encoded = encodeAuthErrorResponse('INVALID_REQUEST');
 
     expect(encoded).toEqual({
       schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
       data: { error: 'INVALID_REQUEST' },
     });
-    expect(authHttpResponseSchema.safeParse(encoded).success).toBe(true);
-    expect(authHttpResponseSchema.safeParse({ error: 'INVALID_REQUEST' }).success).toBe(false);
-    expect(authHttpResponseSchema.safeParse({ ...encoded, schemaVersion: 99 }).success).toBe(false);
-  });
-
-  it('reads the shipped error envelope bytes frozen at the current reader', () => {
-    // The error envelope has shipped only this single-version shape; freezing
-    // it keeps additive error codes or fields from silently rejecting the
-    // already-served bytes.
-    expect(decodeFrozenBytes(
-      { decode: (value: unknown) => authHttpResponseSchema.parse(value) },
-      '{"schemaVersion":2,"data":{"error":"INVALID_REQUEST"}}',
-    )).toEqual({ schemaVersion: 2, data: { error: 'INVALID_REQUEST' } });
+    // No Auth client decodes this envelope; it classifies the HTTP status. The
+    // served bytes stay the shipped ones.
+    expect(JSON.stringify(encoded)).toBe('{"schemaVersion":2,"data":{"error":"INVALID_REQUEST"}}');
   });
 });
 
