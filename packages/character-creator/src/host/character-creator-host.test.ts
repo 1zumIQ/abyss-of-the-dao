@@ -145,10 +145,14 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
       if (turn?.stopped) return;
       if (state.toolCall) {
         context.chat.push(createReply('先掷一次骰子。', {}), Object.assign(createReply('Tool calls: Dice', { tool_invocations: [{ name: 'roll_dice' }] }), { is_system: true }));
+        await context.eventSource.emit('tool_calls_performed', []);
+        await context.saveChat();
+        state.onFollowUp();
       }
       context.chat.push(createReply(state.story, { api: 'openai' })); state.appended += 1;
       if (state.dropReplySave) state.dropSaves = true;
       await context.eventSource.emit('message_received', context.chat.length - 1, type);
+      await context.eventSource.emit('character_message_rendered', context.chat.length - 1, type);
       await context.saveChat();
     },
     stopGeneration: () => {
@@ -205,7 +209,7 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
   const createReply = (text: string, replyExtra: object) => ({ ...clone(original), mes: text, send_date: '2026-09-06T00:01:00.000Z', is_system: false, swipe_id: 0, swipes: [text],
     variables: [] as typeof original.variables, swipe_info: [{ extra: { ...replyExtra } }] as unknown as typeof original.swipe_info,
     extra: { ...replyExtra } as typeof original.extra });
-  const state = { story: '晨光映入山门，你踏上新的旅途。', toolCall: false, dropSaves: false, throwAfterSave: false, failWorldWrite: false, failGenerate: false, generated: 0, reloads: 0,
+  const state = { story: '晨光映入山门，你踏上新的旅途。', toolCall: false, onFollowUp: () => {}, dropSaves: false, throwAfterSave: false, failWorldWrite: false, failGenerate: false, generated: 0, reloads: 0,
     appended: 0, parsed: 0, failMvu: false, deferMvu: false, failAppend: false, throwAfterAppend: false, dropReplySave: false };
   const processReply = () => {
     const reply = context.chat.at(-1)!;
@@ -1256,6 +1260,74 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await started;
     expect(f.server()).toEqual(persisted);
     expect(f.host.pending()).not.toBeNull(); f.host.dispose();
+  });
+  /** Another window adds a note and an alternate swipe to the saved chat. */
+  const NOTE = '另一窗口的注释'; const SWIPE = '另一窗口的备用开场';
+  const editSavedChat = (f: HostFixture) => {
+    const file = f.server() as [{ chat_metadata: Record<string, unknown> }, typeof f.context.chat[0], ...unknown[]];
+    file[0].chat_metadata.note_prompt = NOTE; file[1].swipes[1] = SWIPE;
+    f.replaceSavedChat(file);
+  };
+  const savedEdits = (f: HostFixture) => {
+    const file = f.server() as [{ chat_metadata: Record<string, unknown> }, typeof f.context.chat[0]];
+    return [file[0].chat_metadata.note_prompt, file[1].swipes[1]];
+  };
+  it('keeps another window\'s edits made between a tool call and the reply', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    f.state.toolCall = true; f.state.onFollowUp = () => { editSavedChat(f); };
+    await f.host.start(f.draft, 4);
+    expect(savedEdits(f)).toEqual([NOTE, SWIPE]);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('keeps another window\'s edits when the saved chat cannot be read before the reply is saved', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    Object.assign(f.context.chatMetadata, { integrity: 'chat-integrity' }); await f.context.saveChat();
+    captureConsoleErrors();
+    const failure = new Error('Read failed');
+    const model = f.holdGeneration();
+    const started = expect(f.host.start(f.draft, 4)).rejects.toBe(failure);
+    await model.reached();
+    editSavedChat(f);
+    const reads = vi.spyOn(f.adapter, 'readChat').mockRejectedValue(failure);
+    model.release();
+    await started;
+    expect(savedEdits(f)).toEqual([NOTE, SWIPE]); expect(f.server()).toHaveLength(2);
+    reads.mockRestore();
+    // The page can save again once a retry has read the chat.
+    await f.host.resume();
+    expect(savedEdits(f)).toEqual([NOTE, SWIPE]); expect(f.server()).toHaveLength(3);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('completes the opening when one read before the reply is saved fails', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    const model = f.holdGeneration();
+    const started = f.host.start(f.draft, 4);
+    await model.reached();
+    editSavedChat(f);
+    vi.spyOn(f.adapter, 'readChat').mockRejectedValueOnce(new Error('Read failed'));
+    model.release();
+    await started;
+    expect(savedEdits(f)).toEqual([NOTE, SWIPE]);
+    expect(f.state.generated).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it.each(['edited', 'continued'])('leaves a chat opened during the read before the save alone when the first one was %s elsewhere', async (change) => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    f.state.failMvu = true;
+    const greeting = clone(f.context.chat[0]!);
+    const model = f.holdGeneration();
+    const started = expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ ending: 'session-invalid' });
+    await model.reached();
+    editSavedChat(f);
+    if (change === 'continued') f.replaceSavedChat([...f.server(), { ...greeting, mes: '另一窗口的新消息', is_user: true }]);
+    const readChat = f.adapter.readChat; const metadata = { world_info: 'shared', integrity: 'chat-two' };
+    f.adapter.readChat = async (...args) => {
+      const saved = await readChat(...args);
+      f.context.chat = [clone(greeting)]; f.context.chatMetadata = clone(metadata); f.switchChat();
+      return saved;
+    };
+    model.release();
+    await started;
+    expect(f.context.chat).toEqual([greeting]); expect(f.context.chatMetadata).toEqual(metadata); f.host.dispose();
   });
   it('does not start over a server-side continuation missing from the current window', async () => {
     const f = await hostFixture();
@@ -3048,10 +3120,10 @@ describe('opening start without avoidable stops', () => {
     if (path === 'resumed') await leaveAwaitingGeneration(f);
     const reads = vi.spyOn(f.adapter, 'readChat');
     await (path === 'resumed' ? f.host.resume() : f.host.start(f.draft, 4));
-    // Start's verification, after guide I/O, the setup readback, before the
-    // generated reply is saved, after MVU and the final readback. A fixed opening has no generation gap;
+    // Start's verification, after guide I/O, the setup readback, before and after
+    // the generated reply is processed ahead of its save, after MVU and the final readback. A fixed opening has no generation gap;
     // a resumed one has a saved setup and so no guide I/O or setup save.
-    expect(reads).toHaveBeenCalledTimes({ fixed: 5, generated: 6, resumed: 4 }[path]);
+    expect(reads).toHaveBeenCalledTimes({ fixed: 5, generated: 7, resumed: 5 }[path]);
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
   it.each(['fixed', 'generated'] as const)('decodes a fresh %s draft once outside its persistence boundaries', async (kind) => {

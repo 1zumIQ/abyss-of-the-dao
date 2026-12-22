@@ -35,7 +35,8 @@ type HostEvent = StickyHostEvent | { type: 'progress'; message: CreatorMessage }
   | { type: 'pending-changed' } | { type: 'operation-state'; cancellable: boolean };
 type OpeningRecovery = { pending: OpeningPending; step: number };
 type ChatMetadata = OpeningCapture['metadata'];
-type MetadataBaseline = { memory: ChatMetadata; server: ChatMetadata };
+/** `own`: what the page last held, which any later native save writes; finding it saved is no other window's edit. */
+type MetadataBaseline = { memory: ChatMetadata; server: ChatMetadata; own?: ChatMetadata };
 /** The metadata to save, and the page fields whose deletion it saves. */
 type MetadataWrite = { metadata: ChatMetadata; removed: string[] };
 /** `clean-up`: the server holds this attempt's verified opening; only the local recovery record remains. */
@@ -215,9 +216,11 @@ function mergeChatMetadata(memory: ChatMetadata, server: ChatMetadata, baseline:
     && (!Object.hasOwn(a, key) || jsonEqual(a[key], b[key]));
   const merged: ChatMetadata = {};
   for (const key of new Set([...Object.keys(memory), ...Object.keys(server)])) {
-    const source = baseline && !same(server, baseline.server, key) ? server
-      : baseline && !same(memory, baseline.memory, key) ? memory
-        : Object.hasOwn(server, key) ? server : memory;
+    // The server checks saves against its own slug; `refuseSaves` replaces the page's.
+    const source = key === 'integrity' && Object.hasOwn(server, key) ? server
+      : baseline && !same(server, baseline.server, key) && !(baseline.own && same(server, baseline.own, key)) ? server
+        : baseline && !same(memory, baseline.memory, key) ? memory
+          : Object.hasOwn(server, key) ? server : memory;
     if (Object.hasOwn(source, key)) merged[key] = source[key]!;
   }
   return merged;
@@ -848,39 +851,50 @@ export async function createCharacterCreatorSession(
       if (!page.reply && saved.reply) throw new CreatorError('The current chat changed or was modified. This opening was stopped. Changed fields: /target.');
     };
     requirePageReply(memory, server);
-    // Tavern's own save of the reply writes the page's whole chat, so take over what
-    // another window saved while the model wrote, or refuse the save when it changed the opening.
+    // Tavern's own saves of the reply write the page's whole chat, so take over what
+    // another window saved while the model wrote. Refuse them when that window changed
+    // the opening, or when the saved chat cannot be read.
     let refusal: unknown;
-    const beforeReplySave = async (known: OpeningCapture) => {
-      let saved: OpeningCapture;
+    /** Floor zero as this page last read and last held it. */
+    let known: OpeningMessage[] = [];
+    const takeOverSavedChat = async () => {
       // Independent of Stop: Tavern can still save the reply it is stopping.
       const reading = createHostOperationScope({ operation: 'opening reply save', ...clock });
-      try { saved = await adapter.readChat(reading, pending.target); }
-      catch (error) {
-        console.warn('[DaoYuan Character Creator] The saved chat could not be checked before saving the first turn:', error);
-        return;
-      }
+      const read = () => adapter.readChat(reading, pending.target);
+      // One failed read must not cost the player a reply they paid for.
+      const [result] = await Promise.allSettled([read().catch(read)]);
       const page = adapter.capture();
-      // An extension's save during the turn can already hold this very reply.
-      const own = saved.reply && page.reply && saved.reply.send_date !== undefined && saved.reply.send_date === page.reply.send_date;
-      const other = own ? { ...saved, reply: null, messageCount: saved.messageCount - 1 } : saved;
+      // The player opened another chat meanwhile; it is not this opening's to change.
+      if (!jsonEqual(page.target, pending.target)) return;
       try {
+        if (result.status === 'rejected') throw result.reason;
+        const { value: saved } = result;
+        // An extension's save during the turn can already hold this very reply.
+        const own = saved.reply && page.reply && saved.reply.send_date !== undefined && saved.reply.send_date === page.reply.send_date;
+        const other = own ? { ...saved, reply: null, messageCount: saved.messageCount - 1 } : saved;
         requireBaseline(pending, other);
         requirePageReply({ ...page, reply: null }, other);
       } catch (error) {
         adapter.refuseSaves();
-        refusal = error;
-        throw new Error('The saved chat changed during the generation', { cause: error });
+        throw error;
       }
-      if (!jsonEqual(saved.message, known.message)) {
+      const { value: saved } = result;
+      if (!known.some((message) => jsonEqual(saved.message, message))) {
         const message = structuredClone(saved.message);
         preserveActiveEjsFlag(message, page.message, pending.target.swipeId);
         await adapter.setMessage(pending.target, message);
       }
-      if (!jsonEqual(saved.metadata, known.metadata)) {
-        const { metadata, removed } = mergeMetadata(page, saved, pending);
-        adapter.setMetadata(metadata, removed);
-        metadataBaseline = { memory: adapter.capture().metadata, server: saved.metadata };
+      const { metadata, removed } = mergeMetadata(page, saved, pending);
+      if (!jsonEqual(metadata, page.metadata)) adapter.setMetadata(metadata, removed);
+      const current = adapter.capture();
+      known = [saved.message, current.message];
+      metadataBaseline = { memory: saved.metadata, server: saved.metadata, own: current.metadata };
+    };
+    const beforeReplySave = async () => {
+      try { await takeOverSavedChat(); }
+      catch (error) {
+        refusal = error;
+        throw new Error('The saved chat does not accept this reply', { cause: error });
       }
     };
     // Tavern saves a generated reply with its receipt, so an owned reply is a finished one.
@@ -888,13 +902,14 @@ export async function createCharacterCreatorSession(
     if (pending.firstText === null && !memory.reply) {
       emit({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
       await waitForMvu();
-      const known = server;
+      // A page that was already behind the saved chat takes it over too.
+      known = [adapter.capture().message];
       try {
         await cancellableStep(scope, () => adapter.generateReply(scope, pending.setupText, extra, (text) => {
           const [issue] = validateOpeningFirstText(text, 'generated');
           if (issue === 'openingTextEmpty') throw new Error('Tavern returned an empty generated opening');
           if (issue) throw new OpeningRuleError(issue);
-        }, () => beforeReplySave(known)));
+        }, beforeReplySave));
       } catch (error) {
         assertActive(scope);
         throw refusal ?? error;
