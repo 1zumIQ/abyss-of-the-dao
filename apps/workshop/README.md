@@ -18,9 +18,14 @@ pnpm cloudflare-builds:upload
 ```
 
 Before activation, Workers Builds and manual deployments run the candidate's
-`dist/registry-gate.mjs` with the target's public trust configuration. It checks
-the current signed Index against the bundled Card Data and resolver even when
-the Manifests are unchanged. A changed pointer repeats the check. A 404 alone
+`dist/registry-gate.mjs` with the target's public trust configuration. It first
+reads the target database's columns from the running Worker's
+`/workshop/api/healthz/database` and stops when a table or column the candidate's
+schema declares is missing. An unreadable answer also stops it; a running version
+that predates the route skips only this check. If the running version cannot
+answer because it is broken, roll it back first. The gate then checks the current
+signed Index against the bundled Card Data and resolver even when the Manifests
+are unchanged. A changed pointer repeats the check. A 404 alone
 cannot bootstrap a Registry. Confirming first use requires read access to the
 target database and private R2 bucket. Missing evidence blocks activation.
 The deployment resolves the target Registry metadata Queue before activation

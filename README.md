@@ -708,8 +708,10 @@ for Queues, migrations, the Flagship key, AI Gateways, Agent settings, the
 reference snapshot and the lifecycle rule.
 
 **Apply database migrations before you merge.** Merging into a target's branch
-deploys its Workers automatically, but no build applies or checks a migration.
-A Worker that reads a column its database lacks fails until someone applies it.
+deploys its Workers automatically, but no build applies a migration. Workshop's
+deployment stops while its database lacks a table or column the new version
+reads, and names what is missing; the running version keeps serving. Apply the
+migration, then retry that build. The check covers no other kind of migration.
 From the pull request's checkout, review the dry run, then add `--apply` with
 explicit authorization. The deployed version must keep working on the new schema.
 

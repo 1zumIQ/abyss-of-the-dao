@@ -60,6 +60,7 @@ import { readObservedEntry } from '@daoyuan/monitoring/entry';
 import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
+import { WORKSHOP_DATABASE_COLUMNS_PATH } from '@daoyuan/content/workshop-identity';
 import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain/metadata-queue-message';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { revalidateWorkshopConsumerCache } from '@/platform/registry/consumer-cache';
@@ -251,6 +252,7 @@ it('checks the zone and artifact binding before entering the framework', async (
   expect(denied.headers.get('retry-after')).toBe('10');
   expect(denied.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
   expect(await denied.json()).toMatchObject({ schemaVersion: 1, data: { code: 'RATE_LIMITED' } });
+  expect((await dispatch('GET', WORKSHOP_DATABASE_COLUMNS_PATH)).status).toBe(429);
   const head = await dispatch('HEAD', path);
   expect(head.status).toBe(429);
   expect(await head.text()).toBe('');
