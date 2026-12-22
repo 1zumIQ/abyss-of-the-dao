@@ -152,14 +152,6 @@ export type ScriptReviewAttemptPersistence<Transaction> = Readonly<{
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
   ) => Promise<ScriptReviewPersistenceResult<Readonly<Record<string, string>>>>;
   /**
-   * The reviewed code of every script entry of that verified content, sorted
-   * by entry ID; a script replacement contributes its patched target.
-   */
-  readSubmissionScripts: (
-    transaction: Transaction,
-    snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
-  ) => Promise<ScriptReviewPersistenceResult<ScriptReviewDeferredRead<readonly ScriptReviewScriptSource[]>>>;
-  /**
    * The package summary, README and script entries of that verified content,
    * scripts sorted by entry ID; a script replacement is its patched target.
    */

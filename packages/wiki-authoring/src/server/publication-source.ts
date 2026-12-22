@@ -3,7 +3,11 @@ import 'server-only';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import semver from 'semver';
 
-import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  WORKSHOP_READ_SNAPSHOT,
+  type WorkshopDatabase,
+  type WorkshopDatabaseTransaction,
+} from '@daoyuan/database/workshop/contract';
 import {
   wikiBuiltinDatasets,
   wikiEntries,
@@ -30,9 +34,8 @@ import {
   wikiEntryContentEquals,
   wikiEntryMember,
   wikiEntryPublic,
+  wikiReleaseEdition,
 } from './release-source';
-
-const selectionSnapshot = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
 
 /**
  * The public editorial heads and their earlier editions, without document
@@ -131,9 +134,6 @@ const readSelectionMetadata = Effect.fn('wiki-authoring.read-selection-metadata'
   });
   if (admitted.length === 0) return { builtin, entries: [] };
 
-  // An entry's editions: the last revision written from each available
-  // release older than its head's, where that revision is listed. A
-  // release the head trails is not one: its editor chose the older text.
   const availableVersions = new Map(available.map(({ releaseId, version }) => [releaseId, version]));
   const history = yield* portStep(() => transaction
     .select({
@@ -146,23 +146,25 @@ const readSelectionMetadata = Effect.fn('wiki-authoring.read-selection-metadata'
     .where(inArray(wikiEntryRevisions.entryId, admitted.map(({ head }) => head.entryId)))
     .orderBy(desc(wikiEntryRevisions.createdAt), desc(wikiEntryRevisions.revisionId)));
   const headVersions = new Map(admitted.map(({ head }) => [head.entryId, head.sourceVersion]));
-  const editions = new Map<string, Array<(typeof history)[number] & { version: string }>>();
-  const seen = new Set<string>();
+  const bySource = new Map<string, (typeof history)[number][]>();
   for (const revision of history) {
     const identity = `${revision.entryId}:${revision.sourceReleaseId}`;
-    if (seen.has(identity)) continue;
-    seen.add(identity);
-    const version = availableVersions.get(revision.sourceReleaseId);
-    const headVersion = headVersions.get(revision.entryId);
-    if (
-      version === undefined
-      || headVersion === undefined
-      || revision.visibility !== 'listed'
-      || !semver.lt(version, headVersion)
-    ) continue;
-    const list = editions.get(revision.entryId) ?? [];
-    list.push({ ...revision, version });
-    editions.set(revision.entryId, list);
+    const group = bySource.get(identity);
+    if (group === undefined) bySource.set(identity, [revision]);
+    else group.push(revision);
+  }
+  const editions = new Map<string, Array<(typeof history)[number] & { version: string }>>();
+  for (const revisions of bySource.values()) {
+    const { entryId, sourceReleaseId } = revisions[0]!;
+    // A yanked release is not among the available ones.
+    const version = availableVersions.get(sourceReleaseId);
+    const edition = version === undefined
+      ? null
+      : wikiReleaseEdition(revisions, { version, available: true }, headVersions.get(entryId));
+    if (version === undefined || edition === null) continue;
+    const list = editions.get(entryId) ?? [];
+    list.push({ ...edition, version });
+    editions.set(entryId, list);
   }
   for (const list of editions.values()) list.sort((left, right) => semver.rcompare(left.version, right.version));
 
@@ -190,7 +192,7 @@ export function readWikiPublicationSelections(
   return runPromise(inTransaction(
     database,
     (transaction) => readSelectionMetadata(transaction, packageIds),
-    selectionSnapshot,
+    WORKSHOP_READ_SNAPSHOT,
   ));
 }
 
@@ -213,7 +215,7 @@ export function readWikiPackagesOfEntries(
 /** Computes the publication fingerprint without fetching revision documents. */
 export function readWikiPublicationFingerprint(database: WorkshopDatabase): Promise<string> {
   return runPromise(Effect.gen(function* () {
-    return wikiSelectionFingerprint(yield* inTransaction(database, (transaction) => readSelectionMetadata(transaction), selectionSnapshot));
+    return wikiSelectionFingerprint(yield* inTransaction(database, (transaction) => readSelectionMetadata(transaction), WORKSHOP_READ_SNAPSHOT));
   }));
 }
 

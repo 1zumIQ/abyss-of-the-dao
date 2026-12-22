@@ -3,6 +3,8 @@
 import { createHash } from 'node:crypto';
 import { validWorldbook } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { translate } from '@daoyuan/i18n/core';
+import { worldbookPositionLabels } from '@daoyuan/release-presentation/domain/worldbook-positions';
+import { formatDepthRange } from '@daoyuan/release-presentation/domain/format-depth-range';
 import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -107,7 +109,7 @@ describe('EntryView', () => {
       expect(fact(t('worldbookentrycontent.secondaryKeywords'))).toHaveTextContent('quiet');
       expect(fact(t('worldbookentrycontent.note'))).toHaveTextContent('覆盖雪原场景');
       expect(fact(t('worldbookentrycontent.insertionPosition')))
-        .toHaveTextContent(t('worldbookpositionlabels.beforeCharacterDefinition'));
+        .toHaveTextContent(worldbookPositionLabels('en')[0]!);
       expect(fact(t('worldbookentrycontent.insertionOrder'))).toHaveTextContent('100');
     });
 
@@ -172,7 +174,7 @@ describe('EntryView', () => {
 
     expect(screen.getByRole('heading', { name: '雪原' })).toBeVisible();
     expect(fact(t('worldbookentrycontent.insertionPosition')))
-      .toHaveTextContent(t('worldbookpositionlabels.beforeCharacterDefinition'));
+      .toHaveTextContent(worldbookPositionLabels('en')[0]!);
   });
 
   describe('regex entry', () => {
@@ -192,7 +194,7 @@ describe('EntryView', () => {
       const appliesTo = fact(t('regexentrycontent.appliesTo'));
       expect(appliesTo).toHaveTextContent(t('regexplacementlabels.aiOutput'));
       expect(appliesTo).toHaveTextContent(t('regexplacementlabels.worldbook'));
-      expect(fact(t('regexentrycontent.depthRange'))).toHaveTextContent(`${t('formatdepthrange.unlimited')} ~ 8`);
+      expect(fact(t('regexentrycontent.depthRange'))).toHaveTextContent(formatDepthRange({ minDepth: null, maxDepth: 8 }, 'en'));
     });
 
     it('shows its find pattern as inert text', () => {

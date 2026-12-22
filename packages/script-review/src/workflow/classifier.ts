@@ -8,7 +8,7 @@ import type { ScriptReviewSubject, ScriptReviewSubjectScript } from '@daoyuan/sc
 import type { ScriptReviewEvidence, ScriptReviewPreAgentStages } from './stages';
 import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
 import * as Effect from 'effect/Effect';
-import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * The risk classifier: OpenAI Decisions on `gpt-6-luna`, which the Workflow,
@@ -97,6 +97,12 @@ export type ScriptReviewDecisionsRequest = Readonly<{
   questions: typeof SCRIPT_REVIEW_RISK_QUESTIONS;
 }>;
 
+/** Every submitted field of a script besides its ID and code, as both the classifier and the Agent see it. */
+export function scriptReviewAuthoredFields(script: ScriptReviewSubjectScript) {
+  const { entryId: _entryId, content: _content, ...fields } = script;
+  return fields;
+}
+
 /** One script's evidence as the text parts that follow the classified code in its requests. */
 export type ScriptReviewClassifierContext = readonly InputText[];
 
@@ -117,7 +123,7 @@ export function scriptReviewClassifierContext(
   }>,
   startLine: number,
 ): ScriptReviewClassifierContext {
-  const { entryId, content: _content, ...fields } = script;
+  const { entryId } = script;
   const { subject, evidence, stages } = input;
   const lineShift = startLine - 1;
   const findings = evidence.comments.filter((comment) => comment.entryId === entryId)
@@ -130,7 +136,7 @@ export function scriptReviewClassifierContext(
       explanation,
       ...(view.kind === 'derived' ? { snippet } : {}),
     }));
-  const claims = { package: { summary: subject.summary, readme: subject.readme }, script: fields };
+  const claims = { package: { summary: subject.summary, readme: subject.readme }, script: scriptReviewAuthoredFields(script) };
   const toolStages = { original_scan: stages.original_scan, deobfuscation: stages.deobfuscation, derived_scan: stages.derived_scan };
   return [
     { type: 'input_text', text: `Static-analysis findings (JSON):\n${JSON.stringify(findings)}` },
@@ -347,6 +353,3 @@ export const classifyScriptReview = Effect.fn('script-review.classify')(function
   }));
   return result.kind === 'answered' ? decodeScriptReviewDecisions(result.body) : result;
 });
-
-/** `classifyScriptReview` as a Promise, for callers outside Effect. */
-export const classifyScriptReviewRequest = promiseFunction(classifyScriptReview);

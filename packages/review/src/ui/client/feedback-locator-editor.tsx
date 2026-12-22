@@ -1,4 +1,5 @@
 'use client';
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import { MAX_REVIEW_FEEDBACK_MESSAGE_CHARS } from '@daoyuan/review/domain';
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations } from '@daoyuan/i18n/react';
@@ -142,7 +143,7 @@ export function FeedbackLocatorEditor({
               className="c-review-full-width"
               id={`${prefix}-relation`}
               onChange={(event) => {
-                const relation = event.currentTarget.value as 'dependency' | 'conflict';
+                const relation = event.currentTarget.value as WorkshopRelationKind;
                 update({
                   relation,
                   targetId: options.relations[relation][0]?.id ?? '',

@@ -24,7 +24,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ScriptReviewAnalysisSection } from './AnalysisSection';
 import { useScriptReviewAnalysis, type ScriptReviewAnalysis } from './data/hooks';
 import { presentScriptReviewFailure } from './failure-presentation';
-import { formatScriptReviewStageList, scriptReviewIntlLocale } from './format';
+import { formatScriptReviewStageList } from './format';
 import { scriptReviewMessages, type ScriptReviewMessageKey } from './messages';
 
 const { attemptId, submissionId, laterAttemptId } = scriptReviewReportFixtureIds;
@@ -195,7 +195,7 @@ describe.each(['en', 'zh'] as const)('ScriptReviewAnalysisSection in %s', (local
 
   it('formats when the evidence was recorded in the page locale', () => {
     const { decisionRecord } = renderSection(locale, { view: available({ decisionRecord: record() }) });
-    const formatted = new Intl.DateTimeFormat(scriptReviewIntlLocale(locale), {
+    const formatted = new Intl.DateTimeFormat(locale, {
       dateStyle: 'medium',
       timeStyle: 'short',
     }).format(new Date(recordedAt));

@@ -6,7 +6,10 @@ import type {
   ListReviewQueueQueryV1,
   ReviewSubmissionSectionQueryV2,
 } from '@daoyuan/review/domain';
-import type { WorkshopPublicationOperationsQuery } from '@daoyuan/publication/domain/browser-transport';
+import {
+  WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE,
+  type WorkshopPublicationOperationsQuery,
+} from '@daoyuan/publication/domain/browser-transport';
 
 /**
  * Review SWR keys describe resource identity only. Authentication
@@ -83,7 +86,7 @@ const publicationRetryFirstPages = Object.freeze(
     reviewDataKeys.publicationOperations({
       packageType,
       cursor: null,
-      limit: 20,
+      limit: WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE,
     })
   )),
 );

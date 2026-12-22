@@ -13,7 +13,7 @@ function selectionPath(
   return reviewSubmissionPagePath(submissionId, query);
 }
 
-/** Client section selection starts from server-parsed searchParams, with invalid parameters handled by notFound. ReviewSectionLink drives SWR reads without RSC navigation. replaceState preserves history.state and replaces the current URL. Equal selections are no-ops. Real server navigation resynchronizes changed props. */
+/** Client section selection starts from server-parsed searchParams, with invalid parameters handled by notFound. A selection drives SWR reads without RSC navigation. replaceState preserves history.state and replaces the current URL. Equal selections are no-ops. Real server navigation resynchronizes changed props. */
 export function useReviewSectionSelection(
   submissionId: string,
   initialQuery: ReviewSectionSelection,

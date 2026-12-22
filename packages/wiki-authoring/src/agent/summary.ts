@@ -3,17 +3,17 @@ import 'server-only';
 import { z } from 'zod';
 
 import { agentAnswerIssueLines } from '@daoyuan/agent-runtime/conversation';
-import { AGENT_COMMAND_TOOL, AGENT_SANDBOX_SDK_ROOT } from '@daoyuan/agent-runtime/sandbox';
+import { AGENT_COMMAND_TOOL, AGENT_SANDBOX_SDK_ROOT, AGENT_SDK_SEARCH_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import { AGENT_TRUSTED_ROOT, AGENT_WORKSPACE_READ_TOOLS } from '@daoyuan/agent-runtime/workspace';
 import type { WikiEntryCitation } from '@daoyuan/content/wiki-dataset';
 import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
 import { wikiEntryContentSchema } from '@daoyuan/content/wiki-dataset/entry-content';
-import { wikiEntryKindSchema, type WikiEntryKind, wikiEntryReferenceKey, workshopWikiDatasetId, workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
+import { builtinWikiDatasetId, wikiEntryKindSchema, type WikiEntryKind, wikiEntryReferenceKey, workshopWikiDatasetId, workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX, workshopEntryUuid } from '@daoyuan/content/workshop-identity';
 
 import { resolveWikiBuiltinCitation, type WikiReferenceIndex } from './references';
 import { WIKI_SDK_REFERENCE_ROOT } from './sdk';
-import { wikiEntryDocumentPath, WIKI_SOURCE_READ_TOOL, WIKI_SOURCE_ROOT, WIKI_SOURCE_SEARCH_TOOL } from './source';
+import { wikiEntryDocumentPath, WIKI_SOURCE_ENTRY_INDEX_FILE, WIKI_SOURCE_PACKAGE_FILE, WIKI_SOURCE_READ_TOOL, WIKI_SOURCE_ROOT, WIKI_SOURCE_SEARCH_TOOL } from './source';
 
 /**
  * What the WikiSummaryAgent answers and how the application checks it. One
@@ -34,7 +34,7 @@ const SHARED_TOOLS: ReadonlySet<string> = new Set([
 
 /** Whether a writing turn offers and may run a tool. */
 export function wikiSummaryAgentToolOffered(name: string, unifiedRead: boolean): boolean {
-  return SHARED_TOOLS.has(name) || name === (unifiedRead ? 'search_sdk' : WIKI_SOURCE_READ_TOOL);
+  return SHARED_TOOLS.has(name) || name === (unifiedRead ? AGENT_SDK_SEARCH_TOOL : WIKI_SOURCE_READ_TOOL);
 }
 
 /**
@@ -133,12 +133,12 @@ function resolveCitations(
       citation = resolveWikiBuiltinCitation(index, ref);
       if (citation === null) {
         problems.push(`${at}: ${JSON.stringify(ref)} is not a file of ${WIKI_SDK_REFERENCE_ROOT}`);
-      } else if (citation.datasetId.slice(citation.datasetId.indexOf(':') + 1) !== context.referenceVersion) {
+      } else if (citation.datasetId !== builtinWikiDatasetId(context.referenceVersion)) {
         problems.push(`${at}: this release is written against ${context.referenceVersion}; cite its file of the same entry`);
         citation = null;
       }
     } else {
-      const entryId = ref.startsWith(WORKSHOP_RELEASE_ENTRY_ID_PREFIX) ? ref.slice(WORKSHOP_RELEASE_ENTRY_ID_PREFIX.length) : ref;
+      const entryId = ref.startsWith(WORKSHOP_RELEASE_ENTRY_ID_PREFIX) ? workshopEntryUuid(ref) : ref;
       const cited = context.entries.find((candidate) => candidate.entryId === entryId);
       if (cited === undefined) {
         problems.push(`${at}: ${JSON.stringify(ref)} is not a character or Worldbook entry of this release`);
@@ -325,7 +325,7 @@ export function wikiGroupPrompt(group: readonly string[], context: WikiSummaryCo
     '',
     ...entryTable(group, context),
     '',
-    `The package is described in ${WIKI_SOURCE_ROOT}/PACKAGE.md and its entries are listed in ${WIKI_SOURCE_ROOT}/entries.json.`,
+    `The package is described in ${WIKI_SOURCE_ROOT}/${WIKI_SOURCE_PACKAGE_FILE} and its entries are listed in ${WIKI_SOURCE_ROOT}/${WIKI_SOURCE_ENTRY_INDEX_FILE}.`,
     `Read each target's complete source before writing. Find related entries with \`${WIKI_SOURCE_SEARCH_TOOL}\`.`,
     `The reference index for this release is ${reference}/${context.referenceVersion}/INDEX.md.`,
     `Writing and evidence guides: ${AGENT_TRUSTED_ROOT}/guides/writing.md, ${AGENT_TRUSTED_ROOT}/guides/classification.md, ${AGENT_TRUSTED_ROOT}/guides/evidence.md.`,

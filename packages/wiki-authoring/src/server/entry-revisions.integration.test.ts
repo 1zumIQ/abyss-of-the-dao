@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { wikiEntryDocumentCodec } from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryContent } from '@daoyuan/content/wiki-dataset/entry-content';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
@@ -16,7 +17,6 @@ import {
   restoreWikiEntryRevision,
   saveWikiEntryRevision,
   setWikiEntryVisibility,
-  type WikiEntryContent,
   type WikiRevisionOutcome,
 } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import { readWikiPublicationSelections } from '@daoyuan/wiki-authoring/server/publication-source';
@@ -46,7 +46,7 @@ const image = {
   },
 };
 
-function lore(body: string, overrides: Partial<WikiEntryContent> = {}): WikiEntryContent {
+function lore(body: string, overrides: Partial<Extract<WikiEntryContent, { kind: 'lore' }>> = {}): Extract<WikiEntryContent, { kind: 'lore' }> {
   return {
     kind: 'lore',
     title: 'Sect',
@@ -56,7 +56,7 @@ function lore(body: string, overrides: Partial<WikiEntryContent> = {}): WikiEntr
     body,
     category: 'factions',
     ...overrides,
-  } as WikiEntryContent;
+  };
 }
 
 function selected(outcome: WikiRevisionOutcome) {
@@ -248,7 +248,9 @@ describe('saveWikiEntryRevision', () => {
         entryId,
         base: null,
         actorProfileId: editor,
-        content: { ...lore('First'), kind: 'character', facets: {} } as WikiEntryContent,
+        content: {
+          kind: 'character', title: 'Sect', aliases: [], keywords: [], summary: '', body: 'First', facets: {}, extras: {},
+        },
         initial: { releaseId, images: [] },
       })),
       await testDatabase.execute((database) => saveWikiEntryRevision(database, {
@@ -449,7 +451,6 @@ describe('readWikiEntryEditorState', () => {
     expect(await testDatabase.execute((database) => readWikiPackageEntries(database, packageRecordId)))
       .toEqual({
         packageId: 'dlc:daoyuan.pack',
-        withdrawn: false,
         release: { releaseId: added.release, version: '1.1.0', displayName: 'Pack 1.1.0' },
         entries: [
           {
@@ -460,7 +461,6 @@ describe('readWikiEntryEditorState', () => {
               title: 'Sect',
               visibility: 'listed',
               contentAuthor: 'human',
-              sourceReleaseId: releaseId,
               sourceCurrent: false,
             },
           },
@@ -477,6 +477,6 @@ describe('readWikiEntryEditorState', () => {
       packageRecordId, '1.1.0', [entryId], { contentHashes: { [entryId]: `hash-${releaseId}-${entryId}` } },
     ));
     expect((await testDatabase.execute((database) => readWikiPackageEntries(database, packageRecordId)))?.entries)
-      .toMatchObject([{ entryId, head: { sourceReleaseId: releaseId, sourceCurrent: true } }]);
+      .toMatchObject([{ entryId, head: { sourceCurrent: true } }]);
   });
 });

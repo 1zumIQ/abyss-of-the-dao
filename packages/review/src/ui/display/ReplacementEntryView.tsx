@@ -12,6 +12,8 @@ import type {
   ReviewReplacementFailureTransport,
 } from '@daoyuan/review/domain';
 
+import { reviewSubmissionEntryApiPath } from '@daoyuan/review/ui/routes';
+
 import { reviewEntryKind } from '../kinds';
 import { reviewEffectiveChanges, type ReviewEffectiveChange } from './effective-changes';
 import { formatStructuredValue } from './format';
@@ -300,7 +302,7 @@ export function ReplacementEntryView({
       )}
       <div>
         <a
-          href={`/workshop/api/review/submissions/${submissionId}/entries/${entry.entryId}`}
+          href={reviewSubmissionEntryApiPath(submissionId, entry.entryId)}
           rel="noopener"
           target="_blank"
         >

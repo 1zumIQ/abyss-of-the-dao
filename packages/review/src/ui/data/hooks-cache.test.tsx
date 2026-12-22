@@ -218,7 +218,7 @@ describe('review initial section loading', () => {
     const api = createReviewApi(detail([entriesPage(1, null)]), detail([entriesPage(2, null)]));
     const view = renderHook(() => {
       const submission = useReviewSubmission(submissionId);
-      const entries = useReviewSectionPage(submissionId, 'entries', Boolean(submission.data));
+      const entries = useReviewSectionPage(submissionId, 'entries', { enabled: Boolean(submission.data) });
       return { submission, entries };
     }, { wrapper });
     await waitFor(() => expect(view.result.current.entries.page?.total).toBe(1));

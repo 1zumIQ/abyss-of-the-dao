@@ -8,15 +8,17 @@ import {
 } from '@daoyuan/modal/portrait-controls';
 import { ArrowRight } from 'lucide-react';
 
-import {
-  workshopPatchedEntryContentSchema,
-} from '@daoyuan/domain/entry-content';
+import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content';
+import { worldbookRecursionDisabled, type WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import {
   characterEntrySchemaV3,
   worldbookEntitySchemaV1,
   type WorldbookEntityV1,
 } from '@daoyuan/domain/entry-content/kind-content';
 import type { ReviewSubmissionEntryRawTransport } from '@daoyuan/review/domain';
+import { reviewSubmissionAssetPreviewApiPath, reviewSubmissionEntryApiPath } from '@daoyuan/review/ui/routes';
+import { worldbookPositionLabels } from '@daoyuan/release-presentation/domain/worldbook-positions';
+import { EntryModalSummaryHead } from '@daoyuan/release-presentation/ui/EntryModalSummaryHead';
 import {
   entryEnabledBadgeVariant,
   entryRecursionBadgeVariant,
@@ -31,7 +33,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { messages as modalMessages } from '../client/messages';
 import { messages as detailMessages } from '../display/messages';
 import type { ReviewEntryKind, ReviewEntryModalProps } from './behavior';
-import { ModalSummaryHead } from './modal-summary-head';
+import { reviewEntryKindLabel } from './labels';
 
 /**
  * An entity image as Review shows it: one of the submission's own assets, or
@@ -55,10 +57,6 @@ type ReviewModalImage = Readonly<{
   width?: number;
   height?: number;
 }>;
-
-function reviewAssetPreviewUrl(submissionId: string, assetId: string): string {
-  return `/workshop/api/review/submissions/${submissionId}/assets/${assetId}/preview`;
-}
 
 function KeywordRow({
   label,
@@ -88,20 +86,10 @@ function WorldbookEntryContent({
   entity: ReviewEntity;
   submissionId: string;
 }>) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(detailMessages);
-  const worldbookPositionLabels = [
-  translateCopy("worldbookpositionlabels.beforeCharacterDefinition"),
-  translateCopy("worldbookpositionlabels.afterCharacterDefinition"),
-  translateCopy("worldbookpositionlabels.beforeAuthorSNote"),
-  translateCopy("worldbookpositionlabels.afterAuthorSNote"),
-  translateCopy("worldbookpositionlabels.atSpecifiedDepth"),
-  translateCopy("worldbookpositionlabels.beforeExampleMessages"),
-  translateCopy("worldbookpositionlabels.afterExampleMessages"),
-  translateCopy("worldbookpositionlabels.atSpecifiedOutlet"),
-] as const;
   const { worldbook } = entity;
-  const recursionSafe = worldbook.extensions.exclude_recursion === true
-    && worldbook.extensions.prevent_recursion === true;
+  const recursionSafe = worldbookRecursionDisabled(worldbook.extensions);
   return (
     <>
       <div className="c-review-subsection__head">
@@ -132,7 +120,7 @@ function WorldbookEntryContent({
         )}
         <div className="c-facts__row">
           <dt>{translateCopy("worldbookentrycontent.insertionPosition")}</dt>
-          <dd>{worldbookPositionLabels[worldbook.extensions.position]}</dd>
+          <dd>{worldbookPositionLabels(locale)[worldbook.extensions.position]}</dd>
         </div>
         <div className="c-facts__row">
           <dt>{translateCopy("worldbookentrycontent.insertionOrder")}</dt>
@@ -172,7 +160,7 @@ function WorldbookEntryContent({
               <li className="c-review-list__row" key={image.assetId}>
                 <a
                   className="c-review-asset-link"
-                  href={`/workshop/api/review/submissions/${submissionId}/assets/${image.assetId}/preview`}
+                  href={reviewSubmissionAssetPreviewApiPath(submissionId, image.assetId)}
                   rel="noopener"
                   target="_blank"
                 >
@@ -181,7 +169,7 @@ function WorldbookEntryContent({
                     alt={image.theme}
                     className="c-review-asset__thumb"
                     loading="lazy"
-                    src={`/workshop/api/review/submissions/${submissionId}/assets/${image.assetId}/preview`}
+                    src={reviewSubmissionAssetPreviewApiPath(submissionId, image.assetId)}
                   />
                   <span>{image.theme}</span>
                 </a>
@@ -203,8 +191,7 @@ function WorldbookEntryContent({
 function EntrySummaryBadges({ entity }: Readonly<{ entity: WorldbookEntityV1 }>) {
   const translateCopy = useTranslations(modalMessages);
   const { worldbook } = entity;
-  const recursionSafe = worldbook.extensions.exclude_recursion === true
-    && worldbook.extensions.prevent_recursion === true;
+  const recursionSafe = worldbookRecursionDisabled(worldbook.extensions);
   return (
     <div className="c-pub-entry-modal__badges">
       <Badge variant={entryEnabledBadgeVariant(worldbook.enabled)}>
@@ -289,7 +276,7 @@ function EntryModalBody({
       <EntrySettings entity={entity} />
       <div>
         <a
-          href={`/workshop/api/review/submissions/${submissionId}/entries/${raw.entryId}`}
+          href={reviewSubmissionEntryApiPath(submissionId, raw.entryId)}
           rel="noopener"
           target="_blank"
         >
@@ -300,18 +287,17 @@ function EntryModalBody({
 }
 
 export type EntityPresentation = Readonly<{
-  label: string;
+  kind: WorkshopEntityEntryKind;
   imagePlacement: 'top' | 'side';
   groupImages: typeof projectCharacterModalImageGroups;
-  badge(translateCopy: (key: 'reviewsubmissionmodal.character' | 'regexsettings.worldbook') => string): string;
 }>;
 
 function EntityModal({
   assetPreviewById,
-  badge,
   entity,
   groupImages,
   imagePlacement,
+  kind,
   onClose,
   raw,
   submissionId,
@@ -325,7 +311,7 @@ function EntityModal({
       height: dimensions?.height,
       tags: image.tags,
       theme: image.theme,
-      url: reviewAssetPreviewUrl(submissionId, image.assetId),
+      url: reviewSubmissionAssetPreviewApiPath(submissionId, image.assetId),
       width: dimensions?.width,
     };
   });
@@ -366,8 +352,8 @@ function EntityModal({
       summaryClassName="c-workshop-modal__summary"
       summary={({ canRevealContent, revealContent }) => (
         <>
-          <ModalSummaryHead
-            badge={badge(translateCopy)}
+          <EntryModalSummaryHead
+            kindLabel={reviewEntryKindLabel(kind, locale)}
             title={entity.displayName}
           >
             <EntrySummaryBadges entity={entity} />
@@ -382,7 +368,7 @@ function EntityModal({
                 <ArrowRight aria-hidden="true" />
               </button>
             ) : null}
-          </ModalSummaryHead>
+          </EntryModalSummaryHead>
           {entity.worldbook.keys.length > 0 ? (
             <div className="c-pub-chip-row">
               {entity.worldbook.keys.map((keyword) => (
@@ -410,7 +396,7 @@ function parseEntity(content: unknown, kind: string): WorldbookEntityV1 | null {
  * A submitted entity body, or the patched result of an in-place replacement,
  * whose images may still be its target's published images.
  */
-function parseEntityBody(content: unknown, kind: 'worldbook' | 'character'): ReviewEntity | null {
+function parseEntityBody(content: unknown, kind: WorkshopEntityEntryKind): ReviewEntity | null {
   const submitted = parseEntity(content, kind);
   if (submitted !== null) return submitted;
   const patched = workshopPatchedEntryContentSchema(kind, 'authored')
@@ -420,10 +406,9 @@ function parseEntityBody(content: unknown, kind: 'worldbook' | 'character'): Rev
 
 /** Worldbook and Character entries share the entity body, media gallery and Markdown. */
 export function entityReviewKind(
-  presentation: EntityPresentation & Readonly<{ kind: 'worldbook' | 'character' }>,
+  presentation: EntityPresentation,
 ): ReviewEntryKind {
   return {
-    label: presentation.label,
     detail(entry, submissionId) {
       const entity = parseEntityBody(entry.content, presentation.kind);
       return entity === null ? null : <WorldbookEntryContent entity={entity} submissionId={submissionId} />;

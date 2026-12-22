@@ -1,6 +1,7 @@
 'use client';
 import { useLocale } from '@daoyuan/i18n/react';
 import type { ValidationLocatorV1 } from '@daoyuan/rules/findings';
+import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 import type { MouseEvent } from 'react';
 
 import { reviewLocatorLabel, reviewLocatorTargetId } from './locator';
@@ -18,14 +19,7 @@ export function LocatorLink({ locator, onContentNavigate, onRelationsNavigate, p
 
   function navigate(event: MouseEvent<HTMLAnchorElement>): void {
     const onNavigate = locator.area === 'relations' ? onRelationsNavigate : onContentNavigate;
-    if (
-      !onNavigate
-      || event.button !== 0
-      || event.metaKey
-      || event.altKey
-      || event.ctrlKey
-      || event.shiftKey
-    ) return;
+    if (!onNavigate || !isPlainPrimaryClick(event)) return;
     event.preventDefault();
     onNavigate(targetId);
   }

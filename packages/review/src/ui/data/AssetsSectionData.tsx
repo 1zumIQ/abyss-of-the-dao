@@ -13,6 +13,8 @@ import {
   ReviewSkeleton,
 } from '@daoyuan/review/ui/display/ReviewSection';
 
+import { reviewSubmissionAssetPreviewApiPath } from '@daoyuan/review/ui/routes';
+
 import { useReviewSectionPage } from './use-review-section-page';
 
 /** The image asset section uses a horizontal virtual gallery. review-asset-{id} thumbnail anchors support validation deep links; selection opens a lightbox. */
@@ -38,7 +40,7 @@ export function AssetsSectionData({
               anchorId: `review-asset-${assetId}`,
               height: asset.preview.height,
               label: asset.label,
-              url: `/workshop/api/review/submissions/${submissionId}/assets/${assetId}/preview`,
+              url: reviewSubmissionAssetPreviewApiPath(submissionId, assetId),
               width: asset.preview.width,
             }))}
           />

@@ -1,42 +1,31 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import type { ScriptReviewAvailableAnalysisView } from './analysis-view';
 import {
   SCRIPT_REVIEW_TOOL_STAGES,
   scriptReviewAnalysisStageSchema,
   scriptReviewAttemptSettled,
   type ScriptReviewAnalysisStage,
-  type ScriptReviewAttemptStatus,
   type ScriptReviewFailureDataV1,
   type ScriptReviewToolStage,
 } from './attempt';
 import {
+  SCRIPT_REVIEW_RISK_LEVELS,
   scriptReviewAgentRouting,
   scriptReviewReportIsComplete,
+  scriptReviewStageIncomplete,
   scriptReviewStrongestRisk,
   type ScriptReviewAgentRouting,
   type ScriptReviewComment,
   type ScriptReviewReportDataV1,
 } from './report';
 
-/** What the page could read of an attempt's formal report. */
-export type ScriptReviewReportAvailability =
-  | Readonly<{ kind: 'none' }>
-  /** A report is recorded, but it could not be read or verified. */
-  | Readonly<{ kind: 'unavailable' }>
-  | Readonly<{ kind: 'present'; report: ScriptReviewReportDataV1 }>;
-
-/** The attempt facts the report panel shows; never its report's storage descriptor. */
-export type ScriptReviewPanelAttempt = Readonly<{
-  attemptId: string;
-  status: ScriptReviewAttemptStatus;
-  failure: ScriptReviewFailureDataV1 | null;
-}>;
-
-/** Everything the report panel presents for one submission's analysis. */
+/** What the report panel presents of one submission's analysis view, whose schema already binds the report to its attempt. */
 export type ScriptReviewPresentationInput = Readonly<{
   /** `null` when no analysis attempt is recorded. */
-  attempt: ScriptReviewPanelAttempt | null;
-  report: ScriptReviewReportAvailability;
+  attempt: Pick<NonNullable<ScriptReviewAvailableAnalysisView['attempt']>, 'attemptId' | 'status' | 'failure'> | null;
+  report: ScriptReviewAvailableAnalysisView['report'];
   /** Script entry names by entry ID; the entry ID alone identifies a script without one. */
-  scriptNames?: Readonly<Record<string, string>>;
+  scriptNames?: ScriptReviewAvailableAnalysisView['scriptNames'];
 }>;
 
 /** Untrusted text split so hidden characters show as visible markers. */
@@ -167,8 +156,6 @@ export type ScriptReviewCodeHunk = Readonly<{
   segments: readonly ScriptReviewCodeSegment[];
 }>;
 
-const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const satisfies Record<ScriptReviewRiskLevel, number>;
-
 /** Lines shown on each side of the cited code. */
 const CONTEXT_LINES = 5;
 /** Keeps a very long citation from burying its surroundings. */
@@ -260,7 +247,7 @@ function rangeHunk(range: CodeRange, sourceLines: readonly string[], previousLas
     addAt(starts, Math.max(range.first, comment.location.startLine), comment.riskLevel);
     addAt(ends, lastCited + 1, comment.riskLevel);
   }
-  const active = { high: 0, medium: 0, low: 0 };
+  const active: Record<ScriptReviewRiskLevel, number> = { high: 0, medium: 0, low: 0 };
   const segments: ScriptReviewCodeSegment[] = [];
   let pending: ScriptReviewCodeLine[] = [];
   const start = range.alone ? range.placements[0]!.comment.location : null;
@@ -272,7 +259,7 @@ function rangeHunk(range: CodeRange, sourceLines: readonly string[], previousLas
     pending.push({
       number,
       text: markScriptReviewHiddenCharacters(clipLine(text, start?.startLine === number ? start.startColumn - 1 : 0)),
-      risk: active.high > 0 ? 'high' : active.medium > 0 ? 'medium' : active.low > 0 ? 'low' : null,
+      risk: SCRIPT_REVIEW_RISK_LEVELS.find((level) => active[level] > 0) ?? null,
     });
     const comments = commentsAt.get(number);
     if (comments) {
@@ -343,14 +330,10 @@ export function buildScriptReviewCodeHunks(
 function compareComments(left: ScriptReviewComment, right: ScriptReviewComment): number {
   const leftView = left.view.kind === 'original' ? '' : left.view.derivedViewId;
   const rightView = right.view.kind === 'original' ? '' : right.view.derivedViewId;
-  return compareText(leftView, rightView)
+  return compareUtf16CodeUnits(leftView, rightView)
     || left.location.startLine - right.location.startLine
     || left.location.startColumn - right.location.startColumn
-    || RISK_ORDER[left.riskLevel] - RISK_ORDER[right.riskLevel];
-}
-
-function compareText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
+    || SCRIPT_REVIEW_RISK_LEVELS.indexOf(left.riskLevel) - SCRIPT_REVIEW_RISK_LEVELS.indexOf(right.riskLevel);
 }
 
 function stageRows(report: ScriptReviewReportDataV1): readonly ScriptReviewStageRow[] {
@@ -386,7 +369,7 @@ function reportBody(
   // A stable sort keeps the report's order among otherwise equal comments.
   const ordered = report.comments
     .map((comment, index) => ({ comment, index }))
-    .sort((left, right) => compareText(left.comment.entryId, right.comment.entryId)
+    .sort((left, right) => compareUtf16CodeUnits(left.comment.entryId, right.comment.entryId)
       || compareComments(left.comment, right.comment));
   const scripts: { entryId: string; name: string | null; comments: ScriptReviewCommentView[] }[] = [];
   for (const { comment, index } of ordered) {
@@ -408,7 +391,7 @@ function reportBody(
     snapshotHash: report.snapshotHash,
     complete: attemptCompleted && scriptReviewReportIsComplete(report),
     stages,
-    incompleteStages: stages.filter(({ outcome }) => outcome === 'failed' || outcome === 'not_attempted'),
+    incompleteStages: stages.filter(scriptReviewStageIncomplete),
     agent: report.agent,
     routing: scriptReviewAgentRouting(report),
     overallReview: report.overallReview === null ? null : namedOverallReview(report.overallReview, scriptNames),
@@ -422,10 +405,10 @@ function reportBody(
           entryId,
           name: nameOf(entryId),
           risks: [...risks].sort((left, right) => right.probability - left.probability
-            || compareText(left.questionId, right.questionId)),
+            || compareUtf16CodeUnits(left.questionId, right.questionId)),
         }))
         .sort((left, right) => scriptReviewStrongestRisk([right]) - scriptReviewStrongestRisk([left])
-          || compareText(left.entryId, right.entryId)),
+          || compareUtf16CodeUnits(left.entryId, right.entryId)),
     },
     configuration: report.configuration,
   };
@@ -433,15 +416,15 @@ function reportBody(
 
 /**
  * Derives what the report panel shows from the attempt and its report. The
- * report's own stages decide completeness, a report is shown only for the
- * attempt it was saved for, and pending or running attempts show no report.
+ * report's own stages decide completeness, and pending or running attempts
+ * show no report.
  */
 export function buildScriptReviewReportView(input: ScriptReviewPresentationInput): ScriptReviewReportView {
   const { attempt, report } = input;
   if (attempt === null) return { state: 'no_attempt' };
   const { attemptId, status, failure } = attempt;
   if (!scriptReviewAttemptSettled(status)) return { state: status, attemptId };
-  const saved = report.kind === 'present' && report.report.attemptId === attemptId ? report.report : null;
+  const saved = report.kind === 'present' ? report.report : null;
   const scriptNames = input.scriptNames ?? {};
   if (status === 'completed') {
     return saved === null

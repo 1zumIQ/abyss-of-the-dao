@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
+import { SCRIPT_REVIEW_VIEW_TOKEN_PREFIX } from '@daoyuan/script-review/domain/analysis-view';
 import {
   scriptReviewAttemptSettled,
   type ScriptReviewAttemptStatus,
@@ -13,7 +14,6 @@ import type {
 
 import type { ScriptReviewAttempt } from './persistence';
 
-const TOKEN_PREFIX = 'script_review_view_v1_';
 const TOKEN_DOMAIN = 'daoyuan.workshop.script-review-view.v1\0';
 
 /** A view a reviewer can be shown; `not_shown` is the absence of a token. */
@@ -37,7 +37,7 @@ export function mintScriptReviewViewToken(submissionId: string, state: ScriptRev
   const digest = createHash('sha256')
     .update(`${TOKEN_DOMAIN}${submissionId}\0${tokenFields(state).join('\0')}`, 'utf8')
     .digest('base64url');
-  return `${TOKEN_PREFIX}${digest}`;
+  return `${SCRIPT_REVIEW_VIEW_TOKEN_PREFIX}${digest}`;
 }
 
 /**

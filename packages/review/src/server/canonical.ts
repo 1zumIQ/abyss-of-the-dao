@@ -2,14 +2,12 @@ import 'server-only';
 
 import {
   reviewDecisionDetailsCodec,
-  reviewFeedbackCodec,
   type ReviewDecisionDetailsDataV1,
 } from '@daoyuan/review/domain';
 import {
   publicationBuildPlanCodec,
   type FrozenPublicationPlan,
 } from '@daoyuan/publication/domain/build-plan';
-import type { ReviewFeedbackV1 } from '@daoyuan/review/domain/feedback';
 import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 
 function encodeCanonicalEnvelope<Envelope>(envelope: Envelope): Readonly<{
@@ -31,10 +29,6 @@ export function hashPersistedReviewEnvelope(value: unknown): string {
 
 export function encodeReviewDecisionDetails(details: ReviewDecisionDetailsDataV1) {
   return encodeCanonicalEnvelope(reviewDecisionDetailsCodec.encode(details));
-}
-
-export function encodeReviewFeedback(feedback: ReviewFeedbackV1) {
-  return encodeCanonicalEnvelope(reviewFeedbackCodec.encode(feedback));
 }
 
 export function encodePublicationBuildPlan(plan: FrozenPublicationPlan) {

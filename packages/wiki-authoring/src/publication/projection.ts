@@ -7,6 +7,7 @@ import {
   wikiDatasetManifestCodec,
   projectWikiWorkshopCitationIndex,
   wikiEntryDocumentCodec,
+  wikiEntryOwnSource,
   wikiWorkshopCharacterIndexCodec,
   wikiWorkshopCitationIndexCodec,
   wikiWorkshopEntryIndexCodec,
@@ -16,6 +17,7 @@ import {
   type WikiDatasetEntrySummary,
   type WikiDatasetPresentation,
   type WikiEntryDocument,
+  type WikiEntryOwnSource,
   type WikiResourceRevision,
   type WikiWorkshopCharacterSummary,
   type WikiWorkshopLoreSummary,
@@ -271,14 +273,6 @@ function resourceOfBytes(bytes: string): WikiResource {
 }
 
 /**
- * The revision a publication stores a revision row's document under, or null
- * when the document cannot be decoded.
- */
-export function wikiEntryDocumentRevision(document: unknown): WikiResourceRevision | null {
-  return readWikiEntryRevisionDocument(document)?.revision ?? null;
-}
-
-/**
  * One decode of a revision row's document: its data and the revision a
  * publication stores it under. Null when the document cannot be decoded.
  */
@@ -303,7 +297,7 @@ function characterSummary(data: Pick<Extract<WikiEntryDocument, { kind: 'charact
 function projectRevision(entryId: string, revision: WikiSelectedRevision): Readonly<{
   document: WikiResource;
   data: WikiEntryDocument;
-  source: Extract<WikiEntryDocument['sources'][number], { kind: 'workshop' }>;
+  source: Extract<WikiEntryOwnSource, { kind: 'workshop' }>;
 }> | WikiPublicationSourceError {
   const decoded = wikiEntryDocumentCodec.safeDecode(revision.document);
   if (!decoded.success) {
@@ -313,10 +307,10 @@ function projectRevision(entryId: string, revision: WikiSelectedRevision): Reado
     );
   }
   const data = decoded.data.data;
-  const [source] = data.sources;
+  const source = wikiEntryOwnSource(data);
   if (
     data.id !== workshopWikiEntryId(entryId)
-    || source?.kind !== 'workshop'
+    || source.kind !== 'workshop'
     || source.entryId !== entryId
     || source.releaseId !== revision.sourceReleaseId
   ) {
@@ -513,7 +507,7 @@ export function projectWorkshopSearch(search: WorkshopSearch): Readonly<{
     manifest,
     reference: {
       manifest: manifest.revision,
-      artifacts: search.artifacts.map(({ scope, kind, revision }) => ({ scope, kind, resource: revision })),
+      artifacts: [...search.artifacts],
     },
   };
 }

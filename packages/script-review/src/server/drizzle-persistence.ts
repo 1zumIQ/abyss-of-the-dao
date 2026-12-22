@@ -7,7 +7,6 @@ import {
   isWorkshopReplacementEntry,
   isWorkshopScriptEntry,
   workshopScriptEntryIds,
-  workshopScriptEntrySources,
 } from '@daoyuan/domain/entry-content/facts';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import {
@@ -44,7 +43,6 @@ import type {
   ScriptReviewPersistenceFailureCode,
   ScriptReviewPersistenceResult,
   ScriptReviewReplacementOriginalReader,
-  ScriptReviewScriptSource,
   ScriptReviewSubject,
   SettleScriptReviewAttemptRecord,
 } from './persistence';
@@ -287,24 +285,6 @@ const readSubmittedScriptEntries = Effect.fn('script-review.read-submitted-scrip
   return Object.freeze({ ok: true, value: { content, scripts } });
 });
 
-function readSubmissionScripts(readers: ScriptSourceReaders) {
-  return Effect.fn('script-review.read-submission-scripts')(function* (
-    transaction: WorkshopDatabaseTransaction,
-    snapshot: SubmissionSnapshot,
-  ): Result<ScriptReviewDeferredRead<readonly ScriptReviewScriptSource[]>> {
-    const opened = yield* openSubmittedScriptEntries(transaction, snapshot, readers);
-    if (!opened.ok) return opened;
-    return Object.freeze({
-      ok: true,
-      value: promiseFunction(Effect.fn('script-review.read-submission-script-sources')(function* (): Result<readonly ScriptReviewScriptSource[]> {
-        const read = yield* portStep(() => opened.value());
-        if (!read.ok) return read;
-        return decode(() => workshopScriptEntrySources(read.value.scripts));
-      })),
-    });
-  });
-}
-
 function readSubmissionReviewSubject(readers: ScriptSourceReaders) {
   return Effect.fn('script-review.read-submission-review-subject')(function* (
     transaction: WorkshopDatabaseTransaction,
@@ -508,7 +488,7 @@ const listSubmissionAttempts = Effect.fn('script-review.list-submission-attempts
 /**
  * `entryContent` resolves a package's private Regex/script resources and
  * `replacementOriginals` the published originals that script replacements
- * patch. Only the source and subject reads use them; paths that read script
+ * patch. Only the review subject read uses them; paths that read script
  * entry IDs or names do not need them. Without `replacementOriginals` a
  * submission with a script replacement fails its source reads closed.
  */
@@ -523,7 +503,6 @@ export function createDrizzleScriptReviewAttemptPersistence(options: Readonly<{
   return Object.freeze({
     readSubmissionScriptEntryIds: promiseFunction(readSubmissionScriptEntryIds),
     readSubmissionScriptNames: promiseFunction(readSubmissionScriptNames),
-    readSubmissionScripts: promiseFunction(readSubmissionScripts(readers)),
     readSubmissionReviewSubject: promiseFunction(readSubmissionReviewSubject(readers)),
     admitInitialAttempt: promiseFunction(admitInitialAttempt),
     admitRetryAttempt: promiseFunction(admitRetryAttempt),

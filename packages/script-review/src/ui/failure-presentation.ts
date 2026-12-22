@@ -1,4 +1,9 @@
 import { defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
+import {
+  scriptReviewAnalysisStageSchema,
+  scriptReviewStageFailureCode,
+  type ScriptReviewAnalysisStage,
+} from '@daoyuan/script-review/domain/attempt';
 
 const messages = defineMessages({
   en: {
@@ -15,7 +20,7 @@ const messages = defineMessages({
     toolFailed: 'The analysis tool didn\'t finish. Checks are incomplete.',
     outputInvalid: 'This step returned an unusable result. Checks are incomplete.',
     capacity: 'Input or result exceeds this step’s capacity. Checks are incomplete.',
-    budget: 'The review Agent used its model step budget before giving an acceptable answer. Checks are incomplete.',
+    budget: 'The review Agent used its model step or token budget before giving an acceptable answer. Checks are incomplete.',
     derivedView: 'A derived source view couldn\'t be read. Checks are incomplete.',
     classifier: 'Risk classification unavailable. Checks are incomplete.',
     refused: 'The classifier declined a script. Checks are incomplete.',
@@ -38,7 +43,7 @@ const messages = defineMessages({
     toolFailed: '分析工具未完成运行，检查未完成。',
     outputInvalid: '此步骤结果无法使用，检查未完成。',
     capacity: '输入或结果超出此步骤容量，检查未完成。',
-    budget: '审查 Agent 在给出可接受的回答前用完了模型步数预算，检查未完成。',
+    budget: '审查 Agent 在给出可接受的回答前用完了模型步数或 token 预算，检查未完成。',
     derivedView: '无法读取某个派生源码视图，检查未完成。',
     classifier: '风险分类不可用，检查未完成。',
     refused: '分类器拒绝分析某个脚本，检查未完成。',
@@ -49,9 +54,23 @@ const messages = defineMessages({
   },
 });
 
+/** What an analysis stage that kept failing means to the reader. */
+const stageFailureKeys: Readonly<Record<ScriptReviewAnalysisStage, keyof typeof messages.en>> = {
+  precheck: 'source',
+  original_scan: 'toolFailed',
+  deobfuscation: 'toolFailed',
+  derived_scan: 'toolFailed',
+  classification: 'classifier',
+  agent_review: 'toolFailed',
+};
+
 // Recorded diagnostic text is evidence, not interface copy. Only known codes
 // choose a reason; a new code must not expose its stored English message.
 const failureKeys: Readonly<Record<string, keyof typeof messages.en>> = {
+  ...Object.fromEntries(scriptReviewAnalysisStageSchema.options.flatMap((stage) => [
+    [scriptReviewStageFailureCode(stage, 'FAILED'), stageFailureKeys[stage]],
+    [scriptReviewStageFailureCode(stage, 'OUTPUT_INVALID'), 'outputInvalid' as const],
+  ])),
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE: 'source',
   SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE: 'replacementOriginal',
   SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID: 'replacementPatch',
@@ -71,15 +90,6 @@ const failureKeys: Readonly<Record<string, keyof typeof messages.en>> = {
   SCRIPT_REVIEW_WEBCRACK_PARSE_FAILED: 'parse',
   SCRIPT_REVIEW_JS_X_RAY_FAILED: 'toolFailed',
   SCRIPT_REVIEW_WEBCRACK_FAILED: 'toolFailed',
-  SCRIPT_REVIEW_ORIGINAL_SCAN_FAILED: 'toolFailed',
-  SCRIPT_REVIEW_DEOBFUSCATION_FAILED: 'toolFailed',
-  SCRIPT_REVIEW_DERIVED_SCAN_FAILED: 'toolFailed',
-  SCRIPT_REVIEW_AGENT_REVIEW_FAILED: 'toolFailed',
-  SCRIPT_REVIEW_ORIGINAL_SCAN_OUTPUT_INVALID: 'outputInvalid',
-  SCRIPT_REVIEW_DEOBFUSCATION_OUTPUT_INVALID: 'outputInvalid',
-  SCRIPT_REVIEW_DERIVED_SCAN_OUTPUT_INVALID: 'outputInvalid',
-  SCRIPT_REVIEW_CLASSIFICATION_OUTPUT_INVALID: 'outputInvalid',
-  SCRIPT_REVIEW_AGENT_REVIEW_OUTPUT_INVALID: 'outputInvalid',
   SCRIPT_REVIEW_AGENT_LOCATION_INVALID: 'outputInvalid',
   SCRIPT_REVIEW_JS_X_RAY_OUTPUT_TOO_LARGE: 'capacity',
   SCRIPT_REVIEW_WEBCRACK_OUTPUT_TOO_LARGE: 'capacity',

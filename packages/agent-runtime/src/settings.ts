@@ -64,6 +64,11 @@ function columns(table: string, error: z.ZodError): string[] {
   return [...new Set(error.issues.map(({ path }) => [table, ...path.map(String)].join('.')))];
 }
 
+/** Whether AI Gateway holds the provider credentials, whichever API the access speaks through it. */
+export function agentAccessThroughGateway(access: AgentProvider['access']): boolean {
+  return access === 'ai-gateway' || access === 'ai-gateway-anthropic' || access === 'ai-gateway-openai';
+}
+
 /**
  * The Agent model identity a result records: access method, provider row,
  * model and effort. Base URLs and keys are never part of it.
@@ -107,7 +112,7 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
     api_key_secret: secretNameSchema.nullable(),
   }).superRefine((row, context) => {
     const issue = (column: string, message: string) => context.addIssue({ code: 'custom', path: [column], message });
-    if (row.access === 'ai-gateway' || row.access === 'ai-gateway-anthropic' || row.access === 'ai-gateway-openai') {
+    if (agentAccessThroughGateway(row.access)) {
       // AI Gateway holds the provider credentials and has no base URL of its own.
       if (row.base_url !== null) issue('base_url', 'AI Gateway access has no base URL');
       if (row.api_key_secret !== null) issue('api_key_secret', 'AI Gateway access needs no key');

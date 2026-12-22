@@ -98,6 +98,14 @@ export const scriptReviewFailureCodec = createSingleVersionEnvelopeCodec({
   dataSchema: scriptReviewFailureDataSchemaV1,
 });
 
+/** The code of a stage that kept failing, or whose result was unusable, which any stage can record. */
+export function scriptReviewStageFailureCode(
+  stage: ScriptReviewAnalysisStage,
+  kind: 'FAILED' | 'OUTPUT_INVALID',
+): string {
+  return `SCRIPT_REVIEW_${stage.toUpperCase()}_${kind}`;
+}
+
 /** A failure an analysis stage reports about itself; settlement records its stage. */
 export const scriptReviewStageFailureSchema = scriptReviewFailureDataSchemaV1.omit({ stage: true });
 

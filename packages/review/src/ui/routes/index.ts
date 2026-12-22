@@ -1,11 +1,10 @@
-import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
-import { encodeBase64Url } from '@daoyuan/schema/base64';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { encodeCanonicalCursor } from '@daoyuan/schema/canonical-cursor';
 import type { Route } from 'next';
 
 import {
+  DEFAULT_REVIEW_DESK_PAGE_SIZE,
   listReviewDecisionsQuerySchemaV1,
   listReviewQueueQuerySchemaV1,
   reviewSubmissionIdSchema,
@@ -18,13 +17,10 @@ import {
   releasePublicationIdSchema,
 } from '@daoyuan/publication/domain/release-publication';
 import {
+  WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE,
   workshopPublicationOperationsQuerySchema,
   type WorkshopPublicationOperationsQuery,
 } from '@daoyuan/publication/domain/browser-transport';
-
-function base64UrlUtf8(value: string): string {
-  return encodeBase64Url(new TextEncoder().encode(value));
-}
 
 function withSearch(pathname: string, search: URLSearchParams): string {
   const value = search.toString();
@@ -32,12 +28,6 @@ function withSearch(pathname: string, search: URLSearchParams): string {
 }
 
 /* Review queue */
-
-function encodeReviewQueueCursor(
-  cursor: NonNullable<ListReviewQueueQueryV1['data']['cursor']>,
-): string {
-  return base64UrlUtf8(requireCanonicalJson(cursor));
-}
 
 function queueSearch(rawQuery: ListReviewQueueQueryV1): URLSearchParams {
   const query = listReviewQueueQuerySchemaV1.parse(rawQuery).data;
@@ -47,9 +37,9 @@ function queueSearch(rawQuery: ListReviewQueueQueryV1): URLSearchParams {
   }
   if (query.lane !== 'all') search.set('lane', query.lane);
   if (query.cursor) {
-    search.set('cursor', encodeReviewQueueCursor(query.cursor));
+    search.set('cursor', encodeCanonicalCursor(query.cursor));
   }
-  if (query.limit !== 30) search.set('limit', String(query.limit));
+  if (query.limit !== DEFAULT_REVIEW_DESK_PAGE_SIZE) search.set('limit', String(query.limit));
   return search;
 }
 
@@ -67,14 +57,6 @@ export function reviewDeskViewPath(
   return withSearch('/workshop/review', search) as Route;
 }
 
-export function reviewQueueFilterPath(
-  packageType: 'all' | WorkshopPackageType,
-): Route {
-  return publicPageRoute(packageType === 'all'
-    ? '/workshop/review'
-    : `/workshop/review?packageType=${packageType}`);
-}
-
 export function reviewQueuePagePath(query: ListReviewQueueQueryV1): Route {
   return withSearch('/workshop/review', queueSearch(query)) as Route;
 }
@@ -89,8 +71,8 @@ function decisionsSearch(rawQuery: ListReviewDecisionsQueryV1): URLSearchParams 
   const query = listReviewDecisionsQuerySchemaV1.parse(rawQuery).data;
   const search = new URLSearchParams();
   if (query.packageType !== 'all') search.set('packageType', query.packageType);
-  if (query.cursor) search.set('cursor', base64UrlUtf8(requireCanonicalJson(query.cursor)));
-  if (query.limit !== 30) search.set('limit', String(query.limit));
+  if (query.cursor) search.set('cursor', encodeCanonicalCursor(query.cursor));
+  if (query.limit !== DEFAULT_REVIEW_DESK_PAGE_SIZE) search.set('limit', String(query.limit));
   return search;
 }
 
@@ -159,6 +141,24 @@ export function reviewSubmissionEntryApiPath(
   }`;
 }
 
+/** One submitted image, served only to its reviewers. */
+export function reviewSubmissionAssetPreviewApiPath(submissionId: string, assetId: string): string {
+  return `${reviewSubmissionApiPath(submissionId)}/assets/${encodeURIComponent(assetId)}/preview`;
+}
+
+export function reviewSubmissionReadmeApiPath(submissionId: string): string {
+  return `${reviewSubmissionApiPath(submissionId)}/readme`;
+}
+
+/** A submitted stylesheet; the route reads the archive path from its own segments. */
+export function reviewSubmissionStyleApiPath(submissionId: string, path: string): string {
+  return `${reviewSubmissionApiPath(submissionId)}/styles/${path}`;
+}
+
+export function reviewSubmissionDecisionsApiPath(submissionId: string): string {
+  return `${reviewSubmissionApiPath(submissionId)}/decisions`;
+}
+
 export function reviewSubmissionSectionApiPath(
   submissionId: string,
   rawSection: ReviewSubmissionSectionQueryV2,
@@ -191,6 +191,11 @@ export function reviewPublicationApiPath(
   }`;
 }
 
+/** Where a retry or a terminal recovery registers a new publication attempt. */
+export function reviewPublicationAttemptsApiPath(releasePublicationId: string): string {
+  return `${reviewPublicationApiPath(releasePublicationId)}/attempts`;
+}
+
 export function reviewPublicationOperationsApiPath(
   rawQuery: WorkshopPublicationOperationsQuery,
 ): string {
@@ -198,8 +203,8 @@ export function reviewPublicationOperationsApiPath(
   const search = new URLSearchParams();
   if (query.packageType !== 'all') search.set('packageType', query.packageType);
   if (query.cursor) {
-    search.set('cursor', base64UrlUtf8(requireCanonicalJson(query.cursor)));
+    search.set('cursor', encodeCanonicalCursor(query.cursor));
   }
-  if (query.limit !== 20) search.set('limit', String(query.limit));
+  if (query.limit !== WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE) search.set('limit', String(query.limit));
   return withSearch('/workshop/api/review/publications', search);
 }

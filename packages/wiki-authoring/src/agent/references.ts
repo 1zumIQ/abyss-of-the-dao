@@ -27,7 +27,8 @@ import { WIKI_SDK_REFERENCE_ROOT } from './sdk';
 const DIRECTORY_OF_KIND = Object.freeze({ character: 'characters', lore: 'lore' } as const satisfies Record<WikiEntryKind, string>);
 
 /** A version key as a path segment and a Dataset ID suffix. */
-const versionSchema = z.string().regex(/^[a-z0-9][a-z0-9.-]{0,31}$/u);
+const VERSION_PATTERN = '[a-z0-9][a-z0-9.-]{0,31}';
+const versionSchema = z.string().regex(new RegExp(`^${VERSION_PATTERN}$`, 'u'));
 const numbersSchema = z.array(z.number().int().nonnegative());
 
 /** `references/builtin/index.json`. Its shape is part of the SDK contract. */
@@ -61,7 +62,7 @@ function referencePath(version: string, kind: WikiEntryKind, number: number): st
 }
 
 const REFERENCE_PATH_PATTERN = new RegExp(
-  `^([a-z0-9][a-z0-9.-]{0,31})/(${Object.values(DIRECTORY_OF_KIND).join('|')})/(0|[1-9][0-9]{0,8})\\.md$`,
+  `^(${VERSION_PATTERN})/(${Object.values(DIRECTORY_OF_KIND).join('|')})/(0|[1-9][0-9]{0,8})\\.md$`,
   'u',
 );
 

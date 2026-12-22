@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  WIKI_CATALOG_WORKSHOP_INDEXES,
   wikiDatasetEntryDocuments,
   wikiDatasetKeyMetadataSchema,
   wikiDatasetKeys,
@@ -8,6 +9,7 @@ import {
   type WikiDatasetManifest,
 } from '@daoyuan/content/wiki-dataset';
 import { sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
+import type { VersionedEnvelopeStorageCodec } from '@daoyuan/schema/versioned-envelope';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
@@ -33,9 +35,7 @@ export function forEachStoreOperation<Item>(
   );
 }
 
-type StoredCodec<Data> = Readonly<{
-  safeDecodeJson(json: string): { success: true; data: { data: Data } } | { success: false };
-}>;
+type StoredCodec<Data> = Pick<VersionedEnvelopeStorageCodec<Data>, 'safeDecodeJson'>;
 
 /** A stored Envelope's data, or null when the key is absent or its bytes cannot be decoded. */
 export function readStored<Data>(
@@ -133,10 +133,7 @@ export function workshopResourceKeys(catalog: WikiCatalog): string[] {
   const { workshopSearch } = catalog;
   return [
     ...[
-      catalog.workshopEntries,
-      catalog.workshopCharacters,
-      catalog.workshopLore,
-      catalog.workshopCitations,
+      ...WIKI_CATALOG_WORKSHOP_INDEXES.map((field) => catalog[field]),
       workshopSearch?.manifest,
       ...catalog.datasets.map(({ projection }) => projection),
     ].flatMap((revision) => revision === undefined ? [] : [wikiDatasetKeys.resource(revision)]),

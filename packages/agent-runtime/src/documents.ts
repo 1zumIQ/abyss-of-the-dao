@@ -6,6 +6,7 @@ import { z } from 'zod';
 import {
   AGENT_DOCUMENT_PAGE_BYTES,
   AGENT_SANDBOX_SDK_ROOT,
+  AGENT_SDK_SEARCH_TOOL,
   type AgentSandbox,
 } from '@daoyuan/agent-runtime/sandbox';
 import { AGENT_TRUSTED_ROOT } from '@daoyuan/agent-runtime/workspace';
@@ -79,7 +80,7 @@ export function agentDocumentTools(
         return { found: true, path, text, nextOffset: end < bytes.length ? offset + end : null };
       })),
     }),
-    search_sdk: tool({
+    [AGENT_SDK_SEARCH_TOOL]: tool({
       description: 'Find SDK documents containing literal text. Open a returned path with read.',
       inputSchema: searchInput,
       execute: ({ directory, query }) => runPromise(Effect.gen(function* () {

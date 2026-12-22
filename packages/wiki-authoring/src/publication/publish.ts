@@ -1,11 +1,13 @@
 import 'server-only';
 
 import {
+  WIKI_CATALOG_WORKSHOP_INDEXES,
   wikiCatalogCodec,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   type WikiCatalog,
   type WikiCatalogDataset,
+  type WikiCatalogWorkshopIndex,
   type WikiDatasetKeyMetadata,
   type WikiDatasetManifest,
   type WikiResourceRevision,
@@ -21,9 +23,8 @@ import {
 } from '@daoyuan/content/workshop-search-build';
 import { canonicalJsonSha256, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { WIKI_ENTRY_SEARCH_SCOPES } from '@daoyuan/content/search';
-import { CATALOG_SEARCH_FORMAT, searchShardPrefixes } from '@daoyuan/search/contracts';
+import { isCurrentCatalogSearchFormat, searchShardPrefixes } from '@daoyuan/search/contracts';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -200,11 +201,11 @@ const publishWorkshopSearch = Effect.fn('wiki-authoring.publish-workshop-search'
   const bytes = manifestKey && (yield* portStep(() => store.get(manifestKey)));
   const decoded = bytes && sha256Utf8(bytes) === published?.manifest && workshopSearchManifestCodec.safeDecodeJson(bytes);
   const manifest = decoded && decoded.success ? decoded.data.data : undefined;
-  const reusable = manifest && requireCanonicalJson(manifest.format) === requireCanonicalJson(CATALOG_SEARCH_FORMAT)
+  const reusable = manifest && isCurrentCatalogSearchFormat(manifest.format)
     ? manifest.scopes : {};
   const search = yield* portStep((signal) => buildWorkshopSearch(projected.flatMap(({ entries }) => entries), reusable, (artifacts) =>
-    runPromise(writeNew(artifacts.map(({ scope, revision, bytes }) => ({
-      key: wikiDatasetKeys.search(revision, scope), revision, json: bytes,
+    runPromise(writeNew(artifacts.map(({ scope, resource, bytes }) => ({
+      key: wikiDatasetKeys.search(resource, scope), revision: resource, json: bytes,
     }))), { signal })));
   const { manifest: resource, reference } = projectWorkshopSearch(search);
   yield* writeNew([resource], manifest ? undefined : manifestKey);
@@ -241,6 +242,14 @@ function indexContribution(dataset: Pick<WikiProjectedWorkshopDataset, 'presenta
   return canonicalJsonSha256({ presentation, entries, editions });
 }
 
+/** What each Workshop index holds; null when no Workshop Dataset is planned. */
+const PROJECT_WORKSHOP_INDEX = {
+  workshopEntries: projectWorkshopEntryIndex,
+  workshopCharacters: projectWorkshopCharacterIndex,
+  workshopLore: projectWorkshopLoreIndex,
+  workshopCitations: projectWorkshopCitationIndex,
+} satisfies Record<WikiCatalogWorkshopIndex, (projected: readonly WikiProjectedWorkshopDataset[]) => WikiResource | null>;
+
 /**
  * Whether the served catalog's Workshop indexes and search are what this
  * publication would build: this build wrote them, they list the same
@@ -254,10 +263,7 @@ function keepsIndexes(
 ): boolean {
   const listed = previous.datasets.filter(({ source }) => source === 'workshop').map(({ datasetId }) => datasetId);
   const kept = new Set(datasetIds);
-  return previous.workshopEntries !== undefined
-    && previous.workshopCharacters !== undefined
-    && previous.workshopLore !== undefined
-    && previous.workshopCitations !== undefined
+  return WIKI_CATALOG_WORKSHOP_INDEXES.every((field) => previous[field] !== undefined)
     && previous.workshopSearch !== undefined
     && !lacksWorkshopSearch(previous)
     && listed.length === kept.size
@@ -376,11 +382,12 @@ const publishSelections = Effect.fn('wiki-authoring.publish-selections')(functio
   // one the store lost or altered is still rewritten.
   const kept = previous !== null && carriable !== null && keepsIndexes(previous.catalog, datasetIds, contributions)
     && (yield* verifiedResource(store, previous.catalog.workshopSearch?.manifest));
-  let indexes: Pick<WikiCatalog, 'workshopEntries' | 'workshopCharacters' | 'workshopLore' | 'workshopCitations' | 'workshopSearch'>;
+  const indexes: { -readonly [Field in WikiCatalogWorkshopIndex]?: WikiResourceRevision } = {};
+  let workshopSearch: WikiCatalog['workshopSearch'];
   let searchFailures: readonly string[] = [];
   if (kept) {
-    const { workshopEntries, workshopCharacters, workshopLore, workshopCitations, workshopSearch } = previous.catalog;
-    indexes = { workshopEntries, workshopCharacters, workshopLore, workshopCitations, workshopSearch };
+    for (const field of WIKI_CATALOG_WORKSHOP_INDEXES) indexes[field] = previous.catalog[field];
+    workshopSearch = previous.catalog.workshopSearch;
   } else {
     // A carried Dataset's index data is its stored projection, verified like a reused one's.
     const carriedIndexes = new Map<string, WikiProjectedWorkshopDataset>();
@@ -407,31 +414,22 @@ const publishSelections = Effect.fn('wiki-authoring.publish-selections')(functio
     const referenced = new Set(previous === null ? [] : workshopResourceKeys(previous.catalog));
     const writeNew = (resources: readonly WikiResource[], repairKey?: string) =>
       write(resources.filter(({ key }) => key === repairKey || !referenced.has(key)));
-    const writeIndex = Effect.fn('wiki-authoring.publication-write-index')(function* (index: WikiResource | null) {
-      if (index === null) return undefined;
+    for (const field of WIKI_CATALOG_WORKSHOP_INDEXES) {
+      const index = PROJECT_WORKSHOP_INDEX[field](projected);
+      if (index === null) continue;
       yield* writeNew([index]);
-      return index.revision;
-    });
-    const workshopEntries = yield* writeIndex(projectWorkshopEntryIndex(projected));
-    const workshopCharacters = yield* writeIndex(projectWorkshopCharacterIndex(projected));
-    const workshopLore = yield* writeIndex(projectWorkshopLoreIndex(projected));
-    const workshopCitations = yield* writeIndex(projectWorkshopCitationIndex(projected));
-    const workshopSearch = projected.length === 0
-      ? undefined
-      : (yield* publishWorkshopSearch(store, projected, previous?.catalog.workshopSearch, writeNew));
-    searchFailures = workshopSearch?.failures ?? [];
-    indexes = {
-      workshopEntries, workshopCharacters, workshopLore, workshopCitations, workshopSearch: workshopSearch?.reference,
-    };
+      indexes[field] = index.revision;
+    }
+    if (projected.length > 0) {
+      const search = yield* publishWorkshopSearch(store, projected, previous?.catalog.workshopSearch, writeNew);
+      searchFailures = search.failures;
+      workshopSearch = search.reference;
+    }
   }
-  const { workshopEntries, workshopCharacters, workshopLore, workshopCitations, workshopSearch } = indexes;
   const catalog = projectCatalog({
     fingerprint: plan.fingerprint,
     datasets,
-    ...(workshopEntries && { workshopEntries }),
-    ...(workshopCharacters && { workshopCharacters }),
-    ...(workshopLore && { workshopLore }),
-    ...(workshopCitations && { workshopCitations }),
+    ...indexes,
     ...(workshopSearch && { workshopSearch }),
   });
   // Rewriting an existing catalog refreshes its write time, which retention
