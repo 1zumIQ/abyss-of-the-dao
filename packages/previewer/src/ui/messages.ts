@@ -71,8 +71,8 @@ export const localPreviewMessages = defineMessages({
     'overlay.ended-reload-required.description': 'Refresh and select the card again.',
     // Shared by the diagnostic overlay and the Tavern action notice.
     'diagnostic.detail.tavernApplyRejection': 'Failed check: {reason} (code {code}).{subject}',
-    'diagnostic.detail.tavernApplyPackage': ' Extension {packageId}.',
-    'diagnostic.detail.tavernApplyEntry': ' Extension {packageId}, entry {entryId}.',
+    'diagnostic.detail.tavernApplyPackage': ' Extension {package}.',
+    'diagnostic.detail.tavernApplyEntry': ' Extension {package}, entry {entryId}.',
     'diagnostic.detail.tavernApplyReason.card-recognition-invalid': 'The card content could not be matched exactly',
     'diagnostic.detail.tavernApplyReason.proposal-plan-invalid': 'The adjustment is not fully resolved',
     'diagnostic.detail.tavernApplyReason.package-plan-invalid': 'An extension failed an unclassified plan check',
@@ -187,8 +187,8 @@ export const localPreviewMessages = defineMessages({
     'overlay.ended-reload-required.description': '请刷新后重新选择角色卡。',
     // Shared by the diagnostic overlay and the Tavern action notice.
     'diagnostic.detail.tavernApplyRejection': '未通过检查：{reason}（错误码 {code}）。{subject}',
-    'diagnostic.detail.tavernApplyPackage': '扩展 {packageId}。',
-    'diagnostic.detail.tavernApplyEntry': '扩展 {packageId}，条目 {entryId}。',
+    'diagnostic.detail.tavernApplyPackage': '扩展 {package}。',
+    'diagnostic.detail.tavernApplyEntry': '扩展 {package}，条目 {entryId}。',
     'diagnostic.detail.tavernApplyReason.card-recognition-invalid': '角色卡内容无法精确匹配',
     'diagnostic.detail.tavernApplyReason.proposal-plan-invalid': '调整方案未完全解析',
     'diagnostic.detail.tavernApplyReason.package-plan-invalid': '扩展未通过一项未分类的方案检查',

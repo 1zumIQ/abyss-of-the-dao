@@ -19,6 +19,7 @@ import {
   type LocalPreviewResolutionExplanationV1,
 } from '@daoyuan/previewer/view-model';
 
+import { plainDiagnosticEvidence, plainDiagnosticText } from '../../../testing/diagnostic-text';
 import { localPreviewDiagnosticFindingCopy } from './diagnostic-copy';
 import { localPreviewNodeLabelText } from './node-label-text';
 
@@ -162,12 +163,12 @@ function findingsText(
     return [
       copy.category,
       copy.title,
-      copy.subject,
-      ...copy.relations.map(({ text }) => text),
+      ...copy.affected.map(({ name }) => name),
+      ...copy.relations.map(({ text }) => plainDiagnosticText(text)),
       copy.explanationsIntro,
-      ...copy.explanations,
+      ...copy.explanations.map(plainDiagnosticText),
       copy.guidance,
-      ...copy.details,
+      ...copy.details.map(plainDiagnosticEvidence),
     ].filter(Boolean).join('\n');
   }).join('\n\n');
 }
@@ -177,7 +178,7 @@ function relationsText(projection: Projection, locale: Locale = 'en'): readonly 
     translate(localPreviewGraphMessages, locale, key, params)
   );
   return projection.overlay.items.flatMap((item) => (
-    localPreviewDiagnosticFindingCopy(item, projection.graph, locale, t).relations.map(({ text }) => text)
+    localPreviewDiagnosticFindingCopy(item, projection.graph, locale, t).relations.map(({ text }) => plainDiagnosticText(text))
   ));
 }
 
@@ -309,12 +310,10 @@ describe('diagnostic finding copy from projected relations', () => {
     });
 
     const english = findingsText(projection);
-    expect(english).toContain('Impact: Unrecognized extension');
     expect(english).toMatch(/Unrecognized extension.*has no available version/u);
     expect(english).not.toContain(UNKNOWN_PACKAGE_ID);
 
     const chinese = findingsText(projection, 'zh');
-    expect(chinese).toContain('影响：未识别的扩展');
     expect(chinese).toMatch(/未识别的扩展.*没有可选版本/u);
     expect(chinese).not.toMatch(/Unrecognized|available version/u);
     expect(chinese).not.toContain(UNKNOWN_PACKAGE_ID);
@@ -379,9 +378,9 @@ function overlayFixture(items: LocalPreviewDiagnosticOverlayViewModelV1['items']
 
 const removedDependencyExplanation: LocalPreviewResolutionExplanationV1 = {
   kind: 'dependency',
-  source: { kind: 'named', name: '春日主题包' },
+  source: { nodeId: 'package:one', label: { kind: 'named', name: '春日主题包' } },
   sourceVersions: { items: ['1.0.0'], total: 1 },
-  target: { kind: 'named', name: '夜间主题包' },
+  target: { nodeId: 'package:two', label: { kind: 'named', name: '夜间主题包' } },
   ranges: { items: ['^2.0.0'], total: 1 },
   targetRemoved: true,
   matchingVersions: { items: [], total: 0 },
@@ -399,18 +398,18 @@ describe('diagnostic finding copy', () => {
       omittedDetailCount: 0,
       explanations: [removedDependencyExplanation, {
         kind: 'no-versions',
-        node: { kind: 'unrecognized', subject: 'package' },
+        node: { nodeId: 'package:unknown', label: { kind: 'unrecognized', subject: 'package' } },
         lockedVersion: null,
         removed: false,
       }],
     }]);
 
     const english = findingsText(fixture);
-    expect(english).toContain('“春日主题包” v1.0.0 requires “夜间主题包” matching ^2.0.0, but “夜间主题包” is scheduled for removal.');
+    expect(english).toContain('春日主题包 v1.0.0 requires 夜间主题包 matching ^2.0.0, but 夜间主题包 is scheduled for removal.');
     expect(english).toContain('Change versions, restore required items, or adjust the selection.');
     const chinese = findingsText(fixture, 'zh');
-    expect(chinese).toContain('“春日主题包” v1.0.0 需要“夜间主题包”满足 ^2.0.0，但“夜间主题包”已准备移除。');
-    expect(chinese).toContain('“未识别的扩展”在当前锁定、移除和版本要求下没有可选版本。');
+    expect(chinese).toContain('春日主题包 v1.0.0 需要夜间主题包满足 ^2.0.0，但夜间主题包已准备移除。');
+    expect(chinese).toContain('未识别的扩展在当前锁定、移除和版本要求下没有可选版本。');
   });
 
   it('names each finding with its user-facing category and the content it affects', () => {
@@ -456,6 +455,30 @@ describe('diagnostic finding copy', () => {
     for (const words of ['Enabled content conflicts', 'Unavailable versions selected', 'Dependencies', 'Content status', 'Check coverage']) {
       expect(text).toContain(words);
     }
-    expect(text).toContain('Impact: 春日主题包, 夜间主题包 and 1 other item');
+    expect(text).toContain('春日主题包\n夜间主题包\n旧版扩展');
+  });
+
+  it('marks the items a line names, by their name in the graph, and lists only the others as affected', () => {
+    const fixture = overlayFixture([{
+      code: 'DEPENDENCY_UNSATISFIABLE',
+      severity: 'blocked',
+      nodeIds: NODES.map(({ nodeId }) => nodeId),
+      edgeIds: [],
+      unresolvedRelationIds: [],
+      details: [],
+      omittedDetailCount: 0,
+      explanations: [removedDependencyExplanation],
+    }]);
+    const copy = localPreviewDiagnosticFindingCopy(fixture.overlay.items[0]!, fixture.graph, 'en', (key, params) => (
+      translate(localPreviewGraphMessages, 'en', key, params)
+    ));
+    expect(copy.explanations[0]!.filter((part) => typeof part === 'object')).toEqual([
+      { kind: 'item', nodeId: 'package:one', text: '春日主题包' },
+      { kind: 'code', text: 'v1.0.0' },
+      { kind: 'item', nodeId: 'package:two', text: '夜间主题包' },
+      { kind: 'code', text: '^2.0.0' },
+      { kind: 'item', nodeId: 'package:two', text: '夜间主题包' },
+    ]);
+    expect(copy.affected).toEqual([{ nodeId: 'package:other', name: '旧版扩展' }]);
   });
 });

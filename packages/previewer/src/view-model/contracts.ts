@@ -976,7 +976,11 @@ const explanationNameSchema = z.string()
 const explanationFactSchema = z.string()
   .min(1)
   .max(localPreviewResolutionExplanationFactMaxLengthV1);
-const explanationNodeSchema = localPreviewNodeLabelSchema(explanationNameSchema);
+// The node ID lets the page open the item an explanation names; the label is what it says.
+const explanationNodeSchema = z.object({
+  nodeId: viewModelIdSchema,
+  label: localPreviewNodeLabelSchema(explanationNameSchema),
+});
 // Total counts every fact, including those not listed.
 const explanationListSchema = z.object({
   items: boundedArray(

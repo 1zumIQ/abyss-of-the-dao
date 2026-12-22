@@ -1008,9 +1008,9 @@ describe('local preview UI view models', () => {
 
     const explanation: LocalPreviewResolutionExplanationV1 = {
       kind: 'dependency',
-      source: { kind: 'named', name: 'Extension A' },
+      source: { nodeId: 'package:a', label: { kind: 'named', name: 'Extension A' } },
       sourceVersions: { items: ['1.0.0'], total: 1 },
-      target: { kind: 'named', name: 'Extension B' },
+      target: { nodeId: 'package:b', label: { kind: 'named', name: 'Extension B' } },
       ranges: { items: ['^1.0.0'], total: 1 },
       targetRemoved: false,
       matchingVersions: { items: [], total: 0 },
@@ -1079,8 +1079,8 @@ describe('local preview UI view models', () => {
           (_, index): LocalPreviewResolutionExplanationV1 => ({
             kind: 'locked',
             node: {
-              kind: 'named',
-              name: `${index}${'界'.repeat(localPreviewResolutionExplanationNameMaxLengthV1 - 1)}`,
+              nodeId: `package:${index}`,
+              label: { kind: 'named', name: `${index}${'界'.repeat(localPreviewResolutionExplanationNameMaxLengthV1 - 1)}` },
             },
             version: '1'.repeat(localPreviewResolutionExplanationFactMaxLengthV1),
           }),
