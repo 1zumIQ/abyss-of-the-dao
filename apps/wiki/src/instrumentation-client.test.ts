@@ -71,7 +71,7 @@ describe('Wiki browser error reporting', () => {
       wiki.writeErrorReportingPreference(true);
       await vi.dynamicImportSettled();
       const { AuthProvider, useAuth } = await import('@daoyuan/auth/wiki/client');
-      const { reportWikiClientFailure } = await import('@daoyuan/wiki-observability/client');
+      const { reportWikiAuthFailure } = await import('@/app/composition/auth-failure-reporting');
       const error = new TypeError('Auth connection interrupted');
       vi.stubGlobal('fetch', vi.fn(async () => {
         if (kind === 'network') throw error;
@@ -83,22 +83,25 @@ describe('Wiki browser error reporting', () => {
       }));
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       function Status() { return createElement('output', null, useAuth().status); }
-      const view = render(createElement(AuthProvider, {
-        reportFailure: (failure: unknown, report: { failureId?: string; details: Record<string, unknown> }) => (
-          reportWikiClientFailure(failure, 'auth', report)
-        ),
-      }, createElement(Status)));
+      const view = render(createElement(AuthProvider, { reportFailure: reportWikiAuthFailure }, createElement(Status)));
       await waitFor(() => expect(view.getByText('error')).toBeTruthy());
       await getClient()!.flush(1_000);
 
       expect(outgoingEvents()).toHaveLength(1);
       const event = outgoingEvents()[0]!;
       expect(event.contexts?.wiki).toMatchObject({
-        operation: 'auth', details: {
-          stage: 'session-confirmation',
-          reason: { network: 'network', json: 'response-not-json', schema: 'invalid-schema', server: 'server-unavailable' }[kind],
+        operation: 'auth',
+        stage: 'session-confirmation',
+        reason: { network: 'network', json: 'response-not-json', schema: 'invalid-schema', server: 'server-unavailable' }[kind],
+        details: {
+          // A page that never confirmed a session reports that, not a sign-out.
+          sessionBefore: 'unknown',
+          attempts: kind === 'network' || kind === 'server' ? 4 : 1,
           ...(kind === 'server' ? { status: 503 } : {}),
         },
+      });
+      expect(event.tags).toMatchObject({
+        'daoyuan.operation': 'auth', 'daoyuan.stage': 'session-confirmation', 'daoyuan.reason': event.contexts?.wiki?.reason,
       });
       if (kind === 'network') {
         expect(event.exception?.values).toEqual(expect.arrayContaining([
@@ -119,7 +122,7 @@ describe('Wiki browser error reporting', () => {
       if (kind !== 'no-consent') wiki.writeErrorReportingPreference(true);
       await vi.dynamicImportSettled();
       const { AuthProvider, useAuth } = await import('@daoyuan/auth/wiki/client');
-      const { reportWikiClientFailure } = await import('@daoyuan/wiki-observability/client');
+      const { reportWikiAuthFailure } = await import('@/app/composition/auth-failure-reporting');
       const { encodeAuthSessionResponse } = await import('@daoyuan/auth/contracts');
       vi.stubGlobal('fetch', vi.fn(async () => {
         if (kind === 'no-consent') throw new TypeError('Offline without consent');
@@ -128,11 +131,7 @@ describe('Wiki browser error reporting', () => {
       }));
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       function Status() { return createElement('output', null, useAuth().status); }
-      const view = render(createElement(AuthProvider, {
-        reportFailure: (failure: unknown, report: { failureId?: string; details: Record<string, unknown> }) => (
-          reportWikiClientFailure(failure, 'auth', report)
-        ),
-      }, createElement(Status)));
+      const view = render(createElement(AuthProvider, { reportFailure: reportWikiAuthFailure }, createElement(Status)));
       await waitFor(() => expect(view.getByText(kind === 'anonymous' ? 'unauthenticated' : 'error')).toBeTruthy());
       await getClient()?.flush(1_000);
       expect(outgoingEvents()).toHaveLength(0);
@@ -167,11 +166,42 @@ describe('Wiki browser error reporting', () => {
     expect(outgoingEvents()).toHaveLength(1);
     expect(outgoingEvents()[0]?.contexts?.wiki).toMatchObject({
       operation: 'catalog_asset_read',
-      details: { pathname, resource: 'character', version: 'v53', kind: 'network' },
+      stage: 'transport',
+      reason: 'request-failed',
+      httpStatus: null,
+      details: { pathname, resource: 'character', version: 'v53' },
     });
     expect(outgoingEvents()[0]?.exception?.values).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: cause.name, value: cause.message }),
     ]));
+  });
+
+  it('groups one catalog failure across browser wordings and apart from another failure of the same read', async () => {
+    const wiki = await startWiki('true');
+    wiki.writeErrorReportingPreference(true);
+    await vi.dynamicImportSettled();
+    const { requestWikiCatalogData } = await import('@/shared/catalog/http');
+    const { modalCharacterAssetCodec } = await import('@/features/modal/assets/contracts');
+    const { WIKI_CATALOG_PROJECTION_REVISION_HEADER } = await import('@/shared/catalog/projection-contracts');
+    const interrupted = () => new Response(new ReadableStream({
+      pull(controller) { controller.error(new TypeError('Load failed')); },
+    }), { headers: { [WIKI_CATALOG_PROJECTION_REVISION_HEADER]: 'fixture' } });
+    const responses = [
+      () => { throw new TypeError('Failed to fetch'); },
+      () => { throw new TypeError('Load failed'); },
+      interrupted,
+    ];
+    for (const respond of responses) {
+      vi.stubGlobal('fetch', vi.fn(async () => respond()));
+      await requestWikiCatalogData('/catalog', modalCharacterAssetCodec, { sourceVersion: 'v53', revision: 'fixture' })
+        .catch(() => undefined);
+    }
+    await getClient()!.flush(1_000);
+
+    const [chrome, safari, response] = outgoingEvents();
+    expect(chrome?.fingerprint).toEqual(['wiki', 'catalog_data_read', 'request-failed', 'transport']);
+    expect(safari?.fingerprint).toEqual(chrome?.fingerprint);
+    expect(response?.fingerprint).toEqual(['wiki', 'catalog_data_read', 'response-interrupted', 'response']);
   });
 
   it.each([
@@ -186,8 +216,8 @@ describe('Wiki browser error reporting', () => {
     expect(getClient()).toBeUndefined();
 
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const failure = wiki.reportWikiClientFailure(new Error('local failure'), 'render_share');
-    expect(output.mock.calls[0]?.[0]).toContain(failure.failureId);
+    const failureId = wiki.reportWikiClientFailure(new Error('local failure'), { operation: 'render_share' });
+    expect(output.mock.calls[0]?.[0]).toContain(failureId);
     expect(delivered).toEqual([]);
   });
 
@@ -211,17 +241,17 @@ describe('Wiki browser error reporting', () => {
 
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const error = Object.assign(new Error('share lookup failed'), { reason: 'redis unavailable' });
-    const failure = wiki.reportWikiClientFailure(error, 'render_share', { logToConsole: false });
+    const failureId = wiki.reportWikiClientFailure(error, { operation: 'render_share' }, { logToConsole: false });
     expect(output).not.toHaveBeenCalled();
-    expect(wiki.reportWikiClientFailure(error, 'render_share')).toBe(failure);
-    expect(wiki.reportWikiClientFailure(error, 'render_share')).toBe(failure);
+    expect(wiki.reportWikiClientFailure(error, { operation: 'render_share' })).toBe(failureId);
+    expect(wiki.reportWikiClientFailure(error, { operation: 'render_share' })).toBe(failureId);
     expect(output).toHaveBeenCalledOnce();
-    expect(output.mock.calls[0]?.[0]).toContain(failure.failureId);
+    expect(output.mock.calls[0]?.[0]).toContain(failureId);
     await client.flush(1_000);
     expect(outgoingEvents()).toHaveLength(2);
     expect(outgoingEvents()[1]).toMatchObject({
-      tags: { 'daoyuan.app': 'wiki', 'wiki.failure_id': failure.failureId, 'wiki.operation': 'render_share' },
-      contexts: { wiki: failure },
+      tags: { 'daoyuan.app': 'wiki', 'wiki.failure_id': failureId, 'wiki.operation': 'render_share' },
+      contexts: { wiki: { failureId, operation: 'render_share' } },
       exception: { values: [expect.objectContaining({ value: 'share lookup failed' })] },
     });
     expect(JSON.stringify(outgoingEvents()[1])).toContain('redis unavailable');
@@ -236,22 +266,22 @@ describe('Wiki browser error reporting', () => {
     const wiki = await startWiki('true');
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const error = new TypeError('share render failed');
-    const failure = wiki.reportWikiClientFailure(error, 'render_share');
+    const failureId = wiki.reportWikiClientFailure(error, { operation: 'render_share' });
     expect(getClient()).toBeUndefined();
 
-    const upload = wiki.sendWikiClientFailure(error, 'render_share');
+    const upload = wiki.sendWikiClientFailure(error, { operation: 'render_share' });
     wiki.writeErrorReportingPreference(true);
     await expect(upload).resolves.toBe('sent');
     expect(outgoingEvents()).toHaveLength(1);
     expect(outgoingEvents()[0]).toMatchObject({
-      tags: { 'daoyuan.app': 'wiki', 'wiki.failure_id': failure.failureId, 'wiki.operation': 'render_share' },
-      contexts: { wiki: failure, client: expect.objectContaining({ userAgent: navigator.userAgent }) },
+      tags: { 'daoyuan.app': 'wiki', 'wiki.failure_id': failureId, 'wiki.operation': 'render_share' },
+      contexts: { wiki: { failureId, operation: 'render_share' }, client: expect.objectContaining({ userAgent: navigator.userAgent }) },
       exception: { values: [expect.objectContaining({ type: 'TypeError', value: error.message })] },
     });
     expect(output).toHaveBeenCalledOnce();
 
-    expect(wiki.reportWikiClientFailure(error, 'render_share')).toBe(failure);
-    await expect(wiki.sendWikiClientFailure(error, 'render_share')).resolves.toBe('sent');
+    expect(wiki.reportWikiClientFailure(error, { operation: 'render_share' })).toBe(failureId);
+    await expect(wiki.sendWikiClientFailure(error, { operation: 'render_share' })).resolves.toBe('sent');
     await getClient()!.flush(1_000);
     expect(outgoingEvents()).toHaveLength(1);
   });
@@ -263,8 +293,8 @@ describe('Wiki browser error reporting', () => {
     await vi.waitFor(() => expect(getClient()).toBeDefined());
     const error = Object.assign(new Error('An error occurred in the Server Components render.'), { digest: '3985550598' });
 
-    wiki.reportWikiClientFailure(error, 'render_share');
-    await expect(wiki.sendWikiClientFailure(error, 'render_share')).resolves.toBe('recorded');
+    wiki.reportWikiClientFailure(error, { operation: 'render_share' });
+    await expect(wiki.sendWikiClientFailure(error, { operation: 'render_share' })).resolves.toBe('recorded');
     await getClient()!.flush(1_000);
 
     expect(outgoingEvents()).toEqual([]);

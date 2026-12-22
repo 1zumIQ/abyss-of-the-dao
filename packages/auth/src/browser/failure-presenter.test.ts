@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { presentAuthFailure, presentUserCancelled } from './failure-presenter';
-import type { AuthAdapterFailure } from './types';
+import { authFailureReason, type AuthAdapterFailure } from './types';
 
 const context = {
   surface: 'wiki-iframe',
@@ -123,3 +123,11 @@ describe('Auth failure presenter', () => {
   });
 });
 
+describe('authFailureReason', () => {
+  const failure = { kind: 'terminal', stage: 'session-confirmation', reason: 'unexpected-http-status' } as const;
+
+  it('classifies an answered status but not a flow that threw, whose exception must group on its own', () => {
+    expect(authFailureReason({ ...failure, status: 418 })).toBe('unexpected-http-status');
+    expect(authFailureReason({ ...failure, status: 0, diagnostics: { error: new Error('defect') } })).toBeUndefined();
+  });
+});

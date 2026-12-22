@@ -3,12 +3,7 @@ import 'server-only';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import {
-  readFailurePhase,
-  readRuntimeFailureFacts,
-  type FailurePhase,
-  type RuntimeFailureFacts,
-} from '@daoyuan/monitoring/failure-phase';
+import { readInterruption } from '@daoyuan/monitoring/failure-facts';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 import {
@@ -64,9 +59,19 @@ type FailureStage =
   | 'write-limit'
   | 'write-store';
 
-export type ApplauseFailureLog = Partial<FailurePhase> & Partial<RuntimeFailureFacts> & {
+/** Each route's operation, the name its failures are recorded under. */
+const APPLAUSE_OPERATIONS = {
+  write: 'apply_applause',
+  quota: 'read_applause_quota',
+  rankings: 'read_applause_rankings',
+  'weekly-rankings': 'read_applause_weekly_rankings',
+} as const satisfies Record<ApplauseRouteName, string>;
+
+/** The owner's facts; the deployment's failure record derives the rest from the error. */
+export type ApplauseFailureLog = {
   event: 'applause_api_failure';
   environment: ApplauseEnvironment | 'invalid';
+  operation: (typeof APPLAUSE_OPERATIONS)[ApplauseRouteName];
   route: ApplauseRouteName;
   method: 'GET' | 'HEAD' | 'POST' | 'OTHER';
   stage: FailureStage;
@@ -153,14 +158,13 @@ function report(
   const record: ApplauseFailureLog = {
     event: 'applause_api_failure',
     environment: services?.config.environment ?? 'invalid',
+    operation: APPLAUSE_OPERATIONS[route],
     route,
     method: logMethod(method),
     stage,
     errorCode,
     ...(errorCode === 'RATE_LIMITED' ? { sampleRate: RATE_LIMIT_LOG_SAMPLE_RATE } : {}),
     ...(reason ? { reason } : {}),
-    ...(error === undefined ? {} : readRuntimeFailureFacts(error)),
-    ...readFailurePhase(error),
   };
   if (errorCode !== 'SERVICE_UNAVAILABLE') {
     deps.logFailure(record, error);
@@ -253,9 +257,7 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
       );
       if ('error' in admitted) {
         const { error } = admitted;
-        const reason = error instanceof Error && error.name === 'TimeoutError' ? 'timeout'
-          : error instanceof Error && error.name === 'AbortError' ? 'aborted'
-          : 'store-unavailable';
+        const reason = readInterruption(error) ?? 'store-unavailable';
         return {
           ok: false,
           response: serviceUnavailable(deps, services, route, request.method, 'auth-rate-limit', head, reason, error),

@@ -7,6 +7,7 @@ import {
   type DpopTokenKeyConfig,
 } from '@daoyuan/auth/server/dpop-consumer';
 import type { AuthOriginRuntimeConfig } from '@daoyuan/auth/session/config';
+import { readInterruption } from '@daoyuan/monitoring/failure-facts';
 import * as Effect from 'effect/Effect';
 import { matchConsumerPolicyResource } from './consumer-policy';
 
@@ -15,15 +16,6 @@ export type DpopSecurityFailure = Readonly<{
   reason: 'timeout' | 'aborted' | 'store-unavailable';
   cause?: unknown;
 }>;
-
-function securityFailureReason(error: unknown): DpopSecurityFailure['reason'] {
-  // Only known runtime categories are safe to project; never forward store messages.
-  if (error instanceof Error || error instanceof DOMException) {
-    if (error.name === 'TimeoutError') return 'timeout';
-    if (error.name === 'AbortError') return 'aborted';
-  }
-  return 'store-unavailable';
-}
 
 export type DpopConsumerAuthentication =
   | {
@@ -62,7 +54,8 @@ export const authenticateDpopConsumerRequest = Effect.fn('auth.authenticate-dpop
     return {
       kind: 'unavailable',
       stage: 'auth-replay-store',
-      reason: securityFailureReason(authentication.cause),
+      // Never forwards the store's own message.
+      reason: readInterruption(authentication.cause) ?? 'store-unavailable',
       cause: authentication.cause,
     };
   }

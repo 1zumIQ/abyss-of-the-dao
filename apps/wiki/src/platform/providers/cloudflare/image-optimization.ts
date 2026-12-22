@@ -8,10 +8,7 @@ import * as Effect from 'effect/Effect';
 
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
-import {
-  readFailurePhase,
-  readRuntimeFailureFacts,
-} from '@daoyuan/monitoring/failure-phase';
+import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import { parseBareHttpOriginConfig } from '@/platform/assets/config';
 import { contentLengthExceedsLimit, readBoundedRequestBody } from '@daoyuan/http/request-body';
@@ -293,7 +290,9 @@ function logImageFailure(
       : undefined;
     return logWikiServerFailure({
       event: 'wiki_image_failure',
-      stage,
+      operation: 'optimize_image',
+      // `source` covers both the headers and the body; the recorded phase tells them apart.
+      stage: readFailurePhase(facts.error)?.phase ?? stage,
       assetPath: image.assetPath,
       width: image.width,
       ...(facts.providerStatus === undefined ? {} : { providerStatus: facts.providerStatus }),
@@ -301,10 +300,6 @@ function logImageFailure(
       ...(facts.contentType === undefined ? {} : { contentType: facts.contentType }),
       ...(Number.isSafeInteger(code) ? { providerCode: code } : {}),
       ...(facts.source ?? {}),
-      ...(facts.error === undefined ? {} : {
-        ...readRuntimeFailureFacts(facts.error),
-        ...readFailurePhase(facts.error),
-      }),
     }, facts.error);
   } catch {
     // Diagnostics never replace the image response.

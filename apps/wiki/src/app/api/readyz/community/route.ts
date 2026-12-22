@@ -1,5 +1,4 @@
 import { createProductionReadinessHandler } from '@daoyuan/monitoring/server';
-import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 import {
   createWikiProviderCacheHeaders,
 } from '#wiki/provider/cache-headers';
@@ -24,8 +23,6 @@ export const GET = createProductionReadinessHandler({
       event: 'wiki_readiness_failure',
       component: 'community',
       ...projectWikiReadinessFailure(error),
-      ...readRuntimeFailureFacts(error),
-      ...readFailurePhase(error),
     }, error);
   },
 });

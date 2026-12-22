@@ -28,7 +28,7 @@ import {
   resetApplauseRuntimeForTests,
   createWikiApplauseHandlers as createApplauseHandlers,
 } from '@/platform/applause';
-import type { ApplauseFailureLog } from '@daoyuan/applause/server/http';
+import { createServerFailureRecord, type ServerFailureRecord } from '@daoyuan/monitoring/failure-record';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 const NOW = new Date('2026-07-23T08:00:00.000Z');
@@ -293,11 +293,11 @@ describe('Applause authentication diagnostics through runtime composition', () =
     fail.mockRejectedValue(failure);
     const runtime = runtimeServices();
     const readQuota = vi.spyOn(runtime.repository, 'readQuota');
-    const logs: ApplauseFailureLog[] = [];
+    const logs: ServerFailureRecord[] = [];
     const handler = createApplauseHandlers({
       getRuntimeServices: () => runtime,
       now: () => NOW,
-      logFailure: (record) => logs.push(record),
+      logFailure: (record, error) => logs.push(createServerFailureRecord('wiki', record, error)),
     });
     const value = await credential();
     const response = await handler.quotaGet(request(value, await proof(value), {
@@ -305,7 +305,7 @@ describe('Applause authentication diagnostics through runtime composition', () =
     }));
     expect(response.status).toBe(503);
     expect(logs).toEqual([expect.objectContaining({
-      stage, reason: 'timeout', exception: expect.objectContaining({
+      operation: 'read_applause_quota', stage, reason: 'timeout', exception: expect.objectContaining({
         message: 'Security store timed out', stack: failure.stack, properties: { token: '[Redacted]' },
       }),
     })]);

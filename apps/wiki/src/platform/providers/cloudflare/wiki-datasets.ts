@@ -89,13 +89,15 @@ function binding<Name extends keyof WorkersEnvironment>(
       // that started it, so later reads never wait on it.
       ({ env: environment } = yield* portStep(() => (
         import('cloudflare:workers') as Promise<Readonly<{ env: WorkersEnvironment }>>
-      )).pipe(Effect.mapError((error) => new WikiDatasetUnavailableError('Wiki Datasets need the Workers runtime', { key, cause: error }))));
+      )).pipe(Effect.mapError((error) => new WikiDatasetUnavailableError('Wiki Datasets need the Workers runtime', {
+        key, reason: 'store-unavailable', cause: error,
+      }))));
       workersEnvironment = environment;
     }
     const value = environment[name];
     // A missing binding is never a reason to read the deployment's assets instead.
     if (value === undefined) {
-      return yield* Effect.fail(new WikiDatasetUnavailableError(`This Worker has no ${name} binding`, { key }));
+      return yield* Effect.fail(new WikiDatasetUnavailableError(`This Worker has no ${name} binding`, { key, reason: 'store-unavailable' }));
     }
     return value as NonNullable<WorkersEnvironment[Name]>;
   }).pipe(Effect.withSpan('wiki.datasets.binding'));
@@ -168,7 +170,9 @@ export function createWikiDatasetReadStore(
       const key = wikiDatasetKeys.current;
       const pointers = yield* binding('WIKI_CATALOG_POINTER', key);
       return yield* readPointer(pointers).pipe(
-        Effect.mapError((error) => new WikiDatasetUnavailableError('The catalog pointer cannot be read', { key, cause: error })),
+        Effect.mapError((error) => new WikiDatasetUnavailableError('The catalog pointer cannot be read', {
+          key, reason: 'unreadable', cause: error,
+        })),
       );
     })),
     getReferenced: (key: string) => runPromise(Effect.gen(function* () {

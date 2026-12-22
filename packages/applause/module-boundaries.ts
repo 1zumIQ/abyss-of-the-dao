@@ -104,7 +104,7 @@ export default {
       'effect-kit.ports',
       'effect-kit.run',
       'http.request-body',
-      'monitoring.failure-phase',
+      'monitoring.failure-facts',
       'monitoring.tracing',
       'shared-auth.wiki-dpop-consumer',
       'schema.text',

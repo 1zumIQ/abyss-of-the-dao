@@ -202,15 +202,18 @@ describe('Cloudflare Wiki image optimization', () => {
     };
     expect(records).toEqual([
       {
-        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), stage: 'source_response', ...image,
+        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), operation: 'optimize_image',
+        stage: 'source_response', ...image,
         providerStatus: 503, rejection: 'status', contentType: null,
       },
       {
-        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), stage: 'source_response', ...image,
+        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), operation: 'optimize_image',
+        stage: 'source_response', ...image,
         providerStatus: 200, rejection: 'content_type', contentType: 'text/html',
       },
       {
-        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), stage: 'transform', ...image, providerCode: 9412, errorType: 'Error',
+        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), operation: 'optimize_image',
+        stage: 'wiki.image.transform', ...image, providerCode: 9412, errorType: 'Error',
         exception: {
           name: 'Error', message: 'Image transformation rejected the source', stack: expect.any(String),
           properties: { code: 9412 },
@@ -266,7 +269,8 @@ describe('Cloudflare Wiki image optimization', () => {
     const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
     expect(record).toMatchObject({
       event: 'wiki_image_failure',
-      stage: 'source',
+      operation: 'optimize_image',
+      stage: 'wiki.image.source_fetch',
       phase: 'wiki.image.source_fetch',
       durationMs: 10_000,
       exception: expect.objectContaining({ name: 'TimeoutError' }),
@@ -307,7 +311,7 @@ describe('Cloudflare Wiki image optimization', () => {
     const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
     expect(record).toMatchObject({
       event: 'wiki_image_failure',
-      stage: 'source',
+      stage: 'wiki.image.source_fetch',
       assetPath: `/${pathname}`,
       phase: 'wiki.image.source_fetch',
       durationMs: 5_022,
@@ -373,7 +377,7 @@ describe('Cloudflare Wiki image optimization', () => {
     const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
     expect(record).toMatchObject({
       event: 'wiki_image_failure',
-      stage: 'source',
+      stage: 'wiki.image.source_body',
       phase: 'wiki.image.source_body',
       durationMs: 4_000,
       ...commonSourceTelemetry,
@@ -419,7 +423,7 @@ describe('Cloudflare Wiki image optimization', () => {
     const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
     expect(record).toMatchObject({
       event: 'wiki_image_failure',
-      stage: 'source',
+      stage: 'wiki.image.source_body',
       phase: 'wiki.image.source_body',
       durationMs: expect.any(Number),
       ...commonSourceTelemetry,
@@ -451,7 +455,7 @@ describe('Cloudflare Wiki image optimization', () => {
     expect(provider.input).not.toHaveBeenCalled();
     expect(cancel).toHaveBeenCalled();
     expect(errors.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)).toEqual([
-      expect.objectContaining({ stage: 'source', phase: 'wiki.image.source_body' }),
+      expect.objectContaining({ stage: 'wiki.image.source_body', phase: 'wiki.image.source_body' }),
     ]);
     errors.mockRestore();
   });
