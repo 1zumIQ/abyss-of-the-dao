@@ -14,6 +14,7 @@ export default {
       './account-settings-dialog.css': 'ui.account-settings-dialog-styles',
       './dialog.css': 'ui.dialog-styles',
       './drawer.css': 'ui.drawer-styles',
+      './fonts.css': 'ui.fonts-styles',
       './legal-consent.css': 'ui.legal-consent-styles',
       './markdown.css': 'ui.markdown-styles',
       './mobile-shell.css': 'ui.mobile-shell-styles',
@@ -36,6 +37,7 @@ export default {
     grouping: 'file',
   },
   privateAreas: [
+    { id: 'ui.fonts', sourceRoot: 'packages/ui/src/fonts', runtimeKind: 'browser-safe' },
     { id: 'ui.text-code-editor-messages', sourceRoot: 'packages/ui/src/components/text-code-editor/messages.ts', runtimeKind: 'browser-safe' },
     { id: 'ui.text-code-editor-line-diff-marks', sourceRoot: 'packages/ui/src/components/text-code-editor/line-diff-marks.ts', runtimeKind: 'client' },
     { id: 'ui.text-code-editor-styles', sourceRoot: 'packages/ui/src/components/text-code-editor/text-code-editor.module.css', runtimeKind: 'browser-safe' },
@@ -48,6 +50,7 @@ export default {
     'ui.code-block-highlighter': ['effect-kit.ports'],
     'ui.image-client': ['effect-kit.ports', 'effect-kit.run'],
     'ui.filter-sheet': ['ui.cn', 'ui.drawer'],
+    'ui.font-preload': ['ui.fonts'],
     'ui.tabs': ['ui.cn'],
     'ui.template-markdown': ['i18n.react', 'ui.markdown', 'ui.messages', 'ui.template-markdown-styles'],
     'ui.markdown-view-tabs': ['i18n.core', 'i18n.react'],

@@ -13,6 +13,7 @@ behavior stays with its App feature, as the
 | Decision | Owner |
 | --- | --- |
 | Colors, status tones, spacing, type, radius and shadow scales, light/dark values | `packages/ui/src/styles/tokens.css` |
+| Web fonts and their slices | `packages/ui/src/styles/fonts.css` and `packages/ui/src/fonts`, both generated (see [Web fonts](#web-fonts)) |
 | Tailwind utility names for those tokens (`bg-success`, `text-sm`, `rounded-md`, `dark:`) | `packages/ui/src/styles/tailwind-theme.css` |
 | Control geometry and variants (Button, Input, Select, Badge, Dialog) | `packages/ui/src/components/*` |
 | Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
@@ -80,6 +81,32 @@ tab bar's clearance so the dock never covers the last content.
 - **Scales:** `--space-1…16` (0.25rem steps), `--text-xs…2xl`, `--radius-sm…xl/full`,
   `--shadow-sm/md/lg`. The radius steps derive from `--radius`, so the light theme's larger
   base widens every step; it also softens shadows through the same names.
+
+## Web fonts
+
+Both apps show Noto Sans SC and Noto Serif SC from one stylesheet, `@daoyuan/ui/fonts.css`. The files
+are Google's glyphs, unchanged, regrouped so that a page loads the few files its text needs. Google
+slices by how often characters occur across the whole web, which cost a gallery screen about 50 files.
+
+| Slice | Holds |
+| --- | --- |
+| `latin` | Latin letters, digits and punctuation |
+| `marks`, `symbols` | Every other character that is not an ideograph, shown by built-in text or not |
+| `gallery` | One file per family: the characters every version's gallery cards and controls show |
+| `lore`, `fortune`, `common` | Ideographs other built-in text uses, by surface, then by frequency |
+| `rest` | Every other ideograph Google serves, for text people write |
+
+A missing character never disappears: it loads another slice. Regenerate after a game version adds
+many characters, with [uv](https://docs.astral.sh/uv/) installed:
+
+```bash
+pnpm -s --filter @daoyuan/wiki font-corpus | uv run packages/ui/tooling/fonts/slice_fonts.py
+```
+
+`tokens.css` owns the font stacks; `fonts.css` declares only the faces they name.
+`GalleryFontPreload` (`@daoyuan/ui/font-preload`) starts the gallery's files with the document,
+because its cards render after hydration. Render it on gallery pages only: a preload in a shared
+layout would also reach the embeds.
 
 ## Shape
 

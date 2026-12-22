@@ -23,6 +23,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
+import { GalleryFontPreload } from '@daoyuan/ui/font-preload';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
 import { REVEAL_STATE_CLASS, useRevealPhase } from '@daoyuan/ui/reveal';
 import { GALLERY_REVEAL_WINDOW_MS } from '@/features/gallery/components/gallery-reveal';
@@ -121,6 +122,7 @@ export function GalleryClient(props: GalleryClientProps) {
   // Applause belongs to a version's characters; the Workshop gallery keeps the store inert.
   return (
     <ApplauseCoreBoundary enabled={gallerySourceVersion(props.initialData.source) !== null}>
+      <GalleryFontPreload />
       <GalleryClientContent {...props} />
     </ApplauseCoreBoundary>
   );

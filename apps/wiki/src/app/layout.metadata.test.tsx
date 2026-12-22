@@ -5,11 +5,6 @@ import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 
-vi.mock('next/font/google', () => ({
-  Noto_Sans_SC: () => ({ variable: '--font-sans' }),
-  Noto_Serif_SC: () => ({ variable: '--font-serif' }),
-}));
-
 import { generateMetadata } from './[locale]/layout';
 
 it.each(['en', 'zh'])('gives %s Wiki documents a same-origin policy for native login forms', async (locale) => {
