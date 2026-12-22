@@ -5,8 +5,9 @@ import * as Effect from 'effect/Effect';
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { isAppEntranceActive } from '@daoyuan/ui/app-entrance';
 import { holdGridReflow } from '@daoyuan/ui/grid-reflow';
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { Component, createElement, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 export type GridFrame = { x: number; y: number; width: number; height: number };
 export type GridMotion = { frame: GridFrame; animation: Animation };
@@ -219,16 +220,40 @@ function hasEntryAnimation(grid: HTMLElement): boolean {
   return false;
 }
 
+type GridBaseline = Readonly<{ sequence: string; frames: Map<string | HTMLElement, GridFrame> | null }>;
+type GridReorderBaselineProps = Readonly<{ items: readonly unknown[]; capture: () => void }>;
+
+/**
+ * Reads the mounted items just before a commit that changes the item array
+ * touches the DOM. React offers that moment only to class components, and it is
+ * the only one that costs nothing otherwise: a baseline read after each commit
+ * forces a synchronous layout on every row a scroll mounts, for a reorder that
+ * rarely follows.
+ */
+class GridReorderBaseline extends Component<GridReorderBaselineProps> {
+  override shouldComponentUpdate(next: GridReorderBaselineProps): boolean {
+    return next.items !== this.props.items;
+  }
+
+  override getSnapshotBeforeUpdate(): null {
+    this.props.capture();
+    return null;
+  }
+
+  // React requires this beside getSnapshotBeforeUpdate; the hook's layout effect uses the baseline.
+  override componentDidUpdate(): void {}
+
+  override render(): null {
+    return null;
+  }
+}
+
 /**
  * Tween the mounted items from where they were to where this commit put them.
  * Layout and visible-item ownership stay with each grid: the caller supplies the
  * item selector and the final geometry, this hook owns the reorder signal, the
- * guards, and the baseline.
- *
- * It runs after *every* commit on purpose: the signal is this commit's sequence
- * compared with the previous commit's, so a dependency list would skip the
- * commits whose sequence it needs to see, and a baseline that lags behind the
- * layout would tween the next reorder from a stale position.
+ * guards, and the baseline. The caller renders the returned element anywhere
+ * inside its own output; it draws nothing and takes the baseline.
  */
 export function useGridReorderFlip({
   grid: gridRef,
@@ -249,62 +274,45 @@ export function useGridReorderFlip({
   motions: RefObject<Map<HTMLElement, GridMotion>>;
   /** A resize reflow owns these elements, or the grid is frozen behind a modal. */
   suspended: boolean;
-}): void {
-  const itemsRef = useRef<readonly unknown[] | null>(null);
-  const sequenceRef = useRef<string | null>(null);
-  const framesRef = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
+}): ReactNode {
+  /** Set only by a commit that changes the items, and used up by it. */
+  const baselineRef = useRef<GridBaseline | null>(null);
 
-  useBrowserLayoutEffect(() => {
+  const capture = () => {
     const grid = gridRef.current;
     if (!grid) return;
-    const running = motions.current;
-    const previous = framesRef.current;
-    // Read once: nothing below mounts or removes items before the capture.
     const mountedItems = grid.querySelectorAll<HTMLElement>(itemSelector);
-    const sequence = mountedItemSequence(mountedItems);
+    baselineRef.current = {
+      sequence: mountedItemSequence(mountedItems),
+      // Cards the entrance is moving have no settled position to tween from.
+      frames: isAppEntranceActive() ? null : captureSettledFrames(grid, mountedItems, motions.current),
+    };
+  };
+
+  useBrowserLayoutEffect(() => {
+    const baseline = baselineRef.current;
+    baselineRef.current = null;
+    const grid = gridRef.current;
+    if (!baseline || !grid) return;
     // The reorder signal must come from the item order, not from the mounted
     // window: scrolling moves the window and changes its key sequence, which is
     // the window moving rather than the list being reordered. A new item array
-    // *and* a changed visible sequence together are a reorder; the first frame
-    // (server order, no sequence yet) never takes part.
-    const orderCandidate = itemsRef.current !== null && itemsRef.current !== items;
-    itemsRef.current = items;
-    const reordered = orderCandidate
-      && sequenceRef.current !== null
-      && sequenceRef.current !== sequence;
-    sequenceRef.current = sequence;
-    const capture = (items: Iterable<HTMLElement>) => {
-      framesRef.current = captureSettledFrames(grid, items, running);
-    };
-    // The document entrance owns motion until its state clears. Sampling every
-    // initialization commit forces geometry work and records transformed card
-    // bounds. Capture once after it settles, even if React does not commit again,
-    // so the first subsequent sort has a current baseline.
-    const root = document.documentElement;
-    if (root.hasAttribute('data-app-entrance')) {
-      framesRef.current = null;
-      const observer = new MutationObserver(() => {
-        if (root.hasAttribute('data-app-entrance')) return;
-        observer.disconnect();
-        capture(grid.querySelectorAll<HTMLElement>(itemSelector));
-      });
-      observer.observe(root, { attributes: true, attributeFilter: ['data-app-entrance'] });
-      return () => observer.disconnect();
-    }
+    // *and* a changed visible sequence together are a reorder.
+    if (baseline.sequence === mountedItemSequence(grid.querySelectorAll<HTMLElement>(itemSelector))) return;
     // Only a usable baseline makes a picture: a grid captured while hidden holds
     // zero-size frames, and tweening from those would grow the cards out of
     // nothing. A hidden grid must not tween either — nobody would see it, and a
     // resize reflow can own the same elements in that commit.
     if (
-      reordered
-      && !suspended
-      && hasUsableBaseline(previous)
+      !suspended
+      && hasUsableBaseline(baseline.frames)
       && grid.getBoundingClientRect().width > 0
       && !hasEntryAnimation(grid)
       && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches
     ) {
-      animateGridFrames(grid, targets(grid), previous, running);
+      animateGridFrames(grid, targets(grid), baseline.frames, motions.current);
     }
-    capture(mountedItems);
   });
+
+  return createElement(GridReorderBaseline, { items, capture });
 }

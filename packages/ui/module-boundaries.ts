@@ -76,7 +76,7 @@ export default {
     'ui.state-panel': ['ui.cn'],
     'ui.route-error': ['effect-kit.ports', 'effect-kit.run', 'ui.app-entrance', 'ui.button', 'ui.diagnostics', 'ui.diagnostics-upload', 'ui.state-panel'],
     'ui.sidebar-state': ['effect-kit.react', 'ui.grid-reflow'],
-    'ui.live-grid-reflow': ['effect-kit.lifetime', 'effect-kit.ports', 'effect-kit.run', 'ui.grid-reflow'],
+    'ui.live-grid-reflow': ['effect-kit.lifetime', 'effect-kit.ports', 'effect-kit.run', 'ui.app-entrance', 'ui.grid-reflow'],
     'ui.grid-reflow': ['effect-kit.defect', 'effect-kit.ports', 'effect-kit.run'],
     'ui.reveal': ['effect-kit.react'],
     'ui.app-entrance': ['effect-kit.lifetime', 'effect-kit.ports', 'effect-kit.react', 'effect-kit.run'],

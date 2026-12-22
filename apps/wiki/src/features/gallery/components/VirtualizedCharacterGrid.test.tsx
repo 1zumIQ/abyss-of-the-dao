@@ -360,8 +360,8 @@ describe('VirtualizedCharacterGrid', () => {
       expect(firstCardName()).toBe(reordered[0].name);
       expect(recorder.cardAnimations()).toHaveLength(0);
 
-      // Clearing the entrance state lets the grid capture its baseline from a
-      // mutation observer, which delivers on the next microtask.
+      // The baseline is read as the next reorder commits, so the settled cards
+      // are its source without any render in between.
       await act(async () => {
         document.documentElement.removeAttribute('data-app-entrance');
       });

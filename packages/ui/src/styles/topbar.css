@@ -74,6 +74,12 @@
   width: 0.875rem;
   height: 0.875rem;
   color: var(--muted-foreground);
+  transition: transform var(--duration-base) var(--ease-out);
+}
+
+/* The chevron turns with the menu it opens. */
+.c-topbar__section[aria-expanded="true"] svg {
+  transform: rotate(180deg);
 }
 
 .c-topbar__search {
@@ -346,12 +352,23 @@
   transform: scale(0.92);
 }
 
+.c-topbar__section {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    transform 260ms var(--ease-spring);
+}
+
+/* A wide label moves further at the same scale, so it presses less than the icons. */
+.c-topbar__section:active {
+  transform: scale(0.97);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .c-topbar__icon, .c-topbar .c-theme-toggle, .c-topbar__exit {
+  .c-topbar__icon, .c-topbar .c-theme-toggle, .c-topbar__exit, .c-topbar__section, .c-topbar__section svg {
     transition: none;
   }
 
-  .c-topbar__icon:active, .c-topbar .c-theme-toggle:active, .c-topbar__exit:active {
+  .c-topbar__icon:active, .c-topbar .c-theme-toggle:active, .c-topbar__exit:active, .c-topbar__section:active {
     transform: none;
   }
 }

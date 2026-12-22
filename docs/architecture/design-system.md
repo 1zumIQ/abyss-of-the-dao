@@ -76,6 +76,14 @@ tab bar's clearance so the dock never covers the last content.
   class the action sets and the animation's end clears. A keyframe on a rendered state (a checked
   box, an open panel) replays whenever the browser shows that element again, on hydration and
   each time a styled scroll region remeasures, so a resize would replay it on every frame.
+- **Motion cost:** entrances, reveals and lifts animate only `opacity`, `transform`, `translate`,
+  `scale` and `rotate`. One other property in a keyframe, `transform-origin` and `clip-path`
+  included, takes the whole animation off the compositor; set a static origin beside the animation
+  instead. The lead banner's wipe is the one exception. Regions keep their horizontal box while they
+  enter, because modals and grids measure it. Virtualized grids set `data-scrolling` while the
+  reader scrolls, and card hover rules exclude it, so cards passing under a resting pointer stay
+  flat. On a document load the site entrance owns all content motion and the page's own reveal
+  settles at once.
 - **Status tones:** `--success`, `--warning`, `--error`, `--info`, each with a `-soft`
   surface.
 - **Scales:** `--space-1…16` (0.25rem steps), `--text-xs…2xl`, `--radius-sm…xl/full`,
