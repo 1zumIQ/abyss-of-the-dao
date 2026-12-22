@@ -144,7 +144,11 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
       await turn?.ended;
       if (turn?.stopped) return;
       if (state.toolCall) {
-        context.chat.push(createReply('先掷一次骰子。', {}), Object.assign(createReply('Tool calls: Dice', { tool_invocations: [{ name: 'roll_dice' }] }), { is_system: true }));
+        context.chat.push(createReply('先掷一次骰子。', {}));
+        await state.onTool();
+        // Tavern dates every message but its own tool records.
+        const { send_date: _, ...record } = createReply('Tool calls: Dice', { tool_invocations: [{ name: 'roll_dice' }] });
+        context.chat.push({ ...record, is_system: true } as unknown as typeof original);
         await context.eventSource.emit('tool_calls_performed', []);
         await context.saveChat();
         state.onFollowUp();
@@ -209,7 +213,7 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
   const createReply = (text: string, replyExtra: object) => ({ ...clone(original), mes: text, send_date: '2026-09-06T00:01:00.000Z', is_system: false, swipe_id: 0, swipes: [text],
     variables: [] as typeof original.variables, swipe_info: [{ extra: { ...replyExtra } }] as unknown as typeof original.swipe_info,
     extra: { ...replyExtra } as typeof original.extra });
-  const state = { story: '晨光映入山门，你踏上新的旅途。', toolCall: false, onFollowUp: () => {}, dropSaves: false, throwAfterSave: false, failWorldWrite: false, failGenerate: false, generated: 0, reloads: 0,
+  const state = { story: '晨光映入山门，你踏上新的旅途。', toolCall: false, onTool: async () => {}, onFollowUp: () => {}, dropSaves: false, throwAfterSave: false, failWorldWrite: false, failGenerate: false, generated: 0, reloads: 0,
     appended: 0, parsed: 0, failMvu: false, deferMvu: false, failAppend: false, throwAfterAppend: false, dropReplySave: false };
   const processReply = () => {
     const reply = context.chat.at(-1)!;
@@ -612,8 +616,10 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.state.appended).toBe(1); f.host.dispose();
   });
 
-  it('keeps a first turn saved by another window and recovery instead of writing the page copy over it', async () => {
+  it.each(['fixed', 'generated'])('keeps a %s first turn saved by another window and recovery instead of writing the page copy over it', async (kind) => {
     const f = await hostFixture();
+    if (kind === 'generated') f.draft.opening = { kind: 'generated', scene: '山门' };
+    Object.assign(f.context.chatMetadata, { integrity: 'chat-integrity' }); await f.context.saveChat();
     let newer: unknown[] = [];
     duringReplyReadback(f, () => {
       // Another window continued the processed reply and changed its MVU life value.
@@ -630,6 +636,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.host.pending()).not.toBeNull(); expect(f.state.reloads).toBe(0);
 
     // A refreshed page holds the saved turn, and the same opening then finishes around it.
+    Object.assign(f.context.chatMetadata, { integrity: 'chat-integrity' });
     f.context.chat.splice(0, f.context.chat.length, ...clone(newer.slice(1)) as typeof f.context.chat);
     await f.host.resume();
     const [, setup, reply] = f.server() as [unknown, OpeningMessage, OpeningMessage];
@@ -1277,6 +1284,31 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     f.state.toolCall = true; f.state.onFollowUp = () => { editSavedChat(f); };
     await f.host.start(f.draft, 4);
     expect(savedEdits(f)).toEqual([NOTE, SWIPE]);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it.each(['during the follow-up request', 'before the final save'])('keeps another window\'s edit of the tool messages made %s', async (moment) => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    f.state.toolCall = true;
+    const PREAMBLE = '另一窗口改写的掷骰。'; const RECORD = '另一窗口改写的工具记录';
+    const edit = () => {
+      const file = f.server() as [unknown, unknown, OpeningMessage, OpeningMessage, ...unknown[]];
+      file[2].mes = PREAMBLE; file[3].mes = RECORD;
+      f.replaceSavedChat(file);
+    };
+    if (moment === 'during the follow-up request') f.state.onFollowUp = edit;
+    else {
+      const generate = f.adapter.generateReply;
+      f.adapter.generateReply = async (...args) => { await generate(...args); edit(); };
+    }
+    await f.host.start(f.draft, 4);
+    expect(f.server().slice(2)).toMatchObject([{ mes: PREAMBLE }, { mes: RECORD }, { mes: expect.stringContaining(f.state.story) }]);
+    expect(f.state.generated).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('completes the opening when Tavern saves the chat while a tool is still running', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    f.state.toolCall = true; f.state.onTool = () => f.context.saveChat();
+    await f.host.start(f.draft, 4);
+    expect(f.server()).toHaveLength(5);
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
   it('keeps another window\'s edits when the saved chat cannot be read before the reply is saved', async () => {
