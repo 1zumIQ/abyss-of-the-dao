@@ -65,10 +65,10 @@ const foundData = {
 };
 
 function catalogDataError(
-  kind: WikiCatalogDataError['kind'],
+  reason: WikiCatalogDataError['reason'],
   status: number | null,
 ): WikiCatalogDataError {
-  return Object.assign(new Error('sensitive response detail'), { kind, status });
+  return new WikiCatalogDataError(reason, 'sensitive response detail', status);
 }
 
 beforeEach(() => {
@@ -130,7 +130,7 @@ describe('modal character static asset route view', () => {
     useWikiCatalogAssetDataMock
       .mockReturnValueOnce({
         data: undefined,
-        error: catalogDataError('http', 404),
+        error: catalogDataError('http-status', 404),
         mutate: characterMutate,
       })
       .mockReturnValueOnce({ data: undefined, error: undefined, mutate: linksMutate });
@@ -148,11 +148,9 @@ describe('modal character static asset route view', () => {
         expect.stringContaining('catalog_asset_read failed'),
         expect.objectContaining({ message: 'sensitive response detail' }),
         {
-          code: 'WIKI_CATALOG_ASSET_REQUEST_FAILED',
           resource: 'character',
           version: 'v53',
-          kind: 'http',
-          status: 404,
+          httpStatus: 404,
           pathname: characterAssetPathname,
         },
       );
@@ -164,7 +162,7 @@ describe('modal character static asset route view', () => {
     const pinned = `/api/v1/catalog/modal/links/${'b'.repeat(64)}/v53.${digest}.json`;
     useWikiCatalogAssetDataMock
       .mockReturnValueOnce({ data: undefined, error: undefined, mutate: characterMutate })
-      .mockReturnValueOnce({ data: undefined, error: catalogDataError('http', 410), mutate: linksMutate });
+      .mockReturnValueOnce({ data: undefined, error: catalogDataError('http-status', 410), mutate: linksMutate });
     render(<ModalCharacterRouteView
       version="v53"
       data={{ ...foundData, linksAsset: { pathname: pinned, identity } }}
@@ -183,7 +181,7 @@ describe('modal character static asset route view', () => {
       .mockReturnValueOnce({ data: undefined, error: undefined, mutate: characterMutate })
       .mockReturnValueOnce({
         data: undefined,
-        error: catalogDataError('decode', 200),
+        error: catalogDataError('response-incompatible', 200),
         mutate: linksMutate,
       });
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
@@ -197,11 +195,9 @@ describe('modal character static asset route view', () => {
         expect.stringContaining('catalog_asset_read failed'),
         expect.objectContaining({ message: 'sensitive response detail' }),
         {
-          code: 'WIKI_CATALOG_ASSET_REQUEST_FAILED',
           resource: 'links',
           version: 'v53',
-          kind: 'decode',
-          status: 200,
+          httpStatus: 200,
           pathname: linksAssetPathname,
         },
       );
@@ -213,7 +209,7 @@ describe('modal character static asset route view', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     useWikiCatalogAssetDataMock
-      .mockReturnValueOnce({ data: undefined, error: catalogDataError('decode', 200), mutate: characterMutate })
+      .mockReturnValueOnce({ data: undefined, error: catalogDataError('response-incompatible', 200), mutate: characterMutate })
       .mockReturnValueOnce({ data: undefined, error: undefined, mutate: linksMutate });
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
@@ -224,7 +220,7 @@ describe('modal character static asset route view', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const report = String(writeText.mock.calls[0]?.[0]);
     expect(report).toContain('Operation: catalog_asset_read');
-    expect(report).toContain('Reason: decode');
+    expect(report).toContain('Reason: response-incompatible');
     expect(report).not.toContain('sensitive response detail');
     const reportedId = /Diagnostic ID: (\S+)/u.exec(report)?.[1];
     await waitFor(() => expect(consoleError).toHaveBeenCalledWith(
@@ -293,7 +289,7 @@ describe('modal character static asset route view', () => {
     }
 
     function serverFailure(): WikiCatalogDataError {
-      return Object.assign(new WikiCatalogDataError('http', 'sensitive response detail', 503), {
+      return Object.assign(new WikiCatalogDataError('http-status', 'sensitive response detail', 503), {
         failureId: serverFailureId,
         requestId: rayId,
       });
@@ -315,12 +311,13 @@ describe('modal character static asset route view', () => {
       const report = await copyReport();
 
       expect(report.split('\n')).toEqual(expect.arrayContaining([
-        expect.stringMatching(/^Diagnostic ID: [0-9a-f-]{36}$/u),
+        // The browser reports under the server record's ID, so one search finds both.
+        `Diagnostic ID: ${serverFailureId}`,
         'App: wiki',
         'Operation: catalog_asset_read',
-        'Reason: http',
+        'Stage: rejected',
+        'Reason: http-status',
         'HTTP status: 503',
-        `Server diagnostic ID: ${serverFailureId}`,
         `Ray ID: ${rayId}`,
         'Resource: character',
         'Version: v53',
@@ -341,7 +338,8 @@ describe('modal character static asset route view', () => {
       await waitFor(() => expect(reporter.reports.at(-1)?.failure).toMatchObject({
         failureId: reference,
         operation: 'catalog_asset_read',
-        details: { resource: 'character', status: 503 },
+        httpStatus: 503,
+        details: { resource: 'character' },
       }));
     });
 

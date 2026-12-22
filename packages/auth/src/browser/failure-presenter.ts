@@ -19,6 +19,7 @@ function presentCapabilityProbeFailure(
   if (!('stage' in failure) || failure.stage !== 'capability-probe') return null;
   switch (failure.reason) {
     case 'network':
+    case 'response-interrupted':
       return {
         severity: 'error',
         messageKey: 'probeNetwork',
@@ -130,6 +131,7 @@ export function presentAuthFailure(
 
   switch (failure.reason) {
     case 'network':
+    case 'response-interrupted':
       return {
         severity: 'error',
         messageKey: 'network',

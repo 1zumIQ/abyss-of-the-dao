@@ -93,7 +93,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
       '/catalog',
       fortuneDescriptionsCodec,
       IDENTITY,
-    )).rejects.toMatchObject({ kind: 'network', status: null });
+    )).rejects.toMatchObject({ kind: 'network', reason: 'request-failed', stage: 'transport', status: null });
 
     const interruptedBody = new ReadableStream({
       start(controller) {
@@ -110,6 +110,8 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     );
     await expect(interruptedRequest).rejects.toMatchObject({
       kind: 'network',
+      reason: 'response-interrupted',
+      stage: 'response',
       status: 200,
     });
     await expect(interruptedRequest).rejects.toSatisfy(
@@ -205,7 +207,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
       '/catalog',
       fortuneDescriptionsCodec,
       IDENTITY,
-    )).rejects.toMatchObject({ kind: 'decode', status: 200, workload: {
+    )).rejects.toMatchObject({ reason: 'response-too-large', kind: 'decode', status: 200, workload: {
       declaredResponseBytes: WIKI_CATALOG_RESPONSE_MAX_BYTES + 1,
       responseByteLimit: WIKI_CATALOG_RESPONSE_MAX_BYTES,
     } });
@@ -217,7 +219,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
       '/catalog',
       fortuneDescriptionsCodec,
       IDENTITY,
-    )).rejects.toMatchObject({ kind: 'decode', status: 200, workload: {
+    )).rejects.toMatchObject({ reason: 'response-too-large', kind: 'decode', status: 200, workload: {
       responseBytes: WIKI_CATALOG_RESPONSE_MAX_BYTES + 1,
       responseByteLimit: WIKI_CATALOG_RESPONSE_MAX_BYTES,
     } });
@@ -258,26 +260,27 @@ describe('Wiki catalog client-data HTTP boundary', () => {
   });
 
   it('exposes a stable typed error for feature-level recovery UI', () => {
-    const error = new WikiCatalogDataError('identity', 'mismatch', 200);
+    const error = new WikiCatalogDataError('identity-mismatch', 'mismatch', 200);
     expect(error).toMatchObject({
       name: 'WikiCatalogDataError',
       kind: 'identity',
+      reason: 'identity-mismatch',
       status: 200,
       message: 'mismatch',
     });
 
     expect(isRetryableWikiCatalogDataError(
-      new WikiCatalogDataError('network', 'offline'),
+      new WikiCatalogDataError('request-failed', 'offline'),
     )).toBe(true);
     expect(isRetryableWikiCatalogDataError(
-      new WikiCatalogDataError('http', 'unavailable', 503),
+      new WikiCatalogDataError('http-status', 'unavailable', 503),
     )).toBe(true);
     expect(isRetryableWikiCatalogDataError(
-      new WikiCatalogDataError('http', 'missing', 404),
+      new WikiCatalogDataError('http-status', 'missing', 404),
     )).toBe(false);
     expect(isRetryableWikiCatalogDataError(error)).toBe(false);
     expect(isRetryableWikiCatalogDataError(
-      new WikiCatalogDataError('decode', 'invalid', 200),
+      new WikiCatalogDataError('response-not-json', 'invalid', 200),
     )).toBe(false);
   });
 });

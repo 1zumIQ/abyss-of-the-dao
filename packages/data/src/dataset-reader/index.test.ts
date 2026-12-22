@@ -69,7 +69,12 @@ function characterDocument(overrides: Partial<WikiEntryDocument> = {}): WikiEntr
 }
 
 /** One small Dataset whose manifest names one entry, one resource and one search artifact. */
-function seedSmallDataset(to: MemoryStore, datasetId = 'builtin:v55', document = characterDocument()) {
+function seedSmallDataset(
+  to: MemoryStore,
+  datasetId = 'builtin:v55',
+  document = characterDocument(),
+  resourceName = 'notes',
+) {
   const documentRevision = putCanonical(to, wikiDatasetKeys.entry, wikiEntryDocumentCodec.encode(document));
   const resourceText = '{"named":true}';
   const resourceRevision = 'a'.repeat(64);
@@ -88,7 +93,7 @@ function seedSmallDataset(to: MemoryStore, datasetId = 'builtin:v55', document =
       document: documentRevision,
       source,
     }],
-    resources: [{ name: 'notes', resource: resourceRevision }],
+    resources: [{ name: resourceName, resource: resourceRevision }],
     search: [{ scope: 'characters', kind: 'orama', resource: searchRevision }],
   }));
   return {
@@ -364,9 +369,11 @@ describe('Wiki Dataset reader', () => {
       name: 'WikiDatasetUnavailableError',
       retryable: true,
       key: wikiDatasetKeys.current,
+      reason: 'missing',
+      stage: 'pointer',
     });
     memory.pointer = '{"schemaVersion":1,"data":{}}';
-    await expect(reader.catalog()).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+    await expect(reader.catalog()).rejects.toMatchObject({ retryable: true, reason: 'undecodable', stage: 'pointer' });
   });
 
   it('reports missing catalog, manifest and entry bytes as retryable, then recovers once they arrive', async () => {
@@ -583,6 +590,22 @@ describe('Wiki Dataset reader revisions pinned by a URL', () => {
 });
 
 describe('Dataset catalog source', () => {
+  it('names the resource that fails its format, apart from one the Dataset or the catalog does not list', async () => {
+    const memory = createMemoryStore();
+    memory.publish([seedSmallDataset(memory, 'builtin:v55', characterDocument(), 'fortune-index').listed]);
+    const source = createDatasetCatalogSource(createWikiDatasetReader({ store: memory }));
+
+    await expect(source.loadFortuneIndex('v55')).rejects.toMatchObject({
+      component: 'wiki_dataset', reason: 'undecodable', stage: 'fortune-index', retryable: true,
+    });
+    await expect(source.loadLoreIndex('v55')).rejects.toMatchObject({
+      component: 'wiki_dataset', reason: 'not-listed', stage: 'lore-index', retryable: true,
+    });
+    await expect(source.loadFortuneIndex('v54')).rejects.toMatchObject({
+      component: 'wiki_dataset', reason: 'not-listed', stage: 'dataset', retryable: false,
+    });
+  });
+
   it('treats a builtin document without its generated record as unusable bytes', async () => {
     const memory = createMemoryStore();
     memory.publish([seedSmallDataset(memory).listed]);

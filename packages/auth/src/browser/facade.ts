@@ -48,6 +48,7 @@ import type {
 import type {
   AuthAdapterFailure,
   AuthFailureStage,
+  AuthKnownSession,
   AuthFlowPhase,
   AuthPlan,
   AuthSurface,
@@ -2202,10 +2203,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         ));
       }
       if (result.kind === 'failure') {
-        this.#retrySessionWhenVisible = !this.#session && result.failure.kind === 'retryable';
-        this.#notifyFailure(result.failure);
+        const failure = this.#withKnownSession(result.failure);
+        this.#retrySessionWhenVisible = !this.#session && failure.kind === 'retryable';
+        this.#notifyFailure(failure);
         this.#setSessionStatus('error');
-        return result;
+        return { kind: 'failure', failure };
       }
       const confirmed = result.value;
       if (confirmed.authenticated) {
@@ -2248,6 +2250,15 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     if (!requireFreshResponse) this.#loadPromise = request;
     signal.addEventListener('abort', restoreAbortedLoad, { once: true });
     return request;
+  }
+
+  /** Adds the sign-in state this page last confirmed to a failed read's diagnostics. */
+  #withKnownSession(failure: AuthAdapterFailure): AuthAdapterFailure {
+    if (failure.diagnostics === undefined) return failure;
+    // Every confirmed answer counts one revision; before the first, nothing is known.
+    const sessionBefore: AuthKnownSession = this.#snapshot.sessionRevision === 0 ? 'unknown'
+      : this.#session === undefined ? 'anonymous' : 'authenticated';
+    return { ...failure, diagnostics: { ...failure.diagnostics, sessionBefore } };
   }
 
   /**

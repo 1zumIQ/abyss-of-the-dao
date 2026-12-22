@@ -7,6 +7,7 @@ import {
   formatWikiFailureReport,
   reportWikiClientFailure,
   wikiClientFailureHandle,
+  type WikiClientFailureContext,
   type WikiClientFailureHandle,
 } from '@daoyuan/wiki-observability/client';
 
@@ -15,6 +16,11 @@ import type { WikiCatalogDataError } from '@/shared/catalog/http';
 export type WikiCatalogAssetResource = 'character' | 'links';
 
 const CATALOG_ASSET_READ = 'catalog_asset_read';
+
+/** A failed asset read under the response's own references; the error states its stage and reason. */
+function assetFailureContext(error: WikiCatalogDataError): WikiClientFailureContext {
+  return { operation: CATALOG_ASSET_READ, failureId: error.failureId, requestId: error.requestId };
+}
 
 export function useWikiCatalogAssetFailureDiagnostic({
   error,
@@ -30,16 +36,11 @@ export function useWikiCatalogAssetFailureDiagnostic({
   useEffect(() => {
     if (error === undefined) return;
 
-    reportWikiClientFailure(error, CATALOG_ASSET_READ, { details: {
-      code: 'WIKI_CATALOG_ASSET_REQUEST_FAILED',
-      resource,
-      version,
-      kind: error.kind,
-      status: error.status,
-      pathname,
-      ...(error.failureId === undefined ? {} : { serverFailureId: error.failureId }),
-      ...(error.requestId === undefined ? {} : { requestId: error.requestId }),
-    } });
+    reportWikiClientFailure(error, {
+      ...assetFailureContext(error),
+      httpStatus: error.status,
+      details: { resource, version, pathname },
+    });
   }, [error, pathname, resource, version]);
 }
 
@@ -48,7 +49,7 @@ export function useWikiCatalogAssetFailureDiagnostic({
  * runs first and records its details, so a later upload sends them.
  */
 export function wikiCatalogAssetFailureHandle(error: WikiCatalogDataError): WikiClientFailureHandle {
-  return wikiClientFailureHandle(error, CATALOG_ASSET_READ);
+  return wikiClientFailureHandle(error, assetFailureContext(error));
 }
 
 /**
@@ -65,9 +66,9 @@ export function formatWikiCatalogAssetFailure(
     reference: failureId,
     time: occurredAt,
     operation: CATALOG_ASSET_READ,
-    reason: error.kind,
+    stage: error.stage,
+    reason: error.reason,
     httpStatus: error.status,
-    serverFailureId: error.failureId,
     rayId: error.requestId,
     facts: [['Resource', resource], ['Version', version]],
     error,

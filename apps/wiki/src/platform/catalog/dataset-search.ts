@@ -18,6 +18,7 @@ import {
   WikiDatasetUnavailableError,
   type PinnedWikiDataset,
   type WikiDatasetReader,
+  type WikiDatasetUnavailableReason,
 } from '@daoyuan/data/dataset-reader';
 import type { CatalogSearchAssets } from '@daoyuan/data/search';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -71,8 +72,17 @@ type PublishedSearch = Readonly<{
   artifact(scope: string, kind: CatalogSearchArtifactKind): Effect.Effect<string | null, unknown>;
 }>;
 
-function unusable(search: PublishedSearch, message: string, cause?: unknown): WikiDatasetUnavailableError {
-  return new WikiDatasetUnavailableError(`${message} of ${search.description}`, { key: search.key, cause });
+/** A search's manifest, or one of the artifacts that manifest describes. */
+type SearchResourceKind = typeof WIKI_DATASET_RESOURCES.searchManifest | 'search';
+
+function unusable(
+  search: PublishedSearch,
+  resource: SearchResourceKind,
+  reason: WikiDatasetUnavailableReason,
+  message: string,
+  cause?: unknown,
+): WikiDatasetUnavailableError {
+  return new WikiDatasetUnavailableError(`${message} of ${search.description}`, { key: search.key, reason, resource, cause });
 }
 
 /** A builtin Dataset's search, whose resources carry its version key as their source. */
@@ -130,7 +140,9 @@ const verifyManifestBytes = Effect.fn('wiki.catalog-search.verify-manifest-bytes
       : yield* hashSearchResourceBytes(bytes);
     if (sha256 !== `sha256:${revision}`) {
       const key = wikiDatasetKeys.resource(revision);
-      return yield* Effect.fail(new WikiDatasetUnavailableError(`${key} does not hold the bytes its revision names`, { key }));
+      return yield* Effect.fail(new WikiDatasetUnavailableError(`${key} does not hold the bytes its revision names`, {
+        key, reason: 'mismatched', resource: WIKI_DATASET_RESOURCES.searchManifest,
+      }));
     }
   }
   return verification;
@@ -149,7 +161,13 @@ const publishedSearchManifest = Effect.fn('wiki.catalog-search.published-manifes
     if (text === null) return null;
     const verification = yield* verifyManifestBytes(search.source, search.manifestRevision, utf8.encode(text));
     if (!verification.verified) {
-      return yield* Effect.fail(unusable(search, `Search manifest is not a verified ${search.source} manifest`, verification.error));
+      return yield* Effect.fail(unusable(
+        search,
+        WIKI_DATASET_RESOURCES.searchManifest,
+        'undecodable',
+        `Search manifest is not a verified ${search.source} manifest`,
+        verification.error,
+      ));
     }
     return verification.manifest;
   });
@@ -161,7 +179,14 @@ const publishedSearchManifest = Effect.fn('wiki.catalog-search.published-manifes
 /** The verified manifest of a search that must be published. */
 const requiredSearchManifest = Effect.fn('wiki.catalog-search.required-manifest')(function* (search: PublishedSearch) {
   const manifest = yield* publishedSearchManifest(search);
-  if (manifest === null) return yield* Effect.fail(unusable(search, 'Missing search manifest'));
+  if (manifest === null) {
+    return yield* Effect.fail(unusable(
+      search,
+      WIKI_DATASET_RESOURCES.searchManifest,
+      'not-listed',
+      'Missing search manifest',
+    ));
+  }
   return manifest;
 });
 
@@ -210,7 +235,7 @@ const publishedArtifact = Effect.fn('wiki.catalog-search.published-artifact')(fu
     manifest === undefined ? Effect.map(requiredSearchManifest(search), (loaded) => loaded.manifest) : Effect.succeed(manifest),
     search.artifact(scope, kind),
   ], { concurrency: 'unbounded' });
-  if (text === null) return yield* Effect.fail(unusable(search, `Missing ${scope}.${kind} search artifact`));
+  if (text === null) return yield* Effect.fail(unusable(search, 'search', 'not-listed', `Missing ${scope}.${kind} search artifact`));
   return { manifest: loadedManifest, bytes: utf8.encode(text) };
 });
 
@@ -234,7 +259,7 @@ const decodedSearchArtifact = Effect.fn('wiki.catalog-search.decoded-artifact')(
     catalogSearchPolicyOf(search.source),
   ).pipe(
     Effect.catchDefect(Effect.fail),
-    Effect.mapError((error) => unusable(search, `Unusable ${scope}.${kind} search artifact`, error)),
+    Effect.mapError((error) => unusable(search, 'search', 'undecodable', `Unusable ${scope}.${kind} search artifact`, error)),
   );
 });
 
@@ -254,16 +279,18 @@ const servedSearchArtifact = Effect.fn('wiki.catalog-search.served-artifact')(fu
   const descriptor = Object.hasOwn(artifact.manifest.data.scopes, scope)
     ? artifact.manifest.data.scopes[scope]
     : undefined;
-  if (descriptor === undefined) return yield* Effect.fail(unusable(search, `Unusable ${scope}.${kind} search artifact`));
+  if (descriptor === undefined) {
+    return yield* Effect.fail(unusable(search, 'search', 'not-listed', `Unusable ${scope}.${kind} search artifact`));
+  }
   const byteLimit = kind === 'orama' ? CATALOG_SEARCH_LIMITS.oramaBytes : CATALOG_SEARCH_LIMITS.legacyBytes;
   if (artifact.bytes.byteLength > byteLimit) {
-    return yield* Effect.fail(unusable(search, `Unusable ${scope}.${kind} search artifact`, new RangeError(
+    return yield* Effect.fail(unusable(search, 'search', 'undecodable', `Unusable ${scope}.${kind} search artifact`, new RangeError(
       `Catalog search resource exceeds its server budget of ${byteLimit} bytes`,
     )));
   }
   const sha256 = yield* hashSearchResourceBytes(artifact.bytes);
   if (sha256 !== descriptor.artifacts[kind].sha256) {
-    return yield* Effect.fail(unusable(search, `Unusable ${scope}.${kind} search artifact`, new TypeError(
+    return yield* Effect.fail(unusable(search, 'search', 'mismatched', `Unusable ${scope}.${kind} search artifact`, new TypeError(
       `Catalog search ${scope}.${kind} bytes do not hash to the manifest's SHA-256`,
     )));
   }

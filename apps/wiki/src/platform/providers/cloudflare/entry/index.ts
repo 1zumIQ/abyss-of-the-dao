@@ -14,9 +14,10 @@ import {
   type ObservedObjectOptions,
   type WorkerHandlerShape,
 } from '@daoyuan/monitoring/entry';
-import { recordedServerFailureId } from '@daoyuan/monitoring/failure-record';
+import { logServerFailure } from '@daoyuan/monitoring/failure-record';
 import type { InvocationMarker } from '@daoyuan/monitoring/invocation';
-import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import { isFailureRecorded } from '@daoyuan/monitoring/recorded-failures';
+import { logWikiServerFailure, type WikiServerFailureRecord } from '@daoyuan/wiki-observability/server';
 
 /**
  * The one way a Wiki Worker export is written: each entry kind has one
@@ -26,18 +27,32 @@ import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
  * `cloudflare-worker.ts` and fails on an export that bypassed them.
  */
 
+function entryFailure(marker: InvocationMarker): WikiServerFailureRecord {
+  const { trigger, operation, workItemId, executionId, attempt } = marker;
+  return {
+    event: 'wiki_entry_failure',
+    operation,
+    trigger,
+    ...(workItemId === undefined ? {} : { workItemId }),
+    ...(executionId === undefined ? {} : { executionId }),
+    ...(attempt === undefined ? {} : { attempt }),
+  };
+}
+
 /** The Wiki logs through `logWikiServerFailure`, which needs no installation. */
 const wikiObservation: EntryObservation = {
   install: () => undefined,
   reportUncaught(error, marker: InvocationMarker) {
     // An owner that logged the failure before rethrowing keeps its record.
-    if (recordedServerFailureId(error) !== undefined) return;
-    logWikiServerFailure({
-      event: 'wiki_entry_failure',
-      operation: marker.operation,
-      trigger: marker.trigger,
-      ...(marker.workItemId === undefined ? {} : { workItemId: marker.workItemId }),
-    }, error);
+    if (isFailureRecorded(error, 'error')) return;
+    logWikiServerFailure(entryFailure(marker), error);
+  },
+  // An attempt the runtime repeats is a warning; the last one is the failure.
+  reportStepFailure(error, marker, { step, terminal }) {
+    if (isFailureRecorded(error, terminal === false ? 'warning' : 'error')) return;
+    const failure = { ...entryFailure(marker), step, terminal };
+    if (terminal === false) logServerFailure('wiki', failure, error, 'warning');
+    else logWikiServerFailure(failure, error);
   },
 };
 
@@ -73,9 +88,9 @@ function callerReportedSentryOptions(options: SentryOptions): SentryOptions {
     const base = options(environment);
     return {
       ...base,
-      beforeSend: (event, hint) => (isReturnedToCaller(hint.originalException)
+      beforeSend: (event, hint) => (isReturnedToCaller(hint.originalException) || base.beforeSend === undefined
         ? null
-        : base.beforeSend?.(event, hint) ?? event),
+        : base.beforeSend(event, hint)),
     };
   };
 }

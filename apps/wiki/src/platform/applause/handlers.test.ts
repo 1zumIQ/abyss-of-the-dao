@@ -15,6 +15,7 @@ import {
   type ApplauseFailureLog,
   type ApplauseRuntimeServices,
 } from '@daoyuan/applause/server/http';
+import { createServerFailureRecord, type ServerFailureRecord } from '@daoyuan/monitoring/failure-record';
 import { createWikiApplauseHandlers as createApplauseHandlers } from './handlers';
 
 const NOW = new Date('2026-07-10T12:00:00.000Z');
@@ -573,10 +574,10 @@ describe('applause API handlers', () => {
   });
 
   it('fails closed on missing config and logs the original exception', async () => {
-    const logs: ApplauseFailureLog[] = [];
+    const logs: ServerFailureRecord[] = [];
     const handlers = createApplauseHandlers({
       getRankingServices: () => { throw new Error('Applause runtime composition failed: Redis URL missing'); },
-      logFailure: (record) => logs.push(record),
+      logFailure: (record, error) => logs.push(createServerFailureRecord('wiki', record, error)),
     });
     const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
     expect(response.status).toBe(503);
@@ -592,13 +593,13 @@ describe('applause API handlers', () => {
       },
     });
     expect(logs[0]).toMatchObject({
-      environment: 'invalid', stage: 'config', errorType: 'Error',
+      environment: 'invalid', operation: 'read_applause_weekly_rankings', stage: 'config', errorType: 'Error',
       exception: { name: 'Error', message: 'Applause runtime composition failed: Redis URL missing' },
     });
   });
 
   it('deduplicates repeated service failures without suppressing responses', async () => {
-    const logs: ApplauseFailureLog[] = [];
+    const logs: ServerFailureRecord[] = [];
     let nowMono = 0;
     const redis = createWikiRedisStoreFromClient({
       hmget: async () => { throw new Error('Upstash HMGET failed'); },
@@ -608,7 +609,7 @@ describe('applause API handlers', () => {
         rankingSnapshots: { readWeekly: async () => { await redis.hmget('ranking-key', 'count'); throw new Error('unreachable'); } },
       }),
       now: () => NOW,
-      logFailure: (record) => logs.push(record),
+      logFailure: (record, error) => logs.push(createServerFailureRecord('wiki', record, error)),
       monotonicNow: () => nowMono,
     });
     const request = () => new Request(WEEKLY_URL);

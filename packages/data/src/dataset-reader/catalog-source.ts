@@ -52,10 +52,16 @@ function manifestKey(dataset: PinnedWikiDataset): string {
 }
 
 /** Records only the identities; never the decoded data. */
-function identityMismatch(dataset: PinnedWikiDataset, label: string, expected: string, actual: string): Error {
+function identityMismatch(
+  dataset: PinnedWikiDataset,
+  resource: string,
+  label: string,
+  expected: string,
+  actual: string,
+): Error {
   return new WikiDatasetUnavailableError(
     `${label} of ${dataset.datasetId} belongs to ${actual}, not ${expected}`,
-    { key: manifestKey(dataset) },
+    { key: manifestKey(dataset), reason: 'mismatched', resource },
   );
 }
 
@@ -102,7 +108,7 @@ function createLookupCatalogSource(resolve: () => Promise<DatasetLookup>): Catal
       value === null
         ? Effect.fail(new WikiDatasetUnavailableError(
           `${dataset.datasetId} has no ${name} resource`,
-          { key: manifestKey(dataset) },
+          { key: manifestKey(dataset), reason: 'not-listed', resource: name },
         ))
         : Effect.succeed(value)
     )));
@@ -116,7 +122,7 @@ function createLookupCatalogSource(resolve: () => Promise<DatasetLookup>): Catal
     return Effect.gen(function* () {
       const dataset = yield* builtinDataset(version);
       const value = yield* namedResource(dataset, name, decode);
-      if (value.sourceVersion !== version) return yield* Effect.fail(identityMismatch(dataset, name, version, value.sourceVersion));
+      if (value.sourceVersion !== version) return yield* Effect.fail(identityMismatch(dataset, name, name, version, value.sourceVersion));
       return value;
     });
   }
@@ -133,7 +139,7 @@ function createLookupCatalogSource(resolve: () => Promise<DatasetLookup>): Catal
   function withoutBuiltinRecord(dataset: PinnedWikiDataset, kind: WikiEntryKind, id: number): Error {
     return new WikiDatasetUnavailableError(
       `The ${kind} entry ${builtinWikiEntryId(id)} of ${dataset.datasetId} has no builtin record`,
-      { key: manifestKey(dataset) },
+      { key: manifestKey(dataset), reason: 'mismatched', resource: 'entry' },
     );
   }
 
@@ -161,7 +167,7 @@ function createLookupCatalogSource(resolve: () => Promise<DatasetLookup>): Catal
         const dataset = yield* builtinDataset(version);
         const name = WIKI_DATASET_RESOURCES.termSummaries;
         const file = yield* namedResource(dataset, name, decodeTermSummaries);
-        if (file.version !== version) return yield* Effect.fail(identityMismatch(dataset, name, version, file.version));
+        if (file.version !== version) return yield* Effect.fail(identityMismatch(dataset, name, name, version, file.version));
         return file;
       }));
     },
@@ -174,6 +180,7 @@ function createLookupCatalogSource(resolve: () => Promise<DatasetLookup>): Catal
         if (document.builtin.id !== id) {
           return yield* Effect.fail(identityMismatch(
             dataset,
+            'entry',
             `character entry ${builtinWikiEntryId(id)}`,
             `record ${id}`,
             `record ${document.builtin.id}`,
@@ -191,6 +198,7 @@ function createLookupCatalogSource(resolve: () => Promise<DatasetLookup>): Catal
         if (document.builtin.id !== id) {
           return yield* Effect.fail(identityMismatch(
             dataset,
+            'entry',
             `lore entry ${builtinWikiEntryId(id)}`,
             `record ${id}`,
             `record ${document.builtin.id}`,

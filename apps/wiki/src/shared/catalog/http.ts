@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { requestFailureStage, type RequestFailureReason, type RequestFailureStage } from '@daoyuan/monitoring/request-failure';
 import { readFailureIdHeader, readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { reportWikiClientFailure } from '@daoyuan/wiki-observability/client';
 
@@ -15,11 +16,31 @@ import {
 
 const UTF8_ENCODER = new TextEncoder();
 
-export type WikiCatalogDataErrorKind =
-  | 'decode'
-  | 'http'
-  | 'identity'
-  | 'network';
+export type WikiCatalogDataErrorReason =
+  | RequestFailureReason
+  /** The response exceeds the browser's byte budget. */
+  | 'response-too-large'
+  /** The response belongs to another catalog version or revision. */
+  | 'identity-mismatch';
+
+/** What a failed read means to the reader: recovery and copy depend on it. */
+export type WikiCatalogDataErrorKind = 'decode' | 'http' | 'identity' | 'network';
+
+const REASON_KINDS: Readonly<Record<WikiCatalogDataErrorReason, WikiCatalogDataErrorKind>> = {
+  'request-failed': 'network',
+  'response-interrupted': 'network',
+  'http-status': 'http',
+  'response-not-json': 'decode',
+  'response-incompatible': 'decode',
+  'response-too-large': 'decode',
+  'identity-mismatch': 'identity',
+};
+
+function failureStage(reason: WikiCatalogDataErrorReason): RequestFailureStage {
+  if (reason === 'response-too-large') return 'response';
+  if (reason === 'identity-mismatch') return 'result';
+  return requestFailureStage(reason);
+}
 
 type WikiCatalogResponseWorkload = {
   declaredResponseBytes?: number;
@@ -28,6 +49,9 @@ type WikiCatalogResponseWorkload = {
 };
 
 export class WikiCatalogDataError extends Error {
+  readonly _tag = 'WikiCatalogDataError';
+  readonly kind: WikiCatalogDataErrorKind;
+  readonly stage: RequestFailureStage;
   workload?: Readonly<WikiCatalogResponseWorkload>;
   /** The server failure ID of the response, which its Workers Logs record and server event carry. */
   failureId?: string;
@@ -35,13 +59,15 @@ export class WikiCatalogDataError extends Error {
   requestId?: string;
 
   constructor(
-    readonly kind: WikiCatalogDataErrorKind,
+    readonly reason: WikiCatalogDataErrorReason,
     message: string,
     readonly status: number | null = null,
     options?: ErrorOptions,
   ) {
     super(message, options);
     this.name = 'WikiCatalogDataError';
+    this.kind = REASON_KINDS[reason];
+    this.stage = failureStage(reason);
   }
 }
 
@@ -78,20 +104,20 @@ const readJsonSource = Effect.fn('wiki.catalog-http.read-json-source')(function*
     && (!Number.isSafeInteger(workload.declaredResponseBytes)
       || workload.declaredResponseBytes > WIKI_CATALOG_RESPONSE_MAX_BYTES)) {
     return yield* Effect.fail(new WikiCatalogDataError(
-      'decode',
+      'response-too-large',
       "The server returned too much Wiki catalog data",
       response.status,
     ));
   }
 
   const source = yield* portStep(() => response.text()).pipe(Effect.mapError((cause) => (
-    new WikiCatalogDataError('network', "Wiki catalog transfer was interrupted. Try again later.", response.status, { cause })
+    new WikiCatalogDataError('response-interrupted', "Wiki catalog transfer was interrupted. Try again later.", response.status, { cause })
   )));
 
   workload.responseBytes = UTF8_ENCODER.encode(source).byteLength;
   if (workload.responseBytes > WIKI_CATALOG_RESPONSE_MAX_BYTES) {
     return yield* Effect.fail(new WikiCatalogDataError(
-      'decode',
+      'response-too-large',
       "The server returned too much Wiki catalog data",
       response.status,
     ));
@@ -104,7 +130,7 @@ function parseUnknownJson(source: string, status: number): unknown {
   try {
     return JSON.parse(source) as unknown;
   } catch (cause) {
-    throw new WikiCatalogDataError('decode', "The server returned unrecognized Wiki catalog data", status, { cause });
+    throw new WikiCatalogDataError('response-not-json', "The server returned unrecognized Wiki catalog data", status, { cause });
   }
 }
 
@@ -114,7 +140,7 @@ function fetchWikiCatalogResource(pathname: string): Effect.Effect<Response, Wik
     credentials: 'omit',
     headers: { Accept: 'application/json' },
   })).pipe(Effect.mapError((cause) => (
-    new WikiCatalogDataError('network', "The network connection was interrupted. Try again later.", undefined, { cause })
+    new WikiCatalogDataError('request-failed', "The network connection was interrupted. Try again later.", undefined, { cause })
   )));
 }
 
@@ -128,12 +154,12 @@ function decodeIdentifiedData<Data extends IdentifiedWikiCatalogData>(
   try {
     data = decoder.decode(raw).data;
   } catch (cause) {
-    throw new WikiCatalogDataError('decode', "The server returned incompatible Wiki catalog data", status, { cause });
+    throw new WikiCatalogDataError('response-incompatible', "The server returned incompatible Wiki catalog data", status, { cause });
   }
 
   if (data.sourceVersion !== expectedIdentity.sourceVersion) {
     throw new WikiCatalogDataError(
-      'identity',
+      'identity-mismatch',
       "Wiki catalog data identity mismatch",
       status,
     );
@@ -182,7 +208,7 @@ export function requestWikiCatalogData<
 
     if (!fetched.ok) {
       return yield* Effect.fail(new WikiCatalogDataError(
-        'http',
+        'http-status',
         "Wiki catalog data is temporarily unavailable",
         fetched.status,
       ));
@@ -193,7 +219,7 @@ export function requestWikiCatalogData<
       !== expectedIdentity.revision
     ) {
       return yield* Effect.fail(new WikiCatalogDataError(
-        'identity',
+        'identity-mismatch',
         "Wiki catalog cache version mismatch",
         fetched.status,
       ));
@@ -207,11 +233,13 @@ export function requestWikiCatalogData<
       const requestId = response === undefined ? null : readRayIdHeader(response.headers);
       if (error instanceof WikiCatalogDataError) identifyResponse(error, failureId, requestId);
       // A failure the server recorded keeps its ID, so the browser and server events share it.
-      reportWikiClientFailure(error, 'catalog_data_read', {
-        ...(failureId === null ? {} : { failureId }),
-        details: { pathname, ...expectedIdentity, ...(requestId === null ? {} : { requestId }) },
-        logToConsole: false,
-      });
+      reportWikiClientFailure(error, {
+        operation: 'catalog_data_read',
+        failureId,
+        requestId,
+        httpStatus: response?.status,
+        details: { pathname, ...expectedIdentity },
+      }, { logToConsole: false });
     })),
   ));
 }
@@ -228,7 +256,7 @@ export function requestWikiCatalogAssetData<
     return yield* Effect.gen(function* () {
       if (!response.ok) {
         return yield* Effect.fail(new WikiCatalogDataError(
-          'http',
+          'http-status',
           "Wiki catalog data is temporarily unavailable",
           response.status,
         ));

@@ -2,7 +2,6 @@ import 'server-only';
 
 import { revalidatePath } from 'next/cache';
 import { secretsEqual } from '@daoyuan/crypto/secret';
-import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import * as Effect from 'effect/Effect';
@@ -99,7 +98,6 @@ function reportWeeklyCronFailure(
       redirected: response.redirected,
       redirectPath: redirectPathname(response),
     }),
-    ...readRuntimeFailureFacts(error),
   }, error);
 }
 

@@ -12,7 +12,7 @@ import {
   wikiDatasetUnavailableResponse,
 } from './unavailable';
 
-const unusable = () => new WikiDatasetUnavailableError('Missing published value wiki:current', { key: 'wiki:current' });
+const unusable = () => new WikiDatasetUnavailableError('Missing published value wiki:current', { key: 'wiki:current', reason: 'missing' });
 
 function documentRequest(path: string, headers: Record<string, string> = {}, method = 'GET'): Request {
   return new Request(`https://wiki.example${path}`, {
