@@ -61,6 +61,7 @@ import { workshopTavernFailureReporter } from '../runtime/console-diagnostics';
 import { hostCall, thrownAsFailure } from '../shared/host-effect';
 
 import { applyHash, failureEvidenceRegexIds } from './support';
+import { deriveScriptId, type CreateScriptId } from './kinds';
 import { createApplyWriter } from './apply-writer';
 import { classifyInstallations, installationControlReader, otherClaimantIds } from './maintenance/classify';
 import {
@@ -236,7 +237,7 @@ type ControllerOptions = Readonly<{
   createOpaqueId?: () => string;
   createInstallationId?: () => string;
   createRegexId?: () => string;
-  createScriptId?: () => string;
+  createScriptId?: CreateScriptId;
   /**
    * The registered card source in-place replacements of built-in entries
    * read their originals from. Without it every built-in target's original
@@ -365,7 +366,7 @@ export class WorkshopTavernController {
   readonly #createOpaqueId: () => string;
   readonly #createInstallationId: () => string;
   readonly #createRegexId: () => string;
-  readonly #createScriptId: () => string;
+  readonly #createScriptId: CreateScriptId;
   readonly #coreCardSource: WorkshopTavernCoreCardSource | null;
   readonly #now: () => number;
   readonly #onApplyReadbackStarted: () => void;
@@ -424,7 +425,7 @@ export class WorkshopTavernController {
     this.#createOpaqueId = options.createOpaqueId ?? randomToken;
     this.#createInstallationId = options.createInstallationId ?? uuidv4;
     this.#createRegexId = options.createRegexId ?? uuidv4;
-    this.#createScriptId = options.createScriptId ?? uuidv4;
+    this.#createScriptId = options.createScriptId ?? deriveScriptId;
     this.#coreCardSource = options.coreCardSource ?? null;
     this.#now = options.now ?? Date.now;
     this.#onApplyReadbackStarted = options.onApplyReadbackStarted ?? (() => undefined);

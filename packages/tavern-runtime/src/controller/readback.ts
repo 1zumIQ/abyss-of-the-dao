@@ -651,15 +651,15 @@ function capturedManagedScripts(
 }
 
 /**
- * The managed scripts a confirmed write leaves, in collection order: kept
+ * The managed scripts a confirmed write leaves, in collection order: stored
  * scripts stay where they are and new ones follow, as the host writer places
- * them.
+ * them. An interrupted install's script is stored but not yet managed.
  */
 function targetScriptOrder(
   prepared: PreparedPlan,
 ): readonly WorkshopTavernObservedScriptV1[] {
   return [
-    ...capturedManagedScripts(prepared.capture).flatMap(({ id }) => {
+    ...Array.from(prepared.capture.locators.scripts.byId.keys()).flatMap((id) => {
       const target = prepared.target.scriptsById.get(id);
       return target === undefined ? [] : [target];
     }),
@@ -795,6 +795,11 @@ export function preflightMatches(
     ]);
     if (prepared.target.regexes.some(({ regex, expected }) => (
       expected === null && preflight.characterRegexCapture.byId.has(regex.id)
+    ))) return false;
+    // The managed source state leaves out a script an interrupted install stored.
+    const { byId: storedScripts } = preflight.locators.scripts;
+    if (prepared.target.scripts.some(({ script, expected }) => (
+      expected === null ? storedScripts.has(script.id) : storedScripts.get(script.id)?.content !== expected.content
     ))) return false;
     return !preflight.state.unusableItems.some(({ scope, id }) => (
       scope === 'characterRegexes' && typeof id === 'string' && regexIds.has(id)

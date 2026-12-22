@@ -249,6 +249,13 @@ existing ownership/source conflict. Do not infer a replacement by name, code or
 similarity, or automatically adopt or delete the unrecognized script. Use the
 existing conflict and recovery flow; installation remains character-scoped.
 
+An install can stop after its script save and before its Ledger. The controller
+therefore derives a new script's ID from the card, the entry and an attempt
+number instead of drawing a random one. When the Ledger records no script for an
+entry, the next install takes over a stored script only if it has that derived ID
+and the signed name and code; otherwise it adds a new script. A script a player
+imported or edited keeps its content.
+
 Retain prepare, fresh-source comparison, current-character fencing, bounded
 writes, durable readback and partial-apply handling from the existing owner.
 Script writes share those guarantees. The Helper collection setter returns
@@ -419,7 +426,8 @@ presets and scripts as preset-only.
 
 The Ledger script ID is the only ownership proof: native `Script` drops unknown
 fields, so a script carries no marker, and a name, code or imported ID proves
-nothing. Snapshot and plan readers use the same native observation
+nothing. Resuming an interrupted install is the one exception, described
+under [Preview, installation and local state](#preview-installation-and-local-state). Snapshot and plan readers use the same native observation
 (`observeTavernHelperScriptTreesV1`, `readTavernHelperCharacterScriptCollectionV1`)
 for card files and Tavern capture, so both agree on observable content; a card
 file has no Ledger, so it never names a managed script.

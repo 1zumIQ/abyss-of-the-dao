@@ -308,10 +308,11 @@ export function captureLocators(
 }
 
 /**
- * The Ledger's recorded script ID is the only ownership evidence: Helper
- * drops unknown fields, so a script carries no marker, and its name, code or
- * an imported ID prove nothing. The ID must also be unambiguous in the whole
- * collection, folders included, to locate one top-level script.
+ * The Ledger's recorded script ID is the only evidence that a script is
+ * installed: Helper drops unknown fields, so a script carries no marker, and
+ * its name, code or an imported ID prove nothing. The ID must also be
+ * unambiguous in the whole collection, folders included, to locate one
+ * top-level script.
  */
 function managedIdentityForScript(
   script: WorkshopTavernObservedScriptV1,
