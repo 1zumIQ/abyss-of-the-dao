@@ -203,7 +203,10 @@
   background: var(--panel-soft);
   font-size: var(--text-sm);
   cursor: pointer;
-  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
 }
 
 .c-dropzone:hover,
@@ -235,6 +238,16 @@
   border-radius: var(--radius-full);
   color: var(--gold);
   background: var(--gold-softer);
+  transition: transform var(--motion-release);
+}
+
+/* The glyph lifts while a file is held over the target and gives when the target is pressed. */
+:is(.c-dropzone.is-active, .is-active > .c-dropzone) .c-dropzone__icon {
+  transform: translateY(-0.1875rem) scale(1.08);
+}
+
+.c-dropzone:active:not([aria-disabled="true"], :disabled, .is-active) .c-dropzone__icon {
+  transform: scale(var(--press-scale-icon));
 }
 
 .c-dropzone__icon svg {
@@ -523,7 +536,15 @@
 
 button.c-stat {
   cursor: pointer;
-  transition: border-color 160ms ease, background 160ms ease;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    transform var(--motion-release);
+}
+
+button.c-stat:active {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--motion-press);
 }
 
 button.c-stat:hover {
@@ -581,7 +602,7 @@ button.c-stat:hover {
   height: 100%;
   border-radius: inherit;
   background: var(--gold);
-  transition: width 240ms ease;
+  transition: transform var(--duration-slow) var(--ease-out);
 }
 
 .c-meter[data-state="warning"] .c-meter__fill { background: var(--warning); }
@@ -753,6 +774,26 @@ button.c-stat:hover {
   border-radius: var(--radius-lg);
   background: var(--popover);
   box-shadow: var(--shadow-md);
+}
+
+/* Opens like the shared floating surfaces (@daoyuan/ui/motion.css). */
+.c-menu[open] > .c-menu__panel {
+  animation: c-floating-in-bottom var(--duration-base) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-menu[open] > .c-menu__panel {
+    animation-name: c-floating-fade-in;
+  }
+
+  .c-dropzone .c-dropzone__icon,
+  .c-meter__fill {
+    transition: none;
+  }
+
+  :is(.c-dropzone.is-active, .is-active > .c-dropzone) .c-dropzone__icon {
+    transform: none;
+  }
 }
 
 .c-menu__item {

@@ -29,7 +29,7 @@
   color: var(--text-faint);
   content: "";
   transform: rotate(-45deg);
-  transition: transform 160ms ease;
+  transition: transform var(--motion-release);
 }
 
 .c-disclosure[open] > summary::before {
@@ -65,6 +65,25 @@
   border-block-end: 0.0625rem solid var(--line);
 }
 
+/* Opening lifts the content into place and closing fades it back up before the group collapses. These are
+   transitions on the open state, so a group rendered open stays still, and only opacity and translate move:
+   the box takes its full height at once. Browsers without ::details-content open and close at once. */
+:is(.c-disclosure, .c-diagnostics)::details-content {
+  opacity: 0;
+  translate: 0 -0.375rem;
+  transition:
+    opacity var(--duration-fast) var(--ease-in-out),
+    translate var(--duration-fast) var(--ease-in-out),
+    content-visibility var(--duration-fast) allow-discrete;
+}
+
+:is(.c-disclosure, .c-diagnostics)[open]::details-content {
+  opacity: 1;
+  translate: none;
+  transition-duration: 320ms;
+  transition-timing-function: var(--ease-out);
+}
+
 /* Optional content wrapper; inside a box it keeps the frame's inline padding. */
 .c-disclosure__body {
   display: grid;
@@ -86,6 +105,10 @@
 @media (prefers-reduced-motion: reduce) {
   .c-disclosure > summary::before {
     transition: none;
+  }
+
+  :is(.c-disclosure, .c-diagnostics)::details-content {
+    translate: none;
   }
 }
 

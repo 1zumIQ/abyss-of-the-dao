@@ -232,7 +232,7 @@ function LoreDirectoryList({
                 <span>{group.category}</span>
                 <span className="c-lore-directory__count">{group.count}</span>
               </IntentPrefetchLink>
-              <details className="c-lore-directory__entries" open={isSearching || isCurrentCategory}>
+              <details className="c-disclosure c-lore-directory__entries" open={isSearching || isCurrentCategory}>
                 <summary>{t('entry')}</summary>
                 <ol>
                   {group.entries.map((entry) => (
@@ -267,7 +267,7 @@ function LorePackageChoice({ source, overview }: { source: WorkshopLoreSource; o
   const t = useTranslations(messages);
   return (
     <section className="c-lore-directory__group" aria-label={t('package')}>
-      <details className="c-lore-directory__entries" open={overview}>
+      <details className="c-disclosure c-lore-directory__entries" open={overview}>
         <summary>{t('package')}</summary>
         <ol>
           {[undefined, ...source.packages].map((choice) => (

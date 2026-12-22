@@ -133,7 +133,9 @@
   justify-content: center;
   border: none;
   cursor: pointer;
-  transition: background 0.2s ease, transform 0.2s ease;
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    transform var(--motion-release);
 }
 
 .c-share-dialog__discord-btn:disabled {
@@ -141,9 +143,16 @@
   opacity: 0.68;
 }
 
-.c-share-dialog__discord-btn:hover {
-  background: #4752C4;
-  transform: scale(1.05);
+@media (hover: hover) and (pointer: fine) {
+  .c-share-dialog__discord-btn:hover:not(:disabled) {
+    background: #4752C4;
+    transform: scale(1.05);
+  }
+}
+
+.c-share-dialog__discord-btn:active:not(:disabled) {
+  transform: scale(var(--press-scale-icon));
+  transition-duration: var(--motion-press);
 }
 
 .c-share-dialog__discord-btn svg {
@@ -168,5 +177,9 @@
   .c-share-dialog-backdrop,
   .c-share-dialog {
     animation: none;
+  }
+
+  .c-share-dialog__discord-btn:hover:not(:disabled) {
+    transform: none;
   }
 }

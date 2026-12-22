@@ -288,7 +288,7 @@
 }
 
 .c-back-button:active {
-  transform: scale(0.92);
+  transform: scale(var(--press-scale-icon));
 }
 
 .c-back-button:focus-visible {
@@ -349,7 +349,7 @@
 }
 
 .c-topbar__icon:active, .c-topbar .c-theme-toggle:active, .c-topbar__exit:active {
-  transform: scale(0.92);
+  transform: scale(var(--press-scale-icon));
 }
 
 .c-topbar__section {
@@ -360,16 +360,12 @@
 
 /* A wide label moves further at the same scale, so it presses less than the icons. */
 .c-topbar__section:active {
-  transform: scale(0.97);
+  transform: scale(var(--press-scale));
 }
 
 @media (prefers-reduced-motion: reduce) {
   .c-topbar__icon, .c-topbar .c-theme-toggle, .c-topbar__exit, .c-topbar__section, .c-topbar__section svg {
     transition: none;
-  }
-
-  .c-topbar__icon:active, .c-topbar .c-theme-toggle:active, .c-topbar__exit:active, .c-topbar__section:active {
-    transform: none;
   }
 }
 

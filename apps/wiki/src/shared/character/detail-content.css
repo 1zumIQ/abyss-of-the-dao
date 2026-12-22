@@ -195,7 +195,7 @@
 }
 
 .c-workshop-provenance__open:active {
-  transform: scale(0.92);
+  transform: scale(var(--press-scale-icon));
 }
 
 /* A fact: its label at the start of the line, its value at the end. */
