@@ -143,7 +143,7 @@ describe('Workshop notification administration', () => {
       await act(async () => { fireEvent.click(within(diagnostics).getByRole('switch', { name: diagnosticsCopy.send })); });
 
       await waitFor(() => expect(reporter.reports).toHaveLength(1));
-      expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'notification_request' });
+      expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'notifications_get' });
     });
 
     it('keeps a refused request copy-only, even with diagnostics on', async () => {
@@ -164,7 +164,7 @@ describe('Workshop notification administration', () => {
 
       await waitFor(() => expect(reporter.reports).toHaveLength(1));
       const reported = reporter.reports[0]!.failure;
-      expect(reported).toMatchObject({ subsystem: 'administration', operation: 'notification_request' });
+      expect(reported).toMatchObject({ subsystem: 'administration', operation: 'notifications_get' });
       expect(diagnostics).toHaveTextContent(`Diagnostic ID: ${reported.failureId}`);
     });
 

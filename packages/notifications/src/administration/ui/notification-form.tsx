@@ -168,7 +168,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
                   : error.code === 'SENDER_PAUSED' ? 'senderPaused'
                   : error.outcomeUnknown ? current ? 'saveUnconfirmed' : 'publishUnconfirmed'
                     : rejected ? 'invalid' : current ? 'saveRetryHint' : 'retryHint');
-            setFailureDetails(notificationFailureDetails(error, current ? 'edit_notification' : 'publish_notification'));
+            setFailureDetails(notificationFailureDetails(error));
             setRetrying(pendingCreate.current !== null || pendingEdit.current !== null);
           } else setFailure('invalid');
         })),
@@ -205,7 +205,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
             onAccessFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired' : 'denied');
           } else {
             setFailure('unavailable');
-            setFailureDetails(notificationFailureDetails(error, 'read_notification'));
+            setFailureDetails(notificationFailureDetails(error));
           }
         })),
         Effect.ensuring(Effect.sync(() => { setBusy(false); })),

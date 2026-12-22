@@ -12,6 +12,7 @@ import { shouldWithdrawWorkshopData, workshopDataFailureKind } from '@daoyuan/wo
 import { DataFailure } from '@daoyuan/workshop-client/shell/DataFailure';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { AdministrationReturnActions } from '../admin-page';
 import { AdministrationCrumbs, AdministrationIdChip } from '../administration-detail';
@@ -146,11 +147,14 @@ export function AdministrationStaleData({
 
 /** A read's failure in the list area; the frame around it stays. */
 export function AdministrationDataFailure({
+  details,
   error,
   missing,
   reset,
   returnTo,
 }: Readonly<{
+  /** The failure's copyable facts, when `error` only stands in for another client's failure. */
+  details?: WorkshopFailureDetailsData;
   error: unknown;
   missing?: AdministrationMissingRecord;
   reset: () => void;
@@ -161,6 +165,7 @@ export function AdministrationDataFailure({
   }
   return (
     <AdministrationFailure
+      details={details}
       error={error}
       missing={missing}
       reset={reset}
@@ -170,12 +175,14 @@ export function AdministrationDataFailure({
 }
 
 function AdministrationFailure({
+  details,
   error,
   forbidden,
   missing,
   reset,
   returnTo,
 }: Readonly<{
+  details?: WorkshopFailureDetailsData;
   error: unknown;
   forbidden?: Readonly<{ title: string; description: string; actions: ReactNode }>;
   missing?: AdministrationMissingRecord;
@@ -187,6 +194,7 @@ function AdministrationFailure({
   const recordMissing = missing !== undefined && isAdministrationRecordMissing(error);
   const failure = (
     <DataFailure
+      details={details}
       error={error}
       // A missing record's state stands where the record's own head would be.
       headingLevel={recordMissing ? 1 : 2}

@@ -23,6 +23,7 @@ import { fork } from '@daoyuan/effect-kit/run';
 import { LoginAction } from './LoginAction';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 import { workshopDataFailureDetails } from './client-http';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { FailureDetails } from './FailureDetails';
 
 type ReconciliationState =
@@ -35,6 +36,8 @@ export type DataFailureProps = Readonly<{
   error: unknown;
   fallbackTitle?: string;
   contextDescription?: string;
+  /** The failure's copyable facts, when `error` only stands in for another client's failure. */
+  details?: WorkshopFailureDetailsData;
   forbiddenActions?: ReactNode;
   forbiddenDescription: string;
   forbiddenTitle: string;
@@ -107,12 +110,13 @@ type FailureCopy = Readonly<{
 }>;
 
 function AuthenticationFailure({
+  details,
   error,
   headingLevel,
   onRetry,
   returnTo,
   scopeLabel,
-}: Pick<DataFailureProps, 'error' | 'headingLevel' | 'onRetry' | 'returnTo' | 'scopeLabel'>) {
+}: Pick<DataFailureProps, 'details' | 'error' | 'headingLevel' | 'onRetry' | 'returnTo' | 'scopeLabel'>) {
   const translateCopy = useTranslations(messages);
   const { facade, snapshot } = useWorkshopBrowserAuth();
   const retryRef = useRef(onRetry);
@@ -220,7 +224,7 @@ function AuthenticationFailure({
       // Signing in is the whole answer, and a check in progress has nothing to report yet;
       // a sign-in that could not be confirmed or is out of sync keeps its diagnostics.
       diagnostics={!unauthenticated && signInConcluded && error instanceof WorkshopDataError
-        ? <FailureDetails {...workshopDataFailureDetails(error)} line />
+        ? <FailureDetails {...details ?? workshopDataFailureDetails(error)} line />
         : null}
       headingLevel={headingLevel}
       icon={<ShieldCheck />}
@@ -261,6 +265,7 @@ export function DataFailure({
   error,
   fallbackTitle,
   contextDescription,
+  details,
   forbiddenActions,
   forbiddenDescription,
   forbiddenTitle,
@@ -298,6 +303,7 @@ export function DataFailure({
     return (
       <div aria-live="polite" role="alert">
         <AuthenticationFailure
+          details={details}
           error={error}
           headingLevel={headingLevel}
           onRetry={onRetry}
@@ -337,7 +343,7 @@ export function DataFailure({
         description={description}
         // A refusal says who can help; a failure carries the line support needs.
         diagnostics={kind !== 'forbidden' && error instanceof WorkshopDataError
-          ? <FailureDetails {...workshopDataFailureDetails(error)} line />
+          ? <FailureDetails {...details ?? workshopDataFailureDetails(error)} line />
           : null}
         headingLevel={headingLevel}
         icon={kind === 'forbidden' ? <ShieldCheck /> : <CircleAlert />}

@@ -92,7 +92,7 @@ describe('AdministrationDataState', () => {
   it('withdraws cached data when a refresh loses access', () => {
     renderDataState({
       data: { label: 'Unlist package' },
-      error: new WorkshopDataError('http', '没有权限', 403),
+      error: new WorkshopDataError('http-status', '没有权限', 403),
     });
 
     expect(screen.getByRole('heading', { name: t('administrationdenied.thisPageIsForAdministrators') }))
@@ -105,7 +105,7 @@ describe('AdministrationDataState', () => {
     const mutate = vi.fn(async () => undefined);
     renderDataState({
       data: undefined,
-      error: new WorkshopDataError('http', '暂不可用', 503),
+      error: new WorkshopDataError('http-status', '暂不可用', 503),
       mutate,
     });
 
@@ -121,7 +121,7 @@ describe('AdministrationDataState', () => {
   it('keeps a missing record inside the frame with the way back to its list', () => {
     renderDataState({
       data: undefined,
-      error: new WorkshopDataError('http', '不存在', 404),
+      error: new WorkshopDataError('http-status', '不存在', 404),
     }, missingWork);
 
     const crumbs = screen.getByRole('navigation', { name: tShared('administrationdetail.breadcrumb') });
@@ -134,7 +134,7 @@ describe('AdministrationDataState', () => {
   it('names the missing record with the way back to its list', () => {
     renderDataState({
       data: undefined,
-      error: new WorkshopDataError('http', '不存在', 404),
+      error: new WorkshopDataError('http-status', '不存在', 404),
     }, missingWork);
 
     const alert = screen.getByRole('alert');
@@ -147,7 +147,7 @@ describe('AdministrationDataState', () => {
   it('names the requested ID without offering to copy it', () => {
     renderDataState({
       data: undefined,
-      error: new WorkshopDataError('http', '不存在', 404),
+      error: new WorkshopDataError('http-status', '不存在', 404),
     }, missingWork);
 
     const alert = screen.getByRole('alert');
@@ -169,7 +169,7 @@ describe('AdministrationDataFailure', () => {
   it('renders explicit recovery for an authenticated account without permission', () => {
     render(
       <AdministrationDataFailure
-        error={new WorkshopDataError('http', '没有权限', 403)}
+        error={new WorkshopDataError('http-status', '没有权限', 403)}
         reset={vi.fn()}
         returnTo="/workshop/admin/packages"
       />,
@@ -189,7 +189,7 @@ describe('AdministrationDataFailure', () => {
   it('keeps login recovery for an unauthenticated request', () => {
     render(
       <AdministrationDataFailure
-        error={new WorkshopDataError('http', '请先登录', 401)}
+        error={new WorkshopDataError('http-status', '请先登录', 401)}
         reset={vi.fn()}
         returnTo="/workshop/admin/packages"
       />,
@@ -218,7 +218,7 @@ describe('AdministrationDataFailure', () => {
       <ManagementNavigationAccessProvider value={reviewer}>
         <ManagementPage lead="Manage accounts" section="publishers" title="Publishers">
           <AdministrationDataFailure
-            error={new WorkshopDataError('http', '没有权限', 403)}
+            error={new WorkshopDataError('http-status', '没有权限', 403)}
             reset={vi.fn()}
             returnTo="/workshop/admin/publishers"
           />
@@ -245,7 +245,7 @@ describe('AdministrationDataFailure', () => {
   it('presents a missing collection endpoint as a service failure', () => {
     render(
       <AdministrationDataFailure
-        error={new WorkshopDataError('http', '不存在', 404)}
+        error={new WorkshopDataError('http-status', '不存在', 404)}
         reset={vi.fn()}
         returnTo="/workshop/admin/packages"
       />,

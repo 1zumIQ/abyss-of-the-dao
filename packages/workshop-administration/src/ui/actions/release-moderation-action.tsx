@@ -72,7 +72,7 @@ export function ReleaseModerationAction({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const sharedCopy = useTranslations(sharedMessages);
-  const { action, nextAvailability } = releaseModerationTransition(availability);
+  const { action, nextAvailability, report } = releaseModerationTransition(availability);
   const withdrawing = action === 'yank';
   const reasonId = `release-reason-${releaseId}`;
   const targetLabel = `${work.title} v${version}`;
@@ -96,6 +96,7 @@ export function ReleaseModerationAction({
     },
     disabled,
     onReadModelChanged,
+    report,
     request: (reason) => ({
       intent: {
         action,
@@ -107,7 +108,7 @@ export function ReleaseModerationAction({
       },
       send: (mutationId) => runPromise(Effect.gen(function* () {
         const response = yield* awaitPort(sendWorkshopMutation({
-          report: { subsystem: 'moderation', operation: 'moderate_release' },
+          report,
           ...buildPackageReleaseModerationMutation({
             availability,
             availabilityRevision,

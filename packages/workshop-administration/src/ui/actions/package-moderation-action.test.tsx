@@ -126,7 +126,7 @@ async function submitTwiceWithUnknownOutcomes() {
       true,
       null,
       undefined,
-      'result',
+      'response-incompatible',
     ))
     .mockResolvedValueOnce(packageOutcome({ mutationId: mutationIds[1] }));
   renderAction();

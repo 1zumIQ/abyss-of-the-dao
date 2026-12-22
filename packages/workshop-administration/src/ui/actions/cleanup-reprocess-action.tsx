@@ -15,6 +15,7 @@ import {
   type workshopCleanupReprocessResultSchema,
 } from '@daoyuan/workshop-administration/domain';
 import { HighRiskConfirmDialog } from '@daoyuan/workshop-client/shell/HighRiskConfirmDialog';
+import type { WorkshopRequestReport } from '@daoyuan/workshop-client/data';
 import {
   refreshWorkshopProjection,
   sendWorkshopMutation,
@@ -44,6 +45,7 @@ export function CleanupReprocessAction({
   latestFailureAt = null,
   onReadModelChanged,
   pathname,
+  report,
   responseSchema,
   scheduling,
   targetLabel,
@@ -53,6 +55,8 @@ export function CleanupReprocessAction({
   latestFailureAt?: string | null;
   onReadModelChanged?: () => void | Promise<unknown>;
   pathname: string;
+  /** The lane's own reprocess handler. */
+  report: WorkshopRequestReport;
   responseSchema: CleanupReprocessResponseSchema;
   scheduling: boolean;
   targetLabel: string;
@@ -95,7 +99,7 @@ export function CleanupReprocessAction({
       setMessage(null);
       yield* Effect.gen(function* () {
         const response = yield* awaitPort(sendWorkshopMutation({
-          report: { subsystem: 'administration', operation: 'reprocess_cleanup' },
+          report,
           pathname,
           body: cleanupReprocessCommandCodec.encode({
             clientRequestId: attempt.id,
@@ -120,7 +124,7 @@ export function CleanupReprocessAction({
           }
           const fallback = selectMessage(messages, 'cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry');
           setMessage({ text: fallback, error, tone: 'error',
-            details: workshopMutationFailureDetails(error, 'administration_cleanup_reprocess') });
+            details: workshopMutationFailureDetails(error, report) });
         })),
         Effect.ensuring(Effect.sync(() => {
           submitting.current = false;

@@ -14,7 +14,6 @@ import {
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
-import { imageUploadFailureStep } from '../../api/image-upload-step';
 import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import * as Effect from 'effect/Effect';
@@ -103,10 +102,10 @@ export function EntryImagePicker<Slot = never>({
   const [dropProgress, setDropProgress] = useState<number | null>(null);
   const [dropError, setDropError] = useState<FailureMessage | null>(null);
   const dropErrorDetails = dropError !== null && 'error' in dropError
-    ? workshopAuthoringFailureDetails(dropError.error, imageUploadFailureStep(dropError.error) ?? 'attach_image')
+    ? workshopAuthoringFailureDetails(dropError.error, 'attach_image')
     : null;
   const uploadErrorDetails = uploadError !== null && 'error' in uploadError
-    ? workshopAuthoringFailureDetails(uploadError.error, imageUploadFailureStep(uploadError.error) ?? 'attach_image')
+    ? workshopAuthoringFailureDetails(uploadError.error, 'attach_image')
     : null;
   const renderedDropError = presentAuthoringFailureNotice(dropError, messages, locale);
   const renderedUploadError = presentAuthoringFailureNotice(uploadError, messages, locale);

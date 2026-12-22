@@ -80,7 +80,7 @@ const unused = () => null;
 const administrationHost: NotificationAdministrationHost = {
   apiPath: '/api/admin/notifications', Frame: unused, Loading: unused, Drawer: unused, DataFailure: unused,
   StaleData: unused, FailureDetails: unused, useSessionKey: () => null,
-  describeFailure: () => ({}), readFailureId: () => null, reportFailure: () => undefined,
+  describeFailure: () => ({}), recordFailure: () => undefined,
 };
 
 function Fixture() {

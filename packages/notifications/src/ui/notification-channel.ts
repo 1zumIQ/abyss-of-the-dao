@@ -143,7 +143,7 @@ type PendingRequest = Readonly<{
 }>;
 
 function transportError(operation: NotificationRequestOperation, cause?: unknown): NotificationRequestError {
-  return new NotificationRequestError('UNAVAILABLE', null, { stage: 'transport', operation, cause });
+  return new NotificationRequestError('UNAVAILABLE', null, { reason: 'request-failed', operation, cause });
 }
 
 /** The server refused this browser's session; the channel stops for good. */
@@ -324,7 +324,7 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
       }));
       const parsed = schema.safeParse(data);
       if (parsed.success) return parsed.data;
-      return yield* Effect.fail(new NotificationRequestError('UNAVAILABLE', null, { stage: 'response', operation, cause: parsed.error }));
+      return yield* Effect.fail(new NotificationRequestError('UNAVAILABLE', null, { reason: 'response-incompatible', operation, cause: parsed.error }));
     }).pipe(Effect.withSpan(`notifications.${operation}`));
   }
 
@@ -482,7 +482,7 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
     }
     const code = response.code!;
     request.settle(Effect.fail(new NotificationRequestError(code, NOTIFICATION_ERROR_HTTP_STATUS[code], {
-      stage: 'rejected',
+      reason: 'http-status',
       operation: request.operation,
       failureId: response.failureId ?? null,
     })));

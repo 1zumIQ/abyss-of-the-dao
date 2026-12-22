@@ -5,8 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { reportWorkshopAuthFailure } from './auth-failure-reporting';
 
-vi.mock('@daoyuan/workshop-observability/browser-reporter', () => ({
-  reportWorkshopClientFailure: vi.fn(() => null),
+vi.mock('@daoyuan/workshop-observability/browser-reporter', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-observability/browser-reporter')>(),
+  reportWorkshopClientFailure: vi.fn(() => '690fcd74-6c21-4c7f-a475-8fc5a6b1d894'),
 }));
 
 const report = vi.mocked(reportWorkshopClientFailure);
@@ -25,7 +26,7 @@ describe('Workshop Auth failure reporting', () => {
     report.mockClear();
   });
 
-  it('keeps the stage, cause, status, failure ID and request lifetime', () => {
+  it('keeps the stage, cause, status, failure ID, attempts and request', () => {
     const error = new TypeError('Failed to fetch');
     reportWorkshopAuthFailure({
       kind: 'retryable',
@@ -36,6 +37,8 @@ describe('Workshop Auth failure reporting', () => {
         status: 503,
         failureId: '690fcd74-6c21-4c7f-a475-8fc5a6b1d894',
         request: { endpoint: '/embed/bootstrap', elapsedMs: 60, pageHidden: false },
+        attempts: 3,
+        sessionBefore: 'authenticated',
       },
     });
 
@@ -46,11 +49,14 @@ describe('Workshop Auth failure reporting', () => {
         operation: 'browser_auth',
         failureId: '690fcd74-6c21-4c7f-a475-8fc5a6b1d894',
         httpStatus: 503,
+        endpoint: '/embed/bootstrap',
+        attempt: 3,
         retryable: true,
         errorProjection: {
           kind: 'BrowserAuthFailure',
           phase: 'session-confirmation',
           reason: 'server-unavailable',
+          sessionBefore: 'authenticated',
           durationMs: 60,
           classification: 'page-visible',
         },
@@ -58,7 +64,7 @@ describe('Workshop Auth failure reporting', () => {
     });
   });
 
-  it('omits a transport status the failure schema cannot carry', () => {
+  it('leaves a flow that threw to its own exception, without an invented status or reason', () => {
     reportWorkshopAuthFailure({
       kind: 'terminal',
       stage: 'session-confirmation',
@@ -69,7 +75,8 @@ describe('Workshop Auth failure reporting', () => {
 
     const { context } = reportedContext();
     expect(context).not.toHaveProperty('httpStatus');
-    expect(context).toMatchObject({ retryable: false, errorProjection: { reason: 'unexpected-http-status' } });
+    expect(context).toMatchObject({ retryable: false, errorProjection: { kind: 'UnknownFailure', phase: 'session-confirmation' } });
+    expect(context.errorProjection).not.toHaveProperty('reason');
   });
 
   it.each([

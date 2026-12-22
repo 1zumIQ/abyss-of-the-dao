@@ -264,8 +264,8 @@ describe('notification management', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Couldn’t confirm deletion.*Retry/u);
     fireEvent.click(within(dialog).getByText('Diagnostics'));
-    const report = within(dialog).getByText(/Operation: delete_notification/u);
-    expect(report.textContent?.split('\n')).toEqual(expect.arrayContaining(['Code: UNAVAILABLE', 'Outcome: unconfirmed']));
+    const report = within(dialog).getByText(/Operation: notifications_remove/u);
+    expect(report.textContent?.split('\n')).toEqual(expect.arrayContaining(['Code: UNAVAILABLE', 'Outcome: unknown']));
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getAllByRole('status')[0]).toHaveTextContent(t('deleted'));

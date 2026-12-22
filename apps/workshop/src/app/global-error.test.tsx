@@ -14,6 +14,7 @@ const reporter = vi.hoisted(() => ({ sendWorkshopClientFailure: vi.fn(async () =
 vi.mock('@daoyuan/workshop-observability/browser-reporter', () => ({
   reportWorkshopClientFailure: () => null,
   sendWorkshopClientFailure: reporter.sendWorkshopClientFailure,
+  workshopClientFailureDetails: () => ({ operation: 'render_root' }),
 }));
 
 afterEach(() => {

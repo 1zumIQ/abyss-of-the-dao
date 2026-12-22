@@ -9,6 +9,7 @@ import {
 
 import type { DraftSectionSaveResult } from '../state/draft-mutation-coordinator';
 import {
+  authoring,
   draftPath,
   jsonRequest,
   requestData,
@@ -20,6 +21,7 @@ export function getReadmeSection(
   return requestData(
     draftPath(draftId, '/readme'),
     workshopAuthoringReadmeReadModelSchemaV1,
+    authoring('get_readme'),
   );
 }
 
@@ -31,6 +33,7 @@ export function saveReadmeSection(
   return requestData(
     draftPath(draftId, '/readme'),
     savedAuthoringDraftSchemaV1,
+    authoring('updateReadme'),
     jsonRequest('PUT', {
       schemaVersion: 1,
       data: { expectedRevision, readme },

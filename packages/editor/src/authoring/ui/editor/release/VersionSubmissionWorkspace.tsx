@@ -7,7 +7,7 @@ import { messages } from './messages';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import { getWorkshopAuthoringFailureDetails, presentAuthoringFailureNotice, withAuthoringFailureUpload, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
+import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { Badge } from '@daoyuan/ui/badge';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
@@ -324,20 +324,6 @@ export function VersionSubmissionWorkspace({
     }
   }
 
-  function releaseFailureDetails(error: unknown, operation: 'validate_draft' | 'submit_draft'): WorkshopFailureDetailsData {
-    const failure = getWorkshopAuthoringFailureDetails(error);
-    const snapshot = releaseController.readSnapshot();
-    const matchesFailure = (snapshot.state === 'error' || snapshot.state === 'conflict')
-      && failure.failureId === snapshot.failureId;
-    return withAuthoringFailureUpload({
-      ...failure,
-      code: matchesFailure ? snapshot.code ?? failure.code : failure.code,
-      operation: matchesFailure
-        ? snapshot.operation ?? operation
-        : operation,
-    }, error);
-  }
-
   function validate() {
     return runPromise(Effect.gen(function* () {
       setPending('validation');
@@ -353,7 +339,7 @@ export function VersionSubmissionWorkspace({
         Effect.catch((error) => Effect.sync(() => {
           setNotice({
             tone: 'error',
-            details: releaseFailureDetails(error, 'validate_draft'),
+            details: workshopAuthoringFailureDetails(error, 'validate_draft') ?? { operation: 'validate_draft', error },
             text: { error, fallbackKey: "versionsubmissionworkspace.fullValidationCouldNotBeStarted" },
           });
         })),
@@ -388,7 +374,7 @@ export function VersionSubmissionWorkspace({
         Effect.catch((error) => Effect.sync(() => {
           setNotice({
             tone: 'error',
-            details: releaseFailureDetails(error, 'submit_draft'),
+            details: workshopAuthoringFailureDetails(error, 'submit_draft') ?? { operation: 'submit_draft', error },
             text: { error, fallbackKey: "versionsubmissionworkspace.reviewSubmissionFailed" },
           });
         })),
@@ -564,7 +550,7 @@ export function VersionSubmissionWorkspace({
                 {pollFailure ? (
                   <div className="c-workshop-notice c-validation__poll" data-tone="warning" role="alert">
                     <span>{translateCopy("versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly")}{pollFailure}</span>
-                    <FailureDetails {...validationState.pollFailureDetails} operation="read_validation_run" />
+                    <FailureDetails {...validationState.pollFailureDetails} />
                     <Button onClick={validationState.retryPoll} size="sm" type="button" variant="link">
                       {translateCopy("commonrelationshortcut.retry")}
                     </Button>

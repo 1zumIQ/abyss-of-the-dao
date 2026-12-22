@@ -8,7 +8,7 @@ import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/br
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 
-import { requestData } from '../api/request';
+import { authoring, requestData } from '../api/request';
 import { DraftMutationCoordinator } from './draft-mutation-coordinator';
 import { reportDraftNavigationReplayFailure, settleDraftCommand } from './unanswered-failures';
 
@@ -56,7 +56,7 @@ describe('settleDraftCommand', () => {
     const shown = coordinator.structural('entries', 'convert_draft_entry', async () => {
       throw new Error('conversion refused');
     });
-    const rejected = requestData('/workshop/api/drafts/draft-1/entries/entry-1', z.unknown(), { method: 'DELETE' });
+    const rejected = requestData('/workshop/api/drafts/draft-1/entries/entry-1', z.unknown(), authoring('deleteEntry'), { method: 'DELETE' });
     settleDraftCommand(awaitPort(shown), 'convert_draft_entry');
     settleDraftCommand(awaitPort(rejected), 'delete_draft_entry');
     settleDraftCommand(Effect.fail(new DOMException('The command was aborted.', 'AbortError')), 'delete_draft_entry');

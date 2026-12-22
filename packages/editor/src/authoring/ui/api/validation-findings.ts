@@ -4,7 +4,7 @@ import {
   type WorkshopAuthoringValidationFindingsPageV1,
 } from '@daoyuan/editor/authoring/domain';
 
-import { draftPath, requestData } from './request';
+import { authoring, draftPath, requestData } from './request';
 
 export function getValidationFindings(
   draftId: string,
@@ -13,5 +13,6 @@ export function getValidationFindings(
   return requestData(
     `${draftPath(draftId, '/validation-findings')}?offset=${offset}`,
     workshopAuthoringValidationFindingsPageSchemaV1,
+    authoring('get_validation_findings'),
   );
 }

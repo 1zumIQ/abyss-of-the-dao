@@ -139,7 +139,7 @@ describe('validation run SWR polling', () => {
   });
 
   it('stops after three consecutive errors', async () => {
-    api.getValidationRun.mockRejectedValue(new WorkshopDataError('network', 'offline'));
+    api.getValidationRun.mockRejectedValue(new WorkshopDataError('request-failed', 'offline'));
     const { result } = renderPoll();
 
     for (const delay of [1_500, 2_250, 3_375]) await advance(delay);
@@ -152,7 +152,7 @@ describe('validation run SWR polling', () => {
   });
 
   it('resumes a stopped poll only on explicit retry', async () => {
-    api.getValidationRun.mockRejectedValue(new WorkshopDataError('network', 'offline'));
+    api.getValidationRun.mockRejectedValue(new WorkshopDataError('request-failed', 'offline'));
     const { result } = renderPoll();
     for (const delay of [1_500, 2_250, 3_375]) await advance(delay);
 
@@ -164,7 +164,7 @@ describe('validation run SWR polling', () => {
   });
 
   it('retries in a hidden tab once it is visible again', async () => {
-    api.getValidationRun.mockRejectedValue(new WorkshopDataError('network', 'offline'));
+    api.getValidationRun.mockRejectedValue(new WorkshopDataError('request-failed', 'offline'));
     renderPoll();
     await advance(1_500);
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
@@ -178,7 +178,7 @@ describe('validation run SWR polling', () => {
   });
 
   it('cancels hidden-tab retries when the polling owner unmounts', async () => {
-    api.getValidationRun.mockRejectedValue(new WorkshopDataError('network', 'offline'));
+    api.getValidationRun.mockRejectedValue(new WorkshopDataError('request-failed', 'offline'));
     const view = renderPoll();
     await advance(1_500);
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });

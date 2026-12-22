@@ -28,6 +28,7 @@ import {
   type FeedbackDraft,
   type ReviewLocatorOptions,
 } from './commands';
+import type { WorkshopRequestReport } from '@daoyuan/workshop-client/data';
 import {
   refreshWorkshopProjection,
   sendWorkshopMutation,
@@ -49,6 +50,8 @@ import {
 import { useWorkshopCommand } from '@daoyuan/workshop-client/shell/use-workshop-command';
 import { reviewDataInvalidations } from '@daoyuan/review/ui/data/keys';
 import { presentReviewMutationFailure } from './failure-presentation';
+
+const DECIDE_SUBMISSION: WorkshopRequestReport = { subsystem: 'review', operation: 'decide_submission' };
 
 type ReviewDecisionFormProps = Readonly<{
   children?(section: React.ReactNode): React.ReactNode;
@@ -142,7 +145,7 @@ export function ReviewDecisionForm({
   function submitDecision(decision: PreparedReviewDecision): void {
     setPreparationFailureCode(null);
     void command.submit(decision.action, () => sendWorkshopMutation({
-      report: { subsystem: 'review', operation: 'decide_submission' },
+      report: DECIDE_SUBMISSION,
       pathname: `/workshop/api/review/submissions/${submissionId}/decisions`,
       body: decision.command,
       responseSchema: reviewDecisionTransportCodec.decodedSchema,
@@ -352,7 +355,7 @@ export function ReviewDecisionForm({
           <p aria-live="polite" className="c-feedback-text">{message}</p>
         ) : null}
         {failure ? (
-          <FailureDetails {...workshopMutationFailureDetails(failure, 'review_decision')} />
+          <FailureDetails {...workshopMutationFailureDetails(failure, DECIDE_SUBMISSION)} />
         ) : null}
         {state.status === 'committed' && state.projection === 'stale' ? (
           <div className="c-review-actions">

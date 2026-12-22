@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import { fork, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
-import { authoringRequestFailureRecorded } from '../failures';
+import { isAuthoringRequestFailure } from '../failures';
 import { saveFailureShown, type DraftStructuralOperation } from './draft-mutation-coordinator';
 
 function isAbort(error: unknown): boolean {
@@ -24,7 +24,7 @@ export function settleDraftCommand(
   runner?: EffectRunner,
 ): void {
   fork(command.pipe(Effect.catch((error: unknown) => Effect.sync(() => {
-    if (saveFailureShown(error) || authoringRequestFailureRecorded(error) || isAbort(error)) return;
+    if (saveFailureShown(error) || isAuthoringRequestFailure(error) || isAbort(error)) return;
     reportWorkshopClientFailure(error, { subsystem: 'authoring', operation });
   }))), { runner });
 }

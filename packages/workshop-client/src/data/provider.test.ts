@@ -60,7 +60,7 @@ function retry(
 describe('Workshop SWR provider policy', () => {
   it('never schedules before Retry-After', () => {
     const error = new WorkshopDataError(
-      'http',
+      'http-status',
       'busy',
       503,
       'SERVICE_UNAVAILABLE',
@@ -99,7 +99,7 @@ describe('Workshop SWR provider policy', () => {
   it('performs exactly two automatic retries and preserves SWR retry lineage', async () => {
     const test = testRunner();
     const configuration = createWorkshopDataConfiguration(test.runner);
-    const error = new WorkshopDataError('network', 'offline');
+    const error = new WorkshopDataError('request-failed', 'offline');
     const revalidate = vi.fn(async () => true);
 
     retry(configuration, error, 1, revalidate);
@@ -120,7 +120,7 @@ describe('Workshop SWR provider policy', () => {
     const configuration = createWorkshopDataConfiguration(test.runner);
     const revalidate = vi.fn(async () => true);
 
-    retry(configuration, new WorkshopDataError('network', 'offline'), 2, revalidate);
+    retry(configuration, new WorkshopDataError('request-failed', 'offline'), 2, revalidate);
     await test.advance(1_999);
     expect(revalidate).not.toHaveBeenCalled();
     await test.advance(1);
@@ -133,7 +133,7 @@ describe('Workshop SWR provider policy', () => {
     const revalidate = vi.fn(async () => true);
     retry(
       configuration,
-      new WorkshopDataError('http', 'busy', 503),
+      new WorkshopDataError('http-status', 'busy', 503),
       1,
       revalidate,
     );

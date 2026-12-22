@@ -9,6 +9,7 @@ import {
 
 import type { DraftSectionSaveResult } from '../state/draft-mutation-coordinator';
 import {
+  authoring,
   draftPath,
   jsonRequest,
   requestData,
@@ -20,6 +21,7 @@ export function getBasicSection(
   return requestData(
     draftPath(draftId, '/basic'),
     workshopAuthoringEditorBasicSchemaV1,
+    authoring('get_editor_basic'),
   );
 }
 
@@ -34,6 +36,7 @@ export function saveBasicSection(
   return requestData(
     draftPath(draftId, '/basic'),
     savedAuthoringDraftSchemaV1,
+    authoring('updateBasic'),
     jsonRequest('PUT', {
       schemaVersion: 1,
       data: { expectedRevision, ...value },

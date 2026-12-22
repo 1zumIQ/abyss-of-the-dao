@@ -332,7 +332,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         Effect.catchDefect(Effect.fail),
         Effect.catch((error) => Effect.sync(() => {
           if (requestSequence === entryRequestSequence.current) {
-            setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeLoaded", operation: 'read_draft_entry' });
+            setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeLoaded", operation: 'get_entry' });
           }
         })),
         Effect.ensuring(Effect.sync(() => {

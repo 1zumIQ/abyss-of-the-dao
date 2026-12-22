@@ -53,6 +53,7 @@ import {
   selectWikiEntryRevision,
   useWikiEntryEditor,
   wikiAdministrationDataKeys,
+  WIKI_ENTRY_REVISION_REPORT,
 } from './client';
 import {
   initialWikiEntryForm,
@@ -69,7 +70,7 @@ function notice(tone: 'success' | 'error', key: keyof typeof messages.en, error?
   return {
     tone,
     text: selectMessage(messages, key) satisfies LocalizedText,
-    ...(error === undefined ? {} : { error, details: workshopMutationFailureDetails(error, 'select_wiki_entry_revision') }),
+    ...(error === undefined ? {} : { error, details: workshopMutationFailureDetails(error, WIKI_ENTRY_REVISION_REPORT) }),
   };
 }
 
@@ -303,7 +304,7 @@ function WikiEntryEditor({
           if (isConflict(error)) {
             setFeedback(notice('error', 'notice.conflict'));
             // A failed reload leaves the conflict notice; the form still holds the text. The entry
-            // read reports its own failure as request_data and its view shows it; the conflict is
+            // read reports its own failure and its view shows it; the conflict is
             // what this action tells the author.
             yield* Effect.ignore(portStep(reload));
           } else {

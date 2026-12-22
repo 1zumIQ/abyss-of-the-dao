@@ -4,7 +4,7 @@ import {
   type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
 
-import { draftPath, requestData } from './request';
+import { authoring, draftPath, requestData } from './request';
 
 export function getEditorShell(
   draftId: string,
@@ -12,5 +12,6 @@ export function getEditorShell(
   return requestData(
     draftPath(draftId, '/editor'),
     workshopAuthoringEditorReadModelSchemaV1,
+    authoring('get_editor_shell'),
   );
 }

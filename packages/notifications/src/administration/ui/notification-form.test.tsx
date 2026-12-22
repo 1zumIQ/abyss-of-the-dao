@@ -13,7 +13,8 @@ import {
   sendNotificationCommandCodec,
   type SendNotificationCommand,
 } from '@daoyuan/notifications/contracts';
-import { ADMINISTRATION_TEST_FAILURE_ID_HEADER, AdministrationTestHost } from '../../../testing/administration-host';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
+import { AdministrationTestHost } from '../../../testing/administration-host';
 import { NotificationForm as HostlessNotificationForm } from './notification-form';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { messages } from './messages';
@@ -221,7 +222,7 @@ describe('notification authoring', () => {
     const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
     vi.stubGlobal('fetch', withDirectory(async () => Response.json(
       notificationErrorCodec.encode({ code: 'UNAVAILABLE' }),
-      { status: 503, headers: { [ADMINISTRATION_TEST_FAILURE_ID_HEADER]: failureId } },
+      { status: 503, headers: { [FAILURE_ID_HEADER]: failureId } },
     )));
     render(<NotificationForm onSaved={() => undefined} onCancel={() => undefined} />);
     fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Hello' } });
@@ -231,8 +232,8 @@ describe('notification authoring', () => {
     fireEvent.click(within(alert).getByText('Diagnostics'));
     const report = within(alert).getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
     expect(report.textContent?.split('\n')).toEqual(expect.arrayContaining([
-      'Operation: publish_notification',
-      'Outcome: unconfirmed',
+      'Operation: notifications_send',
+      'Outcome: unknown',
       'HTTP status: 503',
     ]));
     expect(screen.getByRole('button', { name: t('retry') })).toBeEnabled();

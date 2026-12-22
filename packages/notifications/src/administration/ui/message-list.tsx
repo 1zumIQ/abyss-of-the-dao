@@ -271,7 +271,7 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
     }));
   }
 
-  const retractDetails = client.failureDetails(retractError, 'retract_notifications');
+  const retractDetails = client.failureDetails(retractError);
   const unconfirmed = retractError instanceof NotificationAdministrationClientError && retractError.outcomeUnknown;
 
   return <ListState

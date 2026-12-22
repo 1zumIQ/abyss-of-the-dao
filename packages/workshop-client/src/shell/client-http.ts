@@ -1,18 +1,22 @@
 'use client';
-import { translate, type Locale } from '@daoyuan/i18n/core';
-import { readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
-import {
-  reportWorkshopClientFailure,
-  workshopClientFailureHandle,
-  type WorkshopClientFailureContext,
-} from '@daoyuan/workshop-observability/browser-reporter';
-import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
-import { z } from 'zod';
 import * as Effect from 'effect/Effect';
+import { z } from 'zod';
+
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { readWorkshopFailureId, type WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
-import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { translate, type Locale } from '@daoyuan/i18n/core';
+import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
+import { requestFailureStage, type RequestFailureReason, type RequestFailureStage } from '@daoyuan/monitoring/request-failure';
+import {
+  exchangeWorkshopJson,
+  recordWorkshopRequestFailure,
+  workshopRequestFailureContext,
+  WorkshopDataError,
+  type WorkshopExchangeFailure,
+  type WorkshopRequestReport,
+} from '@daoyuan/workshop-client/data';
+import { workshopClientFailureDetails } from '@daoyuan/workshop-observability/browser-reporter';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 import { messages } from './messages';
 
@@ -30,15 +34,19 @@ export const workshopMutationErrorSchema = z.object({
 const mutationOutcomeUnknownMessage =
   "The action was sent, but its outcome is unconfirmed. Reload the state and retry with the same content.";
 
-/**
- * Where a mutation stopped: before sending (`not-sent`), in transport, while
- * reading the response, on a server rejection or on an incomplete success.
- */
-export type WorkshopMutationFailureStage = 'not-sent' | 'transport' | 'response' | 'rejected' | 'result';
+/** How a write failed: like any request, or `not-sent` when the page refused to send it. */
+export type WorkshopMutationFailureReason = RequestFailureReason | 'not-sent';
+
+/** Where a write stopped, derived from its reason. */
+export type WorkshopMutationFailureStage = RequestFailureStage | 'not-sent';
+
+export function workshopMutationFailureStage(reason: WorkshopMutationFailureReason): WorkshopMutationFailureStage {
+  return reason === 'not-sent' ? reason : requestFailureStage(reason);
+}
 
 export class WorkshopMutationError extends Error {
-  /** Cloudflare Ray ID of the response, which locates its Worker invocation. */
-  readonly requestId?: string;
+  readonly _tag = 'WorkshopMutationError';
+  readonly stage: WorkshopMutationFailureStage;
 
   constructor(
     message: string,
@@ -46,21 +54,14 @@ export class WorkshopMutationError extends Error {
     readonly code: string | null = null,
     readonly outcomeUnknown = false,
     readonly failureId: string | null = null,
-    options?: ErrorOptions & Readonly<{ requestId?: string | null }>,
-    readonly stage: WorkshopMutationFailureStage = outcomeUnknown && status === null ? 'transport' : 'rejected',
+    options?: ErrorOptions,
+    readonly reason: WorkshopMutationFailureReason = outcomeUnknown && status === null ? 'request-failed' : 'http-status',
   ) {
     super(message, options);
     this.name = 'WorkshopMutationError';
-    if (options?.requestId !== undefined && options.requestId !== null) this.requestId = options.requestId;
+    this.stage = workshopMutationFailureStage(reason);
   }
 }
-
-/** The owner and fixed operation name a mutation's failure is reported under. */
-export type WorkshopMutationReport = Readonly<{
-  subsystem: WorkshopFailureSubsystem;
-  /** A fixed snake_case action name, such as `decide_release`; never an ID. */
-  operation: string;
-}>;
 
 /**
  * The transport facts the shared presenter and details need. Mutation clients
@@ -69,6 +70,19 @@ export type WorkshopMutationReport = Readonly<{
 export type WorkshopMutationFailureFacts = Pick<WorkshopMutationError,
   'status' | 'code' | 'outcomeUnknown' | 'failureId' | 'stage'
 >;
+
+/**
+ * The state effect of a failed write, as far as the request proves it. A
+ * server error that does not say so proves nothing: the connection may have
+ * dropped during the commit. The page's wording still follows
+ * `outcomeUnknown`, which decides how the same command may be sent again.
+ */
+export function workshopMutationOutcome(
+  facts: Pick<WorkshopMutationFailureFacts, 'outcomeUnknown' | 'stage' | 'status'>,
+): FailureOutcome {
+  if (facts.stage === 'not-sent') return 'not_submitted';
+  return facts.outcomeUnknown || facts.status === null || facts.status >= 500 ? 'unknown' : 'rejected';
+}
 
 type WorkshopMutationFailureMessageKey = Extract<keyof typeof messages.en, `mutationfailure.${string}`>;
 
@@ -122,86 +136,37 @@ export function presentWorkshopMutationFailure(
   return presentWorkshopMutationFailureFacts(error instanceof WorkshopMutationError ? error : null, fallback, locale);
 }
 
-export type WorkshopMutationFailureDetails = WorkshopFailureDetailsData;
-
-/** Copyable facts of a failed mutation from any client's transport facts. */
-export function workshopMutationFailureFactsDetails(
-  facts: WorkshopMutationFailureFacts,
-  operation: string,
-): WorkshopMutationFailureDetails {
-  return {
-    failureId: facts.failureId,
-    code: facts.code,
-    operation,
-    stage: facts.stage,
-    httpStatus: facts.status,
-    outcome: facts.stage === 'not-sent' ? 'not_sent' : facts.outcomeUnknown ? 'unconfirmed' : 'rejected',
-  };
-}
-
-/** The owner and operation a failed mutation is reported under, kept for its per-failure send. */
-const mutationReports = new WeakMap<WorkshopMutationError, WorkshopClientFailureContext>();
-
 /**
- * Adds the per-failure send to a surface's copyable details. The report's
- * reference becomes the ID the upload carries: the server failure ID in
- * `details.failureId` when there is one, otherwise a browser ID kept for this
- * error. `report` names the owner and operation the event is filed under.
+ * Copyable facts of a failed mutation, as its client filed it. `report` names
+ * a failure raised around the request, such as an answer that belongs to
+ * another command.
  */
-export function withWorkshopFailureUpload(
-  details: WorkshopFailureDetailsData,
+export function workshopMutationFailureDetails(
   error: unknown,
-  report: WorkshopClientFailureContext,
-): WorkshopFailureDetailsData {
-  const serverFailureId = details.failureId ?? null;
-  const requestId = details.requestId ?? report.requestId ?? null;
-  const handle = workshopClientFailureHandle(error, {
-    ...report,
-    ...(serverFailureId === null ? {} : { failureId: serverFailureId }),
-    ...(requestId === null ? {} : { requestId }),
-  });
-  return {
-    ...details,
-    failureId: handle.failureId,
-    serverFailureId,
-    requestId,
-    occurredAt: details.occurredAt ?? handle.occurredAt,
-    error: details.error ?? error,
-    upload: handle.upload,
-  };
+  report: WorkshopRequestReport,
+): WorkshopFailureDetailsData | null {
+  return error instanceof WorkshopMutationError
+    ? workshopClientFailureDetails(error, workshopRequestFailureContext(error, report, {
+      status: error.status,
+      code: error.code,
+      failureId: error.failureId,
+      outcome: workshopMutationOutcome(error),
+    }))
+    : null;
 }
 
-/**
- * Copyable facts of a failed mutation: the server failure ID for correlation,
- * the stable code and status, whether the change may have been applied and,
- * for a mutation `sendWorkshopMutation` sent, the per-failure send.
- */
-export function workshopMutationFailureDetails(error: unknown, operation: string): WorkshopMutationFailureDetails | null {
-  if (!(error instanceof WorkshopMutationError)) return null;
-  const details = { ...workshopMutationFailureFactsDetails(error, operation), requestId: error.requestId ?? null };
-  const report = mutationReports.get(error);
-  return report === undefined ? { ...details, error } : withWorkshopFailureUpload(details, error, report);
-}
+/** A page state its own code raised without a request, such as a missing sign-in. */
+const PAGE_DATA_STATE: WorkshopRequestReport = { subsystem: 'observability', operation: 'show_page_data' };
 
-/**
- * Copyable facts of a failed Workshop data read with its per-failure send.
- * Reads change nothing, so they carry no outcome. Shared reads are reported
- * as `request_data` with the query-free endpoint, as the transport reports them.
- */
+/** Copyable facts of a failed Workshop data read, as its client filed it. */
 export function workshopDataFailureDetails(error: unknown): WorkshopFailureDetailsData | null {
-  if (!(error instanceof WorkshopDataError)) return null;
-  return withWorkshopFailureUpload({
-    failureId: error.failureId,
-    code: error.code,
-    operation: 'request_data',
-    stage: error.kind === 'network' ? 'transport' : error.kind === 'decode' ? 'response' : 'rejected',
-    httpStatus: error.status,
-    requestId: error.request?.requestId ?? null,
-  }, error, {
-    subsystem: 'observability',
-    operation: 'request_data',
-    ...(error.request === undefined ? {} : { endpoint: error.request.endpoint }),
-  });
+  return error instanceof WorkshopDataError
+    ? workshopClientFailureDetails(error, workshopRequestFailureContext(error, PAGE_DATA_STATE, {
+      status: error.status,
+      code: error.code,
+      failureId: error.failureId,
+    }))
+    : null;
 }
 
 /** Keeps a committed command distinct from a later projection refresh. */
@@ -220,6 +185,37 @@ function refreshWorkshopProjectionEffect(refresh?: () => void | Promise<unknown>
   );
 }
 
+type MutationExchangeFailure = WorkshopExchangeFailure<z.infer<typeof workshopMutationErrorSchema>>;
+
+function mutationFailureMessage(failure: MutationExchangeFailure, outcomeUnknown: boolean, label: string): string {
+  switch (failure.reason) {
+    case 'request-failed':
+      return "The network connection failed and the outcome is unconfirmed. Retry with the same content.";
+    case 'response-incompatible':
+      return "The server returned incomplete state. Reload the state.";
+    default:
+      if (outcomeUnknown) return mutationOutcomeUnknownMessage;
+      if (failure.unreadable) return "The server returned an unrecognized response. Reload the state.";
+      return failure.rejection?.data.message ?? `${label} did not complete. Reload the state.`;
+  }
+}
+
+function mutationError(failure: MutationExchangeFailure, label: string): WorkshopMutationError {
+  const { reason, status, rejection, cause } = failure;
+  // Without an answer, or with a success that cannot be read, the write may have been applied.
+  const outcomeUnknown = reason !== 'http-status'
+    || (rejection === null ? status === null || status >= 500 : rejection.data.outcomeUnknown === true);
+  return new WorkshopMutationError(
+    mutationFailureMessage(failure, outcomeUnknown, label),
+    status,
+    rejection?.data.code ?? null,
+    outcomeUnknown,
+    failure.failureId,
+    cause === undefined ? undefined : { cause },
+    reason,
+  );
+}
+
 export function sendWorkshopMutation<Result>(input: Readonly<{
   pathname: string;
   method?: 'DELETE' | 'POST' | 'PUT';
@@ -227,103 +223,41 @@ export function sendWorkshopMutation<Result>(input: Readonly<{
   idempotencyKey?: string;
   responseSchema: z.ZodType<Result>;
   operationLabel?: string;
-  /** Names the action in its failure report instead of a shared transport label. */
-  report: WorkshopMutationReport;
+  /** Names the action in its failure report as its server handler does. */
+  report: WorkshopRequestReport;
 }>): Promise<Result> {
-  return runPromise(Effect.gen(function* () {
+  return runPromise(Effect.suspend(() => {
     const label = input.operationLabel ?? "Workshop action";
-    const endpoint = new URL(input.pathname, window.location.origin);
-    if (endpoint.origin !== window.location.origin) {
-      return yield* Effect.fail(new WorkshopMutationError(`${label} can only be sent to the current site`, null, null, false, null, undefined, 'not-sent'));
+    const target = new URL(input.pathname, window.location.origin);
+    if (target.origin !== window.location.origin) {
+      const error = new WorkshopMutationError(`${label} can only be sent to the current site`, null, null, false, null, undefined, 'not-sent');
+      recordWorkshopRequestFailure(error, input.report, { status: null, outcome: workshopMutationOutcome(error) });
+      return Effect.fail(error);
     }
-
-    const response = yield* portStep(() => fetch(endpoint, {
-      method: input.method ?? 'POST',
-      mode: 'same-origin',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      referrer: window.location.href,
-      referrerPolicy: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json;charset=UTF-8',
-        ...(input.idempotencyKey === undefined ? {} : { 'Idempotency-Key': input.idempotencyKey }),
-      },
-      body: JSON.stringify(input.body),
-    })).pipe(
+    return exchangeWorkshopJson({
+      target,
       // Browsers attach the protected Origin header to this same-origin mutation;
       // application code cannot forge that header.
-      Effect.mapError((cause) => new WorkshopMutationError(
-        "The network connection failed and the outcome is unconfirmed. Retry with the same content.",
-        null,
-        null,
-        true,
-        undefined,
-        { cause },
-      )),
-    );
-
-    const payload = yield* portStep(() => response.json() as Promise<unknown>).pipe(
-      Effect.mapError((cause) => {
-        const outcomeUnknown = response.ok || response.status >= 500;
-        return new WorkshopMutationError(
-          outcomeUnknown
-            ? mutationOutcomeUnknownMessage
-            : "The server returned an unrecognized response. Reload the state.",
-          response.status,
-          null,
-          outcomeUnknown,
-          readWorkshopFailureId(response.headers),
-          { cause, requestId: readRayIdHeader(response.headers) },
-          'response',
-        );
-      }),
-    );
-
-    if (!response.ok) {
-      const error = workshopMutationErrorSchema.safeParse(payload);
-      const outcomeUnknown = error.success
-        ? error.data.data.outcomeUnknown === true
-        : response.status >= 500;
-      return yield* Effect.fail(new WorkshopMutationError(
-        outcomeUnknown
-          ? mutationOutcomeUnknownMessage
-          : error.success
-            ? error.data.data.message
-            : `${label} did not complete. Reload the state.`,
-        response.status,
-        error.success ? error.data.data.code ?? null : null,
-        outcomeUnknown,
-        readWorkshopFailureId(response.headers),
-        { ...(error.success ? {} : { cause: error.error }), requestId: readRayIdHeader(response.headers) },
-      ));
-    }
-
-    const parsed = input.responseSchema.safeParse(payload);
-    if (!parsed.success) {
-      return yield* Effect.fail(new WorkshopMutationError(
-        "The server returned incomplete state. Reload the state.",
-        response.status,
-        null,
-        true,
-        readWorkshopFailureId(response.headers),
-        { cause: parsed.error, requestId: readRayIdHeader(response.headers) },
-        'result',
-      ));
-    }
-    return parsed.data;
-  }).pipe(Effect.tapError((error) => Effect.sync(() => {
-    if (error instanceof WorkshopMutationError) {
-      const report: WorkshopClientFailureContext = {
-        subsystem: input.report.subsystem,
-        operation: input.report.operation,
-        endpoint: input.pathname,
-        ...(error.failureId === null ? {} : { failureId: error.failureId }),
-        ...(error.requestId === undefined ? {} : { requestId: error.requestId }),
-      };
-      mutationReports.set(error, report);
-      if (error.status === null || error.status >= 500 || error.outcomeUnknown) {
-        reportWorkshopClientFailure(error, report, { logToConsole: false });
-      }
-    }
-  }))));
+      init: {
+        method: input.method ?? 'POST',
+        mode: 'same-origin',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        referrer: window.location.href,
+        referrerPolicy: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json;charset=UTF-8',
+          ...(input.idempotencyKey === undefined ? {} : { 'Idempotency-Key': input.idempotencyKey }),
+        },
+        body: JSON.stringify(input.body),
+      },
+      response: input.responseSchema,
+      rejection: workshopMutationErrorSchema,
+      report: input.report,
+      fail: (failure) => {
+        const error = mutationError(failure, label);
+        return { error, code: error.code, outcome: workshopMutationOutcome(error) };
+      },
+    });
+  }));
 }

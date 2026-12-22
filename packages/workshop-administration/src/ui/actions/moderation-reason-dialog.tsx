@@ -19,7 +19,7 @@ import {
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import type { WorkshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 import { AdministrationIdChip } from '../administration-detail';
 import { AdministrationCoverMark, type AdministrationCover } from '../administration-list';
@@ -111,7 +111,7 @@ type ModerationReasonFormProps = Readonly<{
   effects: readonly ModerationReasonEffect[];
   error: string | null;
   /** Copyable facts of a failed action; absent for a rejected reason. */
-  errorDetails?: WorkshopMutationFailureDetails | null;
+  errorDetails?: WorkshopFailureDetailsData | null;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   pending: boolean;
   pendingLabel: string;
