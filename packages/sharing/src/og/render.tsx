@@ -907,7 +907,6 @@ function renderDiscordDefaultOg({
           border: `1px solid ${DISCORD.border}`,
           borderLeft: 'none',
           backgroundColor: DISCORD.panelBg,
-          boxShadow: '0 22px 56px rgba(0, 0, 0, 0.28)',
         }}
       >
         {/* Left colored bar */}
@@ -1224,7 +1223,6 @@ function renderDiscordFragmentOg({
           border: `1px solid ${DISCORD.border}`,
           borderLeft: 'none',
           backgroundColor: DISCORD.panelBg,
-          boxShadow: '0 22px 56px rgba(0, 0, 0, 0.28)',
         }}
       >
         <div

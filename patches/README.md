@@ -126,6 +126,17 @@ Introduced by `38b8d4134` with the [Catalog search fusion specification](../docs
 Remove after an upstream release counts distinct query tokens for threshold matching and that
 test passes without the patch.
 
+## OG shadow rasterization
+
+`@vercel/og@1.0.3` renders satori's SVG with resvg 0.29, which composites full-canvas layers for
+every filtered group: a 10-pixel dot's shadow costs as much as a panel's, and a share card has about
+twenty, most of the CPU of `/api/og`. The patch adds `isolateFilteredGroups` to the edge build. It
+renders each top-level filtered group on a canvas of its own filter region and draws the result back
+in its place, before the final render. The pixels, and so the PNG bytes, stay the same; a group whose
+shapes or filter region it does not recognize is left to resvg as it was.
+`apps/wiki/tooling/build/vinext/og-filtered-groups.test.ts` compares the pixels of both renders.
+Remove after `@vercel/og` ships a resvg that sizes filter layers to their content.
+
 ## decode-named-character-reference in Workers
 
 `decode-named-character-reference@1.3.0` maps its `browser` export condition to `./index.js`
