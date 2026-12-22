@@ -87,6 +87,7 @@ describe('publication Workflow step execution policy', () => {
       status: 'retry',
       failure: infrastructureFailure,
       retryAfterMs: 2_000,
+      cause: raw,
     });
     expect(JSON.stringify(result)).not.toContain(raw.message);
   });
@@ -143,9 +144,9 @@ describe('publication Workflow step execution policy', () => {
     await run(1);
     await run(2);
 
-    expect(reports.map(report => [report.level, report.operation, report.attempt])).toEqual([
-      ['warning', 'retry_build_artifact', 1],
-      ['error', 'fail_build_artifact', 2],
+    expect(reports.map(report => [report.level, report.operation, report.attempt, report.terminal])).toEqual([
+      ['warning', 'retry_build_artifact', 1, false],
+      ['error', 'fail_build_artifact', 2, true],
     ]);
     expect(reports[1]).toMatchObject({
       boundary: 'workflow',

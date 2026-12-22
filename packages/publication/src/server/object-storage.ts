@@ -56,6 +56,8 @@ type PublicationObjectStorageErrorCode =
   | 'OBJECT_DELETE_UNCONFIRMED';
 
 export class PublicationObjectStorageError extends Error {
+  readonly _tag = 'PublicationObjectStorageError';
+
   constructor(
     readonly code: PublicationObjectStorageErrorCode,
     options?: ErrorOptions,

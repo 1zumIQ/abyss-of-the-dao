@@ -33,6 +33,7 @@ type PlannedPublicationInventory = Readonly<{
 }>;
 
 export class PublicationPlanningError extends Error {
+  readonly _tag = 'PublicationPlanningError';
   readonly code = 'PUBLICATION_OBJECT_PLAN_INVALID';
 
   constructor(options?: ErrorOptions) {

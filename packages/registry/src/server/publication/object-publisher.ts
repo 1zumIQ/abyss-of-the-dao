@@ -46,6 +46,7 @@ type RegistryImmutableObjectPublicationFailure =
 
 /** Safe for persistence and logs: no pathname, source value, or provider body is embedded. */
 export class RegistryImmutableObjectPublicationError extends Error {
+  readonly _tag = 'RegistryImmutableObjectPublicationError';
   readonly code = 'REGISTRY_IMMUTABLE_OBJECT_PUBLICATION_FAILED' as const;
 
   constructor(readonly reason: RegistryImmutableObjectPublicationFailure, options?: ErrorOptions) {

@@ -54,6 +54,7 @@ function reportFailure(
     executionId: identity.executionId,
     ...(identity.workItemId === undefined ? {} : { workItemId: identity.workItemId }),
     ...(attempt === undefined ? {} : { attempt }),
+    terminal: true,
   });
 }
 

@@ -59,6 +59,7 @@ export type WorkshopCatalogReleaseEntryRecord =
   | Readonly<{ entryId: string; kind: WorkshopEntryKind; operation: 'replace'; target: WorkshopEntryPatchTarget }>;
 
 export class WorkshopTrustedPackageCatalogIntegrityError extends Error {
+  readonly _tag = 'WorkshopTrustedPackageCatalogIntegrityError';
   readonly code = 'WORKSHOP_TRUSTED_PACKAGE_CATALOG_INTEGRITY';
 
   constructor(options?: ErrorOptions) {

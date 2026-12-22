@@ -8,17 +8,10 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { env } from 'cloudflare:workers';
 
 import type { WorkshopCleanupOutboxTopic } from '@daoyuan/database/workshop/cleanup-outbox/messages';
-import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 
 type CleanupQueueSendOptions = Readonly<{
   delaySeconds?: number;
 }>;
-
-export function projectWorkshopCleanupQueueFailure(
-  _error: unknown,
-): SanitizedWorkshopError {
-  return Object.freeze({ kind: 'UnknownFailure' });
-}
 
 function requireQueueBinding(
   queue: Queue<unknown> | undefined,

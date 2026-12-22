@@ -80,7 +80,9 @@ it('reports a run that ends with its attempt unsettled and rethrows it', async (
     subsystem: 'script_review',
     operation: 'run_script_review_workflow',
     executionId: event.instanceId,
+    terminal: true,
     actionId: attemptId,
+    workItemId: attemptId,
   });
 });
 

@@ -18,6 +18,8 @@ import { RegistryReleaseDocumentProjectionError } from './release-document-proje
 
 type RegistryFailureClassification = PublicationFailureV1['classification'];
 class RegistryPublicationServiceError extends Error {
+  readonly _tag = 'RegistryPublicationServiceError';
+
   constructor(
     readonly code: string,
     readonly classification: RegistryFailureClassification,

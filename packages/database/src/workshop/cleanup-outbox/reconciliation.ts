@@ -72,7 +72,6 @@ export function createWorkshopCleanupOutboxReconciler(delivery: WorkshopCleanupO
                 operation: 'reconcile_cleanup_outbox',
                 workItemId: row.outboxId,
                 retryable: true,
-                errorProjection: delivery.projectFailure(error),
               });
               return Object.freeze({ sent: false, row });
             })),

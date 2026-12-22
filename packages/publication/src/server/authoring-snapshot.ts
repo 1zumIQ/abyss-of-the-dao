@@ -15,6 +15,7 @@ import {
 } from '@daoyuan/publication/domain/build-plan';
 
 export class PublicationAuthoringSnapshotError extends Error {
+  readonly _tag = 'PublicationAuthoringSnapshotError';
   readonly code = 'PUBLICATION_AUTHORING_SNAPSHOT_INVALID';
 
   constructor(options?: ErrorOptions) {

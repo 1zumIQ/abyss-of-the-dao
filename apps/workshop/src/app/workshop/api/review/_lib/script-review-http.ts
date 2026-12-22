@@ -77,5 +77,7 @@ export function projectWorkshopScriptReviewHttpError(
     code = workshopApiIdentityErrorCode(error.code) ?? code;
   }
   const response = workshopScriptReviewHttpError(code, undefined, outcomeUnknown);
-  return Object.freeze({ response, code, status: response.status });
+  return Object.freeze({
+    response, code, status: response.status, ...(outcomeUnknown ? { outcome: 'unknown' as const } : {}),
+  });
 }

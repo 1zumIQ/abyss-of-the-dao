@@ -172,7 +172,9 @@ export type SettledValidationRun =
 
 export type WorkshopValidationExecutionAttemptResult =
   | Readonly<{ kind: 'settled'; run: SettledValidationRun }>
-  | Readonly<{ kind: 'obsolete' | 'retry' }>;
+  | Readonly<{ kind: 'obsolete' }>
+  /** The attempt recorded this failure and expects another one; in process only. */
+  | Readonly<{ kind: 'retry'; cause: unknown }>;
 
 export type CreateWorkshopValidationRequestOperationsOptions<Transaction> = Readonly<{
   persistence: WorkshopValidationPersistence<Transaction>;
@@ -284,10 +286,11 @@ export function createWorkshopValidationService<Transaction>(
         workItemId: active.validationRunId,
         ...(stepAttempt === undefined ? {} : { attempt: stepAttempt }),
         retryable: shouldRetry,
+        terminal: !shouldRetry,
         errorProjection: { ...observed.failure.projection, retryable: shouldRetry },
       });
     }
-    if (shouldRetry) return Object.freeze({ kind: 'retry' as const });
+    if (shouldRetry) return Object.freeze({ kind: 'retry' as const, cause: observed.failure?.error });
 
     const terminalReport = !deadlineExpired && currentTimeMillis() >= active.deadlineAt.getTime()
       ? timedOut()
@@ -331,6 +334,7 @@ export function createWorkshopValidationService<Transaction>(
             executionId,
             workItemId: validationRunId,
             ...(stepAttempt === undefined ? {} : { attempt: stepAttempt }),
+            terminal: false,
             retryable: true,
           });
         }

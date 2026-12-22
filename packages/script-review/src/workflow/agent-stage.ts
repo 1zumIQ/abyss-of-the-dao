@@ -11,6 +11,7 @@ import type { AgentProvider, AgentSettingsRows } from '@daoyuan/agent-runtime/se
 import type { AgentModelUsage } from '@daoyuan/agent-runtime/usage';
 import { scriptReviewAgentSettingsPolicy } from '@daoyuan/script-review/domain/agent-settings';
 import type { ScriptReviewSdkManifestV1 } from '@daoyuan/script-review/domain/references';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
@@ -222,7 +223,7 @@ export function createScriptReviewAgentStage<Transaction>(
         operation: 'run_script_review_analysis',
         actionId: input.attemptId,
         workItemId: input.submissionId,
-        errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'conversation_budget' },
+        errorProjection: { ...projectWorkshopError(error), phase: 'conversation_budget' },
       });
       return FAILURES.budgetUnreadable;
     });
@@ -306,7 +307,7 @@ export function createScriptReviewAgentStage<Transaction>(
               operation: 'run_script_review_analysis',
               actionId: input.attemptId,
               workItemId: input.submissionId,
-              errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'model_usage' },
+              errorProjection: { ...projectWorkshopError(error), phase: 'model_usage' },
             });
             return null;
           })),

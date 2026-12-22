@@ -12,7 +12,9 @@ import {
   runObservedWorkshopRequest,
   workshopCloudflareSentryOptions,
 } from './observability-server';
+import { workshopWorkflow } from './observed-entry';
 
+import { createWorkflowEntrypointTestContext } from '../../../../tooling/testing/cloudflare-workflow-step-harness';
 import { recordWorkflowSentryEvents } from '../../../../tooling/testing/workflow-sentry-transport';
 
 const signature = 'X-Amz-Signature=0123456789abcdef';
@@ -79,6 +81,34 @@ describe('Cloudflare Sentry delivery', () => {
     expect(itemTypes).toEqual(['event']);
     expect(events[0]?.user).toBeUndefined();
     expect(events[0]?.request).toBeUndefined();
+  });
+});
+
+describe('Workflow failures only the Sentry SDK sees', () => {
+  it('identifies a run the Agents SDK rejects before the observed run starts', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { events, environment } = recordWorkflowSentryEvents();
+    const rejection = new Error('AgentWorkflow requires __agentName');
+    class ReviewWorkflow {
+      constructor(readonly ctx: unknown, readonly env: unknown) {
+        // As the Agents SDK does: it wraps the most derived run when the class is constructed.
+        Object.getPrototypeOf(this).run = () => Promise.reject(rejection);
+      }
+      async run(_event: unknown, _step: unknown): Promise<unknown> { return null; }
+    }
+    const Observed = workshopWorkflow(ReviewWorkflow, { operation: 'run_review_workflow', subsystem: 'script_review' });
+    const context = createWorkflowEntrypointTestContext();
+    const workflow = new Observed(context, environment);
+
+    await expect(workflow.run({ instanceId: 'instance-1' }, { do: vi.fn() })).rejects.toBe(rejection);
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(logged).toHaveBeenCalledOnce();
+    const record = JSON.parse(String(logged.mock.calls[0]![0])) as { failureId: string };
+    expect(record).toMatchObject({ boundary: 'workflow', subsystem: 'script_review', operation: 'run_review_workflow' });
+    expect(events[0]?.tags).toMatchObject({
+      'daoyuan.failure_id': record.failureId, 'daoyuan.operation': 'run_review_workflow',
+    });
   });
 });
 

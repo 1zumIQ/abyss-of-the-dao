@@ -1,7 +1,5 @@
 import 'server-only';
 
-import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
-
 
 import type {
   WorkshopAuthoringMode,
@@ -32,9 +30,8 @@ type WorkshopAuthoringReadModelErrorCode =
   | 'AUTHORING_READ_MODEL_INTEGRITY_FAILED'
   | 'AUTHORING_SECTION_TOO_LARGE';
 
-const workshopAuthoringReadModelErrorIdentities = new WeakSet<object>();
-
 export class WorkshopAuthoringReadModelError extends Error {
+  readonly _tag = 'WorkshopAuthoringReadModelError';
   readonly releasePublicationId: string | undefined;
 
   constructor(
@@ -45,7 +42,6 @@ export class WorkshopAuthoringReadModelError extends Error {
     super(message, options);
     this.name = 'WorkshopAuthoringReadModelError';
     this.releasePublicationId = options?.releasePublicationId;
-    workshopAuthoringReadModelErrorIdentities.add(this);
   }
 }
 
@@ -68,24 +64,6 @@ export function encodeAuthoringReadResponse<Envelope>(
       { cause: error },
     );
   }
-}
-
-function isAuthenticWorkshopAuthoringReadModelError(
-  error: unknown,
-): error is WorkshopAuthoringReadModelError {
-  return typeof error === 'object'
-    && error !== null
-    && workshopAuthoringReadModelErrorIdentities.has(error);
-}
-
-/** Project only the read owner's stable classification, never draft content. */
-export function projectWorkshopAuthoringReadModelError(
-  error: unknown,
-): SanitizedWorkshopError {
-  if (!isAuthenticWorkshopAuthoringReadModelError(error)) {
-    return { kind: 'UnknownFailure' };
-  }
-  return { kind: 'WorkshopAuthoringReadModelError', code: error.code };
 }
 
 export type WorkshopAuthoringEditorPageSection = keyof EditorPageContent;

@@ -20,6 +20,7 @@ import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import type { PublicationFinalizationRead } from './persistence';
 
 class PublicationReleaseProjectionError extends Error {
+  readonly _tag = 'PublicationReleaseProjectionError';
   readonly code = 'PUBLICATION_RELEASE_PROJECTION_INVALID';
 
   constructor(options?: ErrorOptions) {

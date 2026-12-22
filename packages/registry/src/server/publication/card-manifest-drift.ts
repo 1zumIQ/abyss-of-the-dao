@@ -42,6 +42,7 @@ type RegistryCardManifestDriftFailureReason =
  * out of maintenance logs while the reason remains observable.
  */
 export class RegistryCardManifestDriftError extends Error {
+  readonly _tag = 'RegistryCardManifestDriftError';
   readonly code:
     | 'REGISTRY_CARD_MANIFEST_DRIFT_INCOMPATIBLE'
     | 'REGISTRY_CARD_MANIFEST_DRIFT_RECOMPUTATION_FAILED';

@@ -316,7 +316,7 @@ function harness(options: Readonly<{
       if (options.recorded !== undefined && Object.hasOwn(options.recorded, name)) return options.recorded[name] as never;
       for (let tries = 1; ; tries += 1) {
         try {
-          return await callback();
+          return await callback({ attempt: tries });
         } catch (error) {
           if (tries > policy.retries.limit) throw error;
         }
@@ -605,6 +605,20 @@ describe('Script Review analysis core', () => {
     });
   });
 
+  it('reports a refused classification as terminal, because the step will not run again', async () => {
+    const analysis = harness({
+      stages: {
+        classify: async (_input, step) => step.do('0', async () => {
+          throw Object.assign(new Error('AI Gateway refused the request'), { name: 'NonRetryableError' });
+        }),
+      },
+    });
+    await analysis.run();
+
+    expect(observed.failures.map(({ context }) => context).find(({ attempt }) => attempt === 1))
+      .toMatchObject({ level: 'error', attempt: 1, terminal: true, errorProjection: { phase: 'classification' } });
+  });
+
   it('keeps analysing after a failed stage, which also prevents a bypass', async () => {
     const analysis = harness({
       stages: {
@@ -638,9 +652,15 @@ describe('Script Review analysis core', () => {
         actionId: attemptId,
         executionId: workflowRunId,
         workItemId: submissionId,
-        errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'original_scan' },
+        errorProjection: { kind: 'UnknownFailure', phase: 'original_scan' },
       }),
     });
+    const attempts = observed.failures.map(({ context }) => context).filter(({ attempt }) => attempt !== undefined);
+    expect(attempts.map(({ level, attempt, terminal, workItemId }) => [level, attempt, terminal, workItemId])).toEqual([
+      ['warning', 1, false, submissionId],
+      ['warning', 2, false, submissionId],
+      ['error', 3, true, submissionId],
+    ]);
   });
 
   it('completes without a derived scan when webcrack is not useful', async () => {
@@ -1005,7 +1025,7 @@ describe('Script Review analysis core', () => {
       error: expect.any(Error),
       context: expect.objectContaining({
         level: 'warning',
-        errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'release' },
+        errorProjection: { kind: 'UnknownFailure', phase: 'release' },
       }),
     });
   });
@@ -1046,7 +1066,7 @@ describe('Script Review analysis core', () => {
       error: expect.any(Error),
       context: expect.objectContaining({
         level: 'warning',
-        errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'discard' },
+        errorProjection: { kind: 'UnknownFailure', phase: 'discard' },
       }),
     });
     expect(analysis.agent.releases).toBe(1);

@@ -241,6 +241,8 @@ export type PublicationWorkflowStepExecution<Value> =
   | Readonly<{
       status: 'retry';
       failure: PublicationFailureV1;
+      /** The attempt's own failure, in process only: no step output carries it. */
+      cause: unknown;
       retryAfterMs?: number;
     }>;
 

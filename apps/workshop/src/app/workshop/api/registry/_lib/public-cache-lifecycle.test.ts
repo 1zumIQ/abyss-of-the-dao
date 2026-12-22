@@ -156,6 +156,7 @@ it('updates real published projections through content events and retains them f
         : { kind: 'none' as const, reason: 'descriptor_fresh' as const },
     };
     await routeWorkshopRegistryMetadataQueueBatch({ queue: 'daoyuan-workshop-preview-registry-metadata', messages: [{
+      id: 'queue-message-1',
       body: registryMetadataQueueMessageCodec.encode(kind === 'content' ? { kind: 'request_committed', requestId } : { kind: 'scheduled_reconciliation' }),
       attempts: 1, ack() { acked = true; }, retry() { throw new Error('unexpected retry'); },
     }] }, environment, {

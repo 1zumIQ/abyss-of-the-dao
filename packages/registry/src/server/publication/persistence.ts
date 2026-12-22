@@ -4,6 +4,7 @@ import {
   createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import type {
   workshopRegistryObjects,
@@ -64,15 +65,39 @@ type RegistryPublicationPersistenceErrorCode =
   | 'post_cas_reconciliation_required'
   | 'infrastructure';
 
-/** Stable, non-sensitive error boundary for Registry persistence operations. */
+/**
+ * Stable, non-sensitive error boundary for Registry persistence operations. An
+ * infrastructure failure is the store's: every operation that reaches it meets
+ * the same fault, so it names its component and the driver's classification.
+ * An error the driver classification does not know may be any defect, and
+ * keeps its exception's own grouping.
+ */
 export class RegistryPublicationPersistenceError extends Error {
+  readonly _tag = 'RegistryPublicationPersistenceError';
+  readonly reason: string;
+  readonly component?: 'registry_persistence';
+  readonly #code: RegistryPublicationPersistenceErrorCode;
+
   constructor(
-    readonly code: RegistryPublicationPersistenceErrorCode,
+    code: RegistryPublicationPersistenceErrorCode,
     message: string,
     options?: ErrorOptions,
   ) {
     super(message, options);
     this.name = 'RegistryPublicationPersistenceError';
+    this.#code = code;
+    if (code === 'infrastructure') {
+      const { classification } = readWorkshopFailurePhase(options?.cause);
+      this.reason = classification === 'unknown' ? 'unexpected-error' : classification;
+      this.component = 'registry_persistence';
+    } else {
+      this.reason = code;
+    }
+  }
+
+  /** Not an own property: `reason` already states it, and a record's `code` is then the driver's, such as a SQLSTATE. */
+  get code(): RegistryPublicationPersistenceErrorCode {
+    return this.#code;
   }
 }
 
