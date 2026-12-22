@@ -1,6 +1,7 @@
 import { FakeAdapter } from './__fixtures__/fake-adapter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
+import { createTavernHelperHostFixture } from '../entrypoint/__fixtures__/tavern-helper-host';
 import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
 import {
   installationId,
@@ -314,6 +315,93 @@ describe('Workshop Tavern controller character scripts', () => {
     });
   });
 
+  // #1401: the character read after the script save failed, before any Ledger was written.
+  describe('a first install interrupted at its script write', () => {
+    /** Runs the install up to its script write, then reopens Tavern on what was stored. */
+    async function interruptedInstall(saved: boolean, changes: Readonly<Record<string, unknown>> = {}) {
+      const { adapter, host } = scriptHarness({ tavernHelper: unrelatedSettings });
+      const first = createHarness(adapter);
+      const initial = await capture(first);
+      const prepared = await prepare(first, scriptPlan(initial.snapshotId, [{ index: 0 }], { worldbook: true, regex: true }));
+      if (saved) {
+        const { window } = host;
+        const { fetch } = window;
+        host.server.afterMerge = () => {
+          window.fetch = (input, init) => input === '/api/characters/get'
+            ? Promise.reject(new TypeError('Failed to fetch'))
+            : fetch(input, init);
+        };
+      } else host.server.nextMerge = 'http-error';
+
+      await first.send(applyPreparedMessage(prepared.previewId, 'action_scripts_interrupted_01'));
+
+      expect(first.emitted.at(-1)).toMatchObject({
+        type: 'failure', code: 'partial-apply', diagnostic: { stage: 'apply-write', field: 'character-scripts' },
+        evidence: {
+          ledger: { status: 'no-installation' },
+          persistence: { completion: 'partial-unknown', writes: [
+            { target: 'character-regexes', outcome: 'confirmed' },
+            { target: 'character-scripts', outcome: 'unknown' },
+          ] },
+        },
+      });
+      const stored = (storedScripts(host) as Record<string, unknown>[]).slice(2);
+      expect(stored).toHaveLength(saved ? 1 : 0);
+      const reopened = createTavernHelperHostFixture({
+        avatar: adapter.state.characterId,
+        tavernHelper: { ...unrelatedSettings, scripts: [helperSavedUnrelated, folder, ...stored.map((script) => ({ ...script, ...changes }))] },
+      });
+      adapter.scriptHost = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(reopened.window));
+      adapter.calls.length = 0;
+      return { adapter, host: reopened, harness: createHarness(adapter), stored };
+    }
+
+    /** The page proves the stored Regex by its marker, so its plan names it as the source. */
+    async function retry(harness: ReturnType<typeof createHarness>) {
+      const snapshot = await capture(harness);
+      expect(snapshot.installation).toBeNull();
+      const install = scriptPlan(snapshot.snapshotId, [{ index: 0 }], { worldbook: true, regex: true });
+      const { release, entries } = install.target.packages[0]!;
+      return apply(harness, currentPlan({ ...install, source: { ...install.source, packages: [{
+        release,
+        entries: entries.filter(({ kind }) => kind === 'regex')
+          .map(({ entryId, kind, enabled }) => ({ entryId, kind, enabled })),
+      }] } }), 'action_scripts_interrupted_02');
+    }
+
+    const recordedScript = (adapter: FakeAdapter) => (
+      managedLedger(adapter).packages[0]!.entries.find(({ kind }) => kind === 'script')
+    );
+
+    it.each([
+      ['takes over the script it had stored', true],
+      ['installs the script it had not stored', false],
+    ] as const)('%s', async (_title, saved) => {
+      const { adapter, host, harness, stored } = await interruptedInstall(saved);
+
+      expect(await retry(harness)).toMatchObject({ type: 'result', partial: false });
+
+      const scripts = storedScripts(host) as Record<string, unknown>[];
+      expect(scripts).toEqual([
+        helperSavedUnrelated, folder, signedNativeScript(0, '1.0.0', String(scripts[2]?.id)),
+      ]);
+      if (saved) expect(scripts[2]?.id).toBe(stored[0]?.id);
+      expect(recordedScript(adapter)).toMatchObject({ scriptId: scripts[2]?.id });
+      expect(adapter.state.regexes).toHaveLength(1);
+    });
+
+    it('takes over a script that changed its own data after Tavern reopened', async () => {
+      const { adapter, host, harness, stored } = await interruptedInstall(true, { data: { started: true } });
+
+      await retry(harness);
+
+      expect(storedScripts(host)).toEqual([
+        helperSavedUnrelated, folder, signedNativeScript(0, '1.0.0', String(stored[0]?.id)),
+      ]);
+      expect(recordedScript(adapter)).toMatchObject({ scriptId: stored[0]?.id });
+    });
+  });
+
   it('changes a same-release switch with preserve-current, keeping code and data', async () => {
     const { host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
     const initial = await capture(harness);
@@ -393,8 +481,10 @@ describe('Workshop Tavern controller character scripts', () => {
       .toEqual([foldedId, unrelatedId].sort());
   });
 
-  it('never adopts a foreign script with the same name, code or ID', async () => {
-    const foreign = signedNativeScript(0, '1.0.0', managedScriptIds[0]);
+  it.each([
+    ['name and code', signedNativeScript(0, '1.0.0', managedScriptIds[2]), managedScriptIds[0]],
+    ['name and ID', { ...signedNativeScript(0, '1.0.0', managedScriptIds[0]), content: 'console.info("mine");' }, managedScriptIds[1]],
+  ] as const)('never adopts a foreign script with the same %s', async (_title, foreign, installedId) => {
     const { adapter, host, harness } = scriptHarness({ tavernHelper: { scripts: [foreign] } });
     const initial = await capture(harness);
     expect(initial.scripts).toEqual([expect.objectContaining({ managed: null })]);
@@ -403,14 +493,14 @@ describe('Workshop Tavern controller character scripts', () => {
 
     expect(storedScripts(host)).toEqual([
       foreign,
-      signedNativeScript(0, '1.0.0', managedScriptIds[1]),
+      signedNativeScript(0, '1.0.0', installedId),
     ]);
     expect(managedLedger(adapter).packages[0]!.entries).toEqual([
-      { entryId: scriptEntryIds[0], kind: 'script', scriptId: managedScriptIds[1] },
+      { entryId: scriptEntryIds[0], kind: 'script', scriptId: installedId },
     ]);
     const removed = await capture(harness);
     expect(removed.scripts.map(({ managed }) => managed?.scriptId ?? null))
-      .toEqual([null, managedScriptIds[1]]);
+      .toEqual([null, installedId]);
     await apply(harness, removalPlan(removed.snapshotId, [packageId]), 'action_scripts_foreign_02');
     expect(storedScripts(host)).toEqual([foreign]);
   });

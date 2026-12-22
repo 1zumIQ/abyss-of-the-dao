@@ -30,11 +30,15 @@ type LedgerPackage = WorkshopTavernInstallationLedger['packages'][number];
 export type LedgerInventoryEntry = LedgerPackage['entries'][number];
 
 /** What per-kind materialization reads of the capture record. */
-type CapturedHost = Readonly<{
+export type CapturedHost = Readonly<{
+  characterId: string;
   state: Readonly<{ regexes: readonly WorkshopTavernObservedRegexV1[] }>;
   characterRegexCapture: Readonly<{ byId: ReadonlyMap<string, unknown> }>;
   /** Null when the host cannot read and install Tavern Helper scripts. */
   characterScriptCapture: unknown;
+  locators: Readonly<{
+    scripts: Readonly<{ byId: ReadonlyMap<string, WorkshopTavernObservedScriptV1 | null> }>;
+  }>;
   managedWorldbook: Readonly<{ name: string }> | null;
   inventory: Readonly<{
     entries: ReadonlyMap<string, LocatedLedgerEntry>;
@@ -85,6 +89,12 @@ type MarkerSourceEntry<Kind extends TavernRuntimeKind> = Readonly<{
   identity: PlanEntryIdentity;
 }>;
 
+/**
+ * The host ID to try for an entry's script, the same for every install of the
+ * entry on the card, so a retry finds what an interrupted install stored.
+ */
+export type CreateScriptId = (characterId: string, entryKey: string, attempt: number) => string;
+
 /** Plan target materialization state shared by every entry. */
 export type TargetMaterialization = Readonly<{
   capture: CapturedHost;
@@ -96,7 +106,7 @@ export type TargetMaterialization = Readonly<{
   occupiedRegexIds: Set<string>;
   occupiedScriptIds: Set<string>;
   createRegexId: () => string;
-  createScriptId: () => string;
+  createScriptId: CreateScriptId;
   worldbookEntries: ResolvedWorldbookEntry[];
   regexes: ResolvedRegexEntry[];
   scripts: ResolvedScriptEntry[];

@@ -11,8 +11,10 @@ import {
   type WorkshopTavernObservedScriptV1,
 } from '@daoyuan/domain/tavern/helper-script';
 
-import { allocateManagedId, targetMaterializationFailure } from '../support';
-import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
+import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
+
+import { allocateManagedId, MANAGED_ID_ATTEMPTS, targetMaterializationFailure } from '../support';
+import type { CapturedHost, CreateScriptId, TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
 
 type ScriptContent = Parameters<typeof projectScriptEntryToObservedTavernHelperScriptV1>[0];
 
@@ -36,9 +38,38 @@ export function writtenCoreScript(script: WorkshopTavernObservedScriptV1, conten
   return projectScriptEntryToObservedTavernHelperScriptV1(content as ScriptContent, script.id, script.enabled);
 }
 
+const SCRIPT_ID_NAMESPACE = '6f0b7c1e-3a52-4d0c-9a41-52c1f0a7d9be';
+
+/** Hashes the card, entry and attempt into the UUID v4 shape the Ledger records. */
+export const deriveScriptId: CreateScriptId = (characterId, entryKey, attempt) => uuidv4({
+  random: uuidv5(JSON.stringify([characterId, entryKey, attempt]), SCRIPT_ID_NAMESPACE, new Uint8Array(16)),
+});
+
+/**
+ * The script an install stored before it was interrupted without a Ledger
+ * record. Installing another copy would run the entry twice. Both the entry's
+ * derived ID and the signed code must match; `data`, buttons and the switch
+ * may have changed since Helper ran it.
+ */
+function interruptedScript(
+  capture: CapturedHost,
+  occupied: ReadonlySet<string>,
+  createId: (attempt: number) => string,
+  signed: ScriptContent,
+): WorkshopTavernObservedScriptV1 | null {
+  for (let attempt = 0; attempt < MANAGED_ID_ATTEMPTS; attempt++) {
+    const id = createId(attempt);
+    // The ID a first install takes.
+    if (!occupied.has(id)) return null;
+    const stored = capture.locators.scripts.byId.get(id);
+    if (stored?.name === signed.name && stored.content === signed.content) return stored;
+  }
+  return null;
+}
+
 /**
  * A script is a top-level Tavern Helper character script. It carries no
- * marker, so only the ID its Ledger records locates it.
+ * marker, so only the ID its Ledger records locates an installed one.
  */
 export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
   scope: 'character-scripts',
@@ -80,8 +111,16 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
         { packageId: pkg.release.packageId, entryId: entry.entryId },
       );
     }
+    if (signed !== undefined && signed.kind !== 'script') {
+      throw new TypeError('Verified target script has the wrong kind');
+    }
+    const recorded = capture.inventory?.entries.get(sourceKey);
+    const createId = (attempt: number) => createScriptId(capture.characterId, sourceKey, attempt);
     // The same logical entry keeps its current host ID across versions.
-    const current = sourceScripts.get(sourceKey)?.script ?? null;
+    const current = sourceScripts.get(sourceKey)?.script
+      ?? (recorded === undefined && signed !== undefined && entry.body.mode === 'restore-signed'
+        ? interruptedScript(capture, occupiedScriptIds, createId, signed.content)
+        : null);
     if (
       entry.body.mode === 'preserve-current'
       && (current === null || sourceInventoryEntry?.kind !== 'script')
@@ -93,15 +132,11 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
         { packageId: pkg.release.packageId, entryId: entry.entryId },
       );
     }
-    if (signed !== undefined && signed.kind !== 'script') {
-      throw new TypeError('Verified target script has the wrong kind');
-    }
-    const recorded = capture.inventory?.entries.get(sourceKey);
     const scriptId = current?.id ?? allocateManagedId(
       'script',
       recorded?.kind === 'script' ? recorded.scriptId : null,
       occupiedScriptIds,
-      createScriptId,
+      createId,
     );
     const project = (content: ScriptContent) =>
       projectScriptEntryToObservedTavernHelperScriptV1(content, scriptId, entry.enabled);
