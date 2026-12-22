@@ -5,7 +5,6 @@ import type { fortuneCatalogSchema } from './contracts';
 export * from './fortune';
 
 export type FortuneData = z.output<typeof fortuneCatalogSchema> & {
-  schemaVersion: 1;
   sourceVersion: ConcreteVersionKey;
   generatedAt: string;
 };

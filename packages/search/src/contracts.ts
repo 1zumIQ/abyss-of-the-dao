@@ -4,21 +4,14 @@ import {
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
 import type { SearchOutcome } from '@daoyuan/search/provider';
-import type { SearchMatchTier } from '@daoyuan/search/ranking';
+import type { CatalogSearchEngine } from '@daoyuan/search/ranking';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
-import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { canonicalIsoTimestampSchema, compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 export const CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION = 2 as const;
 export const CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION = 1 as const;
-
-export const CATALOG_SEARCH_MATCH_TIER = Object.freeze({
-  titleExact: 0,
-  important: 1,
-  pinyin: 2,
-  content: 3,
-  pinyinInitials: 4,
-} as const satisfies Record<string, SearchMatchTier>);
 
 export const CATALOG_SEARCH_PINYIN_DICTIONARY_SHA256 =
   'sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f' as const;
@@ -37,8 +30,10 @@ export const CATALOG_SEARCH_FORMAT = Object.freeze({
 
 export const CATALOG_SEARCH_LIMITS = Object.freeze({
   manifestBytes: 256 * 1_024,
-  legacyBytes: 2 * 1_024 * 1_024,
-  oramaBytes: 8 * 1_024 * 1_024,
+  artifactBytes: Object.freeze({
+    legacy: 2 * 1_024 * 1_024,
+    orama: 8 * 1_024 * 1_024,
+  }),
   documentsPerScope: 4_096,
 });
 
@@ -178,10 +173,16 @@ export type CatalogSearchManifest = SchemaEnvelope<number, CatalogSearchManifest
 export type SearchRevisionDescriptor = z.infer<
   typeof catalogSearchRevisionDescriptorSchema
 >;
-export type CatalogSearchOutcome = SearchOutcome<
-  string,
-  'orama' | 'substring'
->;
+export type CatalogSearchOutcome = SearchOutcome<string, CatalogSearchEngine>;
+
+/**
+ * Whether a manifest's artifacts have the format this build writes. Only then
+ * may its native index be restored or its shards be reused; the document set
+ * needs only the same `documentSchemaVersion`.
+ */
+export function isCurrentCatalogSearchFormat(format: CatalogSearchFormat): boolean {
+  return canonicalJsonEquals(format, CATALOG_SEARCH_FORMAT);
+}
 
 /** The root leaf retains the scope's historical resource name. */
 export function searchShardName(scope: string, prefix: string): string {
@@ -204,9 +205,7 @@ export function canonicalizeCatalogSearchDocuments<Document extends Readonly<{ k
     }
     keys.add(document.key);
   }
-  return [...documents].sort((left, right) => (
-    left.key < right.key ? -1 : left.key > right.key ? 1 : 0
-  ));
+  return [...documents].sort((left, right) => compareUtf16CodeUnits(left.key, right.key));
 }
 
 export function validateSearchDocumentClosure(

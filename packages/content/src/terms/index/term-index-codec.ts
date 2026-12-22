@@ -83,7 +83,6 @@ const persistedTermIndexSchema = z.discriminatedUnion('schemaVersion', [
   termIndexV3Schema,
 ]);
 
-export type TermKind = z.infer<typeof termRecordSchema>['kind'];
 export type TermRecord = z.infer<typeof termRecordSchema>;
 export type TermIndex = z.infer<typeof termIndexDataSchema>;
 

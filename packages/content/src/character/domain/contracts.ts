@@ -3,12 +3,11 @@ import {
   managedImageSchema,
   type ManagedImage,
   type ManagedImageAsset,
-  type ManagedImageSize,
 } from '@daoyuan/content/images';
 
 export const GENDERS = ['男', '女', '未知'] as const;
 export const WORLDS = ['玄天界', '仙界', '未知'] as const;
-export const REALM_TIERS = [
+export const XUANTIAN_REALM_TIERS = [
   '凡人',
   '炼气期',
   '筑基期',
@@ -19,14 +18,17 @@ export const REALM_TIERS = [
   '合体期',
   '大乘期',
   '渡劫期',
+] as const;
+export const IMMORTAL_REALM_TIERS = [
   '真仙境',
   '金仙境',
   '玄仙境',
   '仙帝境',
   '半步超脱境',
   '超脱境',
-  '未知',
 ] as const;
+/** Every tier, lowest first; the order is the sort weight and the filter order. */
+export const REALM_TIERS = [...XUANTIAN_REALM_TIERS, ...IMMORTAL_REALM_TIERS, '未知'] as const;
 
 export type Gender = (typeof GENDERS)[number];
 export type World = (typeof WORLDS)[number];
@@ -61,7 +63,6 @@ export const characterRecordSchema = z.strictObject({
   images: z.array(managedImageSchema),
 });
 
-export type CharacterImageSize = ManagedImageSize;
 export type CharacterImage = ManagedImage;
 /** Managed image projection consumed by presentation components that do not need source metadata. */
 export type PortraitAsset = ManagedImageAsset;

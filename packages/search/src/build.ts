@@ -15,7 +15,7 @@ import {
   type CatalogSearchManifest,
   type CatalogSearchScopeDescriptor,
 } from '@daoyuan/search/contracts';
-import { hashSearchResourceBytes, searchShardBits, type SearchArtifactPolicy } from '@daoyuan/search/resource';
+import { hashSearchResourceBytes, searchShardBits, type CatalogSearchArtifactKind, type SearchArtifactPolicy } from '@daoyuan/search/resource';
 
 export type CatalogSearchPayload = Readonly<{ bytes: string; sha256: `sha256:${string}` }>;
 
@@ -93,9 +93,9 @@ export const buildSearchScopeArtifacts = Effect.fn('search.build-scope-artifacts
   });
   const admittedDocuments = policy.documents.safeDecode(encodedDocuments);
   if (!admittedDocuments.success) return yield* Effect.fail(admittedDocuments.error);
-  const legacy = yield* payload(admittedDocuments.data, `${scope}.legacy.json`, CATALOG_SEARCH_LIMITS.legacyBytes, true);
+  const legacy = yield* payload(admittedDocuments.data, `${scope}.legacy.json`, CATALOG_SEARCH_LIMITS.artifactBytes.legacy, true);
   const rawSnapshot: unknown = JSON.parse(yield* buildOramaSnapshot(documents));
-  const orama = yield* payload(rawSnapshot, `${scope}.orama.json`, CATALOG_SEARCH_LIMITS.oramaBytes);
+  const orama = yield* payload(rawSnapshot, `${scope}.orama.json`, CATALOG_SEARCH_LIMITS.artifactBytes.orama);
   const expectedKeys = new Set(documents.map(({ key }) => key));
   const restored = yield* restoreOramaSnapshot({
     snapshot: rawSnapshot,
@@ -185,7 +185,7 @@ export const buildSearchShards = Effect.fn('search.build-shards')(function* ({
   maxDepth: number;
   previous: Readonly<Record<string, CatalogSearchScopeDescriptor>>;
   policy: SearchArtifactPolicy;
-  writeShard(name: string, payloads: Readonly<Record<'orama' | 'legacy', CatalogSearchPayload>>): Promise<void>;
+  writeShard(name: string, payloads: Readonly<Record<CatalogSearchArtifactKind, CatalogSearchPayload>>): Promise<void>;
 }>): Effect.fn.Return<SearchShard[], unknown> {
   // Account for brackets and separators without serializing an oversized parent array.
   const sizes = new Map(documents.map((document) => [document, canonicalJsonByteLength(document)]));

@@ -56,13 +56,6 @@ function searchProvider(input: readonly OramaSearchDocument<string>[] = document
     provider: 'orama',
     documentCount: input.length,
     loadIndex: () => awaitPort(restored(input)),
-    tiers: {
-      titleExact: 0,
-      important: 1,
-      pinyin: 2,
-      content: 3,
-      pinyinInitials: 4,
-    },
   });
 }
 
@@ -76,7 +69,6 @@ describe('Orama search adapter', () => {
         loads += 1;
         return loads === 1 ? Effect.fail(new TypeError('Failed to fetch')) : awaitPort(restored());
       },
-      tiers: { titleExact: 0, important: 1, pinyin: 2, content: 3, pinyinInitials: 4 },
     });
     const signal = new AbortController().signal;
 
@@ -101,7 +93,6 @@ describe('Orama search adapter', () => {
         loads += 1;
         return awaitPort(released.then(() => restored()));
       },
-      tiers: { titleExact: 0, important: 1, pinyin: 2, content: 3, pinyinInitials: 4 },
     });
     const controller = new AbortController();
     const reason = new Error('superseded');

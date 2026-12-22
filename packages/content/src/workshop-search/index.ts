@@ -14,14 +14,16 @@ import {
   wikiEntryOfSearchKey,
   type WikiEntrySearchScope,
 } from '@daoyuan/content/search';
+import { WIKI_SEARCH_SCOPE_MAX_LENGTH } from '@daoyuan/content/wiki-dataset/identity';
 import { WORKSHOP_WIKI_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 
 export const WORKSHOP_SEARCH_SOURCE = 'workshop' as const;
 const workshopSourceSchema = z.literal(WORKSHOP_SEARCH_SOURCE);
 const workshopScopeSchema = z.enum(WIKI_ENTRY_SEARCH_SCOPES);
 
-// Catalog KV scope names admit 32 characters, including "characters-".
-export const WORKSHOP_SEARCH_MAX_PREFIX = 21;
+/** The longest shard prefix: what a catalog scope name leaves after the longest scope and its dash. */
+export const WORKSHOP_SEARCH_MAX_PREFIX = WIKI_SEARCH_SCOPE_MAX_LENGTH
+  - Math.max(...WIKI_ENTRY_SEARCH_SCOPES.map((scope) => `${scope}-`.length));
 const shardName = z.string().regex(new RegExp(`^(?:${WIKI_ENTRY_SEARCH_SCOPES.join('|')})(?:-[01]{1,${WORKSHOP_SEARCH_MAX_PREFIX}})?$`, 'u'));
 
 export function isWorkshopSearchShard(scope: string): boolean {

@@ -17,7 +17,6 @@ export function loreIndexEntry({ id, category, title, keys }: LoreIndexEntry): L
 }
 
 export interface LoreData {
-  schemaVersion: 2;
   sourceVersion: ConcreteVersionKey;
   generatedAt: string;
   stats: z.output<typeof loreStatsSchema>;
@@ -52,5 +51,4 @@ export type LoreEntryData = LoreIndexData & {
   entry: LoreRecord;
   previousEntry: LoreIndexEntry | null;
   nextEntry: LoreIndexEntry | null;
-  categoryEntries: LoreIndexEntry[];
 };

@@ -4,14 +4,15 @@ import * as Fiber from 'effect/Fiber';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import type { SearchHit } from '@daoyuan/search/ranking';
+import type { CatalogSearchEngine, SearchHit } from '@daoyuan/search/ranking';
 import {
   CATALOG_SEARCH_FORMAT,
-  CATALOG_SEARCH_MATCH_TIER,
+  isCurrentCatalogSearchFormat,
   validateSearchDocumentClosure,
   searchShardPrefixes,
   searchShardName,
   type CatalogSearchManifest,
+  type CatalogSearchOutcome,
 } from '@daoyuan/search/contracts';
 import {
   decodeCatalogSearchManifestResource,
@@ -28,7 +29,6 @@ import {
   searchStep,
   searchUnavailableReason,
   sharedSearchLoad,
-  type SearchOutcome,
   type SearchProvider,
 } from '@daoyuan/search/provider';
 import {
@@ -40,10 +40,7 @@ import {
   matchCatalogSearchDocumentsSubstring,
 } from '@daoyuan/search/substring';
 
-export type ArtifactSearchProvider = SearchProvider<
-  string,
-  'orama' | 'substring'
->;
+export type ArtifactSearchProvider = SearchProvider<string, CatalogSearchEngine>;
 
 /** Artifact identity follows immutable content revisions; build timestamps remain wire metadata. */
 export type SearchArtifactIdentity<Version extends string = string, Scope extends string = string> = Readonly<{
@@ -75,36 +72,8 @@ export function decodeSearchArtifactResources(
   };
 }
 
-function assertOramaFormat(manifest: CatalogSearchManifest): Effect.Effect<void, SearchResourceUnavailableError> {
-  const actual = manifest.data.format;
-  if (
-    actual.engineVersion !== CATALOG_SEARCH_FORMAT.engineVersion
-    || actual.persistenceFormatVersion
-      !== CATALOG_SEARCH_FORMAT.persistenceFormatVersion
-    || actual.oramaSchemaFingerprint
-      !== CATALOG_SEARCH_FORMAT.oramaSchemaFingerprint
-    || actual.tokenizerFingerprint !== CATALOG_SEARCH_FORMAT.tokenizerFingerprint
-    || actual.rankingFingerprint !== CATALOG_SEARCH_FORMAT.rankingFingerprint
-  ) {
-    return Effect.fail(new SearchResourceUnavailableError(
-      'provider-failed',
-      'Catalog Orama format mismatch',
-    ));
-  }
-  return Effect.void;
-}
-
-function assertDocumentFormat(manifest: CatalogSearchManifest): Effect.Effect<void, SearchResourceUnavailableError> {
-  if (
-    manifest.data.format.documentSchemaVersion
-    !== CATALOG_SEARCH_FORMAT.documentSchemaVersion
-  ) {
-    return Effect.fail(new SearchResourceUnavailableError(
-      'provider-failed',
-      'Catalog search document format mismatch',
-    ));
-  }
-  return Effect.void;
+function assertFormat(admitted: boolean, message: string): Effect.Effect<void, SearchResourceUnavailableError> {
+  return admitted ? Effect.void : Effect.fail(new SearchResourceUnavailableError('provider-failed', message));
 }
 
 function providerCacheKey(
@@ -184,8 +153,7 @@ function createPartitionedProvider(
   forget: () => void,
 ): ArtifactSearchProvider {
   const leaves = sharedSearchLoad(load, forget);
-  type Outcome = SearchOutcome<string, 'orama' | 'substring'>;
-  const unavailable = (error: unknown): Effect.Effect<Outcome> => Effect.succeed({
+  const unavailable = (error: unknown): Effect.Effect<CatalogSearchOutcome> => Effect.succeed({
     status: 'unavailable',
     reason: searchUnavailableReason(error),
   });
@@ -199,7 +167,7 @@ function createPartitionedProvider(
       });
     },
     search(query, signal, options) {
-      return runSearch(Effect.gen(function* (): Effect.fn.Return<Outcome, unknown> {
+      return runSearch(Effect.gen(function* (): Effect.fn.Return<CatalogSearchOutcome, unknown> {
         const providers = yield* Fiber.join(leaves()).pipe(Effect.result);
         if (providers._tag === 'Failure') return yield* unavailable(providers.failure);
         // One shard answers as itself, its failure included.
@@ -214,10 +182,10 @@ function searchShards(
   providers: readonly ArtifactSearchProvider[],
   query: string,
   options: Parameters<ArtifactSearchProvider['search']>[2],
-): Effect.Effect<SearchOutcome<string, 'orama' | 'substring'>, unknown> {
+): Effect.Effect<CatalogSearchOutcome, unknown> {
   return Effect.gen(function* () {
-    const hits: SearchHit<string, 'orama' | 'substring'>[] = [];
-    let provider: 'orama' | 'substring' = 'orama';
+    const hits: SearchHit<string, CatalogSearchEngine>[] = [];
+    let provider: CatalogSearchEngine = 'orama';
     let failed = false;
     for (let offset = 0; offset < providers.length; offset += 2) {
       const results = yield* Effect.forEach(
@@ -253,12 +221,10 @@ function createArtifactLeaf(
   const primary = createOramaSearchProvider({
     provider: 'orama',
     documentCount: expectedKeys.size,
-    tiers: CATALOG_SEARCH_MATCH_TIER,
     matchDocuments: matchCatalogSearchDocumentsSubstring,
     loadIndex: () => Effect.gen(function* () {
       const manifest = yield* Fiber.join(ensureManifest());
-      yield* assertDocumentFormat(manifest);
-      yield* assertOramaFormat(manifest);
+      yield* assertFormat(isCurrentCatalogSearchFormat(manifest.data.format), 'Catalog Orama format mismatch');
       const descriptor = manifest.data.scopes[scope];
       if (!descriptor) return yield* Effect.fail(new SearchResourceUnavailableError('provider-failed', 'Catalog search scope is missing from its manifest'));
       if (descriptor.documentCount !== expectedKeys.size) {
@@ -284,7 +250,10 @@ function createArtifactLeaf(
   });
   const ensureLegacy = sharedSearchLoad(() => Effect.gen(function* () {
     const manifest = yield* Fiber.join(ensureManifest());
-    yield* assertDocumentFormat(manifest);
+    yield* assertFormat(
+      manifest.data.format.documentSchemaVersion === CATALOG_SEARCH_FORMAT.documentSchemaVersion,
+      'Catalog search document format mismatch',
+    );
     if (!manifest.data.scopes[scope]) return yield* Effect.fail(new SearchResourceUnavailableError('provider-failed', 'Catalog search scope is missing from its manifest'));
     const resource = yield* portStep(() => resources.loadArtifact('legacy', manifest, scope));
     if (resource.kind !== 'legacy') return yield* Effect.fail(new SearchResourceUnavailableError('provider-failed', 'Catalog search artifact kind mismatch'));
