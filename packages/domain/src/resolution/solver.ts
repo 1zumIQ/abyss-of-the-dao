@@ -1,11 +1,11 @@
 import semver from 'semver';
-import { cardDlcs, builtinDlcsForManifest, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, builtinDlcsForManifest, isCardOwner, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
+import { codeUnitCut, compareBinaryText } from '@daoyuan/schema/text';
 
 import type {
   FailedResponse,
   ResolverIssue,
   ResolverRequest,
-  ResolverResponse,
   ResolvedResponse,
   SelectedNodeRef,
   TrustedCardManifestV1,
@@ -16,7 +16,6 @@ import type {
 import { ResolverVersion } from './contracts';
 import {
   analyzeSelectedDependencyGraph,
-  compareBinaryText,
   type SelectedDependencyDeclaration,
   type SelectedResolutionNode,
 } from './graph';
@@ -74,8 +73,20 @@ type SearchState = {
   decisionTrail: Array<{ packageId: string; version: string }>;
 };
 
+/** The selection the solver validated, so callers read its edges instead of rebuilding them. */
+type SelectedGraph = Readonly<{
+  nodes: readonly SelectedResolutionNode[];
+  declarations: readonly SelectedDependencyDeclaration[];
+  loadOrder: readonly string[];
+}>;
+
+/** A response for the wire, with the graph its load order came from. */
+type WorkshopResolution =
+  | Readonly<{ response: ResolvedResponse; graph: SelectedGraph }>
+  | Readonly<{ response: FailedResponse; graph: null }>;
+
 type SearchResult =
-  | { success: true; state: SearchState; loadOrder: readonly string[] }
+  | { success: true; state: SearchState; graph: SelectedGraph }
   | { success: false; issues: ResolverIssue[] };
 
 type CandidateRejection = Readonly<{
@@ -83,7 +94,6 @@ type CandidateRejection = Readonly<{
   issues: ResolverIssue[];
 }>;
 
-const CORE_ID = 'daoyuan.core' as const;
 const MAX_ISSUE_MESSAGE_LENGTH = 1_000;
 
 // UTF-8 and UTF-16 order agree for BMP text excluding surrogate code units.
@@ -100,11 +110,7 @@ function boundedIssueMessage(message: string): string {
     return message;
   }
 
-  let prefix = message.slice(0, MAX_ISSUE_MESSAGE_LENGTH - 3);
-  const lastCodeUnit = prefix.charCodeAt(prefix.length - 1);
-  if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff) {
-    prefix = prefix.slice(0, -1);
-  }
+  const prefix = message.slice(0, codeUnitCut(message, MAX_ISSUE_MESSAGE_LENGTH - 3));
   return `${prefix.trimEnd()}...`;
 }
 
@@ -382,7 +388,7 @@ function excludedPackageIssue(
 }
 
 function selectedVersion(context: SolverContext, state: SearchState, nodeId: string): string | null {
-  return nodeId === CORE_ID
+  return nodeId === DAOYUAN_CORE_ID
     ? context.manifest.coreVersion
     : state.selectedPackages.get(nodeId)?.release.version ?? null;
 }
@@ -439,7 +445,7 @@ function expandDependencies(
     addConstraint(state, declaration, parentPath);
 
     // The core is the fixed root: its version is the exact card's.
-    if (targetId === CORE_ID) {
+    if (targetId === DAOYUAN_CORE_ID) {
       if (!satisfies(context, context.manifest.coreVersion, range)) {
         issues.push(rangeIssue(state, declaration, [context.manifest.coreVersion]));
       }
@@ -497,7 +503,7 @@ function selectedNodes(
 }> {
   return [
     // The core declares no relation of its own.
-    { id: CORE_ID as string, version: context.manifest.coreVersion as string, conflicts: [] },
+    { id: DAOYUAN_CORE_ID as string, version: context.manifest.coreVersion as string, conflicts: [] },
     ...[...state.selectedPackages.entries()].map(([id, selected]) => ({
       id,
       version: selected.release.version,
@@ -561,7 +567,7 @@ function graphNodes(
   state: SearchState,
 ): SelectedResolutionNode[] {
   return [
-    { id: CORE_ID, kind: 'core' as const, version: context.manifest.coreVersion, dependencies: [], conflicts: [] },
+    { id: DAOYUAN_CORE_ID, kind: 'core' as const, version: context.manifest.coreVersion, dependencies: [], conflicts: [] },
     ...[...state.selectedPackages.entries()].map(([id, selected]) => {
       const relations = relationsOf(context, selected.release);
       return {
@@ -575,7 +581,7 @@ function graphNodes(
   ];
 }
 
-function toDependencyDeclaration(
+export function toDependencyDeclaration(
   declaration: SelectedDependencyDeclaration,
 ): DependencyDeclaration {
   return {
@@ -589,7 +595,8 @@ function validateCompleteGraph(
   context: SolverContext,
   state: SearchState,
 ): SearchResult {
-  const analysis = analyzeSelectedDependencyGraph(graphNodes(context, state));
+  const nodes = graphNodes(context, state);
+  const analysis = analyzeSelectedDependencyGraph(nodes);
   const issues: ResolverIssue[] = [];
 
   for (const missing of analysis.missingDependencies) {
@@ -616,7 +623,7 @@ function validateCompleteGraph(
     issues.push({
       ...issueBase(
         state,
-        `${node.id} cannot reach ${CORE_ID}`,
+        `${node.id} cannot reach ${DAOYUAN_CORE_ID}`,
         state.dependencyPaths.get(node.id) ?? [],
       ),
       code: 'CORE_UNREACHABLE',
@@ -628,11 +635,15 @@ function validateCompleteGraph(
     return failure(stableIssues(issues.length > 0 ? issues : [{
       ...issueBase(state, 'The selected dependency graph is invalid'),
       code: 'CORE_UNREACHABLE',
-      nodeId: CORE_ID,
+      nodeId: DAOYUAN_CORE_ID,
     }]));
   }
 
-  return { success: true, state, loadOrder: analysis.loadOrder };
+  return {
+    success: true,
+    state,
+    graph: { nodes, declarations: analysis.declarations, loadOrder: analysis.loadOrder },
+  };
 }
 
 function candidateConstraintIssues(
@@ -953,7 +964,7 @@ function initialState(
   }
 
   // The core is the only root; every other node is a package.
-  state.dependencyPaths.set(CORE_ID, []);
+  state.dependencyPaths.set(DAOYUAN_CORE_ID, []);
 
   for (const requestedPackage of context.request.packages) {
     state.pendingPackages.add(requestedPackage.id);
@@ -964,8 +975,8 @@ function initialState(
 }
 
 function selectedNodeRef(id: string): SelectedNodeRef {
-  return id === CORE_ID
-    ? { kind: 'core', id: CORE_ID }
+  return id === DAOYUAN_CORE_ID
+    ? { kind: 'core', id: DAOYUAN_CORE_ID }
     : { kind: 'package', id: id as SolverPackage['id'] };
 }
 
@@ -978,7 +989,7 @@ function resolvedResponse(
     status: 'resolved',
     resolverVersion: ResolverVersion,
     core: {
-      id: CORE_ID,
+      id: DAOYUAN_CORE_ID,
       version: context.manifest.coreVersion,
       cardManifestHash: context.manifest.cardManifestHash,
     },
@@ -996,7 +1007,7 @@ function resolvedResponse(
             }),
         selection: selected.selection,
       })),
-    loadOrder: result.loadOrder.map(selectedNodeRef),
+    loadOrder: result.graph.loadOrder.map(selectedNodeRef),
   };
 }
 
@@ -1020,20 +1031,13 @@ function failedResponse(
 }
 
 /**
- * Resolves an installation request against a decoded, trusted immutable
- * catalog snapshot. The exact card is one fixed root, `daoyuan.core`; only it
- * and packages are nodes, whatever components a catalog frozen earlier still
+ * Resolves installation requests against a decoded, trusted immutable catalog
+ * snapshot. The exact card is one fixed root, `daoyuan.core`; only it and
+ * packages are nodes, whatever components a catalog frozen earlier still
  * lists. Project historical relations against the attempted card before
- * solving. I/O and schema decoding stay outside this function.
+ * solving. I/O and schema decoding stay outside this function. The prepared
+ * catalog shares its work across independent core-version attempts.
  */
-export function resolveWorkshopConfiguration(
-  request: ResolverRequest,
-  catalog: TrustedCatalogSnapshotDataV2,
-): ResolverResponse {
-  return prepareWorkshopCatalog(catalog).resolve(request);
-}
-
-/** Per-catalog work shared across independent core-version attempts. */
 export function prepareWorkshopCatalog(catalog: TrustedCatalogSnapshotDataV2) {
   const manifestsByVersion = new Map(catalog.cardManifests.map(manifest => [manifest.coreVersion, manifest]));
   const packagesById = new Map(catalog.packages.map(pkg => [pkg.id, pkg]));
@@ -1043,8 +1047,7 @@ export function prepareWorkshopCatalog(catalog: TrustedCatalogSnapshotDataV2) {
   const ranges: SolverContext['ranges'] = new Map();
   const releases = new WeakMap<SolverPackage, Candidate[]>();
   return {
-    packagesById,
-    resolve(request: ResolverRequest): ResolverResponse {
+    resolve(request: ResolverRequest): WorkshopResolution {
       return resolveRequest(
         request, manifestsByVersion.get(request.coreVersion), packagesById, ranges, releases, new WeakMap(),
       );
@@ -1059,13 +1062,13 @@ function resolveRequest(
   ranges: SolverContext['ranges'],
   sortedReleases: SolverContext['availableReleases'],
   relations: SolverContext['relations'],
-): ResolverResponse {
+): WorkshopResolution {
   if (!manifest) {
-    return failedResponse([{
+    return { response: failedResponse([{
       ...emptyIssueBase(`Core version ${request.coreVersion} is unsupported`),
       code: 'CORE_VERSION_UNSUPPORTED',
       coreVersion: request.coreVersion,
-    }]);
+    }]), graph: null };
   }
 
   builtinDlcsForManifest(manifest.coreVersion, manifest.cardManifestHash);
@@ -1098,14 +1101,14 @@ function resolveRequest(
 
   const initial = initialState(context);
   if ('success' in initial) {
-    return failedResponse(initial.issues, manifest);
+    return { response: failedResponse(initial.issues, manifest), graph: null };
   }
 
   initial.undo.length = 0;
   const result = search(context, initial);
   if (!result.success) {
-    return failedResponse(result.issues, manifest);
+    return { response: failedResponse(result.issues, manifest), graph: null };
   }
 
-  return resolvedResponse(context, result);
+  return { response: resolvedResponse(context, result), graph: result.graph };
 }

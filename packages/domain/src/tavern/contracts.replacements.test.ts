@@ -11,7 +11,6 @@ import {
   createWorkshopTavernSnapshotWriter,
   decodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytes,
-  encodeWorkshopTavernSnapshotBytesV6,
   measureWorkshopTavernSnapshotBytes,
   measureWorkshopTavernSnapshotWithRegexScope,
   workshopTavernApplyPlanSchemaV3,
@@ -22,6 +21,7 @@ import {
   workshopTavernInstallationSummarySchemaV4,
   type WorkshopTavernSnapshot,
 } from './contracts';
+import { encodeWorkshopTavernSnapshotBytesV6 } from '@daoyuan/domain/tavern/testing/snapshot-writers';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './character-regex-contract';
 
 const channelId = 'channel_0123456789';

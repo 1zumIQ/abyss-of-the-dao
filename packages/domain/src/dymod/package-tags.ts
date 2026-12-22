@@ -21,10 +21,6 @@ const tagOrderById = new Map<WorkshopPackageTagId, number>(
   WORKSHOP_PACKAGE_TAG_IDS.map((id, index) => [id, index]),
 );
 
-export function isWorkshopPackageTagId(value: unknown): value is WorkshopPackageTagId {
-  return typeof value === 'string' && tagOrderById.has(value as WorkshopPackageTagId);
-}
-
 export const workshopPackageTagIdSchema = z.enum(WORKSHOP_PACKAGE_TAG_IDS);
 
 export const workshopPackageTagsSchema = z.array(workshopPackageTagIdSchema)

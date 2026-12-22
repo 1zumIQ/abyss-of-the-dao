@@ -8,8 +8,7 @@ type ResourceReferenceRewriteErrorCode =
   | 'MARKDOWN_SERIALIZE_FAILED'
   | 'CSS_PARSE_FAILED'
   | 'CSS_SERIALIZE_FAILED'
-  | 'RESOURCE_SIZE_EXCEEDED'
-  | 'STYLE_ORDER_INVALID';
+  | 'RESOURCE_SIZE_EXCEEDED';
 
 const RESOURCE_REFERENCE_ERROR_MESSAGES = {
   MARKDOWN_PARSE_FAILED: 'Workshop Markdown could not be parsed',
@@ -17,7 +16,6 @@ const RESOURCE_REFERENCE_ERROR_MESSAGES = {
   CSS_PARSE_FAILED: 'Workshop CSS could not be parsed',
   CSS_SERIALIZE_FAILED: 'Workshop CSS could not be serialized',
   RESOURCE_SIZE_EXCEEDED: 'Workshop rewritten resources exceed the file size limit',
-  STYLE_ORDER_INVALID: 'Workshop style order must exactly match the style files',
 } as const satisfies Record<ResourceReferenceRewriteErrorCode, string>;
 
 export class ResourceReferenceRewriteError extends Error {
@@ -82,7 +80,6 @@ export interface DraftResourceReferenceSources {
   readonly entries: Readonly<Record<string, WorkshopDraftEntry | StoredResourceReference>>;
   readonly readme: string | null;
   readonly styles: Readonly<Record<string, string>>;
-  readonly styleOrder: readonly string[];
 }
 
 export interface RewriteDraftResourceReferencesMutation {
@@ -96,29 +93,3 @@ export interface RewrittenDraftResourceReferences {
   readonly styles: Record<string, string>;
   readonly changed: boolean;
 }
-
-export type ResourceReferenceTextRange = Readonly<{
-  start: Readonly<{ line: number; column: number }>;
-  end: Readonly<{ line: number; column: number }>;
-}>;
-
-type MarkdownResourceReference = Readonly<{
-  kind: 'link' | 'image';
-  destination: string;
-  textRange?: ResourceReferenceTextRange;
-}>;
-
-export type MarkdownResourceInspection = Readonly<{
-  references: readonly MarkdownResourceReference[];
-  rawHtmlRanges: readonly ResourceReferenceTextRange[];
-}>;
-
-type CssResourceReference = Readonly<{
-  destination: string | null;
-  textRange?: ResourceReferenceTextRange;
-}>;
-
-export type CssResourceInspection = Readonly<{
-  references: readonly CssResourceReference[];
-  importRanges: readonly ResourceReferenceTextRange[];
-}>;

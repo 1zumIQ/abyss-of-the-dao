@@ -7,7 +7,7 @@ import {
   resolverRequestDataSchema,
   trustedCatalogSnapshotDataSchemaV2,
 } from './contracts';
-import { resolveWorkshopConfiguration } from './solver';
+import { prepareWorkshopCatalog } from './solver';
 
 const CORE = 'daoyuan.core';
 const PACKAGES = ['dlc:daoyuan.alpha', 'dlc:daoyuan.beta', 'dlc:daoyuan.gamma'] as const;
@@ -87,13 +87,7 @@ function resolve(
   yanked: ReadonlySet<string> = new Set(),
   ineligible: ReadonlySet<string> = new Set(),
 ) {
-  return resolveWorkshopConfiguration(
-    resolverRequestDataSchema.parse({
-      coreVersion: '5.2.0',
-      packages: roots.map((id) => ({ id, selection: { kind: 'solve' } })),
-      candidateSelections: [],
-      excludedPackageIds: [],
-    }),
+  return prepareWorkshopCatalog(
     trustedCatalogSnapshotDataSchemaV2.parse({
       cardManifests: [{
         coreVersion: '5.2.0',
@@ -118,7 +112,14 @@ function resolve(
         })),
       })),
     }),
-  );
+  ).resolve(
+    resolverRequestDataSchema.parse({
+      coreVersion: '5.2.0',
+      packages: roots.map((id) => ({ id, selection: { kind: 'solve' } })),
+      candidateSelections: [],
+      excludedPackageIds: [],
+    }),
+  ).response;
 }
 
 describe('Workshop configuration solver', () => {

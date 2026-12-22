@@ -6,23 +6,25 @@ import {
   type KeyObject,
 } from 'node:crypto';
 
+import {
+  workshopDymodProtectedSignatureValue,
+  workshopDymodManifestSchemaV2,
+  workshopDymodManifestSchemaV3,
+  workshopDymodManifestSchemaV4,
+} from '@daoyuan/domain/dymod/contracts';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
-import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
-  DYMOD_SIGNATURE_CONTEXT,
   dymodManifestWireSchema,
   withDymodCryptographicJsonPrecondition,
   type DymodManifestWire,
 } from '@daoyuan/domain/dymod/manifest-wire';
 import {
-  dymodManifestSchemaV1,
-  dymodManifestSchemaV2,
-  dymodManifestSchemaV3,
-  dymodManifestSchemaV4,
   dymodKeyIdSchema,
   dymodSignatureSchemaV1,
+  historicalManifestShapeSchemaV1,
   type DymodManifestV1,
   type DymodManifestV2,
   type DymodManifestV3,
@@ -85,10 +87,10 @@ export class DymodSigningKeyUnavailableError extends Error {
 
 const dymodManifestSigningInputSchema = withDymodCryptographicJsonPrecondition(
   z.discriminatedUnion('schemaVersion', [
-    dymodManifestSchemaV1.omit({ signature: true }),
-    dymodManifestSchemaV2.omit({ signature: true }),
-    dymodManifestSchemaV3.omit({ signature: true }),
-    dymodManifestSchemaV4.omit({ signature: true }),
+    historicalManifestShapeSchemaV1.omit({ signature: true }),
+    workshopDymodManifestSchemaV2.omit({ signature: true }),
+    workshopDymodManifestSchemaV3.omit({ signature: true }),
+    workshopDymodManifestSchemaV4.omit({ signature: true }),
   ]),
 );
 type DymodManifestSigningInput = z.infer<typeof dymodManifestSigningInputSchema>;
@@ -150,18 +152,11 @@ function parseLosslessCryptographicJson<Output>(
   return parsed;
 }
 
-/** Bind the original wire version and complete payload, excluding the signature itself. */
 function protectedBytesForParsedManifest(
   input: Pick<DymodManifestWire, 'schemaVersion' | 'payload'>,
   keyId: string,
 ): Uint8Array {
-  return Buffer.from(requireCanonicalJson({
-    algorithm: 'Ed25519',
-    context: DYMOD_SIGNATURE_CONTEXT,
-    keyId,
-    payload: input.payload,
-    schemaVersion: input.schemaVersion,
-  }), 'utf8');
+  return Buffer.from(canonicalizeJson(workshopDymodProtectedSignatureValue(input, keyId)), 'utf8');
 }
 
 export function createEd25519DymodManifestSigner(

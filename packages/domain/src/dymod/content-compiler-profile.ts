@@ -36,8 +36,6 @@ export const DYMOD_CONTENT_COMPILER_PROFILE_V2 = Object.freeze(
   dymodContentCompilerProfileSchemaV2.parse({ schemaVersion: 2, profile: 'workshop-dymod-content-v2' }),
 );
 
-export type DymodContentCompilerProfileV2 = z.infer<typeof dymodContentCompilerProfileSchemaV2>;
-
 /** Projection that adds Tavern Helper script entries to Manifest v3. */
 const dymodContentCompilerProfileSchemaV3 = z.strictObject({
   schemaVersion: z.literal(3),
@@ -52,8 +50,6 @@ export const dymodContentCompilerProfileSchemaV1V3 = z.discriminatedUnion('schem
 export const DYMOD_CONTENT_COMPILER_PROFILE_V3 = Object.freeze(
   dymodContentCompilerProfileSchemaV3.parse({ schemaVersion: 3, profile: 'workshop-dymod-content-v3' }),
 );
-
-export type DymodContentCompilerProfileV3 = z.infer<typeof dymodContentCompilerProfileSchemaV3>;
 
 /**
  * Current projection names every published image by its package-shared V2

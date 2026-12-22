@@ -75,6 +75,11 @@ export const worldbookExtensionsSchemaV1 = z.strictObject({
   ignore_budget: z.boolean(),
 });
 
+/** The card's `position` for a Tavern position code: only code 0 is before the character definitions. */
+export function worldbookCardPosition(extensionPosition: number): 'before_char' | 'after_char' {
+  return extensionPosition === 0 ? 'before_char' : 'after_char';
+}
+
 export const worldbookEntrySchemaV1 = z.strictObject({
   id: z.number().int().nonnegative(),
   keys: z.array(normalizedTextSchema),
@@ -89,7 +94,7 @@ export const worldbookEntrySchemaV1 = z.strictObject({
   use_regex: z.literal(true),
   extensions: worldbookExtensionsSchemaV1,
 }).superRefine(({ position, extensions }, context) => {
-  const expectedPosition = extensions.position === 0 ? 'before_char' : 'after_char';
+  const expectedPosition = worldbookCardPosition(extensions.position);
   if (position !== expectedPosition) {
     context.addIssue({
       code: 'custom',
@@ -271,9 +276,7 @@ export function participatesInPool(injection: Injection | undefined, pool: keyof
 }
 
 export type WorldbookEntityV1 = z.infer<typeof worldbookEntitySchemaV1>;
-export type TimedEffectV1 = z.infer<typeof timedEffectSchemaV1>;
 export type WorldbookTriggerV1 = z.infer<typeof worldbookTriggerSchemaV1>;
-export type WorldbookExtensionsV1 = z.infer<typeof worldbookExtensionsSchemaV1>;
 export type WorldbookEntryV1 = z.infer<typeof worldbookEntrySchemaV1>;
 export type RegexPlacementV1 = z.infer<typeof regexPlacementSchemaV1>;
 export type RegexEntryV1 = z.infer<typeof regexEntrySchemaV1>;

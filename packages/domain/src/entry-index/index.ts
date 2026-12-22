@@ -12,6 +12,7 @@ import {
 import { WORKSHOP_ENTITY_ENTRY_KINDS } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { parseHttpOrigin } from '@daoyuan/schema/origin';
 import { z } from 'zod';
 
 export const WORKSHOP_ENTRY_INDEX_SCHEMA_VERSION = 1 as const;
@@ -19,20 +20,7 @@ export const WORKSHOP_ENTRY_INDEX_SCHEMA_VERSION = 1 as const;
 const canonicalHttpOriginSchema = z.string()
   .min(1)
   .max(2_048)
-  .refine((value) => {
-    try {
-      const parsed = new URL(value);
-      return (parsed.protocol === 'http:' || parsed.protocol === 'https:')
-        && parsed.username === ''
-        && parsed.password === ''
-        && parsed.pathname === '/'
-        && parsed.search === ''
-        && parsed.hash === ''
-        && parsed.origin === value;
-    } catch {
-      return false;
-    }
-  }, 'Expected one canonical HTTP(S) origin');
+  .refine((value) => parseHttpOrigin(value) !== null, 'Expected one canonical HTTP(S) origin');
 
 export const workshopEntryIndexEntrySchemaV1 = z.object({
   packageId: packageIdSchemaV1,

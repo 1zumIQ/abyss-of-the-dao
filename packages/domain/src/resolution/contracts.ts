@@ -1,6 +1,9 @@
 import {
+  addUnadmittedEntryKindIssues,
   type CardManifestData,
   cardEntryOwner,
+  resolverNodeIdSchema,
+  sourceContentHashSchema,
   cardComponentIdSchema,
   builtinEntryIdSchema,
 } from '@daoyuan/domain/card-manifest';
@@ -22,11 +25,8 @@ import {
 } from '@daoyuan/domain/mod-content/primitives';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-import {
-  packageTypeSchemaV1,
-  packageVersionSchema,
-  semverRangeSchema,
-} from '@daoyuan/domain/mod-content/manifest';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
 import { cardDlcs, builtinDlcsForManifest, DAOYUAN_CORE_ID, isBuiltinDlc, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   byWorkshopEntryContentVersion,
@@ -59,12 +59,6 @@ const unique = <Value>(
   }
 };
 
-const cardManifestHashSchemaV1 = z.string().regex(/^sha256:[0-9a-f]{64}$/);
-export const resolutionNodeIdSchemaV1 = z.union([
-  cardComponentIdSchema,
-  packageIdSchemaV1,
-]);
-
 const builtinEntryIdSchemaV1 = z.string()
   .min(1)
   .max(160)
@@ -73,10 +67,11 @@ const builtinEntryIdSchemaV1 = z.string()
 
 const managedEntryKindSchemaV1 = installableWorkshopEntryKindSchemaAt(1);
 
-const relationMapSchemaV1 = z.record(z.string().min(1), semverRangeSchema)
+/** The relations a release declares, each to a card component or a package. */
+export const relationMapSchemaV1 = z.record(z.string().min(1), semverRangeSchema)
   .superRefine((relations, context) => {
     for (const targetId of Object.keys(relations)) {
-      if (!resolutionNodeIdSchemaV1.safeParse(targetId).success) {
+      if (!resolverNodeIdSchema.safeParse(targetId).success) {
         context.addIssue({
           code: 'custom',
           path: [targetId],
@@ -88,8 +83,8 @@ const relationMapSchemaV1 = z.record(z.string().min(1), semverRangeSchema)
   });
 
 export const dependencyDeclarationSchemaV1 = z.object({
-  declaredById: resolutionNodeIdSchemaV1,
-  targetId: resolutionNodeIdSchemaV1,
+  declaredById: resolverNodeIdSchema,
+  targetId: resolverNodeIdSchema,
   range: semverRangeSchema,
 });
 
@@ -232,13 +227,13 @@ function trustedCardComponentSchemaAt(version: WorkshopEntryContentVersion) {
 function trustedCardManifestSchemaAt(version: WorkshopEntryContentVersion) {
   return z.object({
     coreVersion: cardCoreVersionSchema,
-    cardManifestHash: cardManifestHashSchemaV1,
+    cardManifestHash: sourceContentHashSchema,
     components: z.array(trustedCardComponentSchemaAt(version))
       .min(1)
       .superRefine((components, context) => {
         unique(components, ({ id }) => id, context, 'CardManifest component IDs must be unique');
 
-        const core = components.find(({ id }) => id === 'daoyuan.core');
+        const core = components.find(({ id }) => id === DAOYUAN_CORE_ID);
         if (!core || !core.required) {
           context.addIssue({
             code: 'custom',
@@ -248,7 +243,7 @@ function trustedCardManifestSchemaAt(version: WorkshopEntryContentVersion) {
         }
 
         const unexpectedRequiredIndex = components.findIndex(({ id, required }) => (
-          id !== 'daoyuan.core' && required
+          id !== DAOYUAN_CORE_ID && required
         ));
         if (unexpectedRequiredIndex !== -1) {
           context.addIssue({
@@ -273,16 +268,9 @@ function trustedCardManifestSchemaAt(version: WorkshopEntryContentVersion) {
 export const trustedCardManifestSchemaV1 = trustedCardManifestSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION).extend({
   contentVersion: workshopEntryContentVersionSchema.optional(),
 }).superRefine((manifest, context) => {
-  const kinds = installableWorkshopEntryKindSchemaAt(manifest.contentVersion ?? 1);
-  manifest.components.forEach((component, componentIndex) => component.entries.forEach((entry, entryIndex) => {
-    if (!kinds.safeParse(entry.kind).success) {
-      context.addIssue({
-        code: 'custom',
-        path: ['components', componentIndex, 'entries', entryIndex, 'kind'],
-        message: 'Entry kind is not admitted by the manifest entry-content version',
-      });
-    }
-  }));
+  manifest.components.forEach(({ entries }, index) => {
+    addUnadmittedEntryKindIssues(entries, manifest.contentVersion, context, ['components', index, 'entries']);
+  });
 });
 
 export const trustedPackageReleaseBaseSchemaV1 = z.object({
@@ -493,21 +481,6 @@ export const trustedCatalogSnapshotCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => migrateTrustedCatalogSnapshotV1(persisted.data),
 });
 
-export const resolverIssueCodeSchema = z.enum([
-  'CORE_VERSION_UNSUPPORTED',
-  'REQUESTED_PACKAGE_UNAVAILABLE',
-  'PINNED_RELEASE_UNAVAILABLE',
-  'RETAINED_RELEASE_UNAVAILABLE',
-  'RELEASE_INELIGIBLE',
-  'PACKAGE_EXCLUDED',
-  'DEPENDENCY_TARGET_UNAVAILABLE',
-  'DEPENDENCY_RANGE_UNSATISFIED',
-  'NO_COMPATIBLE_RELEASE',
-  'NODE_CONFLICT',
-  'DEPENDENCY_CYCLE',
-  'CORE_UNREACHABLE',
-]);
-
 const resolverDecisionSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
@@ -597,13 +570,13 @@ export const resolverIssueSchema = z.discriminatedUnion('code', [
   z.object({
     ...resolverIssueBaseShape,
     code: z.literal('CORE_UNREACHABLE'),
-    nodeId: resolutionNodeIdSchemaV1,
+    nodeId: resolverNodeIdSchema,
   }),
 ]);
 
 export const coreNodeRefSchema = z.object({
   kind: z.literal('core'),
-  id: z.literal('daoyuan.core'),
+  id: z.literal(DAOYUAN_CORE_ID),
 });
 
 export const packageNodeRefSchemaV1 = z.object({
@@ -652,9 +625,9 @@ const resolvedPackageSchemaV1 = z.union([
 ]);
 
 const resolvedCoreSchemaV1 = z.object({
-  id: z.literal('daoyuan.core'),
+  id: z.literal(DAOYUAN_CORE_ID),
   version: cardCoreVersionSchema,
-  cardManifestHash: cardManifestHashSchemaV1,
+  cardManifestHash: sourceContentHashSchema,
 });
 
 const failedCoreSchemaV1 = resolvedCoreSchemaV1.omit({ id: true });
@@ -737,6 +710,19 @@ export function trustedCardOwnerIds(card: Pick<TrustedCardManifestV1, 'coreVersi
   return [DAOYUAN_CORE_ID, ...cardDlcs(card.coreVersion).map(dlc => dlc.packageId)];
 }
 
+/** Every owner and package a relation may name in a frozen catalog. */
+export function trustedRelationTargetIds(
+  catalog: Readonly<{
+    cardManifests: readonly Pick<TrustedCardManifestV1, 'coreVersion' | 'cardManifestHash'>[];
+    packages: readonly Readonly<{ id: string }>[];
+  }>,
+): ReadonlySet<string> {
+  return new Set([
+    ...catalog.cardManifests.flatMap(trustedCardOwnerIds),
+    ...catalog.packages.map(({ id }) => id),
+  ]);
+}
+
 /** Frozen catalogs retain all physical entries. Only the pinned card defines ownership. */
 export function trustedCardOwnerEntries(manifest: TrustedCardManifestV1, ownerId: string): readonly TrustedCardEntry[] {
   const card = { preinstalledDlcs: builtinDlcsForManifest(manifest.coreVersion, manifest.cardManifestHash) };
@@ -756,7 +742,7 @@ export function trustedCardManifestOfCore(card: Readonly<{
     cardManifestHash: card.cardManifestHash,
     ...(card.contentVersion === undefined ? {} : { contentVersion: card.contentVersion }),
     components: [{
-      id: 'daoyuan.core',
+      id: DAOYUAN_CORE_ID,
       required: true,
       dependencies: {},
       conflicts: {},

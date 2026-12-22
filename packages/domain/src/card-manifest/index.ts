@@ -4,6 +4,7 @@ export {
   CARD_COMPONENT_DESCRIPTION_MAX_LENGTH,
   CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH,
   CARD_MANIFEST_SCHEMA_VERSION,
+  addUnadmittedEntryKindIssues,
   builtinEntryIdSchema,
   cardComponentIdSchema,
   cardComponentSchemaV1,
@@ -67,8 +68,6 @@ export {
   type CardEntryGroupMemberState,
   type CardEntryGroupSummary,
 } from './entry-groups';
-/** CardManifest v1 source names use the same UTF-16 ordering as canonical JSON keys. */
-export { compareUtf16CodeUnits as compareCardSourceNamesBinary } from '@daoyuan/schema/text';
 export {
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
   WORKSHOP_CHARACTER_POOL_SLOTS,

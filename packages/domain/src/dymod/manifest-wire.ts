@@ -3,6 +3,9 @@ import {
   workshopDymodManifestPayloadSourceSchemaV3,
   workshopDymodManifestPayloadSchemaV2,
   workshopDymodManifestPayloadSchemaV3,
+  workshopDymodManifestSchemaV2,
+  workshopDymodManifestSchemaV3,
+  workshopDymodManifestSchemaV4,
 } from '@daoyuan/domain/dymod/contracts';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -22,15 +25,10 @@ import type { DownlevelReadBack, DownlevelVersion } from '@daoyuan/schema/versio
 import { z } from 'zod';
 
 import {
-  dymodManifestSchemaV1 as contentDymodManifestSchemaV1,
-  dymodManifestSchemaV2 as contentDymodManifestSchemaV2,
-  dymodManifestSchemaV3 as contentDymodManifestSchemaV3,
-  dymodManifestSchemaV4 as contentDymodManifestSchemaV4,
-  dymodManifestWireSchema as contentDymodManifestWireSchema,
+  historicalManifestShapeSchemaV1,
   manifestPayloadSchemaV1,
 } from '@daoyuan/domain/mod-content/manifest';
 
-export { WORKSHOP_DYMOD_SIGNATURE_CONTEXT as DYMOD_SIGNATURE_CONTEXT } from '@daoyuan/domain/dymod/contracts';
 
 function rejectPrototypeMutationKeys(
   value: unknown,
@@ -76,19 +74,26 @@ export function withDymodCryptographicJsonPrecondition<Output>(
 }
 
 export const dymodManifestSchemaV1 = withDymodCryptographicJsonPrecondition(
-  contentDymodManifestSchemaV1,
+  historicalManifestShapeSchemaV1,
 );
-export const dymodManifestSchemaV2 = withDymodCryptographicJsonPrecondition(contentDymodManifestSchemaV2);
-export const dymodManifestSchemaV4 = withDymodCryptographicJsonPrecondition(contentDymodManifestSchemaV4);
+export const dymodManifestSchemaV2 = withDymodCryptographicJsonPrecondition(workshopDymodManifestSchemaV2);
+export const dymodManifestSchemaV4 = withDymodCryptographicJsonPrecondition(workshopDymodManifestSchemaV4);
 /** Shipped Manifest versions, whose images are release-keyed; frozen inside PublicationBuild v4. */
 export const dymodManifestWireSchemaV1V3 = withDymodCryptographicJsonPrecondition(
   z.discriminatedUnion('schemaVersion', [
-    contentDymodManifestSchemaV1,
-    contentDymodManifestSchemaV2,
-    contentDymodManifestSchemaV3,
+    historicalManifestShapeSchemaV1,
+    workshopDymodManifestSchemaV2,
+    workshopDymodManifestSchemaV3,
   ]),
 );
-export const dymodManifestWireSchema = withDymodCryptographicJsonPrecondition(contentDymodManifestWireSchema);
+export const dymodManifestWireSchema = withDymodCryptographicJsonPrecondition(
+  z.discriminatedUnion('schemaVersion', [
+    historicalManifestShapeSchemaV1,
+    workshopDymodManifestSchemaV2,
+    workshopDymodManifestSchemaV3,
+    workshopDymodManifestSchemaV4,
+  ]),
+);
 export const dymodManifestPayloadSchemaV2 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSchemaV2);
 export const dymodManifestPayloadSourceSchemaV2 = withDymodCryptographicJsonPrecondition(z.strictObject(workshopDymodManifestPayloadSchemaV2.shape).omit({ files: true }));
 export const dymodManifestPayloadSchemaV3 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSchemaV3);
@@ -134,8 +139,6 @@ export type DymodManifestWire = z.infer<typeof dymodManifestWireSchema>;
 export type DymodManifestPayloadSourceV1 = z.infer<
   typeof dymodManifestPayloadSourceSchemaV1
 >;
-export type DymodEntryDocumentsV1 = Readonly<Record<string, DymodEntryDocumentV1>>;
-
 export type DymodManifestPayloadSourceV2 = z.infer<typeof dymodManifestPayloadSourceSchemaV2>;
 export type DymodManifestPayloadSourceV3 = z.infer<typeof dymodManifestPayloadSourceSchemaV3>;
 
@@ -191,6 +194,12 @@ export const dymodManifestPayloadSourceDownlevelV2: DownlevelVersion<DymodManife
   },
 };
 
+export type DymodManifestPayloadSourceDownlevel = DownlevelVersion<
+  DymodManifestPayloadSourceV3,
+  2 | 3,
+  DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3
+>;
+
 /**
  * A v4 payload names its published images by package-shared pathnames, which no
  * earlier version can mean. Only a payload without images reads the same below.
@@ -205,11 +214,7 @@ function lowerImagelessDymodManifestPayloadSource<Wire>(
  * Down-level versions of Manifest v4, lowest first: v2 for entry-content 1 and
  * v3 otherwise, each only for a payload that publishes no image.
  */
-export const dymodManifestPayloadSourceDownlevelFromV4: readonly DownlevelVersion<
-  DymodManifestPayloadSourceV3,
-  2 | 3,
-  DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3
->[] = [
+export const dymodManifestPayloadSourceDownlevelFromV4: readonly DymodManifestPayloadSourceDownlevel[] = [
   {
     schemaVersion: 2,
     schema: dymodManifestPayloadSourceSchemaV2,

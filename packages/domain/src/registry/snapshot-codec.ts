@@ -1,5 +1,5 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
-import { assertStrictJson, matchesCanonicalJsonText, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { assertStrictJson, matchesCanonicalJsonText, canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { visit, type JSONVisitor } from 'jsonc-parser';
 import { z } from 'zod';
@@ -126,7 +126,7 @@ function encodeRegistryCanonicalBytes<Output>(
   schema: z.ZodType<Output>,
   input: unknown,
 ): Uint8Array {
-  return utf8Encoder.encode(requireCanonicalJson(schema.parse(input)));
+  return utf8Encoder.encode(canonicalizeJson(schema.parse(input)));
 }
 
 export function encodeRegistryCanonicalJson<Output>(

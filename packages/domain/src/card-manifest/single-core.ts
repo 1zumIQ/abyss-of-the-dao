@@ -1,14 +1,13 @@
 import {
-  installableWorkshopEntryKindSchemaAt,
   workshopEntryContentVersionSchema,
 } from '@daoyuan/domain/entry-content';
 import { dlcPackageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { builtinDlcOffers, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
-import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 import { z } from 'zod';
 
 import {
+  addCardEntryInventoryIssues,
   addManagedRegexEntryIssues,
   builtinEntryIdSchema,
   cardComponentDescriptionSchema,
@@ -17,7 +16,6 @@ import {
   cardManifestDataSchemaV1,
   cardManifestEnvelopeSchemaV1,
   cardSourceDescriptorSchemaV1,
-  cardSourceIdKey,
   sourceBackedManagedEntryDefinitionSchemaV1,
   type CardManifestDataV1,
 } from './contracts';
@@ -76,44 +74,8 @@ export const cardManifestDataSchemaV2 = z.strictObject({
   entries: z.array(cardBuiltinEntrySchemaV2),
   entryGroups: z.array(cardEntryGroupSchemaV1),
   preinstalledDlcs: z.array(preinstalledDlcSchema).min(1).optional(),
-}).superRefine((manifest, context) => {
-  if (getCardManifestRegistration(manifest.coreVersion)?.catalogVersion !== manifest.source.catalogVersion) {
-    context.addIssue({
-      code: 'custom',
-      path: ['source', 'catalogVersion'],
-      message: `CardManifest series does not register core ${manifest.coreVersion}`,
-    });
-  }
-  const kinds = installableWorkshopEntryKindSchemaAt(manifest.contentVersion ?? 1);
-  const entryIds = new Set<string>();
-  const sourceOwners = new Map<string, string>();
-  manifest.entries.forEach((entry, index) => {
-    if (entryIds.has(entry.entryId)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['entries', index, 'entryId'],
-        message: `Duplicate managed entry ID: ${entry.entryId}`,
-      });
-    }
-    entryIds.add(entry.entryId);
-    if (!kinds.safeParse(entry.kind).success) {
-      context.addIssue({
-        code: 'custom',
-        path: ['entries', index, 'kind'],
-        message: 'Entry kind is not admitted by the manifest entry-content version',
-      });
-    }
-    const sourceKey = cardSourceIdKey(entry.sourceBinding.sourceType, entry.sourceBinding.sourceId);
-    const existing = sourceOwners.get(sourceKey);
-    if (existing !== undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['entries', index, 'sourceBinding', 'sourceId'],
-        message: `Source entry already has stable identity ${existing}`,
-      });
-    }
-    sourceOwners.set(sourceKey, entry.entryId);
-  });
+}).superRefine(addCardEntryInventoryIssues).superRefine((manifest, context) => {
+  const entryIds = new Set(manifest.entries.map(({ entryId }) => entryId));
   if (manifest.preinstalledDlcs) {
     const available = new Set(manifest.entries.filter(entry => entry.sourceBinding.sourceType === 'worldbook' || entry.sourceBinding.sourceType === 'regex')
       .map(entry => entry.entryId));

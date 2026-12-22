@@ -1,14 +1,12 @@
-import { DYMOD_ARCHIVE_WRITER_PROFILE } from './build-profile';
+import { DYMOD_ARCHIVE_WRITER_PROFILE, getDymodEntryByteLimit } from './build-profile';
 import { DymodContentCompilerError } from './compiler-error';
 
 export { DymodContentCompilerError } from './compiler-error';
 
-/** The writer's existing per-file limits, shared by materialization and compilation. */
+/** The per-file limits of the profile new archives freeze, shared by materialization and compilation. */
 export function dymodPayloadFileByteLimit(path: string): number {
   const { limits } = DYMOD_ARCHIVE_WRITER_PROFILE;
-  return path === 'README.md'
-    ? limits.maxReadmeBytes
-    : path.endsWith('.css') ? limits.maxCssFileBytes : limits.maxEntryDocumentBytes;
+  return getDymodEntryByteLimit(path, limits) ?? limits.maxEntryDocumentBytes;
 }
 
 /** Admits completed files one at a time; the manifest occupies one archive entry. */

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
 
@@ -55,7 +55,7 @@ function marked<Value extends { data: object }>(record: Value, path: (data: neve
 }
 
 function identify(value: unknown) {
-  const canonical = requireCanonicalJson(value);
+  const canonical = canonicalizeJson(value);
   return { sha256: createHash('sha256').update(canonical).digest('hex'), payloadBytes: Buffer.byteLength(canonical) };
 }
 
@@ -70,7 +70,7 @@ describe('legacy entry content storage', () => {
     expect(collectLegacyEntryContentMarkers(markedContent)).toHaveLength(1);
     const reconstructed = await reconstructLegacyEntryContentRecord(markedContent, resolver);
 
-    expect(requireCanonicalJson(reconstructed)).toBe(requireCanonicalJson(frozenContentV1));
+    expect(canonicalizeJson(reconstructed)).toBe(canonicalizeJson(frozenContentV1));
   });
 
   it('normalizes marked content to current references without fetching', () => {

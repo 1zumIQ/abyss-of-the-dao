@@ -1,6 +1,7 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { canonicalHttpsUrl } from '@daoyuan/domain/assets/object-url';
 import { dymodKeyIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
@@ -10,28 +11,10 @@ const ArtifactDownloadCapabilitySchemaVersion = 1 as const;
 
 export const artifactDownloadCapabilityUrlSchemaV1 = z.url()
   .max(4_096)
-  .superRefine((value, context) => {
-    try {
-      const parsed = new URL(value);
-      if (
-        parsed.protocol !== 'https:'
-        || parsed.username !== ''
-        || parsed.password !== ''
-        || parsed.hash !== ''
-        || parsed.toString() !== value
-      ) {
-        context.addIssue({
-          code: 'custom',
-          message: 'Artifact capability must be one canonical HTTPS URL',
-        });
-      }
-    } catch {
-      context.addIssue({
-        code: 'custom',
-        message: 'Artifact capability must be one canonical HTTPS URL',
-      });
-    }
-  });
+  .refine(
+    (value) => canonicalHttpsUrl(value) !== null,
+    'Artifact capability must be one canonical HTTPS URL',
+  );
 
 export const artifactDownloadCapabilityResponseDataSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
@@ -60,6 +43,10 @@ export function registryArtifactDownloadApiPath(
 ): string {
   return `/workshop/api/registry/packages/${encodeURIComponent(packageIdSchemaV1.parse(rawPackageId))}/releases/${encodeURIComponent(packageVersionSchema.parse(rawVersion))}/artifact`;
 }
+
+/** The artifact route's HEAD answer names the archive it would serve. */
+export const REGISTRY_ARTIFACT_SHA256_HEADER = 'X-Daoyuan-Artifact-SHA256';
+export const REGISTRY_ARTIFACT_BYTE_LENGTH_HEADER = 'X-Daoyuan-Artifact-Byte-Length';
 
 export const registryArtifactDownloadPathSchemaV1 = z.string()
   .min(1)

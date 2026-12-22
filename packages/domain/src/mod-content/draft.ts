@@ -13,6 +13,7 @@ import {
   byWorkshopEntryContentVersionAsCurrent,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryOrderingShapeAt,
+  workshopPackageOrderingSchemaAt,
   workshopEntryPatchAssetIds,
   replacementImagePatch,
   workshopEntryUnion,
@@ -39,7 +40,7 @@ import {
   entryIdSchema,
   packageSummaryInputSchema,
   packageTitleInputSchema,
-  stylePathSchemaV1 as draftStylePathSchemaV1,
+  stylePathSchemaV1,
 } from './primitives';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
@@ -75,7 +76,6 @@ const draftAssetSchemaV1 = z.strictObject({
   source: draftAssetSourceSchemaV1,
 });
 
-export { draftStylePathSchemaV1 };
 
 function addUniqueIdentityIssue<Value extends string | number>(
   seen: Set<Value>,
@@ -201,10 +201,10 @@ const authoringDraftDataShapeV1 = {
   entries: z.record(entryIdSchema, draftEntrySchemaV1),
   ordering: z.strictObject({
     ...workshopEntryOrderingShapeAt(1),
-    styleOrder: z.array(draftStylePathSchemaV1),
+    styleOrder: z.array(stylePathSchemaV1),
   }),
   readme: normalizedTextSchema.nullable(),
-  styles: z.record(draftStylePathSchemaV1, normalizedTextSchema),
+  styles: z.record(stylePathSchemaV1, normalizedTextSchema),
   assets: authoringDraftAssetsSchemaV1,
 } as const;
 
@@ -236,22 +236,24 @@ function refineOpeningPresetOrdering(
     Object.keys(draft.openingPresets), ['ordering', 'openingPresetOrder'], context);
 }
 
+/** The members v3 and v4 share; only their entries differ. */
+function taggedAuthoringDraftShapeAt<V extends WorkshopEntryContentVersion>(version: V) {
+  return {
+    ...authoringDraftDataShapeV1,
+    contentVersion: z.literal(version),
+    openingPresets: openingPresetContentMapSchema,
+    ordering: workshopPackageOrderingSchemaAt(version),
+  };
+}
+
 /**
  * Draft v3 tags the entry-content version of its entries and entry orderings
  * (`contentVersion`), so a new entry kind changes entry content, not the Draft.
  */
 function authoringDraftDataSchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
   return z.object({
-    ...authoringDraftDataShapeV1,
-    contentVersion: z.literal(version),
+    ...taggedAuthoringDraftShapeAt(version),
     entries: z.record(entryIdSchema, workshopEntryUnion(version, 'draft')),
-    openingPresets: openingPresetContentMapSchema,
-    // Typed over every version, so the refinements accept each member.
-    ordering: z.strictObject({
-      ...workshopEntryOrderingShapeAt<WorkshopEntryContentVersion>(version),
-      styleOrder: z.array(draftStylePathSchemaV1),
-      openingPresetOrder: z.array(entryIdSchema),
-    }),
   }).superRefine(refineAuthoringDraftContent(version)).superRefine(refineOpeningPresetOrdering);
 }
 
@@ -282,15 +284,8 @@ export const authoringDraftReaderSchemaV3 = createEnvelopeSchema(3, byWorkshopEn
  */
 function authoringDraftDataSchemaV4At<V extends WorkshopEntryContentVersion>(version: V) {
   return z.object({
-    ...authoringDraftDataShapeV1,
-    contentVersion: z.literal(version),
+    ...taggedAuthoringDraftShapeAt(version),
     entries: z.record(entryIdSchema, workshopAuthoringEntryUnion(version, 'draft')),
-    openingPresets: openingPresetContentMapSchema,
-    ordering: z.strictObject({
-      ...workshopEntryOrderingShapeAt<WorkshopEntryContentVersion>(version),
-      styleOrder: z.array(draftStylePathSchemaV1),
-      openingPresetOrder: z.array(entryIdSchema),
-    }),
   }).superRefine(refineAuthoringDraftContent(version)).superRefine(refineOpeningPresetOrdering);
 }
 
@@ -303,6 +298,20 @@ export const authoringDraftReaderSchemaV4 = createEnvelopeSchema(4, byWorkshopEn
   authoringDraftDataSchema,
   atCurrentWorkshopEntryContentVersion,
 ));
+/** The basic information of a Draft: what its slice stores and its author saves. */
+export const authoringDraftBasicSliceValueSchemaV1 = z.strictObject({
+  version: authoringDraftDataSchema.shape.version,
+  displayName: authoringDraftDataSchema.shape.displayName,
+  summary: authoringDraftDataSchema.shape.summary,
+  tags: authoringDraftDataSchema.shape.tags,
+});
+export type AuthoringDraftBasicValue = z.infer<typeof authoringDraftBasicSliceValueSchemaV1>;
+/** The relations of a Draft: what its slice stores and its author saves. */
+export const authoringDraftRelationsSliceValueSchemaV1 = z.strictObject({
+  dependencies: authoringDraftDataSchema.shape.dependencies,
+  conflicts: authoringDraftDataSchema.shape.conflicts,
+});
+export type AuthoringDraftRelationsValue = z.infer<typeof authoringDraftRelationsSliceValueSchemaV1>;
 export const authoringDraftOpeningPresetsSliceValueSchemaV2 = z.object({
   openingPresets: authoringDraftDataSchemaV2.shape.openingPresets,
   openingPresetOrder: authoringDraftDataSchemaV2.shape.ordering.shape.openingPresetOrder,

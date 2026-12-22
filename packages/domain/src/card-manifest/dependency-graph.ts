@@ -1,4 +1,5 @@
 import { Graph, alg } from '@dagrejs/graphlib';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 export type DependencyGraphNode = Readonly<{
   id: string;
@@ -21,7 +22,7 @@ export function createKnownDependencyGraph(
 export function findDependencyCycle(graph: Graph): readonly string[] | null {
   const [component] = alg.findCycles(graph)
     .map((ids) => ids.sort())
-    .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right));
   if (!component) return null;
 
   // Every vertex of a cyclic SCC has a successor in that SCC. Following

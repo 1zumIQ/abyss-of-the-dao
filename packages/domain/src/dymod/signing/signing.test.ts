@@ -8,10 +8,10 @@ import {
   type KeyObject,
 } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import type { DymodManifestWire } from '@daoyuan/domain/dymod/manifest-wire';
-import { dymodManifestCodec } from '@daoyuan/domain/dymod/manifest-codec';
+import { dymodManifestWireSchema } from '@daoyuan/domain/dymod/manifest-wire';
 
 import {
   createEd25519DymodManifestSigner,
@@ -255,7 +255,7 @@ describe('.dymod Ed25519 signatures', () => {
     const protectedValue = {
       ...input, context: 'daoyuan.workshop.dymod', algorithm: 'Ed25519', keyId: 'preview-v1',
     };
-    expect(verifyEd25519(null, Buffer.from(requireCanonicalJson(protectedValue)), key.publicKey, signature)).toBe(true);
+    expect(verifyEd25519(null, Buffer.from(canonicalizeJson(protectedValue)), key.publicKey, signature)).toBe(true);
 
     for (const changed of [
       { ...protectedValue, context: 'daoyuan.workshop.other-format' },
@@ -264,7 +264,7 @@ describe('.dymod Ed25519 signatures', () => {
     ]) {
       expect(verifyEd25519(
         null,
-        Buffer.from(requireCanonicalJson(changed), 'utf8'),
+        Buffer.from(canonicalizeJson(changed), 'utf8'),
         key.publicKey,
         signature,
       )).toBe(false);
@@ -366,7 +366,7 @@ describe('.dymod Manifest v4 signatures', () => {
     const manifest = signer.sign(input);
     expect(manifest.schemaVersion).toBe(4);
     expect(() => verifier.verify(manifest)).not.toThrow();
-    expect(dymodManifestCodec.decodeCanonicalWireJson(requireCanonicalJson(manifest))).toEqual(manifest);
+    expect(dymodManifestWireSchema.parse(JSON.parse(canonicalizeJson(manifest)))).toEqual(manifest);
   });
 
   it('never lets a signature move between v3 and v4 of the same payload', () => {
@@ -392,13 +392,13 @@ describe('.dymod Manifest v4 signatures', () => {
     const publicKey = createPublicKey({ key: Buffer.from(HISTORICAL_PUBLIC_KEY_SPKI, 'base64'), format: 'der', type: 'spki' });
     const verifier = createEd25519DymodManifestVerifier(createRegistry({ 'preview-v1': publicKey }));
     for (const [version, bytes] of Object.entries(HISTORICAL_SIGNED_MANIFESTS)) {
-      const manifest = dymodManifestCodec.decodeCanonicalWireJson(bytes);
+      const manifest = dymodManifestWireSchema.parse(JSON.parse(bytes));
       expect(manifest.schemaVersion).toBe(Number(version));
-      expect(requireCanonicalJson(manifest)).toBe(bytes);
+      expect(canonicalizeJson(manifest)).toBe(bytes);
       expect(() => verifier.verify(manifest)).not.toThrow();
     }
     // Relabelling the shipped v3 bytes as v4 claims another image layout; the signature refuses it.
-    const v3 = dymodManifestCodec.decodeCanonicalWireJson(HISTORICAL_SIGNED_MANIFESTS[3]);
+    const v3 = dymodManifestWireSchema.parse(JSON.parse(HISTORICAL_SIGNED_MANIFESTS[3]));
     expect(() => verifier.verify({ ...v3, schemaVersion: 4 } as DymodManifestWire))
       .toThrow(expect.objectContaining({ code: 'DYMOD_SIGNATURE_INVALID' }));
   });

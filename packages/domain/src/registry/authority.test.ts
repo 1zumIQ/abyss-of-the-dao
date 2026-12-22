@@ -7,6 +7,7 @@ import {
   createRegistryLosslessCanonicalWireSchema,
   REGISTRY_CURRENT_PATHNAME_V1,
   REGISTRY_DISCOVERY_PATH_V1,
+  registryContentUrl,
   registryIndexPathnameSchemaV1,
   registryIndexPathnameV1,
   registryOpeningDirectoryPathnameV1,
@@ -36,6 +37,26 @@ describe('Workshop Registry object pathnames', () => {
     expect(registryOpeningDirectoryPathnameSchemaV1.safeParse(
       registryIndexPathnameV1(sha256),
     ).success).toBe(false);
+  });
+});
+
+describe('Registry content URLs', () => {
+  const base = 'https://registry.example/content/';
+
+  it('resolves a pathname inside the authenticated content base', () => {
+    expect(registryContentUrl(base, 'packages/a/release-document.json'))
+      .toBe(`${base}packages/a/release-document.json`);
+  });
+
+  it.each([
+    '../escape.json',
+    'packages/../../escape.json',
+    '/escape.json',
+    '//evil.example/a.json',
+    'https://evil.example/a.json',
+    'packages\\a.json',
+  ])('refuses %s, which resolves elsewhere', (pathname) => {
+    expect(registryContentUrl(base, pathname)).toBeNull();
   });
 });
 
