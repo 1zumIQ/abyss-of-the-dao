@@ -32,7 +32,14 @@ export function portStep<A, E extends Error>(
   call: (signal: AbortSignal) => A | PromiseLike<A>,
   declare?: DeclareFailure<E>,
 ): Effect.Effect<A, unknown> {
-  const step = Effect.tryPromise({ try: async (signal) => call(signal), catch: (cause) => cause });
+  // Effect creates an AbortController for every `try` that declares a parameter.
+  // Most ports take none, and a call without parameters cannot observe one.
+  const step = Effect.tryPromise({
+    try: call.length === 0
+      ? async () => (call as () => A | PromiseLike<A>)()
+      : async (signal: AbortSignal) => call(signal),
+    catch: (cause) => cause,
+  });
   return declare === undefined ? step : declareFailures(step, declare);
 }
 

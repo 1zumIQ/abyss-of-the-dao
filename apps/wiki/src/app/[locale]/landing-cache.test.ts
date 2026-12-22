@@ -124,6 +124,8 @@ it.each([
   ['a saved published version', '/', { Cookie: `default-version=${savedVersion}` }, versionPath(savedVersion)],
   ['a Chinese preference', '/', { Cookie: 'daoyuan.locale=zh' }, `/zh${versionPath(DEFAULT_VERSION_KEY)}?fromHome=true`],
   ['an explicit Chinese address', '/zh', { 'Accept-Language': 'en' }, `/zh${versionPath(DEFAULT_VERSION_KEY)}?fromHome=true`],
+  ['a campaign link', '/?utm_source=a&ref=b', {}, `${versionPath(DEFAULT_VERSION_KEY)}?utm_source=a&ref=b&fromHome=true`],
+  ['in-app navigation', '/', { Accept: 'text/x-component' }, `${versionPath(DEFAULT_VERSION_KEY)}?fromHome=true`],
 ])('redirects %s without reading or writing the Response Store', async (_visitor, path, headers, location) => {
   const { request, storeOperations } = fixture();
 
@@ -133,4 +135,14 @@ it.each([
     expect(response.headers.get('Location')).toBe(location);
   }
   expect(storeOperations).toEqual([]);
+});
+
+it.each([
+  ['/', 'Accept, Cookie, Accept-Language'],
+  ['/zh', null],
+])('never stores the redirect of %s and varies it by what chose it', async (path, vary) => {
+  const response = await fixture().request(path);
+
+  expect(response.headers.get('Cache-Control')).toContain('no-store');
+  expect(response.headers.get('Vary')).toBe(vary);
 });
