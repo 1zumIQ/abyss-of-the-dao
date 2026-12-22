@@ -176,6 +176,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .c-diagnostics__marker,
   .c-diagnostics__chevron {
     transition: none;
   }

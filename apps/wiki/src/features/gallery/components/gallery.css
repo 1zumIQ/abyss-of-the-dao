@@ -444,21 +444,6 @@
   height: 1.375rem;
 }
 
-.c-filter-panel__result-count {
-  display: inline-block;
-}
-
-.c-filter-panel__result-count.is-changed {
-  animation: c-filter-panel-count-in var(--duration-base) var(--ease-out);
-}
-
-@keyframes c-filter-panel-count-in {
-  from {
-    opacity: 0.35;
-    transform: translateY(0.3rem);
-  }
-}
-
 .c-filter-panel__toolbar-meta [data-variant="secondary"] {
   background: var(--secondary);
   color: var(--secondary-foreground);
@@ -485,13 +470,6 @@
   align-items: center;
   gap: 0.4375rem;
   white-space: nowrap;
-}
-
-/* Toolbar buttons press down to 92%, like the top bar's icons. */
-.c-filter-panel__scroll-top:active:not(:disabled),
-.c-filter-panel__portrait-option:active:not(:disabled),
-.c-filter-panel__favorites:active:not(:disabled) {
-  transform: scale(0.92);
 }
 
 .c-filter-panel__desktop {
@@ -637,14 +615,11 @@
     transition: none;
   }
 
-  .c-filter-panel__result-count.is-changed,
   .c-filter-option [data-slot="checkbox"][data-popping],
   .c-character-virtual-grid__featured-label svg {
     animation: none;
   }
 
-  .c-filter-option:active:not([data-disabled="true"]),
-  .c-character-card:has(.c-character-card__open-btn:active),
   .c-character-card:hover .c-character-card__open-btn > img,
   .c-character-card:hover .c-character-card__open-btn > .c-text-avatar {
     transform: none;
@@ -943,11 +918,11 @@
   transition:
     border-color var(--duration-base) var(--ease-out),
     background-color var(--duration-base) var(--ease-out),
-    transform 280ms var(--ease-spring);
+    transform var(--motion-release);
 }
 
 .c-filter-option:active:not([data-disabled="true"]) {
-  transform: scale(0.97);
+  transform: scale(var(--press-scale));
 }
 
 /* A box the reader checks pops once (FilterPanel sets data-popping on the click and clears it when the pop ends). */
@@ -1195,7 +1170,7 @@
 }
 
 .c-character-card:has(.c-character-card__open-btn:active) {
-  transform: translateY(-0.0625rem) scale(0.985);
+  transform: var(--content-card-press-transform);
   transition-duration: 120ms;
 }
 

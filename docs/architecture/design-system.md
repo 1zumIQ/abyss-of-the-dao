@@ -18,7 +18,7 @@ behavior stays with its App feature, as the
 | Control geometry and variants (Button, Input, Select, Badge, Dialog) | `packages/ui/src/components/*` |
 | Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
 | Disclosures (collapsible groups) | `packages/ui/src/styles/disclosure.css` |
-| Enter and exit motion for popovers, dropdown menus, selects and checkbox marks | `packages/ui/src/styles/motion.css` |
+| Press feedback for buttons and toggles, icon swaps, count ticks, and enter and exit motion for popovers, dropdown menus, selects and checkbox marks | `packages/ui/src/styles/motion.css` |
 | Mobile filter sheet chrome, section labels and choice chips | `@daoyuan/ui/filter-sheet` and `packages/ui/src/styles/drawer.css` |
 | Neutral section headings, panels, rows, notices, feedback, drop targets and pagination | `@daoyuan/ui`; remaining neutral pieces in `@daoyuan/workshop-client` (`primitives.css`, `/static-ui`, `/shell/*`) are migration sources |
 | Application page frame and configured header/navigation | `@daoyuan/workshop-client` renders the frame; the App composition supplies navigation, search and notification slots |
@@ -70,9 +70,11 @@ tab bar's clearance so the dock never covers the last content.
   is a hairline, never a glow.
 - **Motion:** `--ease-out` for entrances, reveals and colour; `--ease-spring` (a small
   overshoot) for lifts, presses and toggles; `--duration-fast/base/slow` (140/220/420ms).
-  Content cards lift 0.25rem on the spring; pressed controls scale to 0.92–0.97; skeletons
-  pulse in one flat tone. Everything except colour changes stops under
-  `prefers-reduced-motion`. Feedback motion runs only when the reader acts: a transition, or a
+  Content cards lift 0.25rem on the spring; skeletons pulse in one flat tone. Pressed controls go down in
+  `--motion-press` and spring back with `--motion-release`, to `--press-scale` for text controls and rows
+  or `--press-scale-icon` for icon-only ones; both scales are 1 under reduced motion. Button and Toggle
+  already do this, so their consumers add no press rule.
+  Everything except colour changes and fades stops under `prefers-reduced-motion`. Feedback motion runs only when the reader acts: a transition, or a
   class the action sets and the animation's end clears. A keyframe on a rendered state (a checked
   box, an open panel) replays whenever the browser shows that element again, on hydration and
   each time a styled scroll region remeasures, so a resize would replay it on every frame.
@@ -115,6 +117,19 @@ pnpm -s --filter @daoyuan/wiki font-corpus | uv run packages/ui/tooling/fonts/sl
 `GalleryFontPreload` (`@daoyuan/ui/font-preload`) starts the gallery's files with the document,
 because its cards render after hydration. Render it on gallery pages only: a preload in a shared
 layout would also reach the embeds.
+
+## Feedback motion
+
+| When | Use |
+| --- | --- |
+| A control's icon changes with its state (Copy to Copied) | `IconSwap` (`@daoyuan/ui/icon-swap`): both icons stay mounted and cross-fade |
+| A filter or search changes a count | `ChangingCount` (`@daoyuan/ui/changing-count`); the first count stays still |
+| Short text follows the reader's selection, such as the fortune detail | Key it by the selection and play `c-tick-in` |
+| A collapsible group opens or closes | `c-disclosure`, which moves its content through `::details-content` |
+| An action finishes or fails | A toast; updating it by `id` with another tone replays its icon |
+
+A card that opens one destination is a target as a whole: its title's link covers the card, and other
+links in it sit above that link, as on the Lore category cards.
 
 ## Shape
 
@@ -175,7 +190,8 @@ height. Keep completion and reset actions outside scrolling results.
 Collapsible groups use `<details class="c-disclosure">`: one chevron summary that reaches the touch
 target height, and the mobile control height in mobile layouts. `c-disclosure--boxed` frames a group
 that stands alone, such as a card manifest Entry Group or an entry's raw JSON; the plain one separates
-groups inside a form. `c-disclosure__body` holds the content with the frame's padding. Compact
+groups inside a form. Opening and closing move the content; a group rendered open stays still.
+`c-disclosure__body` holds the content with the frame's padding. Compact
 "details" links inside content views (`c-pub-entry-detail__settings`) stay with the release-content
 views in `@daoyuan/release-presentation`, which Registry's release pages and Review share.
 

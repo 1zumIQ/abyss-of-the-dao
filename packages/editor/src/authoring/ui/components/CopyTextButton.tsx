@@ -5,7 +5,9 @@ import { messages } from '../messages';
 
 import { Button } from '@daoyuan/ui/button';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
+import { IconSwap } from '@daoyuan/ui/icon-swap';
 import * as Effect from 'effect/Effect';
+import { Check, Copy } from 'lucide-react';
 import { type ComponentProps, useState } from 'react';
 
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
@@ -57,34 +59,7 @@ export function CopyTextButton({
       title={accessibleLabel}
       onClick={() => void copy()}
     >
-      {copied ? (
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path
-            d="M3 8.5 6.5 12 13 4.5"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      ) : (
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <rect
-            x="5"
-            y="5"
-            width="9"
-            height="9"
-            rx="1.5"
-            stroke="currentColor"
-            strokeWidth="1.5"
-          />
-          <path
-            d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"
-            stroke="currentColor"
-            strokeWidth="1.5"
-          />
-        </svg>
-      )}
+      <IconSwap current={copied ? 'copied' : 'idle'} icons={{ idle: <Copy />, copied: <Check /> }} />
     </Button>
   );
 }

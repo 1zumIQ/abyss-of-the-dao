@@ -60,7 +60,13 @@
   transition:
     color 160ms ease,
     background-color 160ms ease,
-    box-shadow 160ms ease;
+    box-shadow 160ms ease,
+    transform var(--motion-release);
+}
+
+.c-segmented__item:active:not(:disabled, :has(> input:disabled)) {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--motion-press);
 }
 
 /* Like icon and scope segments, the whole track is the target: each option's hit area reaches the

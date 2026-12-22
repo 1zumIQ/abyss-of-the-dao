@@ -257,7 +257,7 @@ function UpdatedCharacterCard({
             <div className="c-changelog__img-change">
               <span className="c-changelog__img-label">{t('characterArtworkUpdated')}</span>
               <div className="c-changelog__img-comparison">
-                <div className="c-changelog__compare-avatar c-changelog__compare-avatar--old hover:opacity-100 transition-all">
+                <div className="c-changelog__compare-avatar c-changelog__compare-avatar--old">
                   {oldVersionLink ? (
                     <ChangelogCharacterLink
                       {...oldVersionLink}
@@ -292,7 +292,7 @@ function UpdatedCharacterCard({
                   )}
                 </div>
                 <span className="c-changelog__img-arrow">➔</span>
-                <div className="c-changelog__compare-avatar hover:border-[rgba(211,177,99,0.6)] transition-all">
+                <div className="c-changelog__compare-avatar">
                   <ChangelogCharacterLink
                     {...newVersionLink}
                     scroll={false}
