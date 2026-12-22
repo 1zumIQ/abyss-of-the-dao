@@ -1,4 +1,3 @@
-import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import 'server-only';
 import { isCardOwner } from '@daoyuan/content/workshop-identity';
 
@@ -9,21 +8,12 @@ import {
   workshopAddedEntries,
   workshopEntryLabel,
 } from '@daoyuan/domain/entry-content/facts';
-import {
-  type WorkshopEntryPatchJson,
-  type WorkshopEntryPatchTarget,
-} from '@daoyuan/domain/entry-patch';
+import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
+import type { ReplacementOriginal, ReplacementOriginalUnavailableReason, ReplacementTargetEntry } from '@daoyuan/domain/submission/content';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import type { WorkshopCoreOriginal, WorkshopCoreOriginalRequest } from './core-originals';
-
-/** One entry an exact owner version offers as a replacement target. */
-type WorkshopReplacementTargetEntry = Readonly<{
-  entryId: string;
-  kind: WorkshopEntryKind;
-  label: string;
-}>;
 
 /**
  * Where originals come from. Built-in entries come from the registered card
@@ -35,7 +25,7 @@ type WorkshopReplacementTargetEntry = Readonly<{
 export type WorkshopReplacementOriginalSources = Readonly<{
   readCoreOriginal(request: WorkshopCoreOriginalRequest): Promise<WorkshopCoreOriginal>;
   /** The built-in entries of an exact published core version, or null when that version is not published. */
-  listCoreEntries(coreVersion: string, ownerId: string): Promise<readonly WorkshopReplacementTargetEntry[] | null>;
+  listCoreEntries(coreVersion: string, ownerId: string): Promise<readonly ReplacementTargetEntry[] | null>;
   /** One exact release the current Registry lists, or null when it lists no such release. */
   loadRelease(
     identity: Readonly<{ packageId: string; version: string }>,
@@ -51,17 +41,12 @@ export type WorkshopReplacementOriginalSources = Readonly<{
  */
 type WorkshopReplacementReleaseScope = 'available' | 'listed';
 
-type WorkshopReplacementOriginalUnavailableReason =
-  | 'owner-version-unavailable'
-  | 'target-missing'
-  | 'target-is-replacement';
-
 export type WorkshopReplacementOriginalResult =
-  | Readonly<{ status: 'available'; kind: WorkshopEntryKind; ownerVersion: string; content: WorkshopEntryPatchJson }>
-  | Readonly<{ status: 'unavailable'; reason: WorkshopReplacementOriginalUnavailableReason; detail: string }>;
+  | Readonly<{ status: 'available' }> & ReplacementOriginal
+  | Readonly<{ status: 'unavailable'; reason: ReplacementOriginalUnavailableReason; detail: string }>;
 
 type WorkshopReplacementTargetsResult =
-  | Readonly<{ status: 'available'; entries: readonly WorkshopReplacementTargetEntry[] }>
+  | Readonly<{ status: 'available'; entries: readonly ReplacementTargetEntry[] }>
   | Readonly<{ status: 'unavailable'; reason: 'owner-version-unavailable'; detail: string }>;
 
 /**
@@ -79,7 +64,7 @@ export type WorkshopReplacementOriginalReader = Readonly<{
 }>;
 
 function unavailable(
-  reason: WorkshopReplacementOriginalUnavailableReason,
+  reason: ReplacementOriginalUnavailableReason,
   detail: string,
 ): WorkshopReplacementOriginalResult {
   return Object.freeze({ status: 'unavailable', reason, detail });
@@ -121,7 +106,7 @@ const readPackageOriginal = Effect.fn('workshop.replacement-originals.read-packa
   return Object.freeze({ status: 'available', kind: entry.type, ownerVersion, content: structuredClone(entry.content) });
 });
 
-function releaseTargets(document: ReleaseDocument): readonly WorkshopReplacementTargetEntry[] {
+function releaseTargets(document: ReleaseDocument): readonly ReplacementTargetEntry[] {
   return Object.freeze(workshopAddedEntries(document.entries).map(([entryId, entry]) => Object.freeze({
     entryId,
     kind: entry.type,

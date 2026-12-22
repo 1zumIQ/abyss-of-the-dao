@@ -11,13 +11,14 @@ import { assertWorkshopBrowserJsonByteLength } from '@daoyuan/workshop-client/se
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
 import {
   createDrizzlePublishedSigningKeyIdReader,
 } from '@daoyuan/registry/server/drizzle-published-signing-key-id-reader';
 import { runWorkshopRoute, workshopRouteStep } from '@/app/workshop/api/_lib/http-effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 const PUBLIC_CORS_HEADERS = Object.freeze({
   'Access-Control-Allow-Origin': '*',
@@ -68,7 +69,7 @@ export function createWorkshopDymodKeyRegistryHttpHandlers(
     ?? readDymodPublicKeyRegistryDocument;
 
   function disabled(): Response | null {
-    return dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true'
+    return isWorkshopZoneEnabled(dependencies.environment)
       ? null
       : emptyResponse(404);
   }

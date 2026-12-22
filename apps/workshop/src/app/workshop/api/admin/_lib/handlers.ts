@@ -28,21 +28,15 @@ import {
   createWorkshopPublisherAdministrationService,
   type WorkshopPublisherAdministrationService,
 } from '@daoyuan/workshop-governance/identity/server/publisher-administration/service';
-import { withWorkshopDb } from '@/platform/database';
+import { createWorkshopTransactionRunner } from '@/platform/database';
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
   parseWorkshopJson,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
-import type {
-  WorkshopBrowserMutationGuardResult,
-} from '@/app/workshop/api/_lib/browser-mutation';
 import { z } from 'zod';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   requirePrimaryAdministrationSession,
 } from '@daoyuan/workshop-administration/server/access-policy';
@@ -52,12 +46,15 @@ import {
 
 import {
   projectWorkshopPublisherAdminHttpError,
+  rejectWorkshopPublisherAdminMutation,
   workshopPublisherAdminHttpError,
 } from './http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type DynamicParameters = Readonly<Record<string, string>>;
@@ -74,13 +71,6 @@ const publisherRoleMutationCommandSchemaV1 = z.union([
   revokeWorkshopPublisherRoleCommandSchemaV1,
 ]);
 
-type WorkshopAdminBrowserMutationBoundary = Readonly<{
-  evaluate: (
-    request: Request,
-    environment: WorkshopEnvironment,
-  ) => WorkshopBrowserMutationGuardResult;
-}>;
-
 type WorkshopPublisherAdminHandlerDependencies<Transaction> = Readonly<{
   requestIdentity: Pick<WorkshopRequestIdentity<Transaction>, 'readActor'>;
   runInTransaction: <Result>(
@@ -91,13 +81,8 @@ type WorkshopPublisherAdminHandlerDependencies<Transaction> = Readonly<{
     request: Request,
     environment: WorkshopEnvironment,
   ) => Promise<void>;
-  mutationBoundary: WorkshopAdminBrowserMutationBoundary;
   environment: WorkshopEnvironment;
 }>;
-
-function isWorkshopEnabled(environment: WorkshopEnvironment): boolean {
-  return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
-}
 
 function parseHistoryQuery(request: Request) {
   const values = readWorkshopQuery(request, ['cursorOccurredAt', 'cursorEventId', 'limit']);
@@ -168,34 +153,13 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
   });
 
   function disabled(): Response | null {
-    return isWorkshopEnabled(dependencies.environment)
+    return isWorkshopZoneEnabled(dependencies.environment)
       ? null
       : workshopPublisherAdminHttpError('NOT_FOUND');
   }
 
   function assertMutationBoundary(request: Request, operation: string): Response | null {
-    try {
-      const result = dependencies.mutationBoundary.evaluate(
-        request,
-        dependencies.environment,
-      );
-      if (result.ok) return null;
-      return workshopPublisherAdminHttpError(
-        result.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
-      );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'administration',
-        operation,
-        () => ({
-          response: workshopPublisherAdminHttpError('SERVICE_UNAVAILABLE'),
-          status: 503,
-          code: 'SERVICE_UNAVAILABLE',
-        }),
-        request,
-      );
-    }
+    return rejectWorkshopPublisherAdminMutation(request, dependencies.environment, operation);
   }
 
   const assertPrimarySession = Effect.fn('workshop.api.assert-primary-session')(function* (
@@ -352,7 +316,7 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
         request,
         setWorkshopPublisherStatusCommandSchemaV1,
       );
-      if (!body.ok) return workshopPublisherAdminHttpError(body.code, body.status);
+      if (!body.ok) return workshopPublisherAdminHttpError(body.code);
       if (body.value.data.publisherId !== parameters.publisherId) {
         return workshopPublisherAdminHttpError('INVALID_REQUEST');
       }
@@ -389,7 +353,7 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
         request,
         publisherRoleMutationCommandSchemaV1,
       );
-      if (!body.ok) return workshopPublisherAdminHttpError(body.code, body.status);
+      if (!body.ok) return workshopPublisherAdminHttpError(body.code);
       if (
         body.value.data.publisherId !== parameters.publisherId
         || body.value.data.role !== parameters.role
@@ -430,13 +394,10 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
 export const workshopPublisherAdminHttpHandlers =
   createWorkshopPublisherAdminHttpHandlers({
     requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
-    runInTransaction: (operation) => withWorkshopDb(
-      (database) => database.transaction(operation),
-    ),
+    runInTransaction: createWorkshopTransactionRunner(),
     administration: createWorkshopPublisherAdministrationService(
       createDrizzlePublisherAdministrationPersistence(),
     ),
     requirePrimarySession: requirePrimaryAdministrationSession,
-    mutationBoundary: { evaluate: evaluateWorkshopBrowserMutation },
     environment: process.env,
   });

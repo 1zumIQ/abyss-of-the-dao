@@ -11,18 +11,14 @@ import {
   type RegistryConsumerCacheRefreshTarget,
 } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 
-import {
-  workshopMaintenanceExecutionEnvironmentSchema,
-  workshopMaintenanceSecretSchema,
-} from '@/platform/maintenance';
+import { readWorkshopMaintenanceSecret, WORKSHOP_CONSUMER_CACHE_REFRESH_PATH } from '@/platform/maintenance';
+import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
 import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 const INTERNAL_MAINTENANCE_ORIGIN = 'https://workshop.internal';
-const CONSUMER_CACHE_PATH = (
-  '/workshop/api/internal/maintenance/consumer-cache'
-) as const;
 
 type WorkshopMaintenanceRequestDispatch = (
   request: Request,
@@ -74,29 +70,23 @@ function createRequest(
   environment: WorkshopCloudflareMaintenanceRequestEnvironment,
   target?: RegistryConsumerCacheRefreshTarget,
 ): Request {
-  const parsedEnvironment = workshopMaintenanceExecutionEnvironmentSchema.safeParse(
-    environment.DAOYUAN_ENVIRONMENT,
-  );
+  const parsedEnvironment = runtimeEnvironmentSchema.safeParse(environment.DAOYUAN_ENVIRONMENT);
   if (
-    environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
+    !isWorkshopZoneEnabled(environment)
     || !parsedEnvironment.success
     || parsedEnvironment.data === 'development'
   ) {
     return fail('configuration_invalid');
   }
-  const secret = workshopMaintenanceSecretSchema.safeParse(
-    parsedEnvironment.data === 'preview'
-      ? environment.DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET
-      : environment.CRON_SECRET,
-  );
-  if (!secret.success) return fail('configuration_invalid');
+  const secret = readWorkshopMaintenanceSecret(environment, parsedEnvironment.data);
+  if (secret === null) return fail('configuration_invalid');
 
   try {
-    return new Request(`${INTERNAL_MAINTENANCE_ORIGIN}${CONSUMER_CACHE_PATH}`, {
+    return new Request(`${INTERNAL_MAINTENANCE_ORIGIN}${WORKSHOP_CONSUMER_CACHE_REFRESH_PATH}`, {
       method: 'GET',
       headers: {
         Accept: '*/*',
-        Authorization: `Bearer ${secret.data}`,
+        Authorization: `Bearer ${secret}`,
         ...(target === undefined ? {} : {
           [REGISTRY_CONSUMER_CACHE_REFRESH_HEADER]: encodeRegistryConsumerCacheRefreshHeader(target),
         }),

@@ -15,7 +15,6 @@ import {
 } from '@/app/workshop/_lib/read-only-request-identity';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import {
@@ -29,6 +28,8 @@ import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
@@ -41,7 +42,7 @@ export function handleWorkshopValidationRunStatus(
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    if (!isWorkshopZoneEnabled(process.env)) {
       return workshopValidationHttpError('NOT_FOUND');
     }
 

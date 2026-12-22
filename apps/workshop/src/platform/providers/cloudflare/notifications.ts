@@ -1,6 +1,6 @@
 import 'server-only';
 import { env } from 'cloudflare:workers';
-import type { NotificationAdministrationBackend } from '@daoyuan/notifications/administration/server';
+import type { NotificationAdministrationBackend } from '@daoyuan/notifications/contracts';
 
 function administration(): NotificationAdministrationBackend {
   if (!env.NOTIFICATION_ADMINISTRATION) throw new Error('Notification storage is unavailable');

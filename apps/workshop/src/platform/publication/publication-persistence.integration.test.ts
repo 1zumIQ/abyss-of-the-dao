@@ -66,9 +66,6 @@ import {
 } from '@daoyuan/publication/server/drizzle-persistence';
 import type { MaterializeReleaseRecord } from '@daoyuan/publication/server/persistence';
 import {
-  workshopRegistryPublicationBusinessPort,
-} from '@daoyuan/publication/server/registry-publication-business-port';
-import {
   projectWorkshopPublicationError,
   unwrapPublicationPersistenceResult,
 } from '@daoyuan/publication/server/publication-error';
@@ -503,6 +500,9 @@ async function applyReleaseRetentionBackfill(): Promise<void> {
 
 vi.mock('@/platform/database', () => ({
   withWorkshopDb: (operation: Parameters<typeof testDatabase.execute>[0]) => testDatabase.execute(operation),
+  createWorkshopTransactionRunner: () => (operation: Parameters<Parameters<Parameters<typeof testDatabase.execute>[0]>[0]['transaction']>[0]) => (
+    testDatabase.execute((database) => database.transaction(operation))
+  ),
 }));
 
 vi.mock('#workshop/provider/workflow-start', () => ({
@@ -606,7 +606,7 @@ describe('Workshop publication composition', () => {
     ]);
 
     // The real ReleaseDocument projector and Index composer carry the scripts.
-    const document = projectReleaseDocumentWireV1(finalization, workshopRegistryPublicationBusinessPort,
+    const document = projectReleaseDocumentWireV1(finalization,
       readVerifiedPublicationArtifact(artifactBytes, finalization.build.data, signatureVerifier));
     expect(document.schemaVersion).toBe(3);
     const documentIdentity = await identifyReleaseDocument(document);
@@ -1473,7 +1473,7 @@ describe('Workshop publication manual retry', () => {
       async withMutationActor(_request, mutation) {
         const decision = await inTransaction(transaction => mutation(requestActor, transaction));
         if (decision.status === 'rollback') throw decision.error;
-        return { actor: requestActor, created: false, lookupKeyRotated: false, result: decision.value };
+        return { actor: requestActor, result: decision.value };
       },
     };
   }

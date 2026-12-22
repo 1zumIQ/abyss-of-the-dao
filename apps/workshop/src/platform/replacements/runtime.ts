@@ -71,11 +71,11 @@ let submissionOriginalRequests: SubmissionOriginalRequestsRead | undefined;
 
 /** Composed on first use, so compositions that never read a submission's originals carry no database reader. */
 const composeSubmissionOriginalRequests = Effect.fn('workshop.replacement-originals.compose-submission-requests')(function* () {
-  const [{ createWorkshopRuntimeDatabaseExecutor }, { createSubmissionOriginalRequestsReader }] = yield* Effect.all([
+  const [{ withWorkshopDb }, { createSubmissionOriginalRequestsReader }] = yield* Effect.all([
     portStep(() => import('@/platform/database')),
     portStep(() => import('@daoyuan/validation/server/drizzle-submission-lineage')),
   ], { concurrency: 'unbounded' });
-  return createSubmissionOriginalRequestsReader(createWorkshopRuntimeDatabaseExecutor());
+  return createSubmissionOriginalRequestsReader(withWorkshopDb);
 });
 
 const readSubmissionOriginalRequests = Effect.fn('workshop.replacement-originals.read-submission-requests')(function* (

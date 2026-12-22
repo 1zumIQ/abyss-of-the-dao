@@ -17,6 +17,7 @@ import {
   workshopApiTransportErrors,
   type WorkshopApiErrorMapping,
 } from '@/app/workshop/api/_lib/http';
+import { rejectHiddenWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
@@ -69,7 +70,6 @@ const administrationErrors = Object.freeze({
 
 export function workshopPublisherAdminHttpError(
   code: WorkshopPublisherAdminHttpErrorCode,
-  status?: number,
   outcomeUnknown = false,
 ): Response {
   const mapping = workshopApiErrorMapping(code, administrationErrors, transportErrors);
@@ -77,9 +77,20 @@ export function workshopPublisherAdminHttpError(
     schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
     data: { code, message: mapping.message, ...(outcomeUnknown ? { outcomeUnknown: true as const } : {}) },
   }, {
-    status: status ?? mapping.status,
+    status: mapping.status,
     headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   });
+}
+
+/** The browser mutation boundary of the routes that answer with this envelope. */
+export function rejectWorkshopPublisherAdminMutation(
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>>,
+  operation: string,
+): Response | null {
+  return rejectHiddenWorkshopBrowserMutation(
+    request, environment, 'administration', operation, workshopPublisherAdminHttpError,
+  );
 }
 
 export function projectWorkshopPublisherAdminHttpError(
@@ -97,7 +108,7 @@ export function projectWorkshopPublisherAdminHttpError(
     if (accessCode) code = accessCode;
   }
   const outcomeUnknown = error instanceof WorkshopMutationOutcomeUnknownError;
-  const response = workshopPublisherAdminHttpError(code, undefined, outcomeUnknown);
+  const response = workshopPublisherAdminHttpError(code, outcomeUnknown);
   return Object.freeze({
     response, code, status: response.status, ...(outcomeUnknown ? { outcome: 'unknown' as const } : {}),
   });

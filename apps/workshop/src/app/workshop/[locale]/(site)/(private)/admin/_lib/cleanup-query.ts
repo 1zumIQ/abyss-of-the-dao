@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/workshop-administration/domain';
 import { readWorkshopQuery, type WorkshopSearchParams } from '@/app/workshop/_lib/query';
 
-/** One section's query: both cursor parts or neither. */
+/** One section's query: both cursor parts or neither, at the lane's own page size. */
 function parseSection<Query>(
   values: ReadonlyMap<string, string>,
   prefix: string,
@@ -22,7 +22,6 @@ function parseSection<Query>(
   }
   const parsed = schema.safeParse({
     cursor: plannedAt === undefined ? null : { plannedAt, [idField]: id },
-    limit: 30,
   });
   return parsed.success ? parsed.data : null;
 }

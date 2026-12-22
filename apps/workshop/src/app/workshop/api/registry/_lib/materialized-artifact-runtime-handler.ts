@@ -30,15 +30,13 @@ import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/mate
 import {
   createWorkshopPrivateArtifactSigner,
 } from '#workshop/provider/artifact-signer';
-import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
 import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import { withWorkshopDb } from '@/platform/database';
-import {
-  resolveWorkshopDeploymentEnvironment,
-} from '@daoyuan/schema/workshop-runtime-environment';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
+import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
@@ -86,14 +84,7 @@ export function createArtifactHttpHandlers(
 function createRuntimeHandlers(
   environment: WorkshopEnvironment = process.env,
 ) {
-  const target = resolveWorkshopDeploymentEnvironment(environment);
-  const blobConfig = resolveWorkshopR2RuntimeConfig(environment);
-  if (blobConfig.environment !== target) {
-    throw new TypeError('Workshop artifact Blob environment is inconsistent');
-  }
-  // Constructing the platform validates public/private token isolation. Only
-  // the private token is passed to the signer.
-  createWorkshopBlobPlatform(blobConfig);
+  const { environment: target } = resolveWorkshopR2RuntimeConfig(environment);
   const now = Date.now;
   return createArtifactHttpHandlers({
     environment,
@@ -123,7 +114,7 @@ let runtimeHandlers: ReturnType<
 > | undefined;
 
 function getRuntimeHandlers() {
-  runtimeHandlers ??= createRuntimeHandlers();
+  runtimeHandlers ??= runFailurePhaseSync('runtime_initialization', () => createRuntimeHandlers());
   return runtimeHandlers;
 }
 
@@ -134,7 +125,7 @@ function handleArtifactRequest(
   request: Request,
   params: ArtifactRouteParameters,
 ): Promise<Response> {
-  if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+  if (!isWorkshopZoneEnabled(process.env)) {
     return Promise.resolve(workshopRegistryHttpError('NOT_FOUND', {
       'Referrer-Policy': 'no-referrer',
     }));

@@ -17,6 +17,7 @@ import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 
@@ -46,7 +47,7 @@ export function readRoute<Input>(
   schema: z.ZodType<Input>,
 ): Promise<Input | Response> {
   return runPromise(Effect.gen(function* () {
-    if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    if (!isWorkshopZoneEnabled(environment)) {
       return workshopReviewHttpError('NOT_FOUND');
     }
     const parameters = yield* readWorkshopRouteParameters(params, schema);

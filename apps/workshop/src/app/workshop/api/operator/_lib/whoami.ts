@@ -13,7 +13,7 @@ import { z } from 'zod';
 
 import type { WorkshopRequestAdmission } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import { WORKSHOP_ADMIN_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
-import { workshopMaintenanceExecutionEnvironmentSchema } from '@/platform/maintenance';
+import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
 
 import { authorizeWorkshopOperatorRequest } from './transport';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
@@ -32,7 +32,7 @@ const workshopOperatorPermissionSchema = z.enum(['identity.read', 'workshop.acto
 const workshopOperatorWhoamiResponseSchema = z.strictObject({
   schemaVersion: z.literal(1),
   data: z.strictObject({
-    environment: workshopMaintenanceExecutionEnvironmentSchema,
+    environment: runtimeEnvironmentSchema,
     operator: z.strictObject({
       profileId: workshopProfileIdSchema,
       publisherId: publisherIdSchema,

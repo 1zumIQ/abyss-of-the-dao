@@ -5,11 +5,8 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import type { InvocationMarker } from '@daoyuan/monitoring/invocation';
 import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
 
-import {
-  createWorkshopScheduledPass,
-  MAINTENANCE_CRON,
-  RECONCILIATION_CRON,
-} from '@/app/workshop/api/internal/maintenance/_lib/scheduled-pass';
+import { createWorkshopScheduledPass } from '@/app/workshop/api/internal/maintenance/_lib/scheduled-pass';
+import { MAINTENANCE_CRON, RECONCILIATION_CRON } from '@/platform/providers/cloudflare/cron-topology';
 import {
   loadWorkshopImageAssetMaintenanceOperations,
 } from '@/app/workshop/api/assets/_lib/maintenance-operations';

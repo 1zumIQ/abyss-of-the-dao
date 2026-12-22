@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { localeAlternates, openGraphLocale } from '@daoyuan/i18n/routing';
+import { parseHttpsOrigin } from '@daoyuan/schema/origin';
 
 import { messages } from '@/app/workshop/_lib/application-messages';
 
@@ -9,37 +10,18 @@ export interface WorkshopMetadataEnvironment {
   runtimeEnvironment?: string;
 }
 
-export function resolveWorkshopPublicOrigin(
-  value: string | undefined,
-): URL | undefined {
-  if (!value || value !== value.trim()) return undefined;
-
-  try {
-    const url = new URL(value);
-    if (
-      url.protocol !== 'https:'
-      || url.origin !== value
-      || url.username.length > 0
-      || url.password.length > 0
-    ) return undefined;
-    return url;
-  } catch {
-    return undefined;
-  }
-}
-
 export function isWorkshopIndexable(
   environment: WorkshopMetadataEnvironment,
 ): boolean {
   return environment.runtimeEnvironment === 'production'
-    && resolveWorkshopPublicOrigin(environment.publicSiteOrigin) !== undefined;
+    && parseHttpsOrigin(environment.publicSiteOrigin) !== null;
 }
 
 export function createWorkshopRootMetadata(
   environment: WorkshopMetadataEnvironment,
   locale: Locale = DEFAULT_LOCALE,
 ): Metadata {
-  const metadataBase = resolveWorkshopPublicOrigin(environment.publicSiteOrigin);
+  const metadataBase = parseHttpsOrigin(environment.publicSiteOrigin);
   const indexable = isWorkshopIndexable(environment);
 
   return {
@@ -71,12 +53,12 @@ function workshopOpenGraphSite(locale: Locale) {
  * locale are repeated here.
  */
 export function createWorkshopPageMetadata(
-  environment: WorkshopMetadataEnvironment,
+  publicSiteOrigin: string | undefined,
   pathname: string,
   locale: Locale,
   metadata: Pick<Metadata, 'title' | 'description'>,
 ): Metadata {
-  const origin = resolveWorkshopPublicOrigin(environment.publicSiteOrigin);
+  const origin = parseHttpsOrigin(publicSiteOrigin);
   const addresses = origin ? absoluteLocaleAlternates(pathname, locale, origin) : undefined;
   const openGraph = {
     ...workshopOpenGraphSite(locale),

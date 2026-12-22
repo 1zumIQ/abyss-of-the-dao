@@ -1,10 +1,10 @@
 import 'server-only';
 
 import * as Data from 'effect/Data';
-import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { portStep, withDeadlineSignal } from '@daoyuan/effect-kit/ports';
 
 import type { WorkshopWorkflowExecution } from './workflow-start';
 
@@ -48,21 +48,12 @@ export function runWithinPassBudget(
   pass: (budget: AbortSignal) => Promise<void>,
   { budgetMs, runner = liveRunner }: ScheduledPassBudgetOptions,
 ): Promise<void> {
-  const bounded = Effect.gen(function* () {
-    // The signal is for the pass's platform calls and checks; the budget fiber is this scope's.
-    const budget = new AbortController();
-    yield* Effect.forkScoped(Effect.sleep(Duration.millis(budgetMs)).pipe(
-      Effect.andThen(Effect.sync(() => budget.abort(new ScheduledPassBudgetExpired({
-        reason: 'pass_budget_expired',
-        budgetMs,
-      })))),
-    ));
-    yield* Effect.tryPromise({
-      try: () => pass(budget.signal),
-      // The pass's failures keep their identity for the entry's own reporting.
-      catch: (cause) => cause,
-    });
-  }).pipe(Effect.scoped, Effect.withSpan('workshop.scheduled-pass'));
+  const bounded = withDeadlineSignal(
+    budgetMs,
+    () => new ScheduledPassBudgetExpired({ reason: 'pass_budget_expired', budgetMs }),
+    // The pass's failures keep their identity for the entry's own reporting.
+    (budget) => portStep(() => pass(budget)),
+  ).pipe(Effect.withSpan('workshop.scheduled-pass'));
   return runPromise(bounded, { runner });
 }
 

@@ -10,12 +10,13 @@ import {
 import {
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
   inspectRequestSession,
+  toAuthSessionResponse,
 } from '@daoyuan/auth/session/server';
 
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
 } from '@/app/workshop/api/_lib/http';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -52,24 +53,9 @@ export function createWorkshopSessionHandler(
           AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
         ));
         const session: AuthSessionResponse = inspection.authenticated
-          ? {
-              authenticated: true,
-              profile: {
-                username: inspection.requestSession.session.username,
-                displayName: inspection.requestSession.session.displayName,
-                avatarUrl: null,
-              },
-              sessionKey: inspection.requestSession.session.sessionKey,
-              expiresAt: new Date(
-                inspection.requestSession.session.expiresAt * 1_000,
-              ).toISOString(),
-            }
-          : {
-              authenticated: false,
-              reason: inspection.reason,
-            };
-        return workshopBrowserJsonResponse(
-          authSessionResponseCodec.currentSchema,
+          ? toAuthSessionResponse(inspection.requestSession.session, null)
+          : { authenticated: false, reason: inspection.reason };
+        return workshopValidatedBrowserJsonResponse(
           authSessionResponseCodec.encode(session),
           { headers: WORKSHOP_API_NO_STORE_HEADERS },
         );

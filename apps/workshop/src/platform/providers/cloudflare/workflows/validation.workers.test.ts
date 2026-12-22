@@ -174,6 +174,7 @@ it('captures a terminal execute failure once and settles the run', async () => {
     workItemId: validationWorkflowTestRunId,
     attempt: 3,
     terminal: true,
+    stage: 'execute_validation_run',
   });
   expect(warnedAttempts(consoleWarn)).toEqual([1, 2]);
   expect(events).toHaveLength(1);
@@ -259,6 +260,7 @@ it('rejects an instance ID that belongs to a different run before touching persi
   expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
     executionId: 'validation-another-run',
     workItemId: validationWorkflowTestRunId,
+    terminal: true,
     error: { kind: 'ValidationWorkflowRejected', reason: 'instance_mismatch' },
   });
 });
@@ -286,6 +288,7 @@ it('keeps the decoder issues of an invalid durable Workflow payload', async () =
   expect(record).toMatchObject({
     operation: 'run_validation_workflow',
     executionId: instanceId,
+    terminal: true,
     error: { kind: 'ValidationWorkflowRejected', reason: 'input_invalid', classification: 'schema_validation' },
     exception: {
       cause: {

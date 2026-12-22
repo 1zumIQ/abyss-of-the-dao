@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { packageReleaseEnvironmentSchema } from '@daoyuan/domain/mod-content/release-identity';
 import {
   isAuthenticWorkshopImageError,
   privateResourceErrors,
@@ -30,8 +31,6 @@ import {
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
-  WORKSHOP_API_TRANSPORT_ERROR_STATUSES,
-  hasNoQueryParameters,
   workshopApiErrorMapping,
   workshopApiIdentityErrorCode,
   workshopApiTransportErrorCodeSchema,
@@ -41,6 +40,7 @@ import {
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { ownValue } from '@daoyuan/monitoring/failure-facts';
 import { projectWorkshopError, type WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 
@@ -105,7 +105,6 @@ const imageErrors = Object.freeze({
 const transportErrors = workshopApiTransportErrors('asset');
 
 const protocolBoundarySchema = z.enum(['request', 'policy', 'provider']);
-const deploymentEnvironmentSchema = z.enum(['preview', 'production']);
 const assetConfigurationVariableSchema = z.enum([
   'DAOYUAN_ENVIRONMENT',
   'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
@@ -123,19 +122,17 @@ const identityConfigurationVariableSchema = z.enum([
 
 type ProjectedAssetFailure = Readonly<{
   code: WorkshopAssetHttpErrorCode;
-  status: number;
   error: SanitizedWorkshopError;
 }>;
 
 /** The broken WebP invariant and its chunk inventory, when a profile check failed. */
 function projectWebpProfileCause(error: object): SanitizedWorkshopError | undefined {
-  const cause = Reflect.getOwnPropertyDescriptor(error, 'cause');
-  if (cause === undefined || !('value' in cause)) return undefined;
-  if (!isAuthenticWorkshopWebpProfileError(cause.value)) return undefined;
-  const violation = workshopWebpProfileViolationSchema.safeParse(cause.value.violation);
+  const cause = ownValue(error, 'cause');
+  if (!isAuthenticWorkshopWebpProfileError(cause)) return undefined;
+  const violation = workshopWebpProfileViolationSchema.safeParse(cause.violation);
   if (!violation.success) return undefined;
   const counters: Record<string, number> = {};
-  for (const chunk of cause.value.chunks) counters[chunk] = (counters[chunk] ?? 0) + 1;
+  for (const chunk of cause.chunks) counters[chunk] = (counters[chunk] ?? 0) + 1;
   return {
     kind: 'WorkshopWebpProfileError',
     reason: violation.data,
@@ -153,7 +150,6 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       const profileCause = projectWebpProfileCause(error);
       return Object.freeze({
         code: parsedCode.data,
-        status: imageErrors[parsedCode.data].status,
         error: Object.freeze({
           kind: 'WorkshopImageError',
           code: parsedCode.data,
@@ -169,7 +165,6 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       const code = workshopApiIdentityErrorCode(parsedCode.data) ?? 'SERVICE_UNAVAILABLE';
       return Object.freeze({
         code,
-        status: WORKSHOP_API_TRANSPORT_ERROR_STATUSES[code],
         error: Object.freeze({
           kind: 'WorkshopIdentityError',
           code: parsedCode.data,
@@ -181,7 +176,6 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       if (!boundary.success) throw new Error('Invalid Blob protocol projection');
       return Object.freeze({
         code: boundary.data === 'request' ? 'INVALID_REQUEST' : 'SERVICE_UNAVAILABLE',
-        status: boundary.data === 'request' ? 400 : 503,
         error: Object.freeze({
           kind: 'WorkshopBlobProtocolError',
           code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
@@ -194,7 +188,6 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       if (!variable.success) throw new Error('Invalid Blob configuration projection');
       return Object.freeze({
         code: 'SERVICE_UNAVAILABLE',
-        status: 503,
         error: Object.freeze({
           kind: 'WorkshopBlobProviderConfigurationError',
           code: 'WORKSHOP_BLOB_PROVIDER_CONFIGURATION_INVALID',
@@ -204,13 +197,12 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
     }
     if (isAuthenticWorkshopDatabaseConfigurationError(error)) {
       const variable = assetConfigurationVariableSchema.safeParse(error.variableName);
-      const environment = deploymentEnvironmentSchema.safeParse(error.environment);
+      const environment = packageReleaseEnvironmentSchema.safeParse(error.environment);
       if (!variable.success || !environment.success) {
         throw new Error('Invalid database configuration projection');
       }
       return Object.freeze({
         code: 'SERVICE_UNAVAILABLE',
-        status: 503,
         error: Object.freeze({
           kind: 'WorkshopDatabaseConfigurationError',
           code: 'WORKSHOP_DATABASE_CONFIGURATION_INVALID',
@@ -225,7 +217,6 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       if (!variables.success) throw new Error('Invalid identity configuration projection');
       return Object.freeze({
         code: 'SERVICE_UNAVAILABLE',
-        status: 503,
         error: Object.freeze({
           kind: 'WorkshopIdentityKeyConfigurationError',
           code: 'WORKSHOP_IDENTITY_KEY_CONFIGURATION_INVALID',
@@ -236,7 +227,6 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
     if (isAuthenticWorkshopBlobProviderConfigurationError(error)) {
       return Object.freeze({
         code: 'SERVICE_UNAVAILABLE',
-        status: 503,
         error: Object.freeze({
           kind: 'WorkshopBlobProviderConfigurationError',
           code: 'WORKSHOP_BLOB_PROVIDER_CONFIGURATION_INVALID',
@@ -247,16 +237,14 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
   } catch {}
   return Object.freeze({
     code: 'SERVICE_UNAVAILABLE',
-    status: 503,
     error: projectWorkshopError(error),
   });
 }
 
 export function workshopAssetError(
   code: WorkshopAssetHttpErrorCode,
-  status: number,
 ): Response {
-  const { message } = workshopApiErrorMapping(code, imageErrors, transportErrors);
+  const { message, status } = workshopApiErrorMapping(code, imageErrors, transportErrors);
   return workshopBrowserJsonResponse(workshopAssetHttpErrorSchemaV1, {
     schemaVersion: WORKSHOP_ASSET_HTTP_SCHEMA_VERSION,
     data: { code, message },
@@ -275,12 +263,11 @@ export function projectWorkshopAssetError(
   error: unknown,
 ): WorkshopHttpFailureOutcome {
   const projected = projectKnownWorkshopAssetFailure(error);
+  const response = workshopAssetError(projected.code);
   return Object.freeze({
-    response: workshopAssetError(projected.code, projected.status),
+    response,
     code: projected.code,
-    status: projected.status,
+    status: response.status,
     errorProjection: projected.error,
   });
 }
-
-export { hasNoQueryParameters };

@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { parseWikiQueueQuery } from '@/app/workshop/_lib/wiki-query';
+import {
+  enabledWorkshopEnvironment,
+  fromForeignOrigin,
+  jsonMutationRequest,
+  workshopRequest,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import type { WikiGenerationStart } from '@daoyuan/wiki-authoring/agent/generation';
 import {
@@ -50,8 +56,7 @@ const release = {
 
 function handlers(overrides: Partial<Dependencies> = {}) {
   const dependencies = {
-    environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-    evaluateMutationRequest: vi.fn(() => ({ ok: true }) as never),
+    environment: enabledWorkshopEnvironment,
     requireAccess: vi.fn(async () => ACTOR),
     database: (async (operation: (database: never) => Promise<unknown>) => operation({} as never)) as Dependencies['database'],
     loadRelease: vi.fn(async () => release),
@@ -65,15 +70,11 @@ function handlers(overrides: Partial<Dependencies> = {}) {
 }
 
 function get(path: string): Request {
-  return new Request(`https://workshop.example${path}`);
+  return workshopRequest(path);
 }
 
 function post(path: string, body: unknown): Request {
-  return new Request(`https://workshop.example${path}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  return jsonMutationRequest(path, body);
 }
 
 const runRow = {
@@ -123,6 +124,13 @@ describe('the Wiki queue read', () => {
 });
 
 describe('the Wiki bulk actions', () => {
+  it('hides an action from another site before checking access', async () => {
+    const { http, dependencies } = handlers();
+    const response = await http.bulk(fromForeignOrigin(post('/workshop/api/admin/wiki/queue/bulk', {})));
+    expect(response.status).toBe(404);
+    expect(dependencies.requireAccess).not.toHaveBeenCalled();
+  });
+
   it('marks the rows of a page reviewed by their shown revisions', async () => {
     queue.markWikiRevisionsReviewed.mockResolvedValue(1);
     const response = await handlers().http.bulk(post('/workshop/api/admin/wiki/queue/bulk', {

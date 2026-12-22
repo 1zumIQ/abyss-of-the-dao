@@ -4,16 +4,20 @@ import { createHash } from 'node:crypto';
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+import { WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS } from '@daoyuan/assets/server/image-normalization-policy';
+import { WORKSHOP_RAW_IMAGE_MAX_BYTES, type NormalizedPrivateImageMetadataV1, type WorkshopSourceImageMediaType } from '@daoyuan/domain/assets';
 import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { normalizeWorkshopImage } from './image-normalizer';
-import { LQIP_MAX_BYTES, sha256 } from './image-primitives';
+import { LQIP_MAX_BYTES } from './image-primitives';
 import { verifyNormalizedPublicationImage } from './publication-image-verifier';
 
 const sourcePng = Uint8Array.from([
@@ -126,7 +130,7 @@ function imagesError(code: number): Error & Readonly<{ code: number }> {
 function imagesBinding(
   outputs: readonly Uint8Array[],
   source: Readonly<{
-    format: 'image/png' | 'image/webp';
+    format: WorkshopSourceImageMediaType;
     width: number;
     height: number;
     fileSize: number;
@@ -190,10 +194,100 @@ it.each([
   ['a whole buffer', new TextEncoder().encode('abc')],
   ['an offset view', new TextEncoder().encode('xabcx').subarray(1, 4)],
 ] as const)('hashes exactly the image bytes of %s in the Worker runtime', async (_label, bytes) => {
-  await expect(sha256(bytes)).resolves.toBe(abcSha256);
+  await expect(digestSha256Hex(bytes)).resolves.toBe(abcSha256);
 });
 
+/** Only the signature matters: the Images binding decodes the bytes. */
+const sourceJpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]);
+/** A PNG whose first chunk is the animation control chunk of APNG. */
+const animatedPng = Buffer.concat([
+  sourcePng, Buffer.from([0, 0, 0, 8]), Buffer.from('acTL', 'latin1'), Buffer.alloc(8 + 4),
+]);
+
 describe('Cloudflare image normalization', () => {
+  it('describes a normalized JPEG by the bytes it returns', async () => {
+    const provider = imagesBinding([normalizedWebp, normalizedWebp], {
+      format: 'image/jpeg', fileSize: sourceJpeg.byteLength, width: 8, height: 10,
+    });
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(normalizeWorkshopImage({ bytes: sourceJpeg, declaredMediaType: 'image/jpeg' }))
+      .resolves.toEqual({ bytes: normalizedWebp, metadata: publicationMetadata });
+  });
+
+  it.each([
+    ['an unsupported declared type', sourcePng, 'image/gif', 'SOURCE_MEDIA_TYPE_UNSUPPORTED'],
+    ['a declared type its signature contradicts', sourcePng, 'image/jpeg', 'SOURCE_MEDIA_TYPE_MISMATCH'],
+    ['a GIF declared as PNG', Buffer.from('GIF89a', 'latin1'), 'image/png', 'SOURCE_DECODE_FAILED'],
+    ['a TIFF declared as PNG', Buffer.from('II*\0', 'latin1'), 'image/png', 'SOURCE_DECODE_FAILED'],
+    ['too many bytes', new Uint8Array(WORKSHOP_RAW_IMAGE_MAX_BYTES + 1), 'image/png', 'SOURCE_SIZE_EXCEEDED'],
+    ['an animated PNG', animatedPng, 'image/png', 'SOURCE_ANIMATION_NOT_ALLOWED'],
+    ['an animated WebP', animatedWebp(), 'image/webp', 'SOURCE_ANIMATION_NOT_ALLOWED'],
+  ])('refuses %s before the provider sees it', async (_label, bytes, declaredMediaType, code) => {
+    const provider = imagesBinding([normalizedWebp, normalizedWebp]);
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(normalizeWorkshopImage({
+      bytes, declaredMediaType: declaredMediaType as WorkshopSourceImageMediaType,
+    })).rejects.toMatchObject({ code });
+    expect(provider.info).not.toHaveBeenCalled();
+    expect(provider.input).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another format than its signature', { format: 'image/webp', width: 8, height: 10 }, 'SOURCE_MEDIA_TYPE_MISMATCH'],
+    ['an edge over the limit', { format: 'image/png', width: 8_193, height: 1 }, 'SOURCE_EDGE_LIMIT_EXCEEDED'],
+  ] as const)('refuses a source the provider reports with %s before transforming it', async (_label, source, code) => {
+    const provider = imagesBinding([normalizedWebp, normalizedWebp], { ...source, fileSize: sourcePng.byteLength });
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(normalizeWorkshopImage({ bytes: sourcePng, declaredMediaType: 'image/png' }))
+      .rejects.toMatchObject({ code });
+    expect(provider.input).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['source inspection', 'info', 0],
+    ['the transforms', 'output', 2],
+  ] as const)('charges %s to the compute deadline', async (_label, slow, transforms) => {
+    const clock = makeTestRunner();
+    try {
+      const provider = imagesBinding([normalizedWebp, normalizedWebp]);
+      if (slow === 'info') {
+        provider.info.mockReset().mockImplementationOnce(async () => {
+          await clock.advance(1_001);
+          return { format: 'image/png', fileSize: sourcePng.byteLength, width: 8, height: 10 };
+        });
+      } else {
+        provider.output.mockReset().mockImplementation(async () => {
+          await clock.advance(1_001);
+          return transformationResult(normalizedWebp);
+        });
+      }
+      Object.assign(env, { IMAGES: provider.binding });
+
+      await expect(normalizeWorkshopImage(
+        { bytes: sourcePng, declaredMediaType: 'image/png' },
+        { runner: clock.runner, timeoutMs: 1_000 },
+      )).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED', phase: 'compute_deadline' });
+      expect(provider.output).toHaveBeenCalledTimes(transforms);
+    } finally {
+      await clock.dispose();
+    }
+  });
+
+  it('fails with the caller\'s abort reason and refuses a budget over the fixed one', async () => {
+    const provider = imagesBinding([normalizedWebp, normalizedWebp]);
+    Object.assign(env, { IMAGES: provider.binding });
+    const input = { bytes: sourcePng, declaredMediaType: 'image/png' } as const;
+    const reason = new DOMException('request closed', 'AbortError');
+
+    await expect(normalizeWorkshopImage(input, { signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
+    await expect(normalizeWorkshopImage(input, { timeoutMs: WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS + 1 }))
+      .rejects.toBeInstanceOf(RangeError);
+    expect(provider.info).not.toHaveBeenCalled();
+  });
+
   it('derives the main image and LQIP directly from the source in parallel', async () => {
     const provider = imagesBinding([
       normalizedWebp,
@@ -743,6 +837,44 @@ describe('Cloudflare publication image verification', () => {
       reason: 'provider_output_limit',
     });
     expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  /** Metadata whose hash identity matches the given bytes. */
+  function identityOf(bytes: Buffer) {
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    return { ...publicationMetadata, blobId: `sha256:${digest}`, sha256: digest, byteLength: bytes.byteLength };
+  }
+  const corrupt = Buffer.from('not a webp');
+  const { blurDataURL: _blurDataURL, ...withoutLqip } = publicationMetadata;
+
+  it.each<[string, Buffer, unknown]>([
+    ['bytes of another hash', squareWebp, { ...publicationMetadata, byteLength: squareWebp.byteLength }],
+    ['drifted dimensions', normalizedWebp, { ...publicationMetadata, width: 9 }],
+    ['corrupt bytes whose metadata agrees with itself', corrupt, identityOf(corrupt)],
+    ['an animated image', Buffer.from(animatedWebp()), identityOf(Buffer.from(animatedWebp()))],
+    ['metadata without an LQIP', normalizedWebp, withoutLqip],
+    ['a metadata field outside the contract', normalizedWebp, { ...publicationMetadata, legacyField: true }],
+  ])('rejects %s before the provider sees it', async (_label, bytes, metadata) => {
+    const provider = imagesBinding([normalizedWebp, normalizedWebp]);
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(verifyNormalizedPublicationImage(bytes, metadata as NormalizedPrivateImageMetadataV1))
+      .rejects.toMatchObject({ code: 'PUBLICATION_IMAGE_INTEGRITY_FAILED' });
+    expect(provider.info).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['corrupt', 'data:image/webp;base64,AAAA'],
+    ['larger than its edge limit', `data:image/webp;base64,${losslessWebpFixture(11, 10).toString('base64')}`],
+  ])('rejects an LQIP that is %s', async (_label, blurDataURL) => {
+    const provider = imagesBinding([normalizedWebp], {
+      format: 'image/webp', fileSize: normalizedWebp.byteLength, width: 8, height: 10,
+    });
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(verifyNormalizedPublicationImage(normalizedWebp, { ...publicationMetadata, blurDataURL }))
+      .rejects.toMatchObject({ code: 'PUBLICATION_IMAGE_INTEGRITY_FAILED' });
+    expect(provider.info).toHaveBeenCalledOnce();
   });
 
   it('rejects a fully decodable lossy main image', async () => {

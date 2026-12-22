@@ -3,7 +3,7 @@ import 'server-only';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 
-import { nextEvent } from '@daoyuan/effect-kit/dom';
+import { untilAborted } from '@daoyuan/effect-kit/dom';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
@@ -62,16 +62,10 @@ export function untilCallerAborts<Result>(
   signal: AbortSignal | undefined,
   operation: Effect.Effect<Result, unknown>,
 ): Effect.Effect<Result, unknown> {
-  if (signal === undefined) return operation;
-  return Effect.suspend(() => (signal.aborted
-    ? Effect.fail(abortError(signal))
-    : Effect.raceFirst(
-        operation,
-        nextEvent(signal, 'abort').pipe(Effect.andThen(Effect.suspend(() => Effect.fail(abortError(signal))))),
-      )));
+  return untilAborted(operation, signal, abortError);
 }
 
-function cacheControl(access: WorkshopBlobAccess, seconds: number): string {
+export function cacheControl(access: WorkshopBlobAccess, seconds: number): string {
   return `${access === 'public' ? 'public' : 'private'}, max-age=${seconds}`;
 }
 

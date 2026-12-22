@@ -5,7 +5,7 @@ import {
   wikiPackagePublicationCodec,
 } from '@/app/workshop/_lib/wiki-package-publication';
 
-import { createWorkshopRegistryHeadHandler } from '../../../../_lib/head';
+import { createWorkshopHeadHandler } from '@/app/workshop/api/_lib/head';
 import { createWikiPackagePublicationHttpHandler } from './handler';
 
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.wiki_pack`;
@@ -74,7 +74,7 @@ describe('Wiki package publication HTTP handler', () => {
 
   it('projects HEAD from the same GET semantics without a body', async () => {
     const fixture = createFixture();
-    const head = createWorkshopRegistryHeadHandler(fixture.get);
+    const head = createWorkshopHeadHandler(fixture.get);
     const response = await head(request(path, { method: 'HEAD' }), Promise.resolve({ packageId }));
 
     expect(response.status).toBe(200);

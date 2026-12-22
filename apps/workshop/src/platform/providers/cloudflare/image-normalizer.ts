@@ -3,10 +3,12 @@ import 'server-only';
 import { Buffer } from 'node:buffer';
 
 import { env } from 'cloudflare:workers';
+import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import {
   normalizedPrivateImageMetadataSchemaV1,
@@ -41,11 +43,10 @@ import {
   classifyCloudflareImagesFailure,
   imageStream,
   inspectNormalizedWebp,
-  inspectWebpChunks,
   isAnimatedPng,
+  isAnimatedWebp,
   requireByteLimit,
   requireRasterInfo,
-  sha256,
 } from './image-primitives';
 
 // Hosted Images caps EXIF and XMP at 64 KB each, so the metadata strip removes
@@ -99,14 +100,14 @@ function requireBoundedScaleDownProjection(
   );
 }
 
-function requireBudget(options: NormalizeWorkshopImageOptions): Readonly<{
+function requireBudget(options: NormalizeWorkshopImageOptions, now: number): Readonly<{
   deadlineAt: number;
   signal?: AbortSignal;
 }> {
   const timeoutMs = requireWorkshopImageComputeTimeout(options.timeoutMs);
   options.signal?.throwIfAborted();
   return Object.freeze({
-    deadlineAt: Date.now() + timeoutMs,
+    deadlineAt: now + timeoutMs,
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
 }
@@ -114,9 +115,9 @@ function requireBudget(options: NormalizeWorkshopImageOptions): Readonly<{
 function assertBudget(budget: Readonly<{
   deadlineAt: number;
   signal?: AbortSignal;
-}>): void {
+}>, now: number): void {
   budget.signal?.throwIfAborted();
-  if (Date.now() > budget.deadlineAt) {
+  if (now > budget.deadlineAt) {
     throw new WorkshopImageError(
       'NORMALIZATION_FAILED',
       'Source image normalization exceeded its compute deadline',
@@ -214,9 +215,15 @@ const transform = Effect.fn('workshop.image-normalizer.transform')(function* (
 
 export function normalizeWorkshopImage(
   input: NormalizeWorkshopImageInput,
-  options: NormalizeWorkshopImageOptions = {},
+  { runner, ...options }: NormalizeWorkshopImageOptions & Readonly<{
+    /** Its clock measures the compute deadline; tests pass a virtual one. */
+    runner?: EffectRunner;
+  }> = {},
 ): Promise<NormalizedWorkshopImage> {
-  return runPromise(normalize(input, options), options.signal === undefined ? {} : { signal: options.signal });
+  return runPromise(normalize(input, options), {
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+    ...(runner === undefined ? {} : { runner }),
+  });
 }
 
 const normalize = Effect.fn('workshop.image-normalizer.normalize')(function* (
@@ -226,10 +233,7 @@ const normalize = Effect.fn('workshop.image-normalizer.normalize')(function* (
   const signature = requireWorkshopImageInput(input);
   if (
     (signature === 'image/png' && isAnimatedPng(input.bytes))
-    || (
-      signature === 'image/webp'
-      && inspectWebpChunks(input.bytes).animated
-    )
+    || (signature === 'image/webp' && isAnimatedWebp(input.bytes))
   ) {
     return yield* Effect.fail(new WorkshopImageError(
       'SOURCE_ANIMATION_NOT_ALLOWED',
@@ -237,7 +241,7 @@ const normalize = Effect.fn('workshop.image-normalizer.normalize')(function* (
     ));
   }
 
-  const budget = requireBudget(options);
+  const budget = requireBudget(options, yield* Clock.currentTimeMillis);
   const sourceInfo = requireRasterInfo(yield* portStep(() => env.IMAGES.info(imageStream(input.bytes))).pipe(
     Effect.mapError((error) => sourceProviderFailure(
       error,
@@ -251,7 +255,7 @@ const normalize = Effect.fn('workshop.image-normalizer.normalize')(function* (
       'Decoded source media type does not match the image signature',
     ));
   }
-  assertBudget(budget);
+  assertBudget(budget, yield* Clock.currentTimeMillis);
   requireWorkshopImageDimensions(sourceInfo.width, sourceInfo.height);
 
   const [normalized, lqip] = yield* Effect.all([
@@ -278,7 +282,7 @@ const normalize = Effect.fn('workshop.image-normalizer.normalize')(function* (
       },
     ),
   ], { concurrency: 'unbounded' });
-  assertBudget(budget);
+  assertBudget(budget, yield* Clock.currentTimeMillis);
 
   const normalizedInfo = inspectNormalizedWebp(normalized, {
     lossless: true,
@@ -301,8 +305,8 @@ const normalize = Effect.fn('workshop.image-normalizer.normalize')(function* (
     WORKSHOP_IMAGE_LQIP_MAX_EDGE,
     'lqip_frame_projection',
   );
-  const digest = yield* portStep(() => sha256(normalized));
-  assertBudget(budget);
+  const digest = yield* portStep(() => digestSha256Hex(normalized));
+  assertBudget(budget, yield* Clock.currentTimeMillis);
 
   const metadata = normalizedPrivateImageMetadataSchemaV1.parse({
     normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,

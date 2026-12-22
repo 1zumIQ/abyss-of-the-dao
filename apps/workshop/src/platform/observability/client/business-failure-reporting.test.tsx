@@ -160,7 +160,7 @@ function previewSession(registryResources: WorkshopPreviewRegistryResourceBytesP
   return new WorkshopPreviewSession({
     workerFactory: releasePlanWorker,
     registryBytes: { loadForWorker: async () => ({
-      source: 'current', descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]),
+      descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]),
     }) },
     registryResources,
     lifecycleTarget: null,

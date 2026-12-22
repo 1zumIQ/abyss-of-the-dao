@@ -167,7 +167,6 @@ function createSession(answers: WorkerAnswers): WorkshopPreviewSession {
     workerFactory: () => createWorker(answers),
     registryBytes: {
       loadForWorker: async () => ({
-        source: 'current',
         descriptorBytes: new Uint8Array([1]),
         indexBytes: new Uint8Array([2]),
       }),

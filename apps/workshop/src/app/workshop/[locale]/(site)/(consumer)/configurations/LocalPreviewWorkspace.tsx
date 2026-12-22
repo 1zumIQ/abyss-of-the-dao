@@ -1,4 +1,5 @@
 'use client';
+import type { ConfigurationSurface } from '@daoyuan/previewer/view-model';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
@@ -18,7 +19,6 @@ import { TavernTaskLine } from '@daoyuan/previewer/workshop/panel/TavernTaskLine
 import { ConfigurationPageWorkbench } from '@daoyuan/previewer/workshop/panel/ConfigurationPageWorkbench';
 import type { ConfigurationEmptyCanvasFile } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import { useRepairFeedback } from '@daoyuan/previewer/workshop/panel/useRepairFeedback';
-import { workshopPreviewHeaderStats } from '@daoyuan/previewer/workshop/panel/presentation';
 import {
   useEphemeralFileSelection,
   type EphemeralFileSelection,
@@ -35,7 +35,7 @@ import {
 import { useHistoryEntryState } from '@daoyuan/workshop-client/shell/use-history-entry-state';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
-import { useConfigurationMediaQuery } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
+import { useMediaQuery } from '@daoyuan/ui/use-media-query';
 
 import styles from './local-preview-workspace.module.css';
 
@@ -68,10 +68,10 @@ function LocalPreviewWorkspaceLayout({
   previewAction?: ReactNode;
   selection: EphemeralFileSelection;
   setup?: ReactNode;
-  surface: 'file' | 'tavern';
+  surface: ConfigurationSurface;
 }>) {
   const translateCopy = useTranslations(messages);
-  const phone = useConfigurationMediaQuery(PHONE_QUERY, false);
+  const phone = useMediaQuery(PHONE_QUERY, false);
   const mobileMenu = useMemo(() => (mobileMenuItems.length > 0 ? {
     label: translateCopy("localpreviewpageheader.mobileMenu"),
     items: mobileMenuItems,
@@ -85,11 +85,7 @@ function LocalPreviewWorkspaceLayout({
   );
   const busy = selection.importing;
   const repairFeedback = useRepairFeedback();
-  const { card, projection } = preview.state;
-  const headerStats = useMemo(
-    () => workshopPreviewHeaderStats(card, projection.packages, projection.diff.summary.changedNodes, translatePreview),
-    [card, projection.packages, projection.diff.summary.changedNodes, translatePreview],
-  );
+  const { analysis, projection } = preview.state;
   const previewFeedback = preview.actionError !== null || preview.registry.status === 'unavailable' ? (
     <WorkshopPreviewFailureNotices
       presentMessage={preview.presentMessage}
@@ -111,7 +107,7 @@ function LocalPreviewWorkspaceLayout({
       className="sr-only"
       role="status"
     >
-      {getLocalPreviewDiagnosticOverlayCopy(projection.overlay, projection.graph.verdict, translatePreview).title}
+      {getLocalPreviewDiagnosticOverlayCopy(projection.overlay, analysis, translatePreview).title}
     </p>
   );
 
@@ -146,7 +142,6 @@ function LocalPreviewWorkspaceLayout({
           emptyCanvas={emptyCanvas}
           feedback={repairFeedback.message}
           fileName={selection.selectedFileName}
-          headerStats={headerStats}
           heading={(
             <>
               <h1 id="local-preview-page-title">{translateCopy("localpreviewpageheader.configuration")}</h1>
@@ -201,7 +196,7 @@ export function LocalPreviewWorkspaceView({
     previewAction,
   }: Readonly<{
     action: ReactNode;
-    details: ReactNode;
+    details?: ReactNode;
     input?: ReactNode;
     emptyCanvas?: ConfigurationEmptyCanvasFile;
     mobileAction: ReactNode;

@@ -65,11 +65,11 @@ export function wikiPublishedDatasets(
 }
 
 /**
- * `started`: one run of the sole-writer Workflow was created. `unavailable`:
- * this environment has no namespace or Wiki catalog pointer to publish to. `failed`: the start was
- * reported and the scheduled run publishes whatever is selected.
+ * `started`: one run of the sole-writer Workflow was created. `not_started`:
+ * this environment has no namespace or Wiki catalog pointer to publish to, or the start failed,
+ * was reported here, and the scheduled run publishes whatever is selected.
  */
-export type WikiPublicationStart = 'started' | 'unavailable' | 'failed';
+export type WikiPublicationStart = 'started' | 'not_started';
 
 /** Where each origin's request runs, and what its report can be correlated by. */
 type WikiPublicationRequestContext = Pick<WorkshopFailureContext, 'boundary' | 'executionId' | 'workItemId'>;
@@ -86,7 +86,7 @@ function startWikiPublicationRun(
   context: WikiPublicationRequestContext,
 ): Effect.Effect<WikiPublicationStart> {
   return Effect.suspend(() => {
-    if (wikiPublishedDatasets(environment) === null) return Effect.succeed('unavailable' as const);
+    if (wikiPublishedDatasets(environment) === null) return Effect.succeed('not_started' as const);
     return portStep(() => environment.WIKI_PUBLICATION_WORKFLOW.create({
       params: wikiPublicationWorkflowInputCodec.encode(input),
     })).pipe(Effect.match({
@@ -99,7 +99,7 @@ function startWikiPublicationRun(
           operation: input.task === 'retain' ? 'start_wiki_retention' : 'start_wiki_publication',
           ...context,
         });
-        return 'failed' as const;
+        return 'not_started' as const;
       },
     }));
   });

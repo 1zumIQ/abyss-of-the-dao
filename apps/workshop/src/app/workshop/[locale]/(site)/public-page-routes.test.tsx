@@ -26,7 +26,6 @@ const routeState = vi.hoisted(() => {
     loadExactRelease: vi.fn(),
     loadPackage: vi.fn(),
     loadPublisher: vi.fn(),
-    requestDirectory: vi.fn(),
     missing,
     notFound: vi.fn((): never => {
       throw notFoundError;
@@ -39,10 +38,6 @@ vi.mock('next/navigation', () => ({
   notFound: routeState.notFound,
 }));
 
-vi.mock('#workshop/provider/public-directory-request', () => ({
-  waitForWorkshopPublicDirectoryRequest: routeState.requestDirectory,
-}));
-
 vi.mock('../../_lib/public-registry', () => ({
   isPublicRegistryNotFound: (error: unknown) => error === routeState.missing,
   loadExactPublicPackageRelease: routeState.loadExactRelease,
@@ -53,7 +48,6 @@ vi.mock('../../_lib/public-registry', () => ({
 
 describe('Workshop public page routes', () => {
   beforeEach(() => {
-    routeState.requestDirectory.mockReset().mockResolvedValue(undefined);
     routeState.loadDirectory.mockRejectedValue(routeState.missing);
     routeState.loadExactRelease.mockRejectedValue(routeState.missing);
     routeState.loadPackage.mockRejectedValue(routeState.missing);
@@ -106,18 +100,10 @@ describe('Workshop public page routes', () => {
   });
 
   it('renders the default directory projection with no URL state dependency', async () => {
-    const order: string[] = [];
-    routeState.requestDirectory.mockImplementation(async () => {
-      order.push('request-boundary');
-    });
-    routeState.loadDirectory.mockImplementation(async () => {
-      order.push('registry-read');
-      return { items: [] };
-    });
+    routeState.loadDirectory.mockResolvedValue({ items: [] });
 
     await expect(WorkshopDirectoryProjection()).resolves.not.toBe(undefined);
 
-    expect(order).toEqual(['request-boundary', 'registry-read']);
     expect(routeState.loadDirectory).toHaveBeenCalledWith(null, 'all', null, null);
     expect(routeState.notFound).not.toHaveBeenCalled();
   });
@@ -125,7 +111,6 @@ describe('Workshop public page routes', () => {
   it('delivers the directory shell before the Registry read starts', () => {
     expect(WorkshopDirectoryPage()).not.toBeInstanceOf(Promise);
 
-    expect(routeState.requestDirectory).not.toHaveBeenCalled();
     expect(routeState.loadDirectory).not.toHaveBeenCalled();
   });
 

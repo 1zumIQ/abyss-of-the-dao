@@ -8,18 +8,15 @@ import {
   createDrizzleWorkshopAdministrationNavigationReaders,
   createWorkshopAdministrationNavigationRead,
 } from '@daoyuan/workshop-administration/server/navigation';
+import { privateObjectHeldByReadyUpload } from '@daoyuan/assets/server/private-image-gc-transition';
 import { countWaitingReviewSubmissions } from '@daoyuan/review/server/waiting-submissions';
 import { countUnresolvedWikiGenerationFailures } from '@daoyuan/wiki-authoring/server/generation-runs';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   listOverdueScriptReviewReportCleanupPackages,
 } from '@daoyuan/script-review/server/drizzle-report-cleanup-administration';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
-import {
-  WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
-  hasNoRequestBody,
-} from '@/app/workshop/api/_lib/http';
+import { WORKSHOP_ADMIN_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 
 import {
   projectWorkshopPublisherAdminHttpError,
@@ -29,6 +26,8 @@ import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { hasNoQueryParameters, hasNoRequestBody } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -47,7 +46,7 @@ export function createWorkshopAdministrationNavigationHttpHandlers(
   return Object.freeze({
     getNavigation(request: Request): Promise<Response> {
       return runPromise(Effect.gen(function* () {
-        if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+        if (!isWorkshopZoneEnabled(dependencies.environment)) {
           return workshopPublisherAdminHttpError('NOT_FOUND');
         }
         if (
@@ -59,8 +58,7 @@ export function createWorkshopAdministrationNavigationHttpHandlers(
         }
         return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
           const view = yield* portStep(() => dependencies.readNavigation(request, dependencies.environment));
-          return workshopBrowserJsonResponse(
-            workshopAdministrationNavigationResponseCodec.currentSchema,
+          return workshopValidatedBrowserJsonResponse(
             workshopAdministrationNavigationResponseCodec.encode(view),
             { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
           );
@@ -84,6 +82,7 @@ export const workshopAdministrationNavigationHttpHandlers =
         countPendingReviews: countWaitingReviewSubmissions,
       }, {
         listOverdueScriptReviewReportCleanupPackages,
+        privateObjectHeldByReadyUpload,
       }, {
         countFailedWikiRuns: (transaction, now, limit) => (
           countUnresolvedWikiGenerationFailures(transaction, now, limit)

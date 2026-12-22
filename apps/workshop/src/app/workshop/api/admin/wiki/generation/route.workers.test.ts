@@ -10,6 +10,9 @@ const { readActor } = vi.hoisted(() => ({ readActor: vi.fn() }));
 vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
   createWorkshopRegistryBackedRequestIdentity: () => ({ readActor }),
 }));
+vi.mock('@/platform/database', () => ({ withWorkshopDb: vi.fn() }));
+vi.mock('@/platform/registry/materialized-runtime', () => ({ loadWorkshopAvailableReleaseDocument: vi.fn() }));
+vi.mock('#workshop/provider/wiki-publication', () => ({ requestWikiEditorPublication: vi.fn() }));
 vi.mock('#workshop/provider/wiki-generation', () => ({
   startWorkshopWikiGeneration: vi.fn(), runWorkshopWikiGenerationOperation: vi.fn(),
 }));

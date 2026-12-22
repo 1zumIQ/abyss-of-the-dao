@@ -68,7 +68,8 @@ function NotificationAdministrationPersonLink({ publisherId, className, children
 }
 
 /** The copyable facts of a notification request's failure, as `recordFailure` filed it. */
-const describeFailure: NotificationAdministrationHost['describeFailure'] = (failure) => (
+type FailureProps = ComponentProps<NotificationAdministrationHost['FailureDetails']>;
+const describeFailure = (failure: FailureProps['failure']) => (
   workshopClientFailureDetails(failure, workshopRequestFailureContext(
     failure,
     // Only a refusal the page raised itself, such as a missing sign-in, was never filed.
@@ -76,6 +77,10 @@ const describeFailure: NotificationAdministrationHost['describeFailure'] = (fail
     failure,
   ))
 );
+
+function NotificationAdministrationFailureDetails({ failure }: FailureProps) {
+  return <FailureDetails {...describeFailure(failure)} />;
+}
 
 /**
  * The administration pages' own failure, sign-in and not-allowed states, in the frame. They choose
@@ -109,19 +114,16 @@ const workshopNotificationAdministrationHost: NotificationAdministrationHost = O
   PersonLink: NotificationAdministrationPersonLink,
   DataFailure: NotificationAdministrationDataFailure,
   StaleData: NotificationAdministrationStaleData,
-  FailureDetails,
+  FailureDetails: NotificationAdministrationFailureDetails,
   useSessionKey: useWorkshopSessionKey,
   recordFailure: (error, { operation, ...request }) => recordWorkshopRequestFailure(
     error,
     { subsystem: 'administration', operation },
     { status: error.status, code: error.code, failureId: error.failureId, ...request },
   ),
-  describeFailure,
 });
 
-export function WorkshopNotificationAdministration({ accessFailure }: Readonly<{
-  accessFailure?: 'loginRequired' | 'denied';
-}>) {
+export function WorkshopNotificationAdministration({ accessFailure }: ComponentProps<typeof NotificationAdministrationPage>) {
   return (
     <NotificationAdministrationHostProvider host={workshopNotificationAdministrationHost}>
       <NotificationAdministrationPage accessFailure={accessFailure} />

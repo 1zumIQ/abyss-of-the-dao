@@ -1,6 +1,10 @@
 import 'server-only';
 
 import {
+  DownloadRankingMaxPageSize,
+  downloadRankingPageCodec,
+  packageDownloadCountCodec,
+  packageDownloadCountsCodec,
   registryDownloadRankingsApiPath,
   registryPackageDownloadCountApiPath,
   registryPackageDownloadCountsApiPath,
@@ -25,6 +29,7 @@ import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
@@ -54,7 +59,7 @@ function parseDownloadRankingPageRequest(
       || url.searchParams.getAll('ps').length !== 1
       || url.searchParams.getAll('pn').length !== 1
     ) return null;
-    const pageSize = canonicalPositiveInteger(url.searchParams.get('ps'), 100);
+    const pageSize = canonicalPositiveInteger(url.searchParams.get('ps'), DownloadRankingMaxPageSize);
     const pageNumber = canonicalPositiveInteger(
       url.searchParams.get('pn'),
       Number.MAX_SAFE_INTEGER,
@@ -96,7 +101,7 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
   service: DownloadRankingService;
 }>) {
   function admit(request: Request): Response | null {
-    if (options.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    if (!isWorkshopZoneEnabled(options.environment)) {
       return workshopRegistryHttpError('NOT_FOUND');
     }
     return acceptsReadMethod(request) ? null : workshopRegistryHttpError('INVALID_REQUEST');
@@ -105,13 +110,14 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
   function respond<Data>(
     request: Request,
     operation: string,
+    { schemaVersion }: Readonly<{ schemaVersion: number }>,
     read: () => Promise<Readonly<{ data: Data; cache: DownloadRankingSnapshotRead }>>,
   ): Promise<Response> {
     return runPromise(Effect.gen(function* () {
       return yield* portStep(() => respondWorkshopRoute('registry', Effect.gen(function* () {
         const { data, cache } = yield* portStep(() => read());
         const headers = publicCacheHeaders(cache);
-        const { json } = encodeValidatedWorkshopBrowserJson({ schemaVersion: 1, data });
+        const { json } = encodeValidatedWorkshopBrowserJson({ schemaVersion, data });
         return statsJsonResponse(request, json, headers, request.method === 'HEAD');
       }), {
         request,
@@ -131,6 +137,7 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
       return yield* portStep(() => respond(
         request,
         'get_download_rankings',
+        downloadRankingPageCodec,
         () => options.service.readPage(query),
       ));
     }));
@@ -159,6 +166,7 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
       return yield* portStep(() => respond(
         request,
         'get_package_count',
+        packageDownloadCountCodec,
         () => options.service.readPackage(packageId.data),
       ));
     }));
@@ -192,6 +200,7 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
       return yield* portStep(() => respond(
         request,
         'get_package_counts',
+        packageDownloadCountsCodec,
         () => options.service.readPackages(packageIds),
       ));
     }));

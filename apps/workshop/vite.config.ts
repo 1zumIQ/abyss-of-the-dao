@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import { developmentInspectorPort } from '@daoyuan/config/development-ports';
 import { setPreviewRouteHost } from '@daoyuan/workers-builds/wrangler-source';
-import { vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
-import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
+import { SENTRY_SOURCE_MAPS_ENV, vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
+import { assertCloudflarePlatform } from '@daoyuan/schema/platform-provider';
 import { imagesOptimizer } from '@vinext/cloudflare/images/images-optimizer';
 import { defineConfig, type Alias, type Plugin } from 'vite';
 import vinext from 'vinext';
@@ -24,7 +24,7 @@ import {
   workshopDevelopmentBase,
 } from './tooling/environment/cloudflare-development-base';
 
-resolvePlatformProvider(
+assertCloudflarePlatform(
   process.env,
   'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER',
 );
@@ -149,11 +149,6 @@ const cloudflareProviderAliases = Object.entries(workshopPackage.imports)
     }];
   })
   .sort((left, right) => Number(left.find instanceof RegExp) - Number(right.find instanceof RegExp));
-const cloudflareSharedRuntimeEnvironment = fileURLToPath(new URL(
-  './src/platform/providers/cloudflare/shared-runtime-environment.ts',
-  import.meta.url,
-));
-
 /**
  * The Agents SDK imports its optional `just-bash` peer only to run skill
  * scripts, which Script Review does not enable, so the Worker bundles a module
@@ -258,7 +253,7 @@ function enforceCloudflareBundleBoundaries(): Plugin {
 }
 
 export default defineConfig(({ command }) => ({
-  build: { sourcemap: process.env.DAOYUAN_SENTRY_SOURCE_MAPS === 'true' ? 'hidden' : false },
+  build: { sourcemap: process.env[SENTRY_SOURCE_MAPS_ENV] === 'true' ? 'hidden' : false },
   // Development modules and HMR must stay inside the Workshop zone too.
   // assetPrefix only names built assets; Vite's source URLs use base instead.
   base: command === 'serve' ? WORKSHOP_DEVELOPMENT_ASSET_BASE : '/',
@@ -276,7 +271,6 @@ export default defineConfig(({ command }) => ({
     // environment without leaking Worker package conditions into the browser.
     alias: [
       ...cloudflareProviderAliases,
-      { find: '@daoyuan/schema/runtime-environment', replacement: cloudflareSharedRuntimeEnvironment },
     ],
   },
   environments: {

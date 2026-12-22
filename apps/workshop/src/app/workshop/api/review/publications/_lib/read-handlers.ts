@@ -1,12 +1,10 @@
 import 'server-only';
 
-import { z } from 'zod';
-import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
+import { rejectMissingWorkshopActor } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   workshopReadOnlyRequestIdentity,
 } from '@/app/workshop/_lib/read-only-request-identity';
 import {
-  getWorkshopPublicationStatusCommandSchemaV1,
   workshopPublicationStatusResponseSchemaV1,
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
 } from '@daoyuan/publication/domain/browser-transport';
@@ -17,8 +15,6 @@ import {
 } from '@/platform/review/publication-reads';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
-  hasNoRequestBody,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
@@ -26,29 +22,29 @@ import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/bro
 import { parseWorkshopPublicationOperationsQuery } from './query';
 import {
   projectWorkshopPublicationHttpError,
+  publicationActorDenials,
+  publicationParametersSchema,
   workshopPublicationHttpError,
 } from './http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { hasNoQueryParameters, hasNoRequestBody } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
-const publicationParametersSchema = z.strictObject({
-  releasePublicationId: getWorkshopPublicationStatusCommandSchemaV1
-    .shape.data.shape.releasePublicationId,
+/** The actor a publication read needs; a request without one is refused as the identity owner decides. */
+const readPublicationActor = Effect.fn('workshop.api.read-publication-actor')(function* (request: Request) {
+  const actor = yield* portStep(() => workshopReadOnlyRequestIdentity.readActor(request, process.env));
+  return actor ?? (yield* portStep(() => (
+    rejectMissingWorkshopActor(request, publicationActorDenials, process.env)
+  )));
 });
 
-function authenticationRequired(): WorkshopIdentityError {
-  return new WorkshopIdentityError(
-    'AUTHENTICATION_REQUIRED',
-    'A verified Discord session is required for Workshop publication review',
-  );
-}
-
 function disabled(): Response | null {
-  return process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true'
+  return isWorkshopZoneEnabled(process.env)
     ? null
     : workshopPublicationHttpError('NOT_FOUND');
 }
@@ -70,8 +66,7 @@ export function getWorkshopPublicationStatusHttpHandler(
       return workshopPublicationHttpError('INVALID_REQUEST');
     }
     return yield* portStep(() => respondWorkshopRoute('publication', Effect.gen(function* () {
-      const actor = yield* portStep(() => workshopReadOnlyRequestIdentity.readActor(request, process.env));
-      if (!actor) return yield* Effect.fail(authenticationRequired());
+      const actor = yield* readPublicationActor(request);
       const status = yield* portStep(() => readWorkshopPublicationStatus(
         actor,
         parameters.releasePublicationId,
@@ -103,8 +98,7 @@ export function listWorkshopPublicationOperationsHttpHandler(
       return workshopPublicationHttpError('INVALID_REQUEST');
     }
     return yield* portStep(() => respondWorkshopRoute('publication', Effect.gen(function* () {
-      const actor = yield* portStep(() => workshopReadOnlyRequestIdentity.readActor(request, process.env));
-      if (!actor) return yield* Effect.fail(authenticationRequired());
+      const actor = yield* readPublicationActor(request);
       const operations = yield* portStep(() => listWorkshopPublicationOperations(actor, query));
       return workshopBrowserJsonResponse(reviewPublicationTasksResponseSchemaV1, {
         schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,

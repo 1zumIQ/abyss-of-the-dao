@@ -57,7 +57,7 @@ describe('Workshop bounded JSON request bodies', () => {
         const result = await parseJson(streamedJsonRequest(chunksAt(bytes, cuts)), anyJson, { maxBytes });
 
         if (bytes.byteLength > maxBytes) {
-          expect(result).toEqual({ ok: false, code: 'PAYLOAD_TOO_LARGE', status: 413 });
+          expect(result).toEqual({ ok: false, code: 'PAYLOAD_TOO_LARGE' });
         } else {
           expect(result).toEqual({ ok: true, value: JSON.parse(text) });
         }
@@ -113,7 +113,7 @@ describe('Workshop bounded JSON request bodies', () => {
           maxBytes: bytes.byteLength,
         });
 
-        expect(result).toEqual({ ok: false, code: 'INVALID_REQUEST', status: 400 });
+        expect(result).toEqual({ ok: false, code: 'INVALID_REQUEST' });
       }),
       { numRuns: 200, seed: 20261210 },
     );
@@ -139,7 +139,7 @@ describe('Workshop bounded JSON request bodies', () => {
         await expect(parseJson(streamedJsonRequest(body, accepted), anyJson))
           .resolves.toEqual({ ok: true, value: { value: 1 } });
         await expect(parseJson(streamedJsonRequest(body, refused), anyJson))
-          .resolves.toEqual({ ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', status: 415 });
+          .resolves.toEqual({ ok: false, code: 'UNSUPPORTED_MEDIA_TYPE' });
       }),
       { numRuns: 150, seed: 20261211 },
     );

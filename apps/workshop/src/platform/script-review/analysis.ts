@@ -8,7 +8,7 @@ import {
 import { createDrizzleScriptReviewAttemptPersistence } from '@daoyuan/script-review/server/drizzle-persistence';
 import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
 import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
-import { createWorkshopRuntimeDatabaseExecutor } from '@/platform/database';
+import { createWorkshopTransactionRunner } from '@/platform/database';
 import { workshopScriptReviewOriginals } from '@/platform/replacements/runtime';
 
 /**
@@ -20,9 +20,6 @@ export function createWorkshopScriptReviewAnalysis(runtime: Omit<
   ScriptReviewAgentAnalysisRuntime<WorkshopDatabaseTransaction>,
   'persistence' | 'runTransaction' | 'reportStore'
 >) {
-  // A Workflow step must release its Neon WebSocket before its callback
-  // settles, so each transaction opens its own operation-scoped session.
-  const runDatabaseOperation = createWorkshopRuntimeDatabaseExecutor();
   const persistence = createDrizzleScriptReviewAttemptPersistence({
     entryContent: (packageRecordId) => createEntryContentResolver({
       privateStore: createWorkshopBlobPlatform().privateStore,
@@ -30,13 +27,11 @@ export function createWorkshopScriptReviewAnalysis(runtime: Omit<
     }),
     replacementOriginals: workshopScriptReviewOriginals,
   });
-  const runTransaction = <Result>(operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>) => (
-    runDatabaseOperation((workshopDatabase) => workshopDatabase.transaction(operation))
-  );
   return createScriptReviewAgentAnalysis<WorkshopDatabaseTransaction>({
     ...runtime,
     persistence,
-    runTransaction,
+    // A Workflow step must release its database session before its callback settles.
+    runTransaction: createWorkshopTransactionRunner(),
     reportStore: createWorkshopBlobPlatform().privateStore,
   });
 }

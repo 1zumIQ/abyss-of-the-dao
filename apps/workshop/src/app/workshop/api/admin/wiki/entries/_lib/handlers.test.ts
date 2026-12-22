@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { wikiEntryDocumentCodec } from '@daoyuan/content/wiki-dataset';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
-import { wikiEntryDocumentRevision } from '@daoyuan/wiki-authoring/publication';
+import { readWikiEntryRevisionDocument } from '@daoyuan/wiki-authoring/publication';
 import type { WikiEntryEditorState } from '@daoyuan/wiki-authoring/server/entry-editor';
 import {
   WIKI_REVISION_CONFLICT_CODE,
@@ -16,7 +16,9 @@ import {
 } from '@daoyuan/content/wiki-dataset/entry-content';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import {
+  enabledWorkshopEnvironment,
   expectPrivateNoStore,
+  fromForeignOrigin,
   inexactZoneFlagEnvironment,
   jsonMutationRequest,
   unobservedParams,
@@ -139,8 +141,7 @@ function state(overrides: Partial<WikiEntryEditorState> = {}): WikiEntryEditorSt
 
 function handlers(overrides: Partial<Dependencies> = {}) {
   const dependencies = {
-    environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-    evaluateMutationRequest: vi.fn(() => ({ ok: true as const })),
+    environment: enabledWorkshopEnvironment,
     requireAccess: vi.fn(async () => actor),
     database: ((operation: (database: never) => Promise<unknown>) => operation({} as never)) as Dependencies['database'],
     readWork: vi.fn(async () => work),
@@ -153,7 +154,7 @@ function handlers(overrides: Partial<Dependencies> = {}) {
       pending: 0,
     })),
     requestPublication: vi.fn(async () => 'started' as const),
-    readPublishedRevision: vi.fn(async () => wikiEntryDocumentRevision(headDocument)),
+    readPublishedRevision: vi.fn(async () => readWikiEntryRevisionDocument(headDocument)!.revision),
     ...overrides,
   } satisfies Dependencies;
   return { ...dependencies, http: createWikiEntryEditorHttpHandlers(dependencies) };
@@ -199,7 +200,7 @@ describe.each([
       http.listPackageEntries(request, params)
     )],
 ] as const)('Wiki entry %s zone gate', (_name, buildRequest, call) => {
-  it('fails closed before the mutation boundary, access, params, or body', async () => {
+  it('fails closed before access, params, or body', async () => {
     const subject = handlers({ environment: inexactZoneFlagEnvironment });
     const params = unobservedParams();
     const request = buildRequest();
@@ -209,7 +210,6 @@ describe.each([
     expect(response.status).toBe(404);
     expect(request.bodyUsed).toBe(false);
     expect(params.then).not.toHaveBeenCalled();
-    expect(subject.evaluateMutationRequest).not.toHaveBeenCalled();
     expect(subject.requireAccess).not.toHaveBeenCalled();
   });
 });
@@ -254,6 +254,26 @@ describe('Wiki entry revision selection', () => {
       operationId, entryId, base: null, actorProfileId: actor, content, initial: { releaseId, images: [image] },
     });
     expect(subject.requestPublication).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes a first revision while images of other entries are still missing derivatives', async () => {
+    editor.readWikiEntryEditorState.mockResolvedValue(state({ head: null, public: false }));
+    const own = { entryId: `entry_${entryId}`, kind: 'worldbook' as const, images: [image], externalImageCount: 0 };
+    const subject = handlers({
+      prepareImages: vi.fn(async (_release, wanted) => wanted === own.entryId
+        ? { entries: [own], imageCount: 1, created: 1, reused: 0, pending: 0 }
+        : { entries: [own], imageCount: 400, created: 24, reused: 0, pending: 376 }),
+    });
+
+    const response = await subject.http.selectRevision(
+      post({ operationId, base: null, action: { type: 'save', content } }),
+      entryParams,
+    );
+
+    expect(response.status).toBe(200);
+    expect(revisions.saveWikiEntryRevision).toHaveBeenCalledWith(
+      expect.anything(), expect.objectContaining({ initial: { releaseId, images: [image] } }),
+    );
   });
 
   it('saves over a head without reading the release', async () => {
@@ -302,24 +322,20 @@ describe('Wiki entry revision selection', () => {
     expect(subject.requestPublication).not.toHaveBeenCalled();
   });
 
-  // A start that failed, and an environment without a Dataset namespace.
-  it.each(['failed', 'unavailable'] as const)(
-    'answers the committed revision when the publication request is %s',
-    async (start) => {
-      revisions.restoreWikiEntryRevision.mockResolvedValue({
-        status: 'selected', revision: { ...revision, revisionId: operationId },
-      });
+  it('answers the committed revision when no publication run started', async () => {
+    revisions.restoreWikiEntryRevision.mockResolvedValue({
+      status: 'selected', revision: { ...revision, revisionId: operationId },
+    });
 
-      const response = await handlers({ requestPublication: vi.fn(async () => start) }).http.selectRevision(
-        post({ operationId, base: headId, action: { type: 'restore', revisionId: headId } }),
-        entryParams,
-      );
+    const response = await handlers({ requestPublication: vi.fn(async () => 'not_started' as const) }).http.selectRevision(
+      post({ operationId, base: headId, action: { type: 'restore', revisionId: headId } }),
+      entryParams,
+    );
 
-      expect(response.status).toBe(200);
-      expect(wikiEntryRevisionMutationResponseSchema.parse(await response.json()).data)
-        .toEqual({ revisionId: operationId, publication: 'not_started' });
-    },
-  );
+    expect(response.status).toBe(200);
+    expect(wikiEntryRevisionMutationResponseSchema.parse(await response.json()).data)
+      .toEqual({ revisionId: operationId, publication: 'not_started' });
+  });
 
   it('answers 503 without writing when no available release holds a first revision\'s entry', async () => {
     editor.readWikiEntryEditorState.mockResolvedValue(state({ head: null, initialSource: null, public: false }));
@@ -350,14 +366,12 @@ describe('Wiki entry revision selection', () => {
   });
 
   it.each([
-    ['moderation access is denied', {
+    ['moderation access is denied', (request: Request) => request, {
       requireAccess: vi.fn(async () => { throw new WorkshopIdentityError('FORBIDDEN', 'denied'); }),
     }, 403],
-    ['the browser mutation boundary refuses the origin', {
-      evaluateMutationRequest: vi.fn(() => ({ ok: false as const, reason: 'ORIGIN_MISMATCH' as never })),
-    }, 404],
-  ] as const)('writes nothing when %s', async (_label, overrides, status) => {
-    const request = post({ operationId, base: headId, action: { type: 'save', content } });
+    ['the browser mutation boundary refuses the origin', fromForeignOrigin, {}, 404],
+  ] as const)('writes nothing when %s', async (_label, sent, overrides, status) => {
+    const request = sent(post({ operationId, base: headId, action: { type: 'save', content } }));
 
     const response = await handlers(overrides).http.selectRevision(request, entryParams);
 
@@ -421,7 +435,7 @@ describe('Wiki entry editor reads', () => {
     ['an unreadable publication', undefined, true, 'unknown'],
   ] as const)('compares the selection with %s in the catalog', async (_label, published, isPublic, expected) => {
     editor.readWikiEntryEditorState.mockResolvedValue(state({ public: isPublic }));
-    const revisionOf = published === 'head' ? wikiEntryDocumentRevision(headDocument) : published;
+    const revisionOf = published === 'head' ? readWikiEntryRevisionDocument(headDocument)!.revision : published;
     const subject = handlers({ readPublishedRevision: vi.fn(async () => revisionOf) });
 
     const response = await subject.http.getEntry(get(), entryParams);
@@ -444,14 +458,13 @@ describe('Wiki entry editor reads', () => {
   it('heads a work\'s entries with the work and names them by the highest available release', async () => {
     editor.readWikiPackageEntries.mockResolvedValue({
       packageId,
-      withdrawn: false,
       release: { releaseId, version: '1.0.0', displayName: 'Pack' },
       entries: [{
         entryId,
         kind: 'lore',
         head: {
           revisionId: headId, title: 'Sect', visibility: 'listed', contentAuthor: 'human',
-          sourceReleaseId: '018f0000-0000-7000-8000-0000000000ab', sourceCurrent: false,
+          sourceCurrent: false,
         },
       }],
     });
@@ -494,7 +507,7 @@ describe('Wiki entry editor reads', () => {
   });
 
   it('answers 404 for a package whose work cannot be read', async () => {
-    editor.readWikiPackageEntries.mockResolvedValue({ packageId, withdrawn: false, release: null, entries: [] });
+    editor.readWikiPackageEntries.mockResolvedValue({ packageId, release: null, entries: [] });
 
     const response = await handlers({ readWork: vi.fn(async () => null) }).http.listPackageEntries(
       get(`packages/${packageRecordId}/entries`), Promise.resolve({ packageRecordId }),

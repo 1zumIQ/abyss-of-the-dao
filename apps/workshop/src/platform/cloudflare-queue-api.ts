@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { portStep, withExchangeSignal } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 export type WorkshopCloudflareQueueSendOptions = Readonly<{
@@ -101,13 +101,9 @@ function cloudflareApiJson(
     options,
   );
   const progress: { responseStatus?: number } = {};
-  const exchange = Effect.suspend(() => {
-    // One signal for the request and its body, aborted when the deadline interrupts either.
-    const controller = new AbortController();
-    return readCloudflareApiJson(url, init, apiToken, phase, fetchImplementation, controller.signal, requestFailed, progress)
-      .pipe(Effect.onInterrupt(() => Effect.sync(() => { controller.abort(); })));
-  });
-  return exchange.pipe(Effect.timeoutOrElse({
+  return withExchangeSignal((signal) => (
+    readCloudflareApiJson(url, init, apiToken, phase, fetchImplementation, signal, requestFailed, progress)
+  )).pipe(Effect.timeoutOrElse({
     duration: REQUEST_TIMEOUT_MS,
     orElse: () => Effect.fail(progress.responseStatus === undefined
       ? requestFailed()

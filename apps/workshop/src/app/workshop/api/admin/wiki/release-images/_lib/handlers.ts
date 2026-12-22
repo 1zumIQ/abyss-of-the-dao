@@ -20,26 +20,19 @@ import {
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import {
-  evaluateWorkshopBrowserMutation,
-  type WorkshopBrowserMutationGuardResult,
-} from '@/app/workshop/api/_lib/browser-mutation';
-import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
   parseWorkshopJson,
 } from '@/app/workshop/api/_lib/http';
 import { loadWorkshopAvailableReleaseDocument } from '@/platform/registry/materialized-runtime';
 import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
 import { deriveReleaseImageOg } from '#workshop/provider/release-image-og';
 
-import {
-  projectWorkshopPublisherAdminHttpError,
-  workshopPublisherAdminHttpError,
-} from '../../../_lib/http';
-import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import { workshopPublisherAdminHttpError } from '../../../_lib/http';
+import { createWikiAdministrationGuard } from '../../_lib/guard';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -78,7 +71,6 @@ export const wikiReleaseImagesResponseSchema = z.strictObject({
 
 export type WikiReleaseImagesHandlerDependencies = Readonly<{
   environment: WorkshopEnvironment;
-  evaluateMutationRequest: (request: Request, environment: WorkshopEnvironment) => WorkshopBrowserMutationGuardResult;
   requireAccess: (request: Request, environment: WorkshopEnvironment) => Promise<unknown>;
   loadRelease: (
     identity: Readonly<{ packageId: string; version: string }>,
@@ -88,50 +80,31 @@ export type WikiReleaseImagesHandlerDependencies = Readonly<{
 }>;
 
 export function createWikiReleaseImagesHttpHandlers(dependencies: WikiReleaseImagesHandlerDependencies) {
+  const guard = createWikiAdministrationGuard(dependencies);
   return Object.freeze({
     /** Prepares the OG derivatives a release's entity images need and returns the complete images. */
     prepare(request: Request): Promise<Response> {
-      return runPromise(Effect.gen(function* () {
-        const { environment } = dependencies;
-        if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-          return workshopPublisherAdminHttpError('NOT_FOUND');
-        }
-        const boundary = dependencies.evaluateMutationRequest(request, environment);
-        if (!boundary.ok) {
-          return workshopPublisherAdminHttpError(
-            boundary.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
-          );
-        }
-        return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
-          yield* portStep(() => dependencies.requireAccess(request, environment));
-          if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
-            return workshopPublisherAdminHttpError('INVALID_REQUEST');
-          }
-          const command = yield* parseWorkshopJson(request, prepareCommandSchema);
-          if (!command.ok) return workshopPublisherAdminHttpError(command.code, command.status);
-          const { apply, ...identity } = command.value.data;
-          const release = yield* portStep(() => dependencies.loadRelease(identity));
-          if (release === null) return workshopPublisherAdminHttpError('NOT_FOUND');
-          const preparation = yield* portStep(() => prepareWikiReleaseImages({
-            contentBaseUrl: release.contentBaseUrl,
-            document: release.document,
-            publicStore: dependencies.publicStore(),
-            derive: dependencies.derive,
-            apply,
-            signal: request.signal,
-          }));
-          return workshopBrowserJsonResponse(
-            wikiReleaseImagesResponseSchema,
-            { schemaVersion: 1, data: { ...identity, ...preparation } },
-            { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
-          );
-        }), {
-          request,
-          subsystem: 'administration',
-          operation: 'prepare_wiki_release_images',
-          project: projectWorkshopPublisherAdminHttpError,
+      return runPromise(guard(request, 'prepare_wiki_release_images', 'POST', () => Effect.gen(function* () {
+        if (!hasNoQueryParameters(request)) return workshopPublisherAdminHttpError('INVALID_REQUEST');
+        const command = yield* parseWorkshopJson(request, prepareCommandSchema);
+        if (!command.ok) return workshopPublisherAdminHttpError(command.code);
+        const { apply, ...identity } = command.value.data;
+        const release = yield* portStep(() => dependencies.loadRelease(identity));
+        if (release === null) return workshopPublisherAdminHttpError('NOT_FOUND');
+        const preparation = yield* portStep(() => prepareWikiReleaseImages({
+          contentBaseUrl: release.contentBaseUrl,
+          document: release.document,
+          publicStore: dependencies.publicStore(),
+          derive: dependencies.derive,
+          apply,
+          signal: request.signal,
         }));
-      }));
+        return workshopBrowserJsonResponse(
+          wikiReleaseImagesResponseSchema,
+          { schemaVersion: 1, data: { ...identity, ...preparation } },
+          { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
+        );
+      })));
     },
   });
 }
@@ -140,7 +113,6 @@ const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 
 export const wikiReleaseImagesHttpHandlers = createWikiReleaseImagesHttpHandlers({
   environment: process.env,
-  evaluateMutationRequest: evaluateWorkshopBrowserMutation,
   requireAccess: (request, environment) => (
     requireWikiContentAdministrationAccess(request, requestIdentity, environment)
   ),

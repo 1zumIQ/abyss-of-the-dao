@@ -78,8 +78,6 @@ function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
     readActor: vi.fn(async () => moderator),
     withExistingActor: vi.fn(async (_request, callback) => ({
       actor: moderator,
-      created: false as const,
-      lookupKeyRotated: false,
       result: await callback(moderator, transaction),
     })),
     withMutationActor: vi.fn(async () => {

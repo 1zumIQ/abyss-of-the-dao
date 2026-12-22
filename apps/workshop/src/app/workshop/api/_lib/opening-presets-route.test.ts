@@ -52,7 +52,7 @@ beforeEach(() => {
   dependencies.withMutationActor.mockImplementation(async (_request, callback) => {
     const decision = await callback(actor, {});
     if (decision.status !== 'commit') throw decision.error;
-    return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+    return { actor, result: decision.value };
   });
   dependencies.read.mockResolvedValue({ draftId, revision: 3, openingPresets: {}, openingPresetOrder: [] });
   dependencies.update.mockResolvedValue({ draftId, revision: 4, changed: true, payloadBytes: 1024 });

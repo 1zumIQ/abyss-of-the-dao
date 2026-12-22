@@ -10,7 +10,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { renderWithNotificationOwner as render } from '../../../../../../../tooling/testing/notification-provider';
+import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
@@ -80,11 +80,11 @@ const selectJsonFile = workspace('select_json_file');
 const noFileSelected = workspace('no_file_selected');
 const configurationMap = workbench('map.label');
 
-/** The Worker verdict's own copy, as the command bar and Checks tab word it. */
+/** The session analysis's own copy, as the command bar and Checks tab word it. */
 function cardVerdict(state: WorkshopPreviewWorkerViewState) {
   return getLocalPreviewDiagnosticOverlayCopy(
     state.projection.overlay,
-    state.projection.graph.verdict,
+    state.analysis,
     (key, params) => translate(localPreviewGraphMessages, 'en', key, params),
   );
 }
@@ -228,13 +228,10 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
 
 let cardState: WorkshopPreviewWorkerViewState;
 
-function createPreview(
-  state = INITIAL_STATE,
-  source: 'current' | 'last-known-good' = 'current',
-) {
+function createPreview(state = INITIAL_STATE) {
   const value = createPreviewContextFixture(state, {
     presentMessage: (message, locale) => presentWorkshopPreviewUiMessage(message, locale, presentWorkshopRegistryFailure),
-    registry: { status: 'available', source, error: null },
+    registry: { status: 'available', error: null },
   });
   return { actions: value.actions, value };
 }
@@ -317,7 +314,6 @@ describe('LocalPreviewWorkspace', () => {
       ...preview.value,
       registry: {
         status: 'unavailable' as const,
-        source: null,
         error: {
           code: 'registry-unavailable' as const,
           category: 'registry' as const,
@@ -418,7 +414,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   it('undoes through the shared session', async () => {
-    const preview = createPreview(cardState, 'last-known-good');
+    const preview = createPreview(cardState);
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     await screen.findByRole('group', { name: configurationMap });

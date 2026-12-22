@@ -37,7 +37,7 @@ export function readWorkshopDraftSection<Locator, Result extends Readonly<Record
     const rejected = preflightAuthoringRead(request, process.env);
     if (rejected) return rejected;
     const parameters = yield* readWorkshopRouteParameters(params, section.parametersSchema);
-    if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
+    if (!parameters) return workshopAuthoringHttpError('NOT_FOUND');
     return yield* portStep(() => respondAuthoringRead(section.operation, request, () => runPromise(Effect.gen(function* () {
       const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
         request,
@@ -46,7 +46,7 @@ export function readWorkshopDraftSection<Locator, Result extends Readonly<Record
       ));
       const opened = outcome?.result;
       const result = typeof opened === 'function' ? yield* portStep(opened) : opened;
-      if (!result) return workshopAuthoringHttpError('NOT_FOUND', 404);
+      if (!result) return workshopAuthoringHttpError('NOT_FOUND');
       return workshopAuthoringReadResponse(section.section, result, section.schemaVersion);
     }))));
   }));
@@ -64,7 +64,7 @@ export function readWorkshopDraftEntrySource(
     const rejected = preflightAuthoringRead(request, process.env);
     if (rejected) return rejected;
     const parameters = yield* readWorkshopRouteParameters(params, workshopDraftEntryLocatorSchema);
-    if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
+    if (!parameters) return workshopAuthoringHttpError('NOT_FOUND');
     return yield* portStep(() => respondAuthoringRead('get_entry_source', request, () => runPromise(Effect.gen(function* () {
       const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
         request,
@@ -72,7 +72,7 @@ export function readWorkshopDraftEntrySource(
         process.env,
       ));
       const reference = outcome?.result;
-      if (!reference) return workshopAuthoringHttpError('NOT_FOUND', 404);
+      if (!reference) return workshopAuthoringHttpError('NOT_FOUND');
       const source = yield* portStep(() => materializeAuthoringEntrySource(reference, resolveDraftEntry(reference.packageRecordId)));
       return workshopAuthoringReadResponse('entry source', source, WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION);
     }))));

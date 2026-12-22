@@ -14,6 +14,7 @@ import {
   CARD_ORIGINALS_DOCUMENT_MAX_BYTES,
   cardOriginalsPart,
   decodeCardOriginalsPart,
+  type CardOriginalUnavailableReason,
 } from '@daoyuan/domain/card-manifest/originals';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -28,7 +29,7 @@ import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
  */
 export type WorkshopCoreOriginal =
   | Readonly<{ status: 'available'; kind: WorkshopEntryKind; content: WorkshopEntryPatchJson }>
-  | Readonly<{ status: 'unavailable'; reason: string }>;
+  | Readonly<{ status: 'unavailable'; reason: WorkshopCoreOriginalUnavailableReason }>;
 
 export type WorkshopCoreOriginalRequest = Readonly<{
   /** The exact registered card (core) version. */
@@ -48,7 +49,10 @@ export const WORKSHOP_CORE_ORIGINAL_READER_REASONS = Object.freeze({
   unpublishedCore: 'core-version-unpublished',
   /** The exact card has no built-in entry with this ID. */
   unknownEntry: 'entry-missing',
-});
+} as const);
+
+type WorkshopCoreOriginalUnavailableReason = CardOriginalUnavailableReason
+  | (typeof WORKSHOP_CORE_ORIGINAL_READER_REASONS)[keyof typeof WORKSHOP_CORE_ORIGINAL_READER_REASONS];
 
 /** The deployment's static assets, as the Worker's `ASSETS` binding serves them. */
 type StaticAssets = Readonly<{ fetch(request: Request): Promise<Response> }>;

@@ -10,9 +10,6 @@ import {
 import {
   projectWorkshopAuthorSubmitDraftOutcomeTransport,
 } from '@daoyuan/validation/server/author-transport';
-import {
-  WorkshopValidationAdmissionError,
-} from '@daoyuan/validation/server/admission-error';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
@@ -70,10 +67,6 @@ const validationErrors: Readonly<Record<
     message: 'The Workshop draft contains an invalid asset source',
     status: 422,
   },
-  INHERITED_SOURCE_UNAVAILABLE: {
-    message: 'An inherited Workshop asset is no longer available',
-    status: 409,
-  },
   CATALOG_SNAPSHOT_FAILED: {
     message: 'The trusted Workshop catalog is temporarily unavailable',
     status: 503,
@@ -81,14 +74,6 @@ const validationErrors: Readonly<Record<
   VALIDATION_INFRASTRUCTURE_FAILED: {
     message: 'The Workshop validation run could not be completed',
     status: 503,
-  },
-  VALIDATION_RATE_LIMITED: {
-    message: 'Workshop validation requests are too frequent',
-    status: 429,
-  },
-  VALIDATION_CAPACITY_EXCEEDED: {
-    message: 'Too many Workshop validation runs are queued or running',
-    status: 429,
   },
   VALIDATION_SNAPSHOT_QUOTA_EXCEEDED: {
     message: 'The Workshop editable draft validation snapshot quota would be exceeded',
@@ -137,7 +122,6 @@ export function workshopSubmitDraftHttpResponse(
 
 export function workshopValidationHttpError(
   code: WorkshopValidationHttpErrorCode,
-  status?: number,
 ): Response {
   const mapping = workshopApiErrorMapping(code, validationErrors, transportErrors);
   return workshopBrowserJsonResponse(workshopValidationHttpErrorSchemaV1, {
@@ -147,7 +131,7 @@ export function workshopValidationHttpError(
       message: mapping.message,
     },
   }, {
-    status: status ?? mapping.status,
+    status: mapping.status,
     headers: WORKSHOP_API_NO_STORE_HEADERS,
   });
 }
@@ -156,36 +140,7 @@ export function projectWorkshopValidationHttpError(
   error: unknown,
 ): WorkshopHttpFailureOutcome {
   let code: WorkshopValidationHttpErrorCode = 'SERVICE_UNAVAILABLE';
-  let status: number | undefined;
   let errorProjection: SanitizedWorkshopError | undefined;
-  if (error instanceof WorkshopValidationAdmissionError) {
-    const admissionCode = error.code === 'VALIDATION_RATE_LIMITED'
-      || error.code === 'VALIDATION_CAPACITY_EXCEEDED'
-      || error.code === 'VALIDATION_INFRASTRUCTURE_FAILED'
-      ? error.code
-      : undefined;
-    if (
-      error.code === 'VALIDATION_RATE_LIMITED'
-      || error.code === 'VALIDATION_CAPACITY_EXCEEDED'
-    ) {
-      code = error.code;
-    }
-    status = 429;
-    const response = workshopValidationHttpError(code, status);
-    response.headers.set(
-      'Retry-After',
-      String(Math.max(1, Math.ceil(error.retryAfterSeconds))),
-    );
-    return Object.freeze({
-      response,
-      code,
-      status,
-      errorProjection: {
-        kind: 'WorkshopValidationAdmissionError',
-        ...(admissionCode === undefined ? {} : { code: admissionCode }),
-      },
-    });
-  }
   if (error instanceof WorkshopValidationError) {
     const candidate = String(error.code);
     const parsedCode = workshopValidationHttpErrorCodeSchema.safeParse(candidate);
@@ -200,7 +155,7 @@ export function projectWorkshopValidationHttpError(
   else if (error instanceof WorkshopIdentityError) {
     code = workshopApiIdentityErrorCode(error.code) ?? code;
   }
-  const response = workshopValidationHttpError(code, status);
+  const response = workshopValidationHttpError(code);
   return Object.freeze({
     response,
     code,

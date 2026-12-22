@@ -3,7 +3,7 @@ import { readWikiContentEquivalentVersions } from '@daoyuan/wiki-authoring/serve
 import { readWikiPackagePublication } from '#workshop/provider/wiki-publication';
 import { withWorkshopDb } from '@/platform/database';
 
-import { createWorkshopRegistryHeadHandler } from '../../../_lib/head';
+import { createWorkshopHeadHandler } from '@/app/workshop/api/_lib/head';
 import { createWikiPackagePublicationHttpHandler } from './_lib/handler';
 
 export const runtime = 'nodejs';
@@ -30,4 +30,4 @@ export function GET(
   return getWikiPackagePublication(request, context.params);
 }
 
-export const HEAD = createWorkshopRegistryHeadHandler(GET);
+export const HEAD = createWorkshopHeadHandler(GET);
