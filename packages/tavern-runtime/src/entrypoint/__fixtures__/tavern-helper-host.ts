@@ -443,6 +443,13 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
       script.enabled = enabled;
       scheduleHelperSave();
     },
+    /** The user saving a script in Helper's editor. */
+    editScript: (id: string, changes: Readonly<Record<string, unknown>>) => {
+      const script = findRunningScript(id);
+      if (script === undefined) return;
+      Object.assign(script, clone(changes));
+      scheduleHelperSave();
+    },
     /**
      * Returning to this character: Helper reloads its settings from the loaded
      * card and rewrites IDs that collide with global or preset scripts.

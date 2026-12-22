@@ -796,11 +796,12 @@ export function preflightMatches(
     if (prepared.target.regexes.some(({ regex, expected }) => (
       expected === null && preflight.characterRegexCapture.byId.has(regex.id)
     ))) return false;
-    // The managed source state leaves out a script an interrupted install stored.
-    const { byId: storedScripts } = preflight.locators.scripts;
-    if (prepared.target.scripts.some(({ script, expected }) => (
-      expected === null ? storedScripts.has(script.id) : storedScripts.get(script.id)?.content !== expected.content
-    ))) return false;
+    // The managed source state leaves out a script an interrupted install
+    // stored, so compare what every target ID holds, in collection order.
+    const targetScripts = ({ locators }: CaptureRecord) => Array.from(locators.scripts.byId)
+      .filter(([id]) => prepared.target.scriptsById.has(id))
+      .map(([id, script]) => [id, omitTavernHelperScriptRuntimeStateV1(script)]);
+    if (!canonicalJsonEquals(targetScripts(preflight), targetScripts(prepared.capture))) return false;
     return !preflight.state.unusableItems.some(({ scope, id }) => (
       scope === 'characterRegexes' && typeof id === 'string' && regexIds.has(id)
     ));

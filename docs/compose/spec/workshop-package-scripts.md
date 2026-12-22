@@ -252,9 +252,12 @@ existing conflict and recovery flow; installation remains character-scoped.
 An install can stop after its script save and before its Ledger. The controller
 therefore derives a new script's ID from the card, the entry and an attempt
 number instead of drawing a random one. When the Ledger records no script for an
-entry, the next install takes over a stored script only if it has that derived ID
-and the signed name and code; otherwise it adds a new script. A script a player
-imported or edited keeps its content.
+entry, the next install takes over a stored script that has the derived ID and
+the content it would write, ignoring the switch and the runtime state described
+below. If a script with the derived ID has other content, from a player's edit
+or another release, the install is refused as an ownership conflict: it neither
+overwrites that script nor adds a second copy. A change made after preparation
+makes the plan stale. A script with any other ID is unrelated.
 
 Retain prepare, fresh-source comparison, current-character fencing, bounded
 writes, durable readback and partial-apply handling from the existing owner.
