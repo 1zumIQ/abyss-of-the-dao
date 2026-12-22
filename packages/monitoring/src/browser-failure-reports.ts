@@ -125,16 +125,17 @@ export function createBrowserFailureReports<Context extends BrowserFailureContex
     report(error, context, reportOptions) {
       const state = stateOf(error, context, reportOptions?.capture ?? error);
       // The first report decides; a surface that only described the failure before knew less.
-      if (!state.reported) state.context = context;
+      const named = state.reported ? state.context ?? context : context;
+      state.context = named;
       state.reported = true;
       if (reportOptions?.logToConsole !== false && !state.logged) {
         state.logged = true;
         try {
           // A server-rendered failure is found by its render digest, not a browser ID.
           const renderDigest = readRenderDigest(error);
-          const facts = options.consoleFacts?.(state.context);
+          const facts = options.consoleFacts?.(named);
           console.error(
-            `[${options.label}] ${options.describe?.(state.context) ?? state.context.operation} failed (${
+            `[${options.label}] ${options.describe?.(named) ?? named.operation} failed (${
               renderDigest === null ? state.failureId : `render digest ${renderDigest}`})`,
             error,
             ...(facts === undefined ? [] : [facts]),

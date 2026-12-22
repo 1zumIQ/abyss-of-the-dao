@@ -91,6 +91,9 @@ export function reportPublicationWorkflowFailure(
     ...(attempt === undefined ? {} : { attempt }),
     errorProjection: projectPublicationWorkflowError(error),
   });
+  // The error-level record of this failure is its step's, so no wrapper raises this warning to a second one.
+  const failureId = error instanceof PublicationWorkflowTerminalError ? recordedFailureId(error) : null;
+  if (failureId !== null) claimFailureRecord(error, failureId, 'error');
 }
 
 /**
