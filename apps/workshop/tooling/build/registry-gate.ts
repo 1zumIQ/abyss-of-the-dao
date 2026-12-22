@@ -4,10 +4,13 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { createWorkshopRegistrySnapshotClient } from '@daoyuan/registry/client';
 import { loadPublishedWorkshopRegistryReviewedCardCatalog } from '@daoyuan/registry/server/card-catalog';
 import { createRegistryCardManifestSetV1, validateCardManifestDrift } from '@daoyuan/registry/server/publication/maintenance';
+import { proveWorkshopDatabase } from '../deployment/database-compatibility';
 import { proveCurrentRegistry, requireTargetRegistry } from '../deployment/registry-compatibility';
 
 async function check() {
   const environment = targetSchema.parse(process.argv[2]);
+  const database = await proveWorkshopDatabase(process.env.PUBLIC_SITE_ORIGIN);
+  if (database === 'unsupported') console.warn('The running Workshop version cannot report its database columns; skipped that check');
   const currentUrl = new URL(REGISTRY_DISCOVERY_PATH_V1, process.env.PUBLIC_SITE_ORIGIN).href;
   const cards = await loadPublishedWorkshopRegistryReviewedCardCatalog();
   if (!cards.length) throw new Error('Empty candidate Card Data');
@@ -31,10 +34,10 @@ async function check() {
       await runPromise(validateCardManifestDrift(target, null));
     },
   });
-  console.log('Verified Workshop Registry', environment, generation, 'against', cards.length, 'cards');
+  console.log('Verified Workshop Registry', environment, generation, 'against', cards.length, 'cards; database', database);
 }
 
 check().catch(error => {
-  console.error('Workshop Registry compatibility check failed', error);
+  console.error('Workshop compatibility check failed', error);
   process.exitCode = 1;
 });

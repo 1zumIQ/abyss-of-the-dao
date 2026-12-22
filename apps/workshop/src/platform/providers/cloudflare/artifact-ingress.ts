@@ -2,6 +2,7 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
+import { WORKSHOP_DATABASE_COLUMNS_PATH } from '@daoyuan/content/workshop-identity';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
@@ -10,6 +11,11 @@ import { workshopRegistryHttpError } from '@/app/workshop/api/registry/_lib/http
 import { createWorkshopProviderCacheHeaders } from './cache-headers';
 
 const artifactPath = /^\/workshop\/api\/registry\/packages\/[^/]+\/releases\/[^/]+\/artifact\/?$/u;
+
+/** The anonymous reads that reach the database on every request. */
+function isLimitedPath(pathname: string): boolean {
+  return pathname === WORKSHOP_DATABASE_COLUMNS_PATH || artifactPath.test(pathname);
+}
 
 type ArtifactIngressBindings = {
   DAOYUAN_WORKSHOP_ZONE_ENABLED?: string;
@@ -33,7 +39,7 @@ export function checkArtifactIngress(
 ): Promise<Response | undefined> {
   return runPromise(Effect.gen(function* () {
     const head = request.method === 'HEAD';
-    if ((!head && request.method !== 'GET') || !artifactPath.test(new URL(request.url).pathname)) return;
+    if ((!head && request.method !== 'GET') || !isLimitedPath(new URL(request.url).pathname)) return;
     if (!isWorkshopZoneEnabled(bindings)) {
       return new Response(null, {
         status: 404,

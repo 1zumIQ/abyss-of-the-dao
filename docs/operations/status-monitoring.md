@@ -56,9 +56,10 @@ and [monitor API](https://betterstack.com/docs/uptime/api/create-a-new-monitor/)
 | Route type | Authentication | Success | Other statuses |
 | --- | --- | --- | --- |
 | `healthz` | None | Empty `204` | `404` if zone disabled or configuration fails |
+| Workshop `healthz/database` | None | `200` with the database's column names, for the [deployment gate](../../apps/workshop/README.md); not a monitor, because each request reads the database | `400` with a query; `403` while Production admission is closed; `404` if zone disabled; `429` over the artifact rate limit; `503` if the database or limiter is unavailable |
 | Production `readyz` | Bearer | Empty `204` | `404` for non-Production/invalid secret configuration/disabled zone; `401` unauthorized; `400` invalid request shape; `503` failed probe |
 
-Both return:
+`healthz` and `readyz` return:
 
 ```text
 Cache-Control: no-store

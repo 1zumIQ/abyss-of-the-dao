@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
-import { WORKSHOP_OPENING_PRESETS_EMBED_PATH } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_DATABASE_COLUMNS_PATH, WORKSHOP_OPENING_PRESETS_EMBED_PATH } from '@daoyuan/content/workshop-identity';
 import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 import type { WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 import {
@@ -123,6 +123,7 @@ export function classifyWorkshopAccessRequest(
   }
   if (
     pathname === WORKSHOP_HEALTHZ_PATH
+    || pathname === WORKSHOP_DATABASE_COLUMNS_PATH
     || isPathOrDescendant(pathname, WORKSHOP_READINESS_ROOT_PATH)
   ) {
     return 'monitoring-machine';
@@ -308,7 +309,7 @@ export function createWorkshopAccessProxy(
       if (routeClass === 'consumer-preview-shell') return setHeaders(NextResponse.next(), ACCESS_GATE_VISIBILITY_HEADERS);
       const databaseConsumer = routeClass === 'registry-artifact-consumer'
         || (routeClass === 'monitoring-machine'
-          && isPathOrDescendant(request.nextUrl.pathname, WORKSHOP_READINESS_ROOT_PATH));
+          && request.nextUrl.pathname !== WORKSHOP_HEALTHZ_PATH);
       let checkDatabaseAdmission = databaseConsumer;
       if (databaseConsumer) {
         try {
@@ -333,7 +334,7 @@ export function createWorkshopAccessProxy(
       }
 
       const access = yield* portStep(() => dependencies.readAccess(request, environment, {
-        // Artifact and readiness handlers retain their own credential
+        // Artifact, readiness and database column handlers retain their own credential
         // verification. Flag admission never replaces those owners.
         allowAnonymous: checkDatabaseAdmission,
       }));

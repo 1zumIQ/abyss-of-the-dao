@@ -11,6 +11,7 @@ import { NextRequest } from 'next/server';
 import { matchesMiddleware } from '../node_modules/vinext/dist/server/middleware-matcher.js';
 import { describe, expect, it, vi } from 'vitest';
 
+import { WORKSHOP_DATABASE_COLUMNS_PATH } from '@daoyuan/content/workshop-identity';
 import { classifyWorkshopAccessRequest, createWorkshopAccessProxy, WORKSHOP_AUTH_SESSION_PATH, WORKSHOP_ACCESS_GATE_DENIED_PATH, WORKSHOP_ACCESS_GATE_PREPARING_PATH, WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_HEALTHZ_PATH, WORKSHOP_OPERATOR_ROOT_PATH, WORKSHOP_READINESS_ROOT_PATH, WORKSHOP_REGISTRY_PACKAGE_LIST_PATH } from '@/platform/access/proxy';
 import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
@@ -341,6 +342,7 @@ describe('Workshop access Proxy coverage', () => {
     [REGISTRY_DISCOVERY_PATH_V1, 'HEAD', 'registry-public-read'],
     [REGISTRY_DISCOVERY_PATH_V1, 'POST', 'user'],
     [WORKSHOP_HEALTHZ_PATH, 'GET', 'monitoring-machine'],
+    [WORKSHOP_DATABASE_COLUMNS_PATH, 'GET', 'monitoring-machine'],
     [`${WORKSHOP_HEALTHZ_PATH}/extra`, 'GET', 'user'],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET', 'monitoring-machine'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST', 'maintenance-machine'],
@@ -387,6 +389,7 @@ describe('Workshop access Proxy coverage', () => {
 
   it.each([
     [WORKSHOP_HEALTHZ_PATH, 'GET'],
+    [WORKSHOP_DATABASE_COLUMNS_PATH, 'GET'],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST'],
     [`${WORKSHOP_OPERATOR_ROOT_PATH}/whoami`, 'GET'],
@@ -765,7 +768,7 @@ describe('registered artifact consumer ingress', () => {
     return { env, readAccess, proxy: createWorkshopAccessProxy({ readAccess, environment: env }) };
   }
   const databasePaths = [artifact, '/workshop/api/readyz/authoring',
-    '/workshop/api/readyz/downloads', '/workshop/api/readyz/registry'];
+    '/workshop/api/readyz/downloads', '/workshop/api/readyz/registry', WORKSHOP_DATABASE_COLUMNS_PATH];
 
   it.each(databasePaths)('routes the PostgreSQL consumer %s through Proxy', (pathname) => {
     expect(unstable_doesMiddlewareMatch({ config: PROXY_CONFIG, url: `https://daoyuan.example${pathname}` })).toBe(true);
