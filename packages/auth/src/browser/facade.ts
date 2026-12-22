@@ -392,6 +392,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     this.#onFailure = options.onFailure;
     this.#ports = options.ports ?? createDefaultBrowserAuthPorts({
       sessionFallbackPath: options.sessionFallbackPath,
+      runner: options.runner,
     });
     this.#runner = options.runner ?? this.#legacyRunner() ?? liveRunner;
     this.#adoptGrantedStorageAccessOnStart =

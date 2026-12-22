@@ -11,9 +11,10 @@ import {
   encodeEmbedCookieProbeResponse,
   type DiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createDefaultBrowserAuthPorts } from './default-adapters';
+import { createDefaultBrowserAuthPorts, type DefaultBrowserAuthPortsOptions } from './default-adapters';
 import type { StorageAccessResult } from './ports';
 import type { AuthAdapterFailure } from './types';
 
@@ -32,6 +33,21 @@ async function probeWithResponses(...responses: Array<Response | Error>) {
   );
 }
 
+/** Reads the session to its outcome, letting each retry delay pass as soon as it starts. */
+async function readSession(signal?: AbortSignal, options: DefaultBrowserAuthPortsOptions = {}) {
+  const test = makeTestRunner();
+  const read = createDefaultBrowserAuthPorts({ ...options, runner: test.runner }).http.readSession(signal);
+  let settled = false;
+  const settle = () => { settled = true; };
+  void read.then(settle, settle);
+  while (!settled) {
+    await vi.waitFor(() => expect(settled || test.pendingSleeps() > 0).toBe(true), { interval: 1 });
+    await test.advance('1 minute');
+  }
+  await test.dispose();
+  return read;
+}
+
 describe('default embed Cookie probe HTTP adapter', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -39,12 +55,12 @@ describe('default embed Cookie probe HTTP adapter', () => {
 
   it.each(['session', 'logout'] as const)('releases rejected %s responses without waiting for cancellation', async (operation) => {
     const cancel = vi.fn(() => new Promise<void>(() => undefined));
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(new ReadableStream({ cancel }), { status: 503 }));
-    const http = createDefaultBrowserAuthPorts().http;
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response(new ReadableStream({ cancel }), { status: 503 }));
     const signal = new AbortController().signal;
-    await expect(operation === 'session' ? http.readSession(signal) : http.logout(signal))
+    await expect(operation === 'session' ? readSession(signal) : createDefaultBrowserAuthPorts().http.logout(signal))
       .resolves.toMatchObject({ kind: 'failure', failure: { reason: 'server-unavailable' } });
-    expect(cancel).toHaveBeenCalledOnce();
+    expect(cancel).toHaveBeenCalledTimes(fetchMock.mock.calls.length);
   });
 
   it('performs one issue/confirm round trip and returns only capability evidence', async () => {
@@ -182,7 +198,7 @@ function exchangeDpopToken(signal?: AbortSignal) {
 }
 
 describe.each([
-  { stage: 'session-confirmation', request: (signal?: AbortSignal) => createDefaultBrowserAuthPorts().http.readSession(signal) },
+  { stage: 'session-confirmation', request: (signal?: AbortSignal) => readSession(signal) },
   { stage: 'grant-exchange', request: exchangeDpopToken },
 ])('$stage response body', ({ stage, request }) => {
   afterEach(() => vi.restoreAllMocks());
@@ -190,10 +206,9 @@ describe.each([
   it('returns a retryable network failure when the body transfer is interrupted', async () => {
     const error = new TypeError('Failed to fetch');
     const failureId = 'd98249f0-385e-4242-a3b9-1a1f9f143c8a';
-    const stream = new ReadableStream({
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(new ReadableStream({
       pull(controller) { controller.error(error); },
-    }, { highWaterMark: 0 });
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(stream, {
+    }, { highWaterMark: 0 }), {
       status: 200, headers: { [AUTH_FAILURE_ID_HEADER]: failureId },
     }));
 
@@ -282,21 +297,90 @@ describe('default session HTTP adapter', () => {
     );
   });
 
+  describe('retries (#1411)', () => {
+    let test: TestRunner;
+    beforeEach(() => { test = makeTestRunner(); });
+    afterEach(() => test.dispose());
+
+    const startRead = (signal?: AbortSignal) => (
+      createDefaultBrowserAuthPorts({ runner: test.runner }).http.readSession(signal)
+    );
+
+    it('answers with the session when the connection returns between attempts', async () => {
+      const fetchMock = vi.spyOn(globalThis, 'fetch')
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockResolvedValueOnce(jsonResponse(authenticatedSession));
+
+      const read = startRead();
+      for (let retry = 0; retry < 2; retry += 1) await test.advance(await test.nextWakeUp());
+
+      await expect(read).resolves.toEqual({ kind: 'success', value: authenticatedSession.data });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('fails with the last rejection after three retries that each wait longer', async () => {
+      const last = new TypeError('Failed to fetch');
+      const fetchMock = vi.spyOn(globalThis, 'fetch')
+        .mockRejectedValueOnce(new TypeError('first'))
+        .mockRejectedValueOnce(new TypeError('second'))
+        .mockRejectedValueOnce(new TypeError('third'))
+        .mockRejectedValueOnce(last);
+
+      const read = startRead();
+      const delays: number[] = [];
+      for (let retry = 0; retry < 3; retry += 1) {
+        const delay = await test.nextWakeUp();
+        delays.push(delay);
+        await test.advance(delay);
+      }
+
+      const result = await read;
+      expect(result.kind === 'failure' && result.failure.diagnostics?.error).toBe(last);
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(delays[1]).toBeGreaterThan(delays[0]!);
+      expect(delays[2]).toBeGreaterThan(delays[1]!);
+      // Every retry must end inside the ten seconds a sign-in waits for its session.
+      expect(delays.reduce((total, delay) => total + delay, 0)).toBeLessThan(5_000);
+    });
+
+    it('does not repeat a read the server refused', async () => {
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 401 }));
+
+      await expect(startRead()).resolves.toMatchObject({ kind: 'failure', failure: { reason: 'unauthorized' } });
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(test.pendingSleeps()).toBe(0);
+    });
+
+    it('stops retrying when the caller cancels during a delay', async () => {
+      const caller = new AbortController();
+      const reason = new DOMException('Session refresh replaced', 'AbortError');
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+
+      const cancelled = expect(startRead(caller.signal)).rejects.toBe(reason);
+      await test.nextWakeUp();
+      caller.abort(reason);
+
+      await cancelled;
+      expect(test.pendingSleeps()).toBe(0);
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+  });
+
   it('correlates a rejected session read with its endpoint and page lifecycle', async () => {
     const page = new EventTarget();
     vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
     vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page));
     const rejection = new TypeError('Failed to fetch');
-    vi.spyOn(globalThis, 'fetch')
-      .mockRejectedValueOnce(rejection)
-      .mockImplementationOnce(async () => {
-        page.dispatchEvent(new Event('pagehide'));
-        throw rejection;
-      });
-    const http = createDefaultBrowserAuthPorts().http;
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
 
     for (const pageHidden of [false, true]) {
-      const result = await http.readSession();
+      fetchMock.mockImplementation(async () => {
+        if (pageHidden) page.dispatchEvent(new Event('pagehide'));
+        throw rejection;
+      });
+      const result = await readSession();
       expect(result).toEqual({
         kind: 'failure',
         failure: {
@@ -315,12 +399,14 @@ describe('default session HTTP adapter', () => {
   it('records only the pathname of a rejected fallback read', async () => {
     const rejection = new TypeError('Failed to fetch');
     vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(new Response(null, { status: 404 }))
-      .mockRejectedValueOnce(rejection);
+      .mockImplementation(async (input) => {
+        if (input === '/api/auth/session') return new Response(null, { status: 404 });
+        throw rejection;
+      });
 
-    const result = await createDefaultBrowserAuthPorts({
+    const result = await readSession(undefined, {
       sessionFallbackPath: '/workshop/api/auth/session?token=auth-fallback-test-sentinel#fragment',
-    }).http.readSession();
+    });
 
     expect(result).toMatchObject({
       kind: 'failure',
@@ -339,13 +425,11 @@ describe('default session HTTP adapter', () => {
       data: { authenticated: 'invalid' },
     })],
   ])('keeps the default endpoint for %s instead of falling back', async (_label, response) => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response());
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response());
 
-    await createDefaultBrowserAuthPorts({
-      sessionFallbackPath: '/workshop/api/auth/session',
-    }).http.readSession();
+    await readSession(undefined, { sessionFallbackPath: '/workshop/api/auth/session' });
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(new Set(fetchMock.mock.calls.map(([input]) => input))).toEqual(new Set(['/api/auth/session']));
   });
 
   it.each([
@@ -358,9 +442,9 @@ describe('default session HTTP adapter', () => {
     vi.stubGlobal('location', new URL('https://wiki.example/'));
     const response = new Response(null, { status: 503, headers: { [AUTH_FAILURE_ID_HEADER]: id } });
     Object.defineProperty(response, 'url', { value: url });
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);
 
-    const result = await createDefaultBrowserAuthPorts().http.readSession();
+    const result = await readSession();
 
     expect(result).toMatchObject({ kind: 'failure', failure: { reason: 'server-unavailable' } });
     if (result.kind !== 'failure') throw new Error('Expected an HTTP failure');
