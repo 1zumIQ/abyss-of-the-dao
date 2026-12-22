@@ -34,7 +34,6 @@ import {
   cardManifestCodec,
   cardManifestDataSchemaV2,
   cardManifestEnvelopeSchemaV2,
-  compareCardSourceNamesBinary,
   managedEntryDefinitionSchemaV1,
   type CardManifestEnvelopeV1,
   type CardManifestEnvelopeV2,
@@ -48,12 +47,13 @@ import {
   cardSourceNameSchema,
 } from '@daoyuan/content/versioning/card-identity';
 import {
-  validateDecodedCardManifestCatalogIntegrity,
-  validateDecodedCardManifestCoreIntegrity,
+  validateCardManifestIntegrity,
 } from '@daoyuan/rules/card-manifest-integrity';
 import {
   getCardManifestRegistration,
+  isWorkshopCharacterPoolCoreVersion,
 } from '@daoyuan/content/versioning/cards';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   canonicalCardSourceRecord,
@@ -179,10 +179,6 @@ const WORKSHOP_CHARACTER_POOL_SOURCE_ENTRY_ID_SET = new Set<string>(
   ),
 );
 
-const SUPPORTED_WORKSHOP_CHARACTER_POOL_CORE_VERSIONS = new Set<string>(
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions,
-);
-
 function parseLegacyCharacterPool(replaceString: string): readonly string[] {
   let names: string[];
   if (replaceString.startsWith('{{random::') && replaceString.endsWith('}}')) {
@@ -218,7 +214,7 @@ export function buildWorkshopCharacterPoolArtifacts(
   generatedEntries: readonly z.output<typeof generatedMappingSchema>[];
   legacyPools: WorkshopLegacyCharacterPools;
 }> {
-  if (!SUPPORTED_WORKSHOP_CHARACTER_POOL_CORE_VERSIONS.has(coreVersion)) {
+  if (!isWorkshopCharacterPoolCoreVersion(coreVersion)) {
     throw new CardManifestSourceMappingError(
       `Core ${coreVersion} does not support Workshop character-pool injection`,
     );
@@ -637,7 +633,7 @@ function resolveSourcePlan(
     source: {
       catalogVersion: plan.source.catalogVersion,
       formalName: plan.source.formalName,
-      aliases: [...plan.source.aliases].sort(compareCardSourceNamesBinary),
+      aliases: [...plan.source.aliases].sort(compareUtf16CodeUnits),
       contentHash: computeCardSourceRecordHash(source),
     },
     coverage: {
@@ -671,13 +667,6 @@ function resolveCoveredSourcePlan(
  * Worldbook entry and every source Regex has one reviewed mapping. Only the
  * shipped v1 cores are built this way, reproducing their published bytes.
  */
-export function buildCardManifestFromSource(
-  sourceInput: unknown,
-  planInput: unknown,
-): CardManifestEnvelopeV1 {
-  return buildCardManifestFromParsedSource(cardSourceJsonSchema.parse(sourceInput), planInput);
-}
-
 export function buildCardManifestFromParsedSource(
   source: z.infer<typeof cardSourceJsonSchema>,
   planInput: unknown,
@@ -691,7 +680,7 @@ export function buildCardManifestFromParsedSource(
     components: [...plan.components],
     entries: [...resolved.entries],
   });
-  validateDecodedCardManifestCatalogIntegrity(manifest.data);
+  validateCardManifestIntegrity(manifest.data);
   return manifest;
 }
 
@@ -700,13 +689,6 @@ export function buildCardManifestFromParsedSource(
  * entry is source-backed and belongs to the core, and Entry Groups list
  * them for browsing. It has no components and no generated entries.
  */
-export function buildCardManifestV2FromSource(
-  sourceInput: unknown,
-  planInput: unknown,
-): CardManifestEnvelopeV2 {
-  return buildCardManifestV2FromParsedSource(cardSourceJsonSchema.parse(sourceInput), planInput);
-}
-
 export function buildCardManifestV2FromParsedSource(
   source: z.infer<typeof cardSourceJsonSchema>,
   planInput: unknown,
@@ -724,6 +706,6 @@ export function buildCardManifestV2FromParsedSource(
       ...(plan.preinstalledDlcs && { preinstalledDlcs: plan.preinstalledDlcs }),
     },
   });
-  validateDecodedCardManifestCoreIntegrity(manifest.data);
+  validateCardManifestIntegrity(manifest.data);
   return manifest;
 }

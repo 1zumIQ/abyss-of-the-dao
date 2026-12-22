@@ -54,6 +54,7 @@ export default {
     ],
     // The official character-pool DLC releases, generated from the character Regex contract.
     'card-data.character-pool-dlc': [
+      'content.versioning',
       'domain.entry-content',
       'domain.entry-patch',
       'domain.tavern',
@@ -78,11 +79,13 @@ export default {
       'card-data.opening-build',
       'content.versioning',
       'domain.card-manifest',
+      'domain.opening',
     ],
     'card-data.version-artifacts': [
       'card-data.manifests.build',
       'card-data.opening-build',
       'data.version-definitions',
+      'effect-kit.ports',
       'effect-kit.run',
     ],
     'card-data.opening-contracts': ['content.fortune.domain', 'content.versioning'],
@@ -99,6 +102,5 @@ export default {
     // Derives the published Entry Content of built-in Scripts from the card's host records.
     'entry-kind-host-abi': ['card-data.source-originals'],
   },
-  srcTopLevelRoots: ['packages/card-data/src'],
   strictSourceRoots: ['packages/card-data/src/manifests'],
 } satisfies WorkspaceBoundaries;

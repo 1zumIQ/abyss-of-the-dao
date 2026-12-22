@@ -16,13 +16,13 @@ import {
 import {
   getCardManifestCoreVersionLineage,
   getCardManifestRegistration,
+  isWorkshopCharacterPoolCoreVersion,
   type CardComponentProfile,
   type CardManifestCoreVersion,
 } from '@daoyuan/content/versioning/cards';
 
 import {
   buildWorkshopCharacterPoolArtifacts,
-  type CardManifestSourcePlan,
   type CardManifestSourcePlanV2,
   cardManifestSourcePlanSchema,
   cardManifestSourcePlanSchemaV2,
@@ -288,20 +288,8 @@ function reviewedCardSource(coreVersion: CardManifestCoreVersion) {
   };
 }
 
-/**
- * Expands reviewed identity facts into the v1 source plan consumed by the
- * strict builder. Source array position is consulted only to preserve
- * official ordering; it never participates in stable identity assignment.
- */
-export function createReviewedCardManifestSourcePlan(
-  sourceInput: unknown,
-  coreVersion: CardManifestCoreVersion,
-): CardManifestSourcePlan {
-  return planReviewedCardSource(cardSourceJsonSchema.parse(sourceInput), coreVersion).plan;
-}
-
 /** The reviewed source-backed entries of one exact card, in source order. */
-function reviewedSourceMappings(
+export function reviewedSourceMappings(
   source: ReturnType<typeof cardSourceJsonSchema.parse>,
   coreVersion: CardManifestCoreVersion,
 ) {
@@ -355,9 +343,7 @@ function reviewedSourceMappings(
   }));
   // Character-pool cards keep their legacy pools as card data in both
   // versions; only the v1 plan carries the generated Workshop Regex.
-  const characterPoolArtifacts = (
-    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions as readonly string[]
-  ).includes(coreVersion)
+  const characterPoolArtifacts = isWorkshopCharacterPoolCoreVersion(coreVersion)
     ? buildWorkshopCharacterPoolArtifacts(source, coreVersion, orderedEntries)
     : null;
   return {
@@ -368,6 +354,11 @@ function reviewedSourceMappings(
   };
 }
 
+/**
+ * Expands reviewed identity facts into the v1 source plan consumed by the
+ * strict builder. Source array position is consulted only to preserve
+ * official ordering; it never participates in stable identity assignment.
+ */
 export function planReviewedCardSource(
   source: ReturnType<typeof cardSourceJsonSchema.parse>,
   coreVersion: CardManifestCoreVersion,

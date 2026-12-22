@@ -13,6 +13,7 @@ import {
 } from '@daoyuan/content/versioning/cards';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
+import type { CardOriginalV1 } from '@daoyuan/domain/card-manifest/originals';
 import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 import {
   workshopPatchedEntryContentSchema,
@@ -28,7 +29,6 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import {
   deriveRegisteredCardSourceOriginals,
-  type RegisteredCardSourceOriginal,
   type RegisteredCardSourceOriginals,
 } from './index';
 
@@ -69,7 +69,7 @@ function deriveRegistered(coreVersion: CardManifestCoreVersion) {
   return derived.get(coreVersion)!;
 }
 
-function available(original: RegisteredCardSourceOriginal | undefined) {
+function available(original: CardOriginalV1 | undefined) {
   if (original?.status !== 'available') throw new Error(`Expected an available original, got ${JSON.stringify(original)}`);
   return original.content as Record<string, unknown>;
 }
@@ -122,7 +122,7 @@ describe.each(CARD_MANIFEST_CORE_VERSIONS)('registered card source originals of 
     let availableCount = 0;
     for (const entry of core.card.entries) {
       const original = originals.original(entry.entryId);
-      expect(original).toMatchObject({ entryId: entry.entryId, kind: entry.kind });
+      expect(original).toMatchObject({ kind: entry.kind });
       if (original?.status === 'available') {
         availableCount += 1;
         expect(contentSchemaOf(entry.kind).parse(original.content)).toEqual(original.content);
@@ -186,7 +186,7 @@ describe('an original that cannot be verified', () => {
 
     const originals = deriveRegisteredCardSourceOriginals(core, source);
     expect(originals.original(poolEntryId)).toEqual({
-      status: 'unavailable', entryId: poolEntryId, kind: 'regex', reason: 'source-binding-mismatch',
+      status: 'unavailable', kind: 'regex', reason: 'source-binding-mismatch',
     });
     expect(originals.original(worldbookEntryId)).toMatchObject({ status: 'unavailable', reason: 'source-entry-missing' });
   });

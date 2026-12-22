@@ -17,7 +17,7 @@ import {
   groupEntriesBySourceUrl,
   readSourceImageEntries,
   selectHashPrefix,
-  syncImageAssets,
+  syncImageAssetsWithSummary,
   transformImageVariants,
   type ImageAssetUpload,
   type SourceImageEntry,
@@ -103,11 +103,24 @@ function manifestEntry(
   };
 }
 
+type SyncOptions = Parameters<typeof syncImageAssetsWithSummary>[0];
+
+/** The next manifest of a sync that must succeed for every source. */
+async function sync(options: Omit<SyncOptions, 'cdnBaseUrl' | 'log'> & Partial<SyncOptions>): Promise<ImageAssetManifest> {
+  const { manifest, summary } = await syncImageAssetsWithSummary({
+    cdnBaseUrl: 'https://assets.daoyuan.invalid',
+    log: () => undefined,
+    ...options,
+  });
+  if (!manifest) throw new Error(summary.failures.join('\n'));
+  return manifest;
+}
+
 async function managedReuseFixture() {
   const source = await sourceImage();
   const outputs = await runPromise(transformImageVariants(source));
   const upstreamUsage = sourceEntry({ version: 'v52' });
-  const manifest = await runPromise(syncImageAssets({
+  const manifest = await sync({
     entries: [upstreamUsage],
     manifest: createImageAssetManifest(),
     cdnBaseUrl: DAOYUAN_CDN_ORIGIN,
@@ -115,8 +128,7 @@ async function managedReuseFixture() {
     fetchImage: async () => source,
     fetchExistingObject: async () => undefined,
     uploadObject: async () => undefined,
-    silent: true,
-  }));
+  });
   const upstreamAsset = manifest.entries[sourceUrl];
   if (!upstreamAsset) throw new Error('Expected managed reuse fixture asset');
   return {
@@ -250,19 +262,6 @@ describe('source grouping', () => {
     expect(current.every((entry) => /^https?:\/\//u.test(entry.sourceUrl))).toBe(true);
   });
 
-  it('fails closed when character and sect claim the same canonical usage owner', () => {
-    expect(() => groupEntriesBySourceUrl([
-      sourceEntry({
-        sourceUrl: 'https://example.com/shared.png',
-        entityType: 'character',
-      } as Partial<SourceImageEntry>),
-      sourceEntry({
-        sourceUrl: 'https://example.com/shared.png',
-        entityType: 'sect',
-      } as Partial<SourceImageEntry>),
-    ])).toThrow(/canonical.*owner|owner.*collision/iu);
-  });
-
   it('keeps the v6 usage wire shape independent of the discovery domain', () => {
     const encoded = encodeImageAssetManifest({
       generatedAt,
@@ -313,15 +312,14 @@ describe('image transformation', () => {
 describe('incremental sync', () => {
   it('uploads image and OG once, then skips a complete manifest match without fetching', async () => {
     const uploadObject = vi.fn(async (_upload: ImageAssetUpload) => undefined);
-    const first = await runPromise(syncImageAssets({
+    const first = await sync({
       entries: [sourceEntry()],
       manifest: createImageAssetManifest(),
       now: () => new Date(generatedAt),
       fetchImage: async () => sourceImage(),
       fetchExistingObject: async () => undefined,
       uploadObject,
-      silent: true,
-    }));
+    });
 
     expect(uploadObject).toHaveBeenCalledTimes(2);
     expect(first.entries[sourceUrl]?.variants.image.blurDataURL)
@@ -332,14 +330,13 @@ describe('incremental sync', () => {
     const fetchImage = vi.fn(async () => {
       throw new Error('should not fetch');
     });
-    const second = await runPromise(syncImageAssets({
+    const second = await sync({
       entries: [sourceEntry()],
       manifest: first,
       now: () => new Date(generatedAt),
       fetchImage,
       uploadObject,
-      silent: true,
-    }));
+    });
     expect(second).toEqual(first);
     expect(fetchImage).not.toHaveBeenCalled();
     expect(uploadObject).toHaveBeenCalledTimes(2);
@@ -348,27 +345,25 @@ describe('incremental sync', () => {
   it('verify-content downloads but does not transform or upload unchanged content', async () => {
     const bytes = await sourceImage();
     const uploadObject = vi.fn(async () => undefined);
-    const manifest = await runPromise(syncImageAssets({
+    const manifest = await sync({
       entries: [sourceEntry()],
       manifest: createImageAssetManifest(),
       now: () => new Date(generatedAt),
       fetchImage: async () => bytes,
       fetchExistingObject: async () => undefined,
       uploadObject,
-      silent: true,
-    }));
+    });
     uploadObject.mockClear();
     const fetchImage = vi.fn(async () => bytes);
 
-    await runPromise(syncImageAssets({
+    await sync({
       entries: [sourceEntry()],
       manifest,
       now: () => new Date(generatedAt),
       verifyContent: true,
       fetchImage,
       uploadObject,
-      silent: true,
-    }));
+    });
     expect(fetchImage).toHaveBeenCalledOnce();
     expect(uploadObject).not.toHaveBeenCalled();
   });
@@ -381,15 +376,14 @@ describe('incremental sync', () => {
       url.endsWith('.webp') ? outputs.image.bytes : outputs.og.bytes
     ));
 
-    const manifest = await runPromise(syncImageAssets({
+    const manifest = await sync({
       entries: [sourceEntry()],
       manifest: createImageAssetManifest(),
       now: () => new Date(generatedAt),
       fetchImage: async () => bytes,
       fetchExistingObject,
       uploadObject,
-      silent: true,
-    }));
+    });
 
     expect(fetchExistingObject).toHaveBeenCalledTimes(2);
     expect(uploadObject).not.toHaveBeenCalled();
@@ -399,15 +393,14 @@ describe('incremental sync', () => {
   it('refuses to overwrite an immutable object with mismatched content', async () => {
     const bytes = await sourceImage();
 
-    await expect(runPromise(syncImageAssets({
+    await expect(sync({
       entries: [sourceEntry()],
       manifest: createImageAssetManifest(),
       now: () => new Date(generatedAt),
       fetchImage: async () => bytes,
       fetchExistingObject: async () => Buffer.from('unexpected'),
       uploadObject: async () => undefined,
-      silent: true,
-    }))).rejects.toThrow('Existing immutable R2 object hash mismatch');
+    })).rejects.toThrow('Existing immutable R2 object hash mismatch');
   });
 
   it('reuses a complete managed main image and its canonical OG after HEAD checks', async () => {
@@ -422,7 +415,7 @@ describe('incremental sync', () => {
     });
     const uploadObject = vi.fn(async (_upload: ImageAssetUpload) => undefined);
 
-    const next = await runPromise(syncImageAssets({
+    const next = await sync({
       entries: [managedUsage],
       manifest,
       now: () => new Date(generatedAt),
@@ -432,8 +425,7 @@ describe('incremental sync', () => {
         throw new Error('Default managed reuse must use HEAD only');
       },
       uploadObject,
-      silent: true,
-    }));
+    });
 
     const reused = next.entries[managedUsage.sourceUrl];
     expect(checkExistingObject).toHaveBeenCalledTimes(2);
@@ -452,7 +444,7 @@ describe('incremental sync', () => {
     } = await managedReuseFixture();
     const uploadObject = vi.fn(async (_upload: ImageAssetUpload) => undefined);
 
-    const next = await runPromise(syncImageAssets({
+    const next = await sync({
       entries: [managedUsage],
       manifest,
       now: () => new Date(generatedAt),
@@ -460,8 +452,7 @@ describe('incremental sync', () => {
       fetchImage: async () => outputs.image.bytes,
       fetchExistingObject: async () => undefined,
       uploadObject,
-      silent: true,
-    }));
+    });
 
     expect(uploadObject).toHaveBeenCalledOnce();
     expect(uploadObject.mock.calls[0]?.[0]).toMatchObject({
@@ -480,7 +471,7 @@ describe('incremental sync', () => {
       managedUsage,
     } = await managedReuseFixture();
 
-    await expect(runPromise(syncImageAssets({
+    await expect(sync({
       entries: [managedUsage],
       manifest,
       now: () => new Date(generatedAt),
@@ -494,8 +485,7 @@ describe('incremental sync', () => {
           : Buffer.from('corrupt OG')
       ),
       uploadObject: async () => undefined,
-      silent: true,
-    }))).rejects.toThrow('Managed immutable asset hash mismatch');
+    })).rejects.toThrow('Managed immutable asset hash mismatch');
   });
 
   it('fails the batch on a 10-character key collision', async () => {
@@ -522,13 +512,12 @@ describe('incremental sync', () => {
       entries: { [existing.sourceUrl]: existing },
     };
 
-    await expect(runPromise(syncImageAssets({
+    await expect(sync({
       entries: [sourceEntry()],
       manifest,
       now: () => new Date(generatedAt),
       fetchImage: async () => bytes,
       uploadObject: async () => undefined,
-      silent: true,
-    }))).rejects.toThrow('10-character image hash collision');
+    })).rejects.toThrow('10-character image hash collision');
   });
 });

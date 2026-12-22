@@ -7,6 +7,7 @@ import {
   decodeLegacySourcePortraits,
   decodeImagesJson,
   discoverSourceImages,
+  flattenSourceImageDomains,
   flattenSourceImages,
   parsePortraitUrlArray,
   resolveSourceImageCharacterNames,
@@ -312,5 +313,10 @@ describe('source image character name resolution', () => {
       { name: '角色一', aliases: ['别名'] },
       { name: '角色二', aliases: ['别名'] },
     ])).toThrow('ambiguous');
+  });
+
+  it('fails closed when a character and a sect own the same image usage', () => {
+    const images = { 玉灵宫: [{ url: 'https://example.com/shared.png', theme: 'default', tags: [] }] };
+    expect(() => flattenSourceImageDomains('v53', { character: images, sect: images })).toThrow('owner collision');
   });
 });

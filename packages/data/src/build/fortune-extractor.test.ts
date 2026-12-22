@@ -79,7 +79,6 @@ describe('fortune extractor', () => {
     const data = buildFortuneData(source, new Date('2026-07-03T00:00:00.000Z'), 'v52');
 
     expect(data).toMatchObject({
-      schemaVersion: 1,
       sourceVersion: 'v52',
       generatedAt: '2026-07-03T00:00:00.000Z',
       stats: {

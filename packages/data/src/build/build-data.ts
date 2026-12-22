@@ -8,39 +8,32 @@ import {
   type ConcreteVersionKey,
   VERSION_LABELS,
 } from '@daoyuan/content/versioning';
-import { characterPrimaryPortraitFor, type CharacterData } from '@daoyuan/content/character/domain';
+import {
+  characterPortraitAssetsFor,
+  characterPrimaryPortraitFor,
+  type CharacterData,
+} from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { ManagedImage } from '@daoyuan/content/images';
-import {
-  APPLAUSE_CHARACTERS,
-  applauseCharacterRegistryCodec,
-} from '@daoyuan/content/character/registry';
+import { APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
+import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search';
+import { CATALOG_SEARCH_ARTIFACT_KINDS } from '@daoyuan/search/resource';
 import type { FortuneData } from '@daoyuan/content/fortune/domain';
 import type { LoreData } from '@daoyuan/content/lore/domain';
-import {
-  buildSearchText
-} from '@daoyuan/search/substring';
+import { buildSearchText } from '@daoyuan/search/substring';
 import { buildTermIndex } from '@daoyuan/content/terms/index';
+import { extractCatalogVersion, readCharacterOverlays } from './catalog-extraction';
+import type { ExtractedCharacterData } from './data-cleaner';
 import {
-  buildCharacterData,
-  buildLoreData,
-  emptySourceImageOverrides,
-  emptyHistoryImages,
-  parseVersionedCharacterOverlayMap,
-  resolveCharacterOverlaysForVersion,
-  type ExtractedCharacterData,
-  type VersionedCharacterOverlayMap,
-} from './data-cleaner';
-import {
-  resolveExtractionConfig,
-  type CompiledExtractionConfig,
-} from '@daoyuan/data/extraction-config';
+  catalogInputPath,
+  catalogDataPackageRoot,
+  catalogSeriesPath,
+  generatedCatalogPath,
+  monorepoRoot,
+} from '@daoyuan/data/paths';
 import {
   getGeneratedAtForSourceFiles,
   catalogVersionSourceInputs,
-  sourceInputsForExtraction,
-  getImagesPathForVersion,
-  getSourcePathForVersion,
 } from '@daoyuan/data/catalog-sources';
 import { buildFortuneData } from './fortune-extractor';
 import {
@@ -50,18 +43,15 @@ import {
   type CatalogSearchVersionArtifacts,
 } from './catalog-search-artifacts';
 import {
+  IMAGE_ASSET_MANIFEST_PATH,
   readImageAssetManifest,
   createImageProfileFingerprint,
+  usageKey,
   type ImageAssetManifest,
   type ImageAssetManifestEntry,
 } from '@daoyuan/data/image-manifest';
 import {
-  applySourceImageOverrides,
-  appendSourceImageHistory,
-  discoverSourceImages,
   flattenSourceImageDomains,
-  resolveSourceImageCharacterNames,
-  resolveSourceImageLoreTitles,
   type SourceImageDomains,
   type SourceImageEntry,
   type SourceImageMap,
@@ -86,38 +76,20 @@ import {
   type DatasetIndex,
 } from '@daoyuan/data/artifacts';
 import {
-  encodeTermSummaryFile,
-  readTermSummaryFile,
-  termSummaryOutputPath,
+  readCanonicalTermSummaryFile,
   validateTermSummaryFile,
-  MAX_TERM_SUMMARY_CHARS,
-  TERM_SUMMARY_PROMPT_VERSION,
-  type TermSummaryFile,
 } from '@daoyuan/data/term-summaries';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 
-const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const monorepoRoot = path.resolve(packageRoot, '../..');
-const manualOverlayPath = path.join(packageRoot, 'data/catalog/character-overrides.json');
-const imageAssetManifestPath = path.join(packageRoot, 'data/catalog/image-assets.json');
-const extractionSettingPath = path.join(packageRoot, 'data/catalog/extraction-settings.json');
-const searchPinyinDictionaryPath = path.join(
-  packageRoot,
-  'data/catalog/search-pinyin-dictionary.json',
-);
-
 /** Artifact destinations for one build run; tests pass an isolated output root. */
 type BuildPaths = Readonly<{
-  datasetManifest(): string;
-  datasetIndexManifest(): string;
   datasetIndex(version: ConcreteVersionKey): string;
   datasetCharacter(version: ConcreteVersionKey, id: number): string;
   loreIndex(version: ConcreteVersionKey): string;
   loreFile(version: ConcreteVersionKey, id: number): string;
   fortuneIndex(version: ConcreteVersionKey): string;
-  termSummary(version: ConcreteVersionKey): string;
   searchArtifact(version: ConcreteVersionKey, filename: string): string;
   searchRevisions(): string;
   applauseRegistry(): string;
@@ -129,17 +101,14 @@ function createBuildPaths(outputRoot: string): BuildPaths {
   const inGenerated = (...segments: string[]) => (
     path.join(outputRoot, 'generated', ...segments)
   );
-  const inCatalog = (...segments: string[]) => inGenerated('catalog', ...segments);
+  const inCatalog = (...segments: string[]) => generatedCatalogPath(outputRoot, ...segments);
 
   return {
-    datasetManifest: () => inCatalog('manifest.ts'),
-    datasetIndexManifest: () => inCatalog('index-manifest.ts'),
     datasetIndex: (version) => inCatalog(version, 'index.json'),
     datasetCharacter: (version, id) => inCatalog(version, 'characters', `${id}.json`),
     loreIndex: (version) => inCatalog(version, 'lore', 'index.json'),
     loreFile: (version, id) => inCatalog(version, 'lore', `${id}.json`),
     fortuneIndex: (version) => inCatalog(version, 'fortunes', 'index.json'),
-    termSummary: (version) => inCatalog(version, 'term-summaries.json'),
     searchArtifact: (version, filename) => inCatalog(version, 'search', filename),
     searchRevisions: () => inCatalog('search-revisions.ts'),
     applauseRegistry: () => inGenerated('public', 'applause-character-registry.json'),
@@ -151,12 +120,8 @@ function createBuildPaths(outputRoot: string): BuildPaths {
 const defaultPaths = createBuildPaths(
   process.env.DATASET_OUTPUT_ROOT
     ? path.resolve(process.env.DATASET_OUTPUT_ROOT)
-    : packageRoot,
+    : catalogDataPackageRoot,
 );
-
-function readJson(pathname: string): unknown {
-  return JSON.parse(fs.readFileSync(pathname, 'utf8')) as unknown;
-}
 
 function isGitTrackedSourceFile(pathname: string): boolean {
   try {
@@ -167,19 +132,6 @@ function isGitTrackedSourceFile(pathname: string): boolean {
   } catch {
     return false;
   }
-}
-
-function readOptionalVersionedCharacterOverlay(pathname: string): VersionedCharacterOverlayMap {
-  if (!fs.existsSync(pathname)) {
-    return {
-      all: {},
-      versions: {},
-      sourceImages: emptySourceImageOverrides(),
-      historyImages: emptyHistoryImages(),
-      textReplacements: {},
-    };
-  }
-  return parseVersionedCharacterOverlayMap(readJson(pathname), path.relative(monorepoRoot, pathname));
 }
 
 function writeJsonFile(outputPath: string, data: unknown) {
@@ -196,34 +148,18 @@ function removePublicDataArtifacts(paths: BuildPaths) {
   fs.rmSync(paths.publicDataRoot(), { recursive: true, force: true });
 }
 
-function manifestUsageKey(
-  version: ConcreteVersionKey,
-  name: string,
-  index: number,
-): string {
-  return `${version}\u0000${name}\u0000${index}`;
-}
-
 function buildManifestUsageIndex(
   manifest: ImageAssetManifest,
 ) {
   const byVersion = new Map<ConcreteVersionKey, Map<string, ImageAssetManifestEntry>>();
   for (const entry of Object.values(manifest.entries)) {
     for (const usage of entry.usages) {
-      const key = manifestUsageKey(
-        usage.version,
-        usage.name,
-        usage.index,
-      );
       let entries = byVersion.get(usage.version);
       if (!entries) {
         entries = new Map();
         byVersion.set(usage.version, entries);
       }
-      if (entries.has(key)) {
-        throw new Error(`Image Manifest contains duplicate usage: ${key}`);
-      }
-      entries.set(key, entry);
+      entries.set(usageKey(usage), entry);
     }
   }
   return byVersion;
@@ -273,9 +209,7 @@ function createManagedImageProjector(
 
   const entries = (usageIndex ?? buildManifestUsageIndex(manifest)).get(version);
   const sourceEntries = flattenSourceImageDomains(version, sourceImages);
-  const expectedUsageKeys = new Set(sourceEntries.map((entry) => (
-    manifestUsageKey(entry.version, entry.name, entry.index)
-  )));
+  const expectedUsageKeys = new Set(sourceEntries.map(usageKey));
   for (const key of entries?.keys() ?? []) {
     if (!expectedUsageKeys.has(key)) {
       throw new Error(`Image Manifest contains stale usage: ${key}`);
@@ -283,7 +217,7 @@ function createManagedImageProjector(
   }
 
   return (entityType, name, index, sourceImage) => {
-    const key = manifestUsageKey(version, name, index);
+    const key = usageKey({ version, name, index });
     const manifestEntry = entries?.get(key);
     if (!manifestEntry) {
       throw new Error(`Image Manifest is missing usage for ${entityType}: ${key}`);
@@ -304,13 +238,6 @@ function projectCharacterImages(
   sourceImages: SourceImageMap,
   projector: ManagedImageProjector,
 ): CharacterData {
-  const characterNames = new Set(data.characters.map(({ name }) => name));
-  for (const name of Object.keys(sourceImages)) {
-    if (!characterNames.has(name)) {
-      throw new Error(`${data.sourceVersion} images reference unknown character: ${name}`);
-    }
-  }
-
   const characters = data.characters.map((character) => {
     const images = (getOwnRecordValue(sourceImages, character.name) ?? []).map(
       (sourceImage, index) => projector(
@@ -335,9 +262,7 @@ function projectCharacterImages(
         (character) => character.images.some((image) => image.theme === 'female'),
       ).length,
       missingImageCount: characters.filter(
-        (character) => !character.images.some((image) => (
-          image.theme !== 'female' && image.theme !== 'special'
-        )),
+        (character) => characterPortraitAssetsFor(character).length === 0,
       ).length,
     },
     characters,
@@ -349,21 +274,6 @@ function projectLoreImages(
   sourceImages: SourceImageMap,
   projector: ManagedImageProjector,
 ): LoreData {
-  const loreTitles = new Set<string>();
-  for (const entry of data.entries) {
-    if (loreTitles.has(entry.title) && Object.hasOwn(sourceImages, entry.title)) {
-      throw new Error(
-        `${data.sourceVersion} sect image title is ambiguous: ${entry.title}`,
-      );
-    }
-    loreTitles.add(entry.title);
-  }
-  for (const title of Object.keys(sourceImages)) {
-    if (!loreTitles.has(title)) {
-      throw new Error(`${data.sourceVersion} images reference unknown Lore title: ${title}`);
-    }
-  }
-
   return {
     ...data,
     entries: data.entries.map((entry) => ({
@@ -431,9 +341,7 @@ function writeDataset(
   const missingRealm = data.characters.filter((item) => item.realmTier === '未知').map((item) => item.name);
   const missingGender = data.characters.filter((item) => item.gender === '未知').map((item) => item.name);
   const missingImage = data.characters
-    .filter((item) => !item.images.some((image) => (
-      image.theme !== 'female' && image.theme !== 'special'
-    )))
+    .filter((item) => characterPortraitAssetsFor(item).length === 0)
     .map((item) => item.name);
   const missingImageSize = data.characters
     .filter((item) => item.images.some(
@@ -504,15 +412,13 @@ function writeCatalogSearchArtifacts(
     paths.searchArtifact(version, 'manifest.json'),
     artifacts.manifestPayload.bytes,
   );
-  for (const scope of ['characters', 'lore', 'fortunes'] as const) {
-    writeCanonicalJsonFile(
-      paths.searchArtifact(version, `${scope}.orama.json`),
-      artifacts.scopes[scope].orama.bytes,
-    );
-    writeCanonicalJsonFile(
-      paths.searchArtifact(version, `${scope}.legacy.json`),
-      artifacts.scopes[scope].legacy.bytes,
-    );
+  for (const scope of CATALOG_SEARCH_SCOPES) {
+    for (const kind of CATALOG_SEARCH_ARTIFACT_KINDS) {
+      writeCanonicalJsonFile(
+        paths.searchArtifact(version, `${scope}.${kind}.json`),
+        artifacts.scopes[scope][kind].bytes,
+      );
+    }
   }
 }
 
@@ -536,98 +442,6 @@ function writeCatalogSearchRevisions(
   fs.writeFileSync(revisionOutputPath, revisionLines.join('\n'), 'utf8');
 }
 
-function writeDatasetIndexManifest(
-  paths: BuildPaths,
-) {
-  const lines = [
-    '// This file is generated by packages/data/src/build/build-data.ts. Do not edit manually.',
-    "import type { ConcreteVersionKey } from '@daoyuan/content/versioning';",
-    '',
-    'export const datasetIndexLoaders: Record<ConcreteVersionKey, () => Promise<unknown>> = {',
-    ...REGISTERED_VERSION_KEYS.map(
-      (version) => `  ${version}: () => import('./${version}/index.json').then((module) => module.default),`,
-    ),
-    '};',
-    '',
-  ];
-
-  const outputPath = paths.datasetIndexManifest();
-  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  fs.writeFileSync(outputPath, lines.join('\n'), 'utf8');
-}
-
-function writeDatasetManifest(
-  paths: BuildPaths,
-  datasets: Record<ConcreteVersionKey, CharacterData>,
-  loreDatasets: Record<ConcreteVersionKey, LoreData>,
-) {
-  const lines = [
-    '// This file is generated by packages/data/src/build/build-data.ts. Do not edit manually.',
-    "import type { ConcreteVersionKey } from '@daoyuan/content/versioning';",
-    '',
-    'type DatasetArtifactLoader = () => Promise<unknown>;',
-    '',
-    'function jsonDefault(module: { default: unknown }): unknown {',
-    '  return module.default;',
-    '}',
-    '',
-    'export const datasetCharacterLoaders: Record<ConcreteVersionKey, Record<number, DatasetArtifactLoader>> = {',
-  ];
-
-  for (const version of REGISTERED_VERSION_KEYS) {
-    lines.push(`  ${version}: {`);
-    for (const character of datasets[version].characters) {
-      lines.push(
-        `    ${character.id}: () => import('./${version}/characters/${character.id}.json').then(jsonDefault),`,
-      );
-    }
-    lines.push('  },');
-  }
-
-  lines.push(
-    '};',
-    '',
-    'export const datasetLoreIndexLoaders: Record<ConcreteVersionKey, DatasetArtifactLoader> = {',
-    ...REGISTERED_VERSION_KEYS.map(
-      (version) => `  ${version}: () => import('./${version}/lore/index.json').then(jsonDefault),`,
-    ),
-    '};',
-    '',
-    'export const datasetLoreLoaders: Record<ConcreteVersionKey, Record<number, DatasetArtifactLoader>> = {',
-  );
-
-  for (const version of REGISTERED_VERSION_KEYS) {
-    lines.push(`  ${version}: {`);
-    for (const entry of loreDatasets[version].entries) {
-      lines.push(
-        `    ${entry.id}: () => import('./${version}/lore/${entry.id}.json').then(jsonDefault),`,
-      );
-    }
-    lines.push('  },');
-  }
-
-  lines.push(
-    '};',
-    '',
-    'export const datasetFortuneIndexLoaders: Record<ConcreteVersionKey, DatasetArtifactLoader> = {',
-    ...REGISTERED_VERSION_KEYS.map(
-      (version) => `  ${version}: () => import('./${version}/fortunes/index.json').then(jsonDefault),`,
-    ),
-    '};',
-    '',
-    'export const termSummaryLoaders: Record<ConcreteVersionKey, DatasetArtifactLoader> = {',
-    ...REGISTERED_VERSION_KEYS.map(
-      (version) => `  ${version}: () => import('./${version}/term-summaries.json').then(jsonDefault),`,
-    ),
-    '};',
-    '',
-  );
-
-  const outputPath = paths.datasetManifest();
-  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  fs.writeFileSync(outputPath, `${lines.join('\n')}`, 'utf8');
-}
-
 function changelogPortraitFor(character: CharacterRecord): CatalogChangelogPortrait {
   const portrait = characterPrimaryPortraitFor(character);
   if (!portrait) {
@@ -641,6 +455,18 @@ function changelogPortraitFor(character: CharacterRecord): CatalogChangelogPortr
   };
 }
 
+function changelogCharacter(character: CharacterRecord) {
+  return {
+    name: character.name,
+    gender: character.gender,
+    realm: character.realm,
+    realmTier: character.realmTier,
+    affiliation: character.affiliation,
+    portrait: changelogPortraitFor(character),
+  };
+}
+
+/** Each version's changes since the one before it; the first version adds every character. */
 export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterData>): CatalogChangelogArtifactEntry[] {
   const changelog: CatalogChangelogArtifactEntry[] = [];
 
@@ -649,41 +475,14 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
     const label = VERSION_LABELS[version];
     const currentChars = datasets[version].characters;
 
-    if (i === 0) {
-      // Base version: all characters are considered "added" in the initial release
-      changelog.push({
-        version,
-        label,
-        added: currentChars.map((c) => ({
-          name: c.name,
-          gender: c.gender,
-          realm: c.realm,
-          realmTier: c.realmTier,
-          affiliation: c.affiliation,
-          portrait: changelogPortraitFor(c),
-        })),
-        removed: [],
-        updated: [],
-      });
-      continue;
-    }
-
-    const prevVersion = REGISTERED_VERSION_KEYS[i - 1];
-    const prevChars = datasets[prevVersion].characters;
+    const prevChars = i === 0 ? [] : datasets[REGISTERED_VERSION_KEYS[i - 1]].characters;
 
     const currentMap = new Map(currentChars.map((c) => [c.name, c]));
     const prevMap = new Map(prevChars.map((c) => [c.name, c]));
 
     const added = currentChars
       .filter((c) => !prevMap.has(c.name))
-      .map((c) => ({
-        name: c.name,
-        gender: c.gender,
-        realm: c.realm,
-        realmTier: c.realmTier,
-        affiliation: c.affiliation,
-        portrait: changelogPortraitFor(c),
-      }));
+      .map(changelogCharacter);
 
     const removed = prevChars
       .filter((c) => !currentMap.has(c.name))
@@ -717,7 +516,7 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
 
       if (hasImageChange || settings.length > 0 || textUpdatedFields.length > 0) {
         updated.push({
-          name: c.name,
+          ...changelogCharacter(c),
           image: hasImageChange
             ? {
                 oldPortrait: changelogPortraitFor(prevChar),
@@ -726,11 +525,6 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
             : undefined,
           settings,
           textUpdatedFields,
-          gender: c.gender,
-          realm: c.realm,
-          realmTier: c.realmTier,
-          affiliation: c.affiliation,
-          portrait: changelogPortraitFor(c),
         });
       }
     }
@@ -786,14 +580,14 @@ export type BuildCatalogDataOptions = Readonly<{
  * every registered card and images-json snapshot, and the tracked shared
  * catalog inputs.
  */
-export function catalogTimestampInputs(
-  versionInputs = REGISTERED_VERSION_KEYS.flatMap(catalogVersionSourceInputs),
-): string[] {
+export function catalogTimestampInputs(): string[] {
   return [
-    ...versionInputs,
-    ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
-    ...(fs.existsSync(imageAssetManifestPath) && isGitTrackedSourceFile(imageAssetManifestPath) ? [imageAssetManifestPath] : []),
-    ...(fs.existsSync(extractionSettingPath) && isGitTrackedSourceFile(extractionSettingPath) ? [extractionSettingPath] : []),
+    ...REGISTERED_VERSION_KEYS.flatMap(catalogVersionSourceInputs),
+    ...[
+      catalogInputPath('character-overrides.json'),
+      IMAGE_ASSET_MANIFEST_PATH,
+      catalogInputPath('extraction-settings.json'),
+    ].filter((pathname) => fs.existsSync(pathname) && isGitTrackedSourceFile(pathname)),
   ];
 }
 
@@ -802,127 +596,51 @@ export function buildCatalogData(options?: BuildCatalogDataOptions) {
     const paths = options?.outputRoot === undefined
       ? defaultPaths
       : createBuildPaths(path.resolve(options.outputRoot));
-    const sources = Object.fromEntries(
-      REGISTERED_VERSION_KEYS.map((version) => [version, readJson(getSourcePathForVersion(version))]),
-    ) as Record<ConcreteVersionKey, unknown>;
-    const manualOverlays = readOptionalVersionedCharacterOverlay(manualOverlayPath);
-    const rawConfig = readJson(extractionSettingPath);
-    const configLabel = path.relative(packageRoot, extractionSettingPath);
-    const extractionConfigs = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => (
-      [version, resolveExtractionConfig(rawConfig, version, configLabel)]
-    ))) as Record<ConcreteVersionKey, CompiledExtractionConfig>;
-    const discoveredSourceImages = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => {
-      const sourcePath = getSourcePathForVersion(version);
-      const imagesPath = getImagesPathForVersion(version);
-      const extractionConfig = extractionConfigs[version];
-      const discovered = discoverSourceImages({
-        imageDiscovery: extractionConfig.imageDiscovery,
-        source: sources[version],
-        sourceLabel: path.relative(monorepoRoot, sourcePath),
-        ...(extractionConfig.imageDiscovery === 'images-json'
-          ? {
-              imagesJson: readJson(imagesPath),
-              imagesLabel: path.relative(monorepoRoot, imagesPath),
-            }
-          : {}),
-      });
-      return [
-        version,
-        {
-          character: appendSourceImageHistory(
-            applySourceImageOverrides(
-              discovered.character,
-              manualOverlays.sourceImages[version],
-            ),
-            manualOverlays.historyImages[version],
-          ),
-          sect: discovered.sect,
-        },
-      ];
-    })) as Record<ConcreteVersionKey, SourceImageDomains>;
-    const imageAssetManifest = readImageAssetManifest(imageAssetManifestPath);
+    const manualOverlays = readCharacterOverlays();
+    const imageAssetManifest = readImageAssetManifest();
     const manifestUsageIndex = buildManifestUsageIndex(imageAssetManifest);
-    const versionInputs = REGISTERED_VERSION_KEYS.flatMap((version) => sourceInputsForExtraction(version, extractionConfigs[version]));
-    const generatedAt = getGeneratedAtForSourceFiles(catalogTimestampInputs(versionInputs));
+    const generatedAt = getGeneratedAtForSourceFiles(catalogTimestampInputs());
     const datasets = {} as Record<ConcreteVersionKey, CharacterData>;
     const loreDatasets = {} as Record<ConcreteVersionKey, LoreData>;
     const fortuneDatasets = {} as Record<ConcreteVersionKey, FortuneData>;
+    const overlayCounts = {} as Record<ConcreteVersionKey, number>;
     const searchArtifacts = {} as Record<
       ConcreteVersionKey,
       CatalogSearchVersionArtifacts
     >;
-    const termSummaryFiles = {} as Record<ConcreteVersionKey, TermSummaryFile>;
     const searchPinyinDictionary = readCatalogSearchPinyinDictionary(
-      searchPinyinDictionaryPath,
+      catalogInputPath('search-pinyin-dictionary.json'),
     );
 
     for (const version of REGISTERED_VERSION_KEYS) {
-      const extractionConfig = extractionConfigs[version];
-      const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
-      const data = buildCharacterData(
-        sources[version],
-        generatedAt,
-        overlays,
-        version,
-        manualOverlays.textReplacements,
-        extractionConfig,
-      );
-      const loreData = buildLoreData(
-        sources[version],
-        generatedAt,
-        version,
-        extractionConfig,
-      );
-      const sourceImages: SourceImageDomains = {
-        character: resolveSourceImageCharacterNames(
-          discoveredSourceImages[version].character,
-          data.characters,
-          `${version} character source images`,
-        ),
-        sect: resolveSourceImageLoreTitles(
-          discoveredSourceImages[version].sect,
-          loreData.entries,
-          `${version} sect source images`,
-        ),
-      };
+      const extracted = extractCatalogVersion(version, manualOverlays, generatedAt);
+      overlayCounts[version] = extracted.overlayCount;
       const imageProjection = applyImageAssetManifest(
-        data,
-        loreData,
-        sourceImages,
+        extracted.characters,
+        extracted.lore,
+        extracted.sourceImages,
         imageAssetManifest,
         manifestUsageIndex,
       );
       datasets[version] = imageProjection.characters;
       loreDatasets[version] = imageProjection.lore;
-      fortuneDatasets[version] = buildFortuneData(sources[version], generatedAt, version);
-      const termSummaryPath = termSummaryOutputPath(packageRoot, version);
-      // A staging build of a series without summaries yet starts from an empty file.
-      const termSummaryFile: TermSummaryFile = options?.termSummaries === 'unchecked' && !fs.existsSync(termSummaryPath)
-        ? {
-            version,
-            promptVersion: TERM_SUMMARY_PROMPT_VERSION,
-            maxSummaryChars: MAX_TERM_SUMMARY_CHARS,
-            generatedAt: datasets[version].generatedAt,
-            records: {},
-          }
-        : readTermSummaryFile(termSummaryPath);
-      const termIndex = buildTermIndex({
-        version,
-        generatedAt: datasets[version].generatedAt,
-        ...CATALOG_TERM_INDEX_ORIGINS,
-        characters: datasets[version].characters,
-        loreEntries: loreDatasets[version].entries,
-      });
+      fortuneDatasets[version] = buildFortuneData(extracted.source, generatedAt, version);
       if (options?.termSummaries !== 'unchecked') {
         validateTermSummaryFile({
           version,
-          file: termSummaryFile,
-          records: termIndex.records,
+          // Wiki Datasets publish this file's bytes as they are.
+          file: readCanonicalTermSummaryFile(catalogSeriesPath(version, 'term-summaries.json')),
+          records: buildTermIndex({
+            version,
+            generatedAt: datasets[version].generatedAt,
+            ...CATALOG_TERM_INDEX_ORIGINS,
+            characters: datasets[version].characters,
+            loreEntries: loreDatasets[version].entries,
+          }).records,
           characters: datasets[version].characters,
           loreEntries: loreDatasets[version].entries,
         });
       }
-      termSummaryFiles[version] = termSummaryFile;
       const projection = buildCatalogSearchProjection({
         characters: datasets[version],
         lore: loreDatasets[version],
@@ -936,10 +654,7 @@ export function buildCatalogData(options?: BuildCatalogDataOptions) {
       });
     }
 
-    const applauseCharacterRegistry = validateApplauseCharacterRegistry(
-      applauseCharacterRegistryCodec.encode({ characters: [...APPLAUSE_CHARACTERS] }),
-      datasets,
-    );
+    validateApplauseCharacterRegistry(APPLAUSE_CHARACTERS, datasets);
     const publishedApplauseCharacterIds = new Set(PUBLISHED_VERSION_KEYS.flatMap((version) => (
       datasets[version].characters.map(({ id }) => id)
     )));
@@ -947,7 +662,7 @@ export function buildCatalogData(options?: BuildCatalogDataOptions) {
     writeJsonFile(
       applauseCharacterRegistryOutputPath,
       publicApplauseCharacterRegistryCodec.encode(
-        buildPublicApplauseCharacterRegistry(applauseCharacterRegistry, publishedApplauseCharacterIds),
+        buildPublicApplauseCharacterRegistry(APPLAUSE_CHARACTERS, publishedApplauseCharacterIds),
       ),
     );
     console.log(`[applause-registry] wrote ${path.relative(monorepoRoot, applauseCharacterRegistryOutputPath)}`);
@@ -957,16 +672,12 @@ export function buildCatalogData(options?: BuildCatalogDataOptions) {
     fs.rmSync(generatedCatalogRoot, { recursive: true, force: true });
 
     for (const version of REGISTERED_VERSION_KEYS) {
-      const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
-      writeDataset(paths, version, datasets[version], Object.keys(overlays).length);
+      writeDataset(paths, version, datasets[version], overlayCounts[version]);
       writeLoreDataset(paths, version, loreDatasets[version]);
       writeFortuneDataset(paths, fortuneDatasets[version]);
-      writeJsonFile(paths.termSummary(version), encodeTermSummaryFile(termSummaryFiles[version]));
       writeCatalogSearchArtifacts(paths, version, searchArtifacts[version]);
     }
 
-    writeDatasetIndexManifest(paths);
-    writeDatasetManifest(paths, datasets, loreDatasets);
     writeCatalogSearchRevisions(paths, searchArtifacts);
     writeChangelog(paths, datasets);
   }));

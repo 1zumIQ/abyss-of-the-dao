@@ -4,7 +4,7 @@ import {
 } from '@daoyuan/domain/card-manifest';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_V1_CORE_VERSIONS } from './build/reviewed-source-plan';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -81,7 +81,7 @@ describe('Registry CardManifest entry-content projection', () => {
     };
 
     const parsed = registryCardManifestSchema.parse(wire);
-    expect(requireCanonicalJson(parsed)).toBe(requireCanonicalJson(wire));
+    expect(canonicalizeJson(parsed)).toBe(canonicalizeJson(wire));
     expect(expandRegistryCardManifest(parsed)).toStrictEqual(manifest);
   });
 

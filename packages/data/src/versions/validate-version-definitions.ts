@@ -74,7 +74,7 @@ export function validateWikiVersionPolicy(
   return errors;
 }
 
-export function collectDuplicates(values: readonly string[]): string[] {
+function collectDuplicates(values: readonly string[]): string[] {
   const seen = new Set<string>();
   const duplicates = new Set<string>();
   for (const value of values) {

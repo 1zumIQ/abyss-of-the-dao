@@ -1,9 +1,8 @@
-import { z } from 'zod';
 import {
-  CHARACTER_DATA_SCHEMA_VERSION,
   AFFILIATIONS,
   normalizeRealmTier,
   type CharacterData,
+  splitAffiliations,
 } from '@daoyuan/content/character/domain';
 import {
   GENDERS,
@@ -15,6 +14,7 @@ import {
   type World,
 } from '@daoyuan/content/character/domain/contracts';
 import {
+  isRegisteredVersionKey,
   REGISTERED_VERSION_KEYS,
   type ConcreteVersionKey,
 } from '@daoyuan/content/versioning';
@@ -26,7 +26,9 @@ import {
 import {
   classifyEntry,
   deriveLoreTitleFromConfig,
+  isPlainObject,
   loreCategoryFromBucket,
+  normalizeInlineText,
   type CompiledExtractionConfig,
 } from '@daoyuan/data/extraction-config';
 import {
@@ -38,6 +40,7 @@ import {
   type SourcePortraitOverrides,
 } from '../images/portrait-sources';
 import { decodeSourceBookEntries, type SourceBookEntry } from '@daoyuan/data/source-json';
+import { codeUnitCut } from '@daoyuan/schema/text';
 import { getOwnRecordValue, setOwnRecordValue } from '../own-record';
 
 type RawEntry = SourceBookEntry;
@@ -54,9 +57,9 @@ export type ExtractedCharacterData = Omit<CharacterData, 'characters' | 'stats'>
   characters: ExtractedCharacterRecord[];
 };
 
-export type VersionedSourceImageOverrides =
+type VersionedSourceImageOverrides =
   Partial<Record<ConcreteVersionKey, SourcePortraitOverrides>>;
-export type VersionedHistoryImages =
+type VersionedHistoryImages =
   Partial<Record<ConcreteVersionKey, SourcePortraitHistory>>;
 
 export interface VersionedCharacterOverlayMap {
@@ -222,18 +225,18 @@ export function isCharacterEntry(entry: Pick<RawEntry, 'comment'>, config: Compi
 
 export function buildCharacterData(
   source: unknown,
-  now = new Date(),
-  overlays: CharacterOverlayMap = {},
-  sourceVersion: ConcreteVersionKey = 'v50',
-  textReplacements: TextReplacementMap = {},
+  now: Date,
+  overlays: CharacterOverlayMap,
+  sourceVersion: ConcreteVersionKey,
+  textReplacements: TextReplacementMap,
   config: CompiledExtractionConfig,
 ): ExtractedCharacterData {
   const entries = decodeSourceBookEntries(source).map((entry) =>
     applyEntryTextReplacements(entry, textReplacements),
   );
-  const affiliationMap = extractAffiliationMap(entries);
-  const genderMap = extractGenderMap(entries);
   const knownFactions = extractKnownFactions(entries);
+  const affiliationMap = extractAffiliationMap(entries, knownFactions);
+  const genderMap = extractGenderMap(entries);
   const characterEntries = entries.filter((entry) => isCharacterEntry(entry, config));
   const characters = characterEntries
     .map((entry) => parseCharacterEntry(
@@ -248,7 +251,6 @@ export function buildCharacterData(
     .sort((a, b) => a.id - b.id);
 
   return {
-    schemaVersion: CHARACTER_DATA_SCHEMA_VERSION,
     sourceVersion,
     generatedAt: now.toISOString(),
     stats: {
@@ -278,14 +280,10 @@ export function classifyLoreEntry(entry: Pick<RawEntry, 'comment'>, config: Comp
   return loreCategoryFromBucket(bucket);
 }
 
-export function deriveLoreTitle(comment: string, config: CompiledExtractionConfig): string {
-  return deriveLoreTitleFromConfig(comment, config);
-}
-
 export function buildLoreData(
   source: unknown,
-  now = new Date(),
-  sourceVersion: ConcreteVersionKey = 'v50',
+  now: Date,
+  sourceVersion: ConcreteVersionKey,
   config: CompiledExtractionConfig,
 ): LoreData {
   const entries = decodeSourceBookEntries(source);
@@ -298,7 +296,7 @@ export function buildLoreData(
       const record: LoreRecord = {
         id: entry.id ?? -1,
         category,
-        title: deriveLoreTitle(entry.comment ?? '', config),
+        title: deriveLoreTitleFromConfig(entry.comment ?? '', config),
         keys: (entry.keys ?? []).map(normalizeInlineText).filter(Boolean),
         enabled: entry.enabled !== false,
         sourceComment: normalizeInlineText(entry.comment ?? ''),
@@ -311,14 +309,13 @@ export function buildLoreData(
     .sort((a, b) => a.id - b.id);
 
   const byCategory = Object.fromEntries(
-    config.categories.lore.map((category) => [category, 0]),
+    config.loreCategories.map((category) => [category, 0]),
   ) as Record<LoreCategory, number>;
   for (const entry of loreEntries) {
     byCategory[entry.category] += 1;
   }
 
   return {
-    schemaVersion: 2,
     sourceVersion,
     generatedAt: now.toISOString(),
     stats: {
@@ -373,15 +370,10 @@ const overlayBucketKeys = new Set([
   ...REGISTERED_VERSION_KEYS,
 ]);
 
-export function emptySourceImageOverrides(): VersionedSourceImageOverrides {
-  return {};
-}
-
-export function emptyHistoryImages(): VersionedHistoryImages {
-  return {};
-}
-
-function parseVersionedCharacterOverlayMapUnchecked(value: unknown, label: string): VersionedCharacterOverlayMap {
+export function parseVersionedCharacterOverlayMap(
+  value: unknown,
+  label = 'character overlay',
+): VersionedCharacterOverlayMap {
   if (!isPlainObject(value)) {
     throw new Error(`${label} must be an object keyed by character name or version bucket`);
   }
@@ -396,8 +388,8 @@ function parseVersionedCharacterOverlayMapUnchecked(value: unknown, label: strin
     return {
       all: parseCharacterOverlayMap(value, label),
       versions: {},
-      sourceImages: emptySourceImageOverrides(),
-      historyImages: emptyHistoryImages(),
+      sourceImages: {},
+      historyImages: {},
       textReplacements: {},
     };
   }
@@ -405,13 +397,13 @@ function parseVersionedCharacterOverlayMapUnchecked(value: unknown, label: strin
   const looseAll: Record<string, unknown> = {};
   const versions: Partial<Record<ConcreteVersionKey, CharacterOverlayMap>> = {};
   let all: CharacterOverlayMap = {};
-  let sourceImages = emptySourceImageOverrides();
-  let historyImages = emptyHistoryImages();
+  let sourceImages: VersionedSourceImageOverrides = {};
+  let historyImages: VersionedHistoryImages = {};
   let textReplacements: TextReplacementMap = {};
 
   for (const [key, bucket] of entries) {
     if (key === '$all') {
-      all = mergeCharacterOverlayMaps(all, parseCharacterOverlayMap(bucket, `${label}.$all`));
+      all = parseCharacterOverlayMap(bucket, `${label}.$all`);
       continue;
     }
 
@@ -421,24 +413,17 @@ function parseVersionedCharacterOverlayMapUnchecked(value: unknown, label: strin
     }
 
     if (key === SOURCE_IMAGES_BUCKET) {
-      sourceImages = mergeSourceImageOverrides(
-        sourceImages,
-        parseSourceImageOverrides(bucket, `${label}.${SOURCE_IMAGES_BUCKET}`),
-      );
+      sourceImages = parseSourceImageOverrides(bucket, `${label}.${SOURCE_IMAGES_BUCKET}`);
       continue;
     }
 
     if (key === HISTORY_IMAGES_BUCKET) {
-      historyImages = mergeHistoryImages(
-        historyImages,
-        parseHistoryImages(bucket, `${label}.${HISTORY_IMAGES_BUCKET}`),
-      );
+      historyImages = parseHistoryImages(bucket, `${label}.${HISTORY_IMAGES_BUCKET}`);
       continue;
     }
 
-    if (REGISTERED_VERSION_KEYS.includes(key as ConcreteVersionKey)) {
-      const version = key as ConcreteVersionKey;
-      versions[version] = parseCharacterOverlayMap(bucket, `${label}.${version}`);
+    if (isRegisteredVersionKey(key)) {
+      versions[key] = parseCharacterOverlayMap(bucket, `${label}.${key}`);
       continue;
     }
 
@@ -452,28 +437,6 @@ function parseVersionedCharacterOverlayMapUnchecked(value: unknown, label: strin
     historyImages,
     textReplacements,
   };
-}
-
-export function parseVersionedCharacterOverlayMap(
-  value: unknown,
-  label = 'character overlay',
-): VersionedCharacterOverlayMap {
-  let parseError: unknown;
-  const parsed = z.unknown().transform((source, context) => {
-    try {
-      return parseVersionedCharacterOverlayMapUnchecked(source, label);
-    } catch (error) {
-      parseError = error;
-      context.addIssue({
-        code: 'custom',
-        message: error instanceof Error ? error.message : `${label} is invalid`,
-      });
-      return z.NEVER;
-    }
-  }).safeParse(value);
-  if (parsed.success) return parsed.data;
-  if (parseError instanceof Error) throw parseError;
-  throw parsed.error;
 }
 
 function parseSourceImageOverrides(
@@ -491,14 +454,10 @@ function parseSourceImageOverrides(
   const sourceImages: VersionedSourceImageOverrides = {};
 
   for (const [key, bucket] of Object.entries(value)) {
-    if (!REGISTERED_VERSION_KEYS.includes(key as ConcreteVersionKey)) {
+    if (!isRegisteredVersionKey(key)) {
       throw new Error(`${label}.${key} must be one of: ${REGISTERED_VERSION_KEYS.join(', ')}`);
     }
-    const version = key as ConcreteVersionKey;
-    sourceImages[version] = mergeSourcePortraitOverrideBuckets(
-      sourceImages[version],
-      parseSourceImageOverrideBucket(bucket, `${label}.${version}`),
-    );
+    sourceImages[key] = parseSourceImageOverrideBucket(bucket, `${label}.${key}`);
   }
 
   return sourceImages;
@@ -514,11 +473,10 @@ function parseHistoryImages(value: unknown, label: string): VersionedHistoryImag
 
   const historyImages: VersionedHistoryImages = {};
   for (const [key, bucket] of Object.entries(value)) {
-    if (!REGISTERED_VERSION_KEYS.includes(key as ConcreteVersionKey)) {
+    if (!isRegisteredVersionKey(key)) {
       throw new Error(`${label}.${key} must be one of: ${REGISTERED_VERSION_KEYS.join(', ')}`);
     }
-    const version = key as ConcreteVersionKey;
-    historyImages[version] = parseHistoryImageBucket(bucket, `${label}.${version}`);
+    historyImages[key] = parseHistoryImageBucket(bucket, `${label}.${key}`);
   }
   return historyImages;
 }
@@ -588,63 +546,6 @@ function parseSourceImageMap(value: unknown, label: string): SourcePortraitOverr
   return images;
 }
 
-function mergeSourceImageMaps(
-  left: SourcePortraitOverrideMap | undefined,
-  right: SourcePortraitOverrideMap,
-): SourcePortraitOverrideMap {
-  return {
-    ...(left ?? {}),
-    ...right,
-  };
-}
-
-function mergeSourcePortraitOverrideBuckets(
-  left: SourcePortraitOverrides | undefined,
-  right: SourcePortraitOverrides,
-): SourcePortraitOverrides {
-  const merged: SourcePortraitOverrides = { ...left };
-  for (const portraitType of PORTRAIT_TYPES) {
-    const rightMap = right[portraitType];
-    if (rightMap) {
-      merged[portraitType] = mergeSourceImageMaps(left?.[portraitType], rightMap);
-    }
-  }
-  return merged;
-}
-
-function mergeSourceImageOverrides(
-  left: VersionedSourceImageOverrides,
-  right: VersionedSourceImageOverrides,
-): VersionedSourceImageOverrides {
-  const merged: VersionedSourceImageOverrides = { ...left };
-  for (const version of REGISTERED_VERSION_KEYS) {
-    const rightBucket = right[version];
-    if (rightBucket) {
-      merged[version] = mergeSourcePortraitOverrideBuckets(left[version], rightBucket);
-    }
-  }
-  return merged;
-}
-
-function mergeHistoryImages(
-  left: VersionedHistoryImages,
-  right: VersionedHistoryImages,
-): VersionedHistoryImages {
-  const merged: VersionedHistoryImages = { ...left };
-  for (const version of REGISTERED_VERSION_KEYS) {
-    const rightBucket = right[version];
-    if (!rightBucket) continue;
-    const leftBucket = left[version];
-    const next: SourcePortraitHistory = { ...leftBucket };
-    for (const portraitType of PORTRAIT_TYPES) {
-      const rightMap = rightBucket[portraitType];
-      if (rightMap) next[portraitType] = { ...(leftBucket?.[portraitType] ?? {}), ...rightMap };
-    }
-    merged[version] = next;
-  }
-  return merged;
-}
-
 function parseTextReplacementMap(value: unknown, label: string): TextReplacementMap {
   if (!isPlainObject(value)) {
     throw new Error(`${label} must be an object keyed by source text`);
@@ -663,12 +564,10 @@ function parseTextReplacementMap(value: unknown, label: string): TextReplacement
 }
 
 export function resolveCharacterOverlaysForVersion(
-  referenceOverlays: CharacterOverlayMap,
   manualOverlays: VersionedCharacterOverlayMap,
   version: ConcreteVersionKey,
 ): CharacterOverlayMap {
   return mergeCharacterOverlayMaps(
-    referenceOverlays,
     manualOverlays.all,
     manualOverlays.versions[version] ?? {},
   );
@@ -995,14 +894,6 @@ function normalizeText(value: string): string {
   return value.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
 }
 
-function normalizeInlineText(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
 function normalizeFieldValue(value: string, fieldName?: ParsedFieldName): string {
   const withoutMarkup = normalizeText(value)
     .replace(/^\s*[-·]\s*/gm, '')
@@ -1043,69 +934,61 @@ function escapeRegExp(value: string): string {
 const keyPersonCommentPattern = /(仙界关键人物|玄天界关键人物)/;
 const factionListCommentPattern = /玄天界主要势力/;
 
+type KeyPersonLine =
+  | Readonly<{ header: string }>
+  | Readonly<{ name: string; annotation: string; text: string }>;
+
 /**
- * Parse the two worlds' key-character entries into a character-to-faction map.
- * Format example:
+ * The headings and character bullets of the two worlds' key-character entries,
+ * one list per entry. Format example:
  *   ## Faction (description)
  *   - Leader·Character: realm and public details
- *   - Disciple·Character: public details
+ *   - Disciple·Character（女）: public details
  */
-export function extractAffiliationMap(entries: RawEntry[]): AffiliationMap {
-  const map: AffiliationMap = {};
-  const keyPersonEntries = entries.filter((e) => keyPersonCommentPattern.test(e.comment ?? ''));
-  const knownFactions = extractKnownFactions(entries);
-
-  for (const entry of keyPersonEntries) {
-    const content = entry.content ?? '';
-    let currentFaction = '';
-
-    for (const line of content.split(/\n/)) {
-      const trimmed = line.trim();
-
-      // Match faction headings, including unaffiliated key-character groups.
-      const headerMatch = trimmed.match(/^#{1,3}\s*(.+?)\s*$/);
-      if (headerMatch) {
-        currentFaction = normalizeKeyPersonHeaderFaction(headerMatch[1], knownFactions);
-        continue;
-      }
-
-      // Match character bullets with an optional title prefix or gender annotation.
-      const charMatch = trimmed.match(
-        /^[-·*]\s*(?:[^：:·]+·)?([\u3400-\u9fff\w]+?)(?:[（(][^）)]*[）)])?\s*[：:]/,
+function keyPersonLines(entries: RawEntry[]): KeyPersonLine[][] {
+  return entries
+    .filter((entry) => keyPersonCommentPattern.test(entry.comment ?? ''))
+    .map((entry) => (entry.content ?? '').split(/\n/).flatMap((line): KeyPersonLine[] => {
+      const text = line.trim();
+      const header = text.match(/^#{1,3}\s*(.+?)\s*$/)?.[1];
+      if (header !== undefined) return [{ header }];
+      // An optional title comes before the name and an optional annotation after it.
+      const bullet = text.match(
+        /^[-·*]\s*(?:[^：:·]+·)?([\u3400-\u9fff\w]+?)(?:[（(]([^）)]*)[）)])?\s*[：:]/,
       );
-      if (charMatch?.[1]) {
-        const charName = normalizeInlineText(charMatch[1]);
-        const lineAffiliations = currentFaction ? [currentFaction] : findKnownFactionsInText(trimmed, knownFactions);
-        if (charName) {
-          addMappedAffiliations(map, charName, lineAffiliations);
-        }
+      const name = normalizeInlineText(bullet?.[1] ?? '');
+      return name ? [{ name, annotation: bullet?.[2] ?? '', text }] : [];
+    }));
+}
+
+/** Each key character's factions: its heading's, or those its own line names. */
+export function extractAffiliationMap(entries: RawEntry[], knownFactions: string[]): AffiliationMap {
+  const map: AffiliationMap = {};
+  for (const lines of keyPersonLines(entries)) {
+    let currentFaction = '';
+    for (const line of lines) {
+      if ('header' in line) {
+        // Headings include unaffiliated key-character groups.
+        currentFaction = normalizeKeyPersonHeaderFaction(line.header, knownFactions);
+      } else {
+        addMappedAffiliations(
+          map,
+          line.name,
+          currentFaction ? [currentFaction] : findKnownFactionsInText(line.text, knownFactions),
+        );
       }
     }
   }
-
   return map;
 }
 
 function extractGenderMap(entries: RawEntry[]): GenderMap {
   const map: GenderMap = {};
-  const keyPersonEntries = entries.filter((e) => keyPersonCommentPattern.test(e.comment ?? ''));
-
-  for (const entry of keyPersonEntries) {
-    const content = entry.content ?? '';
-
-    for (const line of content.split(/\n/)) {
-      const trimmed = line.trim();
-      const charMatch = trimmed.match(
-        /^[-·*]\s*(?:[^：:·]+·)?([\u3400-\u9fff\w]+?)(?:[（(]([^）)]*)[）)])?\s*[：:]/,
-      );
-      const charName = charMatch?.[1] ? normalizeInlineText(charMatch[1]) : '';
-      const gender = normalizeGender(charMatch?.[2] ?? '');
-      if (charName && gender !== '未知') {
-        setOwnRecordValue(map, charName, gender);
-      }
-    }
+  for (const line of keyPersonLines(entries).flat()) {
+    if ('header' in line) continue;
+    const gender = normalizeGender(line.annotation);
+    if (gender !== '未知') setOwnRecordValue(map, line.name, gender);
   }
-
   return map;
 }
 
@@ -1189,14 +1072,7 @@ function affiliationCandidates(raw: string, knownFactions: string[]): string[] {
   }
 
   // 6. Last resort: truncate to first segment but cap length
-  return [truncateCodeUnits(firstSegment, 10)];
-}
-
-/** At most `maxLength` UTF-16 code units, never ending inside a surrogate pair. */
-function truncateCodeUnits(value: string, maxLength: number): string {
-  const truncated = value.slice(0, maxLength);
-  const last = truncated.charCodeAt(truncated.length - 1);
-  return last >= 0xd800 && last <= 0xdbff ? truncated.slice(0, -1) : truncated;
+  return [firstSegment.slice(0, codeUnitCut(firstSegment, 10))];
 }
 
 /** Identity prose is evidence only for its opening affiliation statement. */
@@ -1263,12 +1139,7 @@ function isKnownAffiliation(value: string, knownFactions: string[]): boolean {
 }
 
 function splitAffiliationList(value: string): string[] {
-  return uniqueStrings(
-    value
-      .split(/[、,，;；/／+]/)
-      .map(normalizeInlineText)
-      .filter(Boolean),
-  );
+  return uniqueStrings(splitAffiliations(value).map(normalizeInlineText));
 }
 
 function formatAffiliations(affiliations: string[]): string {

@@ -23,12 +23,10 @@ import {
   cardOriginalsPart,
   encodeCardOriginalsPart,
   encodeCardOriginalsDocument,
+  type CardOriginalUnavailableReason,
   type CardOriginalV1,
 } from '@daoyuan/domain/card-manifest/originals';
-import {
-  workshopPatchedEntryContentSchema,
-} from '@daoyuan/domain/entry-content';
-import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { isPublishedOriginalContent } from '@daoyuan/domain/entry-content';
 import {
   builtinScriptOriginal,
   projectScriptEntryToObservedTavernHelperScriptV1,
@@ -51,36 +49,15 @@ import {
   type SourceWorldbookEntry,
 } from '../card-source/records';
 
-/**
- * Why a built-in entry's original cannot be supplied. An unavailable original
- * blocks every change that needs it; it is never guessed.
- */
-export type RegisteredCardSourceOriginalUnavailableReason = import('@daoyuan/domain/card-manifest/originals').CardOriginalUnavailableReason;
-
-/** One built-in entry's exact original as published Entry Content, or why it is unavailable. */
-export type RegisteredCardSourceOriginal =
-  | Readonly<{
-      status: 'available';
-      entryId: string;
-      kind: CardBuiltinEntry['kind'];
-      content: WorkshopEntryPatchJson;
-    }>
-  | Readonly<{
-      status: 'unavailable';
-      entryId: string;
-      kind: CardBuiltinEntry['kind'];
-      reason: RegisteredCardSourceOriginalUnavailableReason;
-    }>;
-
 /** The originals of every built-in entry of one exact registered card. */
 export type RegisteredCardSourceOriginals = Readonly<{
   coreVersion: CardCoreVersion;
   /** The published CardManifest whose source bindings verified the originals. */
   cardManifestHash: SourceContentHash;
   /** Every built-in entry of the card, keyed by stable entry ID, in manifest order. */
-  originals: Readonly<Record<string, RegisteredCardSourceOriginal>>;
+  originals: Readonly<Record<string, CardOriginalV1>>;
   /** The original of one built-in entry; undefined when the card has no such entry. */
-  original(entryId: string): RegisteredCardSourceOriginal | undefined;
+  original(entryId: string): CardOriginalV1 | undefined;
 }>;
 
 /** The single-core snapshot of the exact published card the originals belong to. */
@@ -93,8 +70,8 @@ type SourceRecords = Readonly<{
 }>;
 
 type Derivation =
-  | Readonly<{ content: WorkshopEntryPatchJson }>
-  | Readonly<{ unavailable: RegisteredCardSourceOriginalUnavailableReason }>;
+  | Readonly<{ content: Extract<CardOriginalV1, { status: 'available' }>['content'] }>
+  | Readonly<{ unavailable: CardOriginalUnavailableReason }>;
 
 function sha256(canonical: string): string {
   return `sha256:${createHash('sha256').update(canonical, 'utf8').digest('hex')}`;
@@ -219,28 +196,27 @@ const ORIGINAL_OF_SOURCE: { readonly [T in CardSourceType]: (
       restored(() => projectScriptEntryToObservedTavernHelperScriptV1(content, record.id, content.enabled)),
       record,
     )) return { unavailable: 'unrepresentable' };
-    return { content: content as WorkshopEntryPatchJson };
+    return { content: content };
   },
 };
 
-function originalOf(entry: CardBuiltinEntry, records: SourceRecords | null): RegisteredCardSourceOriginal {
+function originalOf(entry: CardBuiltinEntry, records: SourceRecords | null): CardOriginalV1 {
   const derivation: Derivation = records === null
     ? { unavailable: 'source-unavailable' }
     : (ORIGINAL_OF_SOURCE[entry.sourceBinding.sourceType] as (
         entry: CardBuiltinEntry,
         records: SourceRecords,
       ) => Derivation)(entry, records);
-  const identity = { entryId: entry.entryId, kind: entry.kind };
-  if ('unavailable' in derivation) {
-    return Object.freeze({ ...identity, status: 'unavailable', reason: derivation.unavailable });
-  }
   // A patch evaluates against the original under the published schema of
   // its kind; an original that schema rejects could never be patched.
-  if (!workshopPatchedEntryContentSchema(entry.kind, 'published')
-    .safeParse(derivation.content).success) {
-    return Object.freeze({ ...identity, status: 'unavailable', reason: 'unrepresentable' });
+  if ('content' in derivation && isPublishedOriginalContent(entry.kind, derivation.content)) {
+    return Object.freeze({ status: 'available', kind: entry.kind, content: derivation.content });
   }
-  return Object.freeze({ ...identity, status: 'available', content: derivation.content });
+  return Object.freeze({
+    status: 'unavailable',
+    kind: entry.kind,
+    reason: 'unavailable' in derivation ? derivation.unavailable : 'unrepresentable',
+  });
 }
 
 function indexSourceRecords(source: CardSourceJson): SourceRecords | null {
@@ -292,12 +268,6 @@ export type RegisteredCardOriginalsDocument = Readonly<{
   parts: ReadonlyMap<string, string>;
 }>;
 
-function documentOriginal(original: RegisteredCardSourceOriginal): CardOriginalV1 {
-  return original.status === 'available'
-    ? { status: 'available', kind: original.kind, content: original.content as Record<string, never> }
-    : { status: 'unavailable', kind: original.kind, reason: original.reason };
-}
-
 const buildDocument = Effect.fn('card-data.build-originals-document')(function* (
   coreVersion: unknown,
   rawSource: unknown,
@@ -305,13 +275,7 @@ const buildDocument = Effect.fn('card-data.build-originals-document')(function* 
 ) {
   const core = yield* portStep(() => loadCore(coreVersion));
   const derived = deriveRegisteredCardSourceOriginals(core, rawSource);
-  const data = {
-    coreVersion: derived.coreVersion,
-    cardManifestHash: derived.cardManifestHash,
-    originals: Object.fromEntries(Object.entries(derived.originals).map(([entryId, original]) => (
-      [entryId, documentOriginal(original)] as const
-    ))),
-  };
+  const { original: originalOfEntry, ...data } = derived;
   if (core.card.preinstalledDlcs) {
     const members = new Set(core.card.preinstalledDlcs.flatMap(dlc => dlc.memberEntryIds));
     const enabled = new Set<number>();
@@ -328,7 +292,7 @@ const buildDocument = Effect.fn('card-data.build-originals-document')(function* 
     for (const kind of directories) {
       const definition = core.card.entries.find(({ sourceBinding }) =>
         sourceBinding.sourceType === 'worldbook' && sourceBinding.sourceId === directoryUids[kind]);
-      const original = definition && derived.original(definition.entryId);
+      const original = definition && originalOfEntry(definition.entryId);
       const body = original?.status === 'available' && workshopTextBody(original.content);
       if (!body || compileDirectory(kind, body)?.(enabled) !== body) {
         throw new Error(`Cannot reconstruct the ${kind} directory of ${derived.coreVersion}`);
