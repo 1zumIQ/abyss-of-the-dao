@@ -30,7 +30,6 @@
     "remark-stringify": "catalog:",
     "server-only": "catalog:",
     "unified": "catalog:",
-    "unist-util-visit": "catalog:",
     "yaml": "catalog:",
     "zod": "catalog:"
   },

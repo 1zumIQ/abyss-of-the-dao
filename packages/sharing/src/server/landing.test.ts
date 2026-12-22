@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import { generatedCatalogSource } from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import { findCharacterByName, loadCharacterTermSummary } from '@daoyuan/data/server/catalog';
 import {
   createShareLandingResolver,
-  SHARE_LANDING_EXPIRED_TOAST,
+  directShareOgImagePath,
   shareOgImagePathForLocale,
 } from './landing';
 import type { SharePayload, ShareStore } from '.';
@@ -17,10 +17,6 @@ const catalog = {
   getCharacterTermSummary: (version: VersionKey, character: CharacterRecord) => (
     loadCharacterTermSummary(generatedCatalogSource, version, character)
   ),
-};
-const site = {
-  name: 'Daoyuan WIKI',
-  formatTitle: (...parts: string[]) => [...parts, 'Daoyuan WIKI'].join(' - '),
 };
 
 function createMemoryStore(records: Record<string, SharePayload | null>): ShareStore {
@@ -35,7 +31,7 @@ function createMemoryStore(records: Record<string, SharePayload | null>): ShareS
 }
 
 function resolver(store: ShareStore = createMemoryStore({})) {
-  return createShareLandingResolver({ store, catalog, site });
+  return createShareLandingResolver({ store, catalog });
 }
 
 describe('share landing resolution', () => {
@@ -48,18 +44,14 @@ describe('share landing resolution', () => {
         portrait: 'female',
         message: '这段很关键',
         fragment: '功法/能力：空明幻体',
+        locale: 'zh',
         createdAt: '2026-06-10T00:00:00.000Z',
       },
     });
 
-    const result = await resolver(store).resolveShortShareLanding('frag123xyz');
-
-    expect(result).toMatchObject({
+    // The record's own time and language stay on the server.
+    await expect(resolver(store).resolveShortShareLanding('frag123xyz')).resolves.toEqual({
       kind: 'ready',
-      source: 'short',
-      version: 'v49',
-      shareId: 'frag123xyz',
-      title: '林若悠 character lore excerpt - Daoyuan WIKI',
       description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
       ogImagePath: '/api/og?share=frag123xyz',
       shareLanding: {
@@ -71,41 +63,20 @@ describe('share landing resolution', () => {
         fragment: '功法/能力：空明幻体',
       },
     });
-    expect(result.kind === 'ready' ? result.character.name : '').toBe('林若悠');
-    expect(result.kind === 'ready' ? result.ogImagePath : '').not.toContain('这段很关键');
-    expect(result.kind === 'ready' ? result.ogImagePath : '').not.toContain('fragment=');
   });
 
   it('returns an expired landing for missing short links', async () => {
     const result = await resolver().resolveShortShareLanding('expired1');
 
-    expect(result).toEqual({
-      kind: 'expired',
-      toastMessage: SHARE_LANDING_EXPIRED_TOAST,
-      title: 'Share expired - Daoyuan WIKI',
-      description: "This share link has expired. Visit the Daoyuan WIKI home page.",
-      ogImagePath: '/api/og?expired=1',
-    });
+    expect(result).toEqual({ kind: 'expired', ogImagePath: '/api/og?expired=1' });
   });
 
-  it('uses the legacy concrete version for stored payloads without a version', async () => {
+  it('refuses a stored share whose character its version no longer has', async () => {
     const store = createMemoryStore({
-      legacy123: {
-        name: '林若悠',
-        createdAt: '2026-06-10T00:00:00.000Z',
-      },
+      gone123456: { name: '不存在的角色', version: 'v51', rev: 1, createdAt: '2026-06-10T00:00:00.000Z' },
     });
 
-    const result = await resolver(store).resolveShortShareLanding('legacy123');
-
-    expect(result).toMatchObject({
-      kind: 'ready',
-      version: 'v51',
-      shareLanding: {
-        name: '林若悠',
-        version: 'v51',
-      },
-    });
+    await expect(resolver(store).resolveShortShareLanding('gone123456')).resolves.toEqual({ kind: 'invalid' });
   });
 
   it('resolves direct share params while preserving literal plus signs', async () => {
@@ -122,9 +93,6 @@ describe('share landing resolution', () => {
 
     expect(result).toMatchObject({
       kind: 'ready',
-      source: 'direct',
-      version: 'v49',
-      title: '林若悠 character lore excerpt - Daoyuan WIKI',
       description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
       shareLanding: {
         name: '林若悠',
@@ -153,14 +121,13 @@ describe('share landing resolution', () => {
     expect(shareOgImagePathForLocale(ogImagePath, locale)).toBe(localized);
   });
 
+  it('names only the character and version for a character page', () => {
+    expect(directShareOgImagePath({ name: '卡斯蒂利亚·哈布斯堡', version: 'v51' }))
+      .toBe(`/api/og?name=${encodeURIComponent('卡斯蒂利亚·哈布斯堡')}&version=v51`);
+  });
+
   it('rejects direct share params without a concrete version', async () => {
-    await expect(resolver().resolveDirectShareLanding(new URLSearchParams({ name: '林若悠' }))).resolves.toEqual({
-      kind: 'invalid',
-      reason: 'version-required',
-    });
-    await expect(resolver().resolveDirectShareLanding(new URLSearchParams({ name: '林若悠', version: 'latest' }))).resolves.toEqual({
-      kind: 'invalid',
-      reason: 'invalid-version',
-    });
+    await expect(resolver().resolveDirectShareLanding(new URLSearchParams({ name: '林若悠' }))).resolves.toEqual({ kind: 'invalid' });
+    await expect(resolver().resolveDirectShareLanding(new URLSearchParams({ name: '林若悠', version: 'latest' }))).resolves.toEqual({ kind: 'invalid' });
   });
 });

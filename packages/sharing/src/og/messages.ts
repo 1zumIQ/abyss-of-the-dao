@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { defineMessages } from '@daoyuan/i18n/core';
+import { DEFAULT_SHARE_MESSAGE } from '@daoyuan/sharing/domain';
 
 /** Interface copy drawn into share OG images. Authored character content is never translated. */
 export const ogMessages = defineMessages({
@@ -8,7 +9,7 @@ export const ogMessages = defineMessages({
     sharedFrom: 'Shared from {siteName}',
     shareExpired: 'Share expired',
     expiredContinue: 'Visit {siteName} to continue browsing the character catalog.',
-    defaultShareMessage: 'This person has nothing to say, meow~',
+    defaultShareMessage: DEFAULT_SHARE_MESSAGE.en,
     noAliases: 'No information available',
     unknownAffiliation: 'Unknown',
     aliases: 'Aliases',
@@ -20,7 +21,7 @@ export const ogMessages = defineMessages({
     sharedFrom: '分享自 {siteName}',
     shareExpired: '分享已过期',
     expiredContinue: '访问 {siteName}，继续浏览角色图鉴。',
-    defaultShareMessage: '这个人什么都没有说喵~',
+    defaultShareMessage: DEFAULT_SHARE_MESSAGE.zh,
     noAliases: '暂无信息',
     unknownAffiliation: '未知',
     aliases: '别名',

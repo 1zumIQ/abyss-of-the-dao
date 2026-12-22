@@ -79,7 +79,7 @@ const spiritLore = {
 
 describe('agent Markdown rendering', () => {
   it('renders character frontmatter with concise YAML and portrait fields', async () => {
-    const markdown = await renderCharacterMarkdown({
+    const { markdown } = await renderCharacterMarkdown({
       siteUrl: SITE_URL,
       version: 'v52',
       character: maleCharacterWithFemalePortrait,
@@ -100,7 +100,7 @@ describe('agent Markdown rendering', () => {
   });
 
   it('links character and lore terms with absolute URLs while preserving links and code', async () => {
-    const markdown = await renderCharacterMarkdown({
+    const { markdown } = await renderCharacterMarkdown({
       siteUrl: SITE_URL,
       version: 'v52',
       character: baseCharacter,
@@ -115,8 +115,23 @@ describe('agent Markdown rendering', () => {
     expect(markdown).toContain('`境界`');
   });
 
+  it('normalizes catalog prose and leaves code and list spacing to the author', async () => {
+    const render = async (rawText: string) => (await renderLoreMarkdown({
+      siteUrl: SITE_URL,
+      version: 'v52',
+      entry: { ...realmLore, enabled: true, sourceComment: 'source', images: [], rawText },
+      characterLinks: [],
+      loreEntriesForLinks: [],
+    })).markdown;
+
+    expect(await render('  **功法**名称\u3000原文\n\n  `**甲**乙\u3000丙`\n\n  ```text\n  **丁**戊\u3000己\n  ```')).toContain(
+      '## Entry\n\n**功法** 名称 原文\n\n`**甲**乙\u3000丙`\n\n```text\n**丁**戊\u3000己\n```',
+    );
+    expect(await render('1. 灵\u200b根\n\u200b\n2. 突破')).toContain('1. 灵\u200b根\n\n2. 突破');
+  });
+
   it('links duplicate terms to exact lore titles before character aliases', async () => {
-    const markdown = await renderCharacterMarkdown({
+    const { markdown } = await renderCharacterMarkdown({
       siteUrl: SITE_URL,
       version: 'v52',
       character: {
@@ -153,7 +168,7 @@ describe('agent Markdown rendering', () => {
       realmTier: '未知',
       rawText: '未知。',
     };
-    const markdown = await renderCharacterMarkdown({
+    const { markdown } = await renderCharacterMarkdown({
       siteUrl: SITE_URL,
       version: 'v52',
       character: unknownCharacter,
@@ -181,7 +196,7 @@ describe('agent Markdown rendering', () => {
       rawText: '林若悠研究神识，也研究境界。',
       images: [],
     };
-    const markdown = await renderLoreMarkdown({
+    const { markdown } = await renderLoreMarkdown({
       siteUrl: SITE_URL,
       version: 'v52',
       entry,
@@ -214,7 +229,7 @@ describe('agent Markdown rendering', () => {
       rawText: '秘境/遗迹生成规则。',
       images: [],
     };
-    const markdown = await renderLoreMarkdown({
+    const { markdown } = await renderLoreMarkdown({
       siteUrl: SITE_URL,
       version: 'v52',
       entry,
@@ -246,7 +261,7 @@ describe('Workshop entry Markdown', () => {
   };
 
   it('renders provenance, summary and the authored body without builtin term links', () => {
-    const markdown = renderWorkshopEntryMarkdown({
+    const { markdown } = renderWorkshopEntryMarkdown({
       siteUrl: SITE_URL,
       packageId: 'dlc:daoyuan.template_character',
       packageTitle: 'Template Characters',
@@ -268,8 +283,19 @@ describe('Workshop entry Markdown', () => {
     expect(markdown).not.toContain('/characters/%E6%9E%97');
   });
 
+  it('keeps the code samples of a Workshop body as written', () => {
+    const { markdown } = renderWorkshopEntryMarkdown({
+      siteUrl: SITE_URL,
+      packageId: 'dlc:daoyuan.template_character',
+      packageTitle: 'Template Characters',
+      document: { ...common, kind: 'lore', category: 'Factions', body: '```text\n**a**b\u3000c\n```' },
+    });
+
+    expect(markdown).toContain('```text\n**a**b\u3000c\n```');
+  });
+
   it('lists character facets and extras and omits an empty summary', () => {
-    const markdown = renderWorkshopEntryMarkdown({
+    const { markdown } = renderWorkshopEntryMarkdown({
       siteUrl: SITE_URL,
       packageId: 'dlc:daoyuan.template_character',
       packageTitle: 'Template Characters',
@@ -291,7 +317,7 @@ describe('Workshop entry Markdown', () => {
   });
 
   it('heads the document with its title once and lists only keywords that add a name', () => {
-    const markdown = renderWorkshopEntryMarkdown({
+    const { markdown } = renderWorkshopEntryMarkdown({
       siteUrl: SITE_URL,
       packageId: 'dlc:daoyuan.template_character',
       packageTitle: 'Template Characters',
@@ -351,7 +377,7 @@ describe('Workshop entry Markdown', () => {
     const markdown = await renderAgentMarkdownSitemap(SITE_URL, {
       loadDatasetIndex: async () => { throw new Error('no builtin version is listed'); },
       loadLoreIndex: async () => { throw new Error('no builtin version is listed'); },
-    }, []);
+    }, [], { characters: null, lore: null });
 
     expect(markdown).not.toContain('Workshop');
   });

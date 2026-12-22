@@ -1,8 +1,9 @@
 import { defineMessages } from '@daoyuan/i18n/core';
+import { DEFAULT_SHARE_MESSAGE } from '@daoyuan/sharing/domain';
 
 export const messages = defineMessages({
   en: {
-    defaultShareMessage: "This person has nothing to say, meow~",
+    defaultShareMessage: DEFAULT_SHARE_MESSAGE.en,
     share: "Share",
     characterLoreExcerpt: "{p0} character lore excerpt",
     shareLinkCopied: "Link copied",
@@ -17,7 +18,7 @@ export const messages = defineMessages({
     viewShareComment: "View comment",
   },
   zh: {
-    defaultShareMessage: "这个人什么都没有说喵~",
+    defaultShareMessage: DEFAULT_SHARE_MESSAGE.zh,
     share: "分享",
     characterLoreExcerpt: "{p0} 的角色设定片段",
     shareLinkCopied: "链接已复制",

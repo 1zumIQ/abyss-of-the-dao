@@ -3,9 +3,10 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { ShareButton } from './ShareButton';
-import { Button } from '@daoyuan/ui/button';
+import { lockModalPageScroll } from '@daoyuan/modal/frame/page-scroll-lock';
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 import { SharingClientProvider } from '@daoyuan/sharing/client';
+import { SHARE_FRAGMENT_MAX_LENGTH } from '@daoyuan/sharing/domain';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { messages } from './messages';
 
@@ -19,7 +20,6 @@ function SharingTestProvider({ children }: { children: React.ReactNode }) {
   return (
     <SharingClientProvider
       dependencies={{
-        ButtonComponent: Button,
         createShare: mockCreateShareAction,
         formatLinkTitle: (title) => `${title} - Daoyuan WIKI`,
         showToast,
@@ -60,9 +60,7 @@ describe('ShareButton', () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
     mockCreateShareAction.mockResolvedValue({
-      id: 'abc123xyz',
       url: 'https://example.test/share/abc123xyz',
-      expiresInSeconds: 60 * 60 * 24 * 30,
     });
 
     Object.defineProperty(navigator, 'clipboard', {
@@ -81,7 +79,6 @@ describe('ShareButton', () => {
     expect(mockCreateShareAction).toHaveBeenCalledWith({
       name: '苏媚',
       version: 'v50',
-      rev: 1,
       portrait: 'female',
       message: '秘密内容',
     });
@@ -92,9 +89,7 @@ describe('ShareButton', () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
     mockCreateShareAction.mockResolvedValue({
-      id: 'frag123xyz',
       url: 'https://example.test/share/frag123xyz',
-      expiresInSeconds: 60 * 60 * 24 * 30,
     });
 
     Object.defineProperty(navigator, 'clipboard', {
@@ -122,7 +117,6 @@ describe('ShareButton', () => {
       name: '林若悠',
       version: 'v49',
       message: '这段很关键',
-      rev: 2,
       fragment: '## 角色信息\n- 功法/能力：空明幻体',
     });
   });
@@ -134,9 +128,7 @@ describe('ShareButton', () => {
       .mockResolvedValueOnce(undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     mockCreateShareAction.mockResolvedValue({
-      id: 'abc123xyz',
       url: 'https://example.test/share/abc123xyz',
-      expiresInSeconds: 60,
     });
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 
@@ -163,10 +155,10 @@ describe('ShareButton', () => {
       .mockResolvedValueOnce(undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     failLegacyCopy();
-    const creation = deferred<{ id: string; url: string; expiresInSeconds: number }>();
+    const creation = deferred<{ url: string }>();
     mockCreateShareAction
       .mockReturnValueOnce(creation.promise)
-      .mockResolvedValueOnce({ id: 'new456xyz', url: 'https://example.test/share/new456xyz', expiresInSeconds: 60 });
+      .mockResolvedValueOnce({ url: 'https://example.test/share/new456xyz' });
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 
     renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
@@ -178,7 +170,7 @@ describe('ShareButton', () => {
     await user.type(draft, ' edited');
     expect(draft).toHaveValue('old message');
 
-    creation.resolve({ id: 'old123xyz', url: 'https://example.test/share/old123xyz', expiresInSeconds: 60 });
+    creation.resolve({ url: 'https://example.test/share/old123xyz' });
     const manual = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: t('shareLink') });
     expect(manual.value).toBe('[苏媚 - Daoyuan WIKI](https://example.test/share/old123xyz)');
     expect(mockCreateShareAction).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'old message' }));
@@ -204,9 +196,7 @@ describe('ShareButton', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     failLegacyCopy();
     mockCreateShareAction.mockResolvedValue({
-      id: 'old123xyz',
       url: 'https://example.test/share/old123xyz',
-      expiresInSeconds: 60,
     });
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 
@@ -248,12 +238,35 @@ describe('ShareButton', () => {
     expect(writeText).not.toHaveBeenCalled();
   });
 
+  it('previews a long passage exactly as it will be stored', async () => {
+    const user = userEvent.setup();
+    const passage = `${'长'.repeat(SHARE_FRAGMENT_MAX_LENGTH - 1)}😀尾`;
+    renderShareButton(<ShareButton characterName="苏媚" version="v50" fragment={passage} />);
+
+    await user.click(screen.getByRole('button', { name: t('share') }));
+    expect(screen.getByLabelText(t('selectedLoreExcerpt')).textContent).toBe('长'.repeat(SHARE_FRAGMENT_MAX_LENGTH - 1));
+  });
+
   it('focuses the dialog itself when sharing a selected passage, so the passage stays selected', async () => {
     const user = userEvent.setup();
     renderShareButton(<ShareButton characterName="苏媚" version="v50" fragment="一段设定" />);
 
     await user.click(screen.getByRole('button', { name: t('share') }));
     expect(screen.getByRole('dialog', { name: /苏媚/ })).toHaveFocus();
+  });
+
+  it('holds the page still while open, also inside a frame that already does', async () => {
+    const user = userEvent.setup();
+    const releaseFrame = lockModalPageScroll();
+    renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
+
+    await user.click(screen.getByRole('button', { name: t('share') }));
+    expect(document.body.style.overflow).toBe('clip');
+    await user.keyboard('{Escape}');
+    expect(document.body.style.overflow).toBe('clip');
+
+    releaseFrame();
+    await waitFor(() => expect(document.body.style.overflow).toBe(''));
   });
 
   it('owns keyboard focus while open and returns it to the trigger on Escape', async () => {
