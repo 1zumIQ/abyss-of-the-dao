@@ -707,6 +707,16 @@ for each app's build and deployment settings. For Script Review, follow the
 for Queues, migrations, the Flagship key, AI Gateways, Agent settings, the
 reference snapshot and the lifecycle rule.
 
+**Apply database migrations before you merge.** Merging into a target's branch
+deploys its Workers automatically, but no build applies or checks a migration.
+A Worker that reads a column its database lacks fails until someone applies it.
+From the pull request's checkout, review the dry run, then add `--apply` with
+explicit authorization. The deployed version must keep working on the new schema.
+
+```bash
+pnpm -s daoyuan db migrate --target <preview|production>
+```
+
 After checks and release authorization, dry-run the selected Worker first.
 Omitting `--worker` checks every Worker in the target.
 
