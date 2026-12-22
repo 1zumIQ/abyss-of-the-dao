@@ -29,8 +29,6 @@ export type LocalPreviewEntryDiffV1 = Readonly<{
     | 'content-changed';
   beforeEnabled: boolean | null;
   afterEnabled: boolean | null;
-  beforeDefaultEnabled: boolean | null;
-  afterDefaultEnabled: boolean | null;
 }>;
 
 export type LocalPreviewNodeDiffV1 = Readonly<{
@@ -168,8 +166,6 @@ function entryDiff(
       change,
       beforeEnabled: beforeEntry?.enabled ?? null,
       afterEnabled: afterEntry?.enabled ?? null,
-      beforeDefaultEnabled: beforeEntry?.defaultEnabled ?? null,
-      afterDefaultEnabled: afterEntry?.defaultEnabled ?? null,
     });
   }));
 }

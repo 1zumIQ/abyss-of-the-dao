@@ -38,7 +38,6 @@ import {
   installedPackageReleaseRecognitionDiagnosticCodes,
   installedPackageReleaseRecognitionDiagnosticEffects,
   type InstalledPackageRecognitionV1,
-  type InstalledPackageReleaseRecognitionDiagnosticCode,
   type InstalledPackageReleaseRecognitionStatus,
   type InstalledPackageMarkerSourceV1,
   type InstalledPackageReleaseRecognitionV1,
@@ -96,11 +95,6 @@ export const localPreviewActualDiagnosticCodes = [
   'TAVERN_CAPTURE_NOTICE_UNRECOGNIZED',
   'TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE',
   'TAVERN_PRIMARY_WORLDBOOK_MISSING',
-  'TAVERN_EXTENSION_MISSING',
-  'TAVERN_EXTENSION_DISABLED',
-  'TAVERN_EXTENSION_VERSION_UNSUPPORTED',
-  'TAVERN_RUNTIME_VERSION_UNVERIFIED',
-  'TAVERN_RUNTIME_VERSION_UNSUPPORTED',
   'TAVERN_REGEX_EXTENSION_DISABLED',
   'TAVERN_CHARACTER_REGEX_NOT_ALLOWED',
   'TAVERN_EXTERNAL_REGEX_ID_CONFLICT',
@@ -121,12 +115,6 @@ export type LocalPreviewDiagnosticSubjectV1 =
   | (Readonly<{ kind: 'ownership' }> & WorkshopTavernOwnershipEvidence)
   | (Readonly<{ kind: 'entry-locator' }> & LocalCardManifestLocatorEvidenceV1)
   | Readonly<{
-    kind: 'extension';
-    id: string;
-    version: string | null;
-    versionRange: string;
-  }>
-  | Readonly<{
     kind: 'regex-conflict';
     id: string;
     /** Null for a character Regex whose stored name could not be read. */
@@ -135,7 +123,6 @@ export type LocalPreviewDiagnosticSubjectV1 =
     externalName: string | null;
     scope: 'global' | 'preset';
   }>
-  | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>
   /** A historical release that conflicts with card components cannot be installed. */
   | Readonly<{
     kind: 'release-ineligible';
@@ -240,7 +227,6 @@ export type LocalPreviewActualStateV1 = Readonly<{
   scriptExecution: WorkshopTavernScriptExecutionV1 | null;
   cardContext: 'exact' | 'unsupported-card';
   coreVersion: string | null;
-  cardManifestHash: string | null;
   closureStatus:
     | 'complete'
     | 'not-hydrated'
@@ -287,11 +273,6 @@ export const localPreviewActualDiagnosticEffectsV1 = {
   TAVERN_CAPTURE_NOTICE_UNRECOGNIZED: 'warning',
   TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE: 'warning',
   TAVERN_PRIMARY_WORLDBOOK_MISSING: 'warning',
-  TAVERN_EXTENSION_MISSING: 'blocking',
-  TAVERN_EXTENSION_DISABLED: 'blocking',
-  TAVERN_EXTENSION_VERSION_UNSUPPORTED: 'blocking',
-  TAVERN_RUNTIME_VERSION_UNVERIFIED: 'blocking',
-  TAVERN_RUNTIME_VERSION_UNSUPPORTED: 'blocking',
   TAVERN_REGEX_EXTENSION_DISABLED: 'warning',
   TAVERN_CHARACTER_REGEX_NOT_ALLOWED: 'warning',
   TAVERN_EXTERNAL_REGEX_ID_CONFLICT: 'warning',
@@ -350,12 +331,6 @@ function cardDiagnostic(
   return diagnostic(value.code, value.locatorEvidence === undefined ? [] : [
     Object.freeze({ kind: 'entry-locator', ...value.locatorEvidence }),
   ]);
-}
-
-function recognitionDiagnosticCode(
-  code: InstalledPackageReleaseRecognitionDiagnosticCode,
-): LocalPreviewActualDiagnosticCode {
-  return code;
 }
 
 function effectiveEntryEnabled(
@@ -655,7 +630,7 @@ function packageStates(
           availability,
         });
         const diagnosticCodes: (LocalPreviewActualDiagnosticCode | LocalPreviewActualDiagnosticV1)[] =
-          recognized?.diagnostics.map(({ code }) => recognitionDiagnosticCode(code))
+          recognized?.diagnostics.map(({ code }) => code)
             ?? [];
         const ineligible = hydrated === undefined
           ? null
@@ -698,7 +673,7 @@ function packageStates(
         || compareUtf16CodeUnits(left.artifactSha256Prefix, right.artifactSha256Prefix)
       ));
       const diagnosticCodes: (LocalPreviewActualDiagnosticCode | LocalPreviewActualDiagnosticV1)[] = releases.flatMap(
-        ({ diagnostics }) => diagnostics.map(({ code }) => recognitionDiagnosticCode(code)),
+        ({ diagnostics }) => diagnostics.map(({ code }) => code),
       );
       const selected = releases.length === 1 ? releases[0]! : null;
       let entries: readonly LocalPreviewActualEntryV1[] = Object.freeze([]);
@@ -938,7 +913,6 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
     scriptExecution: input.snapshot.environment.scriptExecution,
     cardContext: input.binding.status,
     coreVersion: input.binding.coreVersion,
-    cardManifestHash: input.binding.cardManifestHash,
     closureStatus: closureStatus(
       input.closure,
       packageProjection.packages,

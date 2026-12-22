@@ -1,3 +1,4 @@
+import type { RegistryReleaseAvailability } from '@daoyuan/domain/registry/snapshot';
 import { samePackageIntent } from '@daoyuan/previewer/domain/package-intent';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { packageInstallMessages } from './package-install-messages';
@@ -56,7 +57,7 @@ function versionLabel(version: string | null, locale: Locale): string {
   return `v${version ?? translate(packageInstallMessages, locale, 'unknown')}`;
 }
 
-export function describePackageInstallState(
+function describePackageInstallState(
   selection: ConsumerPackageSelection,
   locale: Locale = DEFAULT_LOCALE,
 ): string {
@@ -172,6 +173,21 @@ export function retryAlternates(
   }];
 }
 
+/** An unavailable version offers only removing the installed package, or undoing that. */
+export function presentUnavailablePackageInstall(
+  selection: ConsumerPackageSelection,
+  locale: Locale,
+): PackageInstallViewModel {
+  const uninstall: PackageInstallPrimaryAction = selection.intent?.operation === 'remove'
+    ? undoUninstall(locale)
+    : { label: translate(packageInstallMessages, locale, 'uninstall'), icon: null, intent: { operation: 'remove' }, disabled: false };
+  return {
+    statusText: describePackageInstallState(selection, locale),
+    primary: selection.actual ? uninstall : null,
+    secondary: [],
+  };
+}
+
 export function directoryUpdateVersion(selection: ConsumerPackageSelection, latestAvailableVersion: string | null) {
   return selection.availableUpdateVersion === undefined
     ? availablePackageUpdateVersion({ ...selection, latestAvailableVersion })
@@ -258,7 +274,7 @@ export function presentReleasePackageInstall(
   selection: ConsumerPackageSelection,
   context: Readonly<{
     version: string;
-    availability: 'available' | 'yanked';
+    availability: RegistryReleaseAvailability;
     latest?: boolean;
   }>,
   locale: Locale = DEFAULT_LOCALE,

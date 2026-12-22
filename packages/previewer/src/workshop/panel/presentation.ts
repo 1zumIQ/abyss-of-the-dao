@@ -6,6 +6,7 @@ import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
 import {
   localPreviewOverlayCopyStateV1,
+  localPreviewOverlayToneV1,
   type LocalPreviewOverlayToneV1,
 } from '@daoyuan/previewer/view-model';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
@@ -25,21 +26,26 @@ type WorkshopPreviewSessionStatus = Readonly<{
 type WorkshopPreviewHeaderStatId = 'character-card' | 'core' | 'installed' | 'adjustments' | 'locked' | 'remove';
 
 /** One cell of the configuration map's stat line. */
-export type WorkshopPreviewHeaderStat = Readonly<{
+type WorkshopPreviewHeaderStat = Readonly<{
   id: WorkshopPreviewHeaderStatId;
   label: string;
   value: string;
-  /** Character card and core identify the session; the four counters report its state. */
-  emphasis: 'identity' | 'count';
+  /** Nothing known yet, or a count at zero. */
+  empty: boolean;
 }>;
+
+/** No adjustment starts while the session is read-only, checking or busy with the page's own work. */
+export function previewMutationDisabled({ readOnly, analysis }: WorkshopPreviewState, busy: boolean): boolean {
+  return busy || readOnly || analysis.status === 'checking';
+}
 
 export function workshopPreviewSessionStatus(
   state: WorkshopPreviewState,
   t: MessageTranslator = englishTranslation,
 ): WorkshopPreviewSessionStatus {
   if (state.analysis.status === 'verdict') {
-    const { overlay, graph } = state.projection;
-    const copy = localPreviewOverlayCopyStateV1(overlay, graph.verdict);
+    const { overlay } = state.projection;
+    const copy = localPreviewOverlayCopyStateV1(overlay, state.analysis);
     return {
       label: state.analysis.verdict === 'invalid'
         ? t("action_required")
@@ -47,9 +53,7 @@ export function workshopPreviewSessionStatus(
       detail: state.analysis.verdict === 'valid-with-warnings'
         ? t(`overlay.${copy}.title`, { count: overlay.items.length })
         : t(`overlay.${copy}.description`),
-      tone: state.analysis.verdict === 'invalid'
-        ? 'danger'
-        : state.analysis.verdict === 'valid-with-warnings' ? 'warning' : 'success',
+      tone: localPreviewOverlayToneV1(overlay, state.analysis),
     };
   }
   return {
@@ -80,23 +84,26 @@ export function workshopPreviewHeaderStats(
     if (selection.hardPinned) locked += 1;
     if (selection.intent?.operation === 'remove') removed += 1;
   }
+  const count = (id: WorkshopPreviewHeaderStatId, label: string, value: number): WorkshopPreviewHeaderStat => (
+    { id, label, value: String(value), empty: value === 0 }
+  );
   return Object.freeze([
     {
       id: 'character-card',
       label: t("character_card"),
       value: workshopPreviewCardStatus(card, t),
-      emphasis: 'identity',
+      empty: card === null,
     },
     {
       id: 'core',
       label: t("core"),
       value: card?.coreVersion ? `v${card.coreVersion}` : t("unconfirmed"),
-      emphasis: 'identity',
+      empty: !card?.coreVersion,
     },
-    { id: 'installed', label: t("installed"), value: String(installed), emphasis: 'count' },
-    { id: 'adjustments', label: t("adjustments_217"), value: String(adjustments), emphasis: 'count' },
-    { id: 'locked', label: t("locked"), value: String(locked), emphasis: 'count' },
-    { id: 'remove', label: t("remove"), value: String(removed), emphasis: 'count' },
+    count('installed', t("installed"), installed),
+    count('adjustments', t("adjustments_217"), adjustments),
+    count('locked', t("locked"), locked),
+    count('remove', t("remove"), removed),
   ]);
 }
 

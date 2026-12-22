@@ -134,7 +134,6 @@ import {
 } from '@daoyuan/previewer/workshop/client/errors';
 import {
   WorkshopPreviewSession,
-  type WorkshopPreviewRegistrySnapshotSourceV1,
   type WorkshopPreviewWorkerLike,
 } from '@daoyuan/previewer/workshop/client/session';
 import {
@@ -253,7 +252,6 @@ function removedActualPackageProjection(packageId: string) {
     scriptExecution: null,
     cardContext: 'exact',
     coreVersion: null,
-    cardManifestHash: null,
     closureStatus: 'not-hydrated',
     core: null,
     packages: [{
@@ -405,13 +403,12 @@ function createTestPreviewSessionPort(
   return {
     getSnapshot: () => READY_STATE,
     getRevision: () => 1,
-    getRegistrySnapshotSource: () => 'current',
+    hasRegistrySnapshot: () => true,
     subscribe: () => () => undefined,
     connect: () => () => undefined,
     dispose: () => undefined,
     start: async () => READY_STATE,
     importCardFile: async () => READY_STATE,
-    importCardBytes: async () => READY_STATE,
     importTavernSnapshot: async () => READY_STATE,
     setPackageIntent: async () => READY_STATE,
     setPackageIntents: async () => READY_STATE,
@@ -427,7 +424,13 @@ function createTestPreviewSessionPort(
     loadLocalPreviewNodeDetail: async () => {
       throw new Error('unused local detail test seam');
     },
-    loadLocalPreviewEntryContentDetail: async () => {
+    loadLocalPreviewEntryContent: async () => {
+      throw new Error('unused local entry detail test seam');
+    },
+    loadLocalPreviewReplacementBody: async () => {
+      throw new Error('unused local entry detail test seam');
+    },
+    loadLocalPreviewRestoreChanges: async () => {
       throw new Error('unused local entry detail test seam');
     },
     ...overrides,
@@ -629,10 +632,9 @@ function resetTavernBridgeTestClient(): void {
 const tavernReportContext = expect.objectContaining({ subsystem: 'session', operation: expect.stringMatching(/^tavern_/u) });
 
 describe('Workshop preview session lifecycle', () => {
-  function workerBackedSession(actionId: string, source: WorkshopPreviewRegistrySnapshotSourceV1 = 'current') {
+  function workerBackedSession(actionId: string) {
     const fakeWorker = createRespondingWorker();
     const registryLoad = vi.fn(async () => ({
-      source,
       descriptorBytes: new Uint8Array([1]),
       indexBytes: new Uint8Array([2]),
     }));
@@ -705,19 +707,13 @@ describe('Workshop preview session lifecycle', () => {
     expect(fakeWorker.requests).toEqual(['bootstrap-registry']);
   });
 
-  it.each([
-    'current',
-    'last-known-good',
-  ] satisfies WorkshopPreviewRegistrySnapshotSourceV1[])(
-    'exposes the accepted %s source without public snapshot payloads',
-    async (source) => {
-      const { createSession } = workerBackedSession(`provider_${source}`, source);
-      renderWithNotices(boundary(createSession));
+  it('exposes an accepted Registry without public snapshot payloads', async () => {
+    const { createSession } = workerBackedSession('provider_registry');
+    renderWithNotices(boundary(createSession));
 
-      run((actions) => actions.start());
-      await waitFor(() => expect(preview().registry).toEqual({ status: 'available', source, error: null }));
-    },
-  );
+    run((actions) => actions.start());
+    await waitFor(() => expect(preview().registry).toEqual({ status: 'available', error: null }));
+  });
 
   it('clears a rejected lazy loader so the next intent can retry', async () => {
     const setPackageIntent = vi.fn(async () => READY_STATE);
@@ -1250,7 +1246,7 @@ describe('Workshop preview Registry availability', () => {
           stage: 'worker-runtime',
         });
       },
-      getRegistrySnapshotSource: () => null,
+      hasRegistrySnapshot: () => false,
       ...overrides,
     });
     renderWithNotices(boundary(() => session));
@@ -1324,11 +1320,11 @@ describe('Workshop preview Registry availability', () => {
   });
 
   it('clears Registry unavailability only after an accepted retry', async () => {
-    let source: WorkshopPreviewRegistrySnapshotSourceV1 | null = null;
+    let accepted = false;
     let attempts = 0;
     const listeners = new Set<() => void>();
     renderWithNotices(boundary(() => createTestPreviewSessionPort({
-      getRegistrySnapshotSource: () => source,
+      hasRegistrySnapshot: () => accepted,
       subscribe: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -1336,7 +1332,7 @@ describe('Workshop preview Registry availability', () => {
       start: async () => {
         attempts += 1;
         if (attempts === 1) throw integrityFailure();
-        source = 'current';
+        accepted = true;
         for (const listener of listeners) listener();
         return READY_STATE;
       },
@@ -1346,7 +1342,7 @@ describe('Workshop preview Registry availability', () => {
     await waitFor(() => expect(preview().registry.status).toBe('unavailable'));
 
     run((actions) => actions.start());
-    await waitFor(() => expect(preview().registry).toEqual({ status: 'available', source: 'current', error: null }));
+    await waitFor(() => expect(preview().registry).toEqual({ status: 'available', error: null }));
     expect(preview().actionError).toBeNull();
   });
 });
@@ -2024,8 +2020,7 @@ describe('Workshop preview package migration', () => {
       { packageId: 'mod:pub.one', displayName: 'One' },
       { packageId: 'mod:pub.two', displayName: 'Two' },
     ],
-    bridgeReleaseId: 'release-test',
-    bridgeGeneration: 1,
+    bridgeSession: { releaseId: 'release-test', generation: 1 },
   };
 
   /** A port whose batch adds the given packages and publishes the new state. */

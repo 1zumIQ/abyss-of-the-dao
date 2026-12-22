@@ -75,6 +75,15 @@ describe('foldConfigurationGraph', () => {
     expect(overview.edges.find((edge) => edge.kind === 'conflict')).toBeDefined();
   });
 
+  it('draws nothing missing for a requirement that only the installed version declared', () => {
+    const installedOnly = foldConfigurationGraph({
+      ...graph,
+      unresolvedRelations: graph.unresolvedRelations.map((relation) => ({ ...relation, ranges: { actual: '>=0.3.0', proposed: null } })),
+    });
+    expect(installedOnly.nodes.filter((node) => node.kind === 'missing')).toEqual([]);
+    expect(installedOnly.edges.filter((edge) => edge.kind === 'missing')).toEqual([]);
+  });
+
   it('draws small graphs whole', () => {
     const small = foldConfigurationGraph({ ...graph, nodes: graph.nodes.slice(0, 10), edges: [], unresolvedRelations: [] });
     expect(small.folded).toBe(false);

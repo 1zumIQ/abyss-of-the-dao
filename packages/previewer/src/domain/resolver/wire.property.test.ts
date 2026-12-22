@@ -20,20 +20,17 @@ const NODE_IDS = [
   'dlc:daoyuan.d',
 ] as const;
 
-let wasmMemory: WebAssembly.Memory;
-
 beforeAll(() => {
   const wasmBytes = readFileSync(fileURLToPath(new URL(
     '../../../generated/resolver/workshop_resolver_bg.wasm',
     import.meta.url,
   )));
-  wasmMemory = initSync({ module: wasmBytes }).memory;
+  initSync({ module: wasmBytes });
 });
 
 function kernel() {
   return createJsonLocalPreviewSolverKernelV1({
     solveJson,
-    memoryByteLength: () => wasmMemory.buffer.byteLength,
   });
 }
 

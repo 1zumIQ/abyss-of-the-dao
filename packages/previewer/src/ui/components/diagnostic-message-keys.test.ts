@@ -80,11 +80,4 @@ describe('local preview diagnostic copy', () => {
     expect(installed.title).not.toBe(candidate.title);
     expect(installed.description).toMatch(locale === 'en' ? /remove it or update it/u : /移除它，或更新/u);
   });
-
-  it('does not prescribe a host upgrade for an unverified version', () => {
-    const { description } = copy({ code: 'TAVERN_RUNTIME_VERSION_UNVERIFIED' });
-    expect(description).toContain("Tavern Helper");
-    expect(description).toMatch(/read.*again/i);
-    expect(description).not.toContain("Update SillyTavern");
-  });
 });

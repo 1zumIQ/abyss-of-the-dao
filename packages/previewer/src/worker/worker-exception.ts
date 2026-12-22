@@ -1,3 +1,4 @@
+import { ownValue } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { z } from 'zod';
 
@@ -63,15 +64,6 @@ function readString(read: () => unknown): string | undefined {
   }
 }
 
-function readCause(value: object): unknown {
-  try {
-    const property = Object.getOwnPropertyDescriptor(value, 'cause');
-    return property !== undefined && 'value' in property ? property.value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function isError(value: object): value is Error {
   try {
     return value instanceof Error;
@@ -114,14 +106,14 @@ export function projectWorkshopWorkerException(error: Error): WorkshopWorkerExce
   const visited = new Set<unknown>([error]);
   const causes: WorkerErrorText[] = [];
   let omittedCauseCount = previousOmittedCauseCount(error);
-  let current = readCause(error);
+  let current = ownValue(error, 'cause');
   while (current !== undefined && !visited.has(current)) {
     visited.add(current);
     omittedCauseCount = Math.min(MAX_COUNTED_CAUSES, omittedCauseCount + previousOmittedCauseCount(current));
     if (causes.length < REPORTED_FAILURE_LIMITS.causes) causes.push(errorText(current));
     else if (omittedCauseCount < MAX_COUNTED_CAUSES) omittedCauseCount += 1;
     else break;
-    current = isObject(current) ? readCause(current) : undefined;
+    current = isObject(current) ? ownValue(current, 'cause') : undefined;
   }
   return { ...errorText(error), causes, omittedCauseCount };
 }

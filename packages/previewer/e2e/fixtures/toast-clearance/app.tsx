@@ -26,7 +26,7 @@ const preview: PreviewPanelContentProps['preview'] = {
   },
   revision: 1,
   actionError: null,
-  registry: { status: 'available', source: 'current', error: null },
+  registry: { status: 'available', error: null },
   tavern: { bridge: { status: 'unavailable' }, operation: { status: 'idle' }, snapshotAvailable: false },
   localDetails: previewDetails,
   actions: unavailableActions,

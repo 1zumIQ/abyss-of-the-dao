@@ -5,7 +5,6 @@ import {
   type LocalPreviewReplacementPreview,
   type LocalPreviewReplacementTarget,
 } from '@daoyuan/previewer/domain/replacements';
-import type { LocalPreviewClosureBudgetNameV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
   projectLocalPreviewPackageContentEntryDetailV1,
   LocalPreviewPackageContentInvariantError,
@@ -27,16 +26,6 @@ import type {
 } from './detail-protocol';
 import { projectWorkshopWorkerException } from './worker-exception';
 
-/** The closure error speaks the registry protocol's budget names. */
-const closureBudgetNameByRegistryName = Object.freeze({
-  previewReleases: 'releases',
-  previewEntries: 'entries',
-  previewReleaseDocumentBytes: 'releaseDocumentBytes',
-} as const satisfies Readonly<Record<
-  RegistryClientProfileLimitExceededError['budget'],
-  LocalPreviewClosureBudgetNameV1
->>);
-
 /**
  * The one place a thrown limit becomes the reported dimension: the action
  * failure carries it as a diagnostic, and the node-detail channel uses it to
@@ -48,7 +37,7 @@ export function profileViolationForError(
 ): LocalPreviewProfileViolationV1 | null {
   if (error instanceof RegistryClientProfileLimitExceededError) {
     return Object.freeze({
-      budget: closureBudgetNameByRegistryName[error.budget],
+      budget: error.budget,
       actual: error.actual,
       limit: error.limit,
     });

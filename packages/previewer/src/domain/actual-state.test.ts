@@ -1,3 +1,4 @@
+import { commitDirectSwitch, commitProposalAction } from '../../testing/proposal-actions';
 import { completeTavernCoverage as COMPLETE_COVERAGE } from '../../testing/tavern-snapshot';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
@@ -29,9 +30,7 @@ import { projectWorkshopDymodRegexObservableV2 } from '@daoyuan/rules/tavern-pro
 
 import type { LocalPreviewReplacementAnalysis } from './replacements';
 import {
-  applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
-  executeLocalPreviewProposalActionV1,
   hydrateLocalPreviewActualStateV1,
   localPreviewEntryGroupMembersV1,
   undoLocalPreviewProposalActionV1,
@@ -133,7 +132,6 @@ function exactBinding(): LocalCardManifestBindingV1 {
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'b'.repeat(64)}`,
-    matchedNameKind: 'formal',
     manifest: Object.freeze({
       coreVersion: '5.2.0',
       source: Object.freeze({
@@ -199,15 +197,12 @@ function exactBinding(): LocalCardManifestBindingV1 {
 
 function recognition(): InstalledPackageRecognitionV1 {
   return Object.freeze({
-    markerCount: 1,
     releases: Object.freeze([Object.freeze({
       packageId: PACKAGE_ID,
       version: '1.0.0',
       artifactSha256Prefix: HASH.slice(0, 16),
       artifactSha256: HASH,
       status: 'available',
-      analysisMode: 'full',
-      entryVerification: 'release-document-required',
       entries: Object.freeze([Object.freeze({
         entryId: ENTRY_ID,
         sources: Object.freeze([Object.freeze({ kind: 'regex', sourceIndex: 0 })]),
@@ -348,7 +343,7 @@ describe('local preview actual state', () => {
         createLocalPreviewActualStateV1({ ...input, closure: null }),
       );
       expect(hydrateLocalPreviewActualStateV1(provisional, actual).packages).toEqual(proposed.packages);
-      const changed = applyLocalPreviewDirectSwitchActionV1(proposed, {
+      const changed = commitDirectSwitch(proposed, {
         actionId: 'change-recovered-entry',
         action: {
           kind: 'set-entry-enabled', owner: { kind: 'package', id: PACKAGE_ID },
@@ -357,7 +352,7 @@ describe('local preview actual state', () => {
       });
       expect(changed.packages[0]?.entries[0]?.enabled).toBe(!defaultEnabled);
       expect(undoLocalPreviewProposalActionV1(changed).packages).toEqual(proposed.packages);
-      const reset = applyLocalPreviewDirectSwitchActionV1(changed, {
+      const reset = commitDirectSwitch(changed, {
         actionId: 'reset-recovered-entry',
         action: {
           kind: 'reset-entry-switch-default', owner: { kind: 'package', id: PACKAGE_ID }, entryId: ENTRY_ID,
@@ -423,8 +418,6 @@ describe('local preview actual state', () => {
       artifactSha256Prefix: HASH.slice(0, 16),
       artifactSha256: HASH,
       status: 'available' as const,
-      analysisMode: 'full' as const,
-      entryVerification: 'release-document-required' as const,
       entries: Object.freeze([]),
       diagnostics: Object.freeze([]),
     });
@@ -432,7 +425,6 @@ describe('local preview actual state', () => {
       snapshot: inputSnapshot,
       binding: exactBinding(),
       recognition: Object.freeze({
-        markerCount: 2,
         releases: Object.freeze([
           packageRecognition(PACKAGE_ID),
           packageRecognition(DEPENDENCY_PACKAGE_ID),
@@ -486,7 +478,7 @@ describe('local preview actual state', () => {
     const actual = createLocalPreviewActualStateV1({
       snapshot: inputSnapshot,
       binding: exactBinding(),
-      recognition: Object.freeze({ markerCount: 0, releases: Object.freeze([]) }),
+      recognition: Object.freeze({ releases: Object.freeze([]) }),
       closure: null,
     });
 
@@ -531,15 +523,12 @@ describe('local preview actual state', () => {
       },
     } as unknown as LocalSnapshotV1;
     const recognition = {
-      markerCount: 1,
       releases: [{
         packageId: PACKAGE_ID,
         version: '2.0.0',
         artifactSha256Prefix: 'b'.repeat(16),
         artifactSha256: 'b'.repeat(64),
         status: 'available' as const,
-        analysisMode: 'full' as const,
-        entryVerification: 'release-document-required' as const,
         entries: [{
           entryId: ENTRY_ID,
           sources: [{ kind: 'regex' as const, sourceIndex: 0 }],
@@ -766,8 +755,8 @@ describe('local preview actual state', () => {
     const actual = createLocalPreviewActualStateV1({
       snapshot: snapshot(),
       binding: {
-        status: 'unsupported-card', coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1, coreVersion: null,
-        cardManifestHash: null, matchedNameKind: null, manifest: null, entries: [],
+        status: 'unsupported-card', coreVersion: null,
+        cardManifestHash: null, manifest: null, entries: [],
         diagnostics: [{ code: 'CARD_MANIFEST_NAME_MISMATCH' }],
       },
       recognition: recognition(),
@@ -849,7 +838,7 @@ describe('local preview actual state', () => {
       .toMatchObject({ verdict: 'invalid', diagnosticCodes: expect.arrayContaining(['PACKAGE_RELEASE_INELIGIBLE']) });
 
     // Removing it lifts the block.
-    const removed = await executeLocalPreviewProposalActionV1(proposal, {
+    const removed = await commitProposalAction(proposal, {
       actionId: 'remove-ineligible',
       action: { kind: 'remove-package', packageId: PACKAGE_ID },
       resolver: { resolve: async () => ({ status: 'resolved', packages: [], diagnosticCodes: [] }) },
@@ -896,7 +885,7 @@ describe('local preview actual state', () => {
           ...entry, contentIdentity: { kind: 'source-record', value: { ...patchedRegex, runOnEdit, replaceString } },
         })) } };
         return createLocalPreviewActualStateV1({
-          snapshot: capture, binding, recognition: { markerCount: 0, releases: [] }, closure: null,
+          snapshot: capture, binding, recognition: { releases: [] }, closure: null,
           core: createLocalPreviewCoreReplacementSource(binding, capture, new Map([[entryId, patchedRegex]])),
         }).core;
       };
@@ -953,12 +942,12 @@ describe('local preview actual state', () => {
       const imported = createLocalPreviewProposalStateV1(actual);
       const members = (state: typeof imported) => localPreviewEntryGroupMembersV1(state, 'daoyuan.optional');
       expect(members(imported)).toMatchObject([{ enabled: false, effectiveDefault: true }]);
-      const restored = applyLocalPreviewDirectSwitchActionV1(imported, {
+      const restored = commitDirectSwitch(imported, {
         actionId: 'group-defaults',
         action: { kind: 'apply-entry-group', groupId: 'daoyuan.optional', action: 'restore-defaults' },
       });
       expect(members(restored)).toMatchObject([{ enabled: true }]);
-      const removed = await executeLocalPreviewProposalActionV1(restored, {
+      const removed = await commitProposalAction(restored, {
         actionId: 'remove-provider',
         action: { kind: 'remove-package', packageId: PACKAGE_ID },
         resolver: { resolve: async () => ({ status: 'resolved', packages: [], diagnosticCodes: [] }) },
@@ -1117,7 +1106,7 @@ describe('local preview actual state', () => {
       code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
     }));
     expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({ effect: 'blocking' }));
-    const changed = applyLocalPreviewDirectSwitchActionV1(createLocalPreviewProposalStateV1(actual), {
+    const changed = commitDirectSwitch(createLocalPreviewProposalStateV1(actual), {
       actionId: 'toggle-without-content-baseline',
       action: { kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
         entryId: 'daoyuan.worldbook.core', enabled: true },
@@ -1158,7 +1147,6 @@ describe('local preview actual state', () => {
       snapshot: snapshot(),
       binding: exactBinding(),
       recognition: Object.freeze({
-        markerCount: 2,
         releases: Object.freeze([recognition().releases[0]!, second]),
       }),
       closure: closure(),

@@ -44,7 +44,7 @@ function startsWith(text: string): RegExp {
 const empty = createEmptyLocalPreviewProjectionV1();
 const adjustedDiff: ConfigurationWorkbenchProps['diff'] = {
   groups: [],
-  summary: { hasChanges: true, changedNodes: 4, changedEntries: 14, unchangedNodes: 308 },
+  summary: { hasChanges: true, changedNodes: 4, changedEntries: 14 },
 };
 
 /** The heavy fixture's names and counts. */
@@ -65,8 +65,16 @@ function itemCard(name: string, status?: string): RegExp | string {
     : t('node.label', { name, type: t('type.mod'), status });
 }
 
+const pendingRead = () => new Promise<never>(() => undefined);
+const entryContent: ConfigurationWorkbenchProps['entryContent'] = {
+  loadEntryContent: pendingRead,
+  loadReplacementBody: pendingRead,
+  loadRestoreChanges: pendingRead,
+};
+
 function renderWorkbench(overrides: Partial<ConfigurationWorkbenchProps> = {}) {
   const props: ConfigurationWorkbenchProps = {
+    analysis: heavyConfigurationGraph().verdict,
     graph: heavyConfigurationGraph(),
     overlay: empty.overlay,
     diff: empty.diff,
@@ -75,7 +83,7 @@ function renderWorkbench(overrides: Partial<ConfigurationWorkbenchProps> = {}) {
     checking: false,
     applyPackageContentAction: vi.fn(async () => true),
     applySwitchAction: vi.fn(async () => true),
-    loadEntryContentDetail: vi.fn(() => new Promise<never>(() => undefined)),
+    entryContent,
     loadNodeDetail: vi.fn(() => new Promise<never>(() => undefined)),
     setPackageIntent: vi.fn(async () => true),
     restoreReplacementTargets: vi.fn(async () => true),
@@ -430,6 +438,17 @@ describe('ConfigurationWorkbench search', () => {
 });
 
 describe('ConfigurationWorkbench checks', () => {
+  it('says checking while a recheck keeps the last findings', () => {
+    const overlay = { ...empty.overlay, state: 'conflict' as const };
+    const { rerender, props } = renderWorkbench({ overlay });
+    fireEvent.click(screen.getByRole('tab', { name: startsWith(t('inspector.checks')) }));
+    const summary = () => within(screen.getByRole('tabpanel')).getAllByRole('status')[0];
+    expect(summary()).toHaveTextContent(graphT('overlay.conflict.title'));
+    rerender(<ConfigurationWorkbench {...props} analysis={{ status: 'checking', reason: 'checking' }} />);
+    expect(summary()).toHaveTextContent(graphT('overlay.checking.title'));
+    expect(summary()).not.toHaveTextContent(graphT('overlay.conflict.title'));
+  });
+
   it('names the impact on grouped dependents and runs the existing conflict action', async () => {
     const { props } = renderWorkbench();
     fireEvent.click(screen.getByRole('button', { name: 'Verdict' }));
@@ -774,9 +793,12 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         renderWorkbench({
           initialSelectedNodeId: ids.core,
           loadNodeDetail: async () => coreDetail({ entries: [entry], entryGroups: [], versions: { installed: '5.5.0', next: '5.5.0' } }),
-          loadEntryContentDetail: async request => {
-            if (!('target' in request) || request.target.entryId !== CONTROLLER) throw new Error('Unexpected selection');
-            return { target: request.target, original, body };
+          entryContent: {
+            ...entryContent,
+            loadReplacementBody: async ({ target }) => {
+              if (target.entryId !== CONTROLLER) throw new Error('Unexpected selection');
+              return { target, original, body };
+            },
           },
         });
         const row = (await screen.findByText('玄天总控')).closest('li')!;
@@ -806,16 +828,16 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
           kind: 'character', replacement: { ...coreDetail().entries[0]!.replacement!, target },
         });
         const restoreReplacementTargets = vi.fn(async () => true);
-        const loadEntryContentDetail = vi.fn(async () => ({ target, original: 'Original', body: 'Edited' }));
+        const loadReplacementBody = vi.fn(async () => ({ target, original: 'Original', body: 'Edited' }));
         renderWorkbench({
           initialSelectedNodeId: ids.core,
           loadNodeDetail: async () => coreDetail({ entries: [entry], entryGroups: [] }),
-          loadEntryContentDetail, restoreReplacementTargets,
+          entryContent: { ...entryContent, loadReplacementBody }, restoreReplacementTargets,
         });
         const row = (await screen.findByText('桃幽')).closest('li')!;
         fireEvent.click(within(row).getByRole('button', { name: t('replacement.showChanges') }));
         await screen.findByRole('group', { name: 'Line changes' });
-        expect(loadEntryContentDetail).toHaveBeenCalledWith({ target }, expect.anything());
+        expect(loadReplacementBody).toHaveBeenCalledWith({ target }, expect.anything());
         for (const button of screen.getAllByRole('button', { name: t('replacement.restoreLocalEdits') })) {
           await act(async () => { fireEvent.click(button); });
         }
@@ -825,13 +847,13 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
       it('restores an edited entry no patch touches, then shows what that changes', async () => {
         const target = { packageId: 'daoyuan.core', entryId: CONTROLLER };
         const restoreReplacementTargets = vi.fn(async () => true);
-        const loadEntryContentDetail = vi.fn(async () => ({
+        const loadRestoreChanges = vi.fn(async () => ({
           target, changes: [{ fieldId: 'worldbook.content' as const, before: '玄天名录', after: '玄天名录\n孟婆' }],
         }));
         const detail = (pending: boolean) => async () => coreDetail({
           entries: [detailEntry(CONTROLLER, '玄天总控', true, { originalRestore: { target, pending } })], entryGroups: [],
         });
-        const view = { initialSelectedNodeId: ids.core, restoreReplacementTargets, loadEntryContentDetail };
+        const view = { initialSelectedNodeId: ids.core, restoreReplacementTargets, entryContent: { ...entryContent, loadRestoreChanges } };
         const { rerender, props } = renderWorkbench({ ...view, loadNodeDetail: detail(false) });
         const row = async () => (await screen.findByText('玄天总控')).closest('li')!;
         expect(within(await row()).queryByRole('button', { name: t('restore.showChanges') })).not.toBeInTheDocument();
@@ -846,7 +868,7 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         const panel = await screen.findByRole('region', { name: t('restore.changesTitle', { name: '玄天总控' }) });
         expect(await within(panel).findByRole('heading', { name: graphT('field_worldbook_content') })).toBeInTheDocument();
         expect(within(panel).getByRole('group', { name: 'Line changes' })).toHaveTextContent('孟婆');
-        expect(loadEntryContentDetail).toHaveBeenCalledWith({ target, restore: true }, expect.anything());
+        expect(loadRestoreChanges).toHaveBeenCalledWith({ target }, expect.anything());
         expect(within(await row()).queryByRole('button', { name: graphT('restore_original') })).not.toBeInTheDocument();
       });
 
@@ -1082,6 +1104,17 @@ describe('ConfigurationWorkbench inspector', () => {
   it('labels a card missing a requirement with what it requires', () => {
     renderWorkbench({ overlay: conflictOverlay });
     expect(within(map()).getByRole('button', { name: startsWith(`灵兽图鉴, ${t('type.mod')}, ${t('status.requires', { name: 'mod:' })}`) })).toBeInTheDocument();
+  });
+
+  it('names no requirement that only the installed version declared', () => {
+    const graph = heavyConfigurationGraph();
+    renderWorkbench({ graph: {
+      ...graph,
+      nodes: graph.nodes.map((node) => (node.nodeId === ids.lingshou ? { ...node, attention: 'blocked' as const } : node)),
+      unresolvedRelations: graph.unresolvedRelations.map((relation) => ({ ...relation, ranges: { actual: '>=0.3.0', proposed: null } })),
+    } });
+    const card = within(screen.getByRole('group', { name: t('map.label') })).getByRole('button', { name: startsWith('灵兽') });
+    expect(card).toHaveAccessibleName(`灵兽图鉴, ${t('type.mod')}, ${t('status.action')}`);
   });
 
   it('words each conflict and missing requirement in Checks', () => {

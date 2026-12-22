@@ -104,7 +104,6 @@ function proposalState(
     scriptExecution: null,
     cardContext,
     coreVersion: cardContext === 'exact' ? '5.2.0' : null,
-    cardManifestHash: cardContext === 'exact' ? `sha256:${'f'.repeat(64)}` : null,
     closureStatus: 'complete',
     core: cardContext === 'exact' ? {
       kind: 'core',
@@ -190,7 +189,6 @@ describe('local preview historical relation diagnostics', () => {
 
     expect(result.actual.relations).toContainEqual(expect.objectContaining({
       target: expect.objectContaining({ id: CORE_ID }),
-      presence: 'installed',
       satisfaction: 'satisfied',
     }));
     expect(result.proposed).toEqual(result.actual);

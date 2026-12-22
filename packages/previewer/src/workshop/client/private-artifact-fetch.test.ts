@@ -446,6 +446,26 @@ describe('Workshop private artifact client', () => {
     expect(cancel).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    // CORS hides Content-Encoding, so another declared length may be the compressed one.
+    { type: 'cors', outcome: 'downloads' },
+    { type: 'basic', outcome: 'rejects' },
+  ])('$outcome an artifact whose $type response declares another length', async ({ type, outcome }) => {
+    const data = await fixture();
+    const artifact = Object.defineProperty(new Response(Uint8Array.from(data.artifactBytes).buffer, {
+      headers: { 'Content-Type': DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE, 'Content-Length': '2' },
+    }), 'type', { value: type });
+    const client = createWorkshopPrivateArtifactClient({
+      origin,
+      fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
+      fetch: async () => artifact,
+      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+    });
+    const downloading = client.download(data);
+    if (outcome === 'downloads') await expect(downloading).resolves.toBeDefined();
+    else await expect(downloading).rejects.toMatchObject({ stage: 'artifact', detail: 'byte-length' });
+  });
+
   it('never includes the signed URL in public errors', async () => {
     const data = await fixture();
     const fetch = vi.fn()

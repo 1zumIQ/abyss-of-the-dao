@@ -113,13 +113,13 @@ describe('local preview diagnostic evidence', () => {
           reason: null,
           diagnosticCodes: ['TAVERN_APPLY_PLAN_INVALID'],
         },
-        checkDetails: { TAVERN_APPLY_PLAN_INVALID: [{
+        checkDetails: { TAVERN_APPLY_PLAN_INVALID: { details: [{
           kind: 'tavern-apply-rejection',
           reason,
           code: `WORKSHOP_TAVERN_APPLY_PLAN_${reason.toUpperCase().replaceAll('-', '_')}`,
           packageId: 'dlc:publisher.package',
           entryId: reason === 'preserved-regex-id-mismatch' ? 'entry_regex' : null,
-        }] },
+        }], omittedDetailCount: 0 } },
       })).items[0]!
     );
     const regex = rejected('preserved-regex-id-mismatch');
@@ -180,13 +180,13 @@ describe('local preview diagnostic evidence', () => {
     const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(createLocalPreviewDiagnosticOverlayViewModelV1({
       graph: { nodes: [], edges: [], unresolvedRelations: [] },
       verdict: { status: 'verdict', verdict: 'invalid', reason: null, diagnosticCodes: ['TAVERN_APPLY_PLAN_INVALID'] },
-      checkDetails: { TAVERN_APPLY_PLAN_INVALID: [
+      checkDetails: { TAVERN_APPLY_PLAN_INVALID: { details: [
         presentLocalPreviewTavernApplyRejection({
           reason: 'installed-inventory-mismatch', packageId: 'dlc:publisher.package', entryId: null,
         }),
         ...inventory,
         ...regex,
-      ] },
+      ], omittedDetailCount: 0 } },
     }));
     const text = detailText(result.items[0]!.details, locale);
     // Only the kind differs, and the entry is named rather than equal counts.
@@ -202,21 +202,14 @@ describe('local preview diagnostic evidence', () => {
     expect(text).toContain(locale === 'en' ? 'Unreadable' : '无法读取');
   });
 
-  it('retains each plugin and both sides of a regex collision through decoding', () => {
+  it('retains both sides of a regex collision through decoding', () => {
     const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay([{
-      code: 'TAVERN_EXTENSION_VERSION_UNSUPPORTED', effect: 'blocking',
-      subjects: [
-        { kind: 'extension', id: 'plugin-a', version: '1.0.0', versionRange: '>=2.0.0' },
-        { kind: 'extension', id: 'plugin-b', version: null, versionRange: '^3.0.0' },
-      ],
-    }, {
       code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT', effect: 'warning',
       subjects: [{ kind: 'regex-conflict', id: 'same-id', characterNames: ['角色过滤'],
         externalName: '预设过滤', scope: 'preset' }],
     }]));
     const text = detailText(result.items.flatMap(({ details }) => details));
-    for (const value of ['plugin-a', '1.0.0', '>=2.0.0', 'plugin-b', '^3.0.0',
-      'same-id', '角色过滤', '预设过滤', "Preset"]) expect(text).toContain(value);
+    for (const value of ['same-id', '角色过滤', '预设过滤', "Preset"]) expect(text).toContain(value);
   });
 
   it('marks the external name of an ID conflict the capture could not read', () => {
@@ -282,18 +275,43 @@ describe('local preview diagnostic evidence', () => {
 
   it('bounds long and numerous evidence with explicit omission counts', () => {
     const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay([{
-      code: 'TAVERN_EXTENSION_MISSING', effect: 'blocking',
+      code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT', effect: 'warning',
       subjects: Array.from({ length: 100 }, (_, index) => ({
-        kind: 'extension' as const, id: `${index}-${'x'.repeat(2000)}`,
-        version: null, versionRange: '*',
+        kind: 'regex-conflict' as const, id: `${index}-${'x'.repeat(2000)}`,
+        characterNames: ['角色过滤'], externalName: null, scope: 'global' as const,
       })),
     }]));
     const item = result.items[0]!;
     expect(item.details.length).toBeLessThan(100);
     expect(item.omittedDetailCount + item.details.length).toBe(100);
-    expect(detailText(item.details.slice(0, 1))).toMatch(/x…: current version/u);
+    expect(detailText(item.details.slice(0, 1))).toMatch(/x…/u);
   });
 
+  it('counts the failing targets it does not list', () => {
+    const contributor = { packageId: 'dlc:daoyuan.snow', version: '1.0.0', entryId: 'entry_patch' };
+    const { REPLACEMENT_TARGET_INVALID: checked } = presentLocalPreviewReplacementDetails({
+      targets: [],
+      issues: Array.from({ length: 15 }, (_, index) => ({
+        kind: 'target', reason: 'target-missing', declaration: contributor, ownerVersion: '1.0.0',
+        target: { packageId: 'dlc:daoyuan.rain', entryId: `entry_${index}` },
+      })),
+    });
+    const [item] = createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph: { nodes: [], edges: [], unresolvedRelations: [] },
+      verdict: { status: 'verdict', verdict: 'invalid', reason: null, diagnosticCodes: ['REPLACEMENT_TARGET_INVALID'] },
+      checkDetails: { REPLACEMENT_TARGET_INVALID: checked },
+    }).items;
+    expect(item?.details).toHaveLength(12);
+    expect(item?.omittedDetailCount).toBe(3);
+  });
+
+  it('keeps a character whole where a long host value is cut', () => {
+    const [item] = overlay([{
+      code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT', effect: 'warning',
+      subjects: [{ kind: 'regex-conflict', id: 'same-id', characterNames: [`${'x'.repeat(158)}𠮷${'x'.repeat(10)}`], externalName: null, scope: 'global' }],
+    }]).items;
+    expect(item?.details[0]).toMatchObject({ characterName: `${'x'.repeat(158)}…` });
+  });
 
   it('names an installed ineligible release and the card components it conflicts with', () => {
     const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay([{
@@ -335,16 +353,16 @@ describe('local preview diagnostic evidence', () => {
       }],
     };
     const details = presentLocalPreviewReplacementDetails(analysis);
-    const conflict = detailText(details.REPLACEMENT_CONFLICT);
+    const conflict = detailText(details.REPLACEMENT_CONFLICT?.details);
     expect(conflict).toContain('Entry daoyuan.worldbook.heroine of Core v5.6.0');
     expect(conflict).toContain('Field: /worldbook/content');
     expect(conflict).toContain('alpha v1.0.0 (entry_alpha_patch)');
     expect(conflict).toContain('beta v2.1.0 (entry_beta_patch)');
     // A package in the graph reads by its display name.
-    expect(detailText(details.REPLACEMENT_CONFLICT, 'en', new Map([[`package:${contributors[0]!.packageId}`, '青云宗扩展']])))
+    expect(detailText(details.REPLACEMENT_CONFLICT?.details, 'en', new Map([[`package:${contributors[0]!.packageId}`, '青云宗扩展']])))
       .toContain('青云宗扩展 v1.0.0 (entry_alpha_patch), beta v2.1.0 (entry_beta_patch)');
-    expect(detailText(details.REPLACEMENT_CONFLICT, 'zh')).toContain('字段: /worldbook/content');
-    const target = detailText(details.REPLACEMENT_TARGET_INVALID);
+    expect(detailText(details.REPLACEMENT_CONFLICT?.details, 'zh')).toContain('字段: /worldbook/content');
+    const target = detailText(details.REPLACEMENT_TARGET_INVALID?.details);
     expect(target).toContain('Entry entry_missing of snow v1.0.0');
     expect(target).toContain('has no such entry');
     expect(details.REPLACEMENT_PATCH_INVALID).toBeUndefined();
@@ -357,7 +375,7 @@ describe('local preview diagnostic evidence', () => {
       source: { title: '玄天界关键人物', uid: 36 },
     } as const;
     const text = (issue: LocalPreviewReplacementAnalysis['issues'][number], targets: LocalPreviewReplacementAnalysis['targets'] = []) => {
-      const details = Object.values(presentLocalPreviewReplacementDetails({ targets, issues: [issue] })).flat();
+      const details = Object.values(presentLocalPreviewReplacementDetails({ targets, issues: [issue] })).flatMap(({ details: shown }) => shown);
       expect(details).toHaveLength(1);
       return detailText(details, locale);
     };
@@ -403,7 +421,7 @@ describe('local preview diagnostic evidence', () => {
         target: target('daoyuan.worldbook.heroine'), kind: 'worldbook', ownerVersion: '5.6.0', declarations: [contributor],
         status: 'invalid-patch', content: null,
         failures: [{ declaration: contributor, failure: { reason, pointer: '/worldbook/content', baseVersion: '5.1.0' } }],
-      }] }).REPLACEMENT_PATCH_INVALID,
+      }] }).REPLACEMENT_PATCH_INVALID?.details,
     );
     expect(text('text-base-mismatch')).toContain('Could not verify the original body at v5.1.0');
     expect(text('text-alignment-limit')).toContain('Changes since v5.1.0 exceed the automatic comparison limit');
@@ -413,7 +431,7 @@ describe('local preview diagnostic evidence', () => {
       target: target('daoyuan.worldbook.heroine'), kind: 'worldbook', ownerVersion: '5.6.0', declarations: [contributor],
       status: 'conflict', content: null,
       conflicts: [{ pointer: '/worldbook/content', baseVersion: '5.1.0', line: 2, contributors: [contributor] }],
-    }] }).REPLACEMENT_CONFLICT);
+    }] }).REPLACEMENT_CONFLICT?.details);
     expect(conflict).toContain('Could not merge edits from v5.1.0 with changes by the owner');
   });
 });

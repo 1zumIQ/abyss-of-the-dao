@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   decodeBoundedLocalJsonBytes,
-  readBoundedLocalJsonFile,
+  readLocalJsonFileBytes,
 } from './bounded-json';
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from './limits';
 
@@ -68,7 +68,7 @@ describe('bounded local JSON decoder', () => {
   it('preflights File.size and independently checks the bytes returned by the file', async () => {
     const limit = LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.utf8Bytes;
     const unread = vi.fn(async () => bytesBuffer('{}'));
-    await expect(readBoundedLocalJsonFile({
+    await expect(readLocalJsonFileBytes({
       size: limit + 1,
       arrayBuffer: unread,
     })).rejects.toMatchObject({
@@ -82,14 +82,14 @@ describe('bounded local JSON decoder', () => {
     });
     expect(unread).not.toHaveBeenCalled();
 
-    await expect(readBoundedLocalJsonFile({
+    await expect(readLocalJsonFileBytes({
       size: 1,
       arrayBuffer: async () => new ArrayBuffer(limit + 1),
     })).rejects.toMatchObject({ code: 'LOCAL_SNAPSHOT_INPUT_BYTES_EXCEEDED' });
   });
 
   it('classifies invalid file metadata and read failures without input excerpts', async () => {
-    await expect(readBoundedLocalJsonFile({
+    await expect(readLocalJsonFileBytes({
       size: Number.NaN,
       arrayBuffer: async () => bytesBuffer('{}'),
     })).rejects.toMatchObject({
@@ -98,7 +98,7 @@ describe('bounded local JSON decoder', () => {
     });
     const secret = '/Users/private/secret-card.json';
     const cause = new Error(`Could not read ${secret}`);
-    const failure = await readBoundedLocalJsonFile({
+    const failure = await readLocalJsonFileBytes({
       size: 1,
       arrayBuffer: async () => {
         throw cause;

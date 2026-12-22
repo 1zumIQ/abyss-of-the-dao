@@ -15,6 +15,7 @@ import {
   type LocalPreviewReplacementIssue,
 } from '@daoyuan/previewer/domain/replacements';
 import { replacementDiagnosticCode, replacementIssueCode } from '@daoyuan/previewer/domain/verdict';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   LOCAL_PREVIEW_DIRECTORY_ROW_LIMIT,
@@ -22,9 +23,15 @@ import {
   localPreviewDiagnosticDetailValueMaxLengthV1,
   localPreviewViewModelProfileV1,
 } from './profile';
+import { compactText } from './shared';
 
 export type LocalPreviewDiagnosticDetailV1 =
   LocalPreviewDiagnosticOverlayViewModelV1['items'][number]['details'][number];
+/** The first details of one finding, and how many the limit leaves out. */
+export type LocalPreviewDiagnosticDetailsV1 = Readonly<{
+  details: readonly LocalPreviewDiagnosticDetailV1[];
+  omittedDetailCount: number;
+}>;
 type LocalPreviewReplacementDetailV1 = Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>;
 type LocalPreviewDetailContributorV1 = LocalPreviewReplacementDetailV1['contributors'][number];
 type LocalPreviewTavernApplyEvidenceFactV1 =
@@ -47,26 +54,16 @@ function boundedFact<Value>(
 function bounded(value: string | number): string;
 function bounded(value: string | number | null): string | null;
 function bounded(value: string | number | null): string | null {
-  if (value === null) return null;
-  const text = String(value);
-  return text.length > localPreviewDiagnosticDetailValueMaxLengthV1
-    ? `${text.slice(0, localPreviewDiagnosticDetailValueMaxLengthV1 - 1)}…`
-    : text;
+  return value === null ? null : compactText(String(value), localPreviewDiagnosticDetailValueMaxLengthV1);
 }
 
 /** Only locator and environment facts enter this bounded, local UI summary. */
 export function presentLocalPreviewDiagnosticSubjects(
   subjects: readonly LocalPreviewDiagnosticSubjectV1[],
-): Readonly<{ details: readonly LocalPreviewDiagnosticDetailV1[]; omittedDetailCount: number }> {
+): LocalPreviewDiagnosticDetailsV1 {
   const details: LocalPreviewDiagnosticDetailV1[] = [];
   let omittedDetailCount = 0;
-  const add = (detail: LocalPreviewDiagnosticDetailV1) => {
-    if (details.length === localPreviewViewModelProfileV1.diagnosticDetails) {
-      omittedDetailCount += 1;
-      return;
-    }
-    details.push(Object.freeze(detail));
-  };
+  const add = (detail: LocalPreviewDiagnosticDetailV1) => { details.push(detail); };
   for (const subject of subjects) {
     switch (subject.kind) {
       case 'ownership':
@@ -127,14 +124,6 @@ export function presentLocalPreviewDiagnosticSubjects(
         }
         break;
       }
-      case 'extension':
-        add({
-          kind: 'extension',
-          id: bounded(subject.id),
-          version: bounded(subject.version),
-          versionRange: bounded(subject.versionRange),
-        });
-        break;
       case 'regex-conflict':
         for (const name of subject.characterNames) {
           add({
@@ -146,19 +135,12 @@ export function presentLocalPreviewDiagnosticSubjects(
           });
         }
         break;
-      case 'runtime':
-        add({
-          kind: 'runtime',
-          version: bounded(subject.version),
-          versionRange: bounded(subject.versionRange),
-        });
-        break;
       case 'release-ineligible':
         add(releaseIneligibleDetail(subject.packageId, subject.version, subject.componentIds));
         break;
     }
   }
-  return { details, omittedDetailCount };
+  return boundedDetails(details, omittedDetailCount);
 }
 
 function releaseIneligibleDetail(
@@ -182,7 +164,7 @@ function releaseIneligibleDetail(
  */
 export function presentLocalPreviewIneligibleReleases(
   releases: readonly Readonly<{ packageId: string; version: string; componentIds: readonly string[] }>[],
-): Readonly<{ details: readonly LocalPreviewDiagnosticDetailV1[]; omittedDetailCount: number }> {
+): LocalPreviewDiagnosticDetailsV1 {
   const byRelease = new Map<string, Readonly<{ packageId: string; version: string; componentIds: Set<string> }>>();
   for (const { packageId, version, componentIds } of releases) {
     const key = `${packageId}\u0000${version}`;
@@ -190,14 +172,17 @@ export function presentLocalPreviewIneligibleReleases(
     for (const componentId of componentIds) release.componentIds.add(componentId);
     byRelease.set(key, release);
   }
-  const all = [...byRelease.entries()]
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-    .map(([, release]) => releaseIneligibleDetail(release.packageId, release.version, [...release.componentIds].sort()));
-  const limit = localPreviewViewModelProfileV1.diagnosticDetails;
-  return {
-    details: Object.freeze(all.slice(0, limit).map((detail) => Object.freeze(detail))),
-    omittedDetailCount: Math.max(0, all.length - limit),
-  };
+  return boundedDetails([...byRelease.entries()]
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
+    .map(([, release]) => releaseIneligibleDetail(release.packageId, release.version, [...release.componentIds].sort())));
+}
+
+function boundedDetails(details: readonly LocalPreviewDiagnosticDetailV1[], omitted = 0): LocalPreviewDiagnosticDetailsV1 {
+  const { items, omittedCount } = boundedFact(details, omitted, localPreviewViewModelProfileV1.diagnosticDetails);
+  return Object.freeze({
+    details: Object.freeze(items.map((detail) => Object.freeze(detail))),
+    omittedDetailCount: omittedCount,
+  });
 }
 
 function replacementDetail(
@@ -262,11 +247,11 @@ type LocalPreviewReplacementCheckCodeV1 = typeof replacementDiagnosticCode[keyof
  */
 export function presentLocalPreviewReplacementDetails(
   analysis: LocalPreviewReplacementAnalysis | null,
-): Readonly<Partial<Record<LocalPreviewReplacementCheckCodeV1, readonly LocalPreviewDiagnosticDetailV1[]>>> {
+): Readonly<Partial<Record<LocalPreviewReplacementCheckCodeV1, LocalPreviewDiagnosticDetailsV1>>> {
   const byCode = new Map<LocalPreviewReplacementCheckCodeV1, LocalPreviewDiagnosticDetailV1[]>();
   const add = (code: LocalPreviewReplacementCheckCodeV1, detail: LocalPreviewDiagnosticDetailV1) => {
     const details = byCode.get(code) ?? [];
-    if (details.length < localPreviewViewModelProfileV1.diagnosticDetails) details.push(detail);
+    details.push(detail);
     byCode.set(code, details);
   };
   for (const issue of analysis?.issues ?? []) {
@@ -310,7 +295,7 @@ export function presentLocalPreviewReplacementDetails(
         break;
     }
   }
-  return Object.freeze(Object.fromEntries([...byCode].map(([code, details]) => [code, Object.freeze(details)])));
+  return Object.freeze(Object.fromEntries([...byCode].map(([code, details]) => [code, boundedDetails(details)])));
 }
 
 /**

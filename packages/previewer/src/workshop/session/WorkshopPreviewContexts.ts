@@ -2,8 +2,8 @@
 
 import { createContext } from 'react';
 import type { WorkshopTavernApplyStateV1, WorkshopTavernBridgeState, WorkshopTavernPreparedApplyV1 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
-import type { WorkshopTavernAction } from '@daoyuan/previewer/workshop/client/tavern-action-error';
-import type { WorkshopPreviewCardFile, WorkshopPreviewRegistrySnapshotSourceV1, WorkshopPreviewSession } from '@daoyuan/previewer/workshop/client/session';
+import type { WorkshopTavernBridgeOperation } from '@daoyuan/previewer/workshop/client/errors';
+import type { WorkshopPreviewCardFile, WorkshopPreviewSession } from '@daoyuan/previewer/workshop/client/session';
 import type { WorkshopPreviewWorkerViewState } from '@daoyuan/previewer/worker/protocol';
 import type { WorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 import type { WorkshopPreviewUiError } from './failure-policy';
@@ -62,7 +62,7 @@ export type WorkshopPreviewTavernOperation =
   | (Readonly<{
       /** All Tavern operation failures, including local validation and readback. */
       status: 'failed';
-      action: WorkshopTavernAction;
+      action: WorkshopTavernBridgeOperation;
       diagnostic?: WorkshopLocalPreviewFailureDetails;
     }> & WorkshopTavernFailure);
 
@@ -77,7 +77,9 @@ export type WorkshopPreviewTavernState = Readonly<{
 
 export type WorkshopLocalPreviewDetailsClient = Readonly<{
   loadNode: WorkshopPreviewSession['loadLocalPreviewNodeDetail'];
-  loadEntryContent: WorkshopPreviewSession['loadLocalPreviewEntryContentDetail'];
+  loadEntryContent: WorkshopPreviewSession['loadLocalPreviewEntryContent'];
+  loadReplacementBody: WorkshopPreviewSession['loadLocalPreviewReplacementBody'];
+  loadRestoreChanges: WorkshopPreviewSession['loadLocalPreviewRestoreChanges'];
 }>;
 
 export type WorkshopPreviewContextValue = Readonly<{
@@ -92,21 +94,8 @@ export type WorkshopPreviewContextValue = Readonly<{
 }>;
 
 export type WorkshopPreviewRegistryAvailability =
-  | Readonly<{
-      status: 'idle';
-      source: null;
-      error: null;
-    }>
-  | Readonly<{
-      status: 'available';
-      source: WorkshopPreviewRegistrySnapshotSourceV1;
-      error: null;
-    }>
-  | Readonly<{
-      status: 'unavailable';
-      source: null;
-      error: WorkshopPreviewUiError;
-    }>;
+  | Readonly<{ status: 'idle' | 'available'; error: null }>
+  | Readonly<{ status: 'unavailable'; error: WorkshopPreviewUiError }>;
 
 export type WorkshopPreviewClient = Readonly<{
   actions: WorkshopPreviewActions;
@@ -126,7 +115,6 @@ type WorkshopPreviewPackageStore = Readonly<{
   getPackageSnapshot(packageId: string): WorkshopPreviewPackageStoreSnapshot;
   getServerPackageSnapshot(packageId: string): WorkshopPreviewPackageStoreSnapshot;
   executePackageIntentCommand(packageId: string, intent: WorkshopPreviewPackageIntent): Promise<boolean>;
-  retryPackageIntent(packageId: string): Promise<boolean>;
 }>;
 
 /**

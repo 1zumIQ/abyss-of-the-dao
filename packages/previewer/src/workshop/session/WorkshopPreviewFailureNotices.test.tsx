@@ -27,7 +27,7 @@ const REGISTRY_REASON = 'INDEX_SOURCE_UNAVAILABLE';
 const importFailed = presentTestPreviewMessage(cardInvalid, 'en');
 
 const idle = { status: 'idle', source: null, error: null } as const;
-const available = { status: 'available', source: 'current', error: null } as const;
+const available = { status: 'available', error: null } as const;
 const registryError = {
   code: 'registry-unavailable', category: 'registry', message: { kind: 'registry', reason: REGISTRY_REASON },
   retryable: true, stage: null,

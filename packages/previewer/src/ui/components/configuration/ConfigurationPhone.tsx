@@ -1,5 +1,6 @@
 'use client';
 
+import type { ConfigurationSurface } from '@daoyuan/previewer/view-model';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 
@@ -21,7 +22,7 @@ const GRIP_DRAG = 24;
 interface ConfigurationPhoneProps {
   poolNotice?: ReactNode;
   hasCard: boolean;
-  surface: 'file' | 'tavern';
+  surface: ConfigurationSurface;
   itemCount: number;
   /** The open sheet, or none: the map alone. */
   sheet: ConfigurationPhoneSheet | null;

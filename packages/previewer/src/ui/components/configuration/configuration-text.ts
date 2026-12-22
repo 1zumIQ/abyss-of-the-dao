@@ -2,13 +2,15 @@ import { workshopPackageLocalNameOf, workshopPublisherIdAbbreviation } from '@da
 import type { MessageParameters } from '@daoyuan/i18n/core';
 
 import type { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
-import type {
-  ConfigurationItemStatusV1,
-  ConfigurationItemTypeV1,
-  ConfigurationOverviewGroupNodeV1,
-  ConfigurationOverviewItemNodeV1,
-  LocalPreviewGraphNodeViewModelV1,
-  LocalPreviewGraphUnresolvedRelationV1,
+import {
+  isConfigurationMissingRequirement,
+  type ConfigurationItemStatusV1,
+  type ConfigurationItemTypeV1,
+  type ConfigurationMissingRequirementV1,
+  type ConfigurationOverviewGroupNodeV1,
+  type ConfigurationOverviewItemNodeV1,
+  type LocalPreviewGraphNodeViewModelV1,
+  type LocalPreviewGraphUnresolvedRelationV1,
 } from '@daoyuan/previewer/view-model';
 
 import type { LocalPreviewGraphTranslator } from '../graph-text';
@@ -44,7 +46,6 @@ const STATUS_LABEL_PRIORITY = [
 export type ConfigurationStatusNode = Pick<
   LocalPreviewGraphNodeViewModelV1,
   | 'statusLabels'
-  | 'statusTokens'
   | 'availableUpdateVersion'
   | 'attention'
   | 'change'
@@ -79,8 +80,7 @@ export function configurationItemStatusText(
   const label = STATUS_LABEL_PRIORITY.find((candidate) => node.statusLabels.includes(candidate));
   const installing = !node.membership.actual && node.membership.proposed;
   if (status === 'action') {
-    const conflict = node.attention === 'conflict' || node.statusTokens.includes('conflict') || label === 'conflicting';
-    if (conflict) return t(installing && !phone ? 'status.installConflict' : 'status.conflict');
+    if (node.attention === 'conflict') return t(installing && !phone ? 'status.installConflict' : 'status.conflict');
     if (phone && phone.missing > 0) return t('phone.status.missing', { count: phone.missing });
     if (requires !== null) return t('status.requires', { name: requires });
     return label === 'action-required' ? graphT('graph.nodeStatus.action-required') : t('status.action');
@@ -112,10 +112,10 @@ export function configurationItemStatusText(
 export function configurationMissingRelation(
   graph: Readonly<{ unresolvedRelations: readonly LocalPreviewGraphUnresolvedRelationV1[] }>,
   nodeId: string,
-): LocalPreviewGraphUnresolvedRelationV1 | undefined {
-  return graph.unresolvedRelations.find((relation) => (
-    relation.kind === 'dependency' && relation.declaredByNodeId === nodeId
-  ));
+): ConfigurationMissingRequirementV1 | undefined {
+  return graph.unresolvedRelations
+    .filter(isConfigurationMissingRequirement)
+    .find(({ declaredByNodeId }) => declaredByNodeId === nodeId);
 }
 
 /** What an item requires that is not selected, by the target's owner ID: the name a missing card shows. */

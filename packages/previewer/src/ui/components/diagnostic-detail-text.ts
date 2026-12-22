@@ -1,7 +1,7 @@
 import { DAOYUAN_CORE_ID, isCardOwner, workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import {
+  localPreviewRelationTargetKind,
   localPreviewViewModelNodeId,
-  localPreviewViewModelRelationTargetKind,
   type LocalPreviewDiagnosticDetailV1,
 } from '@daoyuan/previewer/view-model';
 
@@ -80,23 +80,12 @@ function detailSentence(
         idMatch: match(detail.idMatches),
         nameMatch: match(detail.nameMatches),
       });
-    case 'extension':
-      return diagnosticText(t, 'diagnostic.detail.extension', {
-        id: code(detail.id),
-        version: code(detail.version),
-        range: code(detail.versionRange),
-      });
     case 'regex-conflict':
       return diagnosticText(t, 'diagnostic.detail.regexConflict', {
         name: value(detail.characterName),
         scope: t(`diagnostic.detail.regexScope.${detail.scope}`),
         externalName: value(detail.externalName),
         id: code(detail.id),
-      });
-    case 'runtime':
-      return diagnosticText(t, 'diagnostic.detail.runtime', {
-        version: code(detail.version),
-        range: code(detail.versionRange),
       });
     case 'release-ineligible':
       return diagnosticText(t, 'diagnostic.detail.releaseIneligible', {
@@ -134,7 +123,7 @@ function detailList(
 }
 
 function ownerNodeId(packageId: string): string {
-  return localPreviewViewModelNodeId(localPreviewViewModelRelationTargetKind(packageId), packageId);
+  return localPreviewViewModelNodeId(localPreviewRelationTargetKind(packageId), packageId);
 }
 
 /**

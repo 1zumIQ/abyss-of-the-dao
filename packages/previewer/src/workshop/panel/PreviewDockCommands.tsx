@@ -1,5 +1,6 @@
 'use client';
 
+import type { ConfigurationSurface } from '@daoyuan/previewer/view-model';
 import type { ReactNode } from 'react';
 
 import {
@@ -17,7 +18,7 @@ import { PanelActions } from './PanelActions';
 
 export interface PreviewDockCommandsProps {
   preview: WorkshopPreviewContextValue;
-  surface: 'file' | 'tavern';
+  surface: ConfigurationSurface;
   /** The verdict shows while the workbench does: it opens the workbench's Checks. */
   expanded: boolean;
   onOpenChecks(): void;
@@ -40,6 +41,7 @@ export function PreviewDockCommands({
 }: PreviewDockCommandsProps) {
   const { projection } = preview.state;
   const verdict = useConfigurationVerdict({
+    analysis: preview.state.analysis,
     graph: projection.graph,
     overlay: projection.overlay,
     diff: projection.diff,

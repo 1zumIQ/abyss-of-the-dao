@@ -1,49 +1,50 @@
 import { z } from 'zod';
+import { resolverNodeIdSchema } from '@daoyuan/domain/card-manifest';
 
-import { packageVersionSchema, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
-import { resolutionNodeIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
+import { REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE } from '@daoyuan/domain/registry/snapshot-limits';
+import { localPreviewSolverProfile } from '@daoyuan/previewer/resolver-profile';
 
-export const LOCAL_PREVIEW_RESOLUTION_REASON_LIMIT_V1 = 4_096;
-
-const versionsSchemaV1 = z.array(packageVersionSchema).max(256);
+const versionsSchemaV1 = z.array(packageVersionSchema).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE);
 
 export const localPreviewResolutionReasonSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('presence'),
-    nodeId: resolutionNodeIdSchemaV1,
+    nodeId: resolverNodeIdSchema,
     requirement: z.enum(['presence', 'hard-pin']),
     allowedVersions: versionsSchemaV1,
   }),
   z.strictObject({
     kind: z.literal('dependency'),
-    sourceNodeId: resolutionNodeIdSchemaV1,
+    sourceNodeId: resolverNodeIdSchema,
     sourceVersions: versionsSchemaV1,
-    targetNodeId: resolutionNodeIdSchemaV1,
-    ranges: z.array(semverRangeSchema).max(256),
+    targetNodeId: resolverNodeIdSchema,
+    ranges: z.array(semverRangeSchema).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
     allowedVersions: versionsSchemaV1,
   }),
   z.strictObject({
     kind: z.literal('conflict'),
-    sourceNodeId: resolutionNodeIdSchemaV1,
+    sourceNodeId: resolverNodeIdSchema,
     sourceVersion: packageVersionSchema,
-    targetNodeId: resolutionNodeIdSchemaV1,
+    targetNodeId: resolverNodeIdSchema,
     range: semverRangeSchema,
     targetVersions: versionsSchemaV1,
   }),
   z.strictObject({
     kind: z.literal('no-versions'),
-    nodeId: resolutionNodeIdSchemaV1,
+    nodeId: resolverNodeIdSchema,
     allowedVersions: versionsSchemaV1,
   }),
   z.strictObject({
     kind: z.literal('dependency-cycle'),
-    nodeIds: z.array(resolutionNodeIdSchemaV1).min(1).max(10_128),
+    nodeIds: z.array(resolverNodeIdSchema).min(1).max(localPreviewSolverProfile.maxNodes),
   }),
   // A historical release that conflicts with card components is never a
   // candidate. Named when its package took part in a failed solve.
   z.strictObject({
     kind: z.literal('release-ineligible'),
-    nodeId: resolutionNodeIdSchemaV1,
+    nodeId: resolverNodeIdSchema,
     version: packageVersionSchema,
     componentIds: z.array(z.string().min(1).max(160)).min(1).max(256),
   }),

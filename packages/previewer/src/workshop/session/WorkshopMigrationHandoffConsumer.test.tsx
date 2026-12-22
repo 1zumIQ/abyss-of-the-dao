@@ -47,8 +47,7 @@ function renderConsumer(migration: WorkshopPreviewMigration) {
 const handoff = {
   sourceLabel: 'Bob',
   packages: [{ packageId: 'mod:pub.one', displayName: 'One' }, { packageId: 'mod:pub.two', displayName: 'Two' }],
-  bridgeReleaseId: 'release-1',
-  bridgeGeneration: 1,
+  bridgeSession: { releaseId: 'release-1', generation: 1 },
 };
 
 const second = { ...handoff, sourceLabel: 'Carol' };

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   decodeLocalSnapshotBytes,
-  decodeLocalSnapshotFile,
   isLocalSnapshotCoverageComplete,
 } from './local-snapshot';
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from './limits';
@@ -106,37 +105,7 @@ describe('V1 local snapshot adapter', () => {
           diagnostics: [],
         }],
       },
-      resourceUsage: {
-        worldbookEntries: 1,
-        regexEntries: 1,
-        localEntries: 2,
-      },
     });
-    expect(snapshot.raw).toMatchObject({
-      spec: 'chara_card_v3',
-      data: {
-        privateBody: '<script>never execute me</script>',
-        character_book: {
-          entries: [{ content: 'private worldbook body', extension: { nested: true } }],
-        },
-        extensions: {
-          regex_scripts: [{ replaceString: 'private regex body' }],
-        },
-      },
-    });
-  });
-
-  it('decodes browser File-compatible values without retaining file metadata', async () => {
-    const source = encode(createCard());
-    const snapshot = await decodeLocalSnapshotFile({
-      size: source.byteLength,
-      arrayBuffer: async () => source.buffer.slice(
-        source.byteOffset,
-        source.byteOffset + source.byteLength,
-      ) as ArrayBuffer,
-    });
-    expect(snapshot.projection.cardName).toBe('  DaoYuan e\u0301  ');
-    expect(snapshot).not.toHaveProperty('fileName');
   });
 
   it.each([
@@ -269,11 +238,6 @@ describe('V1 local snapshot adapter', () => {
         ],
       },
     ]);
-    expect(snapshot.raw).toMatchObject({
-      data: {
-        character_book: { entries: [expect.anything(), expect.anything(), expect.anything(), null] },
-      },
-    });
   });
 
   it('accepts exactly 4,096 combined entries', () => {
@@ -289,8 +253,8 @@ describe('V1 local snapshot adapter', () => {
       disabled: false,
     }));
 
-    expect(decodeLocalSnapshotBytes(encode(card)).resourceUsage.localEntries)
-      .toBe(LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.localEntries);
+    const { worldbooks, regexes } = decodeLocalSnapshotBytes(encode(card)).projection;
+    expect(worldbooks.length + regexes.length).toBe(LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.localEntries);
   });
 
   it('counts raw array slots and rejects entry 4,097 before per-entry projection', () => {

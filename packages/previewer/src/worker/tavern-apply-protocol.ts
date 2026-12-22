@@ -15,6 +15,8 @@ import {
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { REGISTRY_PREVIEW_MAX_RELEASES } from '@daoyuan/domain/registry/snapshot';
 
+import { actionIdSchema, sessionRevisionSchema } from '@daoyuan/previewer/domain/proposal';
+
 import { workshopWorkerExceptionSchema } from './worker-exception';
 
 // Page and dedicated Worker come from one build and share one session; no
@@ -22,11 +24,7 @@ import { workshopWorkerExceptionSchema } from './worker-exception';
 const WORKSHOP_TAVERN_APPLY_WORKER_SOURCE =
   'daoyuan-workshop-tavern-apply-worker' as const;
 
-const requestIdSchema = z.string()
-  .min(8)
-  .max(128)
-  .regex(/^[A-Za-z0-9_-]+$/u);
-const sessionRevisionSchema = z.number().int().nonnegative().safe();
+const requestIdSchema = actionIdSchema.min(8);
 const workshopTavernApplyWorkerRequestSchema = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
   type: z.literal('create-apply-plan'),

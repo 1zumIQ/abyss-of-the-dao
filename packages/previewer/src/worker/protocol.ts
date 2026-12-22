@@ -22,6 +22,7 @@ import {
   localPreviewDirectSwitchActionSchemaV1,
   localPreviewBundleSchema,
   poolPlanSchema,
+  sessionRevisionSchema,
 } from '@daoyuan/previewer/domain/proposal';
 import {
   localPreviewPackageContentEntrySelectionSchemaV1,
@@ -46,13 +47,14 @@ import {
 } from '@daoyuan/previewer/view-model';
 import {
   localPreviewNoVerdictReasons,
+  localPreviewSessionReasons,
+  localPreviewVerdicts,
 } from '@daoyuan/previewer/domain/verdict';
 
 import { workshopWorkerExceptionSchema } from './worker-exception';
 
 export { createEmptyLocalPreviewProjectionV1 as createEmptyWorkshopPreviewWorkerProjection } from '@daoyuan/previewer/view-model/empty-projection';
 
-const sessionRevisionSchema = z.number().int().nonnegative().safe();
 const releaseDocumentRequestIdSchema = actionIdSchema;
 
 function boundedTransferableBytesSchema(maximumBytes: number) {
@@ -255,9 +257,7 @@ const workshopPreviewWorkerViewStateBaseSchema = z.object({
 
 const workerAnalysisReasonSchema = z.enum([
   ...localPreviewNoVerdictReasons,
-  'initializing',
-  'check-incomplete',
-  'ended-reload-required',
+  ...localPreviewSessionReasons,
 ]).exclude(['checking']);
 
 const workerAnalysisSchema = z.discriminatedUnion('status', [
@@ -273,7 +273,7 @@ const workerAnalysisSchema = z.discriminatedUnion('status', [
   }),
   z.object({
     status: z.literal('verdict'),
-    verdict: z.enum(['valid', 'valid-with-warnings', 'invalid']),
+    verdict: z.enum(localPreviewVerdicts),
     reason: z.null(),
   }),
 ]);
@@ -454,7 +454,7 @@ export type WorkshopPreviewPackageIntentDirection = z.infer<
 export type WorkshopPreviewWorkerFailure = z.infer<
   typeof workshopPreviewWorkerFailureSchema
 >;
-export type WorkshopPreviewWorkerErrorCode = Exclude<
+type WorkshopPreviewWorkerErrorCode = Exclude<
   WorkshopPreviewWorkerFailure['code'],
   'RESOLVER_FAILED'
 >;

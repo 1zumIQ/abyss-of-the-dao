@@ -8,9 +8,10 @@ import { Waypoints } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 
 import {
+  type ConfigurationSurface,
   configurationChecksSummary,
-  localPreviewOverlayCopyStateV1,
   localPreviewOverlayToneV1,
+  type LocalPreviewAnalysis,
   type LocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewGraphViewModelV1,
   type LocalPreviewOverlayToneV1,
@@ -28,17 +29,19 @@ export type ConfigurationVerdict = Readonly<{ title: string; description: string
  * before a card it says what starts the checks, in the surface's own words.
  */
 export function useConfigurationVerdict({
+  analysis,
   graph,
   overlay,
   diff,
   hasCard,
   surface,
 }: Readonly<{
+  analysis: LocalPreviewAnalysis;
   graph: LocalPreviewGraphViewModelV1;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   diff: LocalPreviewUnifiedDiffViewModelV1;
   hasCard: boolean;
-  surface: 'file' | 'tavern';
+  surface: ConfigurationSurface;
 }>): ConfigurationVerdict {
   const t = useTranslations(configurationWorkbenchMessages);
   const graphT = useTranslations(localPreviewGraphMessages);
@@ -51,11 +54,10 @@ export function useConfigurationVerdict({
         tone: 'neutral',
       };
     }
-    const state = localPreviewOverlayCopyStateV1(overlay, graph.verdict);
-    const copy = getLocalPreviewDiagnosticOverlayCopy(overlay, graph.verdict, graphT);
-    const tone = localPreviewOverlayToneV1(overlay, graph.verdict);
+    const copy = getLocalPreviewDiagnosticOverlayCopy(overlay, analysis, graphT);
+    const tone = localPreviewOverlayToneV1(overlay, analysis);
     const toResolve = configurationChecksSummary(graph, overlay).toResolve;
-    if ((state === 'conflict' || state === 'blocked') && toResolve > 0) {
+    if (tone === 'danger' && toResolve > 0) {
       const description = [
         t('verdict.toResolve', { count: toResolve }),
         changed > 0 ? t(changed === 1 ? 'verdict.adjustmentsOne' : 'verdict.adjustments', { count: changed }) : null,
@@ -63,7 +65,7 @@ export function useConfigurationVerdict({
       return { title: copy.title, description, tone };
     }
     return { ...copy, tone };
-  }, [changed, graph, graphT, hasCard, overlay, surface, t]);
+  }, [analysis, changed, graph, graphT, hasCard, overlay, surface, t]);
 }
 
 /** The verdict pill: a tone dot, the state and its counts. It opens Checks. */

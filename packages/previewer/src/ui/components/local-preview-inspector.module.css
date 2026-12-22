@@ -18,7 +18,6 @@
 .entryDetail__head,
 .entryField__head {
   display: flex;
-  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
 }

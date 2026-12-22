@@ -1,3 +1,4 @@
+import type { LocalPreviewResolverPortV1 } from '@daoyuan/previewer/domain/proposal';
 import {
   bindLocalSnapshotToCardManifest,
   prepareLocalCardManifestCatalogV1,
@@ -12,7 +13,6 @@ import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import {
   createLocalPreviewResolverV1,
-  type LocalPreviewResolverV1,
 } from '@daoyuan/previewer/domain/resolver/adapter';
 import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
@@ -84,10 +84,10 @@ export async function acceptWorkshopPreviewRegistrySnapshot(
   context: WorkshopPreviewRegistryAcceptanceContext,
 ): Promise<Readonly<{
   registry: WorkshopPreviewRegistryState;
-  resolver: LocalPreviewResolverV1;
+  resolver: LocalPreviewResolverPortV1;
 }>> {
   let accepted;
-  let resolver: LocalPreviewResolverV1;
+  let resolver: LocalPreviewResolverPortV1;
   let cardManifestCatalog: PreparedLocalCardManifestCatalogV1;
   try {
     accepted = await context.acceptRegistrySnapshotBytes({

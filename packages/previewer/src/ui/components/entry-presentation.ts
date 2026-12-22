@@ -2,8 +2,9 @@ import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n
 import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
 
 
-import type {
-  LocalPreviewInteractionEntryV1,
+import {
+  configurationEntryTitleFromId,
+  type LocalPreviewInteractionEntryV1,
 } from '@daoyuan/previewer/view-model';
 
 type MessageTranslator = (key: keyof typeof localPreviewExplorerMessages.en, params?: MessageParameters) => string;
@@ -39,17 +40,9 @@ function contentStatusLabel(
   return t("content_cannot_be_verified");
 }
 
-/**
- * Prefer the original PackageRelease entry's Workshop label (workshopEntryLabel). Otherwise
- * derive a title from the suffix after .<kind>. in entryId, then fall back to the full ID.
- */
+/** Prefers the original PackageRelease entry's Workshop label (workshopEntryLabel) to the title its ID carries. */
 export function entryTitle(entry: LocalPreviewInteractionEntryV1): string {
-  if (entry.title !== null) return entry.title;
-  const kindSeparator = `.${entry.kind}.`;
-  const kindIndex = entry.entryId.indexOf(kindSeparator);
-  if (kindIndex < 0) return entry.entryId;
-  const title = entry.entryId.slice(kindIndex + kindSeparator.length);
-  return title.length > 0 ? title : entry.entryId;
+  return entry.title ?? configurationEntryTitleFromId(entry.entryId, entry.kind);
 }
 
 type EntryFact = Readonly<{

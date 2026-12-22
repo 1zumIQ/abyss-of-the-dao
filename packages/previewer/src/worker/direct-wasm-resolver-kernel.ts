@@ -17,7 +17,6 @@ export function createDirectBrowserLocalPreviewSolverKernelV1(
   options: Readonly<{ wasmModuleUrl?: string }> = {},
 ): LocalPreviewSolverKernelV1 {
   let initialization: Promise<InitOutput> | null = null;
-  let memory: WebAssembly.Memory | null = null;
   const ensureInitialized = async (): Promise<void> => {
     if (initialization) {
       try {
@@ -32,10 +31,7 @@ export function createDirectBrowserLocalPreviewSolverKernelV1(
       options.wasmModuleUrl === undefined
         ? undefined
         : { module_or_path: options.wasmModuleUrl },
-    ).then((output) => {
-      memory = output.memory;
-      return output;
-    });
+    );
     initialization = pendingInitialization;
     try {
       await pendingInitialization;
@@ -44,16 +40,12 @@ export function createDirectBrowserLocalPreviewSolverKernelV1(
       throw asLocalPreviewSolverFailureError(error, 'wasm-initialization');
     }
   };
-  const jsonKernel = createJsonLocalPreviewSolverKernelV1({
-    solveJson,
-    memoryByteLength: () => memory?.buffer.byteLength ?? null,
-  });
+  const jsonKernel = createJsonLocalPreviewSolverKernelV1({ solveJson });
 
   return Object.freeze({
     async solve(input: Parameters<typeof jsonKernel.solve>[0]) {
       await ensureInitialized();
       return jsonKernel.solve(input);
     },
-    memoryByteLength: jsonKernel.memoryByteLength,
   });
 }

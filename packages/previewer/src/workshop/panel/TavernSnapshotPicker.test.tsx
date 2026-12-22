@@ -77,11 +77,11 @@ function createPreview(input: Readonly<{
       },
       diff: {
         groups: [],
-        summary: { hasChanges: true, changedNodes: 2, changedEntries: 2, unchangedNodes: 1 },
+        summary: { hasChanges: true, changedNodes: 2, changedEntries: 2 },
       },
     },
   }, {
-    registry: { status: 'idle', source: null, error: null },
+    registry: { status: 'idle', error: null },
     tavern: {
       bridge: input.bridge ?? READY_BRIDGE,
       operation: input.operation ?? IDLE_OPERATION,
@@ -94,15 +94,14 @@ function withAnalysis(preview: WorkshopPreviewContextValue, analysis: Analysis):
   return { ...preview, state: { ...preview.state, analysis } };
 }
 
-/** The slots a host lays out: the desktop actions, the phone dock and the status details. */
+/** The slots a host lays out: the desktop actions and the phone dock. */
 function renderPicker(preview: WorkshopPreviewContextValue) {
   const tree = (value: WorkshopPreviewContextValue) => (
     <TavernSnapshotPicker preview={value}>
-      {({ action, details, mobileAction, previewAction }) => (
+      {({ action, mobileAction, previewAction }) => (
         <>
           <div role="group" aria-label="Desktop actions">{action}{previewAction}</div>
           <div role="group" aria-label="Phone dock">{mobileAction}</div>
-          <div role="group" aria-label="Preview status">{details}</div>
         </>
       )}
     </TavernSnapshotPicker>
@@ -353,7 +352,6 @@ describe('TavernSnapshotPicker failures', () => {
     renderPicker(preview);
 
     expect(screen.getByRole('alert')).toHaveTextContent(presentTestPreviewMessage(message, 'en'));
-    expect(screen.getByRole('group', { name: 'Preview status' })).toBeEmptyDOMElement();
     fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText(close));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(desktop().getByRole('button', { name: t('read_current_character') })).toBeEnabled();

@@ -57,6 +57,7 @@
     "./worker/tavern-apply-plan": "./src/worker/tavern-apply-plan.ts",
     "./worker/tavern-apply-protocol": "./src/worker/tavern-apply-protocol.ts",
     "./worker/wasm-resolver-kernel": "./src/worker/wasm-resolver-kernel.ts",
+    "./workshop/client/bridge-session": "./src/workshop/client/bridge-session.ts",
     "./workshop/client/errors": "./src/workshop/client/errors.ts",
     "./workshop/client/migration-handoff": "./src/workshop/client/migration-handoff.ts",
     "./workshop/client/private-artifact-fetch": "./src/workshop/client/private-artifact-fetch.ts",

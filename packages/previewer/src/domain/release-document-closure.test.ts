@@ -7,12 +7,11 @@ import {
   REGISTRY_PREVIEW_MAX_ENTRIES,
   REGISTRY_PREVIEW_MAX_RELEASES,
   encodeRegistryCanonicalJson,
-  encodeRegistryIndexWire,
+  encodeVerifiedRegistryIndex,
   registryAvailablePackageReleaseSchemaV1,
   registryAvailablePackageSchemaV1,
   registryIndexWireSchemaV1,
   RegistryIndexSchemaVersion,
-  registryIndexWireSchemaV5,
   registryWithdrawnPackageSchemaV1,
   type RegistryAvailablePackageReleaseV1,
   type RegistryAvailablePackageV1,
@@ -517,7 +516,7 @@ describe('exact ReleaseDocument closure hydration', () => {
       assets: {},
     };
     const document = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV3, documentInput);
-    const index = await pinIndexBytes(encodeRegistryCanonicalJson(registryIndexWireSchemaV5, encodeRegistryIndexWire({
+    const index = await encodeVerifiedRegistryIndex({
       schemaVersion: RegistryIndexSchemaVersion,
       cardManifests: [],
       openingDirectory: {
@@ -554,7 +553,7 @@ describe('exact ReleaseDocument closure hydration', () => {
           },
         }],
       }],
-    })));
+    });
 
     const closure = await hydrateExactReleaseDocumentClosureV1({
       index,
@@ -630,7 +629,7 @@ describe('exact ReleaseDocument closure hydration', () => {
       documents: [],
     })).rejects.toMatchObject({
       code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-      budget: 'previewReleases',
+      budget: 'releases',
       actual: REGISTRY_PREVIEW_MAX_RELEASES + 1,
       limit: REGISTRY_PREVIEW_MAX_RELEASES,
     });
@@ -652,7 +651,7 @@ describe('exact ReleaseDocument closure hydration', () => {
       documents: fixture.releases.map(documentOf),
     })).rejects.toMatchObject({
       code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-      budget: 'previewEntries',
+      budget: 'entries',
       actual: REGISTRY_PREVIEW_MAX_ENTRIES + 1,
       limit: REGISTRY_PREVIEW_MAX_ENTRIES,
     });

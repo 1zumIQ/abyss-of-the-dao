@@ -1,3 +1,4 @@
+import { commitProposalAction, pinRelease } from '../../testing/proposal-actions';
 import { completeTavernCoverage as COMPLETE_COVERAGE } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
 
@@ -7,7 +8,6 @@ import {
 } from './actual-state';
 import {
   createLocalPreviewProposalStateV1,
-  executeLocalPreviewProposalActionV1,
   type LocalPreviewExactReleaseV1,
   type LocalPreviewProposalStateV1,
 } from './proposal';
@@ -184,7 +184,7 @@ describe('local preview verdict', () => {
       state: unchecked,
       verdict: {
         ...invalid,
-        diagnosticCodes: ['PREPARED_ENTRY_NOT_UNIQUE'],
+        diagnosticCodes: ['TAVERN_APPLY_PLAN_INVALID'],
       },
       readOnly: false,
     })).toBe(false);
@@ -284,7 +284,6 @@ describe('local preview verdict', () => {
     const unsupported = createLocalPreviewProposalStateV1(actual({
       cardContext: 'unsupported-card',
       coreVersion: null,
-      cardManifestHash: null,
       diagnostics: [{ code: 'CARD_MANIFEST_NAME_MISMATCH', effect: 'no-verdict' }],
     }));
     expect(evaluateLocalPreviewVerdictV1({
@@ -467,7 +466,7 @@ describe('local preview verdict', () => {
       diagnosticCodes: ['PACKAGE_RELEASE_ENTRY_MISSING'],
     });
 
-    const repaired = await executeLocalPreviewProposalActionV1(baseline, {
+    const repaired = await commitProposalAction(baseline, {
       actionId: 'repair-broken-package',
       action: { kind: 'repair' },
       ...resolvedActionPorts([exactRelease()]),
@@ -478,14 +477,14 @@ describe('local preview verdict', () => {
       source: 'release-default',
     });
 
-    const removed = await executeLocalPreviewProposalActionV1(baseline, {
+    const removed = await commitProposalAction(baseline, {
       actionId: 'remove-broken-package',
       action: { kind: 'remove-package', packageId: PACKAGE_ID },
       ...resolvedActionPorts([]),
     });
-    const replaced = await executeLocalPreviewProposalActionV1(baseline, {
+    const replaced = await commitProposalAction(baseline, {
       actionId: 'replace-broken-package',
-      action: { kind: 'select-exact-release', release: exactRelease('2.0.0', HASH_B) },
+      action: pinRelease(exactRelease('2.0.0', HASH_B)),
       ...resolvedActionPorts([exactRelease('2.0.0', HASH_B)]),
     });
 

@@ -54,8 +54,8 @@ import {
   WorkshopPreviewReleaseDocumentReadError,
   WorkshopPreviewSession,
   type WorkshopPreviewLifecycleTarget,
-  type WorkshopPreviewRegistrySnapshotSourceV1,
   type WorkshopPreviewWorkerLike,
+  type WorkshopPreviewCardFile,
 } from './session';
 import { createWorkshopPreviewRegistryResourceBytesPort } from './release-document-fetch';
 
@@ -317,6 +317,10 @@ async function nextMicrotask(): Promise<void> {
   await Promise.resolve();
 }
 
+function cardFile(bytes: Uint8Array<ArrayBuffer>): WorkshopPreviewCardFile {
+  return { size: bytes.byteLength, arrayBuffer: async () => bytes.slice().buffer };
+}
+
 function createSessionOptions(fake: ReturnType<typeof createFakeWorker>) {
   const descriptorBytes = new Uint8Array([1, 2]);
   const indexBytes = new Uint8Array([3, 4]);
@@ -327,9 +331,8 @@ function createSessionOptions(fake: ReturnType<typeof createFakeWorker>) {
       workerFactory: () => fake.worker,
       registryBytes: {
         loadForWorker: async () => ({
-          source: 'current' as const,
-          descriptorBytes,
-          indexBytes,
+          descriptorBytes: Uint8Array.from(descriptorBytes),
+          indexBytes: Uint8Array.from(indexBytes),
         }),
       },
       registryResources: {
@@ -529,7 +532,7 @@ describe('Workshop preview client session', () => {
     fake.emit(responseFor(fake.requests[0]!));
     await start;
 
-    const imported = session.importCardBytes(new Uint8Array([1, 2, 3]));
+    const imported = session.importCardFile(cardFile(new Uint8Array([1, 2, 3])));
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
     fake.emit(responseFor(fake.requests[1]!));
     await vi.waitFor(() => {
@@ -684,7 +687,7 @@ describe('Workshop preview client session', () => {
       status: 'exact' as const,
       coreVersion: '5.2.0',
     };
-    const imported = session.importCardBytes(new Uint8Array([1]));
+    const imported = session.importCardFile(cardFile(new Uint8Array([1])));
     await vi.waitFor(() => expect(fake.requests[2]?.kind).toBe('import-card'));
     fake.emit(responseFor(fake.requests[2]!, viewState({ card, packageIntents })));
     await answerEmptyHydrationPlan(fake, 3);
@@ -718,7 +721,7 @@ describe('Workshop preview client session', () => {
   ])('reconciles after import when $reason', async ({ state }) => {
     const { fake, session } = await startSession();
     const reset = state();
-    const imported = session.importCardBytes(new Uint8Array([1]));
+    const imported = session.importCardFile(cardFile(new Uint8Array([1])));
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
     fake.emit(responseFor(fake.requests[1]!, reset));
     await answerEmptyHydrationPlan(fake, 2);
@@ -737,7 +740,7 @@ describe('Workshop preview client session', () => {
       } },
       projection: projectionAdmittingRepair(true),
     });
-    const imported = session.importCardBytes(new Uint8Array([1]));
+    const imported = session.importCardFile(cardFile(new Uint8Array([1])));
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
     fake.emit(responseFor(fake.requests[1]!, state));
     await answerEmptyHydrationPlan(fake, 2);
@@ -753,7 +756,7 @@ describe('Workshop preview client session', () => {
       status: 'unsupported-card' as const,
       coreVersion: '5.3.0',
     };
-    const imported = session.importCardBytes(new Uint8Array([1]));
+    const imported = session.importCardFile(cardFile(new Uint8Array([1])));
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
     fake.emit(responseFor(fake.requests[1]!, viewState({ card })));
     await answerEmptyHydrationPlan(fake, 2);
@@ -808,7 +811,6 @@ describe('Workshop preview client session', () => {
           editable: false,
           canResetSwitchDefaults: false,
           canRestoreAllOriginal: false,
-          contentStatus: 'exact',
           notice: null,
           entries: [],
           entryGroups: [],
@@ -897,7 +899,6 @@ describe('Workshop preview client session', () => {
     const registryLoad = vi.fn()
       .mockRejectedValueOnce(new Error('temporary Registry failure'))
       .mockResolvedValue({
-        source: 'current' as const,
         descriptorBytes: fixture.descriptorBytes,
         indexBytes: fixture.indexBytes,
       });
@@ -1018,49 +1019,32 @@ describe('Workshop preview client session', () => {
     session.dispose();
   });
 
-  it.each([
-    'current',
-    'last-known-good',
-  ] satisfies WorkshopPreviewRegistrySnapshotSourceV1[])(
-    'publishes the %s Registry source only after bootstrap commits',
-    async (source) => {
-      const fake = createFakeWorker();
-      const fixture = createSessionOptions(fake);
-      const session = new WorkshopPreviewSession({
-        ...fixture.options,
-        lifecycleTarget: null,
-        registryBytes: {
-          loadForWorker: async () => ({
-            source,
-            descriptorBytes: fixture.descriptorBytes,
-            indexBytes: fixture.indexBytes,
-          }),
-        },
-      });
-      const observedSources:
-        Array<WorkshopPreviewRegistrySnapshotSourceV1 | null> = [];
-      const unsubscribe = session.subscribe(() => {
-        observedSources.push(session.getRegistrySnapshotSource());
-      });
+  it('has a Registry snapshot only after bootstrap commits', async () => {
+    const fake = createFakeWorker();
+    const session = new WorkshopPreviewSession({
+      ...createSessionOptions(fake).options,
+      lifecycleTarget: null,
+    });
+    const observed: boolean[] = [];
+    const unsubscribe = session.subscribe(() => {
+      observed.push(session.hasRegistrySnapshot());
+    });
 
-      const start = session.start();
-      await nextMicrotask();
-      expect(session.getRegistrySnapshotSource()).toBeNull();
-      const bootstrap = fake.requests[0]!;
-      expect(bootstrap).not.toHaveProperty('source');
-      expect(bootstrap).not.toHaveProperty('locator');
+    const start = session.start();
+    await nextMicrotask();
+    expect(session.hasRegistrySnapshot()).toBe(false);
 
-      fake.emit(responseFor(bootstrap));
-      await expect(start).resolves.toEqual(expect.any(Object));
-      expect(session.getRegistrySnapshotSource()).toBe(source);
-      expect(observedSources.at(-1)).toBe(source);
+    fake.emit(responseFor(fake.requests[0]!));
+    await expect(start).resolves.toEqual(expect.any(Object));
+    expect(session.hasRegistrySnapshot()).toBe(true);
+    expect(observed.at(-1)).toBe(true);
 
-      session.dispose();
-      expect(session.getRegistrySnapshotSource()).toBeNull();
-      expect(observedSources.at(-1)).toBeNull();
-      unsubscribe();
-    },
-  );
+    session.dispose();
+    expect(session.hasRegistrySnapshot()).toBe(false);
+    expect(observed.at(-1)).toBe(false);
+    unsubscribe();
+  });
+
 
   it('keeps the rejected subject and evidence of an apply plan, and none an older reply lacked', async () => {
     const fake = createFakeWorker();
@@ -1140,7 +1124,7 @@ describe('Workshop preview client session', () => {
     );
   });
 
-  it('does not publish a Registry source for failed or stale bootstrap actions', async () => {
+  it('does not publish a Registry snapshot for failed or stale bootstrap actions', async () => {
     for (const outcome of ['error', 'stale'] as const) {
       const fake = createFakeWorker();
       const fixture = createSessionOptions(fake);
@@ -1149,7 +1133,6 @@ describe('Workshop preview client session', () => {
         lifecycleTarget: null,
         registryBytes: {
           loadForWorker: async () => ({
-            source: 'last-known-good',
             descriptorBytes: fixture.descriptorBytes,
             indexBytes: fixture.indexBytes,
           }),
@@ -1187,7 +1170,7 @@ describe('Workshop preview client session', () => {
           WorkshopPreviewActionSupersededError,
         );
       }
-      expect(session.getRegistrySnapshotSource()).toBeNull();
+      expect(session.hasRegistrySnapshot()).toBe(false);
       session.dispose();
     }
   });
@@ -1253,7 +1236,7 @@ describe('Workshop preview client session', () => {
       },
     });
 
-    const imported = session.importCardBytes(new Uint8Array([1, 2, 3]));
+    const imported = session.importCardFile(cardFile(new Uint8Array([1, 2, 3])));
     await nextMicrotask();
     expect(fake.requests).toHaveLength(1);
     expect(fake.requests[0]?.kind).toBe('import-card');
@@ -1635,7 +1618,7 @@ describe('Workshop preview client session', () => {
   it('rejects and terminates on an unexpected state while awaiting a fetch plan', async () => {
     const { fake, session } = await startSession();
 
-    const imported = session.importCardBytes(new Uint8Array([1, 2, 3]));
+    const imported = session.importCardFile(cardFile(new Uint8Array([1, 2, 3])));
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
     fake.emit(responseFor(fake.requests[1]!));
     await vi.waitFor(() => {

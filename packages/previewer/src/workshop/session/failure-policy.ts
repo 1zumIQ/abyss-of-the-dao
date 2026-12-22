@@ -270,13 +270,6 @@ function presentationForBootstrapStage(
   return WORKSHOP_PREVIEW_UI_ERRORS.checkIncomplete;
 }
 
-function isSolverBootstrapStage(stage: WorkshopPreviewBootstrapStage): boolean {
-  return stage === 'worker-construction'
-    || stage === 'worker-load'
-    || stage === 'worker-runtime'
-    || stage === 'worker-communication';
-}
-
 function withFailure(
   presentation: WorkshopPreviewUiError,
   input: Readonly<{
@@ -505,7 +498,7 @@ export function classifyWorkshopPreviewFailure(
       category: registryFailure
         ? 'registry'
         : workerPresentation?.category
-        ?? (isSolverBootstrapStage(error.stage) ? 'resolver' : 'internal'),
+        ?? (base.category === 'resolver' ? 'resolver' : 'internal'),
       retryable: error.retryable,
       stage: error.workerFailure?.stage ?? error.stage,
       ...(error.failureId ? { failureId: error.failureId } : {}),
@@ -527,12 +520,7 @@ export function classifyWorkshopPreviewFailure(
     });
   }
   if (error instanceof WorkshopPreviewWorkerRuntimeError) {
-    const presentation = withFailure(
-      unavailableSolverStages.has(error.stage)
-        ? WORKSHOP_PREVIEW_UI_ERRORS.checkEngineUnavailable
-        : WORKSHOP_PREVIEW_UI_ERRORS.checkEngineFailed,
-      { stage: error.stage },
-    );
+    const presentation = withFailure(presentationForBootstrapStage(error.stage), { stage: error.stage });
     return reportableDisposition(error, presentation);
   }
   if (error instanceof WorkshopTavernApplyPlanError) {

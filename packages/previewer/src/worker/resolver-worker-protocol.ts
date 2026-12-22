@@ -26,7 +26,6 @@ const resolverWorkerResponseSchema = z.discriminatedUnion('kind', [
     kind: z.literal('result'),
     requestId: requestIdSchema,
     output: z.unknown(),
-    memoryByteLength: z.number().int().nonnegative().safe().nullable(),
   }),
   z.strictObject({
     kind: z.literal('error'),

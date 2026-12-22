@@ -1,3 +1,4 @@
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import type {
   LocalPreviewGraphEdgeViewModelV1,
   LocalPreviewGraphNodeViewModelV1,
@@ -64,9 +65,7 @@ function configurationNodeFixture(
     hardExcluded: false,
     provenance: kind === 'package' ? 'actual' : null,
     attention: 'none',
-    blocked: false,
     diagnosticCodes: [],
-    statusTokens: ['actual', 'proposed'],
     statusLabels: kind === 'core' ? ['runtime-enabled'] : ['installed'],
     ...overrides,
   };
@@ -75,7 +74,7 @@ function configurationNodeFixture(
 function configurationEdgeFixture(
   sourceNodeId: string,
   targetNodeId: string,
-  kind: 'dependency' | 'conflict' = 'dependency',
+  kind: WorkshopRelationKind = 'dependency',
   overrides: Partial<LocalPreviewGraphEdgeViewModelV1> = {},
 ): LocalPreviewGraphEdgeViewModelV1 {
   return {
@@ -88,7 +87,6 @@ function configurationEdgeFixture(
       proposed: [{ declaredByNodeId: sourceNodeId, targetNodeId, range: '^1.0.0' }],
     },
     change: 'preserved',
-    presence: { actual: 'installed', proposed: 'installed' },
     satisfaction: { actual: 'satisfied', proposed: 'satisfied' },
     verification: 'verified',
     attention: 'none',
@@ -109,17 +107,16 @@ export function heavyConfigurationGraph(): LocalPreviewGraphViewModelV1 {
     configurationNodeFixture(id.zongmen, '宗门系统'),
     configurationNodeFixture(id.hanshan, '寒山雪境', { change: 'settings-changed', changedEntryCount: 2, runtimeStatus: { actual: 'enabled', proposed: 'mixed' } }),
     configurationNodeFixture(id.lianchi, '莲池听雨', { availableUpdateVersion: '1.4.0', statusLabels: ['installed', 'update-available'] }),
-    configurationNodeFixture(id.qingyun, '青云宗扩展', { attention: 'conflict', blocked: true, statusTokens: ['actual', 'proposed', 'conflict'] }),
+    configurationNodeFixture(id.qingyun, '青云宗扩展', { attention: 'conflict' }),
     configurationNodeFixture(id.leijie, '雷劫重制', {
       attention: 'conflict',
-      blocked: true,
       change: 'added',
       provenance: 'user',
       membership: { actual: false, proposed: true },
       versions: { actual: null, proposed: '2.4.1' },
       runtimeStatus: { actual: null, proposed: 'enabled' },
     }),
-    configurationNodeFixture(id.lingshou, '灵兽图鉴', { attention: 'blocked', blocked: true }),
+    configurationNodeFixture(id.lingshou, '灵兽图鉴', { attention: 'blocked' }),
     configurationNodeFixture(id.youfang, '游方丹师', {
       change: 'removed',
       membership: { actual: true, proposed: false },
@@ -196,18 +193,6 @@ export function heavyConfigurationGraph(): LocalPreviewGraphViewModelV1 {
     }],
     replacements: [],
     verdict: { status: 'verdict', verdict: 'invalid', reason: null, diagnosticCodes: ['DEPENDENCY_CONFLICT'] },
-    summary: {
-      nodeCount: nodes.length,
-      edgeCount: edges.length,
-      addedNodes: 1,
-      removedNodes: 1,
-      changedNodes: 4,
-      conflictNodes: 2,
-      blockedNodes: 3,
-      unresolvedRelations: 1,
-      packagesToInstall: 1,
-      packagesToUninstall: 1,
-    },
   };
 }
 
@@ -258,7 +243,6 @@ export function configurationNodeDetailFixture(
     editable: true,
     canResetSwitchDefaults: false,
     canRestoreAllOriginal: false,
-    contentStatus: 'exact',
     notice: null,
     entries: Array.from({ length: count }, (_, index) => {
       const seed = DETAIL_ENTRY_SEEDS[index % DETAIL_ENTRY_SEEDS.length]!;
@@ -308,13 +292,10 @@ export function configurationDiffFixture(): LocalPreviewUnifiedDiffViewModelV1 {
     afterVersion: '1.0.0',
     beforeRuntimeStatus: 'enabled',
     afterRuntimeStatus: 'enabled',
-    beforeInstallationOwnership: 'manual',
-    afterInstallationOwnership: 'manual',
     hardPinned: false,
     hardExcluded: false,
     provenance: 'user',
     entryGroups: [],
-    status: { kind: 'entries-adjusted' },
     ...fields,
   });
   const entry = (owner: string, kind: string, name: string, change: 'added' | 'removed' | 'enabled-changed', before: boolean | null, after: boolean | null) => ({
@@ -323,8 +304,6 @@ export function configurationDiffFixture(): LocalPreviewUnifiedDiffViewModelV1 {
     change,
     beforeEnabled: before,
     afterEnabled: after,
-    beforeDefaultEnabled: before,
-    afterDefaultEnabled: after,
     contentChangedFromInstalled: false,
   });
   return {
@@ -333,7 +312,6 @@ export function configurationDiffFixture(): LocalPreviewUnifiedDiffViewModelV1 {
         beforeVersion: null,
         afterVersion: '2.4.1',
         beforeRuntimeStatus: null,
-        status: { kind: 'added' },
         entryGroups: [{ groupId: 'added', items: [
           entry(id.leijie, 'worldbook', '九重天雷', 'added', null, true),
           entry(id.leijie, 'script', '渡劫判定', 'added', null, true),
@@ -343,13 +321,11 @@ export function configurationDiffFixture(): LocalPreviewUnifiedDiffViewModelV1 {
       { groupId: 'version-changed', items: [item(id.fanchen, '凡尘市集', 'version-changed', {
         afterVersion: '1.1.0',
         hardPinned: true,
-        status: { kind: 'version-changed' },
       })] },
       { groupId: 'removed', items: [item(id.youfang, '游方丹师', 'removed', {
         afterVersion: null,
         afterRuntimeStatus: null,
         hardExcluded: true,
-        status: { kind: 'removed' },
         entryGroups: [{ groupId: 'removed', items: [
           entry(id.youfang, 'character', '药童', 'removed', true, null),
           entry(id.youfang, 'worldbook', '丹方总录', 'removed', true, null),
@@ -357,12 +333,11 @@ export function configurationDiffFixture(): LocalPreviewUnifiedDiffViewModelV1 {
       })] },
       { groupId: 'settings-changed', items: [item(id.hanshan, '寒山雪境', 'settings-changed', {
         afterRuntimeStatus: 'mixed',
-        status: { kind: 'runtime-changed' },
         entryGroups: [{ groupId: 'enabled-changed', items: [
           entry(id.hanshan, 'worldbook', '雪狐', 'enabled-changed', true, false),
         ] }],
       })] },
     ],
-    summary: { hasChanges: true, changedNodes: 4, changedEntries: 14, unchangedNodes: 308 },
+    summary: { hasChanges: true, changedNodes: 4, changedEntries: 14 },
   };
 }
