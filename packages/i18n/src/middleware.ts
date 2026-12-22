@@ -21,7 +21,7 @@ const negotiatePreference = createMiddleware({ ...routing, localeCookie });
 const negotiateAnonymous = createMiddleware({ ...routing, localeCookie: false });
 
 /** An in-app Flight request; vinext removes internal Flight headers before Proxy but keeps the media type. */
-function isRscRequest(request: NextRequest): boolean {
+export function isRscRequest(request: NextRequest): boolean {
   return request.headers.get('RSC') === '1'
     || request.nextUrl.searchParams.has('_rsc')
     || request.headers.get('Accept')?.split(',')

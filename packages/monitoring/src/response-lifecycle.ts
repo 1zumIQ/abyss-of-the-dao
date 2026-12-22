@@ -47,6 +47,8 @@ const REASONLESS_RENDER_ABORT = 'The render was aborted by the server without a 
 // Only render streams can abort a React render when their consumer cancels them.
 const RENDER_CONTENT_TYPE = /^\s*text\/(?:html|x-component)\b/iu;
 
+const BYTE_READ_SIZE = 64 * 1024;
+
 const lifecycles = new AsyncLocalStorage<Lifecycle>();
 // The runtime cancels the body outside any request's async context. Flight reports
 // its abort synchronously inside that cancel call, so this identifies it. React 19.3
@@ -72,12 +74,33 @@ function lifecycleFacts(lifecycle: Lifecycle): ResponseLifecycleFacts {
   };
 }
 
+/**
+ * Reads a runtime byte stream, such as a stored page, in buffers of up to
+ * `BYTE_READ_SIZE`: its default reader hands out 4 KiB, hundreds of steps for
+ * one page. A read still settles with whatever has arrived. A renderer's own
+ * stream has no byte reader and keeps its chunks.
+ */
+function renderBodyReader(
+  body: ReadableStream<Uint8Array>,
+): Pick<ReadableStreamDefaultReader<Uint8Array>, 'read' | 'cancel'> {
+  let bytes: ReadableStreamBYOBReader;
+  try {
+    bytes = body.getReader({ mode: 'byob' });
+  } catch {
+    return body.getReader();
+  }
+  return {
+    read: () => bytes.read(new Uint8Array(BYTE_READ_SIZE)) as Promise<ReadableStreamReadResult<Uint8Array>>,
+    cancel: (reason) => bytes.cancel(reason),
+  };
+}
+
 function observeRenderBody(
   body: ReadableStream<Uint8Array>,
   lifecycle: Lifecycle,
   options: ObservedRequestOptions,
 ): ReadableStream<Uint8Array> {
-  const reader = body.getReader();
+  const reader = renderBodyReader(body);
   return new ReadableStream<Uint8Array>({
     pull(controller) {
       return runPromise(Effect.map(portStep(() => reader.read()), (result) => {

@@ -1,9 +1,14 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { zoneOfPathname } from '@daoyuan/content/zones';
-import { localeMiddleware } from '@daoyuan/i18n/middleware';
-import { publicPathname } from '@daoyuan/i18n/routing';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { DEFAULT_LOCALE } from '@daoyuan/i18n/core';
+import { isRscRequest, localeMiddleware } from '@daoyuan/i18n/middleware';
+import { pathnameLocale, publicPathname } from '@daoyuan/i18n/routing';
 import { acceptsAgentMarkdown } from '@daoyuan/publishing/negotiation';
+import * as Effect from 'effect/Effect';
+
 import { isMarkdownNegotiatedPath, negotiatedMarkdownPath } from '@/platform/publishing/negotiated-routes';
 import {
   isAgentFriendlyEnabled,
@@ -40,7 +45,31 @@ export function proxy(request: NextRequest): Response | Promise<Response> {
 
   const response = localeMiddleware(request);
   if (markdownNegotiated) response.headers.set('Vary', 'Accept, Cookie, Accept-Language');
-  return response;
+  return publicPathname(pathname) === '/' && !isRscRequest(request) ? landingRedirect(request, response) : response;
+}
+
+/**
+ * The landing address only redirects. A document request is redirected here,
+ * before any render, to the address the landing page's own redirect names; RSC
+ * transport keeps that page redirect so the client router follows it.
+ */
+function landingRedirect(request: NextRequest, localized: NextResponse): Promise<NextResponse> {
+  return runPromise(Effect.gen(function* () {
+    // Only landing requests load the catalog here; other pages read it in their render.
+    const { landingDestination } = yield* portStep(() => import('@/app/[locale]/_lib/landing-destination'));
+    const rendered = new URL(localized.headers.get('x-middleware-rewrite') ?? request.url);
+    const destination = yield* landingDestination({
+      locale: pathnameLocale(rendered.pathname) ?? DEFAULT_LOCALE,
+      cookies: request.cookies,
+      query: request.nextUrl.searchParams,
+    });
+    const response = NextResponse.redirect(new URL(destination, request.nextUrl.origin), 307);
+    for (const [name, value] of localized.headers) {
+      if (!name.startsWith('x-middleware-')) response.headers.append(name, value);
+    }
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
+  }));
 }
 
 function isWikiPagePath(pathname: string): boolean {

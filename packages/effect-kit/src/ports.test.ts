@@ -3,7 +3,7 @@ import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
   awaitPort,
@@ -56,6 +56,20 @@ describe('portStep', () => {
     await runPromise(Fiber.interrupt(fiber));
 
     expect(seen?.aborted).toBe(true);
+  });
+
+  it('creates an AbortController only for a call that declares its signal', async () => {
+    const created = vi.spyOn(globalThis, 'AbortController');
+    try {
+      await runPromise(portStep(() => Promise.resolve('plain')));
+      expect(created).not.toHaveBeenCalled();
+
+      const signal = await runPromise(portStep((received) => received));
+      expect(signal).toBeInstanceOf(AbortSignal);
+      expect(created).toHaveBeenCalledOnce();
+    } finally {
+      created.mockRestore();
+    }
   });
 });
 
