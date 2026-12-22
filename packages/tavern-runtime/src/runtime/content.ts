@@ -32,6 +32,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 
 import { reportDefect } from '@daoyuan/effect-kit/defect';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 
 const RUNTIME_CACHE_LIMIT = 128;
@@ -199,7 +200,7 @@ function orderedCandidates(
     .map((value) => ({ value, rank: stableCandidateRank(seed, value) }))
     .sort((left, right) => (
       left.rank - right.rank
-      || (left.value < right.value ? -1 : left.value > right.value ? 1 : 0)
+      || compareUtf16CodeUnits(left.value, right.value)
     ))
     .map(({ value }) => value);
 }

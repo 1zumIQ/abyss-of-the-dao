@@ -6,7 +6,7 @@ import {
   withHostReadDeadline,
   type HostOperationScope,
 } from '@daoyuan/tavern-runtime/host-operations';
-import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
+import { findAccessibleParentWindow, findTavernPageWindow } from '@daoyuan/embed/host/parent-window';
 import { windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import {
   loadTermWidget,
@@ -34,6 +34,7 @@ const REPORT_REFRESH_INTERVAL_MS = 1_500;
 const INDEX_FETCH_TIMEOUT_MS = 15_000;
 
 type PreviewTermWidgetDiagnosticsOptions = {
+  sourceWindow: Window;
   displayWindow: Window;
   indexUrl: string;
   onRetry(): Promise<void>;
@@ -66,7 +67,8 @@ export async function runPreviewTermWidgetLoader({
    */
   timers?: TimerPort;
 }>): Promise<void> {
-  const displayWindow = findAccessibleParentWindow(sourceWindow, isTavernChatWindow)
+  // The panel's cleanup key outlives this frame there, so the next run can end this one's panel.
+  const displayWindow = findTavernPageWindow(sourceWindow)
     ?? findAccessibleParentWindow(sourceWindow)
     ?? sourceWindow;
 
@@ -97,6 +99,7 @@ export async function runPreviewTermWidgetLoader({
 
   try {
     diagnostics = await createPreviewTermWidgetDiagnostics({
+      sourceWindow,
       displayWindow,
       indexUrl,
       timers,
@@ -115,6 +118,7 @@ export async function runPreviewTermWidgetLoader({
 }
 
 async function createPreviewTermWidgetDiagnostics({
+  sourceWindow,
   displayWindow,
   indexUrl,
   onRetry,
@@ -202,9 +206,12 @@ async function createPreviewTermWidgetDiagnostics({
     view.dispose();
   });
 
-  installPreviewDiagnosticsCleanup(displayWindow, () => {
-    lifetime.end('disposed');
-  });
+  const endPanel = (): void => { lifetime.end('disposed'); };
+  installPreviewDiagnosticsCleanup(displayWindow, endPanel);
+  // Tavern Helper removes only what a frame made through its own parent proxy,
+  // so the panel leaves with the script frame that opened it.
+  sourceWindow.addEventListener('pagehide', endPanel, { once: true });
+  lifetime.defer(() => { sourceWindow.removeEventListener('pagehide', endPanel); });
   render();
 
   return {
@@ -262,7 +269,7 @@ async function probeTermIndex({
     state.index = {
       status: 'ready',
       httpStatus: response.status,
-      recordCount: decoded.data.records?.length ?? 0,
+      recordCount: decoded.data.records.length,
       appOrigin: decoded.data.appOrigin,
     };
   } catch (error) {

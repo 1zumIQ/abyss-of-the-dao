@@ -5,6 +5,7 @@
  */
 import * as Effect from 'effect/Effect';
 
+import { untilAborted as untilSignalAborts } from '@daoyuan/effect-kit/dom';
 import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import { readAbortReason } from '../host-operations/errors';
@@ -50,34 +51,13 @@ export function hostCall<A>(call: (signal: AbortSignal) => PromiseLike<A> | A): 
 }
 
 /**
- * Fails with the reason `signal` aborts with, as the owner bridge reports a
- * caller's cancellation (`readAbortReason`), and never succeeds. The signal
+ * Runs `effect` until a caller's optional `signal` aborts, which fails with
+ * its reason as the owner bridge reports a caller's cancellation. The signal
  * may belong to another bundle's realm, so only its shape is used.
- */
-function abortion(signal: AbortSignal): Effect.Effect<never, Error> {
-  return Effect.callback<never, Error>((resume) => {
-    if (signal.aborted) {
-      resume(Effect.fail(readAbortReason(signal)));
-      return;
-    }
-    const onAbort = (): void => { resume(Effect.fail(readAbortReason(signal))); };
-    // `once` removes the listener when the signal wins, since a resumed
-    // callback runs no cleanup; the cleanup covers losing to the work.
-    signal.addEventListener('abort', onAbort, { once: true });
-    return Effect.sync(() => { signal.removeEventListener('abort', onAbort); });
-  });
-}
-
-/**
- * Runs `effect` until a caller's optional `signal` aborts; aborting interrupts
- * it and fails with the abort reason. An already aborted signal starts nothing.
  */
 export function untilAborted<A, E>(
   effect: Effect.Effect<A, E>,
   signal: AbortSignal | undefined,
 ): Effect.Effect<A, E | Error> {
-  if (signal === undefined) return effect;
-  return Effect.suspend(() => (signal.aborted
-    ? Effect.fail(readAbortReason(signal))
-    : Effect.raceFirst(effect, abortion(signal))));
+  return untilSignalAborts(effect, signal, readAbortReason);
 }

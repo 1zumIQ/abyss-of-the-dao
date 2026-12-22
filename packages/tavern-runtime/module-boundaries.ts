@@ -30,10 +30,12 @@ export default {
   ],
   allowedEdges: {
     'tavern-runtime': [
+      'domain.dymod',
       'card-data.character-pool-dlc',
       'content.workshop-identity',
       'card-data.bundles',
       'effect-kit.defect',
+      'effect-kit.dom',
       'effect-kit.failure-spans',
       'effect-kit.lifetime',
       'effect-kit.run',
@@ -90,7 +92,7 @@ export default {
     'tavern-runtime.controller.support': ['domain.entry-content', 'content.workshop-identity', 'crypto.sha256', 'domain.tavern', 'tavern-runtime.domain'],
     'tavern-runtime.domain': ['content.workshop-identity', 'domain.entry-content', 'domain.tavern'],
     'tavern-runtime.host-operations': ['tavern-runtime.host-operations.kernel'],
-    'tavern-runtime.host-operations.kernel': ['domain.tavern', 'effect-kit.timer-port', 'monitoring.failure-facts', 'monitoring.failure-grouping'],
+    'tavern-runtime.host-operations.kernel': ['domain.tavern', 'effect-kit.timer-port', 'monitoring.failure-facts', 'monitoring.failure-grouping', 'schema.origin'],
   },
   entryClosures: [
     // Scripts loading the host-operations entry load only the kernel, its
@@ -104,6 +106,8 @@ export default {
         'packages/monitoring/src/failure-facts.ts',
         'packages/monitoring/src/failure-grouping.ts',
         'packages/monitoring/src/failure-limits.ts',
+        // Imports nothing: the loopback host rule.
+        'packages/schema/src/origin.ts',
       ],
       forbiddenPackages: ['effect', 'zod'],
     },
@@ -148,5 +152,7 @@ export default {
   entryFamilies: {
     'schema-entry-family': ['tavern-runtime', 'tavern-runtime.controller.support', 'tavern-runtime.domain'],
     'entry-kind-behavior': ['tavern-runtime.controller.kinds'],
+    // The owner host writes a Worldbook entry's card position.
+    'entry-kind-host-abi': ['tavern-runtime'],
   },
 } satisfies WorkspaceBoundaries;

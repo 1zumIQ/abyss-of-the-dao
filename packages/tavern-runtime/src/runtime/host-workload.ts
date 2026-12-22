@@ -89,7 +89,8 @@ function summarize(
       return;
     }
     count += 1;
-    const enabled = folderEnabled && (kind === 'regex' ? item.disabled !== true : item.enabled === true);
+    // workshopTavernRegexEnabledFromDisabled's rule; the bootstrap bundle does not load that schema module.
+    const enabled = folderEnabled && (kind === 'regex' ? !item.disabled : item.enabled === true);
     if (enabled) configuredEnabledCount += 1;
     const size = kind === 'script'
       ? (typeof item.content === 'string' ? item.content.length : 0)

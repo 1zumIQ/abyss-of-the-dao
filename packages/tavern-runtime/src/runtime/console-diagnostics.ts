@@ -14,11 +14,8 @@ import { readTavernFailureStage, reportWorkshopTavernErrorToSentry } from './sen
 const reportedFailures = new WeakSet<object>();
 
 export type WorkshopTavernFailureOperation =
-  | 'apply preparation'
   | 'bootstrap'
   | 'character change handling'
-  | 'character change validation'
-  | 'character pinning'
   | 'character pool preparation'
   | 'character pool release'
   | 'content runtime lifecycle subscription'
@@ -29,7 +26,6 @@ export type WorkshopTavernFailureOperation =
   | 'controller result delivery'
   | 'controller result validation'
   | 'connection deadline'
-  | 'final capture'
   | 'frame loading'
   | 'frame startup'
   | 'frame message decoding'
@@ -40,10 +36,7 @@ export type WorkshopTavernFailureOperation =
   | 'message handling'
   | 'modal state delivery'
   | 'port message transport'
-  | 'post-apply runtime refresh'
-  | 'prepared apply'
   | 'session offer delivery'
-  | 'snapshot capture'
   | 'theme delivery';
 
 type WorkshopTavernRuntimeFailureCode =

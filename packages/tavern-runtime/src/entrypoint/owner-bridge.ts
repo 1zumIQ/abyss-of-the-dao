@@ -20,9 +20,10 @@ import {
   type WorkshopTavernRecordedCacheConflictEvidenceV1,
 } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
-import { inspectTavernHelperScriptTreesV1, visitTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
+import { inspectTavernHelperScriptTreesV1, omitTavernHelperScriptRuntimeStateV1, visitTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
 
 import { withHostReadDeadline } from '../host-operations/deadline';
+import { isTavernGenerating } from '../host-operations/native-reply';
 import {
   HOST_READ_TIMEOUT_MS,
   isMutationConflict,
@@ -43,7 +44,7 @@ import {
   type TavernFrameCapability,
 } from '../host-operations/tavern-frame';
 import {
-  WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
+  isWorkshopWorldbookName,
   WORKSHOP_TAVERN_EXTRA_KEY,
   workshopTavernInstallationLedgerCodec,
   workshopTavernCharacterIdSchema,
@@ -74,7 +75,6 @@ import { describeWorkshopCharacterLinks } from './character-links';
 import {
   captureWorkshopRegexExecution,
   getExtensionSettings,
-  isHostGenerating,
   readCharacterPoolGeneration,
   readWorkshopGlobalRegexes,
   readWorkshopPresetRegexes,
@@ -102,8 +102,8 @@ import {
   rewriteWorkshopWorldbookEntriesRaw,
   readCharacterRegexesFromPayload,
   withoutHostAssignedRegexIds,
-  readPersistedCharacter,
-  readPersistedTavernSettings,
+  characterExtensions,
+  persistedSettingsReader,
   BindingSettings,
   decodePersistedCharLore,
   additionalBindingsFromRows,
@@ -526,15 +526,28 @@ function isHelperGenerationId(value: unknown): value is string {
   return typeof value === 'string' && value !== '';
 }
 
+/** The only books the owner deletes or detaches: a valid name in the Workshop namespace. */
+function requireWorkshopWorldbookName(name: unknown): string {
+  if (typeof name !== 'string' || !isWorkshopWorldbookName(name)) {
+    throw new TypeError('Workshop Worldbook name is invalid');
+  }
+  return workshopTavernWorldbookNameSchema.parse(name);
+}
+
 /** A subscription its consumer owns through the bridge's shipped `{ stop }` shape. */
 function subscribeTavernEvent(
   timers: TimerPort,
   events: HostEventSource,
-  event: string,
-  listener: HostEventListener,
+  listeners: Readonly<Record<string, HostEventListener>>,
 ): TavernEventSubscription {
-  const subscription = createHostOperationScope({ operation: `${event} subscription`, timers });
-  subscribeHostEvent(subscription, events, event, listener);
+  const subscription = createHostOperationScope({ operation: `${Object.keys(listeners).join(', ')} subscription`, timers });
+  try {
+    for (const [event, listener] of Object.entries(listeners)) subscribeHostEvent(subscription, events, event, listener);
+  } catch (error) {
+    // A later event that cannot be registered must not leave the earlier ones attached.
+    subscription.end();
+    throw error;
+  }
   return Object.freeze({ stop: () => subscription.end() });
 }
 
@@ -594,11 +607,8 @@ type GlobalResetHostPlan = Readonly<{
 }>;
 
 function globalResetCharacterPrimary(input: unknown): string | null {
-  if (!isRecord(input)) return null;
-  const body = isRecord(input.data) ? input.data : input;
-  const extensions = isRecord(body.extensions) ? body.extensions : undefined;
-  const primary = extensions?.world;
-  return typeof primary === 'string' && primary.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) ? primary : null;
+  const primary = isRecord(input) ? characterExtensions(input)?.world : undefined;
+  return typeof primary === 'string' && isWorkshopWorldbookName(primary) ? primary : null;
 }
 
 function globalResetRawEntries(raw: unknown): readonly unknown[] {
@@ -670,7 +680,7 @@ const prepareGlobalReset = Effect.fn('tavern.prepare-global-reset')(function* (
   let unrecognized = 0;
   let failures = 0;
   for (const avatar of avatars) {
-    const character = yield* Effect.result(hostCall(() => readPersistedCharacter(frame, avatar)));
+    const character = yield* Effect.result(hostCall(() => frame.fetchCharacter(avatar)));
     if (Result.isFailure(character)) {
       failures += 1;
       continue;
@@ -695,7 +705,7 @@ const prepareGlobalReset = Effect.fn('tavern.prepare-global-reset')(function* (
       failures += 1;
     }
   }
-  const names = (yield* store.listNames()).filter(name => name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX));
+  const names = (yield* store.listNames()).filter(isWorkshopWorldbookName);
   const worldbooks: GlobalResetWorldbook[] = [];
   const scriptIds = new Set<string>();
   for (const name of names) {
@@ -724,8 +734,9 @@ const prepareGlobalReset = Effect.fn('tavern.prepare-global-reset')(function* (
     failures: Math.min(failures, WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards),
   } satisfies WorkshopTavernGlobalResetSummaryV1;
   const planHash = digestSha256HexSync(encodeCanonicalJsonBytes({
-    characters: characters.map(({ avatar, primary, additional, regexes: values, scripts: trees }) => ({
-      avatar, primary, additional, regexes: values, scripts: trees,
+    // A running script saving its own data is not a change to what the user confirmed.
+    characters: characters.map(({ scripts: trees, ...character }) => ({
+      ...character, scripts: trees?.map(omitTavernHelperScriptRuntimeStateV1) ?? null,
     })),
     worldbooks: worldbooks.map(({ name, raw }) => [name, raw]),
   }));
@@ -749,7 +760,7 @@ const applyGlobalReset = Effect.fn('tavern.apply-global-reset')(function* (
   for (const character of plan.characters) {
     const targetRegexes = globalResetRegexes(character.regexes);
     const targetScripts = character.scripts === null ? null : globalResetScripts(character.scripts, plan.scriptIds);
-      const targetAdditional = character.additional.filter(name => !name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX));
+    const targetAdditional = character.additional.filter(name => !isWorkshopWorldbookName(name));
     const result = yield* Effect.result(writes.run('global character reset', (write) => Effect.gen(function* () {
       yield* writes.read(write, 'global character merge', hostCall(() => frame.mergeCharacterAttributes(character.avatar, {
         extensions: {
@@ -758,7 +769,7 @@ const applyGlobalReset = Effect.fn('tavern.apply-global-reset')(function* (
           ...(targetScripts === null ? {} : { tavern_helper: { scripts: targetScripts } }),
         },
       }, { onSubmissionStarted: assertCanSubmit })));
-      if (character.additional.some(name => name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX))) {
+      if (character.additional.some(isWorkshopWorldbookName)) {
         const bindings = yield* writes.read(write, 'global character bindings', hostCall(() => frame.loadCharacterBindings()));
         const setter = bindings.nativeSetter();
         if (setter) {
@@ -775,7 +786,7 @@ const applyGlobalReset = Effect.fn('tavern.apply-global-reset')(function* (
   const afterSettings = yield* readSettings();
   const afterRows = decodePersistedCharLore(afterSettings);
   for (const character of plan.characters) {
-    const after = yield* hostCall(() => readPersistedCharacter(frame, character.avatar));
+    const after = yield* hostCall(() => frame.fetchCharacter(character.avatar));
     if (globalResetCharacterPrimary(after) !== null) throw new WorkshopTavernHostError('readback-mismatch', 'Global Reset left a primary Workshop binding');
     const afterRegexes = readCharacterRegexesFromPayload(after);
     if (afterRegexes.some(item => isRecord(item) && parseWorkshopManagedEntryMarkerV1(item.scriptName) !== null)) {
@@ -790,11 +801,11 @@ const applyGlobalReset = Effect.fn('tavern.apply-global-reset')(function* (
       throw new WorkshopTavernHostError('readback-mismatch', 'Global Reset left a Workshop Script');
     }
     if (additionalBindingsFromRows(afterRows, character.avatar)
-      .some(name => name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX))) {
+      .some(isWorkshopWorldbookName)) {
       throw new WorkshopTavernHostError('readback-mismatch', 'Global Reset left a Workshop character binding');
     }
   }
-  const remaining = (yield* store.listNames()).filter(name => name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX));
+  const remaining = (yield* store.listNames()).filter(isWorkshopWorldbookName);
   if (remaining.length > 0 || failures > 0) {
     throw new WorkshopTavernHostError('readback-mismatch', `Global Workshop Reset left unhandled objects (${remaining.length} books, ${failures} failures)`);
   }
@@ -803,6 +814,16 @@ const applyGlobalReset = Effect.fn('tavern.apply-global-reset')(function* (
 /** Fails with what `raise` throws: the host-operation errors keep their throwing constructors. */
 function failWith(raise: () => never): Effect.Effect<never, unknown> {
   return Effect.try({ try: raise, catch: (error) => error });
+}
+
+/** What a step fails with before anything was submitted: its mutation conflict, or anything else as not submitted. */
+function notSubmitted(cause: unknown): Effect.Effect<never, unknown> {
+  return isMutationConflict(cause) ? Effect.fail(cause) : failWith(() => throwMutationNotSubmitted(cause));
+}
+
+/** A write's preparation, which submits nothing. */
+function beforeSubmission<T>(preparation: Effect.Effect<T, unknown>): Effect.Effect<T, unknown> {
+  return preparation.pipe(thrownAsFailure, Effect.catch(notSubmitted));
 }
 
 /**
@@ -821,9 +842,7 @@ function withMutationSubmission<T>(
       submitted = true;
     }).pipe(
       thrownAsFailure,
-      Effect.catch((cause) => (submitted || isMutationConflict(cause)
-        ? Effect.fail(cause)
-        : failWith(() => throwMutationNotSubmitted(cause)))),
+      Effect.catch((cause) => (submitted ? Effect.fail(cause) : notSubmitted(cause))),
     );
   }).pipe(thrownAsFailure);
 }
@@ -1079,10 +1098,7 @@ function durableWorldbookWriter(
           data,
           expectedRaw: typeof precondition === 'string' ? capturedWorldbookBaseline(precondition, book) : precondition,
         };
-      }).pipe(
-        thrownAsFailure,
-        Effect.catch((cause) => (isMutationConflict(cause) ? Effect.fail(cause) : failWith(() => throwMutationNotSubmitted(cause)))),
-      );
+      }).pipe(beforeSubmission);
       yield* saveWorkshopWorldbook(writes, write, frame, store, {
         name: worldbookName,
         data: target.data,
@@ -1184,17 +1200,14 @@ const deleteWorkshopWorldbook = Effect.fn('tavern.delete-worldbook')(function* (
   frame: TavernFrame,
   saves: ReturnType<TavernFrame['observeNativeSaves']>,
   store: PersistedWorldbookStore,
-  worldbookName: unknown,
+  name: unknown,
   expectedRaw: unknown,
   assertCanSubmit?: () => void,
 ) {
-  if (typeof worldbookName !== 'string' || !worldbookName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) {
-    throw new TypeError('Workshop Worldbook name is invalid');
-  }
+  const worldbookName = requireWorkshopWorldbookName(name);
   if (typeof expectedRaw !== 'string' && !isRecord(expectedRaw)) {
     throw new TypeError('Workshop Worldbook precondition is invalid');
   }
-  workshopTavernWorldbookNameSchema.parse(worldbookName);
   const precondition = snapshotWorldbookPrecondition(expectedRaw);
   yield* writes.run('managed worldbook deletion', (write) => Effect.gen(function* () {
     let retired: { restore(): void } | undefined;
@@ -1258,17 +1271,14 @@ const detachWorkshopWorldbookBinding = Effect.fn('tavern.detach-worldbook-bindin
   writes: OwnerWrites,
   frame: TavernFrame,
   store: PersistedWorldbookStore,
-  worldbookName: unknown,
+  name: unknown,
   expectedRaw: unknown,
   assertCanSubmit?: () => void,
 ) {
-  if (typeof worldbookName !== 'string' || !worldbookName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) {
-    throw new TypeError('Workshop Worldbook name is invalid');
-  }
+  const worldbookName = requireWorkshopWorldbookName(name);
   if (typeof expectedRaw !== 'string') {
     throw new TypeError('Workshop Worldbook precondition is invalid');
   }
-  workshopTavernWorldbookNameSchema.parse(worldbookName);
   yield* writes.run('managed worldbook detach', (write) => Effect.gen(function* () {
     const targetData = yield* Effect.gen(function* () {
       const state = yield* readWorldbookBeforeWrite(writes, write, store, worldbookName);
@@ -1283,10 +1293,7 @@ const detachWorkshopWorldbookBinding = Effect.fn('tavern.detach-worldbook-bindin
         });
       }
       return withoutBindingEntries({ ...state.raw, entries: state.raw.entries });
-    }).pipe(
-      thrownAsFailure,
-      Effect.catch((cause) => (isMutationConflict(cause) ? Effect.fail(cause) : failWith(() => throwMutationNotSubmitted(cause)))),
-    );
+    }).pipe(beforeSubmission);
     yield* saveWorkshopWorldbook(writes, write, frame, store, {
       name: worldbookName, data: targetData, expectedRaw, assertCanSubmit,
     });
@@ -1312,7 +1319,7 @@ function readPersistedCharacterForWrite(
   return writes.read(
     write,
     'readPersistedCharacter',
-    hostCall((signal) => readPersistedCharacter(frame, avatar, signal)),
+    hostCall((signal) => frame.fetchCharacter(avatar, { signal })),
   );
 }
 
@@ -1588,39 +1595,17 @@ function capturedWorldbookBaseline(json: string, book: unknown): ParsedWorldbook
  * the changes do not fit the book they were built from; against a fresh read,
  * that the stored book changed.
  */
-function worldbookWithEntriesEnabled(
+function worldbookWithChanges(
   currentData: unknown,
-  changes: readonly z.output<typeof worldbookSwitchSchema>[],
+  changes: z.output<typeof worldbookRewrites>,
   basis: 'preflight' | 'persisted-read',
 ): Record<string, unknown> {
-  function changed(message: string): never {
-    return throwMutationConflict(message, basis === 'preflight'
+  function changed(): never {
+    return throwMutationConflict('SillyTavern Worldbook target changed', basis === 'preflight'
       ? { origin: 'mutation-incompatible', checkpoint: 'worldbook-preflight' }
       : { origin: 'persisted-target-changed', checkpoint: 'worldbook-persisted-read' });
   }
-  if (!isRecord(currentData) || !isRecord(currentData.entries)) {
-    changed('SillyTavern Worldbook target changed');
-  }
-
-  const byUid = new Map<number, readonly [string, Readonly<Record<string, unknown>>] | null>();
-  for (const [key, entry] of Object.entries(currentData.entries)) {
-    if (isRecord(entry) && typeof entry.uid === 'number') {
-      byUid.set(entry.uid, byUid.has(entry.uid) ? null : [key, entry]);
-    }
-  }
-  // Copy only the envelope and changed entries, not every large entry body.
-  const targetEntries = { ...currentData.entries };
-  for (const change of changes) {
-    const match = byUid.get(change.uid);
-    if (match == null) changed('SillyTavern Worldbook target changed');
-    const [key, entry] = match;
-    const currentEnabled = !entry.disable;
-    if (currentEnabled !== change.expectedEnabled) {
-      changed('SillyTavern Worldbook state changed');
-    }
-    targetEntries[key] = { ...entry, disable: !change.enabled };
-  }
-  return { ...currentData, entries: targetEntries };
+  return rewriteWorkshopWorldbookEntriesRaw(currentData, changes) ?? changed();
 }
 
 const setWorkshopWorldbookEntriesEnabled = Effect.fn('tavern.set-worldbook-entries-enabled')(function* (
@@ -1642,7 +1627,7 @@ const setWorkshopWorldbookEntriesEnabled = Effect.fn('tavern.set-worldbook-entri
       if (captured === undefined) {
         const state = yield* readWorldbookBeforeWrite(writes, write, store, name);
         const expected = state.status === 'present' ? state.raw : null;
-        return { expectedRaw: expected, data: worldbookWithEntriesEnabled(expected, changes, 'persisted-read') };
+        return { expectedRaw: expected, data: worldbookWithChanges(expected, changes, 'persisted-read') };
       }
       if (typeof captured.rawFingerprint !== 'string') {
         throw new TypeError('Workshop Worldbook preflight raw is invalid');
@@ -1650,12 +1635,9 @@ const setWorkshopWorldbookEntriesEnabled = Effect.fn('tavern.set-worldbook-entri
       // One parse of the captured bytes serves the target, the history and
       // a conflicting cache; the target copies only what it changes.
       const expected: unknown = JSON.parse(captured.rawFingerprint);
-      const data = worldbookWithEntriesEnabled(expected, changes, 'preflight');
+      const data = worldbookWithChanges(expected, changes, 'preflight');
       return { expectedRaw: capturedWorldbookBaseline(captured.rawFingerprint, expected), data };
-    }).pipe(
-      thrownAsFailure,
-      Effect.catch((cause) => (isMutationConflict(cause) ? Effect.fail(cause) : failWith(() => throwMutationNotSubmitted(cause)))),
-    );
+    }).pipe(beforeSubmission);
     yield* saveWorkshopWorldbook(writes, write, frame, store, {
       name, data, expectedRaw,
       verifyPersistence: captured === undefined,
@@ -1691,17 +1673,9 @@ const rewriteWorkshopWorldbookEntries = Effect.fn('tavern.rewrite-worldbook-entr
         throw new TypeError('Workshop Worldbook preflight raw is invalid');
       }
       const expected: unknown = JSON.parse(rawFingerprint);
-      const rewritten = rewriteWorkshopWorldbookEntriesRaw(expected, changes);
-      if (rewritten === null) {
-        throwMutationConflict('SillyTavern Worldbook target changed', {
-          origin: 'mutation-incompatible', checkpoint: 'worldbook-preflight',
-        });
-      }
-      return { expectedRaw: capturedWorldbookBaseline(rawFingerprint, expected), data: rewritten };
-    }).pipe(
-      thrownAsFailure,
-      Effect.catch((cause) => (isMutationConflict(cause) ? Effect.fail(cause) : failWith(() => throwMutationNotSubmitted(cause)))),
-    );
+      const data = worldbookWithChanges(expected, changes, 'preflight');
+      return { expectedRaw: capturedWorldbookBaseline(rawFingerprint, expected), data };
+    }).pipe(beforeSubmission);
     yield* saveWorkshopWorldbook(writes, write, frame, store, {
       name, data, expectedRaw,
       verifyPersistence: false,
@@ -1747,7 +1721,7 @@ const saveAndConfirmAdditionalBindings = Effect.fn('tavern.confirm-additional-bi
     const settings = new BindingSettings(yield* writes.read(
       write,
       'readPersistedSettings',
-      hostCall((signal) => readPersistedTavernSettings(frame, signal)),
+      persistedSettingsReader(frame)(),
     ));
     const { rows } = settings;
     const persisted = additionalBindingsFromRows(rows, characterId);
@@ -1842,7 +1816,7 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
       // A different tab can save links while the native list is downloading.
       // Fence this page's writes around a fresh read after the list settles.
       const readSettings = () => writes.read(
-        write, 'readPersistedSettings', hostCall((signal) => readPersistedTavernSettings(frame, signal)),
+        write, 'readPersistedSettings', persistedSettingsReader(frame)(),
       );
       const fence = (drain: boolean) => writes.read(write, 'checkSettingsWrites', hostCall(() => saves.checkSettingsWrites(drain)));
       let checkWrites = yield* fence(initiallyIdle);
@@ -2001,7 +1975,7 @@ export function createWorkshopTavernOwnerBridge(
   };
   const nativeSaves = frame.observeNativeSaves(coversQueuedScripts);
   const persistedWorldbooks = createPersistedWorldbookStore(frame);
-  let globalResetPlan: GlobalResetHostPlan | null = null;
+  const readSettings = persistedSettingsReader(frame);
   Object.assign(bridge, createWorkshopReadBridge(frame, persistedWorldbooks, runner));
   // In-flight host Worldbook loads, shared because they cannot be aborted.
   const owner: WorldbookLoadOwner = frame.ownerWindow;
@@ -2067,12 +2041,15 @@ export function createWorkshopTavernOwnerBridge(
   bridge.describeWorkshopCharacterLinks = (input: unknown) => run(describeWorkshopCharacterLinks(
     frame,
     input,
-    () => hostCall((signal) => readPersistedTavernSettings(frame, signal)),
+    readSettings,
   ));
+  // The controller prepares again right before it applies, so the plan applied
+  // is that fresh read. Applying reads nothing before its first write.
+  let globalResetPlan: GlobalResetHostPlan | null = null;
   bridge.prepareWorkshopGlobalReset = () => run(prepareGlobalReset(
     frame,
     persistedWorldbooks,
-    () => hostCall((signal) => readPersistedTavernSettings(frame, signal)),
+    readSettings,
   ).pipe(Effect.tap((plan) => Effect.sync(() => { globalResetPlan = plan; }))));
   bridge.applyWorkshopGlobalReset = (planHash: unknown, assertCanSubmit?: () => void) => run(
     globalResetPlan === null
@@ -2081,7 +2058,7 @@ export function createWorkshopTavernOwnerBridge(
         writes,
         frame,
         persistedWorldbooks,
-        () => hostCall((signal) => readPersistedTavernSettings(frame, signal)),
+        readSettings,
         nativeSaves,
         globalResetPlan,
         String(planHash),
@@ -2121,9 +2098,9 @@ export function createWorkshopTavernOwnerBridge(
     if (typeof listener !== 'function') {
       throw new TypeError('Workshop chat listener must be a function');
     }
-    return subscribeTavernEvent(timers, events, 'chat_id_changed', (...args: unknown[]) => {
+    return subscribeTavernEvent(timers, events, { chat_id_changed: (...args: unknown[]) => {
       if (!chatRefresh.isOwnReload()) (listener as (...args: unknown[]) => void)(...args);
-    });
+    } });
   };
   // Additive live ABI: once an apply that changed scoped Regexes is verified
   // and recorded, its controller re-renders the chat so shown messages use them.
@@ -2136,27 +2113,14 @@ export function createWorkshopTavernOwnerBridge(
     const bindings = parseCharacterWorldbookBindings(distinctBindings(frame.readCharacterWorldbooks()));
     return { characterId: character, ...bindings };
   };
-  bridge.onBindingCandidatesChanged = (listener: HostEventListener): TavernEventSubscription => {
-    const scope = createHostOperationScope({ operation: 'character binding subscription', timers });
-    try {
-      subscribeHostEvent(scope, events, 'settings_updated', listener);
-      subscribeHostEvent(scope, events, 'character_edited', listener);
-    } catch (error) {
-      scope.end();
-      throw error;
-    }
-    return Object.freeze({ stop: () => scope.end() });
-  };
+  bridge.onBindingCandidatesChanged = (listener: HostEventListener): TavernEventSubscription => (
+    subscribeTavernEvent(timers, events, { settings_updated: listener, character_edited: listener })
+  );
   bridge.onWorldbookChanged = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {
       throw new TypeError('Workshop Worldbook listener must be a function');
     }
-    return subscribeTavernEvent(
-      timers,
-      events,
-      'worldinfo_updated',
-      listener as (...args: unknown[]) => void,
-    );
+    return subscribeTavernEvent(timers, events, { worldinfo_updated: listener as HostEventListener });
   };
   bridge.onGenerationStart = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {
@@ -2168,36 +2132,24 @@ export function createWorkshopTavernOwnerBridge(
       generating: boolean,
     ) => unknown;
     // The host awaits each listener's promise before it scans World Info.
-    return subscribeTavernEvent(
-      timers,
-      events,
-      'GENERATION_AFTER_COMMANDS',
-      (type, _options, dryRun) => prepare(
+    return subscribeTavernEvent(timers, events, {
+      GENERATION_AFTER_COMMANDS: (type, _options, dryRun) => prepare(
         typeof type === 'string' ? type : 'normal',
         dryRun === true,
-        isHostGenerating(frame.window),
+        isTavernGenerating(frame.ownerWindow),
       ),
-    );
+    });
   };
   bridge.onGenerationEnd = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {
       throw new TypeError('Workshop generation listener must be a function');
     }
     const clear = listener as (stoppedGenerationId?: string) => void;
-    const subscriptions = ['generation_ended', 'generation_stopped'].map(
-      (event) => subscribeTavernEvent(
-        timers,
-        events,
-        event,
-        // Tavern Helper stops one of its own requests with its generation ID;
-        // the native end passes a message count and the native stop nothing.
-        (generationId) => (event === 'generation_stopped' && isHelperGenerationId(generationId)
-          ? clear(generationId)
-          : clear()),
-      ),
-    );
-    return Object.freeze({
-      stop: () => subscriptions.forEach((subscription) => subscription.stop()),
+    return subscribeTavernEvent(timers, events, {
+      // The native end passes a message count.
+      generation_ended: () => clear(),
+      // Tavern Helper stops one of its own requests with its generation ID; the native stop passes nothing.
+      generation_stopped: (generationId) => (isHelperGenerationId(generationId) ? clear(generationId) : clear()),
     });
   };
   // Additive live ABI: Tavern Helper's own generate/generateRaw lifecycle. A
@@ -2207,39 +2159,29 @@ export function createWorkshopTavernOwnerBridge(
       throw new TypeError('Workshop Helper generation listener must be a function');
     }
     const notify = listener as (event: 'requested' | 'started' | 'ended', generationId: string) => void;
-    const scope = createHostOperationScope({ operation: 'Helper generation subscription', timers });
-    try {
-      subscribeHostEvent(scope, events, 'js_generation_requested', (generationId) => {
+    return subscribeTavernEvent(timers, events, {
+      js_generation_requested: (generationId) => {
         if (isHelperGenerationId(generationId)) notify('requested', generationId);
-      });
-      subscribeHostEvent(scope, events, 'js_generation_started', (generationId) => {
+      },
+      js_generation_started: (generationId) => {
         if (isHelperGenerationId(generationId)) notify('started', generationId);
-      });
-      subscribeHostEvent(scope, events, 'js_generation_ended', (_message, generationId) => {
+      },
+      js_generation_ended: (_message, generationId) => {
         if (isHelperGenerationId(generationId)) notify('ended', generationId);
-      });
-    } catch (error) {
-      scope.end();
-      throw error;
-    }
-    return Object.freeze({ stop: () => scope.end() });
+      },
+    });
   };
   // getSortedEntries awaits this event before collecting its per-scan arrays.
   if (frame.has('worldinfo_entries_loaded')) {
     bridge.onWorldInfoEntriesLoaded = (listener: HostEventListener) =>
-      subscribeTavernEvent(timers, events, 'worldinfo_entries_loaded', listener);
+      subscribeTavernEvent(timers, events, { worldinfo_entries_loaded: listener });
   }
   // Additive live ABI: native World Info acceptance, after its activation gates.
   bridge.onWorldInfoActivated = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {
       throw new TypeError('Workshop World Info listener must be a function');
     }
-    return subscribeTavernEvent(
-      timers,
-      events,
-      'world_info_activated',
-      listener as (...args: unknown[]) => void,
-    );
+    return subscribeTavernEvent(timers, events, { world_info_activated: listener as (...args: unknown[]) => void });
   };
   bridge.readCharacterPoolGeneration = () => (
     readCharacterPoolGeneration(frame)

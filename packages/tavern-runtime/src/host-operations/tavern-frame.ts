@@ -33,10 +33,12 @@ import {
 export type { TavernBodyProgress, TavernResponseObserver } from './http';
 
 /** SillyTavern context members a frame operation uses; `extensionPrompts` is a record, the rest are functions. */
-type TavernContextMember =
-  | 'getRequestHeaders' | 'reloadCurrentChat' | 'saveSettingsDebounced'
-  | 'getOneCharacter' | 'reloadWorldInfoEditor' | 'loadWorldInfo'
-  | 'setExtensionPrompt' | 'extensionPrompts' | 'getCurrentChatId' | 'updateWorldInfoList';
+const CONTEXT_MEMBERS = [
+  'getRequestHeaders', 'reloadCurrentChat', 'saveSettingsDebounced',
+  'getOneCharacter', 'reloadWorldInfoEditor', 'loadWorldInfo',
+  'setExtensionPrompt', 'extensionPrompts', 'getCurrentChatId', 'updateWorldInfoList',
+] as const;
+type TavernContextMember = typeof CONTEXT_MEMBERS[number];
 /** Tavern Helper functions projected into the script frame. */
 type TavernHelperFunction =
   | 'getCurrentCharacterId' | 'getCurrentCharacterName' | 'getCharWorldbookNames' | 'getWorldbookNames'
@@ -210,11 +212,20 @@ function isObjectLike(value: unknown): value is object {
   return (typeof value === 'object' && value !== null) || typeof value === 'function';
 }
 
-const contextMembers: ReadonlySet<string> = new Set<TavernContextMember>([
-  'getRequestHeaders', 'reloadCurrentChat', 'saveSettingsDebounced',
-  'getOneCharacter', 'reloadWorldInfoEditor', 'loadWorldInfo',
-  'setExtensionPrompt', 'extensionPrompts', 'getCurrentChatId', 'updateWorldInfoList',
-]);
+const contextMembers: ReadonlySet<string> = new Set(CONTEXT_MEMBERS);
+
+/**
+ * The exact URL of the `script.js` module the page loaded, query included:
+ * importing it returns the evaluated module instead of running it again.
+ */
+export function findSillyTavernScriptUrl(owner: Window): string | undefined {
+  const entry = new URL('script.js', owner.document.baseURI);
+  return Array.from(owner.document.scripts).find((script) => {
+    if (script.type !== 'module' || script.src === '') return false;
+    const source = new URL(script.src);
+    return source.origin === entry.origin && source.pathname === entry.pathname;
+  })?.src;
+}
 
 /** Binds the named host operations to one script frame; nothing is looked up until an operation runs. */
 export function connectTavernFrame(

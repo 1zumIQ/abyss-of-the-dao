@@ -5,7 +5,10 @@ import type {
   TermWidgetRuntimeLoadMode,
 } from '../loader-core';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
-import { listMissingEmbedCapabilities, readEmbedCapabilities } from '@daoyuan/embed/host/capabilities';
+import { listMissingEmbedCapabilities, readEmbedCapabilities, type EmbedCapabilities } from '@daoyuan/embed/host/capabilities';
+import { isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
+import { TERM_TAG } from '../../highlighting/dom-attributes';
+import { DEFAULT_AUTO_INSTALL_SCAN_RULES } from '../../highlighting/scan-rules';
 import { TERM_WIDGET_REQUIRED_CAPABILITIES } from '../browser-requirements';
 
 type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'error';
@@ -50,16 +53,7 @@ type PreviewDiagnosticsEnvironment = {
   highlightSamples: string[];
   configHelperFound: boolean;
   configHelperOverlap: boolean;
-  features: {
-    moduleScript: boolean;
-    fetch: boolean;
-    abortController: boolean;
-    customElements: boolean;
-    shadowRoot: boolean;
-    attachShadow: boolean;
-    mutationObserver: boolean;
-    pointerEvents: boolean;
-  };
+  features: EmbedCapabilities;
   /** Public API names of features the Widget requires and this engine lacks. */
   missingRequiredFeatures: readonly string[];
 };
@@ -88,18 +82,11 @@ export function createPreviewDiagnosticsState(): PreviewDiagnosticsState {
 }
 
 export function beginPreviewDiagnosticsRun(state: PreviewDiagnosticsState): void {
-  state.startedAt = new Date().toISOString();
-  state.loaderStatus = 'loading';
-  state.target = undefined;
-  state.bridgeKeys = [];
-  state.runtimeMode = undefined;
-  state.runtimeReady = false;
-  state.installStarted = false;
-  state.installComplete = false;
-  state.instanceId = undefined;
-  state.installFailure = undefined;
-  state.index = { status: 'loading' };
-  state.errors = [];
+  Object.assign(state, {
+    target: undefined, runtimeMode: undefined, instanceId: undefined, installFailure: undefined,
+    ...createPreviewDiagnosticsState(),
+    loaderStatus: 'loading', index: { status: 'loading' },
+  } satisfies PreviewDiagnosticsState);
 }
 
 export function applyLoaderEvent(
@@ -143,9 +130,9 @@ export function readPreviewDiagnosticsEnvironment(
 ): PreviewDiagnosticsEnvironment {
   const document = targetWindow.document;
   const messages = Array.from(document.querySelectorAll('#chat > .mes'));
-  const roots = Array.from(document.querySelectorAll('#chat > .mes .mes_text'));
+  const roots = Array.from(document.querySelectorAll(DEFAULT_AUTO_INSTALL_SCAN_RULES.roots[0].match.value));
   const eligibleMessageCount = messages.filter(isDomEligibleTavernMessage).length;
-  const highlights = Array.from(document.querySelectorAll('dao-term'));
+  const highlights = Array.from(document.querySelectorAll(TERM_TAG));
   const configHelper = document.querySelector('#bp-switch-bubble, .bp-switch-bubble');
   const capabilities = readEmbedCapabilities(targetWindow);
 
@@ -158,7 +145,7 @@ export function readPreviewDiagnosticsEnvironment(
       height: targetWindow.innerHeight,
     },
     online: targetWindow.navigator.onLine,
-    hasChat: document.querySelector('#chat') !== null,
+    hasChat: isTavernChatWindow(targetWindow),
     messageCount: messages.length,
     rootCount: roots.length,
     eligibleMessageCount,
@@ -176,16 +163,7 @@ export function readPreviewDiagnosticsEnvironment(
         configHelper.getBoundingClientRect(),
       ),
     ),
-    features: {
-      moduleScript: capabilities.moduleScript,
-      fetch: capabilities.fetch,
-      abortController: capabilities.abortController,
-      customElements: capabilities.customElements,
-      shadowRoot: capabilities.shadowRoot,
-      attachShadow: capabilities.attachShadow,
-      mutationObserver: capabilities.mutationObserver,
-      pointerEvents: capabilities.pointerEvents,
-    },
+    features: capabilities,
     missingRequiredFeatures: listMissingEmbedCapabilities(
       capabilities,
       TERM_WIDGET_REQUIRED_CAPABILITIES,

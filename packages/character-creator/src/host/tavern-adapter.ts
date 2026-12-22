@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { getOpeningCardIdentity, OPENING_CREATOR_GREETING } from '@daoyuan/card-data/opening';
+import { getOpeningCardIdentity } from '@daoyuan/card-data/opening';
+import { OPENING_CREATOR_GREETING } from '@daoyuan/domain/opening/contracts';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { connectTavernHost, type HostOperationScope, type TavernHost } from '@daoyuan/tavern-runtime/host-operations';

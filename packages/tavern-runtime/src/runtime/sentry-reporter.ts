@@ -1,7 +1,7 @@
 import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { readFailureFacts, type FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
-import { daoyuanFailureTags } from '@daoyuan/monitoring/failure-reference';
+import { daoyuanFailureTags, WORKSHOP_FAILURE_TAGS } from '@daoyuan/monitoring/failure-reference';
 import { parseSentryDsn, readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
 import { ERROR_ONLY_SENTRY_OPTIONS } from '@daoyuan/monitoring/sentry-collection';
 import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern/host-primitives';
@@ -284,24 +284,24 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
       const scope = new sdk.Scope();
       scope.setClient(client);
       scope.setTag(consentEpochTag, String(epoch));
-      scope.setTag('workshop.operation', report.operation);
-      scope.setTag('workshop.reason', report.reason);
+      scope.setTag(WORKSHOP_FAILURE_TAGS.operation, report.operation);
+      scope.setTag(WORKSHOP_FAILURE_TAGS.reason, report.reason);
       scope.setTag('workshop.trace_id', report.traceId);
-      if (report.actionId !== undefined) scope.setTag('workshop.action_id', report.actionId);
+      if (report.actionId !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.actionId, report.actionId);
       const { hostOperation, conflictOrigin, conflictCheckpoint } = report.evidence;
-      if (hostOperation !== undefined) scope.setTag('workshop.host_operation', hostOperation);
+      if (hostOperation !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.hostOperation, hostOperation);
       // The same searchable origin and checkpoint the Workshop page's event
       // carries; the evidence reader admits only fixed-vocabulary labels.
-      if (conflictOrigin !== undefined) scope.setTag('workshop.origin', conflictOrigin);
-      if (conflictCheckpoint !== undefined) scope.setTag('workshop.checkpoint', conflictCheckpoint);
+      if (conflictOrigin !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.origin, conflictOrigin);
+      if (conflictCheckpoint !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.checkpoint, conflictCheckpoint);
       scope.setFingerprint([...report.fingerprint]);
       scope.setContext('tavern_workload', workload ?? { source: 'unavailable' });
       if (Object.keys(report.evidence).length > 0) scope.setContext('host_evidence', report.evidence);
       if (diagnostics !== undefined) scope.setContext('diagnostics', diagnostics);
       if (diagnostics?.diagnostic !== undefined) {
         const { stage, field } = diagnostics.diagnostic;
-        scope.setTag('workshop.stage', stage);
-        if (field !== undefined) scope.setTag('workshop.field', field);
+        scope.setTag(WORKSHOP_FAILURE_TAGS.stage, stage);
+        if (field !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.field, field);
       }
       if (diagnostics?.partial !== undefined) scope.setTag('workshop.partial', diagnostics.partial);
       // The shared tags: an action's reports join the Workshop page's by action

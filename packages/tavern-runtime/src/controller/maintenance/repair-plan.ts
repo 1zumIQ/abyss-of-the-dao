@@ -12,6 +12,8 @@ import type {
 } from '../../adapters';
 import { withoutBindingEntries } from '../../domain';
 import { thrownAsFailure } from '../../shared/host-effect';
+import { safeFailureDiagnostic } from '../failure-diagnostic';
+import { assertScriptsWritable } from '../readback';
 import { domainHash, sha256Hex } from '../support';
 
 import { inspectCurrentCardOwnership, type InstallationMaintenanceView } from './classify';
@@ -101,32 +103,60 @@ function withoutBinding(book: WorkshopTavernInstallationScanBook): WorkshopTaver
     : book;
 }
 
-export function cleanupReferences(read: MaintenanceRead, deleted: ReadonlySet<string>): Readonly<{
-  regexIds: ReadonlySet<string>;
-  scriptIds: ReadonlySet<string>;
-  retainedIds: ReadonlySet<string>;
-}> {
-  const removed = new Set<string>();
-  const retained = new Set<string>();
+type ExtensionIds = Readonly<{ regexIds: ReadonlySet<string>; scriptIds: ReadonlySet<string> }>;
+
+/** The extensions only the deleted books' Ledgers record, and those a retained Ledger still records. */
+export function cleanupReferences(
+  read: MaintenanceRead,
+  deleted: ReadonlySet<string>,
+): ExtensionIds & Readonly<{ retained: ExtensionIds }> {
+  const removed = { regexIds: new Set<string>(), scriptIds: new Set<string>() };
+  const retained = { regexIds: new Set<string>(), scriptIds: new Set<string>() };
   for (const record of read.view.records) {
     const target = deleted.has(record.worldbookName) ? removed : retained;
     for (const pkg of record.ledger?.packages ?? []) {
       for (const entry of pkg.entries) {
-        if (entry.kind === 'regex' || entry.kind === 'script') {
-          target.add(entry.kind + ':' + (entry.kind === 'regex' ? entry.regexId : entry.scriptId));
-        }
+        if (entry.kind === 'regex') target.regexIds.add(entry.regexId);
+        else if (entry.kind === 'script') target.scriptIds.add(entry.scriptId);
       }
     }
   }
-  const regexIds = new Set<string>();
-  const scriptIds = new Set<string>();
-  for (const value of removed) {
-    if (retained.has(value)) continue;
-    const [kind, id] = value.split(':', 2);
-    if (kind === 'regex' && id) regexIds.add(id);
-    if (kind === 'script' && id) scriptIds.add(id);
-  }
-  return { regexIds, scriptIds, retainedIds: retained };
+  return {
+    regexIds: new Set([...removed.regexIds].filter((id) => !retained.regexIds.has(id))),
+    scriptIds: new Set([...removed.scriptIds].filter((id) => !retained.scriptIds.has(id))),
+    retained,
+  };
+}
+
+/** The captured Regexes and top-level scripts that carry one of the IDs. */
+export function extensionRemovals(
+  read: Pick<MaintenanceRead, 'regexes' | 'scripts'>,
+  { regexIds, scriptIds }: ExtensionIds,
+): Pick<MaintenanceRepairPlan, 'regexRemovals' | 'scriptRemovals'> {
+  return {
+    regexRemovals: Object.freeze([...regexIds].flatMap((id) => {
+      const observed = read.regexes?.byId.get(id);
+      return observed ? [{ expected: observed.regex }] : [];
+    })),
+    scriptRemovals: Object.freeze(read.scripts?.trees.flatMap((tree) => (
+      tree.kind === 'script' && scriptIds.has(tree.script.id) ? [tree.script.id] : []
+    )) ?? []),
+  };
+}
+
+/** Refuses a plan whose script write its owner would refuse, before anything is written. */
+export function admitScriptWrite(read: Pick<MaintenanceRead, 'scripts'>, writesScripts: boolean): Effect.Effect<void, unknown> {
+  const { scripts } = read;
+  if (!writesScripts || !scripts) return Effect.void;
+  return Effect.try({
+    try: () => assertScriptsWritable(scripts),
+    catch: (cause) => new WorkshopTavernMaintenanceRejection(
+      'host-incompatible',
+      safeFailureDiagnostic(cause, { stage: 'installation-maintenance', field: 'character-scripts' }),
+      'Workshop character scripts cannot be written for cleanup',
+      { cause },
+    ),
+  });
 }
 
 /**
@@ -176,11 +206,8 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
       stage: 'installation-maintenance', field: 'character-scripts', reason: 'host-capability-unavailable',
     }, 'Workshop character scripts could not be captured for cleanup'));
   }
-  const regexRemovals = [...cleanup.regexIds].flatMap((id) => {
-    const observed = read.regexes?.byId.get(id);
-    return observed ? [{ expected: observed.regex }] : [];
-  });
-  const scriptRemovals = read.scripts?.trees.flatMap((tree) => tree.kind === 'script' && cleanup.scriptIds.has(tree.script.id) ? [tree.script.id] : []) ?? [];
+  const { regexRemovals, scriptRemovals } = extensionRemovals(read, cleanup);
+  yield* admitScriptWrite(read, scriptRemovals.length > 0);
   const detached = new Set(names.detach);
   if (touchesCurrentCard && !inspectCurrentCardOwnership({
     characterId: scan.characterId,
@@ -214,8 +241,8 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
     detaches: Object.freeze(names.detach),
     detachedFingerprints: new Map(names.detach.map((name) => [name, detachedFingerprint(read, name)])),
     deletes: Object.freeze(names.delete),
-    regexRemovals: Object.freeze(regexRemovals),
-    scriptRemovals: Object.freeze(scriptRemovals),
+    regexRemovals,
+    scriptRemovals,
     touchesCurrentCard,
     summary: {
       bind: names.bind.length,

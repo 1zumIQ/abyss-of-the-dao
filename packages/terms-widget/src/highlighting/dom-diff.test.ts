@@ -84,7 +84,7 @@ describe('planHighlightDiff / differential apply', () => {
     const { snapshot } = highlight(root, shortMatcher);
     expect(root.querySelector('dao-term')).not.toBeNull();
 
-    expect(apply(root, snapshot, [])).toMatchObject({ status: 'applied', createdTerms: [], appliedSpanCount: 0 });
+    expect(apply(root, snapshot, [])).toMatchObject({ status: 'applied', createdTerms: [] });
     expect(root.querySelector('dao-term')).toBeNull();
     expect(root.textContent).toBe('林雪');
   });

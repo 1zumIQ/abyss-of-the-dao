@@ -40,8 +40,8 @@ import {
   withoutHostAssignedRegexIds,
   readCharacterScriptTrees,
   characterScriptTreesWritable,
-  readPersistedCharacter,
-  readPersistedTavernSettings,
+  characterExtensions,
+  persistedSettingsReader,
   readTavernHelperScopeScriptIds,
   helperSavesCurrentCard,
   readHelperCharacterKey,
@@ -51,6 +51,7 @@ import {
 } from './owner-host';
 import type { CharacterRegexCapture, CharacterScriptCapture } from '../shared/character-bridge';
 import type { CharacterScriptSynchronization } from '../domain/character-script-synchronization';
+import type { ReadEvidence, WorkshopTavernReadFreshness, WorldbookSnapshot } from '../shared/read-bridge';
 import { describeWorkshopCharacterLinks } from './character-links';
 import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
 
@@ -59,16 +60,10 @@ const MAX_TRACKED_READS = 2_048;
 /** A persisted character read; interrupting it releases what it holds. */
 type PersistedCharacterReader = (avatar: string) => Effect.Effect<unknown, unknown>;
 
-/**
- * `durable` reads persistence and compares it with loaded memory. `session`
- * reads what this Tavern page has already loaded; see readSessionCharacter.
- */
-type ReadFreshness = 'session' | 'durable';
-
-type ReadEndpoint = 'settings' | 'character' | 'worldbook';
+type RequestEvidence = ReadEvidence['requests'][number];
 
 type ReadTiming = {
-  readonly endpoint: ReadEndpoint;
+  readonly endpoint: RequestEvidence['endpoint'];
   readonly startedAt: number;
   respondedAt?: number;
   /** Live body progress, once the response headers arrived. */
@@ -105,14 +100,6 @@ function captureRawScriptTrees(frame: TavernFrame, trees: readonly unknown[]): r
 export function hasTavernHelperScriptCollection(frame: TavernFrame): boolean {
   return frame.has('getScriptTrees') && frame.has('replaceScriptTrees');
 }
-
-type WorkshopWorldbookSnapshot =
-  | Readonly<{ status: 'absent' }>
-  | Readonly<{
-    status: 'present';
-    raw: unknown;
-    entries: readonly unknown[];
-  }>;
 
 /**
  * Read options are optional so historical adapters keep calling without them.
@@ -181,7 +168,7 @@ function createSharedRead<T>(
 }
 
 /** Unknown or absent options keep a historical adapter's scope durable. */
-export function readScopeFreshness(options: unknown): ReadFreshness {
+export function readScopeFreshness(options: unknown): WorkshopTavernReadFreshness {
   return isRecord(options) && options.freshness === 'session' ? 'session' : 'durable';
 }
 
@@ -284,7 +271,7 @@ const readWorkshopWorldbookSnapshot = Effect.fn('tavern.read-worldbook-snapshot'
   }
   const state = yield* readWorkshopWorldbookState(store, worldbookName);
   if (state.status === 'absent') {
-    return Object.freeze({ status: 'absent' }) as WorkshopWorldbookSnapshot;
+    return Object.freeze({ status: 'absent' }) satisfies WorldbookSnapshot;
   }
   if (!isRecord(state.raw) || !isRecord(state.raw.entries)) {
     throw new WorkshopTavernHostError('worldbook-response-invalid', 'SillyTavern Worldbook data is incompatible');
@@ -295,7 +282,7 @@ const readWorkshopWorldbookSnapshot = Effect.fn('tavern.read-worldbook-snapshot'
     entries: shape === 'fingerprint'
       ? Object.freeze([])
       : projectPersistedWorldbookEntries(frame.window, state.raw),
-  }) as WorkshopWorldbookSnapshot;
+  }) satisfies WorldbookSnapshot;
 }, thrownAsFailure);
 
 /**
@@ -307,9 +294,9 @@ export function createWorkshopReadBridge(
   frame: TavernFrame,
   store: PersistedWorldbookStore,
   runner: EffectRunner,
-  readCharacter: PersistedCharacterReader = (avatar) => hostCall((signal) => readPersistedCharacter(frame, avatar, signal)),
-  readSettings: PersistedSettingsReader = () => hostCall((signal) => readPersistedTavernSettings(frame, signal)),
-  freshness: ReadFreshness = 'durable',
+  readCharacter: PersistedCharacterReader = (avatar) => hostCall((signal) => frame.fetchCharacter(avatar, { signal })),
+  readSettings: PersistedSettingsReader = persistedSettingsReader(frame),
+  freshness: WorkshopTavernReadFreshness = 'durable',
   readCachedWorldbook?: (name: string) => Effect.Effect<WorkshopWorldbookState | null, unknown>,
 ) {
   const scriptsAvailable = hasTavernHelperScriptCollection(frame);
@@ -369,7 +356,7 @@ export function createWorkshopReadBridge(
  * response without a body stream cannot separate the two and stays
  * `reading-body`.
  */
-function describePhase(timing: ReadTiming): string {
+function describePhase(timing: ReadTiming): RequestEvidence['phase'] {
   if (timing.settledAt !== undefined) return timing.failed === true ? 'failed' : 'settled';
   if (timing.respondedAt === undefined) return 'awaiting-response';
   return timing.body?.receivedBytes === undefined ? 'reading-body' : 'downloading-body';
@@ -382,18 +369,20 @@ function describePhase(timing: ReadTiming): string {
  * times only: three framing headers, no content. Body progress is stamped on
  * the read scope's clock, which the response observer hands the HTTP reader.
  */
-function describeBody(timing: ReadTiming): Readonly<Record<string, number | string>> {
-  const body = timing.body;
+function describeBody(timing: ReadTiming): Omit<RequestEvidence, 'endpoint' | 'phase' | 'elapsedMs' | 'responseMs'> {
+  const { body } = timing;
   if (body === undefined) return {};
-  const since = (at: number) => Math.round(at - timing.startedAt);
+  const since = (at: number | undefined) => (at === undefined ? undefined : Math.round(at - timing.startedAt));
+  // One literal, so a field the adapter's strict schema does not know fails to compile
+  // instead of dropping the evidence of every request.
   return {
-    ...(body.declaredBytes === undefined ? {} : { declaredBytes: body.declaredBytes }),
-    ...(body.encoding === undefined ? {} : { encoding: body.encoding }),
-    ...(body.serverMs === undefined ? {} : { serverMs: body.serverMs }),
-    ...(body.receivedBytes === undefined ? {} : { receivedBytes: body.receivedBytes }),
-    ...(body.lastChunkAt === undefined ? {} : { lastChunkMs: since(body.lastChunkAt) }),
-    ...(body.downloadedAt === undefined ? {} : { downloadedMs: since(body.downloadedAt) }),
-    ...(body.parsedAt === undefined ? {} : { parsedMs: since(body.parsedAt) }),
+    declaredBytes: body.declaredBytes,
+    encoding: body.encoding,
+    serverMs: body.serverMs,
+    receivedBytes: body.receivedBytes,
+    lastChunkMs: since(body.lastChunkAt),
+    downloadedMs: since(body.downloadedAt),
+    parsedMs: since(body.parsedAt),
   };
 }
 
@@ -406,7 +395,7 @@ function describeBody(timing: ReadTiming): Readonly<Record<string, number | stri
  */
 export function createWorkshopReadScope(
   frame: TavernFrame,
-  freshness: ReadFreshness,
+  freshness: WorkshopTavernReadFreshness,
   hostLoads: Map<string, Promise<unknown>>,
   runner: EffectRunner = liveRunner,
   timers: TimerPort = runnerTimers(runner),
@@ -418,7 +407,7 @@ export function createWorkshopReadScope(
   const timings: ReadTiming[] = [];
   let untrackedCount = 0;
   const track = <T>(
-    endpoint: ReadEndpoint,
+    endpoint: RequestEvidence['endpoint'],
     read: (onResponse: TavernResponseObserver) => Effect.Effect<T, unknown>,
   ): Effect.Effect<T, unknown> => Effect.suspend(() => {
     const timing: ReadTiming = { endpoint, startedAt: timers.now() };
@@ -446,11 +435,11 @@ export function createWorkshopReadScope(
   const readSettings: PersistedSettingsReader = () => share(
     'settings',
     bindingSettings ? Effect.succeed(bindingSettings)
-      : track('settings', (onResponse) => hostCall((signal) => readPersistedTavernSettings(frame, signal, onResponse))),
+      : track('settings', (onResponse) => hostCall((signal) => frame.fetchSettings({ signal, onResponse }))),
   );
   const readCharacter: PersistedCharacterReader = (avatar) => share(
     `character:${avatar}`,
-    track('character', (onResponse) => hostCall((signal) => readPersistedCharacter(frame, avatar, signal, onResponse))),
+    track('character', (onResponse) => hostCall((signal) => frame.fetchCharacter(avatar, { signal, onResponse }))),
   );
   const readRoster = () => share(
     'roster',
@@ -547,7 +536,7 @@ export function createWorkshopReadScope(
         if (reads.get(key)?.succeeded === true) reads.delete(key);
       }
     },
-    describeWorkshopReads: () => {
+    describeWorkshopReads: (): ReadEvidence => {
       const now = timers.now();
       const ordered = [
         ...timings.filter((timing) => timing.settledAt === undefined),
@@ -687,12 +676,7 @@ const captureWorkshopCharacterScripts = Effect.fn('tavern.capture-character-scri
 }, thrownAsFailure);
 
 function readCharacterPrimaryWorldbookFromPayload(input: unknown): string | null {
-  if (!isRecord(input)) {
-    throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character persistence was not confirmed');
-  }
-  const body = isRecord(input.data) ? input.data : input;
-  const extensions = isRecord(body.extensions) ? body.extensions : undefined;
-  const primary = extensions?.world;
+  const primary = characterExtensions(input)?.world;
   if (primary === undefined || primary === null || primary === '') return null;
   if (typeof primary !== 'string') {
     throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character persistence was not confirmed');

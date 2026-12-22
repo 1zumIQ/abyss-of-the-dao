@@ -9,12 +9,12 @@ import type {
   WorkshopTavernCharacterRegexMutation,
   WorkshopTavernCharacterScriptMutation,
   WorkshopTavernOwnershipScan,
-  WorkshopTavernReadFreshness,
   WorkshopTavernExternalRegexCollection,
   WorkshopTavernWorldbookProjection,
   WorkshopTavernWorldbookEnabledChange,
   WorkshopTavernWriteResult,
 } from '../../adapters';
+import type { WorkshopTavernReadFreshness } from '../../shared/read-bridge';
 import { WorkshopTavernMutationConflictError } from '../../adapters';
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
@@ -202,7 +202,6 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   readonly regexMutations: WorkshopTavernCharacterRegexMutation[] = [];
   failRebind = false;
   failGlobalRegex = false;
-  failEnvironment = false;
   worldbookWritesSubmitted = false;
   /**
    * Replace Worldbooks as a host with `applyWorldbookWrites` does through the
@@ -347,12 +346,6 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     )));
   }
 
-  readCharacterRegexes(): WorkshopTavernAdapterEffect<readonly WorkshopTavernObservedRegexV1[]> {
-    return fromAsync(async () => {
-      return (await runPromise(this.captureCharacterRegexes())).regexes;
-    });
-  }
-
   /**
    * The real owner bridge over a Tavern Helper host fixture. Without it this
    * adapter models a host that cannot read or install scripts.
@@ -394,27 +387,14 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
-  readEnvironment() {
-    return fromAsync(async () => {
-      if (this.failEnvironment) throw new Error('fixture environment failure');
-      const scriptExecution = this.scriptHost === null
-        ? null
-        : (await runPromise(this.scriptHost.readEnvironment())).environment.scriptExecution;
-      return cloneFixture({
-        environment: {
-          ...this.state.environment,
-          ...(this.scriptHost === null ? {} : { scriptExecution }),
-        },
-        coverage: {
-          runtime: this.state.coverage.runtime,
-          extensions: this.state.coverage.extensions,
-          regexExecution: this.state.coverage.regexExecution,
-          scriptExecution: this.scriptHost === null
-            ? this.state.coverage.scriptExecution
-            : scriptExecution !== null,
-        },
-      });
-    });
+  readEnvironment(): Effect.Effect<Pick<CapturedWorkshopTavernState, 'environment' | 'coverage'>> {
+    if (this.scriptHost !== null) {
+      return this.scriptHost.readEnvironment().pipe(Effect.map(({ environment: { scriptExecution } }) => cloneFixture({
+        environment: { ...this.state.environment, scriptExecution },
+        coverage: { ...this.state.coverage, scriptExecution: scriptExecution !== null },
+      })));
+    }
+    return Effect.sync(() => cloneFixture({ environment: this.state.environment, coverage: this.state.coverage }));
   }
 
   /** Characters the controller re-rendered the chat for, apart from `calls`. */

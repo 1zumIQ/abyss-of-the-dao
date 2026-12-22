@@ -1,4 +1,5 @@
 import { defineMessages } from '@daoyuan/i18n/core';
+import { OPENING_TEXT_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
 import type { OpeningIssueCode } from '@daoyuan/domain/opening/issues';
 
 /** Player-facing copy for opening rule codes. Rules emit codes; consumers translate at render time. */
@@ -18,7 +19,7 @@ export const openingIssueMessages = defineMessages({
     fieldTargetMismatch: 'This preset does not apply to the selected character.',
     duplicateEffectiveFortunes: 'Each fortune must have a different name.',
     openingTextEmpty: 'Enter the opening text.',
-    openingTextTooLong: 'Keep the opening text within 16,384 characters.',
+    openingTextTooLong: `Keep the opening text within ${OPENING_TEXT_MAX_LENGTH.toLocaleString('en')} characters.`,
     openingTextHtml: 'Remove HTML and variable controls from the opening text.',
     openingTextCodeFence: 'Remove code blocks from the opening text.',
     openingTextVariableControls: 'Remove variable controls and creator placeholders from the opening text.',
@@ -66,7 +67,7 @@ export const openingIssueMessages = defineMessages({
     fieldTargetMismatch: '此预设不适用于所选人物。',
     duplicateEffectiveFortunes: '气运名称不能重复。',
     openingTextEmpty: '请填写开场正文。',
-    openingTextTooLong: '开场正文不能超过 16,384 字。',
+    openingTextTooLong: `开场正文不能超过 ${OPENING_TEXT_MAX_LENGTH.toLocaleString('en')} 字。`,
     openingTextHtml: '请移除开场正文中的 HTML 和变量控制内容。',
     openingTextCodeFence: '请移除开场正文中的代码块。',
     openingTextVariableControls: '请移除开场正文中的变量控制内容和创建器占位符。',

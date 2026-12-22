@@ -34,19 +34,3 @@ export type DaoyuanWorkshopPublicApi = Readonly<{
   getEntry(): Promise<WorkshopEntryIndexEnvelopeV1>;
   getImages(): Promise<ImageIndexV2>;
 }>;
-
-type DaoyuanWorkshopPublicApiCapabilities = Readonly<{
-  open: () => void;
-  getEntry: () => Promise<WorkshopEntryIndexEnvelopeV1>;
-  getImages: () => Promise<ImageIndexV2>;
-}>;
-
-export function createDaoyuanWorkshopPublicApi(
-  capabilities: DaoyuanWorkshopPublicApiCapabilities,
-): DaoyuanWorkshopPublicApi {
-  return Object.freeze({
-    open: capabilities.open,
-    getEntry: capabilities.getEntry,
-    getImages: capabilities.getImages,
-  });
-}

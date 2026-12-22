@@ -1,4 +1,4 @@
-import type { WorkshopTavernOwnershipEvidence } from '@daoyuan/domain/tavern';
+import { workshopTavernLocatorName, type WorkshopTavernOwnershipEvidence } from '@daoyuan/domain/tavern';
 
 import type { WorkshopTavernOwnershipScan } from '../adapters';
 import {
@@ -92,8 +92,7 @@ export function workshopWorldbookOwnershipEvidence(
   controls: WorkshopWorldbookControls,
   bound: boolean,
 ): WorkshopTavernOwnershipEvidence['candidates'][number] {
-  // Slice by code point first so a truncated name never contains a lone surrogate.
-  const name = Array.from(controls.name).slice(0, 80).join('');
+  const name = workshopTavernLocatorName(controls.name) ?? '';
   return {
     worldbookName: name,
     nameTruncated: name !== controls.name,

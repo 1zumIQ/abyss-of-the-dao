@@ -4,6 +4,7 @@ import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { validateOpeningStart } from '@daoyuan/rules/opening';
 import { getOpeningBuiltinData, validateOpeningRandomState } from '@daoyuan/card-data/opening';
 import { drawOpeningFortunes, drawOpeningSpiritRoot, getOpeningSelectableFortunes, selectOpeningFortune, setOpeningRandomOptions } from './random';
+import { shippedHardDraw } from './persistence/fixtures/shipped-hard-draw';
 
 const ruleError = (code: OpeningIssueCode) => expect.objectContaining({ name: OpeningRuleError.name, code });
 
@@ -83,6 +84,17 @@ describe('original random behavior', () => {
     const withHeavy = drawOpeningFortunes(setOpeningRandomOptions(base, { heavy: true }), '5.3.0', () => 0.999999);
     expect(withHeavy.random.candidates.filter((entry) => entry.kind === 'ero')).toHaveLength(5);
   });
+  it('replaces a selected fortune with the same-named one from another pool, and deselects only the exact one', () => {
+    // 5.6.0 lists this name in both the standard and the intimacy pool.
+    const draft = setOpeningRandomOptions(createOpeningDraft(), { customSelection: true, ero: true });
+    const [standard, extra] = (['normal', 'ero'] as const).map((kind) => getOpeningSelectableFortunes(draft, '5.6.0')
+      .find((entry) => entry.kind === kind && entry.fortune.name.includes('吞噬进化'))!);
+    expect(standard!.fortune.name).toBe(extra!.fortune.name);
+    const first = selectOpeningFortune(draft, standard!, '5.6.0');
+    const second = selectOpeningFortune(first, extra!, '5.6.0');
+    expect(second.random.selected).toEqual([extra]);
+    expect(selectOpeningFortune(second, extra!, '5.6.0').random.selected).toEqual([]);
+  });
   it('allows original simple-mode multi-selection but never accepts Workshop fortunes as random candidates', () => {
     let draft = setOpeningRandomOptions(createOpeningDraft(), { customSelection: true });
     const choices = getOpeningSelectableFortunes(draft, '5.3.0');
@@ -101,6 +113,22 @@ describe('original random behavior', () => {
     else draft.random[field] = true;
     const issues = [...validateOpeningStart(draft), ...validateOpeningRandomState('5.3.0', draft)];
     expect(issues.filter((issue) => issue.field === `random.${field}`)).toHaveLength(1);
+  });
+  it('lets a saved 5.7.1 hard-mode draft with ten candidates continue after the player resets the draw', () => {
+    const draft = createOpeningDraft('hard');
+    draft.protagonist.name = '林青';
+    draft.random = shippedHardDraw('5.7.1');
+    const issues = (value: typeof draft) => [...validateOpeningStart(value, '5.7.1'), ...validateOpeningRandomState('5.7.1', value)];
+    // A new opening follows the 5.7 rules, and a draw never builds on candidates they refuse.
+    expect(issues(draft)).toEqual([{ field: 'random.candidates', code: 'unverifiedFortuneCandidates' }]);
+    expect(() => drawOpeningFortunes(draft, '5.7.1')).toThrow(ruleError('unverifiedFortuneCandidates'));
+    // Turning the extra fortunes off keeps the standard choice; the next draw follows the 5.7 rules.
+    const reset = setOpeningRandomOptions(draft, { ero: false }, '5.7.1');
+    expect(reset.random.selected).toEqual([draft.random.selected[0]]);
+    expect(issues(reset)).toEqual([]);
+    const drawn = drawOpeningFortunes(setOpeningRandomOptions(reset, { ero: true }, '5.7.1'), '5.7.1');
+    expect(drawn.random.candidates).toHaveLength(5);
+    expect(issues(drawn)).toEqual([]);
   });
   it('rejects a hard-mode locked true fortune before consuming another draw', () => {
     const draft = createOpeningDraft('hard');

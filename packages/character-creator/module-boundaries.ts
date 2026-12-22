@@ -26,6 +26,7 @@ export default {
       'content.images',
       'tavern-runtime.host-operations',
       'schema.canonical-json',
+      'schema.origin',
       'schema.versioned-envelope',
       'effect-kit.timer-port',
     ],

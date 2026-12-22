@@ -1,10 +1,10 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { OpeningRuleError, openingSchemaIssueCode } from '@daoyuan/domain/opening/issues';
 import { openingDraftSchema, type OpeningDraft } from '@daoyuan/domain/opening/draft';
-import { validateOpeningFirstText } from '@daoyuan/domain/opening/contracts';
-import { validateOpeningStart, validateParsedOpeningStart } from '@daoyuan/rules/opening';
+import { OPENING_CREATOR_GREETING, validateOpeningFirstText } from '@daoyuan/domain/opening/contracts';
+import { validateCheckpointedOpeningStart, validateParsedOpeningStart } from '@daoyuan/rules/opening';
 import { z } from 'zod';
 import { validateOpeningRandomState } from '@daoyuan/card-data/opening';
 import {
@@ -20,7 +20,7 @@ import { createOpeningDraftStore, OpeningStorageError, openingDraftKey, type Ope
 import { createOpeningRecoveryStore } from '../persistence/opening-recovery';
 import { CreatorError, type CreatorMessage } from '../i18n';
 import { creatorFailureOf, creatorHostFailureReporter as reporter, describeCreatorError, isCreatorOutcome, recordCreatorFailureTrace, type CreatorFeedback } from '../diagnostics';
-import { readLegacyOpeningPresets } from '../persistence/legacy-presets';
+import { readLegacyOpeningPresets, readRawLegacyOpeningPresets } from '../persistence/legacy-presets';
 import { prepareOpeningMvu } from './mvu-update';
 import { createOpeningStatData, isUnstartedMvu } from './initial-state';
 import { createOpeningSettingEntries } from './opening-setting';
@@ -41,8 +41,6 @@ type MetadataBaseline = { memory: ChatMetadata; server: ChatMetadata; own?: Chat
 type MetadataWrite = { metadata: ChatMetadata; removed: string[] };
 /** `clean-up`: the server holds this attempt's verified opening; only the local recovery record remains. */
 export type OpeningRecoveryAction = 'continue' | 'generate' | 'replace-worldbook' | 'clean-up';
-const jsonEqual = (a: unknown, b: unknown) => canonicalizeJson(a) === canonicalizeJson(b);
-const OPENING_PLACEHOLDER = '[重塑仙缘]';
 // Allow one second for Tavern's Quick Reply debounce and one for the native save.
 const QUICK_REPLY_SAVE_GRACE_MS = 2_000;
 
@@ -51,7 +49,7 @@ function openingConflicts(
   target: OpeningTarget, pending?: OpeningPending,
 ): string[] {
   const fields: string[] = [];
-  if (!jsonEqual(capture.target, target)) fields.push('/target');
+  if (!canonicalJsonEquals(capture.target, target)) fields.push('/target');
   const setup = pending?.layout === 'two-message' && hasOwnSetup(capture.message, pending);
   const reply = setup && capture.reply && hasOwnReply(capture.reply, pending);
   if (capture.messageCount !== undefined && capture.messageCount !== (reply ? 2 : 1)) fields.push('/messageCount');
@@ -62,7 +60,7 @@ function openingConflicts(
   if (message.extra?.type === 'narrator' && !setup) fields.push('/message/extra/type');
   const ownCompletion = pending !== undefined && hasOwnCompletion(message, pending);
   const text = setup ? setupDisplayText(pending, !ownCompletion)
-    : ownCompletion && pending.layout === 'single-message' ? pending.firstText : OPENING_PLACEHOLDER;
+    : ownCompletion && pending.layout === 'single-message' ? pending.firstText : OPENING_CREATOR_GREETING;
   // Match the creator Regex's substring semantics. Native MVU and display
   // scripts can add content around the opening without replacing it.
   if (!message.mes.includes(text)) fields.push('/message/mes');
@@ -82,11 +80,41 @@ function requireInitial(capture: Pick<OpeningCapture, 'target' | 'message'> & { 
   }
 }
 
+/** Judges a recovered record its codec has decoded. Nothing is written for a record this refuses. */
+function requireAdmittedPending({ values, target: { coreVersion }, firstText }: OpeningPending): void {
+  const issues = [
+    ...validateCheckpointedOpeningStart(values, coreVersion),
+    ...validateOpeningRandomState(coreVersion, values),
+    ...(firstText === null ? [] : validateOpeningFirstText(firstText, values.opening.kind)),
+  ];
+  if (issues.length) throw new CreatorError('The pending opening could not be verified. Preserve its original content and update the creator.');
+}
+
 function preserveActiveEjsFlag(message: OpeningMessage, memory: OpeningMessage, swipeId: number): void {
   if (Array.isArray(memory.is_ejs_processed) && memory.is_ejs_processed[swipeId] === true) {
     const flags = Array.isArray(message.is_ejs_processed) ? [...message.is_ejs_processed] : [];
     while (flags.length <= swipeId) flags.push(null);
     flags[swipeId] = true; message.is_ejs_processed = flags;
+  }
+}
+
+/**
+ * Writes floor zero's text and receipt where Tavern reads them: the message and
+ * its active swipe. Tavern fills an absent or null swipe_info slot from the
+ * message, receipt included, so only an existing slot is written.
+ */
+function writeFloorText(message: OpeningMessage, swipeId: number, text: string, extra: z.infer<typeof jsonObjectSchema>, dropDisplayText: boolean): void {
+  const merged = (current: unknown) => {
+    const next = { ...jsonObjectSchema.parse(current ?? {}), ...extra };
+    if (dropDisplayText) delete next.display_text;
+    return next;
+  };
+  message.mes = text;
+  if (message.swipes) message.swipes[swipeId] = text;
+  message.extra = merged(message.extra);
+  if (Array.isArray(message.swipe_info) && message.swipe_info[swipeId] != null) {
+    const active = jsonObjectSchema.parse(message.swipe_info[swipeId]);
+    message.swipe_info[swipeId] = { ...active, extra: merged(active.extra) };
   }
 }
 
@@ -113,29 +141,14 @@ function createCommittedMessage(pending: OpeningPending, server: OpeningMessage,
   }
   // Replace the whole text, including a tolerated display label: its script
   // reapplies that label, and the saved first turn stays the validated text.
-  message.mes = text;
-  if (message.swipes) message.swipes[swipeId] = text;
+  if (message.swipe_info !== undefined && message.swipe_info !== null) z.array(z.json()).parse(message.swipe_info);
+  writeFloorText(message, swipeId, text, pending.layout === 'two-message'
+    ? { [receiptKey]: receipt, type: 'narrator' } : { [receiptKey]: receipt }, pending.layout === 'two-message');
   message.variables ??= Array.from({ length: message.swipes?.length ?? swipeId + 1 }, () => ({}));
   if (Array.isArray(message.variables)) {
     while (message.variables.length <= swipeId) message.variables.push({});
     message.variables[swipeId] = data;
   } else message.variables[String(swipeId)] = data;
-  message.extra = { ...message.extra, [receiptKey]: receipt };
-  if (pending.layout === 'two-message') {
-    message.extra.type = 'narrator';
-    delete message.extra.display_text;
-  }
-  // Tavern fills an absent or null slot from the message, receipt included.
-  if (message.swipe_info !== undefined && message.swipe_info !== null) {
-    const info = z.array(z.json()).parse(message.swipe_info);
-    if (info[swipeId] !== undefined && info[swipeId] !== null) {
-      const active = jsonObjectSchema.parse(info[swipeId]);
-      const extra = { ...jsonObjectSchema.parse(active.extra ?? {}), [receiptKey]: receipt };
-      if (pending.layout === 'two-message') { extra.type = 'narrator'; delete extra.display_text; }
-      info[swipeId] = { ...active, extra };
-    }
-    message.swipe_info = info;
-  }
   return openingMessageSchema.parse(message);
 }
 
@@ -150,7 +163,7 @@ function setupDisplayText(pending: OpeningTwoPending, unfinished = false): strin
   // facts literally; Helper refreshes can bypass Tavern's display_text field.
   // The canonical facts stay unchanged in pending and in the model prompt.
   const text = pending.setupText.replace(/[&<>{}\[\]`~]/gu, (character) => `&#${character.codePointAt(0)};`);
-  return `<pre>${text}</pre>${unfinished ? `\n\n${OPENING_PLACEHOLDER}` : ''}`;
+  return `<pre>${text}</pre>${unfinished ? `\n\n${OPENING_CREATOR_GREETING}` : ''}`;
 }
 
 function hasOwnSetup(message: OpeningMessage, pending: OpeningTwoPending): boolean {
@@ -192,8 +205,8 @@ function replySwipes(message: OpeningMessage): string[] | null {
 
 /** The text and active variables a player sees and continues from. */
 function sameReplyContent(a: OpeningMessage, b: OpeningMessage): boolean {
-  return a.mes === b.mes && (a.swipe_id ?? 0) === (b.swipe_id ?? 0) && jsonEqual(replySwipes(a), replySwipes(b))
-    && jsonEqual(messageValues(a), messageValues(b));
+  return a.mes === b.mes && (a.swipe_id ?? 0) === (b.swipe_id ?? 0) && canonicalJsonEquals(replySwipes(a), replySwipes(b))
+    && canonicalJsonEquals(messageValues(a), messageValues(b));
 }
 
 /** The opening's messages in chat order. */
@@ -224,7 +237,7 @@ function hasOwnWorldbook(book: OpeningWorldbook, pending: OpeningPending): boole
  */
 function mergeChatMetadata(memory: ChatMetadata, server: ChatMetadata, baseline: MetadataBaseline | null): ChatMetadata {
   const same = (a: ChatMetadata, b: ChatMetadata, key: string) => Object.hasOwn(a, key) === Object.hasOwn(b, key)
-    && (!Object.hasOwn(a, key) || jsonEqual(a[key], b[key]));
+    && (!Object.hasOwn(a, key) || canonicalJsonEquals(a[key], b[key]));
   const merged: ChatMetadata = {};
   for (const key of new Set([...Object.keys(memory), ...Object.keys(server)])) {
     // The server checks saves against its own slug; `refuseSaves` replaces the page's.
@@ -326,13 +339,13 @@ export async function createCharacterCreatorSession(
   }
   const assertCurrent = (identify: () => OpeningTarget = adapter.identifyTarget) => {
     if (sticky.has('storage-conflict')) throw new CreatorError('Another window changed the draft. Reload to continue.');
-    if (session.ended || !target || !jsonEqual(identify(), target)) {
+    if (session.ended || !target || !canonicalJsonEquals(identify(), target)) {
       throw new CreatorError('The current chat changed or was modified. This opening was stopped. Changed fields: /target.');
     }
   };
   const isCurrent = () => {
     if (session.ended) return false;
-    try { return !target || jsonEqual(adapter.identifyTarget(), target); }
+    try { return !target || canonicalJsonEquals(adapter.identifyTarget(), target); }
     catch { return false; }
   };
   adapter.chatChanged(session, () => {
@@ -436,7 +449,7 @@ export async function createCharacterCreatorSession(
     const selected = baseline.metadata.quickReply;
     const initial = await readInitialChat();
     const saved = initial.metadata.quickReply;
-    if (selected === undefined || saved === undefined || jsonEqual(selected, saved)) return initial;
+    if (selected === undefined || saved === undefined || canonicalJsonEquals(selected, saved)) return initial;
 
     // Let Tavern persist its own selection. An unchanged server value cannot prove which copy is newer.
     const recheckAt = scope.timers.now() + QUICK_REPLY_SAVE_GRACE_MS;
@@ -450,7 +463,7 @@ export async function createCharacterCreatorSession(
     // The page and the saved chat now agree, so Tavern has saved this page's
     // selection, whether the one first seen or a later one. Disagreement keeps
     // both copies: neither can be proven newer.
-    if (confirmed === undefined || current === undefined || !jsonEqual(confirmed, current)) {
+    if (confirmed === undefined || current === undefined || !canonicalJsonEquals(confirmed, current)) {
       throw new CreatorError('The Quick Reply selection differs from the saved chat. Check the selection and try again.', undefined,
         'The Quick Reply selection could not be confirmed. Changed fields: /chatMetadata/quickReply.');
     }
@@ -578,7 +591,7 @@ export async function createCharacterCreatorSession(
       if (!result.converted) return;
       await checked(scope, () => adapter.writeWorldbook(scope, name, result.worldbook));
       const saved = await checked(scope, () => adapter.readWorldbook(scope, name));
-      if (!jsonEqual(saved, result.worldbook)) console.warn('The converted legacy opening guide still requires save confirmation.');
+      if (!canonicalJsonEquals(saved, result.worldbook)) console.warn('The converted legacy opening guide still requires save confirmation.');
     } catch {
       // Keep the old book usable; conversion is not a submission gate.
       assertActive(scope);
@@ -732,8 +745,7 @@ export async function createCharacterCreatorSession(
     }
     requireBaseline(pending, server);
     if (pending.mvu === null) requireInitial({ target: pending.target, message: pending.baseline.message }, true);
-    const issues = [...validateOpeningStart(pending.values, pending.target.coreVersion), ...validateOpeningRandomState(pending.target.coreVersion, pending.values), ...validateOpeningFirstText(pending.firstText, pending.values.opening.kind)];
-    if (issues.length) throw new CreatorError('The pending opening could not be verified. Preserve its original content and update the creator.');
+    requireAdmittedPending(pending);
     try { metadataBaseline = { memory: adapter.capture().metadata, server: server.metadata }; }
     catch {
       // Legacy recovery can still use saved metadata. The required capture follows the guide read.
@@ -791,12 +803,8 @@ export async function createCharacterCreatorSession(
     }
     // Two-message openings never bind or convert their guide, so they need no guide maintenance.
     if (hasVerifiedTwoCompletion(server, pending)) { await finish(scope, pending, { reload: false }); return; }
-    if (!fresh) {
-      // A recovered record is untrusted input; Start validated its own values.
-      const issues = [...validateOpeningStart(pending.values, pending.target.coreVersion), ...validateOpeningRandomState(pending.target.coreVersion, pending.values)];
-      const textIssues = pending.firstText === null ? [] : validateOpeningFirstText(pending.firstText, pending.values.opening.kind);
-      if (issues.length || textIssues.length) throw new CreatorError('The pending opening could not be verified. Preserve its original content and update the creator.');
-    }
+    // Start validated its own values; a recovered record is untrusted input.
+    if (!fresh) requireAdmittedPending(pending);
     const captureBaseline = (server: OpeningCapture) => {
       requireBaseline(pending, server);
       const memory = adapter.capture();
@@ -875,7 +883,7 @@ export async function createCharacterCreatorSession(
         // A message this page has only just written has no other version yet.
         const versions = known.flatMap((floors) => floors[index] ?? []);
         if (!versions.length || (index > 0 && !isSameMessage(message, live[index]))) continue;
-        if ([...versions, live[index]!].some((version) => jsonEqual(message, version))) continue;
+        if ([...versions, live[index]!].some((version) => canonicalJsonEquals(message, version))) continue;
         const adopted = structuredClone(message);
         if (index === 0) preserveActiveEjsFlag(adopted, page.message, pending.target.swipeId);
         await adapter.setMessage({ messageId: index }, adopted);
@@ -896,7 +904,7 @@ export async function createCharacterCreatorSession(
       const [result] = await Promise.allSettled([read().catch(read)]);
       const page = adapter.capture();
       // The player opened another chat meanwhile; it is not this opening's to change.
-      if (!jsonEqual(page.target, pending.target)) return;
+      if (!canonicalJsonEquals(page.target, pending.target)) return;
       try {
         if (result.status === 'rejected') throw result.reason;
         const { value: saved } = result;
@@ -914,7 +922,7 @@ export async function createCharacterCreatorSession(
       const { value: saved } = result;
       await adoptSavedMessages(page, saved);
       const { metadata, removed } = mergeMetadata(page, saved, pending);
-      if (!jsonEqual(metadata, page.metadata)) adapter.setMetadata(metadata, removed);
+      if (!canonicalJsonEquals(metadata, page.metadata)) adapter.setMetadata(metadata, removed);
       const current = adapter.capture();
       known = [openingFloors(saved), openingFloors(current)];
       metadataBaseline = { memory: saved.metadata, server: saved.metadata, own: current.metadata };
@@ -996,18 +1004,9 @@ export async function createCharacterCreatorSession(
     // text/receipt and saves the current chat; it never restores that reply's data.
     const message = structuredClone(server.message);
     preserveActiveEjsFlag(message, memory.message, pending.target.swipeId);
-    message.mes = setupDisplayText(pending);
-    if (message.swipes) message.swipes[pending.target.swipeId] = message.mes;
-    message.extra = { ...message.extra, [OPENING_OWNERSHIP_KEY]: openingCompletionCodec.encode({
+    writeFloorText(message, pending.target.swipeId, setupDisplayText(pending), { [OPENING_OWNERSHIP_KEY]: openingCompletionCodec.encode({
       attemptId: pending.attemptId, worldbookName: pending.worldbookName, layout: pending.layout,
-    }) };
-    delete message.extra.display_text;
-    if (Array.isArray(message.swipe_info) && message.swipe_info[pending.target.swipeId] != null) {
-      const info = jsonObjectSchema.parse(message.swipe_info[pending.target.swipeId]);
-      const extra: ReturnType<typeof messageValues> = { ...jsonObjectSchema.parse(info.extra ?? {}), [OPENING_OWNERSHIP_KEY]: message.extra[OPENING_OWNERSHIP_KEY]! };
-      delete extra.display_text;
-      message.swipe_info[pending.target.swipeId] = { ...info, extra };
-    }
+    }) }, true);
     const metadata = mergeMetadata(memory, server, pending);
     preparing = null;
     emit({ type: 'progress', message: { key: 'Saving the final opening state.' } });
@@ -1030,7 +1029,7 @@ export async function createCharacterCreatorSession(
   };
   const commit = async (scope: HostOperationScope, next: OpeningRecovery) => {
     const { pending, step } = next;
-    if (!jsonEqual(pending.target, target)) throw new CreatorError('The pending record belongs to another chat. Preserve its original content for investigation.');
+    if (!canonicalJsonEquals(pending.target, target)) throw new CreatorError('The pending record belongs to another chat. Preserve its original content for investigation.');
     await saveRecovery(scope, next);
     await (pending.layout === 'two-message' ? commitTwo(scope, pending, step) : commitSingle(scope, pending));
   };
@@ -1118,7 +1117,7 @@ export async function createCharacterCreatorSession(
     // refine the action after a reload, without persisting a second checkpoint.
     inspectRecoveryAction: async (): Promise<OpeningRecoveryAction> => {
       const pending = activeRecovery?.pending;
-      if (!pending || !jsonEqual(pending.target, target)) return 'continue';
+      if (!pending || !canonicalJsonEquals(pending.target, target)) return 'continue';
       if (pending.attemptId === verifiedAttempt) return 'clean-up';
       const server = await adapter.readChat(session, pending.target);
       if (pending.layout === 'two-message' ? hasVerifiedTwoCompletion(server, pending) : hasOwnCompletion(server.message, pending)) {
@@ -1190,7 +1189,7 @@ export async function createCharacterCreatorSession(
       return restored;
     },
     legacyPresets: () => readLegacyOpeningPresets(adapter.sourceWindow.localStorage),
-    rawLegacyPresets: () => adapter.sourceWindow.localStorage.getItem('daoyuanCharacterPresets'),
+    rawLegacyPresets: () => readRawLegacyOpeningPresets(adapter.sourceWindow.localStorage),
     /** Replays a kept invalidation or conflict first, so a late subscriber starts from the session's state. */
     subscribe: (listener: (event: HostEvent) => void) => {
       for (const event of [...sticky.values()]) listener(event);

@@ -1,4 +1,4 @@
-import { OpeningStorageError } from './chat-draft';
+import { isStorageQuotaError, OpeningStorageError } from './chat-draft';
 import { openingRecoveryCodec } from './contracts';
 
 const databaseName = 'daoyuan-opening';
@@ -83,7 +83,7 @@ export function createOpeningRecoveryStore(window: Window, key: string) {
 
 function recoveryWriteError(error: unknown): OpeningStorageError {
   if (error instanceof OpeningStorageError) return error;
-  const quota = typeof error === 'object' && error !== null && 'name' in error && error.name === 'QuotaExceededError';
+  const quota = isStorageQuotaError(error);
   return new OpeningStorageError(quota ? 'quota' : 'unavailable',
     'Could not save opening recovery in this browser. Free some storage and retry.', { cause: error });
 }

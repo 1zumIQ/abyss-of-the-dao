@@ -12,7 +12,6 @@ export function createTermMatcher(index: TermIndex) {
     capabilities: {
       maxTermLength: matcher.maxTermLength,
       unstableSuffixLength: Math.max(0, matcher.maxTermLength - 1),
-      matchingMode: 'longest-non-overlap' as const,
     },
   };
 }

@@ -56,6 +56,7 @@ import {
 } from '../highlighting/scan-rules';
 import { createTermMatcher } from '../highlighting/term-matcher';
 import {
+  DAO_TERM_POPOVER_TAG_NAME,
   escapeHtml,
   mountTermPopover,
   removeMountedTermPopovers,
@@ -74,6 +75,8 @@ import {
   createEmbedFocusRequestMessage,
   decodeIframeToParentEmbedMessage,
   encodeDaoyuanEmbedMessage,
+  WIKI_EMBED_NOT_FOUND_PATH,
+  WIKI_EMBED_ERROR_PATH,
 } from '@daoyuan/embed/protocol/messages';
 import { withEmbedThemeQuery, type EmbedTheme } from '@daoyuan/embed/protocol/theme';
 import {
@@ -87,9 +90,10 @@ import {
   recordIncompatibleEmbedMessage,
   type EmbedFrameEvidence,
 } from './embed-frame-evidence';
-import { unwrapWidgetTerms } from '../highlighting/dom-applier';
+import { collectWidgetTerms, unwrapWidgetTerms } from '../highlighting/dom-applier';
 import {
-  TERM_CANDIDATE_IDS_ATTRIBUTE,
+  MODAL_FRAME_TAG,
+  readCandidateIds,
   TERM_ID_ATTRIBUTE,
   TERM_TAG,
   WIDGET_ID_ATTRIBUTE,
@@ -107,6 +111,8 @@ import {
 } from '@daoyuan/auth/external-auth-host';
 import {
   IFRAME_LOCAL_NETWORK_PERMISSIONS,
+  EMBED_FRAME_PERMISSIONS,
+  EMBED_FRAME_SANDBOX,
 } from '@daoyuan/embed/host/iframe-permissions';
 
 export type InstallOptions = {
@@ -237,10 +243,7 @@ const MAX_FRAME_READY_TIMEOUT_MS = 60_000;
 const FRAME_REVEAL_DURATION_MS = 220;
 const RUNTIME_MODULE_ORIGIN = new URL(import.meta.url).origin;
 const EMBED_IFRAME_ALLOW = [
-  'clipboard-write',
-  'fullscreen',
-  'storage-access',
-  'web-share',
+  ...EMBED_FRAME_PERMISSIONS,
   ...IFRAME_LOCAL_NETWORK_PERMISSIONS,
 ].join('; ');
 
@@ -924,10 +927,8 @@ class DaoModalFrameElement extends HTMLElement {
     } else {
       this.removeAttribute('inert');
     }
-    // Sandbox omits allow-top-navigation by default (blocks top-level nav).
-    const sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation';
     const iframeMarkup = !this.regionalProbe && frameState.kind !== 'fallback'
-      ? `<iframe class="c-dao-modal-frame__iframe" data-frame-embed title="${escapeHtml(copy.frameLabel)}" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${sandbox}"${revealIframe ? '' : ' aria-hidden="true" inert tabindex="-1"'}></iframe>`
+      ? `<iframe class="c-dao-modal-frame__iframe" data-frame-embed title="${escapeHtml(copy.frameLabel)}" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${EMBED_FRAME_SANDBOX}"${revealIframe ? '' : ' aria-hidden="true" inert tabindex="-1"'}></iframe>`
       : '';
     const loadingMarkup = frameState.kind === 'loading'
       ? `<div class="c-dao-modal-frame__loading" data-frame-loading role="status" aria-live="polite">
@@ -1332,7 +1333,7 @@ type TrustedEmbedTarget = {
 
 /** Apply host presentation settings before the loading or fallback chrome renders. */
 function createThemedModalFrame(doc: Document): DaoModalFrameElement {
-  const frame = doc.createElement('dao-modal-frame') as DaoModalFrameElement;
+  const frame = doc.createElement(MODAL_FRAME_TAG) as DaoModalFrameElement;
   frame.setAttribute('data-theme', hostThemeObserver.getTheme());
   frame.lang = getHostLocale(doc);
   return frame;
@@ -1485,7 +1486,7 @@ async function installInstance(options: InstallOptions, isDefault: boolean): Pro
   const { helper: tavernHelper, useBridge } = createWidgetTavernHelper(activeBridge, window);
   const scanScope: ScanScope = { root, scanRules, tavernHelper };
   const id = `dao-widget-${state.nextInstanceId += 1}`;
-  const appOrigin = normalizeOrigin(index.appOrigin ?? index.canonicalOrigin);
+  const { appOrigin } = index;
   const allowedOrigins = resolveTrustedEmbedOrigins({
     runtimeOrigin: RUNTIME_MODULE_ORIGIN,
     installationOrigin: origin,
@@ -1703,8 +1704,6 @@ async function installDefault(
     return state.defaultInstallPromise;
   }
 
-  const origin = normalizeOrigin(options.origin ?? RUNTIME_MODULE_ORIGIN);
-  const hasExplicitOrigin = Boolean(options.origin);
   const scanRules = options.scanRules ?? DEFAULT_AUTO_INSTALL_SCAN_RULES;
   const failureListeners = new Set<(error: unknown) => void>(onInstallFailure ? [onInstallFailure] : []);
   state.defaultInstallFailureListeners = failureListeners;
@@ -1713,9 +1712,7 @@ async function installDefault(
   const pending: Promise<WidgetInstance | undefined> = installInstance({
     ...options,
     root,
-    origin,
     version: options.version ?? AUTO_INSTALL_VERSION,
-    indexUrl: options.indexUrl ?? defaultTermIndexUrl(AUTO_INSTALL_VERSION, origin, hasExplicitOrigin),
     scanRules,
   }, true).then((instance) => {
     if (state.defaultInstallPromise === pending) {
@@ -1818,8 +1815,8 @@ function defineElements(): void {
     return;
   }
 
-  defineElement('dao-term', DaoTermElement);
-  defineElement('dao-modal-frame', DaoModalFrameElement);
+  defineElement(TERM_TAG, DaoTermElement);
+  defineElement(MODAL_FRAME_TAG, DaoModalFrameElement);
   defineElement('dao-term-widget', DaoTermWidgetElement);
 }
 
@@ -1859,17 +1856,7 @@ function stampTermElements(
     }
   }
 
-  const candidates: Element[] = [];
-  if (root instanceof Element && root.matches(TERM_TAG) && root.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
-    candidates.push(root);
-  }
-  root.querySelectorAll(TERM_TAG).forEach((element) => {
-    if (element.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
-      candidates.push(element);
-    }
-  });
-
-  for (const termElement of candidates) {
+  for (const termElement of collectWidgetTerms(root, instanceId)) {
     if (termElement.hasAttribute(REGISTRY_KEY_ATTRIBUTE)) {
       continue;
     }
@@ -1986,7 +1973,7 @@ function kindLabelForRecord(registeredRecord: RegisteredTermRecord): string {
 }
 
 function applyHostThemeToWidgetSurfaces(theme: EmbedTheme): void {
-  document.querySelectorAll<HTMLElement>('dao-term-popover, dao-modal-frame').forEach((element) => {
+  document.querySelectorAll<HTMLElement>(`${DAO_TERM_POPOVER_TAG_NAME}, ${MODAL_FRAME_TAG}`).forEach((element) => {
     element.setAttribute('data-theme', theme);
   });
 }
@@ -1999,11 +1986,8 @@ function openTermPopover(termElement: HTMLElement): void {
     return;
   }
 
-  const registeredRecords = registeredRecordsForTerm(termElement, registeredRecord);
   const primaryRecord = termPopoverRecord(registeredRecord);
-  const alternativeRecords = registeredRecords
-    .filter((record) => record.record.id !== registeredRecord.record.id)
-    .map(termPopoverRecord);
+  const alternativeRecords = alternativeRecordsForTerm(termElement, registeredRecord).map(termPopoverRecord);
   const popover = mountTermPopover({
     anchor: termElement,
     actionLabel: termWidgetText("Explore lore"),
@@ -2042,40 +2026,17 @@ function openTermPopover(termElement: HTMLElement): void {
   }
 }
 
-function registeredRecordsForTerm(
+/** The term's other registered candidates; the popover drops repeats. */
+function alternativeRecordsForTerm(
   termElement: HTMLElement,
   primaryRecord: RegisteredTermRecord,
 ): RegisteredTermRecord[] {
   const instanceId = termElement.getAttribute(WIDGET_ID_ATTRIBUTE);
-  const candidateIds = termElement.getAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE)
-    ?.split('\n')
-    .map((id) => id.trim())
-    .filter(Boolean) ?? [];
-  const records: RegisteredTermRecord[] = [];
-
-  for (const candidateId of candidateIds) {
-    const key = instanceId ? registryKey(instanceId, candidateId) : undefined;
-    const record = key ? recordRegistry.get(key) : undefined;
-    if (record) {
-      records.push(record);
-    }
-  }
-
-  if (!records.some((record) => record.record.id === primaryRecord.record.id)) {
-    records.unshift(primaryRecord);
-  }
-
-  return uniqueRegisteredRecords(records.length > 0 ? records : [primaryRecord]);
-}
-
-function uniqueRegisteredRecords(records: readonly RegisteredTermRecord[]): RegisteredTermRecord[] {
-  const recordsById = new Map<string, RegisteredTermRecord>();
-  for (const record of records) {
-    if (!recordsById.has(record.record.id)) {
-      recordsById.set(record.record.id, record);
-    }
-  }
-  return Array.from(recordsById.values());
+  if (!instanceId) return [];
+  return readCandidateIds(termElement).flatMap((candidateId) => {
+    const record = recordRegistry.get(registryKey(instanceId, candidateId));
+    return record && record.record.id !== primaryRecord.record.id ? [record] : [];
+  });
 }
 
 function termPopoverRecord(registeredRecord: RegisteredTermRecord): TermPopoverRecord {
@@ -2185,7 +2146,7 @@ function frameTimersOptionFor(context: Element): { timers?: TimerPort } {
 function removeTransientElements(): void {
   removeMountedTermPopovers(document);
   clearWarmedEmbedFrame(document);
-  document.querySelectorAll('dao-modal-frame').forEach((element) => {
+  document.querySelectorAll(MODAL_FRAME_TAG).forEach((element) => {
     removeModalFrameElement(element);
   });
 }
@@ -2196,11 +2157,11 @@ function removeTransientElementsForInstance(instanceId: string): void {
     clearWarmedEmbedFrame(document);
   }
 
-  document.querySelectorAll('dao-term-popover, dao-modal-frame').forEach((element) => {
+  document.querySelectorAll(`${DAO_TERM_POPOVER_TAG_NAME}, ${MODAL_FRAME_TAG}`).forEach((element) => {
     if (element.getAttribute(WIDGET_ID_ATTRIBUTE) !== instanceId) {
       return;
     }
-    if (element.tagName.toLowerCase() === 'dao-modal-frame') {
+    if (element.tagName.toLowerCase() === MODAL_FRAME_TAG) {
       removeModalFrameElement(element);
       return;
     }
@@ -2214,13 +2175,13 @@ function removeTermPopoverSurfacesForInstance(instanceId: string): void {
     clearWarmedEmbedFrame(document);
   }
 
-  document.querySelectorAll('dao-modal-frame[data-frame-warming="true"]').forEach((element) => {
+  document.querySelectorAll(`${MODAL_FRAME_TAG}[data-frame-warming="true"]`).forEach((element) => {
     if (element.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
       removeModalFrameElement(element);
     }
   });
 
-  document.querySelectorAll('dao-term-popover').forEach((element) => {
+  document.querySelectorAll(DAO_TERM_POPOVER_TAG_NAME).forEach((element) => {
     if (element.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
       removeTermPopoverSurface(element as HTMLElement);
     }
@@ -2287,21 +2248,13 @@ function rebaseCanonicalRecordUrl(
     return undefined;
   }
 
-  const safeOrigin = sanitizeHttpUrl(origin);
-  const safeCanonicalOrigin = sanitizeHttpUrl(canonicalOrigin);
-  if (!safeOrigin || !safeCanonicalOrigin) {
-    return trimmed;
-  }
-
   try {
     const url = new URL(trimmed);
-    const targetOrigin = new URL(safeOrigin).origin;
-    const sourceOrigin = new URL(safeCanonicalOrigin).origin;
-    if (url.origin !== sourceOrigin || url.origin === targetOrigin) {
+    if (url.origin !== canonicalOrigin || url.origin === origin) {
       return trimmed;
     }
 
-    return `${targetOrigin}${url.pathname}${url.search}${url.hash}`;
+    return `${origin}${url.pathname}${url.search}${url.hash}`;
   } catch {
     return trimmed;
   }
@@ -2346,8 +2299,8 @@ function originForUrl(url: string): string {
 }
 
 function isEmbedCloseSurfaceRoute(path: string): boolean {
-  return path === '/embed/not-found'
-    || path === '/embed/error'
+  return path === WIKI_EMBED_NOT_FOUND_PATH
+    || path === WIKI_EMBED_ERROR_PATH
     || path === WORKSHOP_EMBED_NOT_FOUND_PATH
     || path === WORKSHOP_EMBED_ERROR_PATH;
 }
