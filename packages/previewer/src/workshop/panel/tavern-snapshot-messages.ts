@@ -6,7 +6,6 @@ export const tavernSnapshotMessages = defineMessages({
   en: {
     ...localPreviewMessages.en,
     value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen: "{value1}; confirm to apply",
-    retire_confirmation: 'Deletes the Workshop worldbook {name} after restoring {replacements} replaced entries and removing {extensions} Regexes and Scripts; confirm to apply',
     'diff.summary.none': 'No changes',
     'diff.summary.counts': '{adjustments} adjustments, {entries} entries',
     writing_to_sillytavern_keep_tavern_open: "Saving; keep SillyTavern open",
@@ -31,7 +30,6 @@ export const tavernSnapshotMessages = defineMessages({
   zh: {
     ...localPreviewMessages.zh,
     value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen: "{value1}；确认后应用",
-    retire_confirmation: '将还原 {replacements} 个被替换的条目、移除 {extensions} 个正则和脚本，然后删除工坊世界书 {name}；确认后应用',
     'diff.summary.none': '没有调整',
     'diff.summary.counts': '{adjustments} 项调整，{entries} 个条目',
     writing_to_sillytavern_keep_tavern_open: "保存中，请保持 SillyTavern 开启",

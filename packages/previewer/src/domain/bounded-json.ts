@@ -24,7 +24,7 @@ interface LocalJsonArray extends ReadonlyArray<LocalJsonValue> {
   readonly length: number;
 }
 
-export type LocalJsonResourceUsage = WorkshopBoundedJsonUsage;
+type LocalJsonResourceUsage = WorkshopBoundedJsonUsage;
 
 export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -39,7 +39,7 @@ export type BoundedLocalJsonDocument = Readonly<{
   resourceUsage: LocalJsonResourceUsage;
 }>;
 
-export type BrowserJsonFile = Pick<File, 'size' | 'arrayBuffer'>;
+type BrowserJsonFile = Pick<File, 'size' | 'arrayBuffer'>;
 
 function resourceError(
   code:
@@ -110,7 +110,7 @@ function decodeJsonText(text: string, utf8Bytes: number): BoundedLocalJsonDocume
   }
 }
 
-export function assertLocalJsonInputBytes(bytes: Uint8Array): void {
+function assertLocalJsonInputBytes(bytes: Uint8Array): void {
   if (!(bytes instanceof Uint8Array)) {
     throw new LocalSnapshotDecodeError('LOCAL_SNAPSHOT_FILE_INVALID', 'Local snapshot bytes are invalid');
   }
@@ -192,11 +192,4 @@ export async function readLocalJsonFileBytes(
     );
   }
   return bytes;
-}
-
-
-export async function readBoundedLocalJsonFile(
-  file: BrowserJsonFile,
-): Promise<BoundedLocalJsonDocument> {
-  return decodeBoundedLocalJsonBytes(await readLocalJsonFileBytes(file));
 }

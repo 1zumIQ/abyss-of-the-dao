@@ -1,3 +1,5 @@
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { installedInjectionEdits } from '@daoyuan/rules/tavern-apply/vectors';
 import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
 import type { WorkshopEntryPatchTarget, WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
@@ -24,12 +26,12 @@ import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-w
 import { testTextBody, createTestTextPatch, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   encodeWorkshopTavernSnapshotBytes,
-  encodeWorkshopTavernSnapshotBytesV1,
   formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
   workshopTavernObservableHashPayloadV1,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/domain/tavern';
+import { encodeWorkshopTavernSnapshotBytesV1 } from '@daoyuan/domain/tavern/testing/snapshot-writers';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT, workshopCharacterPoolSlotPatch,
 } from '@daoyuan/domain/tavern/character-regex-contract';
@@ -58,7 +60,7 @@ import {
   verifyRegistryIndexBytesAgainstDescriptorV1,
   encodeRegistryCanonicalJson,
   decodeRegistryIndexWire,
-  encodeRegistryIndexWire,
+  encodeVerifiedRegistryIndex,
   identifyRegistryIndex,
   compactRegistryCardManifest,
 } from '@daoyuan/domain/registry/snapshot';
@@ -93,7 +95,6 @@ import {
   WorkshopPreviewWorkerRuntime,
   type WorkshopPreviewCoreOriginalsReader,
   type WorkshopPreviewWorkerRegistryAcceptancePort,
-  type WorkshopPreviewWorkerTimer,
 } from '@daoyuan/previewer/worker/runtime';
 import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 
@@ -127,7 +128,6 @@ const incompleteResolverKernel: LocalPreviewSolverKernelV1 = Object.freeze({
       },
     };
   },
-  memoryByteLength: () => null,
 });
 
 type ReportedFailure = Readonly<{
@@ -162,10 +162,9 @@ beforeAll(() => {
     '../../generated/resolver/workshop_resolver_bg.wasm',
     import.meta.url,
   )));
-  const memory = initSync({ module: wasmBytes }).memory;
+  initSync({ module: wasmBytes });
   resolverKernel = createJsonLocalPreviewSolverKernelV1({
     solveJson,
-    memoryByteLength: () => memory.buffer.byteLength,
   });
 });
 
@@ -810,11 +809,11 @@ async function createSignedFixture(
   }
   // Scripts and text patches need the tagged vocabulary. The other fixtures exercise the shipped v3 reader.
   const current = (cardManifest && !('components' in cardManifest)) || primaryReleaseDocument.worldbook ? decodeRegistryIndexWire({ ...index, cardManifests: [] }) : null;
-  const indexIdentity = await identifyRegistryIndex(current ? encodeRegistryIndexWire({
+  const indexIdentity = current ? (await encodeVerifiedRegistryIndex({
     ...current, cardManifests: index.cardManifests, packages: current.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : ({
       ...pkg, releases: pkg.releases.map(release => ({ ...release, contentVersion: 4 })),
     })),
-  }) : cardManifest?.contentVersion === 2 && 'components' in cardManifest
+  })).identity : await identifyRegistryIndex(cardManifest?.contentVersion === 2 && 'components' in cardManifest
     ? {
         schemaVersion: 5,
         packages: [],
@@ -957,31 +956,13 @@ function createManyPackageCardBytes(packageCount: number): Uint8Array<ArrayBuffe
   })));
 }
 
-function createTimer() {
-  let scheduled: (() => void) | null = null;
-  const timer: WorkshopPreviewWorkerTimer = {
-    set(callback) {
-      scheduled = callback;
-      return callback;
-    },
-    clear(handle) {
-      if (scheduled === handle) scheduled = null;
-    },
-  };
-  return {
-    timer,
-    run(): void {
-      const callback = scheduled;
-      scheduled = null;
-      callback?.();
-    },
-  };
-}
+/** Past any fixture snapshot's expiry. */
+const SNAPSHOT_LIFETIME_MS = 7 * 24 * 60 * 60 * 1_000;
 
 function createHarness(options: Readonly<{
   fixture: SignedFixture;
   now?: () => number;
-  timer?: WorkshopPreviewWorkerTimer;
+  timers?: TimerPort;
   acceptance?: WorkshopPreviewWorkerRegistryAcceptancePort;
   resolverKernel?: LocalPreviewSolverKernelV1;
   onFirstCardMerge?: () => void | Promise<void>;
@@ -1015,7 +996,7 @@ function createHarness(options: Readonly<{
       ?? createAcceptancePort(options.fixture),
     resolverKernel: options.resolverKernel ?? incompleteResolverKernel,
     now: options.now ?? (() => Date.parse('2026-07-21T00:00:00.000Z')),
-    timer: options.timer,
+    timers: options.timers,
     hooks: options.onFirstCardMerge
       ? { onFirstCardMerge: options.onFirstCardMerge }
       : undefined,
@@ -1683,7 +1664,8 @@ describe('Workshop preview Worker runtime', () => {
       kind: 'set-package-intent', packageId: selected.packageId, intent: { operation: 'remove' },
     }));
     expect(removed.state.poolPlan).toBe('suggested');
-    expect(removed.state.projection.graph.summary).toMatchObject({ packagesToInstall: 1, packagesToUninstall: 1 });
+    const changes = new Map(removed.state.projection.diff.groups.map(({ groupId, items }) => [groupId, items.length]));
+    expect([changes.get('added'), changes.get('removed')]).toEqual([1, 1]);
     expect(removed.state.projection.packages).toContainEqual(expect.objectContaining({
       packageId: selected.packageId, actual: true, proposed: false,
     }));
@@ -1851,7 +1833,7 @@ describe('Workshop preview Worker runtime', () => {
     const install = (id: string) => harness.send({ kind: 'set-package-intent', packageId: id, intent: { operation: 'add-unlocked' } });
     const { state } = await commitProposalReleaseDocuments(harness, await install(packageId), plan => fixtureDocumentsForPlan(fixture, plan));
     expect(state.poolPlan).toBe('static');
-    expect(state.projection.graph.nodes).toContainEqual(expect.objectContaining({ ownerId: packageId, blocked: false }));
+    expect(state.projection.graph.nodes).toContainEqual(expect.objectContaining({ ownerId: packageId, attention: 'none' }));
     const explicit = finalState(await install(pool.packageId));
     expect(explicit.projection.graph.verdict.diagnosticCodes).toContain('DEPENDENCY_UNSATISFIABLE');
     harness.runtime.dispose();
@@ -1953,7 +1935,6 @@ describe('Workshop preview Worker runtime', () => {
           versions: { actual: null, proposed: null },
           availability: { actual: null, proposed: 'unresolved' },
           attention: 'warning',
-          blocked: false,
         })],
       },
       diff: { summary: { changedNodes: 1, changedEntries: 0 } },
@@ -2748,7 +2729,6 @@ describe('Workshop preview Worker runtime', () => {
         rejectSolve = reject;
         markSolveEntered();
       })),
-      memoryByteLength: () => null,
       cancelCurrent,
     });
     const harness = createHarness({ fixture, resolverKernel: slowKernel });
@@ -2792,7 +2772,6 @@ describe('Workshop preview Worker runtime', () => {
         solve: async () => {
           throw resolverError;
         },
-        memoryByteLength: () => null,
       },
     });
     await harness.bootstrap();
@@ -3520,7 +3499,7 @@ describe('Workshop preview Worker runtime', () => {
     const fixture = await createSignedFixture(1, '', false, card.manifest);
     const solve = vi.fn(async () => ({ schemaVersion: 1, status: 'rejected', reason: 'unsupported-schema' }));
     // The solver refuses input the adapter's schema accepted.
-    const harness = createHarness({ fixture, resolverKernel: { solve, memoryByteLength: () => null } });
+    const harness = createHarness({ fixture, resolverKernel: { solve } });
     await harness.bootstrap();
     const snapshotId = 'snapshot_solver_rejection';
     await harness.send({
@@ -3856,7 +3835,6 @@ describe('Workshop preview Worker runtime', () => {
         result: expect.objectContaining({
           kind: 'node',
           node: expect.objectContaining({
-            contentStatus: 'modified',
             entries: expect.arrayContaining([expect.objectContaining({
               entryId: card.modifiedEntryId,
               title: 'Worker pool 1',
@@ -4760,11 +4738,11 @@ describe('Workshop preview Worker runtime', () => {
   it('issues one-use authenticated ReleaseDocument fetch plans and keeps state on expiry', async () => {
     const fixture = await createSignedFixture();
     let observedAt = Date.parse('2026-07-21T00:00:00.000Z');
-    const fakeTimer = createTimer();
+    const timers = createVirtualTimers();
     const harness = createHarness({
       fixture,
       now: () => observedAt,
-      timer: fakeTimer.timer,
+      timers: timers.port,
     });
     await harness.bootstrap();
     await harness.send({ kind: 'import-card', cardBytes: createCardBytes() });
@@ -4801,7 +4779,7 @@ describe('Workshop preview Worker runtime', () => {
 
     observedAt = Date.parse(expiresAt);
     harness.responses.length = 0;
-    fakeTimer.run();
+    timers.advance(SNAPSHOT_LIFETIME_MS);
     const expired = harness.responses.at(-1);
     if (expired?.kind !== 'snapshot-expired') throw new TypeError('Expected expiry');
     expect(expired.state.readOnly).toBe(true);
@@ -4878,7 +4856,7 @@ describe('Workshop preview Worker runtime', () => {
   it('drops stale async imports and invalidates in-flight results at expiry', async () => {
     const fixture = await createSignedFixture();
     let observedAt = Date.parse('2026-07-21T00:00:00.000Z');
-    const fakeTimer = createTimer();
+    const timers = createVirtualTimers();
     let releaseFirst!: () => void;
     const firstBarrier = new Promise<void>((resolve) => {
       releaseFirst = resolve;
@@ -4887,7 +4865,7 @@ describe('Workshop preview Worker runtime', () => {
     const harness = createHarness({
       fixture,
       now: () => observedAt,
-      timer: fakeTimer.timer,
+      timers: timers.port,
       onFirstCardMerge: () => {
         hookCalls += 1;
         return hookCalls === 1 ? firstBarrier : undefined;
@@ -4918,7 +4896,7 @@ describe('Workshop preview Worker runtime', () => {
     const expiryHarness = createHarness({
       fixture,
       now: () => observedAt,
-      timer: fakeTimer.timer,
+      timers: timers.port,
       onFirstCardMerge: () => expiryBarrier,
     });
     await expiryHarness.send({
@@ -4933,7 +4911,7 @@ describe('Workshop preview Worker runtime', () => {
     await Promise.resolve();
     observedAt = Date.parse(expiresAt);
     expiryHarness.responses.length = 0;
-    fakeTimer.run();
+    timers.advance(SNAPSHOT_LIFETIME_MS);
     releaseExpiryAction();
     await inFlight;
     expect(expiryHarness.responses).toEqual([
@@ -4996,11 +4974,11 @@ describe('Workshop preview Worker runtime', () => {
   it('preserves the last committed preview when replacement observes expiry first', async () => {
     const fixture = await createSignedFixture();
     let observedAt = Date.parse('2026-07-21T00:00:00.000Z');
-    const fakeTimer = createTimer();
+    const timers = createVirtualTimers();
     const harness = createHarness({
       fixture,
       now: () => observedAt,
-      timer: fakeTimer.timer,
+      timers: timers.port,
     });
     await harness.bootstrap();
     await harness.send({ kind: 'import-card', cardBytes: createCardBytes() });

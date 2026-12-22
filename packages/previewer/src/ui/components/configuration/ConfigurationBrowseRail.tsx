@@ -27,6 +27,7 @@ import {
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 
 import type {
+  ConfigurationSurface,
   ConfigurationItemStatusV1,
   ConfigurationCategoriesV1,
   ConfigurationCategoryIdV1,
@@ -289,7 +290,7 @@ interface ConfigurationBrowseRailProps {
   /** The search field, drawn when the rail is expanded. */
   searchField: ReactNode;
   /** Where the card comes from, which words the empty rail. */
-  surface?: 'file' | 'tavern';
+  surface?: ConfigurationSurface;
 }
 
 /**

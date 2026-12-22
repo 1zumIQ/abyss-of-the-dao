@@ -6,10 +6,9 @@ import {
   type WorkshopTavernFailureEvidenceV3,
 } from '@daoyuan/domain/tavern';
 
-import { WorkshopTavernBridgeActionError } from './errors';
+import { WorkshopTavernBridgeActionError, type WorkshopTavernBridgeOperation } from './errors';
 import {
   presentWorkshopTavernActionError,
-  type WorkshopTavernAction,
 } from './tavern-action-error';
 import { shouldReportWorkshopTavernActionError, workshopTavernStateChange } from './tavern-diagnostics';
 
@@ -40,7 +39,7 @@ const ACTIONS = Object.keys({
   'prepare-reset': true,
   'prepare-global-reset': true,
   'apply-maintenance': true,
-} satisfies Record<WorkshopTavernAction, true>) as WorkshopTavernAction[];
+} satisfies Record<WorkshopTavernBridgeOperation, true>) as WorkshopTavernBridgeOperation[];
 
 const { shape } = workshopTavernFailureDiagnosticSchemaV6;
 const STAGES = shape.stage.options;
@@ -49,7 +48,7 @@ const REASONS = shape.reason.unwrap().options;
 
 const UNFILLED_PLACEHOLDER = /\{[A-Za-z]+\}/u;
 
-function expectPresentable(action: WorkshopTavernAction, error: WorkshopTavernBridgeActionError): void {
+function expectPresentable(action: WorkshopTavernBridgeOperation, error: WorkshopTavernBridgeActionError): void {
   for (const locale of SUPPORTED_LOCALES) {
     const message = presentWorkshopTavernActionError(action, error, locale);
     expect(message.trim()).not.toBe('');

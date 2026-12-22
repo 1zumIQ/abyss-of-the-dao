@@ -5,14 +5,13 @@ import * as Effect from 'effect/Effect';
 import pMap from 'p-map';
 import {
   type WorkshopTavernArtifactTransferV1,
-  workshopTavernReleaseCoordinateKeyV1 as releaseKey,
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/domain/tavern';
 
 import type {
   WorkshopTavernApplyPlanDraftV1,
 } from './session';
-import { isLowMemoryClient } from './memory-budget';
+import { isLowMemoryClient, readDeviceMemory } from './memory-budget';
 
 type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
   release: WorkshopTavernReleaseIdentityV1;
@@ -28,43 +27,9 @@ export function createWorkshopTavernApplyPreparation(
 ) {
   // WorkshopPreviewSession already decoded the Worker message from unknown.
   const response = draft.workerResponse;
-  if (response.type !== 'apply-plan') {
-    throw new TypeError('Workshop Tavern apply plan is unavailable');
-  }
-
-  const documents = new Map(response.releaseDocuments.map((document) => [
-    releaseKey(document.release.packageId, document.release.version),
-    document,
-  ]));
-  if (documents.size !== response.releaseDocuments.length) {
-    throw new TypeError('Workshop Tavern ReleaseDocument is duplicated');
-  }
-  const downloads: WorkshopTavernArtifactDownloadInputV1[] = [];
-  // Session's Worker codec already decoded the nested plan and evidence.
-  for (const release of response.plan.evidence) {
-    const key = releaseKey(release.packageId, release.version);
-    const document = documents.get(key);
-    if (!document) {
-      throw new TypeError('Workshop Tavern ReleaseDocument is unavailable');
-    }
-    if (
-      document.release.artifact.sha256 !== release.artifact.sha256
-      || document.release.artifact.byteLength !== release.artifact.byteLength
-      || document.release.artifact.mediaType !== release.artifact.mediaType
-      || document.release.releaseDocumentSha256
-        !== release.releaseDocumentSha256
-    ) {
-      throw new TypeError('Workshop Tavern ReleaseDocument identity mismatch');
-    }
-    documents.delete(key);
-    downloads.push({
-      release,
-      releaseDocumentBytes: document.bytes,
-    });
-  }
-  if (documents.size !== 0) {
-    throw new TypeError('Workshop Tavern ReleaseDocument is not selected');
-  }
+  // The Worker builds the plan's evidence from these same documents, in this order.
+  const downloads: WorkshopTavernArtifactDownloadInputV1[] = response.releaseDocuments
+    .map(({ release, bytes }) => ({ release, releaseDocumentBytes: bytes }));
   return Object.freeze({
     plan: response.plan,
     copyRegistrySnapshot: draft.copyRegistrySnapshot,
@@ -97,10 +62,7 @@ export const downloadWorkshopArtifacts = promiseFunction(Effect.fn('preview.down
   download: (input: WorkshopTavernArtifactDownloadInputV1) => Promise<WorkshopTavernArtifactTransferV1>,
   signal: AbortSignal,
 ) {
-  const deviceMemory = typeof navigator === 'undefined'
-    ? undefined
-    : (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  const budget = resolveWorkshopDownloadBudget(deviceMemory);
+  const budget = resolveWorkshopDownloadBudget(readDeviceMemory());
   const artifacts: WorkshopTavernArtifactTransferV1[] = [];
   for (let first = 0; first < downloads.length;) {
     let end = first;

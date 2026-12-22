@@ -1,3 +1,4 @@
+import { commitProposalAction, pinRelease } from '../../testing/proposal-actions';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -9,7 +10,6 @@ import { createLocalPreviewDiffV1 } from './diff';
 import { compareLocalPreviewReplacements, type LocalPreviewReplacementAnalysis } from './replacements';
 import {
   createLocalPreviewProposalStateV1,
-  executeLocalPreviewProposalActionV1,
   type LocalPreviewExactReleaseV1,
 } from './proposal';
 
@@ -130,11 +130,11 @@ describe('local preview unified diff', () => {
     const dependency = release(DEPENDENCY_ID, '1.0.0', [
       { entryId: ENTRY_B, kind: 'worldbook', defaultEnabled: true },
     ]);
-    const state = await executeLocalPreviewProposalActionV1(
+    const state = await commitProposalAction(
       createLocalPreviewProposalStateV1(actual()),
       {
         actionId: 'diff-version',
-        action: { kind: 'select-exact-release', release: target },
+        action: pinRelease(target),
         resolver: {
           resolve: async () => ({
             status: 'resolved',
@@ -186,7 +186,7 @@ describe('local preview unified diff', () => {
   });
 
   it('shows a failed direct removal without displaying a partial solver closure', async () => {
-    const state = await executeLocalPreviewProposalActionV1(
+    const state = await commitProposalAction(
       createLocalPreviewProposalStateV1(actual()),
       {
         actionId: 'diff-remove',

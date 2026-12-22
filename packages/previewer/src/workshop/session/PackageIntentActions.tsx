@@ -1,5 +1,6 @@
 'use client';
 
+import type { RegistryReleaseAvailability } from '@daoyuan/domain/registry/snapshot';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { packageInstallMessages } from './package-install-messages';
@@ -21,11 +22,11 @@ import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 
 import {
-  describePackageInstallState,
   installStatusText,
   packageInstallControls,
   presentDirectoryPackageInstall,
   presentReleasePackageInstall,
+  presentUnavailablePackageInstall,
   retryAlternates,
   type PackageInstallActionIcon,
 } from './package-install-model';
@@ -452,7 +453,7 @@ export function ExactReleaseIntentActions({
 }: Readonly<{
   packageId: string;
   version: string;
-  availability: 'available' | 'yanked';
+  availability: RegistryReleaseAvailability;
   latest?: boolean;
   interactive: boolean;
 }>) {
@@ -527,10 +528,9 @@ export function UnavailablePackageIntentActions({
   const t = useTranslations(packageInstallMessages);
   const { locale } = useLocale();
   const { command, selection } = useWorkshopPreviewPackage(packageId);
-  const pending = command.state.status === 'pending';
-  const removing = selection.intent?.operation === 'remove';
-  const retrying = command.state.status === 'failed'
-    && command.state.lastIntent !== null;
+  const model = presentUnavailablePackageInstall(selection, locale);
+  const { pending, primary, primaryDisabled } =
+    packageInstallControls(model, command.state, interactive, selection.unsupportedCard, locale);
   return (
     <div
       className="c-pub-release-actions"
@@ -538,7 +538,7 @@ export function UnavailablePackageIntentActions({
       aria-label={t("installation_plan_for_this_extension")}
       aria-busy={pending}
     >
-      {selection.actual ? (
+      {model.primary !== null && primary?.intent != null ? (
         <Button
           className="c-action-button"
           size="lg"
@@ -546,24 +546,18 @@ export function UnavailablePackageIntentActions({
           aria-busy={pending}
           title={pending ? t("updating_installation_plan") : undefined}
           type="button"
-          disabled={!interactive || pending}
+          disabled={primaryDisabled}
           onClick={() => {
-            if (retrying) {
-              void command.retry();
-              return;
-            }
-            void command.execute({
-              operation: removing ? 'clear' : 'remove',
-            });
+            if (primary.intent != null) void command.execute(primary.intent);
           }}
         >
           <ActionGlyph icon={null} pending={pending} />
-          <span>{retrying ? t("retry") : (removing ? t("undo_uninstall") : t("uninstall"))}</span>
+          <span>{primary.label}</span>
         </Button>
       ) : null}
       <p className="c-pub-action-status" role="status">
         {installStatusText(
-          describePackageInstallState(selection, locale),
+          model.statusText,
           selection,
           command.state.status,
           locale,

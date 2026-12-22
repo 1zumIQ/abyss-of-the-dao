@@ -2,14 +2,15 @@
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import * as Effect from 'effect/Effect';
-import type {
-  WorkshopTavernInstallationInspectionV1,
-  WorkshopTavernInstallationRecordV1,
-  WorkshopTavernInstallationStatusV1,
-  WorkshopTavernMaintenanceRepairV1,
-  WorkshopTavernMaintenanceSummaryV1,
-  WorkshopTavernResetSummaryV1,
-  WorkshopTavernGlobalResetSummaryV1,
+import {
+  workshopTavernOwnerConcernsCurrentCard,
+  type WorkshopTavernInstallationInspectionV1,
+  type WorkshopTavernInstallationRecordV1,
+  type WorkshopTavernInstallationStatusV1,
+  type WorkshopTavernMaintenanceRepairV1,
+  type WorkshopTavernMaintenanceSummaryV1,
+  type WorkshopTavernResetSummaryV1,
+  type WorkshopTavernGlobalResetSummaryV1,
 } from '@daoyuan/domain/tavern';
 import {
   ArrowRight,
@@ -42,6 +43,7 @@ import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorksh
 
 import {
   buildWorkshopDoctorModel,
+  presentWorkshopReset,
   type WorkshopDoctorModel,
   type WorkshopDoctorOption,
 } from './doctor-model';
@@ -82,10 +84,6 @@ const TONE_BADGES = {
   danger: 'destructive',
   neutral: 'outline',
 } as const satisfies Record<Tone, string>;
-
-function concernsCurrentCard(record: WorkshopTavernInstallationRecordV1): boolean {
-  return record.owner.linkedByCurrentCard || record.owner.relation === 'current';
-}
 
 /** Rows lead with the owning card: Workshop book names are generated identifiers. */
 function recordTitle(record: WorkshopTavernInstallationRecordV1, cardName: string, t: Translate): string {
@@ -146,7 +144,7 @@ function formatPreparedSummary(
 function problemCount(inspection: WorkshopTavernInstallationInspectionV1, doctor: WorkshopDoctorModel): number {
   return doctor.healthy
     ? 0
-    : inspection.records.filter((record) => concernsCurrentCard(record) && record.status !== 'bound').length;
+    : inspection.records.filter(({ owner, status }) => workshopTavernOwnerConcernsCurrentCard(owner) && status !== 'bound').length;
 }
 
 function PackageChips({ record, t }: Readonly<{ record: WorkshopTavernInstallationRecordV1; t: Translate }>) {
@@ -317,8 +315,8 @@ function InstallationsView({ inspection, t }: Readonly<{ inspection: WorkshopTav
     return <EmptyState description={t('emptyDescription')} icon={<BookMarked />} title={t('empty')} />;
   }
   const cardName = inspection.currentCard.displayName;
-  const current = inspection.records.filter(concernsCurrentCard);
-  const others = inspection.records.filter((record) => !concernsCurrentCard(record));
+  const current = inspection.records.filter(({ owner }) => workshopTavernOwnerConcernsCurrentCard(owner));
+  const others = inspection.records.filter((record) => !workshopTavernOwnerConcernsCurrentCard(record.owner));
   const rows = (records: readonly WorkshopTavernInstallationRecordV1[]) => (
     <ul className={styles.rows}>
       {records.map((record) => (
@@ -640,23 +638,34 @@ function ResetView({
   prepared: WorkshopTavernResetSummaryV1 | null;
   t: Translate;
 }>) {
-  const names = prepared?.worldbookNames ?? inspection.records
-    .filter((record) => concernsCurrentCard(record))
-    .map((record) => record.worldbookName);
-  const nameSet = new Set(names);
-  const deletions = inspection.records.filter((record) => nameSet.has(record.worldbookName));
+  const { deleted, possible, kept } = presentWorkshopReset(inspection, prepared);
+  const count = prepared?.worldbookNames.length ?? deleted.length + possible.length;
+  const rows = (records: readonly WorkshopTavernInstallationRecordV1[]) => (
+    <ul className={styles.rows}>
+      {records.map((record) => <RecordRow cardName="" current={record.owner.linkedByCurrentCard} key={record.handle} record={record} t={t} />)}
+    </ul>
+  );
   return (
     <>
       <p className={styles.intro}>{t('reset.description')}</p>
-      <Group title={t('reset.previewTitle')} description={t('reset.previewDescription', { count: names.length })}>
-        {deletions.length === 0 ? <EmptyState description={t('reset.none')} icon={<ShieldCheck />} title={t('reset.noneTitle')} /> : (
-          <ul className={styles.rows}>
-            {deletions.map((record) => <RecordRow cardName="" current={record.owner.linkedByCurrentCard} key={record.handle} record={record} t={t} />)}
-          </ul>
+      <Group title={t('reset.previewTitle')} description={t(possible.length === 0 ? 'reset.previewDescription' : 'reset.previewUpTo', { count })}>
+        {count === 0 ? <EmptyState description={t('reset.none')} icon={<ShieldCheck />} title={t('reset.noneTitle')} /> : null}
+        {deleted.length === 0 ? null : rows(deleted)}
+        {possible.length === 0 ? null : (
+          <>
+            <p className={styles.intro}>{t('reset.possible', { count: possible.length })}</p>
+            {rows(possible)}
+          </>
+        )}
+        {kept.length === 0 ? null : (
+          <>
+            <p className={styles.intro}>{t('reset.kept', { count: kept.length })}</p>
+            {prepared === null ? null : rows(kept)}
+          </>
         )}
       </Group>
       <ActionBar hint={t('reset.hint')}>
-        <Button disabled={busy || deletions.length === 0} onClick={onReset} type="button" variant="destructive">
+        <Button disabled={busy || deleted.length + possible.length + kept.length === 0} onClick={onReset} type="button" variant="destructive">
           <Trash2 aria-hidden="true" data-icon="inline-start" />{t('reset.button')}
         </Button>
       </ActionBar>
@@ -774,11 +783,12 @@ export function TavernMigrationSection({
   ));
   const activeView = visibleViews.includes(view) ? view : 'installations';
   const progress = phaseText(state, t);
+  const reset = inspection === null ? null : presentWorkshopReset(inspection, null);
   const counts: Readonly<Record<View, number | null>> = {
     installations: inspection?.records.length ?? null,
     doctor: inspection === null || doctor === null ? null : problemCount(inspection, doctor),
     migrate: null,
-    reset: inspection === null ? null : inspection.records.filter(concernsCurrentCard).length,
+    reset: reset === null ? null : reset.deleted.length + reset.possible.length,
     'global-reset': null,
   };
 
@@ -886,8 +896,7 @@ export function TavernMigrationSection({
                   sourceLabel: source.label,
                   packages: source.packages,
                   ...(source.switches && { switches: source.switches }),
-                  bridgeReleaseId: bridge.releaseId,
-                  bridgeGeneration: bridge.generation,
+                  bridgeSession: { releaseId: bridge.releaseId, generation: bridge.generation },
                 });
                 onNavigateToPreview?.();
               }}

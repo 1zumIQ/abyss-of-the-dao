@@ -15,7 +15,7 @@ import {
   type ConfigurationWorkbenchPhoneControls,
 } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import { ConfigurationCommandBar, useConfigurationVerdict } from '@daoyuan/previewer/ui/components/ConfigurationCommandBar';
-import { configurationChecksSummary, localPreviewOverlayToneV1 } from '@daoyuan/previewer/view-model';
+import { type ConfigurationSurface, configurationChecksSummary, localPreviewOverlayToneV1 } from '@daoyuan/previewer/view-model';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import {
   MobileShellChrome,
@@ -27,7 +27,6 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 
 import { useConfigurationSession } from './configuration-session';
-import type { WorkshopPreviewHeaderStat } from './presentation';
 import styles from './workshop-preview-panel.module.css';
 
 export interface ConfigurationPageWorkbenchProps {
@@ -38,9 +37,8 @@ export interface ConfigurationPageWorkbenchProps {
   title: string;
   menuLabel: string;
   busy: boolean;
-  surface: 'file' | 'tavern';
+  surface: ConfigurationSurface;
   layout: 'desktop' | 'phone';
-  headerStats: readonly WorkshopPreviewHeaderStat[];
   /** Auto-resolve, Undo and Reset all: the command bar's on the desktop, the Checks sheet's on a phone. */
   actions: ReactNode;
   /** The file picker, or Tavern's read and save steps. */
@@ -83,7 +81,7 @@ function PhoneChrome({
   title: string;
   menuLabel: string;
   preview: WorkshopPreviewContextValue;
-  surface: 'file' | 'tavern';
+  surface: ConfigurationSurface;
   hasCard: boolean;
   fileName: string | null;
   feedback: string | null;
@@ -107,8 +105,8 @@ function PhoneChrome({
     onCancel: phoneSearch.onCancel,
     resetIcon: 'clear',
   } : undefined), [phoneSearch]);
-  const verdict = getLocalPreviewDiagnosticOverlayCopy(projection.overlay, projection.graph.verdict, translateGraph);
-  const tone = localPreviewOverlayToneV1(projection.overlay, projection.graph.verdict);
+  const verdict = getLocalPreviewDiagnosticOverlayCopy(projection.overlay, state.analysis, translateGraph);
+  const tone = localPreviewOverlayToneV1(projection.overlay, state.analysis);
   const blocked = useMemo(
     () => configurationChecksSummary(projection.graph, projection.overlay).toResolve,
     [projection.graph, projection.overlay],
@@ -204,7 +202,6 @@ export function ConfigurationPageWorkbench({
   busy,
   surface,
   layout,
-  headerStats,
   actions,
   task,
   phoneChecksAction,
@@ -216,7 +213,7 @@ export function ConfigurationPageWorkbench({
   selectedNodeId,
   onSelectedNodeIdChange,
 }: ConfigurationPageWorkbenchProps) {
-  const session = useConfigurationSession(preview, { busy, headerStats });
+  const session = useConfigurationSession(preview, { busy });
   const { hasCard, mutationDisabled } = session;
   const verdict = useConfigurationVerdict({ ...session, surface });
   return (

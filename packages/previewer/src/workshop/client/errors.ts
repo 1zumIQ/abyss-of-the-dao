@@ -1,5 +1,6 @@
 'use client';
 
+import type { RegistryPreviewClosureBudgetUsageV1 } from '@daoyuan/domain/registry/snapshot';
 import type {
   WorkshopTavernFailureDiagnostic,
   WorkshopTavernFailureEvidence,
@@ -51,19 +52,6 @@ type WorkshopPreviewBootstrapErrorOptions = Readonly<{
   missingCapabilities?: readonly string[];
 }>;
 
-const WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY = Object.freeze({
-  // The engine will not gain features on retry; only an update or another browser helps.
-  'browser-capabilities': false,
-  'session-module-load': true,
-  'session-create': true,
-  'worker-construction': true,
-  'worker-load': true,
-  'worker-runtime': true,
-  'worker-communication': true,
-  'registry-load': true,
-  'worker-bootstrap': true,
-} satisfies Record<WorkshopPreviewBootstrapStage, boolean>);
-
 /**
  * Privacy-safe client bootstrap diagnostic. Raw causes remain in the browser
  * realm for Console inspection; only stable Worker failure identity crosses
@@ -91,7 +79,8 @@ export class WorkshopPreviewBootstrapError extends Error {
     );
     this.name = 'WorkshopPreviewBootstrapError';
     this.code = WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES[stage];
-    this.retryable = WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY[stage];
+    // The engine will not gain features on retry; only an update or another browser helps.
+    this.retryable = stage !== 'browser-capabilities';
     this.workerFailure = options.workerFailure ?? null;
     this.registryFailureReason = options.registryFailureReason ?? null;
     this.missingCapabilities = Object.freeze([...(options.missingCapabilities ?? [])]);
@@ -307,6 +296,12 @@ export type WorkshopTavernBridgeOperation =
   | 'prepare-global-reset'
   | 'apply-maintenance';
 
+/** The operations a host accepts only once it announced installation maintenance. */
+export type WorkshopTavernMaintenanceOperation = Exclude<
+  WorkshopTavernBridgeOperation,
+  'capture' | 'prepare' | 'apply' | 'cancel'
+>;
+
 /** The operations that may write to Tavern once the controller admits them. */
 export function isWorkshopTavernMutationOperation(
   operation: WorkshopTavernBridgeOperation | null,
@@ -403,7 +398,7 @@ export type WorkshopPreviewActionWorkload = Readonly<{
     graphNodeCount: number;
     graphEdgeCount: number;
     packageCount: number;
-    closure?: Readonly<{ releases: number; entries: number; releaseDocumentBytes: number }>;
+    closure?: RegistryPreviewClosureBudgetUsageV1;
   }>;
 }>;
 
@@ -470,6 +465,18 @@ type WorkshopTavernApplyWorkerError = Extract<
   WorkshopTavernApplyWorkerResponse,
   { type: 'error' }
 >;
+
+/** A failure the bridge itself raised, before or after the host answered. */
+type WorkshopTavernBridgeError =
+  | WorkshopTavernBridgeActionError
+  | WorkshopTavernBridgeTransportError
+  | WorkshopTavernSessionTerminatedError;
+
+export function isWorkshopTavernBridgeError(error: unknown): error is WorkshopTavernBridgeError {
+  return error instanceof WorkshopTavernBridgeActionError
+    || error instanceof WorkshopTavernBridgeTransportError
+    || error instanceof WorkshopTavernSessionTerminatedError;
+}
 
 /**
  * The Worker's apply-plan rejection in the page realm. `subject` and

@@ -1,16 +1,17 @@
 import { z } from 'zod';
+import { resolverNodeIdSchema } from '@daoyuan/domain/card-manifest';
 
-import { resolutionNodeIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE } from '@daoyuan/domain/registry/snapshot-limits';
 import { localPreviewSolverProfile } from '@daoyuan/previewer/resolver-profile';
 
 export const LocalPreviewSolverWireSchemaVersion = 1 as const;
 
 const versionIdSchemaV1 = z.number().int().positive().safe()
   .max(localPreviewSolverProfile.maxVersions);
-const versionIdsSchemaV1 = z.array(versionIdSchemaV1).max(256);
+const versionIdsSchemaV1 = z.array(versionIdSchemaV1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE);
 
 const solverConstraintSchemaV1 = z.strictObject({
-  nodeId: resolutionNodeIdSchemaV1,
+  nodeId: resolverNodeIdSchema,
   allowedVersionIds: versionIdsSchemaV1.refine((ids) => new Set(ids).size === ids.length, {
     message: 'Allowed solver version IDs must be unique',
   }),
@@ -26,7 +27,7 @@ const solverVersionSchemaV1 = z.strictObject({
 });
 
 const solverNodeSchemaV1 = z.strictObject({
-  nodeId: resolutionNodeIdSchemaV1,
+  nodeId: resolverNodeIdSchema,
   versions: z.array(solverVersionSchemaV1)
     .max(localPreviewSolverProfile.maxVersions),
   preferredVersionIds: versionIdsSchemaV1,
@@ -156,7 +157,7 @@ const solverMetricsSchemaV1 = z.strictObject({
 });
 
 const nodeReason = {
-  nodeId: resolutionNodeIdSchemaV1,
+  nodeId: resolverNodeIdSchema,
   allowedVersionIds: versionIdsSchemaV1,
 };
 const solverReasonSchemaV1 = z.discriminatedUnion('kind', [
@@ -166,16 +167,16 @@ const solverReasonSchemaV1 = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('dependency'),
-    sourceNodeId: resolutionNodeIdSchemaV1,
+    sourceNodeId: resolverNodeIdSchema,
     sourceVersionIds: versionIdsSchemaV1,
-    targetNodeId: resolutionNodeIdSchemaV1,
+    targetNodeId: resolverNodeIdSchema,
     allowedVersionIds: versionIdsSchemaV1,
   }),
   z.strictObject({
     kind: z.literal('conflict'),
-    sourceNodeId: resolutionNodeIdSchemaV1,
+    sourceNodeId: resolverNodeIdSchema,
     sourceVersionId: versionIdSchemaV1,
-    targetNodeId: resolutionNodeIdSchemaV1,
+    targetNodeId: resolverNodeIdSchema,
     targetVersionIds: versionIdsSchemaV1,
   }),
   z.strictObject({
@@ -189,7 +190,7 @@ const localPreviewSolverOutputSchemaV1 = z.discriminatedUnion('status', [
     status: z.literal('resolved'),
     schemaVersion: z.literal(LocalPreviewSolverWireSchemaVersion),
     selections: z.array(z.strictObject({
-      nodeId: resolutionNodeIdSchemaV1,
+      nodeId: resolverNodeIdSchema,
       versionId: versionIdSchemaV1,
     })).max(localPreviewSolverProfile.maxNodes),
     metrics: solverMetricsSchemaV1,

@@ -1,6 +1,6 @@
 import { builtinDlcs, injectionId } from '@daoyuan/content/workshop-identity';
 import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
-import { currentTavernSnapshot, emptyTavernSnapshot, loreEntry } from '../../testing/tavern-snapshot';
+import { createLocalSnapshotFromWorkshopTavern, currentTavernSnapshot, emptyTavernSnapshot, loreEntry } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
 
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
@@ -22,7 +22,6 @@ import {
   type LocalPreviewReplacementRelease,
   type LocalPreviewReplacementTarget,
 } from '@daoyuan/previewer/domain/replacements';
-import { createLocalSnapshotFromWorkshopTavern } from '@daoyuan/previewer/domain/tavern-local-snapshot';
 
 import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
 
@@ -65,7 +64,6 @@ function binding(loreStatus: 'exact' | 'modified'): LocalCardManifestBindingV1 {
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     coreVersion: '5.2.0',
     cardManifestHash: HASH,
-    matchedNameKind: 'formal',
     manifest: {
       coreVersion: '5.2.0',
       source: { catalogVersion: 'v52', formalName: 'Fixture card', aliases: [], contentHash: HASH },
@@ -176,7 +174,7 @@ it('does not block renamed-card package removal on retained built-in replacement
   });
   const binding = {
     status: 'unsupported-card', coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1, coreVersion: null,
-    cardManifestHash: null, matchedNameKind: null, manifest: null, entries: [], diagnostics: [],
+    cardManifestHash: null, manifest: null, entries: [], diagnostics: [],
   } as LocalCardManifestBindingV1;
   const view = await refreshWorkshopPreviewReplacementView({
     snapshot: captured,

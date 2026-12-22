@@ -1,5 +1,6 @@
 import { isCardOwner } from '@daoyuan/content/workshop-identity';
 import { workshopTextBaseReleases, workshopTextBaseVersion, type WorkshopEntryPatchTarget, type WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
+import { registryContentUrl } from '@daoyuan/domain/registry/authority';
 import { assertRegistryPreviewClosureBudgetUsageV1 } from '@daoyuan/domain/registry/snapshot';
 import { workshopTavernReleaseCoordinateKeyV1 } from '@daoyuan/domain/tavern';
 import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
@@ -188,13 +189,12 @@ export class WorkshopPreviewReleaseDocuments {
       missing.push(selection);
       if (!('releaseDocument' in release)) continue;
       bytes += release.releaseDocument.byteLength;
+      const url = registryContentUrl(registry.descriptor.contentBaseUrl, release.releaseDocument.pathname);
+      if (url === null) throw new PackageSelectionError();
       resources.push(Object.freeze({
         packageId: selection.packageId,
         version: selection.version,
-        url: new URL(
-          release.releaseDocument.pathname,
-          registry.descriptor.contentBaseUrl,
-        ).toString(),
+        url,
         byteLength: release.releaseDocument.byteLength,
       }));
     }

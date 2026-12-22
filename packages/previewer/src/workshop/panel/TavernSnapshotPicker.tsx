@@ -34,7 +34,6 @@ import { TavernApplyFeedback } from './TavernApplyFeedback';
 
 export interface TavernSnapshotPickerRenderProps {
   action: ReactNode;
-  details: ReactNode;
   /** Dock actions for the configuration page: read, then the save flow. */
   mobileAction: ReactNode;
   /** Dock actions for the save flow alone, on consumer pages. */
@@ -279,7 +278,7 @@ export function TavernSnapshotPicker({
 
   return (
     <>
-      {children({ action, details: null, mobileAction, mobileApplyAction, mobileMenuItems, previewAction })}
+      {children({ action, mobileAction, mobileApplyAction, mobileMenuItems, previewAction })}
       <TavernApplyFeedback preview={preview} />
     </>
   );

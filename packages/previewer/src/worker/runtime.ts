@@ -24,6 +24,7 @@ import {
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import {
+  type LocalPreviewResolverPortV1,
   previewDirectSwitch,
   createLocalPreviewProposalStateV1,
   prepareLocalPreviewProposalActionV1,
@@ -40,7 +41,6 @@ import {
   localPreviewReplacementTargetKey,
   type LocalPreviewReplacementAnalysis,
 } from '@daoyuan/previewer/domain/replacements';
-import type { LocalPreviewResolverV1 } from '@daoyuan/previewer/domain/resolver/adapter';
 import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
 import {
   createLocalSnapshotFromVerifiedWorkshopTavern,
@@ -88,7 +88,7 @@ import {
 } from './runtime-errors';
 import {
   WorkshopPreviewSnapshotExpiry,
-  type WorkshopPreviewWorkerTimer,
+  type WorkshopPreviewExpiryTimers,
 } from './runtime-expiry';
 import { WorkshopPreviewPackageIntentCoordinator } from './runtime-package-intents';
 import {
@@ -143,7 +143,6 @@ import {
 } from './tavern-apply-protocol';
 
 import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
-export type { WorkshopPreviewWorkerTimer } from './runtime-expiry';
 export type { WorkshopPreviewWorkerRegistryAcceptancePort } from './runtime-registry';
 export type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 
@@ -168,7 +167,7 @@ type WorkshopPreviewWorkerRuntimeOptions = Readonly<{
   /** Without it, built-in originals restore only from an unmodified capture. */
   readCoreOriginals?: WorkshopPreviewCoreOriginalsReader;
   now?: () => number;
-  timer?: WorkshopPreviewWorkerTimer;
+  timers?: WorkshopPreviewExpiryTimers;
   hooks?: WorkshopPreviewWorkerAnalysisHooksV1;
   ownsTransfers?: boolean;
 }>;
@@ -189,7 +188,7 @@ export class WorkshopPreviewWorkerRuntime {
   #latestActionId: string | null = null;
   #sessionEpoch = 0;
   #registry: WorkshopPreviewRegistryState | null = null;
-  #resolver: LocalPreviewResolverV1 | null = null;
+  #resolver: LocalPreviewResolverPortV1 | null = null;
   #registryAttempted = false;
   // Only the current action may roll back. A superseded asynchronous read
   // must not keep a former card, undo stack or evidence alive until it settles.
@@ -231,7 +230,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#ownsTransfers = options.ownsTransfers === true;
     this.#expiry = new WorkshopPreviewSnapshotExpiry({
       now: this.#now,
-      timer: options.timer,
+      timers: options.timers,
       expiresAt: () => this.#registry?.expiresAtEpochMilliseconds ?? null,
       isReadOnly: () => this.#readOnly,
       isDisposed: () => this.#disposed,
@@ -349,7 +348,7 @@ export class WorkshopPreviewWorkerRuntime {
       if (outcome.kind === 'release-document-fetch-plan') {
         if (this.#expiry.hasExpired()) {
           this.#restoreActionCheckpoint();
-          this.#expiry.commit(true);
+          this.#expiry.commit();
           return true;
         }
         this.#emit({
@@ -367,7 +366,7 @@ export class WorkshopPreviewWorkerRuntime {
       projectingResult = false;
       if (this.#expiry.hasExpired()) {
         this.#restoreActionCheckpoint();
-        this.#expiry.commit(true);
+        this.#expiry.commit();
         return true;
       }
       this.#emit({
@@ -387,7 +386,7 @@ export class WorkshopPreviewWorkerRuntime {
       if (error instanceof StaleActionCommitError) return true;
       if (!this.#isCurrent(request)) return true;
       this.#restoreActionCheckpoint();
-      this.#expiry.expireIfNecessary(true);
+      this.#expiry.expireIfNecessary();
       this.#emit({
         kind: 'error',
         sessionRevision: request.sessionRevision,
@@ -408,7 +407,7 @@ export class WorkshopPreviewWorkerRuntime {
     request: WorkshopTavernApplyWorkerRequest,
   ): boolean {
     if (this.#disposed) return false;
-    this.#expiry.expireIfNecessary(true);
+    this.#expiry.expireIfNecessary();
     const state = this.#projectionState();
     const { response, transfer } = respondToTavernApplyRequest(request, {
       ...state,
@@ -422,7 +421,7 @@ export class WorkshopPreviewWorkerRuntime {
     request: WorkshopLocalPreviewDetailRequest,
   ): boolean {
     if (this.#disposed) return false;
-    this.#expiry.expireIfNecessary(true);
+    this.#expiry.expireIfNecessary();
     this.#emitLocalPreviewDetail(respondToLocalPreviewDetailRequest(request, {
       latestRevision: this.#latestRevision,
       replacements: this.#replacementView,
@@ -514,7 +513,7 @@ export class WorkshopPreviewWorkerRuntime {
 
   #prepareAction(request: WorkshopPreviewWorkerRequest): void {
     this.#resolverKernel.cancelCurrent?.();
-    this.#expiry.expireIfNecessary(true);
+    this.#expiry.expireIfNecessary();
     if (this.#readOnly) return;
     if (!('requestId' in request)) this.#pendingHydration = null;
   }
@@ -536,7 +535,7 @@ export class WorkshopPreviewWorkerRuntime {
     }
 
     if (request.kind === 'expire') {
-      this.#expiry.expireIfNecessary(true);
+      this.#expiry.expireIfNecessary();
       return { kind: 'state' };
     }
 
@@ -546,7 +545,6 @@ export class WorkshopPreviewWorkerRuntime {
       return { kind: 'state' };
     }
     if (request.kind === 'import-tavern-snapshot') {
-      const transferredBytes = request.snapshotBytes.byteLength;
       const bodies = new CanonicalJsonTextIndex();
       let snapshot: WorkshopTavernSnapshot;
       try {
@@ -570,7 +568,7 @@ export class WorkshopPreviewWorkerRuntime {
         );
       }
       diagnosticContext.stage = 'snapshot-import';
-      const local = createLocalSnapshotFromVerifiedWorkshopTavern(snapshot, transferredBytes);
+      const local = createLocalSnapshotFromVerifiedWorkshopTavern(snapshot);
       this.#snapshotBodies.set(local, bodies);
       await this.#importSnapshot(request, actionEpoch, local);
       return { kind: 'state' };
@@ -1113,7 +1111,7 @@ export class WorkshopPreviewWorkerRuntime {
     actionEpoch: number,
     registry: WorkshopPreviewRegistryState | null,
   ): void {
-    this.#expiry.expireIfNecessary(true);
+    this.#expiry.expireIfNecessary();
     if (
       !this.#isCurrent(request)
       || actionEpoch !== this.#sessionEpoch
@@ -1127,13 +1125,13 @@ export class WorkshopPreviewWorkerRuntime {
     return requireWorkshopPreviewRegistry(this.#registry);
   }
 
-  #requireResolver(): LocalPreviewResolverV1 {
+  #requireResolver(): LocalPreviewResolverPortV1 {
     if (!this.#resolver) throw new RegistryNotReadyError();
     return this.#resolver;
   }
 
   #requireWritable(): void {
-    this.#expiry.expireIfNecessary(true);
+    this.#expiry.expireIfNecessary();
     if (this.#readOnly) throw new SnapshotReadOnlyError();
   }
 

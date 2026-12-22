@@ -1,6 +1,6 @@
 import { emptyTavernSnapshot } from '../../testing/tavern-snapshot';
+import { encodeWorkshopTavernSnapshotBytesV1 } from '@daoyuan/domain/tavern/testing/snapshot-writers';
 import { describe, expect, it } from 'vitest';
-import { encodeWorkshopTavernSnapshotBytesV1 } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@daoyuan/previewer/domain/limits';
@@ -112,6 +112,19 @@ describe('Workshop preview Worker message protocol', () => {
         componentId: 'daoyuan.worldbook.optional.encounter',
       })).toThrow();
     }
+  });
+
+  it('rejects a batch of package intents that names a package twice', () => {
+    const batch = (packageIds: readonly string[]) => ({
+      kind: 'set-package-intents',
+      sessionRevision: 4,
+      actionId: 'action_batch',
+      intents: packageIds.map((packageId) => ({ packageId, intent: { operation: 'remove' } })),
+    });
+    const first = 'dlc:daoyuan.first';
+
+    expect(decodeWorkshopPreviewWorkerRequest(batch([first, 'dlc:daoyuan.second']))).toMatchObject({ kind: 'set-package-intents' });
+    expect(() => decodeWorkshopPreviewWorkerRequest(batch([first, first]))).toThrow();
   });
 
   it('preserves action codes with an optional bounded preset-only reason', () => {

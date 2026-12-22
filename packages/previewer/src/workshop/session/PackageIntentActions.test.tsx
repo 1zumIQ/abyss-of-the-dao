@@ -27,6 +27,7 @@ import {
   DirectoryPackageIntentStatus,
   ExactReleaseIntentActions,
   PackageIntentRegistryStatus,
+  UnavailablePackageIntentActions,
 } from './PackageIntentActions';
 import {
   WorkshopPreviewSessionBoundary,
@@ -118,13 +119,12 @@ function createSessionFake(fixture: SelectionFixture, options: Readonly<{ pendin
   const port: SessionPort = {
     getSnapshot: () => state,
     getRevision: () => 1,
-    getRegistrySnapshotSource: () => 'current',
+    hasRegistrySnapshot: () => true,
     subscribe: () => () => undefined,
     connect: () => () => undefined,
     dispose: () => undefined,
     start: async () => state,
     importCardFile: async () => state,
-    importCardBytes: async () => state,
     importTavernSnapshot: async () => state,
     setPackageIntent,
     setPackageIntents: async () => state,
@@ -136,7 +136,9 @@ function createSessionFake(fixture: SelectionFixture, options: Readonly<{ pendin
     restoreReplacementTargets: async () => state,
     createTavernApplyPlan: unused,
     loadLocalPreviewNodeDetail: unused,
-    loadLocalPreviewEntryContentDetail: unused,
+    loadLocalPreviewEntryContent: unused,
+    loadLocalPreviewReplacementBody: unused,
+    loadLocalPreviewRestoreChanges: unused,
   };
   return { port, setPackageIntent };
 }
@@ -595,5 +597,36 @@ describe('directory registry status', () => {
     vi.unstubAllGlobals();
     fireEvent.click(screen.getByRole('button', { name: t('retry_public_directory'), hidden: true }));
     expect(view.onRetry).toHaveBeenCalledOnce();
+  });
+});
+
+describe('unavailable release actions', () => {
+  const actions = <UnavailablePackageIntentActions interactive packageId={packageId} />;
+
+  it('retries a failed removal with the same intent', async ({ onTestFinished }) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    onTestFinished(() => { consoleError.mockRestore(); });
+    const { setPackageIntent } = await renderInSession(actions, installedOlder);
+    setPackageIntent.mockRejectedValueOnce(new Error('Removal refused'));
+    fireEvent.click(screen.getByRole('button', { name: t('uninstall') }));
+    fireEvent.click(await screen.findByRole('button', { name: t('retry') }));
+    await waitFor(() => expect(setPackageIntent.mock.calls).toEqual([
+      [packageId, { operation: 'remove' }],
+      [packageId, { operation: 'remove' }],
+    ]));
+    expect(consoleError).toHaveBeenCalledOnce();
+  });
+
+  it('undoes a removal on an unsupported card', async () => {
+    const { setPackageIntent } = await renderInSession(actions, {
+      actual: '1.0.0', intent: { operation: 'remove', version: null }, unsupportedCard: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: t('undo_uninstall') }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'clear' }));
+  });
+
+  it('offers nothing for a package that is not installed', async () => {
+    await renderInSession(actions);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

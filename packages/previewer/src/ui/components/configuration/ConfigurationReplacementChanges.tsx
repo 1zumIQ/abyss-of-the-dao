@@ -10,7 +10,7 @@ import * as Effect from 'effect/Effect';
 import { X } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
 
-import { contentFieldLabelKeys, type LocalPreviewEntryContentDiffProps } from '../LocalPreviewEntryContentDiff';
+import { contentFieldLabelKeys, type LoadDetail } from '../LocalPreviewEntryContentDiff';
 import { replacementDiffRows } from './replacement-presentation';
 import styles from './configuration.module.css';
 
@@ -28,7 +28,6 @@ export function ConfigurationReplacementChanges({
   target,
   title,
   note,
-  restore = false,
   providers,
   loadDetail,
   onClose,
@@ -37,32 +36,29 @@ export function ConfigurationReplacementChanges({
   /** "Changes to Core 5.5.0". */
   title: string;
   note: string;
-  /** Show what the entry's planned restore changes, field by field. */
-  restore?: boolean;
   /** Providers in merge order, by name and version. */
   providers: readonly string[];
-  loadDetail: LocalPreviewEntryContentDiffProps['loadDetail'];
+  /** A restore's changes show field by field. */
+  loadDetail: LoadDetail<Pick<LocalPreviewReplacementBody, 'target'>, LocalPreviewReplacementBody | LocalPreviewRestoreChanges>;
   onClose(): void;
 }>) {
   const t = useTranslations(configurationWorkbenchMessages);
   const explorerT = useTranslations(localPreviewExplorerMessages);
   const headingId = useId();
-  const key = `${target.packageId}\u0000${target.entryId}\u0000${restore}`;
+  const key = `${target.packageId}\u0000${target.entryId}`;
   const [state, setState] = useState<ChangesState>({ key, status: 'loading' });
   const visible: ChangesState = state.key === key ? state : { key, status: 'loading' };
 
   // Closing the panel or another entry interrupts the read and aborts its request.
   useScopedEffect(() => Effect.tryPromise({
-    try: (signal) => loadDetail({
-      target: { packageId: target.packageId, entryId: target.entryId }, ...(restore && { restore }),
-    }, { signal }),
+    try: (signal) => loadDetail({ target: { packageId: target.packageId, entryId: target.entryId } }, { signal }),
     catch: (cause) => cause,
   }).pipe(Effect.match({
     onSuccess: (detail) => {
-      setState('fields' in detail ? { key, status: 'failed' } : { key, status: 'ready', detail });
+      setState({ key, status: 'ready', detail });
     },
     onFailure: () => { setState({ key, status: 'failed' }); },
-  })), [key, loadDetail, restore, target.entryId, target.packageId]);
+  })), [key, loadDetail, target.entryId, target.packageId]);
 
   const sections = visible.status !== 'ready' ? null : 'changes' in visible.detail
     ? visible.detail.changes.map(({ fieldId, before, after }) => ({

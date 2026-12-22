@@ -2,6 +2,7 @@ import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import type { LocalPreviewGraphViewModelV1 } from './contracts';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 
+import { localPreviewRelationTargetKind } from '@daoyuan/previewer/domain';
 import { canRestoreObservedContent, matchesInstalledContent } from '@daoyuan/previewer/domain/installed-content';
 import {
   sameReplacementIdentity,
@@ -15,7 +16,6 @@ import { replacementDiagnosticCode, replacementIssueCode, type LocalPreviewVerdi
 import { LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1, localPreviewViewModelProfileV1 } from './profile';
 import {
   localPreviewViewModelNodeId,
-  localPreviewViewModelRelationTargetKind,
   type LocalPreviewViewModelNodeLabelV1,
 } from './shared';
 
@@ -60,12 +60,11 @@ export function localPreviewReplacementNodeCodes(
   )));
 }
 
-type PointerBudget = { remaining: number; omitted: number };
+type PointerBudget = { remaining: number };
 
 function boundedPointers<Value>(values: readonly Value[], budget: PointerBudget): readonly Value[] {
-  const listed = values.slice(0, Math.max(0, budget.remaining));
+  const listed = values.slice(0, budget.remaining);
   budget.remaining -= listed.length;
-  budget.omitted += values.length - listed.length;
   return Object.freeze(listed);
 }
 
@@ -90,12 +89,12 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
     const shown = after ?? before!;
     const bundled = input.bundledTargets.has(key);
     if (after === undefined && !bundled && !input.hasProposedEntry(shown.target)) return [];
-    const budget: PointerBudget = { remaining: LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1, omitted: 0 };
+    const budget: PointerBudget = { remaining: LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1 };
     const comparison = after === undefined ? null : preview.observed.get(key) ?? null;
     const observation = comparison === 'modified' ? 'differs' as const
       : matchesInstalledContent(comparison) ? 'expected' as const : comparison;
     const restorePending = after !== undefined && preview.restores.has(key);
-    const ownerKind = localPreviewViewModelRelationTargetKind(shown.target.packageId);
+    const ownerKind = localPreviewRelationTargetKind(shown.target.packageId);
     return [{
       target: Object.freeze({ packageId: shown.target.packageId, entryId: shown.target.entryId }),
       ownerNodeId: bundled ? localPreviewViewModelNodeId('core', DAOYUAN_CORE_ID)
@@ -122,8 +121,6 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
             ...declaration, reason: failure.reason, ...workshopEntryPatchFailureLocation(failure),
           }))
         : [],
-      invalidPointers: after?.status === 'invalid-result' ? boundedPointers(after.invalidPointers, budget) : [],
-      omittedPointerCount: budget.omitted,
       observation,
       restorePending,
       // A core entry restores through its own request; a package entry

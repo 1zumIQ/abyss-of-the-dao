@@ -319,7 +319,7 @@
 .phoneStatus::after {
   position: absolute;
   inset: 50% -0.5rem auto;
-  block-size: var(--navigation-control-size-mobile, 2.5rem);
+  block-size: var(--navigation-control-size-mobile);
   content: "";
   transform: translateY(-50%);
 }

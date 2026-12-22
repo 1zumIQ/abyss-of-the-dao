@@ -4,7 +4,6 @@ import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { Settings2 } from 'lucide-react';
-import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
@@ -25,7 +24,6 @@ import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop
 import { useConfigurationSession } from './configuration-session';
 import { ConfigurationPageWorkbench } from './ConfigurationPageWorkbench';
 import { LocalFilePicker } from './LocalFilePicker';
-import { workshopPreviewHeaderStats } from './presentation';
 import { useEphemeralFileSelection } from './useEphemeralFileSelection';
 import { TavernTaskLine } from './TavernTaskLine';
 
@@ -65,7 +63,7 @@ function createPreview(tavern: Partial<WorkshopPreviewContextValue['tavern']> = 
           explanations: [],
         }],
       },
-      diff: { groups: [], summary: { hasChanges: true, changedNodes: 4, changedEntries: 14, unchangedNodes: 308 } },
+      diff: { groups: [], summary: { hasChanges: true, changedNodes: 4, changedEntries: 14 } },
       capabilities: { repair: true, tavernApply: null },
     } as unknown as WorkshopPreviewContextValue['state']['projection'] : empty,
   });
@@ -80,7 +78,6 @@ function renderPage(
   preview: WorkshopPreviewContextValue,
   layout: 'desktop' | 'phone',
   surface: 'file' | 'tavern' = 'file',
-  headerStats: ComponentProps<typeof ConfigurationPageWorkbench>['headerStats'] = [],
 ) {
   return render(
     <ToastProvider>
@@ -94,7 +91,6 @@ function renderPage(
           busy={false}
           feedback={null}
           fileName={surface === 'file' ? '林婉儿.json' : null}
-          headerStats={headerStats}
           heading={<h1>Configuration</h1>}
           layout={layout}
           menuItems={[]}
@@ -167,7 +163,7 @@ describe('ConfigurationPageWorkbench on the desktop', () => {
 
   it('marks the card and core stats empty until they are known', () => {
     const preview = createPreview({}, false);
-    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false, headerStats: workshopPreviewHeaderStats(null, [], 0) }));
+    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false }));
     expect(result.current.stats).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: 'character-card', empty: true }),
       expect.objectContaining({ id: 'core', empty: true }),
@@ -175,9 +171,9 @@ describe('ConfigurationPageWorkbench on the desktop', () => {
   });
 
   it('marks the card and core stats known once a card with a core version is read', () => {
-    const preview = createPreview();
-    const card = { status: 'exact' as const, coreVersion: '5.2.0' };
-    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false, headerStats: workshopPreviewHeaderStats(card, [], 0) }));
+    const known = createPreview();
+    const preview = { ...known, state: { ...known.state, card: { status: 'exact' as const, coreVersion: '5.2.0' } } };
+    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false }));
     expect(result.current.stats).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: 'character-card', empty: false }),
       expect.objectContaining({ id: 'core', empty: false }),
@@ -199,7 +195,6 @@ describe('ConfigurationPageWorkbench empty canvas', () => {
               emptyCanvas={emptyCanvas}
               feedback={null}
               fileName={selection.selectedFileName}
-              headerStats={[]}
               heading={<h1>Configuration</h1>}
               layout="desktop"
               menuItems={[]}
@@ -328,7 +323,6 @@ describe('ConfigurationPageWorkbench on a phone', () => {
             busy={false}
             feedback={null}
             fileName="林婉儿.json"
-            headerStats={[]}
             heading={<h1>Configuration</h1>}
             layout="phone"
             menuItems={[]}

@@ -6,7 +6,7 @@ import * as Effect from 'effect/Effect';
 
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { anyAbortSignal } from '@daoyuan/embed/host/abort-signal';
-import { isLowMemoryClient } from './memory-budget';
+import { isLowMemoryClient, readDeviceMemory } from './memory-budget';
 
 import {
   WorkshopPreviewReleaseDocumentReadError,
@@ -77,10 +77,7 @@ const fetchReleaseDocumentPlan = Effect.fn('previewer.read-release-documents')(f
 ) {
   let completedDocumentCount = 0;
   let completedBytes = 0;
-  const deviceMemory = typeof navigator === 'undefined'
-    ? undefined
-    : (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  const concurrency = resolveReleaseDocumentFetchConcurrency(resources.length, deviceMemory);
+  const concurrency = resolveReleaseDocumentFetchConcurrency(resources.length, readDeviceMemory());
   const read = (resource: WorkshopPreviewReleaseDocumentFetchResourceV1) => Effect.tryPromise({
     // The caller's signal reaches the read directly, so a caller that leaves
     // aborts it with its own reason.

@@ -1,3 +1,4 @@
+import { commitProposalAction } from '../../../testing/proposal-actions';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -13,8 +14,9 @@ import {
 } from '@daoyuan/previewer/domain/actual-state';
 import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import {
-  automaticBuiltinDlcs, createLocalPreviewProposalStateV1, executeLocalPreviewProposalActionV1, prepareLocalPreviewProposalActionV1,
+  automaticBuiltinDlcs, createLocalPreviewProposalStateV1, prepareLocalPreviewProposalActionV1,
   type LocalPreviewResolutionRequestV1,
+  type LocalPreviewResolutionResultV1,
 } from '@daoyuan/previewer/domain/proposal';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import { createLocalPreviewResolverV1 } from './adapter';
@@ -52,20 +54,17 @@ type PackageFixture = Readonly<{
   availability?: 'available' | 'withdrawn';
 }>;
 
-let wasmMemory: WebAssembly.Memory;
-
 beforeAll(() => {
   const wasmBytes = readFileSync(fileURLToPath(new URL(
     '../../../generated/resolver/workshop_resolver_bg.wasm',
     import.meta.url,
   )));
-  wasmMemory = initSync({ module: wasmBytes }).memory;
+  initSync({ module: wasmBytes });
 });
 
 function kernel() {
   return createJsonLocalPreviewSolverKernelV1({
     solveJson,
-    memoryByteLength: () => wasmMemory.buffer.byteLength,
   });
 }
 
@@ -198,10 +197,14 @@ function actualCard(
 ): LocalPreviewActualStateV1 {
   return {
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1, regexExecution: null, scriptExecution: null,
-    cardContext: 'exact', coreVersion: '5.2.0', cardManifestHash: `sha256:${'f'.repeat(64)}`,
+    cardContext: 'exact', coreVersion: '5.2.0',
     closureStatus: 'complete', packages, diagnostics: [],
     core: { id: CORE_ID, kind: 'core', version: '5.2.0', entries: [], diagnostics: [], entryGroups: [], ...membership },
   };
+}
+
+function reasonsOf(result: LocalPreviewResolutionResultV1) {
+  return result.status === 'unsatisfiable' ? result.reasons : [];
 }
 
 function resolver(packages: readonly PackageFixture[], options: Readonly<{
@@ -232,7 +235,6 @@ function resolvedKernel(
         elapsedMs: 0,
       },
     }),
-    memoryByteLength: () => 0,
   };
 }
 
@@ -269,15 +271,15 @@ describe('local PubGrub resolver adapter', () => {
     const outOfRange = await resolver([{
       packageId: A_ID,
       releases: [release('1.0.0', { 'daoyuan.realm.immortal': '^5.4.0' })],
-    }], { coreVersions: ['5.3.0'] }).resolveDetailed(request({
+    }], { coreVersions: ['5.3.0'] }).resolve(request({
       coreVersion: '5.3.0',
       packages: [{ packageId: A_ID }],
     }));
-    expect(outOfRange.result).toMatchObject({
+    expect(outOfRange).toMatchObject({
       status: 'unsatisfiable',
       diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
     });
-    expect(outOfRange.reasons).toContainEqual(expect.objectContaining({
+    expect(reasonsOf(outOfRange)).toContainEqual(expect.objectContaining({
       kind: 'dependency',
       sourceNodeId: A_ID,
       targetNodeId: CORE_ID,
@@ -313,7 +315,7 @@ describe('local PubGrub resolver adapter', () => {
     const { solved, ports } = proposalPorts(subject);
     const start = createLocalPreviewProposalStateV1(actualCard());
 
-    const added = await executeLocalPreviewProposalActionV1(start, {
+    const added = await commitProposalAction(start, {
       actionId: 'add', action: { kind: 'add-package', packageId: A_ID, packageType: 'dlc' }, ...ports,
     });
     expect(solved.at(-1)).toMatchObject({ status: 'resolved', loadOrder: [CORE_ID, POOL_ID, A_ID] });
@@ -321,7 +323,7 @@ describe('local PubGrub resolver adapter', () => {
     // The apply plan records it as automatic, so a later import keeps it out of the roots.
     expect(automaticBuiltinDlcs(added.core)).toEqual([POOL_ID]);
 
-    const removed = await executeLocalPreviewProposalActionV1(added, {
+    const removed = await commitProposalAction(added, {
       actionId: 'remove', action: { kind: 'remove-package', packageId: A_ID }, ...ports,
     });
     expect(solved.at(-1)).toMatchObject({ status: 'resolved', loadOrder: [CORE_ID] });
@@ -346,7 +348,7 @@ describe('local PubGrub resolver adapter', () => {
       selectedRelease: observed, observedReleases: [observed], entries: [], diagnostics: [],
     }]));
 
-    const removed = await executeLocalPreviewProposalActionV1(imported, {
+    const removed = await commitProposalAction(imported, {
       actionId: 'remove', action: { kind: 'remove-package', packageId: A_ID }, ...ports,
     });
     expect(removed.packages).toEqual([]);
@@ -357,16 +359,16 @@ describe('local PubGrub resolver adapter', () => {
     const result = await resolver([{
       packageId: A_ID,
       releases: [release('1.0.0', { [INJECTION_ID]: '5.5.5' })],
-    }]).resolveDetailed(request({ packages: [{ packageId: A_ID }] }));
+    }]).resolve(request({ packages: [{ packageId: A_ID }] }));
 
-    expect(result.result).toMatchObject({ status: 'unsatisfiable' });
-    expect(result.reasons).toContainEqual(expect.objectContaining({
+    expect(result).toMatchObject({ status: 'unsatisfiable' });
+    expect(reasonsOf(result)).toContainEqual(expect.objectContaining({
       kind: 'dependency', sourceNodeId: A_ID, targetNodeId: POOL_ID,
     }));
   });
 
   it('solves every native selection without artifacts and respects persisted exclusions', async () => {
-    const { card, cardManifestHash } = await loadPublishedCardCoreSnapshot('5.7.0');
+    const { card } = await loadPublishedCardCoreSnapshot('5.7.0');
     const version = card.coreVersion;
     const bundles = card.preinstalledDlcs!;
     const owner = bundles[0]!.packageId;
@@ -381,7 +383,7 @@ describe('local PubGrub resolver adapter', () => {
       memberEntryIds.map(entryId => [entryId, { packageId, entryId }])));
     const capture = (installedBuiltinDlcs: string[]) => createLocalPreviewProposalStateV1({
       coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1, regexExecution: null, scriptExecution: null,
-      cardContext: 'exact', coreVersion: version, cardManifestHash, closureStatus: 'complete',
+      cardContext: 'exact', coreVersion: version, closureStatus: 'complete',
       packages: [], diagnostics: [],
       core: {
         id: CORE_ID, kind: 'core', version, entries: [], diagnostics: [], entryGroups: [],
@@ -467,15 +469,15 @@ describe('local PubGrub resolver adapter', () => {
         }),
         release('1.0.0'),
       ],
-    }]).resolveDetailed(request({
+    }]).resolve(request({
       packages: [{ packageId: A_ID, hardPin: '2.0.0' }],
     }));
 
-    expect(result.result).toMatchObject({
+    expect(result).toMatchObject({
       status: 'unsatisfiable',
       diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_PIN_UNAVAILABLE', 'RELEASE_INELIGIBLE'],
     });
-    expect(result.reasons).toContainEqual({
+    expect(reasonsOf(result)).toContainEqual({
       kind: 'release-ineligible',
       nodeId: A_ID,
       version: '2.0.0',
@@ -487,13 +489,13 @@ describe('local PubGrub resolver adapter', () => {
     const result = await resolver([{
       packageId: A_ID,
       releases: [release('1.0.0', { [CORE_ID]: '^5.2.0' }, { ['daoyuan.unknown']: '*' })],
-    }]).resolveDetailed(request({ packages: [{ packageId: A_ID }] }));
+    }]).resolve(request({ packages: [{ packageId: A_ID }] }));
 
-    expect(result.result).toMatchObject({
+    expect(result).toMatchObject({
       status: 'unsatisfiable',
       diagnosticCodes: expect.arrayContaining(['RELEASE_INELIGIBLE']),
     });
-    expect(result.reasons).toContainEqual(expect.objectContaining({
+    expect(reasonsOf(result)).toContainEqual(expect.objectContaining({
       kind: 'release-ineligible', nodeId: A_ID, version: '1.0.0', componentIds: ['daoyuan.unknown'],
     }));
   });
@@ -557,11 +559,11 @@ describe('local PubGrub resolver adapter', () => {
     }, {
       packageId: C_ID,
       releases: [release('2.0.0'), release('1.0.0')],
-    }]).resolveDetailed(request({
+    }]).resolve(request({
       packages: [{ packageId: A_ID }, { packageId: B_ID }],
     }));
 
-    expect(result.result).toEqual({
+    expect(result).toEqual({
       status: 'resolved',
       loadOrder: [CORE_ID, C_ID, A_ID, B_ID],
       packages: [{
@@ -582,11 +584,6 @@ describe('local PubGrub resolver adapter', () => {
       }],
       diagnosticCodes: [],
     });
-    expect(result.metrics).toMatchObject({
-      solverIterations: expect.any(Number),
-      decisions: expect.any(Number),
-    });
-    expect(result.metrics?.wasmMemoryByteLength).toBeGreaterThan(0);
   });
 
   it('uses proposed intent, installed preference, exact pin, then descending SemVer', async () => {
@@ -656,14 +653,14 @@ describe('local PubGrub resolver adapter', () => {
       version: '1.0.0',
     }));
 
-    const forced = await subject.resolveDetailed(request({
+    const forced = await subject.resolve(request({
       packages: [{ packageId: A_ID, hardPin: '2.0.0' }, { packageId: B_ID }],
     }));
-    expect(forced.result).toMatchObject({
+    expect(forced).toMatchObject({
       status: 'unsatisfiable',
       diagnosticCodes: ['DEPENDENCY_CONFLICT', 'DEPENDENCY_UNSATISFIABLE'],
     });
-    expect(forced.reasons).toContainEqual({
+    expect(reasonsOf(forced)).toContainEqual({
       kind: 'conflict',
       sourceNodeId: A_ID,
       sourceVersion: '2.0.0',
@@ -671,7 +668,7 @@ describe('local PubGrub resolver adapter', () => {
       range: '^1.0.0',
       targetVersions: ['1.0.0'],
     });
-    expect(JSON.stringify(forced.reasons)).not.toContain('@daoyuan/');
+    expect(JSON.stringify(reasonsOf(forced))).not.toContain('@daoyuan/');
   });
 
   it('keeps a hard exclusion as an installation boundary', async () => {
@@ -725,13 +722,13 @@ describe('local PubGrub resolver adapter', () => {
     }, {
       packageId: B_ID,
       releases: [release('1.0.0', { [CORE_ID]: '^5.2.0', [A_ID]: '^1.0.0' })],
-    }]).resolveDetailed(request({ packages: [{ packageId: A_ID }] }));
+    }]).resolve(request({ packages: [{ packageId: A_ID }] }));
 
-    expect(result.result).toMatchObject({
+    expect(result).toMatchObject({
       status: 'unsatisfiable',
       diagnosticCodes: ['DEPENDENCY_CYCLE', 'DEPENDENCY_UNSATISFIABLE'],
     });
-    expect(result.reasons).toContainEqual({
+    expect(reasonsOf(result)).toContainEqual({
       kind: 'dependency-cycle',
       nodeIds: [A_ID, B_ID],
     });
@@ -767,7 +764,6 @@ describe('local PubGrub resolver adapter', () => {
               },
             };
           },
-          memoryByteLength: realKernel.memoryByteLength,
         },
       });
 
@@ -798,7 +794,6 @@ describe('local PubGrub resolver adapter', () => {
           solvedOnce = true;
           return realKernel.solve(input);
         },
-        memoryByteLength: realKernel.memoryByteLength,
       },
     });
 
@@ -838,7 +833,6 @@ describe('local PubGrub resolver adapter', () => {
       registryIndex: pinnedIndex(packages),
       kernel: {
         solve: async () => ({ status: 'future-result' }),
-        memoryByteLength: () => null,
       },
     });
     const failure = await invalid.resolve(request({
@@ -922,15 +916,15 @@ describe('local PubGrub resolver adapter', () => {
       })],
     }];
 
-    const canonical = await resolver(canonicalPackages).resolveDetailed(request({
+    const canonical = await resolver(canonicalPackages).resolve(request({
       packages: [{ packageId: A_ID }, { packageId: B_ID }],
     }));
-    const permuted = await resolver(permutedPackages).resolveDetailed(request({
+    const permuted = await resolver(permutedPackages).resolve(request({
       packages: [{ packageId: B_ID }, { packageId: A_ID }],
     }));
 
-    expect(permuted.result).toEqual(canonical.result);
-    expect(permuted.reasons).toEqual(canonical.reasons);
+    expect(permuted).toEqual(canonical);
+    expect(reasonsOf(permuted)).toEqual(reasonsOf(canonical));
   });
 
   it('sends only the reachable graph per action', async () => {
@@ -961,7 +955,6 @@ describe('local PubGrub resolver adapter', () => {
             },
           };
         },
-        memoryByteLength: () => 0,
       },
     });
     const action = request({ packages: [{ packageId: A_ID }] });

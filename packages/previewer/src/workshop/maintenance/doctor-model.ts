@@ -1,9 +1,11 @@
 import {
   WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
+  workshopTavernOwnerConcernsCurrentCard,
   type WorkshopTavernInstallationInspectionV1,
   type WorkshopTavernInstallationRecordV1,
   type WorkshopTavernMaintenanceRepairOperationV1,
   type WorkshopTavernMaintenanceRepairV1,
+  type WorkshopTavernResetSummaryV1,
 } from '@daoyuan/domain/tavern';
 
 /**
@@ -82,8 +84,44 @@ function blocksEverySet(record: WorkshopTavernInstallationRecordV1): boolean {
   return !isClaimant(record);
 }
 
-function concernsCurrentCard(record: WorkshopTavernInstallationRecordV1): boolean {
-  return record.owner.linkedByCurrentCard || record.owner.relation === 'current';
+export type WorkshopResetPreview = Readonly<{
+  deleted: readonly WorkshopTavernInstallationRecordV1[];
+  /** Books some supported host deletes and another keeps; empty once a plan is prepared. */
+  possible: readonly WorkshopTavernInstallationRecordV1[];
+  kept: readonly WorkshopTavernInstallationRecordV1[];
+}>;
+
+/**
+ * What a reset of the current card does with its worldbooks. The prepared plan decides. Before it exists, this claims
+ * only what every supported host does: hosts older than the all-cards rule also delete a book that one other card
+ * links, or whose other links could not be read.
+ */
+export function presentWorkshopReset(
+  inspection: WorkshopTavernInstallationInspectionV1,
+  plan: Pick<WorkshopTavernResetSummaryV1, 'worldbookNames'> | null,
+): WorkshopResetPreview {
+  const concerned = inspection.records.filter(({ owner }) => workshopTavernOwnerConcernsCurrentCard(owner));
+  if (plan !== null) {
+    const names = new Set(plan.worldbookNames);
+    return {
+      deleted: inspection.records.filter(({ worldbookName }) => names.has(worldbookName)),
+      possible: [],
+      kept: concerned.filter(({ worldbookName }) => !names.has(worldbookName)),
+    };
+  }
+  const deleted: WorkshopTavernInstallationRecordV1[] = [];
+  const possible: WorkshopTavernInstallationRecordV1[] = [];
+  const kept: WorkshopTavernInstallationRecordV1[] = [];
+  for (const record of concerned) {
+    const { status, owner } = record;
+    if (status === 'dangling' || status === 'unreadable' || owner.linkingCardCount > 1) kept.push(record);
+    else if (
+      inspection.coverage.characterLinks === 'all-cards'
+      && owner.linkingCardCount === (owner.linkedByCurrentCard ? 1 : 0)
+    ) deleted.push(record);
+    else possible.push(record);
+  }
+  return { deleted, possible, kept };
 }
 
 function offers(
@@ -146,12 +184,12 @@ export function buildWorkshopDoctorModel(
   ));
   const brokenClaims = records.filter((record) => isBrokenClaim(record) && offers(record, 'detach'));
   const unrepairable = records.filter((record) => (
-    concernsCurrentCard(record)
+    workshopTavernOwnerConcernsCurrentCard(record.owner)
     && record.status !== 'bound'
     && !isSettled(record)
     && !record.actions.some((action) => REPAIR_OPERATIONS.has(action))
   ));
-  const unchecked = records.filter((record) => record.status === 'unreadable' && !concernsCurrentCard(record));
+  const unchecked = records.filter((record) => record.status === 'unreadable' && !workshopTavernOwnerConcernsCurrentCard(record.owner));
   const problems = { claimants, strayLinks, brokenClaims, unrepairable };
   const claimantsSettled = claimants.length === 0 || (claimants.length === 1 && isSettled(claimants[0]!));
   const unlinkedOrReleased = strayLinks.length > 0 || brokenClaims.length > 0;

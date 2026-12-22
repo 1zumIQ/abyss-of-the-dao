@@ -1,5 +1,6 @@
 import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './contracts';
 import type { LocalPreviewResolutionReasonV1 } from '@daoyuan/previewer/domain/resolution-reason';
+import { localPreviewRelationTargetKind } from '@daoyuan/previewer/domain';
 import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
 import {
@@ -9,9 +10,9 @@ import {
   localPreviewViewModelProfileV1,
 } from './profile';
 import {
+  compactText,
   localPreviewViewModelNodeId,
   localPreviewViewModelNodeLabel,
-  localPreviewViewModelRelationTargetKind,
 } from './shared';
 
 type LocalPreviewResolutionExplanationsInputV1 = Readonly<{
@@ -26,21 +27,6 @@ export type LocalPreviewResolutionExplanationV1 =
 export type LocalPreviewResolutionExplanationListV1 = Extract<LocalPreviewResolutionExplanationV1, { kind: 'required' }>['versions'];
 export type LocalPreviewResolutionExplanationNodeV1 = Extract<LocalPreviewResolutionExplanationV1, { kind: 'required' }>['node'];
 
-function compactText(value: string, maximum: number): string {
-  if (maximum <= 0) return '';
-  if (value.length <= maximum) return value;
-  const prefixMaximum = Math.max(0, maximum - 1);
-  let prefixEnd = prefixMaximum;
-  if (
-    prefixEnd > 0
-    && value.charCodeAt(prefixEnd - 1) >= 0xD800
-    && value.charCodeAt(prefixEnd - 1) <= 0xDBFF
-  ) {
-    prefixEnd -= 1;
-  }
-  return `${value.slice(0, prefixEnd)}…`;
-}
-
 function compactFact(value: string): string {
   return compactText(value, localPreviewResolutionExplanationFactMaxLengthV1);
 }
@@ -51,7 +37,7 @@ function explanationNode(
   hardPinVersion: string | undefined,
   registryIndex: VerifiedPinnedRegistryIndexV1 | null,
 ): LocalPreviewResolutionExplanationNodeV1 {
-  const kind = localPreviewViewModelRelationTargetKind(id);
+  const kind = localPreviewRelationTargetKind(id);
   const label = localPreviewViewModelNodeLabel(
     kind,
     id,

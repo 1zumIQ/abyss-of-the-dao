@@ -4,26 +4,19 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
 
-import type {
-  LocalPreviewUnifiedDiffViewModelV1,
-  LocalPreviewUnifiedEntryDiffItemV1,
-  LocalPreviewUnifiedNodeDiffItemV1,
+import {
+  configurationEntryTitleFromId,
+  type LocalPreviewUnifiedDiffViewModelV1,
+  type LocalPreviewUnifiedEntryDiffItemV1,
+  type LocalPreviewUnifiedNodeDiffItemV1,
 } from '@daoyuan/previewer/view-model';
 
-import { nodeStatusText, versionTransition } from '../diff-text';
+import { versionTransition } from '../diff-text';
 import { localPreviewNodeLabelText } from '../node-label-text';
 import styles from './configuration.module.css';
 
 /** Entry rows a card lists before it counts the rest. */
 const ENTRY_ROWS = 3;
-
-/** An entry's name from its ID: the part after `.<kind>.`, as the inspector titles entries without a label. */
-function entryName(entry: LocalPreviewUnifiedEntryDiffItemV1): string {
-  const separator = `.${entry.kind}.`;
-  const index = entry.entryId.indexOf(separator);
-  const name = index < 0 ? '' : entry.entryId.slice(index + separator.length);
-  return name.length > 0 ? name : entry.entryId;
-}
 
 function DiffCard({ item, compact }: Readonly<{ item: LocalPreviewUnifiedNodeDiffItemV1; compact: boolean }>) {
   const t = useTranslations(configurationWorkbenchMessages);
@@ -48,7 +41,7 @@ function DiffCard({ item, compact }: Readonly<{ item: LocalPreviewUnifiedNodeDif
   // What changes, then why: the version or runtime move, then the intent behind it.
   const change = item.groupId === 'settings-changed'
     ? t('adjustments.runtime', { change: `${runtime(item.beforeRuntimeStatus)} → ${runtime(item.afterRuntimeStatus)}` })
-    : item.groupId === 'removed' ? nodeStatusText(item, diffT) : versionTransition(item, diffT);
+    : versionTransition(item, diffT);
   // A phone card is one line under the name: the move, a lock, and how many entries it touches.
   const code = (compact ? [
     item.groupId === 'settings-changed' ? `${runtime(item.beforeRuntimeStatus)} → ${runtime(item.afterRuntimeStatus)}` : change,
@@ -71,7 +64,7 @@ function DiffCard({ item, compact }: Readonly<{ item: LocalPreviewUnifiedNodeDif
       }]
     : entries.slice(0, ENTRY_ROWS).map((entry) => ({
         key: `${entry.kind}:${entry.entryId}`,
-        name: entryName(entry),
+        name: configurationEntryTitleFromId(entry.entryId, entry.kind),
         title: entry.entryId,
         move: transition(entry),
       }));

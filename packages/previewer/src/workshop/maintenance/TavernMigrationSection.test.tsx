@@ -100,7 +100,7 @@ const READY: WorkshopTavernBridgeState = {
 function renderSection(
   current: WorkshopTavernInstallationInspectionV1,
   bridgeState: WorkshopTavernBridgeState = READY,
-  options: Readonly<{ inspectFailure?: Error; reportingAvailable?: boolean }> = {},
+  options: Readonly<{ inspectFailure?: Error; reportingAvailable?: boolean; resetWorldbookNames?: string[] }> = {},
 ) {
   const terminals = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
   const cancellations = new Set<() => void>();
@@ -133,7 +133,7 @@ function renderSection(
       planHash: 'd'.repeat(64),
       summary: {
         worldbooks: 1,
-        worldbookNames: ['Book'],
+        worldbookNames: options.resetWorldbookNames ?? ['Book'],
         coreWorldbookEntries: 0,
         coreRegexes: 0,
         coreScripts: 0,
@@ -176,6 +176,67 @@ describe('Settings › Migration section', () => {
     fireEvent.click(screen.getByRole('button', { name: t('reset.button') }));
     await screen.findByRole('button', { name: t('reset.confirm') });
     expect(fake.prepareReset).toHaveBeenCalledWith('inspection_0123456789', undefined);
+  });
+
+  it('lists what every host deletes, and counts what every host keeps', async () => {
+    const owner = record('x').owner;
+    renderSection(inspection([
+      record('alone_01234'),
+      record('claimed_0123', { status: 'orphan', owner: { ...owner, linkedByCurrentCard: false, linkingCardCount: 0 } }),
+      record('shared_0123', { owner: { ...owner, linkingCardCount: 2 } }),
+      record('dangling_01', { status: 'dangling' }),
+      record('unread_0123', { status: 'unreadable' }),
+      record('others_0123', { owner: { ...owner, relation: 'other', linkedByCurrentCard: false } }),
+    ], 'alone_01234'));
+    openView('view.reset');
+    const preview = await screen.findByRole('region', { name: t('reset.previewTitle') });
+    expect(within(preview).getAllByText(startsWith('DaoYuan Workshop · ')).map((name) => name.textContent)).toEqual([
+      worldbook('alone_01234'),
+      worldbook('claimed_0123'),
+    ]);
+    expect(preview).toHaveTextContent(t('reset.previewDescription', { count: 2 }));
+    expect(preview).toHaveTextContent(t('reset.kept', { count: 3 }));
+  });
+
+  it.each([
+    ['another card’s links are unknown', record('maybe_01234'), 'current-card' as const],
+    ['one other card links it', record('maybe_01234', {
+      status: 'ambiguous', owner: { ...record('x').owner, linkedByCurrentCard: false, linkingCardCount: 1 },
+    }), 'all-cards' as const],
+  ])('shows a book as possibly deleted while %s, until an older host’s plan deletes it', async (_name, current, characterLinks) => {
+    renderSection({
+      ...inspection([current]),
+      coverage: { worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks },
+    }, READY, { resetWorldbookNames: [current.worldbookName] });
+    openView('view.reset');
+    const preview = await screen.findByRole('region', { name: t('reset.previewTitle') });
+    expect(preview).toHaveTextContent(t('reset.previewUpTo', { count: 1 }));
+    expect(preview).toHaveTextContent(t('reset.possible', { count: 1 }));
+    expect(preview).not.toHaveTextContent('Not deleted');
+    expect(within(preview).getByText(current.worldbookName)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: startsWith(t('view.reset')) })).toHaveTextContent('(1)');
+
+    fireEvent.click(screen.getByRole('button', { name: t('reset.button') }));
+    await screen.findByRole('button', { name: t('reset.confirm') });
+    expect(preview).toHaveTextContent(t('reset.previewDescription', { count: 1 }));
+    expect(preview).not.toHaveTextContent('Possibly deleted');
+    expect(preview).not.toHaveTextContent('Not deleted');
+    expect(within(preview).getByText(current.worldbookName)).toBeInTheDocument();
+  });
+
+  it('names a possibly deleted book as kept once the plan leaves it out', async () => {
+    const current = record('maybe_01234');
+    renderSection({
+      ...inspection([current], current.handle),
+      coverage: { worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'current-card' },
+    });
+    openView('view.reset');
+    const preview = await screen.findByRole('region', { name: t('reset.previewTitle') });
+    // The fake plan deletes another book only.
+    fireEvent.click(screen.getByRole('button', { name: t('reset.button') }));
+    await screen.findByRole('button', { name: t('reset.confirm') });
+    expect(preview).toHaveTextContent(t('reset.kept', { count: 1 }));
+    expect(within(preview).getByText(current.worldbookName)).toBeInTheDocument();
   });
 
   it('asks for a script update when the host cannot maintain installations', () => {
@@ -433,8 +494,7 @@ describe('Settings › Migration section', () => {
     expect(takeWorkshopMigrationHandoff()).toEqual({
       sourceLabel: 'Bob',
       packages: [{ packageId: 'mod:pub.one', displayName: 'One' }],
-      bridgeReleaseId: 'release-1',
-      bridgeGeneration: 3,
+      bridgeSession: { releaseId: 'release-1', generation: 3 },
     });
   });
 

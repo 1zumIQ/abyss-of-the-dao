@@ -3,12 +3,13 @@ import {
   type WorkshopTavernInstallationInspectionV1,
   type WorkshopTavernInstallationRecordV1,
   type WorkshopTavernMigrationPackages,
+  type WorkshopTavernMigrationSwitches,
 } from '@daoyuan/domain/tavern';
 
 export type WorkshopMigrationSource = Readonly<{
   record: WorkshopTavernInstallationRecordV1 | null;
   handle: string;
-  switches?: NonNullable<WorkshopTavernInstallationInspectionV1['switchSources']>[number]['switches'];
+  switches?: WorkshopTavernMigrationSwitches;
   /** The owner card's name when known, else the Worldbook's. */
   label: string;
   /** Only manually installed packages move; dependencies resolve again on this card. */

@@ -27,7 +27,7 @@ import {
   type LocalPreviewInteractionSwitchActionV1,
 } from '@daoyuan/previewer/view-model';
 
-import { LocalPreviewEntryContentDiff, type LocalPreviewEntryContentDiffProps } from '../LocalPreviewEntryContentDiff';
+import { LocalPreviewEntryContentDiff, type LocalPreviewEntryContentLoaders } from '../LocalPreviewEntryContentDiff';
 import { enabledLabel, entryFacts, entryKindLabel, entryTitle } from '../entry-presentation';
 import { localPreviewNodeLabelText } from '../node-label-text';
 import { ConfigurationReplacementChanges } from './ConfigurationReplacementChanges';
@@ -64,7 +64,7 @@ export interface ConfigurationDetailActions {
     request: Readonly<{ nodeKind: LocalPreviewInteractionNodeV1['kind']; ownerId: string }>,
     options: Readonly<{ signal: AbortSignal }>,
   ): Promise<LocalPreviewInteractionNodeV1>;
-  loadEntryContentDetail: LocalPreviewEntryContentDiffProps['loadDetail'];
+  entryContent: LocalPreviewEntryContentLoaders;
   setPackageIntent(packageId: string, intent: PackageIntent): Promise<boolean>;
 }
 
@@ -289,7 +289,7 @@ export function ConfigurationItemDetail({
   revision,
   checking = false,
   loadNodeDetail,
-  loadEntryContentDetail,
+  entryContent,
   applySwitchAction,
   applyPackageContentAction,
   setPackageIntent,
@@ -824,8 +824,8 @@ export function ConfigurationItemDetail({
                   {bodyOpen ? (
                     <div className={styles.ent__diff}>
                       <ConfigurationReplacementChanges
-                        key={visible.requestKey}
-                        loadDetail={loadEntryContentDetail}
+                        key={`body:${visible.requestKey}`}
+                        loadDetail={entryContent.loadReplacementBody}
                         onClose={() => setOpenDiff(null)}
                         providers={providers.map(({ name: provider, version }) => `${provider} ${version}`)}
                         target={replacement.target}
@@ -836,12 +836,11 @@ export function ConfigurationItemDetail({
                   ) : restoreOpen ? (
                     <div className={styles.ent__diff}>
                       <ConfigurationReplacementChanges
-                        key={visible.requestKey}
-                        loadDetail={loadEntryContentDetail}
+                        key={`restore:${visible.requestKey}`}
+                        loadDetail={entryContent.loadRestoreChanges}
                         note={t(replacement ? 'restore.patchedNote' : 'restore.note')}
                         onClose={() => setOpenDiff(null)}
                         providers={[]}
-                        restore
                         target={restoring}
                         title={t('restore.changesTitle', { name })}
                       />
@@ -849,7 +848,7 @@ export function ConfigurationItemDetail({
                   ) : diffOpen && installedVersion !== null ? (
                     <div className={styles.ent__diff}>
                       <LocalPreviewEntryContentDiff
-                        loadDetail={loadEntryContentDetail}
+                        loadDetail={entryContent.loadEntryContent}
                         onClose={() => setOpenDiff(null)}
                         key={visible.requestKey}
                         request={{ packageId: node.ownerId, version: installedVersion, entryId: entry.entryId }}

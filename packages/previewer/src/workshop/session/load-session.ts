@@ -24,13 +24,7 @@ import type {
 
 import type { WorkshopPreviewRegistryResourceReader } from '@daoyuan/previewer/workshop/client/release-document-fetch';
 
-type WorkshopPreviewSessionModule = Readonly<{
-  createBrowserWorkshopPreviewSession(
-    registryBytes: WorkshopPreviewRegistryBytesPort,
-    workerFactory: WorkshopPreviewWorkerFactory,
-    registryResourceReader: WorkshopPreviewRegistryResourceReader,
-  ): WorkshopPreviewSession;
-}>;
+type WorkshopPreviewSessionModule = Pick<typeof import('./create-session'), 'createBrowserWorkshopPreviewSession'>;
 
 /**
  * Engine features the preview uses without a fallback: the resolver Worker and

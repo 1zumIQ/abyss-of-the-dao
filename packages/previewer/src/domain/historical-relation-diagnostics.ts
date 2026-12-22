@@ -1,5 +1,6 @@
 import { cardDlcs, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { alg, Graph } from '@dagrejs/graphlib';
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import {
   builtinDlcNode,
   directCardRelations,
@@ -9,7 +10,7 @@ import {
   type ResolutionRelation,
 } from '@daoyuan/domain/resolution/historical-relations';
 import semver from 'semver';
-import { isRegistryReleaseContentSupported, registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
+import { isRegistryReleaseInstallable, type RegistryAvailablePackageReleaseV6 } from '@daoyuan/domain/registry/snapshot';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
@@ -20,31 +21,26 @@ import type { LocalPreviewProposalStateV1 } from './proposal';
 import { deepFreezeLocalPreviewValue } from './actual-state';
 
 export function releaseSupportsCoreVersion(
-  release: { contentVersion?: number; counts?: Readonly<Record<string, number>>; dependencies: Readonly<Record<string, string>>; conflicts: Readonly<Record<string, string>> },
+  release: Pick<RegistryAvailablePackageReleaseV6, 'contentVersion' | 'counts' | 'dependencies' | 'conflicts'>,
   coreVersion: string,
 ): boolean {
-  if (release.contentVersion !== undefined && !isRegistryReleaseContentSupported({ contentVersion: release.contentVersion })) return false;
-  if (release.counts !== undefined && registryReleaseRuntimeEntryCount(release.counts) === 0) return false;
+  if (!isRegistryReleaseInstallable(release)) return false;
   const card = directCardRelations(normalizeReleaseRelations(release, { coreVersion }), coreVersion);
   return card.coreSupported && card.builtinsOffered && !card.blocked;
 }
 
-type LocalPreviewHistoricalRelationKindV1 = 'dependency' | 'conflict';
-
 /**
- * `component` names a card component of a release published before the
- * single core; it appears only as the target of a conflict that makes that
- * release ineligible.
+ * What a relation can name: a node, or `component`, a card component of a
+ * release published before the single core. A component is never a node; it
+ * appears only as the missing target of a conflict that makes that release
+ * ineligible.
  */
-type LocalPreviewHistoricalRelationNodeKindV1 = 'core' | 'package' | 'component';
+export const localPreviewRelationTargetKinds = ['core', 'package', 'component'] as const;
+export type LocalPreviewRelationTargetKind = typeof localPreviewRelationTargetKinds[number];
 
 type LocalPreviewHistoricalRelationVerificationV1 =
   | 'verified'
   | 'core-unverified';
-
-type LocalPreviewHistoricalRelationPresenceV1 =
-  | 'installed'
-  | 'unverified';
 
 export type LocalPreviewHistoricalRelationSatisfactionV1 =
   | 'satisfied'
@@ -66,14 +62,14 @@ export type LocalPreviewHistoricalRelationDiagnosticCodeV1 =
   typeof localPreviewHistoricalRelationDiagnosticCodesV1[number];
 
 export type LocalPreviewHistoricalRelationV1 = Readonly<{
-  kind: LocalPreviewHistoricalRelationKindV1;
+  kind: WorkshopRelationKind;
   declaredBy: Readonly<{
-    kind: LocalPreviewHistoricalRelationNodeKindV1;
+    kind: LocalPreviewRelationTargetKind;
     id: string;
     version: string;
   }>;
   target: Readonly<{
-    kind: LocalPreviewHistoricalRelationNodeKindV1;
+    kind: LocalPreviewRelationTargetKind;
     id: string;
     version: string | null;
   }>;
@@ -85,7 +81,6 @@ export type LocalPreviewHistoricalRelationV1 = Readonly<{
    * Absent when only the target itself was declared.
    */
   declaredAs?: readonly string[];
-  presence: LocalPreviewHistoricalRelationPresenceV1;
   satisfaction: LocalPreviewHistoricalRelationSatisfactionV1;
   verification: LocalPreviewHistoricalRelationVerificationV1;
   diagnosticCode: Exclude<
@@ -111,14 +106,14 @@ export type LocalPreviewHistoricalRelationAnalysisV1 = Readonly<{
 }>;
 
 type HistoricalRelationNode = Readonly<{
-  kind: LocalPreviewHistoricalRelationNodeKindV1;
+  kind: LocalPreviewRelationTargetKind;
   id: string;
   version: string | null;
   exactRelationAuthority: boolean;
 }>;
 
 /** One constraint as this card reads it, with the component it was declared as. */
-type CardRelation = ResolutionRelation & Readonly<{ kind: LocalPreviewHistoricalRelationKindV1; declaredAs?: readonly string[] }>;
+type CardRelation = ResolutionRelation & Readonly<{ kind: WorkshopRelationKind; declaredAs?: readonly string[] }>;
 
 type RelationMaps = Readonly<{
   relations: readonly CardRelation[];
@@ -126,7 +121,8 @@ type RelationMaps = Readonly<{
   ineligible: readonly ResolutionRelation[];
 }>;
 
-function targetKind(id: string): LocalPreviewHistoricalRelationNodeKindV1 {
+/** The kind of a resolution or relation ID. */
+export function localPreviewRelationTargetKind(id: string): LocalPreviewRelationTargetKind {
   return id === DAOYUAN_CORE_ID
     ? 'core'
     : workshopPackageTypeOf(id) !== undefined ? 'package' : 'component';
@@ -181,18 +177,18 @@ function relationMaps(
 ): RelationMaps | null {
   // The core relates to nothing; only packages declare relations.
   if (node.version === null || node.kind !== 'package') return null;
-  const card = index.current.cardManifests.find(item => item.coreVersion === node.version);
+  const lookup = pinnedRegistryLookupV1(index.current);
+  const card = lookup.manifest(node.version);
   if (card && cardDlcs(card.coreVersion).some(item => item.packageId === node.id)) {
     const { dependencies } = builtinDlcNode(node.id, node.version);
     return { relations: dependencies.map(relation => ({ kind: 'dependency', ...relation })), ineligible: [] };
   }
-  const lookup = pinnedRegistryLookupV1(index.current);
   const registryPackage = lookup.registryPackage(node.id);
   const release = registryPackage && lookup.release(registryPackage, node.version);
   if (!release) return null;
   // Identical constraints count once, as resolution counts them, with every
   // component that declared them.
-  const relations = new Map<string, { kind: LocalPreviewHistoricalRelationKindV1; targetId: string; range: string; declaredAs: string[] }>();
+  const relations = new Map<string, { kind: WorkshopRelationKind; targetId: string; range: string; declaredAs: string[] }>();
   const ineligible: ResolutionRelation[] = [];
   for (const { kind, declaredId, range, targetIds } of interpretReleaseRelations(release, coreVersion ? { coreVersion } : undefined)) {
     if (!targetIds.length) ineligible.push({ targetId: declaredId, range });
@@ -211,12 +207,6 @@ function relationMaps(
   };
 }
 
-function relationPresence(
-  source: HistoricalRelationNode,
-): LocalPreviewHistoricalRelationPresenceV1 {
-  return source.exactRelationAuthority ? 'installed' : 'unverified';
-}
-
 function versionSatisfies(version: string | null, range: string): boolean | null {
   if (
     version === null
@@ -229,14 +219,12 @@ function versionSatisfies(version: string | null, range: string): boolean | null
 }
 
 function relationSatisfaction(
-  kind: LocalPreviewHistoricalRelationKindV1,
-  presence: LocalPreviewHistoricalRelationPresenceV1,
+  kind: WorkshopRelationKind,
   target: HistoricalRelationNode | undefined,
   range: string,
   verification: LocalPreviewHistoricalRelationVerificationV1,
 ): LocalPreviewHistoricalRelationSatisfactionV1 {
   if (verification === 'core-unverified') return 'unverified';
-  if (presence === 'unverified') return presence;
 
   if (kind === 'dependency') {
     if (!target) return 'missing';
@@ -304,14 +292,12 @@ function buildRelations(
 
     for (const { kind, targetId, range, declaredAs } of maps.relations) {
       const target = nodesById.get(targetId);
-      const relationTargetKind = targetKind(targetId);
+      const relationTargetKind = localPreviewRelationTargetKind(targetId);
       const verification = coreRelationsUnverified && relationTargetKind === 'core'
         ? 'core-unverified' as const
         : 'verified' as const;
-      const presence = relationPresence(source);
       const satisfaction = relationSatisfaction(
         kind,
-        presence,
         target,
         range,
         verification,
@@ -330,25 +316,21 @@ function buildRelations(
         },
         range,
         ...(declaredAs !== undefined && { declaredAs }),
-        presence,
         satisfaction,
         verification,
         diagnosticCode: diagnosticCode(satisfaction),
       });
     }
     // An unknown or mixed component cannot safely be excluded.
-    const presence = relationPresence(source);
     for (const { targetId: componentId, range } of maps.ineligible) {
-      const satisfaction = presence === 'unverified' ? 'unverified' as const : 'ineligible' as const;
       relations.push({
         kind: 'conflict',
         declaredBy: { kind: source.kind, id: source.id, version: source.version },
         target: { kind: 'component', id: componentId, version: null },
         range,
-        presence,
-        satisfaction,
+        satisfaction: 'ineligible',
         verification: 'verified',
-        diagnosticCode: diagnosticCode(satisfaction),
+        diagnosticCode: diagnosticCode('ineligible'),
       });
     }
   }

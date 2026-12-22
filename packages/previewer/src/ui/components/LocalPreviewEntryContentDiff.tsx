@@ -30,29 +30,31 @@ import styles from './local-preview-inspector.module.css';
 type MessageTranslator = (key: keyof typeof localPreviewExplorerMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewExplorerMessages, DEFAULT_LOCALE, key, params);
 
-type LocalPreviewEntryContentDetailRequestV1 = Readonly<{
+type LocalPreviewPackageEntryRequestV1 = Readonly<{
   packageId: string;
   version: string;
   entryId: string;
-}> | LocalPreviewTargetChangesRequest;
+}>;
 
-/** A built-in or patched entry: its combined body against the original, or what its planned restore changes. */
-type LocalPreviewTargetChangesRequest = Pick<LocalPreviewReplacementBody, 'target'> & Readonly<{ restore?: boolean }>;
+export type LoadDetail<Request, Detail> = (request: Request, options: Readonly<{ signal: AbortSignal }>) => Promise<Detail>;
 
-type LocalPreviewPackageEntryRequestV1 = Exclude<LocalPreviewEntryContentDetailRequestV1, LocalPreviewTargetChangesRequest>;
+/** Reads one entry's selected content when its panel opens. */
+export type LocalPreviewEntryContentLoaders = Readonly<{
+  /** A package entry against its installed version and original. */
+  loadEntryContent: LoadDetail<LocalPreviewPackageEntryRequestV1, LocalPreviewInteractionEntryContentDetailV1>;
+  /** A built-in or patched entry's combined body against the original. */
+  loadReplacementBody: LoadDetail<Pick<LocalPreviewReplacementBody, 'target'>, LocalPreviewReplacementBody>;
+  /** What an entry's planned restore changes. */
+  loadRestoreChanges: LoadDetail<Pick<LocalPreviewRestoreChanges, 'target'>, LocalPreviewRestoreChanges>;
+}>;
 
-export interface LocalPreviewEntryContentDiffProps {
-  /** A package entry's content against its installed version and original; a combined body opens elsewhere. */
+interface LocalPreviewEntryContentDiffProps {
   request: LocalPreviewPackageEntryRequestV1;
-  loadDetail(
-    request: LocalPreviewEntryContentDetailRequestV1,
-    options: Readonly<{ signal: AbortSignal }>,
-  ): Promise<LocalPreviewInteractionEntryContentDetailV1 | LocalPreviewReplacementBody | LocalPreviewRestoreChanges>;
+  loadDetail: LocalPreviewEntryContentLoaders['loadEntryContent'];
   /** Human-readable entry title; the raw entryId is not a display title. */
   title: string;
   onClose(): void;
 }
-
 
 export const contentFieldLabelKeys = {
   "worldbook.keys": "field_worldbook_keys",
@@ -172,9 +174,7 @@ export function LocalPreviewEntryContentDiff({
     onSuccess: (detail) => {
       startTransition(() => {
         React.addTransitionType('preview-entry');
-        setState('fields' in detail
-          ? { requestKey, status: 'ready', detail }
-          : { requestKey, status: 'failed', detail: null });
+        setState({ requestKey, status: 'ready', detail });
       });
     },
     // The panel shows the failed state, as before.
