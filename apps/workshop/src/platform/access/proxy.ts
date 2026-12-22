@@ -318,7 +318,7 @@ export function createWorkshopAccessProxy(
       });
       const databaseConsumer = routeClass === 'registry-artifact-consumer'
         || (routeClass === 'monitoring-machine'
-          && isPathOrDescendant(request.nextUrl.pathname, WORKSHOP_READINESS_ROOT_PATH));
+          && request.nextUrl.pathname !== WORKSHOP_HEALTHZ_PATH);
       let checkDatabaseAdmission = databaseConsumer;
       if (databaseConsumer) {
         try {
@@ -343,7 +343,7 @@ export function createWorkshopAccessProxy(
       }
 
       const access = yield* portStep(() => dependencies.readAccess(request, environment, {
-        // Artifact and readiness handlers retain their own credential
+        // Artifact, readiness and database column handlers retain their own credential
         // verification. Flag admission never replaces those owners.
         allowAnonymous: checkDatabaseAdmission,
       }));

@@ -23,7 +23,9 @@ reads the target database's columns from the running Worker's
 `/workshop/api/healthz/database` and stops when a table or column the candidate's
 schema declares is missing. An unreadable answer also stops it; a running version
 that predates the route skips only this check. If the running version cannot
-answer because it is broken, roll it back first. The gate then checks the current
+answer because it is broken, roll it back first. While Production admission is
+closed for maintenance the route answers 403 and deployments stop, so reopen
+admission before deploying. The gate then checks the current
 signed Index against the bundled Card Data and resolver even when the Manifests
 are unchanged. A changed pointer repeats the check. A 404 alone
 cannot bootstrap a Registry. Confirming first use requires read access to the

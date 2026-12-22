@@ -38,13 +38,14 @@ it('refuses a version that reads a column its database lacks, and names it', asy
     .rejects.toThrow(`${table}.publisher_projection_changed`);
 });
 
-it.each([401, 403, 404])('lets the first version with the route replace one that answers %i', async (status) => {
+it.each([401, 404])('lets the first version with the route replace one that answers %i', async (status) => {
   const response = new Response(null, { status, headers: { 'X-Daoyuan-Zone': 'workshop' } });
   await expect(proveWorkshopDatabase(origin, running(response))).resolves.toBe('unsupported');
 });
 
 it.each([
-  ['an edge refusal the Worker never saw', new Response(null, { status: 403 })],
+  ['an edge refusal the Worker never saw', new Response(null, { status: 401 })],
+  ['Production closed for maintenance', new Response(null, { status: 403, headers: { 'X-Daoyuan-Zone': 'workshop' } })],
   ['an unavailable database', new Response(null, { status: 503, headers: { 'X-Daoyuan-Zone': 'workshop' } })],
   ['an unreadable answer', Response.json({ schemaVersion: 1, data: 'none' })],
 ])('refuses %s', async (_case, response) => {
