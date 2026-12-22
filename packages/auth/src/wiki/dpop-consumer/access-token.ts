@@ -2,13 +2,10 @@ import 'server-only';
 
 import { randomBytes } from 'node:crypto';
 import {
-  DPOP_ACCESS_TOKEN_SCHEMA_VERSION,
   DPOP_ACCESS_TOKEN_TYPE,
   createDpopAccessTokenClaims,
   deriveDpopAccessTokenKey,
-  verifyDpopAccessToken,
   type DpopConsumerPolicy,
-  type VerifiedDpopAccessToken,
   type DpopTokenKeyConfig,
 } from '@daoyuan/auth/server/dpop-consumer';
 import { SignJWT } from 'jose';
@@ -17,9 +14,6 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 type RandomBytes = (size: number) => Uint8Array;
-
-export { DPOP_ACCESS_TOKEN_SCHEMA_VERSION };
-export type { VerifiedDpopAccessToken };
 
 export const mintDpopConsumerAccessToken = Effect.fn('auth.mint-dpop-consumer-access-token')(function* (
   policy: DpopConsumerPolicy,
@@ -48,17 +42,3 @@ export const mintDpopConsumerAccessToken = Effect.fn('auth.mint-dpop-consumer-ac
     expiresAt: new Date(claims.exp * 1_000).toISOString(),
   };
 });
-
-export function verifyDpopConsumerAccessToken(
-  accessToken: string,
-  policy: DpopConsumerPolicy,
-  config: DpopTokenKeyConfig,
-  now = new Date(),
-): Effect.Effect<VerifiedDpopAccessToken | null> {
-  return verifyDpopAccessToken(
-    accessToken,
-    policy,
-    config,
-    { now: () => now },
-  );
-}

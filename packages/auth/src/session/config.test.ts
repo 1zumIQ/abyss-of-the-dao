@@ -15,7 +15,7 @@ describe('shared Auth session configuration', () => {
     ['production', true, '__Host-daoyuan-session'],
   ] as const)('derives fixed cookie ownership for %s', (environment, secure, cookieName) => {
     expect(parseAuthSessionRuntimeConfigSchema({
-      VERCEL_ENV: environment,
+      DAOYUAN_ENVIRONMENT: environment,
       DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
     }).config).toMatchObject({
       environment,
@@ -33,7 +33,7 @@ describe('shared Auth session configuration', () => {
     ['nonzero unused bits', SESSION_SECRET.replace(/M=$/u, 'N=')],
   ])('rejects a session secret with %s', (_case, secret) => {
     expect(parseAuthSessionRuntimeConfigSchema({
-      VERCEL_ENV: 'preview',
+      DAOYUAN_ENVIRONMENT: 'preview',
       DAOYUAN_AUTH_SESSION_SECRET: secret,
     })).toEqual({ config: null, invalidVariables: ['DAOYUAN_AUTH_SESSION_SECRET'] });
   });
@@ -41,7 +41,7 @@ describe('shared Auth session configuration', () => {
   it('rejects malformed config without exposing the secret', () => {
     const malformed = 'must-not-leak';
     const parsed = parseAuthSessionRuntimeConfigSchema({
-      VERCEL_ENV: 'preview',
+      DAOYUAN_ENVIRONMENT: 'preview',
       DAOYUAN_AUTH_SESSION_SECRET: malformed,
     });
     expect(parsed).toEqual({
@@ -49,12 +49,12 @@ describe('shared Auth session configuration', () => {
       invalidVariables: ['DAOYUAN_AUTH_SESSION_SECRET'],
     });
     expect(() => readAuthSessionRuntimeConfig({
-      VERCEL_ENV: 'preview',
+      DAOYUAN_ENVIRONMENT: 'preview',
       DAOYUAN_AUTH_SESSION_SECRET: malformed,
     })).toThrow('Authentication session runtime is unavailable');
     try {
       readAuthSessionRuntimeConfig({
-        VERCEL_ENV: 'preview',
+        DAOYUAN_ENVIRONMENT: 'preview',
         DAOYUAN_AUTH_SESSION_SECRET: malformed,
       });
     } catch (error) {
@@ -69,7 +69,7 @@ describe('shared Auth session configuration', () => {
     ['development', 'http://localhost:3000'],
   ] as const)('accepts the canonical %s Auth origin %s', (environment, authOrigin) => {
     expect(parseAuthOriginRuntimeConfigSchema({
-      VERCEL_ENV: environment,
+      DAOYUAN_ENVIRONMENT: environment,
       DAOYUAN_AUTH_ORIGIN: authOrigin,
     })).toEqual({
       config: { authOrigin },
@@ -85,7 +85,7 @@ describe('shared Auth session configuration', () => {
     ['development', ' https://daoyuan.example'],
   ] as const)('rejects the non-canonical %s Auth origin %s', (environment, authOrigin) => {
     expect(parseAuthOriginRuntimeConfigSchema({
-      VERCEL_ENV: environment,
+      DAOYUAN_ENVIRONMENT: environment,
       DAOYUAN_AUTH_ORIGIN: authOrigin,
     })).toEqual({
       config: null,

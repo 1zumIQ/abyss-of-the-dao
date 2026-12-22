@@ -2,6 +2,7 @@ import 'server-only';
 
 import { parseOAuthCallbackQuery, type OAuthCallbackQuery } from './callback-query';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
+import { readCookie } from '@daoyuan/auth/session/server';
 import * as Effect from 'effect/Effect';
 import { decryptOAuthState, oauthStateCookieName, type OAuthState } from './oauth-state';
 
@@ -20,7 +21,7 @@ export const readOAuthCallbackContext = Effect.fn('auth.read-oauth-callback-cont
   if (!stateValue) return null;
 
   const cookieName = oauthStateCookieName(config, stateValue);
-  const token = readCookie(request.headers.get('cookie'), cookieName);
+  const token = readCookie(request, cookieName);
   if (!token) return null;
 
   const state = yield* decryptOAuthState(token, config).pipe(
@@ -30,14 +31,3 @@ export const readOAuthCallbackContext = Effect.fn('auth.read-oauth-callback-cont
   if (state === null || state.state !== stateValue) return null;
   return { cookieName, query: { ...query, state: stateValue }, state };
 });
-
-function readCookie(header: string | null, name: string): string | null {
-  if (!header) return null;
-  for (const part of header.split(';')) {
-    const separator = part.indexOf('=');
-    if (separator < 1 || part.slice(0, separator).trim() !== name) continue;
-    const value = part.slice(separator + 1).trim();
-    return value || null;
-  }
-  return null;
-}

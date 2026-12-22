@@ -2,11 +2,9 @@ import {
   EXTERNAL_AUTH_HOST_SOURCE,
   decodeExternalAuthCapabilityRequest,
   decodeExternalAuthOpenRequest,
-  dpopAttemptIdSchema,
   encodeExternalAuthHostCapability,
   encodeExternalAuthOpenFailure,
-  isExternalAuthAttemptId,
-  isExternalAuthEmbedReturnTo,
+  readAuthAttemptStartUrl,
   workshopAuthRecoveryCodec,
   type ExternalAuthNavigator,
 } from '@daoyuan/auth/contracts';
@@ -62,48 +60,9 @@ function createBridgeId(surfaceWindow: Window): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function hasExactQuery(url: URL, expectedKeys: readonly string[]): boolean {
-  const keys = [...url.searchParams.keys()];
-  if (keys.length !== expectedKeys.length) return false;
-  const expected = new Set(expectedKeys);
-  return keys.every((key) => (
-    expected.has(key) && url.searchParams.getAll(key).length === 1
-  ));
-}
-
 export function isAllowedExternalAuthStartUrl(href: string, appOrigin: string): boolean {
-  const normalizedOrigin = normalizeHttpOrigin(appOrigin);
-  if (!normalizedOrigin) return false;
-  try {
-    const url = new URL(href);
-    if (
-      url.origin !== normalizedOrigin
-      || url.username
-      || url.password
-      || url.pathname !== '/api/auth/discord/start'
-      || url.hash
-    ) return false;
-
-    if (url.searchParams.get('mode') === 'dpop') {
-      return hasExactQuery(url, ['mode', 'attemptId'])
-        && dpopAttemptIdSchema.safeParse(url.searchParams.get('attemptId')).success;
-    }
-    if (
-      !hasExactQuery(url, ['surface', 'mode', 'returnTo', 'attemptId'])
-      || url.searchParams.get('surface') !== 'embed'
-      || url.searchParams.get('mode') !== 'external'
-    ) return false;
-    const attemptId = url.searchParams.get('attemptId');
-    const returnTo = url.searchParams.get('returnTo');
-    if (!isExternalAuthAttemptId(attemptId) || !isExternalAuthEmbedReturnTo(returnTo)) {
-      return false;
-    }
-    const returnUrl = new URL(returnTo, normalizedOrigin);
-    return returnUrl.origin === normalizedOrigin
-      && `${returnUrl.pathname}${returnUrl.search}${returnUrl.hash}` === returnTo;
-  } catch {
-    return false;
-  }
+  const origin = normalizeHttpOrigin(appOrigin);
+  return origin !== null && readAuthAttemptStartUrl(href, origin) !== null;
 }
 
 function defaultNavigator(surfaceWindow: Window): ExternalAuthNavigator {

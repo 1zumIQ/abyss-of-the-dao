@@ -7,6 +7,7 @@ import type {
 } from '@daoyuan/auth/contracts';
 import {
   getDpopConsumerPolicy,
+  readDpopProofHeader,
   verifyDpopGrant,
   verifyDpopGrantExchangeProof,
   type DpopConsumerReplayPort,
@@ -17,8 +18,6 @@ import type { SiteRequestLimiter } from '@daoyuan/redis/server';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { mintDpopConsumerAccessToken } from './access-token';
-
-const MAX_DPOP_PROOF_CHARS = 8_192;
 
 export type DpopTokenExchangeResult =
   | Readonly<{
@@ -32,17 +31,6 @@ export type DpopTokenExchangeResult =
       retryAfterSeconds?: number;
     }>;
 
-function readDpopProof(request: Request): string | null {
-  const proof = request.headers.get('dpop');
-  return (
-    proof
-    && proof.length <= MAX_DPOP_PROOF_CHARS
-    && !proof.includes(',')
-  )
-    ? proof
-    : null;
-}
-
 export const exchangeDpopConsumerToken = Effect.fn('auth.exchange-dpop-consumer-token')(function* (
   request: Request,
   input: DpopTokenExchangeRequest,
@@ -53,7 +41,7 @@ export const exchangeDpopConsumerToken = Effect.fn('auth.exchange-dpop-consumer-
   }>,
   now: Date = new Date(),
 ): Effect.fn.Return<DpopTokenExchangeResult, unknown> {
-  const proof = readDpopProof(request);
+  const proof = readDpopProofHeader(request);
   if (!proof) return { kind: 'error', error: 'invalid-dpop-proof' };
 
   const grant = yield* verifyDpopGrant(

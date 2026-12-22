@@ -2,17 +2,13 @@ import 'server-only';
 
 export {
   DPOP_CONSUMER_POLICIES,
-  DPOP_CONSUMER_POLICY_SCHEMA_VERSION,
   DPOP_PROOF_CLOCK_SKEW_SECONDS,
   DPOP_PROOF_MAX_AGE_SECONDS,
   DPOP_PROOF_REPLAY_TTL_SECONDS,
   WIKI_APPLAUSE_CONSUMER_POLICY,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
-  dpopConsumerPolicySchema,
   getDpopConsumerPolicy,
-  matchesDpopConsumerResource,
   type DpopConsumerPolicy,
-  type DpopConsumerResource,
 } from './policy';
 export {
   createDpopProofReplayKey,
@@ -32,17 +28,16 @@ export {
   deriveDpopAccessTokenKey,
   deriveDpopGrantKey,
   dpopAccessTokenClaimsSchema,
-  dpopTokenIssuer,
   verifyDpopAccessToken,
   verifyDpopGrant,
   type DpopAccessTokenClaims,
   type DpopGrantClaims,
   type DpopTokenKeyConfig,
-  type VerifiedDpopAccessToken,
   type VerifiedDpopGrant,
 } from './tokens';
 export {
   authenticateDpopConsumerRequest,
+  readDpopProofHeader,
   verifyDpopGrantExchangeProof,
   type DpopConsumerAuthentication,
   type DpopProofVerification,

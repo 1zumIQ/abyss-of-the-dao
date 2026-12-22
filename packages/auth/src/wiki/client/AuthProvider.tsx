@@ -24,6 +24,7 @@ import {
   type AuthSessionResponse,
   type AuthStatus,
   type ConsumerPolicyId,
+  hasConsumerAuthorization,
 } from '@daoyuan/auth/contracts';
 import {
   createContext,
@@ -206,12 +207,8 @@ export function AuthProvider({
       }
       if (outcome.kind === 'superseded') {
         const latest = facade.getSnapshot();
-        const authorized = Boolean(
-          latest.session
-          || latest.consumerAuthorizations.some(
-            (authorization) => authorization.consumerPolicyId === consumerPolicyId,
-          ),
-        );
+        const authorized = latest.session !== undefined
+          || hasConsumerAuthorization(latest.consumerAuthorizations, consumerPolicyId);
         if (authorized) {
           promptConsumerPolicyId.current = undefined;
           setPrompt((current) => ({
@@ -273,9 +270,7 @@ export function AuthProvider({
     const consumerPolicyId = promptConsumerPolicyId.current;
     if (
       !consumerPolicyId
-      || (!session && !snapshot.consumerAuthorizations.some(
-        (authorization) => authorization.consumerPolicyId === consumerPolicyId,
-      ))
+      || (!session && !hasConsumerAuthorization(snapshot.consumerAuthorizations, consumerPolicyId))
     ) return;
     promptConsumerPolicyId.current = undefined;
     setPrompt((current) => ({
@@ -346,12 +341,9 @@ export function AuthProvider({
     consumerPolicyId: ConsumerPolicyId,
   ): Promise<boolean> => {
     const current = facade.getSnapshot();
-    if (
-      current.session
-      || current.consumerAuthorizations.some(
-        (authorization) => authorization.consumerPolicyId === consumerPolicyId,
-      )
-    ) return Promise.resolve(true);
+    if (current.session || hasConsumerAuthorization(current.consumerAuthorizations, consumerPolicyId)) {
+      return Promise.resolve(true);
+    }
     return requestConsumerPrompt(consumerPolicyId, 'required');
   }, [facade, requestConsumerPrompt]);
 

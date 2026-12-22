@@ -3,15 +3,14 @@ import 'server-only';
 import type { AuthSessionResponse } from '@daoyuan/auth/contracts';
 import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import {
-  AUTH_SESSION_PRIMARY_ONLY,
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
   inspectRequestSession as inspectSharedRequestSession,
   readRequestSession as readSharedRequestSession,
+  toAuthSessionResponse as toSharedAuthSessionResponse,
   type DiscordSession,
   type RequestSession,
   type RequestSessionInspection,
 } from '@daoyuan/auth/session/server';
-
 
 export function inspectRequestSession(
   request: Request,
@@ -43,28 +42,6 @@ export function readRequestSession(
   );
 }
 
-export function readPrimaryRequestSession(
-  request: Request,
-  config: AuthSessionRuntimeConfig,
-  now = new Date(),
-): Promise<RequestSession | null> {
-  return readSharedRequestSession(
-    request,
-    config,
-    now,
-    AUTH_SESSION_PRIMARY_ONLY,
-  );
-}
-
 export function toAuthSessionResponse(session: DiscordSession): AuthSessionResponse {
-  return {
-    authenticated: true,
-    profile: {
-      username: session.username,
-      displayName: session.displayName,
-      avatarUrl: session.avatarHash ? '/api/auth/discord/avatar' : null,
-    },
-    sessionKey: session.sessionKey,
-    expiresAt: new Date(session.expiresAt * 1000).toISOString(),
-  };
+  return toSharedAuthSessionResponse(session, session.avatarHash ? '/api/auth/discord/avatar' : null);
 }

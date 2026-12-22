@@ -4,12 +4,8 @@ import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { createEmbedGrant, type EmbedGrantRepository } from '@daoyuan/auth/wiki/embed-session';
+import { holdsExternalEmbedAuthCompletion } from '@daoyuan/auth/wiki/external-embed';
 import {
-  completeExternalEmbedAuthAttempt,
-  holdsExternalEmbedAuthCompletion,
-} from '@daoyuan/auth/wiki/external-embed';
-import {
-  completeDpopConsumerAttempt,
   holdsDpopConsumerCompletion,
   mintDpopConsumerGrant,
 } from '@daoyuan/auth/wiki/dpop-consumer';
@@ -216,12 +212,8 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
     error: 'cancelled' | 'failed',
   ): Effect.Effect<boolean, unknown> {
     return portStep(() => (attempt.mode === 'external'
-      ? completeExternalEmbedAuthAttempt(
-          attempt.attemptId, { ok: false, error }, dependencies.createExternalEmbedAttemptRepository(),
-        )
-      : completeDpopConsumerAttempt(
-          attempt.attempt, { ok: false, error }, dependencies.createDpopAttemptRepository(),
-        )));
+      ? dependencies.createExternalEmbedAttemptRepository().complete(attempt.attemptId, { ok: false, error })
+      : dependencies.createDpopAttemptRepository().complete(attempt.attempt, { ok: false, error })));
   }
 
   // A success write that throws may or may not have committed, and the polling
@@ -288,9 +280,7 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
       return {
         result: yield* relaySuccess('dpop-relay', {
           attempt: state,
-          complete: portStep(() => completeDpopConsumerAttempt(
-            attempt, completion, dependencies.createDpopAttemptRepository(),
-          )),
+          complete: portStep(() => dependencies.createDpopAttemptRepository().complete(attempt, completion)),
           fail: completeFailedAttempt(state, 'failed'),
           holds: openRepository(dependencies.createDpopAttemptRepository).pipe(
             Effect.flatMap((repository) => holdsDpopConsumerCompletion(attempt, completion, repository)),
@@ -308,9 +298,7 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
       return {
         result: yield* relaySuccess('external-relay', {
           attempt: state,
-          complete: portStep(() => completeExternalEmbedAuthAttempt(
-            attemptId, completion, dependencies.createExternalEmbedAttemptRepository(),
-          )),
+          complete: portStep(() => dependencies.createExternalEmbedAttemptRepository().complete(attemptId, completion)),
           fail: completeFailedAttempt(state, 'failed'),
           holds: openRepository(dependencies.createExternalEmbedAttemptRepository).pipe(
             Effect.flatMap((repository) => holdsExternalEmbedAuthCompletion(attemptId, completion, repository)),

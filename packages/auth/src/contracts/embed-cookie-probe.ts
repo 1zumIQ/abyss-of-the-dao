@@ -50,10 +50,3 @@ export function encodeEmbedCookieProbeResponse(value: EmbedCookieProbeResponse) 
   return embedCookieProbeResponseCodec.encode(value);
 }
 
-export function decodeEmbedCookieProbeResponse(
-  value: unknown,
-): EmbedCookieProbeResponse | null {
-  const decoded = embedCookieProbeResponseCodec.safeDecode(value);
-  return decoded.success ? decoded.data.data : null;
-}
-

@@ -10,9 +10,6 @@ import {
 
 export {
   EXTERNAL_EMBED_AUTH_ATTEMPT_TTL_SECONDS,
-  claimExternalEmbedAuthAttempt,
-  completeExternalEmbedAuthAttempt,
-  digestExternalAuthPollSecret,
   holdsExternalEmbedAuthCompletion,
 } from './external-attempt';
 export type {

@@ -1,12 +1,9 @@
 import 'server-only';
 
-import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
-import { AUTH_SESSION_TTL_SECONDS } from '@daoyuan/auth/session/server';
+import { OAUTH_STATE_TTL_SECONDS, type AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+import { AUTH_SESSION_TTL_SECONDS, authSessionCookieName, type AuthSessionSource } from '@daoyuan/auth/session/server';
 
 export const EMBED_COOKIE_PROBE_TTL_SECONDS = 60;
-
-/** Auth Cookies whose attributes follow the session runtime config's security mode. */
-export type AuthCookie = 'primary' | 'embed';
 
 type CookieResponse = {
   cookies: {
@@ -30,7 +27,7 @@ type CookieAttributes = {
   sameSite: 'lax' | 'none';
 };
 
-const AUTH_COOKIE_ATTRIBUTES: Record<AuthCookie, { maxAge: number; partitioned: boolean }> = {
+const AUTH_COOKIE_ATTRIBUTES: Record<AuthSessionSource, { maxAge: number; partitioned: boolean }> = {
   primary: { maxAge: AUTH_SESSION_TTL_SECONDS, partitioned: false },
   embed: { maxAge: AUTH_SESSION_TTL_SECONDS, partitioned: true },
 };
@@ -57,10 +54,6 @@ function writeCookie(
     maxAge: attributes.maxAge,
     ...(attributes.maxAge === 0 ? { expires: new Date(0) } : {}),
   });
-}
-
-function authCookieName(config: AuthSessionRuntimeConfig, cookie: AuthCookie): string {
-  return cookie === 'primary' ? config.primaryCookieName : config.embedCookieName;
 }
 
 /**
@@ -101,10 +94,10 @@ export function clearEmbedProbeCookie(
 export function setAuthCookie(
   response: CookieResponse,
   config: AuthSessionRuntimeConfig,
-  cookie: AuthCookie,
+  cookie: AuthSessionSource,
   value: string,
 ): void {
-  writeCookie(response, config, authCookieName(config, cookie), value, {
+  writeCookie(response, config, authSessionCookieName(config, cookie), value, {
     ...AUTH_COOKIE_ATTRIBUTES[cookie],
     sameSite: sessionSameSite(config),
   });
@@ -113,10 +106,10 @@ export function setAuthCookie(
 export function clearAuthCookies(
   response: CookieResponse,
   config: AuthSessionRuntimeConfig,
-  ...cookies: AuthCookie[]
+  ...cookies: AuthSessionSource[]
 ): void {
   for (const cookie of cookies) {
-    writeCookie(response, config, authCookieName(config, cookie), '', {
+    writeCookie(response, config, authSessionCookieName(config, cookie), '', {
       maxAge: 0,
       partitioned: AUTH_COOKIE_ATTRIBUTES[cookie].partitioned,
       sameSite: sessionSameSite(config),
@@ -130,7 +123,7 @@ export function setOAuthStateCookie(
   name: string,
   value: string,
 ): void {
-  writeCookie(response, config, name, value, { sameSite: 'lax', maxAge: 10 * 60 });
+  writeCookie(response, config, name, value, { sameSite: 'lax', maxAge: OAUTH_STATE_TTL_SECONDS });
 }
 
 export function clearOAuthStateCookie(

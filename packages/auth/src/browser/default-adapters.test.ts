@@ -257,7 +257,18 @@ describe('default DPoP token exchange HTTP adapter', () => {
     ));
 
     await expect(exchangeDpopToken()).resolves.toEqual({
-      kind: 'error', error: 'rate-limited', status: 429, retryAfterSeconds: 12,
+      kind: 'error', error: 'rate-limited', retryAfterSeconds: 12,
+    });
+  });
+
+  it('does not trust an exchange error under another status than its own', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(
+      encodeDpopTokenExchangeError({ error: 'reauth-required' }), { status: 403 },
+    ));
+
+    await expect(exchangeDpopToken()).resolves.toMatchObject({
+      kind: 'failure',
+      failure: { kind: 'terminal', stage: 'grant-exchange', reason: 'unexpected-http-status', status: 403 },
     });
   });
 });

@@ -1,6 +1,8 @@
 import type { AuthMessageKey } from './messages';
 import type {
   AuthSessionResponse,
+  AuthSessionUnauthenticatedReason,
+  AuthStatus,
   ConsumerPolicyId as ContractConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import type { RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
@@ -14,17 +16,7 @@ export type AuthSurface =
   | 'workshop-top-level'
   | 'workshop-tavern-iframe';
 
-export type AuthAccessClass = 'full-session' | 'consumer';
-export type AuthCapabilityState = 'available' | 'unavailable' | 'unknown';
 export type AuthNavigation = 'redirect' | 'popup' | 'external-browser';
-export type AuthSessionTransport = 'primary-cookie' | 'embed-cookie' | 'dpop';
-
-export type AuthCapabilities = Readonly<{
-  embedCookieRoundTrip: AuthCapabilityState;
-  dpopKey: AuthCapabilityState;
-  storageAccess: 'granted' | 'requestable' | 'unavailable' | 'unknown';
-  externalBrowser: AuthCapabilityState;
-}>;
 
 export type AuthPlan =
   | Readonly<{
@@ -38,19 +30,6 @@ export type AuthPlan =
       session: 'dpop';
       consumerPolicyId: ConsumerPolicyId;
     }>;
-
-export type AuthPlanInput = Readonly<{
-  surface: AuthSurface;
-  accessClass: AuthAccessClass;
-  capabilities: AuthCapabilities;
-  consumerPolicyId: ConsumerPolicyId | null;
-  preferredTopLevelNavigation: 'popup' | 'redirect';
-}>;
-
-export type AuthPlanDecision =
-  | Readonly<{ kind: 'selected'; plan: AuthPlan }>
-  | Readonly<{ kind: 'unavailable'; reason: 'capability-unavailable' }>
-  | Readonly<{ kind: 'indeterminate'; reason: 'capability-unknown' }>;
 
 export type AuthFailureStage =
   | 'capability-probe'
@@ -166,17 +145,6 @@ export type AuthFlowPhase =
   | 'failed'
   | 'cancelled';
 
-export type AuthenticatedContext = Readonly<{
-  kind: 'cookie-session';
-  transport: 'primary-cookie' | 'embed-cookie';
-  authorizationClass: 'full-session';
-}> | Readonly<{
-  kind: 'dpop-consumer';
-  transport: 'dpop';
-  authorizationClass: 'consumer';
-  consumerPolicyId: ConsumerPolicyId;
-}>;
-
 export type BrowserConsumerAuthorization = Readonly<{
   consumerPolicyId: ConsumerPolicyId;
   authorizationId: string;
@@ -191,13 +159,11 @@ export type BrowserAuthLoginResult =
       kind: 'authenticated';
       intent: BrowserAuthLoginIntent;
       session: AuthenticatedSession;
-      context: AuthenticatedContext;
     }>
   | Readonly<{
       kind: 'authorized';
       intent: BrowserAuthLoginIntent;
       authorization: BrowserConsumerAuthorization;
-      context: Extract<AuthenticatedContext, { kind: 'dpop-consumer' }>;
     }>
   | Readonly<{
       kind: 'failure';
@@ -216,7 +182,7 @@ export type BrowserAuthLoginResult =
     }>;
 
 export type BrowserAuthSnapshot = Readonly<{
-  status: 'unknown' | 'loading' | 'authenticated' | 'unauthenticated' | 'error';
+  status: AuthStatus;
   session?: AuthenticatedSession;
   /**
    * Increments for every authoritative session application, including a
@@ -244,12 +210,11 @@ export function isBrowserAuthLoginPending(flow: BrowserAuthSnapshot['flow']): bo
 export type BrowserAuthConsumerResult =
   | Readonly<{
       kind: 'authorized';
-      context: AuthenticatedContext;
       authorization?: BrowserConsumerAuthorization;
     }>
   | Readonly<{
       kind: 'unauthenticated';
-      reason: Extract<AuthSessionResponse, { authenticated: false }>['reason'];
+      reason: AuthSessionUnauthenticatedReason;
     }>
   | Readonly<{
       kind: 'failure';
@@ -262,7 +227,7 @@ export type BrowserAuthSessionResult =
   | Readonly<{ kind: 'authenticated'; session: AuthenticatedSession }>
   | Readonly<{
       kind: 'unauthenticated';
-      reason: Extract<AuthSessionResponse, { authenticated: false }>['reason'];
+      reason: AuthSessionUnauthenticatedReason;
     }>
   | Readonly<{
       kind: 'failure';

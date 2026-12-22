@@ -4,7 +4,7 @@ import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import {
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   decodeEmbedCookieProbeRequest,
-  decodeEmbedCookieProbeResponse,
+  embedCookieProbeResponseCodec,
   encodeEmbedCookieProbeRequest,
   encodeEmbedCookieProbeResponse,
 } from './embed-cookie-probe';
@@ -20,14 +20,14 @@ describe('embed Cookie capability probe contract', () => {
       operation: 'confirm',
       challenge: CHALLENGE,
     }))).toEqual({ operation: 'confirm', challenge: CHALLENGE });
-    expect(decodeEmbedCookieProbeResponse(encodeEmbedCookieProbeResponse({
+    expect(embedCookieProbeResponseCodec.decode(encodeEmbedCookieProbeResponse({
       operation: 'issued',
       challenge: CHALLENGE,
-    }))).toEqual({ operation: 'issued', challenge: CHALLENGE });
-    expect(decodeEmbedCookieProbeResponse(encodeEmbedCookieProbeResponse({
+    })).data).toEqual({ operation: 'issued', challenge: CHALLENGE });
+    expect(embedCookieProbeResponseCodec.decode(encodeEmbedCookieProbeResponse({
       operation: 'confirmed',
       cookieRoundTrip: 'unavailable',
-    }))).toEqual({
+    })).data).toEqual({
       operation: 'confirmed',
       cookieRoundTrip: 'unavailable',
     });
@@ -62,7 +62,7 @@ describe('embed Cookie capability probe contract', () => {
       data: { operation: 'confirmed', cookieRoundTrip: 'unknown' },
     },
   ])('rejects flat, future, and indeterminate responses', (value) => {
-    expect(decodeEmbedCookieProbeResponse(value)).toBeNull();
+    expect(embedCookieProbeResponseCodec.safeDecode(value).success).toBe(false);
   });
 
   it('pins the shipped v1 probe request and response bytes', () => {
@@ -77,11 +77,11 @@ describe('embed Cookie capability probe contract', () => {
       '{"schemaVersion":1,"data":{"operation":"confirm","challenge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}',
     )).toEqual({ operation: 'confirm', challenge: CHALLENGE });
     expect(decodeFrozenBytes(
-      { decode: decodeEmbedCookieProbeResponse },
+      { decode: (value: unknown) => embedCookieProbeResponseCodec.decode(value).data },
       '{"schemaVersion":1,"data":{"operation":"issued","challenge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}',
     )).toEqual({ operation: 'issued', challenge: CHALLENGE });
     expect(decodeFrozenBytes(
-      { decode: decodeEmbedCookieProbeResponse },
+      { decode: (value: unknown) => embedCookieProbeResponseCodec.decode(value).data },
       '{"schemaVersion":1,"data":{"operation":"confirmed","cookieRoundTrip":"available"}}',
     )).toEqual({ operation: 'confirmed', cookieRoundTrip: 'available' });
   });
