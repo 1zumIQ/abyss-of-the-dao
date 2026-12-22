@@ -10,7 +10,6 @@ import {
   type AgentKnowledgeSearchPageResponse,
   type AgentKnowledgeSearchResponse,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
-import { DEFAULT_VERSION_KEY, PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -24,14 +23,6 @@ const NO_STORE_HEADERS = Object.freeze({
   'Cache-Control': 'no-store',
   'CDN-Cache-Control': 'no-store',
 });
-const ALLOWED_QUERY_PARAMETERS = new Set([
-  'query',
-  'scope',
-  'version',
-  'limit',
-]);
-const publishedVersions = new Set<string>(PUBLISHED_VERSION_KEYS);
-
 type AgentKnowledgeSearchAvailability = Readonly<{
   /** Whether the deployment serves Agent output; a throw counts as disabled. */
   isEnabled(): boolean;
@@ -80,21 +71,20 @@ function readSearchInput(url: URL, paginated: boolean):
   | Readonly<{ status: 'success'; input: AgentKnowledgeSearchPageInput }>
   | Readonly<{ status: 'invalid-request' }>
   | Readonly<{ status: 'not-available' }> {
+  const schema = paginated ? agentKnowledgeSearchPageInputSchema : agentKnowledgeSearchInputSchema;
   for (const key of url.searchParams.keys()) {
-    if (
-      (!ALLOWED_QUERY_PARAMETERS.has(key) && !(paginated && key === 'cursor'))
-      || url.searchParams.getAll(key).length !== 1
-    ) {
+    if (!Object.hasOwn(schema.shape, key) || url.searchParams.getAll(key).length !== 1) {
       return { status: 'invalid-request' };
     }
   }
 
-  const version = url.searchParams.get('version') ?? DEFAULT_VERSION_KEY;
-  if (!publishedVersions.has(version)) return { status: 'not-available' };
+  const parameters = Object.fromEntries(url.searchParams);
+  // An unpublished version is missing content, not a malformed request.
+  if (!schema.shape.version.safeParse(parameters.version).success) return { status: 'not-available' };
 
-  const rawLimit = url.searchParams.get('limit');
+  const rawLimit = parameters.limit;
   if (
-    rawLimit !== null
+    rawLimit !== undefined
     && (
       !/^\d+$/u.test(rawLimit)
       || String(Number(rawLimit)) !== rawLimit
@@ -102,15 +92,9 @@ function readSearchInput(url: URL, paginated: boolean):
   ) {
     return { status: 'invalid-request' };
   }
-  const schema = paginated ? agentKnowledgeSearchPageInputSchema : agentKnowledgeSearchInputSchema;
   const decoded = schema.safeParse({
-    query: url.searchParams.get('query'),
-    ...(url.searchParams.has('scope')
-      ? { scope: url.searchParams.get('scope') }
-      : {}),
-    version,
-    ...(rawLimit === null ? {} : { limit: Number(rawLimit) }),
-    ...(url.searchParams.has('cursor') ? { cursor: url.searchParams.get('cursor') } : {}),
+    ...parameters,
+    ...(rawLimit === undefined ? {} : { limit: Number(rawLimit) }),
   });
   return decoded.success
     ? { status: 'success', input: decoded.data }

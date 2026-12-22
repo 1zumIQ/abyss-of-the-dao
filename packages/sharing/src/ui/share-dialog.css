@@ -6,8 +6,8 @@
   z-index: calc(var(--z-backdrop, 1000) + 10);
   display: grid;
   place-items: center;
-  background: var(--modal-backdrop, rgb(0 0 0 / 72%));
-  animation: c-share-dialog-fade 240ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  background: var(--modal-backdrop);
+  animation: c-share-dialog-fade 240ms var(--ease-out) both;
 }
 
 .c-share-dialog:focus {
@@ -15,7 +15,7 @@
 }
 
 .c-share-dialog {
-  animation: c-share-dialog-in 360ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  animation: c-share-dialog-in 360ms var(--ease-out) both;
   width: min(90vw, 25rem);
   max-block-size: calc(100dvh - 1.5rem);
   background: var(--panel-strong);

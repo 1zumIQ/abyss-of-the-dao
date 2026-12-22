@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type Locale } from '@daoyuan/i18n/core';
-import { generatedCatalogSource } from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import { findCharacterByName } from '@daoyuan/data/server/catalog';
 import type { SharePayload } from '@daoyuan/sharing/server';
 import { ogMessages } from './messages';
@@ -89,6 +89,7 @@ describe('OG image language', () => {
   const storedShare = (locale?: Locale): SharePayload => ({
     name: '林若悠',
     version: 'v51',
+    rev: 1,
     ...(locale ? { locale } : {}),
     createdAt: '2026-06-10T00:00:00.000Z',
   });

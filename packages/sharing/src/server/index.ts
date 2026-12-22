@@ -10,4 +10,4 @@ export {
   type ShareReader,
   type ShareStore,
 } from './share-repository';
-export { resolveStoredShare, storedShare } from './stored-share';
+export { storedShare } from './stored-share';

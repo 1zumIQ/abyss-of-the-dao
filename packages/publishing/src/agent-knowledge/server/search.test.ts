@@ -11,7 +11,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { VersionKey } from '@daoyuan/content/versioning';
-import { generatedCatalogSource } from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import { loadCharacterDataset, loadLoreCatalogIndex } from '@daoyuan/data/server/catalog';
 import { getServerCatalogSearchProvider } from '@daoyuan/data/search';
 import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';

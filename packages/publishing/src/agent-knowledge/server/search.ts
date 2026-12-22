@@ -3,6 +3,8 @@ import 'server-only';
 import {
   agentKnowledgeSearchResponseCodec,
   agentKnowledgeSearchPageResponseCodec,
+  agentKnowledgeEntryScopes,
+  type AgentKnowledgeEntryScope,
   type AgentKnowledgeResult,
   type AgentKnowledgeSearchInput,
   type AgentKnowledgeSearchPageInput,
@@ -19,7 +21,7 @@ import { characterPath } from '@daoyuan/content/character/routes';
 import { wikiEntrySearchKey } from '@daoyuan/content/search';
 import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
-import type { SearchHit } from '@daoyuan/search/ranking';
+import type { SearchUnavailableReason } from '@daoyuan/search/provider';
 
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { CharacterData } from '@daoyuan/content/character/domain';
@@ -29,9 +31,7 @@ import {
   getServerCatalogSearchProvider,
   type CatalogSearchAssets,
 } from '@daoyuan/data/search';
-import {
-  rankCatalogSearchItems,
-} from '@daoyuan/search/ranking';
+import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -50,20 +50,8 @@ type SearchCandidate = Readonly<{
   result: AgentKnowledgeResult;
 }>;
 
-type ScopeSearchResult = Readonly<{
-  candidates: readonly SearchCandidate[];
-  resource: Readonly<{ scope: 'characters' | 'lore'; generatedAt: string }>;
-  outcome:
-    | Readonly<{
-        status: 'success';
-        provider: 'orama' | 'substring';
-        hits: readonly SearchHit<string, 'orama' | 'substring'>[];
-      }>
-    | Readonly<{
-        status: 'unavailable';
-        reason: 'stale-resource' | 'provider-failed';
-      }>;
-}>;
+/** Everything one scope can find, before its search. */
+type ScopeKnowledge = Readonly<{ generatedAt: string; candidates: readonly SearchCandidate[] }>;
 
 export class WikiAgentKnowledgeSearchInvalidCursorError extends Error {
   constructor(options?: ErrorOptions) {
@@ -73,9 +61,9 @@ export class WikiAgentKnowledgeSearchInvalidCursorError extends Error {
 }
 
 export class WikiAgentKnowledgeSearchUnavailableError extends Error {
-  readonly reason: 'stale-resource' | 'provider-failed';
+  readonly reason: SearchUnavailableReason;
 
-  constructor(reason: 'stale-resource' | 'provider-failed', options?: ErrorOptions) {
+  constructor(reason: SearchUnavailableReason, options?: ErrorOptions) {
     super('Wiki Agent knowledge search is unavailable', options);
     this.name = 'WikiAgentKnowledgeSearchUnavailableError';
     this.reason = reason;
@@ -119,61 +107,53 @@ function projectCharacterCandidate(
   };
 }
 
-const searchCharacters = Effect.fn('publishing.search-characters')(function* (
-  sources: AgentKnowledgeSearchSources,
-  input: AgentKnowledgeSearchInput,
-  request?: Request,
-): Effect.fn.Return<ScopeSearchResult, unknown> {
-  // This uses the pure character dataset owner and projects the same public
-  // summary fields as Gallery. It deliberately does not import gallery-data,
-  // whose optional featured row owns Applause/Redis composition.
-  const dataset = yield* portStep(() => sources.catalog.getVersionDataset(input.version));
-  const candidates = dataset.characters.map((character) => (
-    projectCharacterCandidate(input.version, character)
-  ));
-  const provider = yield* portStep(() => getServerCatalogSearchProvider(sources.searchAssets, {
-    sourceVersion: input.version,
-    scope: 'characters',
-  }, candidates.map(({ key }) => key), request));
-  return {
-    candidates,
-    resource: { scope: 'characters', generatedAt: dataset.generatedAt },
-    outcome: (yield* portStep(() => provider.search(
-      input.query,
-      request?.signal ?? new AbortController().signal,
-    ))),
-  };
-});
+/** Each scope's entries, projected to the public summary the Wiki's own lists show. */
+const READ_SCOPE = {
+  // The pure character dataset, never gallery-data, whose optional featured
+  // row owns Applause and Redis composition.
+  characters: (catalog, version) => portStep(() => catalog.getVersionDataset(version)).pipe(
+    Effect.map(({ generatedAt, characters }) => ({
+      generatedAt,
+      candidates: characters.map((character) => projectCharacterCandidate(version, character)),
+    })),
+  ),
+  lore: (catalog, version) => portStep(() => catalog.getLoreIndexData(version)).pipe(
+    Effect.map(({ generatedAt, entries }) => ({
+      generatedAt,
+      candidates: entries.map((entry): SearchCandidate => ({
+        key: wikiEntrySearchKey('lore', builtinWikiEntryId(entry.id)),
+        result: {
+          kind: 'lore',
+          title: entry.title,
+          version,
+          canonicalPath: loreEntryPath(version, entry),
+          category: entry.category,
+          keys: [...entry.keys],
+        },
+      })),
+    })),
+  ),
+} satisfies Record<AgentKnowledgeEntryScope, (
+  catalog: AgentKnowledgeSearchSources['catalog'],
+  version: VersionKey,
+) => Effect.Effect<ScopeKnowledge, unknown>>;
 
-const searchLore = Effect.fn('publishing.search-lore')(function* (
+const searchScope = Effect.fn('publishing.search-scope')(function* (
   sources: AgentKnowledgeSearchSources,
+  scope: AgentKnowledgeEntryScope,
   input: AgentKnowledgeSearchInput,
   request?: Request,
-): Effect.fn.Return<ScopeSearchResult, unknown> {
-  const index = yield* portStep(() => sources.catalog.getLoreIndexData(input.version));
-  const candidates: SearchCandidate[] = index.entries.map((entry) => ({
-    key: wikiEntrySearchKey('lore', builtinWikiEntryId(entry.id)),
-    result: {
-      kind: 'lore',
-      title: entry.title,
-      version: input.version,
-      canonicalPath: loreEntryPath(input.version, entry),
-      category: entry.category,
-      keys: [...entry.keys],
-    },
-  }));
+) {
+  const { generatedAt, candidates } = yield* READ_SCOPE[scope](sources.catalog, input.version);
   const provider = yield* portStep(() => getServerCatalogSearchProvider(sources.searchAssets, {
     sourceVersion: input.version,
-    scope: 'lore',
+    scope,
   }, candidates.map(({ key }) => key), request));
-  return {
-    candidates,
-    resource: { scope: 'lore', generatedAt: index.generatedAt },
-    outcome: (yield* portStep(() => provider.search(
-      input.query,
-      request?.signal ?? new AbortController().signal,
-    ))),
-  };
+  const outcome = yield* portStep(() => provider.search(
+    input.query,
+    request?.signal ?? new AbortController().signal,
+  ));
+  return { candidates, resource: { scope, generatedAt }, outcome };
 });
 
 const searchCatalogKnowledge = Effect.fn('publishing.search-catalog-knowledge')(function* (
@@ -184,14 +164,11 @@ const searchCatalogKnowledge = Effect.fn('publishing.search-catalog-knowledge')(
   results: AgentKnowledgeResult[];
   resources: AgentKnowledgeSearchCursor['resources'];
 }>, unknown> {
-  const searches: Effect.Effect<ScopeSearchResult, unknown>[] = [];
-  if (input.scope === 'characters' || input.scope === 'all') {
-    searches.push(searchCharacters(sources, input, request));
-  }
-  if (input.scope === 'lore' || input.scope === 'all') {
-    searches.push(searchLore(sources, input, request));
-  }
-  const scopeResults = yield* Effect.all(searches, { concurrency: 'unbounded' });
+  const scopeResults = yield* Effect.forEach(
+    agentKnowledgeEntryScopes(input.scope),
+    (scope) => searchScope(sources, scope, input, request),
+    { concurrency: 'unbounded' },
+  );
   const unavailable = scopeResults.find(
     ({ outcome }) => outcome.status === 'unavailable'
       && outcome.reason === 'stale-resource',

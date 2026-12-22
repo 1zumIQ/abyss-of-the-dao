@@ -7,6 +7,7 @@ import {
   type AgentKnowledgeErrorCode,
   type AgentKnowledgeReadResponse,
   type AgentKnowledgeResult,
+  type AgentKnowledgeScope,
   type AgentKnowledgeSearchPageResponse,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
 import {
@@ -103,7 +104,7 @@ function responseError(response: Response, value: unknown): WikiAgentKnowledgeCl
 function assertSearchResultIdentity(
   result: AgentKnowledgeResult,
   expectedVersion: string,
-  expectedScope: 'characters' | 'lore' | 'all',
+  expectedScope: AgentKnowledgeScope,
   responseStatus: number,
 ): void {
   const target = parseAgentKnowledgeCanonicalPath(result.canonicalPath);
@@ -147,11 +148,9 @@ export function searchWikiAgentKnowledge(
     }
     const origin = resolveOrigin(options.origin);
     const url = new URL(AGENT_KNOWLEDGE_SEARCH_PAGE_API_PATH, origin);
-    url.searchParams.set('query', decodedInput.query);
-    url.searchParams.set('scope', decodedInput.scope);
-    url.searchParams.set('version', decodedInput.version);
-    url.searchParams.set('limit', String(decodedInput.limit));
-    if (decodedInput.cursor !== undefined) url.searchParams.set('cursor', decodedInput.cursor);
+    for (const [name, value] of Object.entries(decodedInput)) {
+      if (value !== undefined) url.searchParams.set(name, String(value));
+    }
 
     const response = yield* portStep(() => resolveFetch(options.fetch)(url, {
       method: 'GET',
