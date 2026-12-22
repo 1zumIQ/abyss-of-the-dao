@@ -11,6 +11,7 @@ export default {
       'shared-auth.external-auth-host',
       'domain.tavern',
       'monitoring.failure-limits',
+      'monitoring.failure-report',
       'rules.opening',
       'content.versioning',
       'content.workshop-identity',

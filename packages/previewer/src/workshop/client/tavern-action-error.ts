@@ -3,6 +3,7 @@
 import { DEFAULT_LOCALE, defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
 import {
   isWorkshopTavernLocalStateRefusal,
+  isWorkshopTavernRefusalAfterSubmission,
   type WorkshopTavernConflictOrigin,
   type WorkshopTavernFailureDiagnostic,
 } from '@daoyuan/domain/tavern';
@@ -14,20 +15,11 @@ import {
   WorkshopTavernSessionTerminatedError,
   isWorkshopTavernFinalReadbackDrift,
   isWorkshopTavernMutationOperation,
-  isWorkshopTavernRefusalAfterSubmission,
   workshopTavernApplyCompletion,
+  type WorkshopTavernBridgeOperation,
 } from './errors';
 
-export type WorkshopTavernAction =
-  | 'capture'
-  | 'prepare'
-  | 'apply'
-  | 'cancel'
-  | 'inspect'
-  | 'prepare-maintenance'
-  | 'prepare-reset'
-  | 'prepare-global-reset'
-  | 'apply-maintenance';
+export type WorkshopTavernAction = WorkshopTavernBridgeOperation;
 
 const tavernActionMessages = defineMessages({
   en: {
@@ -629,7 +621,7 @@ export function presentWorkshopTavernActionError(
   // A repair's binding write unlinks, so its refusal keeps the usual guidance.
   const bindingRefused = action === 'apply' && error.diagnostic?.field === 'worldbook-bindings'
     && error.diagnostic.reason === 'conflict-target-changed';
-  const afterSubmission = !error.partial && isWorkshopTavernRefusalAfterSubmission(error);
+  const afterSubmission = !error.partial && isWorkshopTavernRefusalAfterSubmission(error.evidence?.conflict);
   const uncertain = persistence?.completion === 'unknown' || persistence?.completion === 'partial-unknown' || afterSubmission;
   const named = conflictRecovery(error);
   const recovery = text(named ?? (cacheDiverged
@@ -668,33 +660,4 @@ export function presentWorkshopTavernActionError(
       ? text('runtimeVerificationFailed')
       : text(hostReadFailureMessageKey(error));
   return failed(message) + diagnostic + partial;
-}
-
-export function shouldReportWorkshopTavernActionError(
-  error: unknown,
-): boolean {
-  if (error instanceof WorkshopTavernSessionTerminatedError) return false;
-  // The frame withheld the request from a host that never offered it.
-  if (error instanceof WorkshopTavernBridgeTransportError && error.reason === 'unsupported') return false;
-  if (!(error instanceof WorkshopTavernBridgeActionError)) return true;
-  if (!error.partial && isWorkshopTavernLocalStateRefusal(error.diagnostic)) return false;
-  switch (error.controllerCode) {
-    case 'verification-failed':
-      return error.partial
-        || error.diagnostic?.field !== 'snapshot'
-        || error.diagnostic.reason !== 'size-limit-exceeded';
-    case 'apply-outcome-unknown':
-    case 'host-incompatible':
-    case 'input-invalid':
-    case 'partial-apply':
-    case 'write-failed':
-      return true;
-    case 'busy':
-    case 'cancelled':
-    case 'ownership-ambiguous':
-    case 'replay':
-    case 'session-invalid':
-    case 'stale':
-      return false;
-  }
 }

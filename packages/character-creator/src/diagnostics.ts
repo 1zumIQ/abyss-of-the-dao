@@ -1,8 +1,10 @@
 import type { $ZodIssue as ZodIssue } from 'zod/v4/core';
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
+import { formatFailureReport, type FailureReportFact } from '@daoyuan/monitoring/failure-report';
 import {
-  createHostFailureReport, createHostTraceId, createSurfaceFailureReporter, readHostFailure, readHostFailureEvidence, readHostOperationEnding, type HostOperationEnding,
+  createHostFailureReport, createHostTraceId, createSurfaceFailureReporter, hostOperationLabel, readHostFailure, readHostFailureEvidence, readHostFailureReason,
+  readHostOperationEnding, surfaceOperation, type HostOperationEnding,
   type HostFailureEvidence, type HostFailureReporter,
 } from '@daoyuan/tavern-runtime/host-operations';
 import { CreatorError, creatorMessageOf, type CreatorMessage, type CreatorMessageKey } from './i18n';
@@ -19,6 +21,7 @@ export type CreatorFailureOutcome =
 /**
  * A failure shown to the user. The rendered key is localized; `reason`,
  * `outcome` and `diagnostic` are stable English evidence that can be copied.
+ * The reason of a reportable failure is the one its Sentry event carries.
  */
 export type CreatorFailure = CreatorMessage & Readonly<{
   operation: CreatorOperation;
@@ -27,7 +30,7 @@ export type CreatorFailure = CreatorMessage & Readonly<{
   diagnostic: string;
   /**
    * The trace a reportable failure was logged and reported under: the Console
-   * line's `trace`, the copied report's `trace` and the Sentry event's
+   * line's `trace`, the copied report's `Diagnostic ID` and the Sentry event's
    * `daoyuan.failure_id`. Expected outcomes have none.
    */
   failureId?: string;
@@ -51,6 +54,9 @@ export function isCreatorFailure(value: CreatorFeedback | null | undefined): val
   return value !== null && value !== undefined && 'diagnostic' in value;
 }
 
+/** Names the Creator in the operation of every failure it reports. */
+const SURFACE = 'character creator';
+
 /**
  * Reportable Creator failures: the Console line, then the Workshop controller's
  * consented reporter on the Tavern page, under the trace the panel shows. The
@@ -58,22 +64,24 @@ export function isCreatorFailure(value: CreatorFeedback | null | undefined): val
  */
 const surfaceReporter = createSurfaceFailureReporter({
   label: 'DaoYuan Character Creator',
-  surface: 'character creator',
+  surface: SURFACE,
   start: () => globalThis.window,
   diagnostics: () => ({ creatorBuildId: characterCreatorBuildIdentity().buildId }),
 });
 
 /** Reports a host operation's failure when it is a defect rather than an expected outcome. */
 export const creatorHostFailureReporter: HostFailureReporter = (report) => {
-  if (isReportableCreatorFailure(report.error)) surfaceReporter(report);
+  if (classifyCreatorFailure(report.error).reportable) surfaceReporter(report);
 };
 
-/** The trace of the host operation each failure ended, for its copyable evidence. */
-const failureTraces = new WeakMap<object, string>();
+type FailureTrace = Readonly<{ operation: string; traceId: string }>;
 
-/** Records that `error` ended the host operation `traceId`; its report is already logged. */
-export function recordCreatorFailureTrace(error: unknown, traceId: string): void {
-  if (typeof error === 'object' && error !== null) failureTraces.set(error, traceId);
+/** The host operation each failure ended, for its copyable evidence. */
+const failureTraces = new WeakMap<object, FailureTrace>();
+
+/** Records that `error` ended this host operation, which already reported a reportable one. */
+export function recordCreatorFailureTrace(error: unknown, { operation, traceId }: FailureTrace): void {
+  if (typeof error === 'object' && error !== null) failureTraces.set(error, { operation, traceId });
 }
 
 /** A creator check, opening rule or storage outcome: expected failures with their own message. */
@@ -87,33 +95,21 @@ export function readCreatorOperationEnding(error: unknown): HostOperationEnding 
 }
 
 /**
- * Stable reason families: an expected host-operation ending, storage/rule
- * codes, a host failure in the causes, a known creator check, or an
- * unexpected error.
+ * The failure's reason and whether it is a defect worth a report. Expected
+ * endings, storage outcomes, opening rules and creator checks stay local and
+ * name their own code; any other failure has the reason its event carries.
  */
-function creatorFailureReason(error: unknown, evidence = readHostFailureEvidence(error)): string {
-  const links = [error, ...causeLinks(error)];
+function classifyCreatorFailure(
+  error: unknown,
+  evidence = readHostFailureEvidence(error),
+): Readonly<{ reason: string; reportable: boolean }> {
+  const local = (reason: string) => ({ reason, reportable: false });
   const ending = readCreatorOperationEnding(error);
-  if (ending) return `ended.${ending}`;
-  if (error instanceof OpeningStorageError) return `storage.${error.code}`;
-  if (error instanceof OpeningRuleError) return `rule.${error.code}`;
-  const hostFailure = links.map(readHostFailure).find((value) => value !== null);
-  if (hostFailure) return `host.${hostFailure.reason}`;
-  if (evidence.hostOperation === 'generate') return 'host.generate';
-  if (error instanceof CreatorError) return 'creator';
-  return 'unexpected';
-}
-
-/**
- * Host failures and unexpected errors are defects worth a console report;
- * expected endings, creator checks, rules and storage outcomes are not.
- */
-function isReportableCreatorFailure(error: unknown): boolean {
-  return isReportableReason(creatorFailureReason(error));
-}
-
-function isReportableReason(reason: string): boolean {
-  return reason === 'unexpected' || reason.startsWith('host.');
+  if (ending) return local(`ended.${ending}`);
+  if (error instanceof OpeningStorageError) return local(`storage.${error.code}`);
+  if (error instanceof OpeningRuleError) return local(`rule.${error.code}`);
+  if (error instanceof CreatorError && evidence.hostOperation !== 'generate' && readHostFailure(error) === null) return local('creator');
+  return { reason: readHostFailureReason(error), reportable: true };
 }
 
 /**
@@ -296,21 +292,18 @@ function causeChain(error: unknown): string[] {
   return lines;
 }
 
-/** Allowlisted host facts, so a pasted report matches the console's trace and evidence. */
-function hostEvidenceLines(error: unknown, evidence: HostFailureEvidence, traceId: string | undefined): string[] {
-  const reason = [error, ...causeLinks(error)].map(readHostFailure).find((value) => value !== null)?.reason;
-  return Object.entries({
-    trace: traceId,
-    'host.reason': reason,
-    'host.operation': evidence.hostOperation,
-    'host.phase': evidence.hostPhase,
-    'host.writeTarget': evidence.writeTarget,
-    'host.timeoutMs': evidence.timeoutMs,
-    'host.deadlineMs': evidence.deadlineMs,
-    'host.elapsedMs': evidence.elapsedMs,
-    'host.timerLagMs': evidence.timerLagMs,
-    'host.providerStatus': evidence.providerStatus,
-  }).flatMap(([key, value]) => value === undefined ? [] : [`${key}: ${value}`]);
+/** Allowlisted host facts, so a pasted report matches the event's evidence. */
+function hostFacts(evidence: HostFailureEvidence): readonly FailureReportFact[] {
+  return [
+    ['Host operation', evidence.hostOperation],
+    ['Host phase', evidence.hostPhase],
+    ['Write target', evidence.writeTarget],
+    ['Timeout (ms)', evidence.timeoutMs],
+    ['Deadline (ms)', evidence.deadlineMs],
+    ['Elapsed (ms)', evidence.elapsedMs],
+    ['Timer lag (ms)', evidence.timerLagMs],
+    ['Host HTTP status', evidence.providerStatus],
+  ];
 }
 
 /**
@@ -324,32 +317,37 @@ export function creatorFailureOf(
   context: { operation: CreatorOperation; outcome: CreatorFailureOutcome; subject?: Readonly<Record<string, string | number | null | undefined>> },
 ): CreatorFailure {
   const evidence = readHostFailureEvidence(error);
-  const reason = creatorFailureReason(error, evidence);
+  const { reason, reportable } = classifyCreatorFailure(error, evidence);
   const outcome = context.outcome === 'opening-pending' && evidence.hostOperation === 'generate'
     ? 'opening-awaiting-generation' : context.outcome;
   const message = creatorMessageOf(error, evidence.hostOperation === 'generate' ? 'Tavern could not generate the first turn.' : fallback);
   const build = characterCreatorBuildIdentity();
-  let traceId = typeof error === 'object' && error !== null ? failureTraces.get(error) : undefined;
-  if (traceId === undefined && isReportableReason(reason)) {
+  let trace = typeof error === 'object' && error !== null ? failureTraces.get(error) : undefined;
+  if (trace === undefined) {
+    trace = { operation: context.operation, traceId: createHostTraceId() };
+    recordCreatorFailureTrace(error, trace);
     // No host operation reported this failure, so it is reported here once.
-    traceId = createHostTraceId();
-    recordCreatorFailureTrace(error, traceId);
-    surfaceReporter(createHostFailureReport({ operation: context.operation, traceId, error }));
+    if (reportable) surfaceReporter(createHostFailureReport({ ...trace, error }));
   }
   const lines = [
-    'DaoYuan Character Creator failure',
-    `operation: ${context.operation}`,
-    `reason: ${reason}`,
-    `outcome: ${outcome}`,
-    `occurredAt: ${new Date().toISOString()}`,
-    `build.id: ${build.buildId}`,
+    formatFailureReport({
+      // An expected outcome has no record its ID could resolve to.
+      reference: reportable ? trace.traceId : null,
+      app: 'scripts',
+      runtime: 'tavern',
+      release: build.buildId,
+      time: Date.now(),
+      operation: hostOperationLabel(surfaceOperation(SURFACE, trace.operation)),
+      reason,
+      facts: [['Creator action', context.operation], ['Creator outcome', outcome], ...hostFacts(evidence)],
+      // The causes are listed below: their schema paths can hold the player's own keys, which only this surface redacts.
+    }),
     `build.workshopOrigin: ${build.workshopOrigin}`,
     ...Object.entries(context.subject ?? {}).map(([key, value]) => `subject.${key}: ${value ?? 'unavailable'}`),
-    ...hostEvidenceLines(error, evidence, traceId),
     `error: ${error === undefined ? 'unavailable' : describeCreatorError(error)}`,
     ...causeChain(error).map((line, index) => `cause.${index + 1}: ${line}`),
   ];
   return { key: message.key, ...(message.params ? { params: message.params } : {}),
     operation: context.operation, reason, outcome, diagnostic: lines.join('\n'),
-    ...(traceId !== undefined && isReportableReason(reason) ? { failureId: traceId } : {}) };
+    ...(reportable ? { failureId: trace.traceId } : {}) };
 }

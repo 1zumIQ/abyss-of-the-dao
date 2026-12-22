@@ -1,10 +1,8 @@
 import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
 import { connectTavernFrame } from '../host-operations/tavern-frame';
 import { tavernText } from '../messages';
-import {
-  readWorkshopTavernFailureReason,
-  type WorkshopRuntimeAdmissionReason,
-} from '../runtime/contracts';
+import { readHostFailureReason } from '../host-operations/report';
+import type { WorkshopRuntimeAdmissionReason } from '../runtime/contracts';
 import {
   copyWorkshopTavernFailureReport,
   formatWorkshopTavernFailureReport,
@@ -76,21 +74,20 @@ export function showWorkshopBootstrapFailure(
 }
 
 function bootstrapFailureReport(failure: unknown, reference: WorkshopBootstrapFailureReference): string {
-  const presentation = presentWorkshopTavernFailure('bootstrap', failure, reference.failureId);
-  const reason = readWorkshopTavernFailureReason(failure);
+  const capability = readMissingCapability(failure);
+  return formatWorkshopTavernFailureReport(
+    presentWorkshopTavernFailure('bootstrap', failure, reference.failureId),
+    reference.releaseId,
+    capability === undefined ? {} : { Capability: capability },
+  );
+}
+
+/** The missing interface or browser feature a bootstrap failure names. */
+function readMissingCapability(failure: unknown): string | undefined {
   const capability = typeof failure === 'object' && failure !== null
     ? (failure as { capability?: unknown }).capability
     : undefined;
-  return formatWorkshopTavernFailureReport({
-    surface: 'bootstrap',
-    failureId: reference.failureId,
-    stage: presentation.operation,
-    reason: presentation.reason,
-    code: typeof reason === 'string' ? reason : presentation.code,
-    releaseId: reference.releaseId,
-    ...(typeof capability === 'string' && capability !== '' ? { facts: { capability } } : {}),
-    details: presentation.details,
-  });
+  return typeof capability === 'string' && capability !== '' ? capability : undefined;
 }
 
 type FailureNotice = Readonly<{ title: string; message: string }>;
@@ -194,16 +191,12 @@ const notices: Record<
 const noticesByReason = new Map(Object.entries(notices));
 
 function describeWorkshopBootstrapFailure(failure: unknown): FailureNotice {
-  const reason = readWorkshopTavernFailureReason(failure);
-  const notice = (typeof reason === 'string' ? noticesByReason.get(reason) : undefined)
-    ?? notices.unknown;
-  const capability = typeof failure === 'object' && failure !== null
-    ? (failure as { capability?: unknown }).capability
-    : undefined;
+  // The reason the event and the copied report carry; one this release has no notice for escalates.
+  const notice = noticesByReason.get(readHostFailureReason(failure)) ?? notices.unknown;
   return {
     title: tavernText(notice.title),
     message: tavernText(notice.message, {
-      capability: typeof capability === 'string' && capability !== '' ? capability : tavernText("Unknown"),
+      capability: readMissingCapability(failure) ?? tavernText("Unknown"),
     }),
   };
 }

@@ -153,10 +153,11 @@ type ApplyReadbackDifferences = Readonly<{
 }>;
 
 export class WorkshopTavernApplyReadbackMismatchError extends TypeError {
+  readonly _tag = 'WorkshopTavernApplyReadbackMismatchError';
   // Present only when differences were located; absence means not computed.
   declare readonly differences?: ApplyReadbackDifferences['differences'];
   declare readonly differencesTruncated?: boolean;
-  /** For the `blocked` slot: the final snapshot's notice codes, which say why. */
+  /** For the `blocked` slot: the final snapshot's notice codes, which say why. The wire carries them too. */
   declare readonly blockedReasons?: readonly string[];
 
   constructor(

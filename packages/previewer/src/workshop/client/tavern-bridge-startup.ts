@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
+import { importClientModule } from '@daoyuan/monitoring/client-module';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   workshopTavernStartupFailureCodec,
@@ -52,7 +53,7 @@ export function reportWorkshopTavernBridgeStartupFailure(
 export function loadWorkshopTavernBridge(): Promise<WorkshopTavernBridgeModule> {
   // eslint-disable-next-line daoyuan-isolate/settled-isolate-state -- the Tavern bridge loads only in the browser document.
   bridgeModule ??= runPromise(Effect.tapError(
-    awaitPort(import('@daoyuan/previewer/workshop/client/tavern-bridge')),
+    importClientModule('tavern_bridge', () => import('@daoyuan/previewer/workshop/client/tavern-bridge')),
     () => Effect.sync(() => {
       reportWorkshopTavernBridgeStartupFailure('bridge-unavailable');
     }),

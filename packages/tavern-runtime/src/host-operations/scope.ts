@@ -1,4 +1,5 @@
 import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { failureCauses } from '@daoyuan/monitoring/failure-facts';
 
 import {
   HostOperationEndedError,
@@ -8,7 +9,6 @@ import {
 } from './errors';
 import {
   createHostFailureReport,
-  reportedCauses,
   type HostFailureDiagnostics,
   type HostFailureReporter,
 } from './report';
@@ -92,7 +92,7 @@ function failureReason(error: unknown): Error {
 function report(root: Root, operation: string, error: unknown, diagnostics?: HostFailureDiagnostics): void {
   const reporter = root.reporter;
   if (reporter === undefined) return;
-  const causes = reportedCauses(error);
+  const causes = failureCauses(error);
   if (causes.some((cause) => root.reported.has(cause))) return;
   const failure = createHostFailureReport({
     operation,
@@ -104,7 +104,7 @@ function report(root: Root, operation: string, error: unknown, diagnostics?: Hos
   for (const cause of causes) root.reported.add(cause);
   // A classified failure class reports once per root; unclassified failures
   // may be distinct defects, so only their identity deduplicates them.
-  if (failure.fingerprint !== undefined) {
+  if (failure.classified) {
     const fingerprint = failure.fingerprint.join('\u0000');
     if (root.fingerprints.has(fingerprint)) return;
     root.fingerprints.add(fingerprint);

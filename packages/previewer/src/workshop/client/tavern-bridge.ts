@@ -95,6 +95,8 @@ export type WorkshopTavernBridgeClient = Readonly<{
     copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1,
     artifacts: readonly WorkshopTavernArtifactTransferV1[],
     historicalDocuments?: WorkshopTavernHistoricalDocuments,
+    /** Receives the action's ID once it is sent, so a caller's own deadline can name it. */
+    onAction?: (actionId: string) => void,
   ): Promise<WorkshopTavernPreparedApplyV1>;
   applyPrepared(
     previewId: string,
@@ -206,12 +208,6 @@ type ModalControl = Readonly<{
   sessionNonce: string;
   dismissible: boolean;
 }>;
-
-function hostReleaseOptions(
-  active: Connection | null,
-): Readonly<{ hostRelease?: string }> | undefined {
-  return active?.releaseId === undefined ? undefined : { hostRelease: active.releaseId };
-}
 
 type PendingActionBase = {
   timer: Fiber.Fiber<void> | null;
@@ -528,6 +524,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         // A pending apply may already have written to Tavern.
         current.reject(new WorkshopTavernSessionTerminatedError({
           interruptedOperation: current.kind,
+          actionId,
+          hostRelease: connection?.releaseId,
         }));
       });
       if (settled) retainUnreceivedTerminal(pending);
@@ -591,6 +589,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           durationMs: Math.max(0, Math.round(timers.now() - startedAt)),
           budgetMs: WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
         },
+        { actionId, hostRelease: connection?.releaseId },
       ));
     });
   }
@@ -649,6 +648,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
             stage: 'bridge-delivery',
             durationMs: Math.max(0, Math.round(timers.now() - startedAt)),
           },
+          { actionId, hostRelease: active.releaseId },
         ));
       });
     }
@@ -673,6 +673,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         'unsupported',
         undefined,
         { stage: 'bridge-connection', durationMs: 0 },
+        { hostRelease: state.status === 'ready' ? state.releaseId : undefined },
       ));
     }
     return dispatchAction(operation, createPending, createDelivery);
@@ -695,7 +696,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   ): void {
     if (!connectionFailureReported) {
       connectionFailureReported = true;
-      reportWorkshopTavernClientFailure(error, operation);
+      reportWorkshopTavernClientFailure(error, operation, connection?.releaseId);
     }
     closeConnection(
       state.status === 'ready' || state.status === 'invalidated'
@@ -714,7 +715,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   ): void {
     if (!connectionFailureReported) {
       connectionFailureReported = true;
-      reportWorkshopTavernClientFailure(error, operation);
+      reportWorkshopTavernClientFailure(error, operation, connection?.releaseId);
     }
     cancelConnectionDeadline();
     discardAttempt();
@@ -810,7 +811,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         undefined,
         actionId,
         undefined,
-        hostReleaseOptions(connection),
+        { hostRelease: connection?.releaseId },
       ));
     });
     if (settled) {
@@ -1006,7 +1007,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           message.diagnostic,
           message.actionId,
           message.evidence,
-          hostReleaseOptions(active),
+          { hostRelease: active.releaseId },
         ));
       });
       if (settled) {
@@ -1120,7 +1121,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
             message.diagnostic,
             message.actionId,
             message.evidence,
-            hostReleaseOptions(active),
+            { hostRelease: active.releaseId },
           ));
         }
       });
@@ -1432,6 +1433,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1,
       artifacts: readonly WorkshopTavernArtifactTransferV1[],
       historicalDocuments?: WorkshopTavernHistoricalDocuments,
+      onAction?: (actionId: string) => void,
     ): Promise<WorkshopTavernPreparedApplyV1> {
       return dispatchAction<WorkshopTavernPreparedApplyV1>(
         'prepare',
@@ -1442,6 +1444,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           reject,
         }),
         (actionId, active) => {
+          onAction?.(actionId);
           const registrySnapshotTransfer = copyRegistrySnapshot();
           return {
             message: workshopTavernFrameMessageCodec.encode({
