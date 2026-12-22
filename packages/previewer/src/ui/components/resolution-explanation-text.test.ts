@@ -5,27 +5,28 @@ import { describe, expect, it } from 'vitest';
 import type { LocalPreviewResolutionExplanationV1 } from '@daoyuan/previewer/view-model';
 
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
+import { plainDiagnosticText } from '../../../testing/diagnostic-text';
 import { localPreviewResolutionExplanationText } from './resolution-explanation-text';
 
 function explanationText(
   explanation: LocalPreviewResolutionExplanationV1,
   locale: Locale,
 ): string {
-  return localPreviewResolutionExplanationText(
+  return plainDiagnosticText(localPreviewResolutionExplanationText(
     explanation,
     (key, params) => translate(localPreviewGraphMessages, locale, key, params),
-  );
+  ));
 }
 
-const source = { kind: 'named' as const, name: `${'甲'.repeat(54)}…` };
-const target = { kind: 'named' as const, name: `${'乙'.repeat(54)}…` };
+const source = { nodeId: 'package:source', label: { kind: 'named' as const, name: `${'甲'.repeat(54)}…` } };
+const target = { nodeId: 'package:target', label: { kind: 'named' as const, name: `${'乙'.repeat(54)}…` } };
 const range = `${'>=1.0.0 || '.repeat(3)}>=1.0…`;
 const versions = { items: ['2.0.0', '2.0.1', '2.0.2'], total: 3 };
 
 describe('localPreviewResolutionExplanationText', () => {
   it.each([['en', 'Workshop Injection'], ['zh', '创意工坊注入']] as const)('names Workshop Injection in %s', (locale, name) => {
     expect(explanationText({
-      kind: 'no-versions', node: { kind: 'injection' }, lockedVersion: null, removed: false,
+      kind: 'no-versions', node: { nodeId: 'package:node', label: { kind: 'injection' } }, lockedVersion: null, removed: false,
     }, locale)).toContain(name);
   });
 
@@ -52,8 +53,8 @@ describe('localPreviewResolutionExplanationText', () => {
     }, locale);
 
     for (const text of [dependencyText, conflictText]) {
-      expect(text).toContain(source.name);
-      expect(text).toContain(target.name);
+      expect(text).toContain(source.label.name);
+      expect(text).toContain(target.label.name);
       expect(text).toContain(range);
       expect(text).toContain('v1.0.0');
       expect(isWellFormedUnicode(text)).toBe(true);
@@ -68,7 +69,7 @@ describe('localPreviewResolutionExplanationText', () => {
   ])('renders a readable unknown-package fallback in $locale', ({ locale, fallback, unavailable }) => {
     const text = explanationText({
       kind: 'no-versions',
-      node: { kind: 'unrecognized', subject: 'package' },
+      node: { nodeId: 'package:node', label: { kind: 'unrecognized', subject: 'package' } },
       lockedVersion: null,
       removed: false,
     }, locale);
@@ -81,7 +82,7 @@ describe('localPreviewResolutionExplanationText', () => {
   it('switches the same explanation between English and Chinese while retaining authored names', () => {
     const explanation: LocalPreviewResolutionExplanationV1 = {
       kind: 'locked',
-      node: { kind: 'named', name: '角色扩展' },
+      node: { nodeId: 'package:node', label: { kind: 'named', name: '角色扩展' } },
       version: '1.0.0',
     };
     const english = explanationText(explanation, 'en');

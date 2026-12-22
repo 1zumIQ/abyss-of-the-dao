@@ -46,6 +46,7 @@ import './fixture.css';
  * - page=1: the page with its command bar or phone chrome, layout=desktop|phone, mode=file|tavern|empty,
  *   step=read|reading|loaded|verifying|confirm|saving|failed and session=connected|connecting|expired;
  * - qingyun=<name>: the package name 青云宗扩展 carries instead, such as the longest one a MOD may publish.
+ * - findings=1: Checks lists a requirement conflict, a replacement conflict, unusable directory rows and local edits.
  * - textpatch=1: the core's entries are the text-patched ones of the ConfigDeskTextPatch board.
  */
 const params = new URLSearchParams(window.location.search);
@@ -149,7 +150,7 @@ const loadEntryContent: WorkshopPreviewContextValue['localDetails']['loadEntryCo
 const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => ({
   state: 'conflict',
   ariaLive: 'polite',
-  items: [
+  items: params.has('findings') ? longFindings() : [
     {
       code: 'DEPENDENCY_CONFLICT',
       severity: 'blocked',
@@ -177,6 +178,69 @@ const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => (
   highlightedEdgeIds: [],
   highlightedUnresolvedRelationIds: [],
 });
+
+/** findings=1: the checks whose messages carry the most: several items, versions, entries and recorded facts. */
+function longFindings(): LocalPreviewDiagnosticOverlayViewModelV1['items'] {
+  const named = (nodeId: string) => ({
+    nodeId,
+    label: fixtureGraph.nodes.find((node) => node.nodeId === nodeId)!.label,
+  });
+  const facts = (...items: string[]) => ({ items, total: items.length });
+  const packageId = (nodeId: string) => nodeId.slice('package:'.length);
+  const finding = { edgeIds: [], unresolvedRelationIds: [], details: [], omittedDetailCount: 0, explanations: [] };
+  return [{
+    ...finding,
+    code: 'DEPENDENCY_UNSATISFIABLE',
+    severity: 'blocked',
+    nodeIds: [id.qingyun, id.leijie],
+    explanations: [{
+      kind: 'locked', node: named(id.qingyun), version: '0.9.4',
+    }, {
+      kind: 'dependency', source: named(id.leijie), sourceVersions: facts('2.4.0', '2.4.1'), target: named(id.qingyun),
+      ranges: facts('>=1.0.0'), targetRemoved: false, matchingVersions: facts(),
+    }],
+  }, {
+    ...finding,
+    code: 'REPLACEMENT_CONFLICT',
+    severity: 'blocked',
+    nodeIds: [id.core, id.qingyun, id.leijie],
+    details: [{
+      kind: 'replacement', reason: 'conflict', packageId: 'daoyuan.core', entryId: TEXT_PATCH_ENTRY, ownerVersion: '5.6.0',
+      pointer: '/worldbook/content', line: 12, omittedContributorCount: 0,
+      contributors: [
+        { packageId: packageId(id.qingyun), version: '0.9.4', entryId: 'entry_heroine_patch' },
+        { packageId: packageId(id.leijie), version: '2.4.1', entryId: 'entry_tribulation' },
+      ],
+    }],
+  }, {
+    ...finding,
+    code: 'WORLDBOOK_DIRECTORY_INVALID',
+    severity: 'blocked',
+    nodeIds: [id.core],
+    details: [{
+      kind: 'replacement', reason: 'directory', packageId: 'daoyuan.core', entryId: RESTORED_ENTRY, ownerVersion: '5.7.0',
+      source: { title: '玄天界关键人物', uid: 36 }, pointer: null, contributors: [], omittedContributorCount: 0,
+      rows: [
+        { name: '小D', lines: [], omittedLineCount: 0 },
+        { name: '孟婆', lines: [], omittedLineCount: 0 },
+        { name: '桃幽', lines: [46, 95], omittedLineCount: 0 },
+      ],
+      omittedRowCount: 0,
+    }],
+  }, {
+    ...finding,
+    code: 'MODIFIED_LOCAL_CONTENT',
+    severity: 'warning',
+    nodeIds: [id.qingyun, id.lingshou],
+  }, {
+    ...finding,
+    code: 'TAVERN_THIRD_PARTY_ENTRIES_SKIPPED',
+    severity: 'warning',
+    nodeIds: [],
+    details: Array.from({ length: 8 }, (_, index) => ({ kind: 'third-party-entry' as const, name: `自定义条目 ${index + 1}`, uid: 350 + index })),
+    omittedDetailCount: 3,
+  }];
+}
 
 const diff: LocalPreviewUnifiedDiffViewModelV1 = configurationDiffFixture();
 

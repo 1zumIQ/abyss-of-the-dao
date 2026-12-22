@@ -500,9 +500,9 @@ describe('local preview projection historical diagnostics', () => {
       explanations: [
         {
           kind: 'dependency',
-          source: { kind: 'named', name: '角色扩展' },
+          source: { label: { kind: 'named', name: '角色扩展' } },
           sourceVersions: { items: ['1.0.0'], total: 1 },
-          target: { kind: 'injection' },
+          target: { label: { kind: 'injection' } },
           ranges: { items: ['^5.3.0'], total: 1 },
           matchingVersions: { items: [], total: 0 },
           targetRemoved: false,

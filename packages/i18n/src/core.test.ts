@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_LOCALE, defineMessages, parseLocale, translate, translateDiagnosticCode } from '@daoyuan/i18n/core';
+import { DEFAULT_LOCALE, defineMessages, messageParts, parseLocale, translate, translateDiagnosticCode } from '@daoyuan/i18n/core';
 
 const messages = defineMessages({
   en: { greeting: 'Hello, {name}. You have {count} messages.' },
@@ -22,6 +22,13 @@ describe('translation contracts', () => {
       .toBe('Hello, $&. You have 3 messages.');
     expect(translate(messages, 'zh', 'greeting', { name: 'Ada', count: 3 }))
       .toBe('你好，Ada。你有 3 条消息。');
+  });
+
+  it('keeps marked values whole and in each language’s order', () => {
+    const name = { id: 'ada', text: 'Ada {count}' };
+    expect(messageParts(translate(messages, 'en', 'greeting'), { name, count: [3, 4].map(String) }))
+      .toEqual(['Hello, ', name, '. You have ', '3', '4', ' messages.']);
+    expect(messageParts(translate(messages, 'zh', 'greeting'), { name })).toEqual(['你好，', name, '。你有 ', '{count}', ' 条消息。']);
   });
 
   it('presents diagnostic codes with localized copy and a safe unknown-code fallback', () => {

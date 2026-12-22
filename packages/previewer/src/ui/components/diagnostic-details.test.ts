@@ -13,14 +13,20 @@ import {
   type LocalPreviewDiagnosticDetailV1,
 } from '@daoyuan/previewer/view-model';
 
-import { localPreviewDiagnosticDetailText } from './diagnostic-message-keys';
+import { plainDiagnosticEvidence } from '../../../testing/diagnostic-text';
+import { localPreviewDiagnosticDetailEvidence } from './diagnostic-detail-text';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 
-function detailText(details: readonly LocalPreviewDiagnosticDetailV1[] | undefined, locale: Locale = 'en'): string {
-  return (details ?? []).map((detail) => localPreviewDiagnosticDetailText(
+function detailText(
+  details: readonly LocalPreviewDiagnosticDetailV1[] | undefined,
+  locale: Locale = 'en',
+  names: ReadonlyMap<string, string> = new Map(),
+): string {
+  return (details ?? []).map((detail) => plainDiagnosticEvidence(localPreviewDiagnosticDetailEvidence(
     detail,
+    names,
     (key, params) => translate(localPreviewGraphMessages, locale, key, params),
-  )).join('\n');
+  ))).join('\n');
 }
 
 function overlay(diagnostics: readonly LocalPreviewActualDiagnosticV1[]) {
@@ -331,10 +337,13 @@ describe('local preview diagnostic evidence', () => {
     const details = presentLocalPreviewReplacementDetails(analysis);
     const conflict = detailText(details.REPLACEMENT_CONFLICT);
     expect(conflict).toContain('Entry daoyuan.worldbook.heroine of Core v5.6.0');
-    expect(conflict).toContain('field /worldbook/content');
+    expect(conflict).toContain('Field: /worldbook/content');
     expect(conflict).toContain('alpha v1.0.0 (entry_alpha_patch)');
     expect(conflict).toContain('beta v2.1.0 (entry_beta_patch)');
-    expect(detailText(details.REPLACEMENT_CONFLICT, 'zh')).toContain('字段 /worldbook/content');
+    // A package in the graph reads by its display name.
+    expect(detailText(details.REPLACEMENT_CONFLICT, 'en', new Map([[`package:${contributors[0]!.packageId}`, '青云宗扩展']])))
+      .toContain('青云宗扩展 v1.0.0 (entry_alpha_patch), beta v2.1.0 (entry_beta_patch)');
+    expect(detailText(details.REPLACEMENT_CONFLICT, 'zh')).toContain('字段: /worldbook/content');
     const target = detailText(details.REPLACEMENT_TARGET_INVALID);
     expect(target).toContain('Entry entry_missing of snow v1.0.0');
     expect(target).toContain('has no such entry');
@@ -355,10 +364,10 @@ describe('local preview diagnostic evidence', () => {
     const said = (key: keyof typeof localPreviewGraphMessages.en, params?: Record<string, string | number>) => (
       translate(localPreviewGraphMessages, locale, key, params)
     );
-    const named = [entry.entryId, 'v5.7.0', said('diagnostic.detail.replacement.sourceUid', entry.source)];
+    const named = [entry.entryId, 'v5.7.0', entry.source.title, `UID: ${entry.source.uid}`];
 
     const retitled = text({ ...entry, reason: 'directory-binding', observedTitle: 'Renamed' });
-    for (const part of [...named, said('diagnostic.detail.replacement.observedTitle', { title: 'Renamed' })]) {
+    for (const part of [...named, `${said('diagnostic.fact.currentTitle')}: Renamed`]) {
       expect(retitled).toContain(part);
     }
 
@@ -382,7 +391,7 @@ describe('local preview diagnostic evidence', () => {
     const slot = text({
       kind: 'character-pool', reason: 'template', entryId: 'daoyuan.regex.玄天界低阶随机npc注入', coreVersion: '5.7.0', source: { title: 'Slot' },
     });
-    expect(slot).toContain(said('diagnostic.detail.replacement.source', { title: 'Slot' }));
+    expect(slot).toContain('Slot');
     expect(slot).toContain(said('diagnostic.detail.replacement.reason.template'));
   });
 
@@ -396,15 +405,15 @@ describe('local preview diagnostic evidence', () => {
         failures: [{ declaration: contributor, failure: { reason, pointer: '/worldbook/content', baseVersion: '5.1.0' } }],
       }] }).REPLACEMENT_PATCH_INVALID,
     );
-    expect(text('text-base-mismatch')).toContain('Could not verify the original body at 5.1.0');
-    expect(text('text-alignment-limit')).toContain('Changes since 5.1.0 exceed the automatic comparison limit');
-    expect(text('text-patch-invalid')).toContain('the change does not apply to the published original');
+    expect(text('text-base-mismatch')).toContain('Could not verify the original body at v5.1.0');
+    expect(text('text-alignment-limit')).toContain('Changes since v5.1.0 exceed the automatic comparison limit');
+    expect(text('text-patch-invalid')).toContain('The change does not apply to the published original');
     expect(text('text-patch-invalid')).not.toContain('5.1.0');
     const conflict = detailText(presentLocalPreviewReplacementDetails({ issues: [], targets: [{
       target: target('daoyuan.worldbook.heroine'), kind: 'worldbook', ownerVersion: '5.6.0', declarations: [contributor],
       status: 'conflict', content: null,
       conflicts: [{ pointer: '/worldbook/content', baseVersion: '5.1.0', line: 2, contributors: [contributor] }],
     }] }).REPLACEMENT_CONFLICT);
-    expect(conflict).toContain('Could not merge edits from 5.1.0 with changes by the owner');
+    expect(conflict).toContain('Could not merge edits from v5.1.0 with changes by the owner');
   });
 });

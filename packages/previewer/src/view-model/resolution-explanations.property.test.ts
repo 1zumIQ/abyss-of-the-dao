@@ -92,6 +92,8 @@ function texts(explanation: LocalPreviewResolutionExplanationV1): Readonly<{ nam
   const visit = (value: unknown, key: string | null): void => {
     if (typeof value === 'string') {
       if (key === 'name') names.push(value);
+      // A node ID links the item: bounded as IDs, not compacted as facts.
+      else if (key === 'nodeId') expect(NODE_IDS.map((id) => `${id === 'daoyuan.core' ? 'core' : 'package'}:${id}`)).toContain(value);
       else if (key !== 'kind' && key !== 'subject') facts.push(value);
       return;
     }

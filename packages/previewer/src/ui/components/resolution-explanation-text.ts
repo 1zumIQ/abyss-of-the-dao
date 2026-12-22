@@ -4,43 +4,51 @@ import type {
   LocalPreviewResolutionExplanationNodeV1,
   LocalPreviewResolutionExplanationV1,
 } from '@daoyuan/previewer/view-model';
+import {
+  diagnosticCode,
+  diagnosticText,
+  diagnosticVersion,
+  joinDiagnosticText,
+  type LocalPreviewDiagnosticPart,
+  type LocalPreviewDiagnosticText,
+} from './diagnostic-text';
 import { localPreviewNodeLabelText } from './node-label-text';
 
 /** Writes one locale-free resolution explanation as a sentence in the translator's locale. */
 export function localPreviewResolutionExplanationText(
   explanation: LocalPreviewResolutionExplanationV1,
   t: LocalPreviewGraphTranslator,
-): string {
-  const node = (label: LocalPreviewResolutionExplanationNodeV1) => t('explanation.quoted', {
-    name: localPreviewNodeLabelText(label, t),
+): LocalPreviewDiagnosticText {
+  const node = ({ nodeId, label }: LocalPreviewResolutionExplanationNodeV1): LocalPreviewDiagnosticPart => ({
+    kind: 'item', nodeId, text: localPreviewNodeLabelText(label, t),
   });
-  const join = (items: readonly string[], total: number) => {
-    const text = items.join(t('explanation.list.separator'));
-    return total > items.length ? t('explanation.list.more', { items: text, count: total }) : text;
+  const join = (items: readonly LocalPreviewDiagnosticPart[], total: number) => {
+    const text = joinDiagnosticText(items, t('explanation.list.separator'));
+    return total > items.length ? diagnosticText(t, 'explanation.list.more', { items: text, count: total }) : text;
   };
-  const facts = (
-    list: LocalPreviewResolutionExplanationListV1,
-    format: (fact: string) => string = (fact) => fact,
-  ) => join(list.items.map(format), list.total);
+  const facts = (list: LocalPreviewResolutionExplanationListV1) => join(list.items.map(diagnosticCode), list.total);
   const versions = (list: LocalPreviewResolutionExplanationListV1) => (
-    facts(list, (version) => `v${version}`)
+    join(list.items.map(diagnosticVersion), list.total)
   );
-  const versionSuffix = (list: LocalPreviewResolutionExplanationListV1) => (
-    list.total > 0 ? ` ${versions(list)}` : ''
+  const versionSuffix = (list: LocalPreviewResolutionExplanationListV1): LocalPreviewDiagnosticText => (
+    list.total > 0 ? [' ', ...versions(list)] : []
   );
 
   switch (explanation.kind) {
     case 'locked':
       return explanation.version === null
-        ? t('explanation.lockedUnavailable', { node: node(explanation.node) })
-        : t('explanation.locked', { node: node(explanation.node), version: explanation.version });
+        ? diagnosticText(t, 'explanation.lockedUnavailable', { node: node(explanation.node) })
+        : diagnosticText(t, 'explanation.locked', {
+            node: node(explanation.node),
+            version: diagnosticVersion(explanation.version),
+          });
     case 'required':
       return explanation.versions.total > 0
-        ? t('explanation.required', {
+        ? diagnosticText(t, 'explanation.required', {
             node: node(explanation.node),
             versions: versions(explanation.versions),
           })
-        : t('explanation.requiredNone', { node: node(explanation.node) });
+        : diagnosticText(t, 'explanation.requiredNone', { node: node(explanation.node) });
     case 'dependency': {
       const parameters = {
         source: node(explanation.source),
@@ -50,44 +58,45 @@ export function localPreviewResolutionExplanationText(
           ? facts(explanation.ranges)
           : t('explanation.declaredRange'),
       };
-      if (explanation.targetRemoved) return t('explanation.dependency.removed', parameters);
+      if (explanation.targetRemoved) return diagnosticText(t, 'explanation.dependency.removed', parameters);
       return explanation.matchingVersions.total === 0
-        ? t('explanation.dependency.unsatisfiable', parameters)
-        : t('explanation.dependency.selection', {
+        ? diagnosticText(t, 'explanation.dependency.unsatisfiable', parameters)
+        : diagnosticText(t, 'explanation.dependency.selection', {
             ...parameters,
             versions: versions(explanation.matchingVersions),
           });
     }
     case 'conflict':
-      return t('explanation.conflict', {
+      return diagnosticText(t, 'explanation.conflict', {
         source: node(explanation.source),
-        sourceVersion: explanation.sourceVersion,
+        sourceVersion: diagnosticVersion(explanation.sourceVersion),
         target: node(explanation.target),
         targetVersions: versionSuffix(explanation.targetVersions),
-        range: explanation.range,
+        range: diagnosticCode(explanation.range),
       });
     case 'no-versions':
       if (explanation.lockedVersion !== null) {
-        return t('explanation.noVersions.locked', {
+        return diagnosticText(t, 'explanation.noVersions.locked', {
           node: node(explanation.node),
-          version: explanation.lockedVersion,
+          version: diagnosticVersion(explanation.lockedVersion),
         });
       }
-      return t(
+      return diagnosticText(
+        t,
         explanation.removed ? 'explanation.noVersions.removed' : 'explanation.noVersions.none',
         { node: node(explanation.node) },
       );
     case 'cycle':
-      return t('explanation.cycle', {
+      return diagnosticText(t, 'explanation.cycle', {
         nodes: join(explanation.nodes.map(node), explanation.total),
       });
     case 'ineligible':
-      return t('explanation.ineligible', {
+      return diagnosticText(t, 'explanation.ineligible', {
         node: node(explanation.node),
-        version: explanation.version,
+        version: diagnosticVersion(explanation.version),
         components: facts(explanation.components),
       });
     case 'hidden':
-      return t('explanation.hidden', { count: explanation.count });
+      return diagnosticText(t, 'explanation.hidden', { count: explanation.count });
   }
 }
