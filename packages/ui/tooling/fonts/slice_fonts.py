@@ -7,7 +7,7 @@
 Google Fonts slices Chinese by how often characters occur across the whole web, so one page here touched about 50
 slices for a few hundred characters. This tool downloads those slices, keeps every glyph, outline, weight and layout
 feature, and changes only which file a character lives in. "Web fonts" in docs/architecture/design-system.md lists the
-groups. It reads the corpus apps/wiki/tooling/fonts/corpus.ts prints on stdin.
+groups. It reads the corpus apps/wiki/tooling/build/font-corpus.ts prints on stdin.
 """
 
 import copy
