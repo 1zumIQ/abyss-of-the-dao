@@ -19,7 +19,7 @@ import { OPENING_OWNERSHIP_KEY, OPENING_REPLY_KEY, OPENING_SETUP_KEY, openingCha
 import { openingDraftKey } from '../persistence/chat-draft';
 import { createOpeningRecoveryStore } from '../persistence/opening-recovery';
 import { creatorFailureOf } from '../diagnostics';
-import { ccText, type CreatorMessageKey } from '../i18n';
+import { ccText, CreatorError, type CreatorMessageKey } from '../i18n';
 import rawPendingV52 from '../persistence/fixtures/chat-draft-v1-pending-5.2.0.json';
 import rawPendingV53 from '../persistence/fixtures/chat-draft-v1-pending-5.3.0.json';
 
@@ -103,22 +103,9 @@ function createObservedTimers(): ObservedTimers {
   };
 }
 
-// Stock Tavern forwards each SSE chunk without a response Content-Type.
-function modelStream(...events: object[]) {
-  return new Response(new ReadableStream<Uint8Array>({
-    start(controller) {
-      const encoder = new TextEncoder();
-      for (const event of events) controller.enqueue(encoder.encode('data: ' + JSON.stringify(event) + '\n\n'));
-      controller.close();
-    },
-  }));
-}
-
 async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType) {
   const editor: { name: string | null; data: OpeningWorldbook | null } = { name: null, data: null };
-  const prompts = new Map<string, string>();
   const modelRequests: string[][] = [];
-  const streamReplies: Response[] = [];
   const extra = { unrelated: { note: '保留' } };
   const original = { mes: '[重塑仙缘]', is_user: false, swipe_id: swipeId, swipes: ['[重塑仙缘]', '其它备用开场'],
     variables: [
@@ -140,11 +127,49 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
     chat: [clone(original)], chatMetadata: { world_info: 'shared' },
     getCurrentChatId: (): string | undefined => context.characters[context.characterId]?.chat,
     getRequestHeaders: () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'test-token' }),
-    chatCompletionSettings: { stream_openai: false },
+    onlineStatus: 'opening-model',
+    symbols: { ignore: Symbol.for('ignore') },
+    extensionPrompts: {} as Record<string, { text: string; depth: number }>,
+    setExtensionPrompt: (key: string, text: string, _position: number, depth: number) => { context.extensionPrompts[key] = { text, depth }; },
+    /** Tavern's own turn: its reply enters the chat, MVU receives it, then Tavern saves. */
+    generate: async (type: string, options: unknown) => {
+      state.generated += 1;
+      await context.eventSource.emit('generation_started', type, options, false);
+      modelRequests.push([
+        ...context.chat.filter((message) => !Reflect.get(message.extra, context.symbols.ignore)).map((message) => message.mes),
+        ...Object.values(context.extensionPrompts).sort((a, b) => b.depth - a.depth).map((prompt) => prompt.text),
+      ]);
+      if (state.failGenerate) throw modelFailure;
+      const turn = held;
+      await turn?.ended;
+      if (turn?.stopped) return;
+      if (state.toolCall) {
+        context.chat.push(createReply('先掷一次骰子。', {}));
+        await state.onTool();
+        // Tavern dates every message but its own tool records.
+        const { send_date: _, ...record } = createReply('Tool calls: Dice', { tool_invocations: [{ name: 'roll_dice' }] });
+        context.chat.push({ ...record, is_system: true } as unknown as typeof original);
+        await context.eventSource.emit('tool_calls_performed', []);
+        await context.saveChat();
+        state.onFollowUp();
+      }
+      context.chat.push(createReply(state.story, { api: 'openai' })); state.appended += 1;
+      if (state.dropReplySave) state.dropSaves = true;
+      await context.eventSource.emit('message_received', context.chat.length - 1, type);
+      await context.eventSource.emit('character_message_rendered', context.chat.length - 1, type);
+      await context.saveChat();
+    },
+    stopGeneration: () => {
+      void context.eventSource.emit('generation_stopped');
+      if (held) { held.stopped = true; held.end(); }
+      return true;
+    },
+    deleteLastMessage: async () => { context.chat.pop(); },
     eventSource: {
       async emit(event: string, ...args: unknown[]) {
         for (const listener of [...(events.get(event) ?? [])]) await listener(...args);
       },
+      makeFirst: (event: string, listener: () => void) => { events.set(event, new Set([listener, ...(events.get(event) ?? [])])); },
       on: (event: string, listener: () => void) => { const set = events.get(event) ?? new Set(); set.add(listener); events.set(event, set); },
       removeListener: (event: string, listener: () => void) => { events.get(event)?.delete(listener); },
     },
@@ -160,6 +185,9 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
         throw new Error('Invalid chat commit reason');
       }
       if (state.dropSaves) return;
+      const [header] = server as [{ chat_metadata?: { integrity?: string } }];
+      const integrity = header.chat_metadata?.integrity;
+      if (integrity !== undefined && integrity !== (context.chatMetadata as { integrity?: string }).integrity) return;
       server = [{ chat_metadata: clone(context.chatMetadata) }, ...clone(context.chat)];
       if (state.throwAfterSave) throw new Error('Result lost');
     },
@@ -171,10 +199,24 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
   const books = new Map<string, OpeningWorldbook>([['shared', clone(shared)]]);
   const events = new Map<string, Set<(...args: unknown[]) => unknown>>();
   const bindings = { global: ['unrelated-global'], character: { primary: 'main-card' as string | null, additional: ['unrelated-character'] } };
-  const state = { dropSaves: false, throwAfterSave: false, failWorldWrite: false, failGenerate: false, generated: 0, reloads: 0,
-    modelPosts: 0, appended: 0, parsed: 0, failMvu: false, deferMvu: false, failAppend: false, throwAfterAppend: false, dropReplySave: false };
+  /** A turn that has reached the model and waits for its reply. */
+  let held: { ended: Promise<void>; end: () => void; stopped: boolean } | null = null;
+  const holdGeneration = () => {
+    let release!: () => void;
+    const ended = new Promise<void>((resolve) => { release = resolve; });
+    held = { ended, end: release, stopped: false };
+    return {
+      reached: () => vi.waitFor(() => expect(modelRequests.length).toBeGreaterThan(0), { interval: 1 }),
+      release: () => { held = null; release(); },
+    };
+  };
+  const createReply = (text: string, replyExtra: object) => ({ ...clone(original), mes: text, send_date: '2026-09-06T00:01:00.000Z', is_system: false, swipe_id: 0, swipes: [text],
+    variables: [] as typeof original.variables, swipe_info: [{ extra: { ...replyExtra } }] as unknown as typeof original.swipe_info,
+    extra: { ...replyExtra } as typeof original.extra });
+  const state = { story: '晨光映入山门，你踏上新的旅途。', toolCall: false, onTool: async () => {}, onFollowUp: () => {}, dropSaves: false, throwAfterSave: false, failWorldWrite: false, failGenerate: false, generated: 0, reloads: 0,
+    appended: 0, parsed: 0, failMvu: false, deferMvu: false, failAppend: false, throwAfterAppend: false, dropReplySave: false };
   const processReply = () => {
-    const reply = context.chat[1]!;
+    const reply = context.chat.at(-1)!;
     const baseline = clone(messageValues(context.chat[0]!) as NonNullable<typeof original.variables[0]>);
     baseline.stat_data.主角.生命 -= 13;
     reply.variables = [baseline];
@@ -182,6 +224,7 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
     reply.swipes[0] = reply.mes;
     state.parsed += 1;
   };
+  events.set('message_received', new Set([() => { if (!state.failMvu && !state.deferMvu) processReply(); }]));
   const validateMvu = createMvuValidator(mvuSchema);
   const modelFailure = new Error('Model unavailable');
   const exposed = {
@@ -194,13 +237,6 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
     fetch: async (url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body));
       expect(init.headers).toHaveProperty('X-CSRF-Token', 'test-token');
-      if (url === '/api/backends/chat-completions/generate') {
-        state.modelPosts += 1;
-        expect(body).toMatchObject({ stream: true });
-        const response = streamReplies.shift();
-        if (!response) throw new Error('Unexpected model POST');
-        return response;
-      }
       if (url === '/api/settings/get') return { ok: true, json: async () => ({ world_names: [...books.keys()] }) };
       if (url === '/api/worldinfo/get') return { ok: true, json: async () => clone(books.get(body.name)) };
       if (url === '/api/worldinfo/edit') {
@@ -224,36 +260,6 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
     getCharWorldbookNames: () => bindings.character,
     rebindCharWorldbooks: async (_current: string, books: typeof bindings.character) => { bindings.character = books; },
     setChatLorebook: async () => { delete (context.chatMetadata as { world_info?: string }).world_info; await context.saveChat(); },
-    injectPrompts: (injections: { id: string; content: string }[]) => {
-      for (const prompt of injections) prompts.set(prompt.id, prompt.content);
-    },
-    generate: async (input: { generation_id: string; should_stream: boolean; preset_name: string; overrides: { chat_history: { prompts: { role: string; content: string }[] } } }) => {
-      state.generated += 1;
-      expect(input.preset_name).toBe('in_use');
-      const setup = input.overrides.chat_history.prompts;
-      expect(setup).toHaveLength(1); expect(setup[0]?.role).toBe('system');
-      modelRequests.push([...setup.map((prompt) => prompt.content), ...[...prompts.keys()].sort().map((id) => prompts.get(id)!)]);
-      if (state.failGenerate) throw modelFailure;
-      if (input.should_stream) {
-        const controller = new AbortController();
-        const prepared = { prompt: setup };
-        await context.eventSource.emit('generate_after_data', prepared, false);
-        void context.eventSource.emit('js_generation_started', input.generation_id);
-        const prompt = prepared.prompt;
-        const signal = controller.signal;
-        const settings = { messages: prompt.filter(Boolean), stream: true };
-        await context.eventSource.emit('chat_completion_settings_ready', settings);
-        const response = await window.fetch('/api/backends/chat-completions/generate', { method: 'POST',
-          headers: context.getRequestHeaders(), body: JSON.stringify(settings), signal });
-        // The historical Helper returns the accumulated deltas when its reader ends.
-        let text = '';
-        for (const line of (await response.text()).split('\n')) {
-          if (line.startsWith('data: {')) text += JSON.parse(line.slice(6)).choices?.[0]?.delta?.content ?? '';
-        }
-        return text;
-      }
-      return '晨光映入山门，你踏上新的旅途。';
-    },
     createChatMessages: async (messages: { role: string; message: string; extra: OpeningMessage['extra'] }[], options: unknown) => {
       expect(options).toEqual({ insert_before: 'end', refresh: 'affected' });
       expect(messages).toHaveLength(1);
@@ -261,15 +267,11 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
       if (state.failAppend) throw new Error('Native message creation failed');
       expect(context.chat).toHaveLength(1);
       const input = messages[0]!;
-      const reply = { ...clone(original), mes: input.message, swipe_id: 0, swipes: [input.message],
-        variables: [] as typeof original.variables, swipe_info: [], extra: input.extra as typeof original.extra };
-      context.chat.push(reply); state.appended += 1;
-      if (!state.failMvu && !state.deferMvu) processReply();
+      context.chat.push(createReply(input.message, input.extra!)); state.appended += 1;
+      await context.eventSource.emit('message_received', 1);
       if (state.dropReplySave) state.dropSaves = true;
       if (state.throwAfterAppend) throw new Error('Native creation result lost');
     },
-    // These fixture requests have already settled and no longer have a controller.
-    stopGenerationById: () => false,
   };
   Object.assign(window, exposed, { TavernHelper: exposed });
   Object.assign(window.parent, exposed, { TavernHelper: exposed });
@@ -281,8 +283,7 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
   draft.protagonist.name = '青.禾'; draft.protagonist.gender = '女'; draft.protagonist.race = '人族';
   draft.protagonist.appearance = '青衫'; draft.protagonist.identity = '游方散修';
   draft.opening = { kind: 'fixed', text: '晨光映入山门，你踏上新的旅途。' };
-  return { bindings, host, timers, draft, books, shared, state, context, adapter, helper: exposed, modelRequests, streamReplies, processReply, modelFailure,
-    injectPrompts: exposed.injectPrompts,
+  return { bindings, host, timers, draft, books, shared, state, context, adapter, modelRequests, holdGeneration, processReply, modelFailure,
     exportWorldbook: () => clone(editor.data),
     server: () => clone(server),
     replaceSavedChat: (file: unknown[]) => { server = clone(file); },
@@ -615,8 +616,10 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.state.appended).toBe(1); f.host.dispose();
   });
 
-  it('keeps a first turn saved by another window and recovery instead of writing the page copy over it', async () => {
+  it.each(['fixed', 'generated'])('keeps a %s first turn saved by another window and recovery instead of writing the page copy over it', async (kind) => {
     const f = await hostFixture();
+    if (kind === 'generated') f.draft.opening = { kind: 'generated', scene: '山门' };
+    Object.assign(f.context.chatMetadata, { integrity: 'chat-integrity' }); await f.context.saveChat();
     let newer: unknown[] = [];
     duringReplyReadback(f, () => {
       // Another window continued the processed reply and changed its MVU life value.
@@ -633,6 +636,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.host.pending()).not.toBeNull(); expect(f.state.reloads).toBe(0);
 
     // A refreshed page holds the saved turn, and the same opening then finishes around it.
+    Object.assign(f.context.chatMetadata, { integrity: 'chat-integrity' });
     f.context.chat.splice(0, f.context.chat.length, ...clone(newer.slice(1)) as typeof f.context.chat);
     await f.host.resume();
     const [, setup, reply] = f.server() as [unknown, OpeningMessage, OpeningMessage];
@@ -881,10 +885,10 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await f.context.saveChat();
     const inactive = clone(f.context.chat[0]!.swipe_info[1]!.extra);
     let pendingMessage = ''; let rawSetup = '';
-    const generate = f.adapter.generate;
-    f.adapter.generate = async (...args) => {
+    const generate = f.adapter.generateReply;
+    f.adapter.generateReply = async (...args) => {
       expect(f.context.chat[0]!.extra).not.toHaveProperty('display_text');
-      pendingMessage = f.context.chat[0]!.mes; rawSetup = args[3];
+      pendingMessage = f.context.chat[0]!.mes; rawSetup = args[1];
       expect(f.host.pending()).toMatchObject({ layout: 'two-message', setupText: rawSetup });
       return generate(...args);
     };
@@ -926,49 +930,16 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(resumed.pending()).toBeNull(); resumed.dispose();
     expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern opening start failed'), expect.anything());
   });
-  it.each([false, true])('discards a failed native stream and recovers the same opening (prior delta %s)', async partial => {
-    captureConsoleErrors();
-    const f = await hostFixture();
-    f.draft.opening = { kind: 'generated', scene: '山门' };
-    f.context.chatCompletionSettings.stream_openai = true;
-    const secret = 'private-provider-901-sentinel';
-    const fragment = '青禾推开了山门，抬头望去，只见';
-    const delta = (content: string) => ({ choices: [{ delta: { content } }] });
-    f.streamReplies.push(modelStream(...(partial ? [delta(fragment)] : []), { error: { message: secret } }));
-    const error = await f.host.start(f.draft, 4).catch((error: unknown) => error);
-    const failure = creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
-    expect(failure).toMatchObject({ reason: 'unexpected-error', outcome: 'opening-awaiting-generation',
-      diagnostic: expect.stringContaining('Host phase: settled-with-error') });
-    const recorded = [failure.diagnostic, JSON.stringify(f.server()), f.host.rawDraft()].join('\n');
-    expect(recorded).not.toContain(secret);
-    if (partial) expect(recorded).not.toContain(fragment);
-    const attemptId = f.host.pending()!.attemptId;
-    const receipt = { data: { attemptId } };
-    expect(f.server()).toMatchObject([{}, { extra: { daoyuanOpeningSetup: receipt } }]);
-    expect((f.server()[1] as OpeningMessage).extra).not.toHaveProperty('daoyuanOpening');
-    expect(f.state).toMatchObject({ modelPosts: 1, appended: 0, parsed: 0 });
-    f.host.dispose();
-    const resumed = await createCharacterCreatorSession(f.adapter, window);
-    expect(resumed.pending()).toMatchObject({ attemptId, firstText: null });
-    expect(await resumed.inspectRecoveryAction()).toBe('generate');
-    expect(f.state.modelPosts).toBe(1);
-    const text = '  青禾走进山门。\n\n  ';
-    f.streamReplies.push(modelStream(delta(text)));
-    await resumed.resume();
-    expect(f.state).toMatchObject({ modelPosts: 2, appended: 1, parsed: 1 });
-    expect(f.server()).toMatchObject([{}, { extra: { daoyuanOpening: receipt } },
-      { mes: expect.stringContaining(text), extra: { daoyuanOpeningReply: receipt } }]);
-    expect(await createOpeningRecoveryStore(window, openingDraftKey(resumed.target!)).load()).toBeNull();
-    resumed.dispose();
-  });
-
   it('keeps a blank generated result available for regeneration', async () => {
     captureConsoleErrors();
     const f = await hostFixture();
     f.draft.opening = { kind: 'generated', scene: '' };
-    vi.spyOn(f.helper, 'generate').mockResolvedValueOnce(' \t\n');
-    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ hostOperation: 'generate' });
-    expect(f.host.pending()).toMatchObject({ firstText: null });
+    f.state.story = ' \t\n';
+    const error = await f.host.start(f.draft, 4).catch((error: unknown) => error);
+    expect(creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' }))
+      .toMatchObject({ reason: 'unexpected-error', outcome: 'opening-awaiting-generation',
+        diagnostic: expect.stringContaining('Host operation: generate') });
+    expect(f.server()).toHaveLength(2);
     expect(await f.host.inspectRecoveryAction()).toBe('generate');
     f.host.dispose();
   });
@@ -985,24 +956,13 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   it.each([
     ['oversized text', '字'.repeat(OPENING_TEXT_MAX_LENGTH + 1), 'openingTextTooLong'],
     ['creator placeholder', '[重塑仙缘]', 'openingTextCreatorPlaceholder'],
-  ])('keeps generated %s out of the checkpoint and chat', async (_label, text, code) => {
+  ])('keeps generated %s out of the chat', async (_label, text, code) => {
     const f = await hostFixture();
     f.draft.opening = { kind: 'generated', scene: '' };
-    vi.spyOn(f.helper, 'generate').mockResolvedValueOnce(text);
+    f.state.story = text;
     await expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ code });
-    expect(f.host.pending()).toMatchObject({ firstText: null });
-    expect(f.state.appended).toBe(0);
-    f.host.dispose();
-  });
-  it('gives each generation its own cancellation ID on retry', async () => {
-    const f = await hostFixture();
-    const generate = vi.spyOn(f.helper, 'generate');
-    const pending = await leaveAwaitingGeneration(f);
-    await f.host.resume();
-    const ids = generate.mock.calls.map(([input]) => input.generation_id);
-    expect(ids).toHaveLength(2);
-    expect(new Set(ids).size).toBe(2);
-    expect(ids).not.toContain(pending.attemptId);
+    expect(f.host.pending()).not.toBeNull();
+    expect(f.context.chat).toHaveLength(1); expect(f.server()).toHaveLength(2);
     f.host.dispose();
   });
 
@@ -1016,8 +976,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     f.context.chat[0] = raw;
     Object.assign(raw, { is_ejs_processed: [true] });
     Object.assign(f.context.chatMetadata, { note_prompt: 'Stale author note', world_info: 'stale', lastInContextMessageId: 17 });
-    const generate = f.adapter.generate;
-    f.adapter.generate = async (...args) => {
+    const generate = f.adapter.generateReply;
+    f.adapter.generateReply = async (...args) => {
       const { message, metadata } = f.adapter.capture();
       expect(message).toMatchObject({ extra: { [OPENING_SETUP_KEY]: { data: { attemptId: pending.attemptId } } }, is_ejs_processed: [true] });
       expect(metadata.note_prompt).toBe('Saved author note');
@@ -1248,9 +1208,9 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
     Object.assign(f.context.chatMetadata, { timedWorldInfo: { sticky: {}, cooldown: {} } });
     await f.context.saveChat();
-    const generate = f.adapter.generate;
+    const generate = f.adapter.generateReply;
     const timedWorldInfo = { sticky: { event: { start: 0, end: 2, protected: true } }, cooldown: {} };
-    f.adapter.generate = async (...args) => {
+    f.adapter.generateReply = async (...args) => {
       Object.assign(f.context.chatMetadata, { timedWorldInfo, authorNote: '玩家补充的设定' });
       if (saved) await f.context.saveChat();
       return generate(...args);
@@ -1266,8 +1226,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
       sticky: { expired: { start: 0, end: 0, protected: false } }, cooldown: {},
     } });
     await f.context.saveChat();
-    const generate = f.adapter.generate;
-    f.adapter.generate = async (...args) => {
+    const generate = f.adapter.generateReply;
+    f.adapter.generateReply = async (...args) => {
       Object.assign(f.context.chatMetadata, { timedWorldInfo: { sticky: {}, cooldown: {} } });
       return generate(...args);
     };
@@ -1280,15 +1240,14 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
 
   it('stops when a new local message appears during generation', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
-    const generate = f.adapter.generate; let persisted: unknown[] = [];
-    f.adapter.generate = async (...args) => {
-      persisted = f.server(); const text = await generate(...args);
+    const generate = f.adapter.generateReply; let persisted: unknown[] = [];
+    f.adapter.generateReply = async (...args) => {
+      await generate(...args); persisted = f.server();
       f.context.chat.push({ ...clone(f.context.chat[0]!), mes: '生成期间发送的消息', is_user: true });
-      return text;
     };
     await expect(f.host.start(f.draft, 4)).rejects.toMatchObject(changedFields(PREPARE_CHANGE, '/messageCount'));
-    expect(f.context.chat[1]?.mes).toBe('生成期间发送的消息');
-    expect(f.server()).toEqual(persisted); expect(f.state.appended).toBe(0);
+    expect(f.context.chat[2]?.mes).toBe('生成期间发送的消息');
+    expect(f.server()).toEqual(persisted);
     expect(f.host.pending()).not.toBeNull(); f.host.dispose();
   });
   it.each([
@@ -1296,17 +1255,112 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     { changed: 'continuation', path: '/messageCount' },
   ])('does not overwrite a server-only $changed that arrives during generation', async ({ changed, path }) => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
-    let persisted = f.server(); const generate = f.adapter.generate;
-    f.adapter.generate = async (...args) => {
-      const text = await generate(...args); const memory = clone(f.context.chat);
-      if (changed === 'first-turn text') f.context.chat[0]!.mes = '另一窗口已写入的首楼';
-      else f.context.chat.push({ ...clone(f.context.chat[0]!), mes: '另一窗口的新消息', is_user: true });
-      await f.context.saveChat(); persisted = f.server(); f.context.chat = memory;
-      return text;
-    };
-    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject(changedFields(EXTERNAL_CHANGE, path));
-    expect(f.server()).toEqual(persisted); expect(f.state.appended).toBe(0);
+    f.setServerMetadata({ ...f.context.chatMetadata, integrity: 'chat-integrity' });
+    Object.assign(f.context.chatMetadata, { integrity: 'chat-integrity' });
+    const model = f.holdGeneration();
+    const started = expect(f.host.start(f.draft, 4)).rejects.toMatchObject(changedFields(EXTERNAL_CHANGE, path));
+    await model.reached();
+    const persisted = f.server() as [unknown, typeof f.context.chat[0], ...unknown[]];
+    if (changed === 'first-turn text') persisted[1].mes = '另一窗口已写入的首楼';
+    else persisted.push({ ...clone(persisted[1]), mes: '另一窗口的新消息', is_user: true });
+    f.replaceSavedChat(persisted);
+    model.release();
+    await started;
+    expect(f.server()).toEqual(persisted);
     expect(f.host.pending()).not.toBeNull(); f.host.dispose();
+  });
+  /** Another window adds a note and an alternate swipe to the saved chat. */
+  const NOTE = '另一窗口的注释'; const SWIPE = '另一窗口的备用开场';
+  const editSavedChat = (f: HostFixture) => {
+    const file = f.server() as [{ chat_metadata: Record<string, unknown> }, typeof f.context.chat[0], ...unknown[]];
+    file[0].chat_metadata.note_prompt = NOTE; file[1].swipes[1] = SWIPE;
+    f.replaceSavedChat(file);
+  };
+  const savedEdits = (f: HostFixture) => {
+    const file = f.server() as [{ chat_metadata: Record<string, unknown> }, typeof f.context.chat[0]];
+    return [file[0].chat_metadata.note_prompt, file[1].swipes[1]];
+  };
+  it('keeps another window\'s edits made between a tool call and the reply', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    f.state.toolCall = true; f.state.onFollowUp = () => { editSavedChat(f); };
+    await f.host.start(f.draft, 4);
+    expect(savedEdits(f)).toEqual([NOTE, SWIPE]);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it.each(['during the follow-up request', 'before the final save'])('keeps another window\'s edit of the tool messages made %s', async (moment) => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    f.state.toolCall = true;
+    const PREAMBLE = '另一窗口改写的掷骰。'; const RECORD = '另一窗口改写的工具记录';
+    const edit = () => {
+      const file = f.server() as [unknown, unknown, OpeningMessage, OpeningMessage, ...unknown[]];
+      file[2].mes = PREAMBLE; file[3].mes = RECORD;
+      f.replaceSavedChat(file);
+    };
+    if (moment === 'during the follow-up request') f.state.onFollowUp = edit;
+    else {
+      const generate = f.adapter.generateReply;
+      f.adapter.generateReply = async (...args) => { await generate(...args); edit(); };
+    }
+    await f.host.start(f.draft, 4);
+    expect(f.server().slice(2)).toMatchObject([{ mes: PREAMBLE }, { mes: RECORD }, { mes: expect.stringContaining(f.state.story) }]);
+    expect(f.state.generated).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('completes the opening when Tavern saves the chat while a tool is still running', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    f.state.toolCall = true; f.state.onTool = () => f.context.saveChat();
+    await f.host.start(f.draft, 4);
+    expect(f.server()).toHaveLength(5);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('keeps another window\'s edits when the saved chat cannot be read before the reply is saved', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    Object.assign(f.context.chatMetadata, { integrity: 'chat-integrity' }); await f.context.saveChat();
+    captureConsoleErrors();
+    const failure = new Error('Read failed');
+    const model = f.holdGeneration();
+    const started = expect(f.host.start(f.draft, 4)).rejects.toBe(failure);
+    await model.reached();
+    editSavedChat(f);
+    const reads = vi.spyOn(f.adapter, 'readChat').mockRejectedValue(failure);
+    model.release();
+    await started;
+    expect(savedEdits(f)).toEqual([NOTE, SWIPE]); expect(f.server()).toHaveLength(2);
+    reads.mockRestore();
+    // The page can save again once a retry has read the chat.
+    await f.host.resume();
+    expect(savedEdits(f)).toEqual([NOTE, SWIPE]); expect(f.server()).toHaveLength(3);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('completes the opening when one read before the reply is saved fails', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    const model = f.holdGeneration();
+    const started = f.host.start(f.draft, 4);
+    await model.reached();
+    editSavedChat(f);
+    vi.spyOn(f.adapter, 'readChat').mockRejectedValueOnce(new Error('Read failed'));
+    model.release();
+    await started;
+    expect(savedEdits(f)).toEqual([NOTE, SWIPE]);
+    expect(f.state.generated).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it.each(['edited', 'continued'])('leaves a chat opened during the read before the save alone when the first one was %s elsewhere', async (change) => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    f.state.failMvu = true;
+    const greeting = clone(f.context.chat[0]!);
+    const model = f.holdGeneration();
+    const started = expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ ending: 'session-invalid' });
+    await model.reached();
+    editSavedChat(f);
+    if (change === 'continued') f.replaceSavedChat([...f.server(), { ...greeting, mes: '另一窗口的新消息', is_user: true }]);
+    const readChat = f.adapter.readChat; const metadata = { world_info: 'shared', integrity: 'chat-two' };
+    f.adapter.readChat = async (...args) => {
+      const saved = await readChat(...args);
+      f.context.chat = [clone(greeting)]; f.context.chatMetadata = clone(metadata); f.switchChat();
+      return saved;
+    };
+    model.release();
+    await started;
+    expect(f.context.chat).toEqual([greeting]); expect(f.context.chatMetadata).toEqual(metadata); f.host.dispose();
   });
   it('does not start over a server-side continuation missing from the current window', async () => {
     const f = await hostFixture();
@@ -1468,7 +1522,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     f.host.dispose();
     const persisted = f.server();
     f.adapter.createEmptyWorldbook = create; f.adapter.setMessage = setMessage;
-    f.adapter.generate = async () => { throw new Error('Must not regenerate'); };
+    f.adapter.generateReply = async () => { throw new Error('Must not regenerate'); };
     const resumed = await createCharacterCreatorSession(f.adapter, window);
     if (stage === 'completed without pending') await resumed.maintainCompletedOpening();
     else await resumed.resume();
@@ -1509,8 +1563,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await f.context.saveChat();
     processed[swipeId] = true;
     f.draft.opening = { kind: 'generated', scene: '山门' };
-    const generate = f.adapter.generate;
-    f.adapter.generate = async (...args) => {
+    const generate = f.adapter.generateReply;
+    f.adapter.generateReply = async (...args) => {
       expect(f.server()[1]).toMatchObject({ is_ejs_processed: processed });
       return generate(...args);
     };
@@ -1547,8 +1601,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     f.context.chatMetadata = metadata;
     if (kind === 'generated') {
       f.draft.opening = { kind, scene: '山门' };
-      const generate = f.adapter.generate;
-      f.adapter.generate = async (...args) => {
+      const generate = f.adapter.generateReply;
+      f.adapter.generateReply = async (...args) => {
         Object.assign(f.context.chatMetadata, { timedWorldInfo: {
           sticky: { native: { start: 0, end: 2, protected: true } }, cooldown: {},
         } });
@@ -1579,21 +1633,19 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await f.host.start(f.draft, 4);
     expect(f.state.reloads).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
-  it.each(['message', 'chat'])('stops before appending the reply when the %s changes during generation', async (changed) => {
+  it.each(['message', 'chat'])('leaves the opening unfinished when the %s changes during generation', async (changed) => {
     const f = await hostFixture();
     Object.assign(f.context.chat[0]!, { is_ejs_processed: [true] });
     f.draft.opening = { kind: 'generated', scene: '山门' };
-    const generate = f.adapter.generate;
-    f.adapter.generate = async (...args) => {
-      const text = await generate(...args);
+    const generate = f.adapter.generateReply;
+    f.adapter.generateReply = async (...args) => {
+      await generate(...args);
       if (changed === 'chat') f.switchChat();
       else f.context.chat[0]!.mes = '生成期间的外部改动';
-      return text;
     };
     await expect(f.host.start(f.draft, 4)).rejects.toMatchObject(changed === 'chat' ? { ending: 'session-invalid' } : creatorFailure(PREPARE_CHANGE));
     if (changed === 'message') expect(f.context.chat[0]!.mes).toBe('生成期间的外部改动');
     expect(f.server()[1]).toMatchObject({ mes: expect.stringContaining('[重塑仙缘]') });
-    expect(f.state.generated).toBe(1); expect(f.state.appended).toBe(0);
     expect(f.host.pending()).not.toBeNull(); f.host.dispose();
   });
   it.each<{ label: string; path: string; mutate: (message: OpeningMessage) => void }>([
@@ -1662,8 +1714,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   it('confirms the opening when a display script labels the message during generation and after saving', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
     const label = (message: OpeningMessage) => { if (!message.mes.startsWith('第0楼\n')) message.mes = `第0楼\n${message.mes}`; message.swipes![0] = message.mes; };
-    const generate = f.adapter.generate;
-    f.adapter.generate = async (...args) => { label(f.context.chat[0]!); await f.context.saveChat(); return generate(...args); };
+    const generate = f.adapter.generateReply;
+    f.adapter.generateReply = async (...args) => { label(f.context.chat[0]!); await f.context.saveChat(); return generate(...args); };
     const saveChat = f.adapter.saveChat;
     f.adapter.saveChat = async (...args) => { await saveChat(...args); label(f.context.chat[0]!); await f.context.saveChat(); };
     await f.host.start(f.draft, 4);
@@ -1687,23 +1739,23 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     f.draft.opening = { kind: 'generated', scene: '山门' };
     Object.assign(f.context.chatMetadata, { note_prompt: '内存旧注释', initializedOnly: '保留初始化字段' });
     Object.assign(f.context.chat[0]!, { is_ejs_processed: [true] });
-    const generate = f.adapter.generate;
-    f.adapter.generate = async (...args) => {
-      const memory = clone(f.context.chat[0]!); const metadata = clone(f.context.chatMetadata);
-      const message = f.context.chat[0]!;
-      message.swipes[1] = '服务端更新的备用开场';
-      messageValues(message).otherExtension = '服务端变量';
-      Object.assign(message.extra, { otherExtension: '服务端附加数据' });
-      message.swipe_info[0]!.model = 'new-model';
-      Object.assign(message.swipe_info[0]!.extra, { otherExtension: '服务端 swipe 附加数据' });
-      Object.assign(message, { is_ejs_processed: [false, true] });
-      Reflect.deleteProperty(f.context.chatMetadata, 'initializedOnly');
-      Object.assign(f.context.chatMetadata, { note_prompt: '服务端最新注释', timedWorldInfo: { sticky: true } });
-      await f.context.saveChat();
-      f.context.chat[0] = memory; Object.assign(f.context, { chatMetadata: { ...metadata, initializedLate: '页面新初始化字段' } });
-      return generate(...args);
-    };
-    await f.host.start(f.draft, 4);
+    const model = f.holdGeneration();
+    const started = f.host.start(f.draft, 4);
+    await model.reached();
+    const saved = f.server() as [{ chat_metadata: Record<string, unknown> }, typeof f.context.chat[0]];
+    const [header, message] = saved;
+    message.swipes[1] = '服务端更新的备用开场';
+    messageValues(message).otherExtension = '服务端变量';
+    Object.assign(message.extra, { otherExtension: '服务端附加数据' });
+    message.swipe_info[0]!.model = 'new-model';
+    Object.assign(message.swipe_info[0]!.extra, { otherExtension: '服务端 swipe 附加数据' });
+    Object.assign(message, { is_ejs_processed: [false, true] });
+    delete header.chat_metadata.initializedOnly;
+    Object.assign(header.chat_metadata, { note_prompt: '服务端最新注释', timedWorldInfo: { sticky: true } });
+    f.replaceSavedChat(saved);
+    Object.assign(f.context.chatMetadata, { initializedLate: '页面新初始化字段' });
+    model.release();
+    await started;
     // The other session's deletion of a saved field holds; a field only this page has initialized is kept.
     expect(f.server()[0]).toMatchObject({ chat_metadata: { note_prompt: '服务端最新注释',
       initializedLate: '页面新初始化字段', timedWorldInfo: { sticky: true } } });
@@ -1721,19 +1773,17 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     Object.assign(f.context.chatMetadata, { extensionState: { keep: true, removed: '旧值' } });
     Object.assign(f.context.chat[0]!.extra, { removed: '旧附加值' });
     await f.context.saveChat();
-    const generate = f.adapter.generate;
-    f.adapter.generate = async (...args) => {
-      const text = await generate(...args);
-      const memory = clone(f.context.chat); const metadata = clone(f.context.chatMetadata);
-      const message = f.context.chat[0]!;
-      message.swipes.length = 1; message.variables.length = 1; message.swipe_info.length = 1;
-      Reflect.deleteProperty(message.extra, 'removed'); Reflect.deleteProperty(message.extra.unrelated, 'note');
-      Object.assign(f.context.chatMetadata, { extensionState: { keep: true } });
-      await f.context.saveChat();
-      f.context.chat = memory; f.context.chatMetadata = metadata;
-      return text;
-    };
-    await f.host.start(f.draft, 4);
+    const model = f.holdGeneration();
+    const started = f.host.start(f.draft, 4);
+    await model.reached();
+    const edited = f.server() as [{ chat_metadata: Record<string, unknown> }, typeof f.context.chat[0]];
+    const [header, message] = edited;
+    message.swipes.length = 1; message.variables.length = 1; message.swipe_info.length = 1;
+    Reflect.deleteProperty(message.extra, 'removed'); Reflect.deleteProperty(message.extra.unrelated, 'note');
+    header.chat_metadata.extensionState = { keep: true };
+    f.replaceSavedChat(edited);
+    model.release();
+    await started;
     const saved = f.server()[1] as typeof f.context.chat[0];
     expect(saved.swipes).toHaveLength(1); expect(saved.variables).toHaveLength(1); expect(saved.swipe_info).toHaveLength(1);
     expect(saved.extra).not.toHaveProperty('removed'); expect(saved.extra.unrelated).toEqual({});
@@ -1815,12 +1865,12 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   it('preserves frozen opening settings and unrelated prompts through generation failure and retry', async () => {
     const errors = captureConsoleErrors();
     const f = await hostFixture();
-    f.injectPrompts([{ id: 'unrelated-prompt', content: 'Unrelated setting' }]);
+    f.context.setExtensionPrompt('unrelated-prompt', 'Unrelated setting', 1, 4);
     f.state.failGenerate = true; f.draft.opening = { kind: 'generated', scene: '山门' };
     await expect(f.host.start(f.draft, 4)).rejects.toBe(f.modelFailure);
     f.state.failGenerate = false; f.draft.protagonist.identity = '提交后的外部改动';
     await f.host.resume();
-    expect(f.modelRequests[0]).toEqual([expect.stringContaining('游方散修'), 'Unrelated setting']);
+    expect(f.modelRequests[0]!.slice(0, 2)).toEqual(['Unrelated setting', expect.stringContaining('游方散修')]);
     expect(f.modelRequests[1]).toEqual(f.modelRequests[0]);
     f.host.dispose();
     expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern opening start failed'), expect.anything());
@@ -1830,7 +1880,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     '<content>林青在山门前停下脚步。</content>\n<UpdateVariable>[]</UpdateVariable>\n```html\n<StatusPlaceHolder/>\n```',
   ])('preserves the generated Tavern reply when only a name is filled', async (output) => {
     const f = await hostFixture();
-    f.adapter.generate = async () => output;
+    f.state.story = output;
     const draft = createOpeningDraft('simple');
     draft.protagonist.name = '林青';
     await f.host.start(draft, 4);
@@ -1838,57 +1888,19 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.host.pending()).toBeNull();
     f.host.dispose();
   });
-  it('resumes frozen generated markup after a remount without regenerating or appending twice', async () => {
-    const f = await hostFixture();
-    const output = '<content>林青在山门前停下脚步。</content>\n<UpdateVariable>[]</UpdateVariable>';
-    const generate = f.adapter.generate;
-    f.adapter.generate = async (...args) => { await generate(...args); return output; };
-    f.draft.opening = { kind: 'generated', scene: '' }; f.state.failAppend = true;
-    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject(SAVE_UNCONFIRMED);
-    expect(f.host.pending()?.firstText).toBe(output); expect(f.state.reloads).toBe(0);
-    f.host.dispose(); f.state.failAppend = false;
-    f.adapter.generate = async () => { throw new Error('Must reuse the prepared reply'); };
-    const resumed = await createCharacterCreatorSession(f.adapter, window);
-    expect(await resumed.inspectRecoveryAction()).toBe('continue');
-    await resumed.resume();
-    expect(f.server()[2]).toMatchObject({ mes: expect.stringContaining(output) });
-    expect(f.state.generated).toBe(1); expect(f.state.appended).toBe(1); expect(f.state.parsed).toBe(1);
-    expect(f.state.reloads).toBe(1); expect(resumed.pending()).toBeNull(); resumed.dispose();
-  });
-  it('reuses the generated story after recovery storage fails', async () => {
+  it('completes the opening without clearing a draft another window saved during generation', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
-    f.adapter.generate = async () => {
-      vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(() => {
-        throw new DOMException('Full', 'QuotaExceededError');
-      });
-      return '山门外忽然传来一阵钟声。';
-    };
-    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ code: 'quota' });
-    expect(f.state.appended).toBe(0);
-    // A joined frame still sees the older checkpoint and fails to generate.
-    const other = await createCharacterCreatorSession(f.adapter, window);
-    f.adapter.generate = async () => { throw f.modelFailure; };
-    captureConsoleErrors();
-    await Promise.all([expect(other.resume()).rejects.toBe(f.modelFailure), expect(f.host.resume()).rejects.toBe(f.modelFailure)]);
-    await f.host.resume();
-    expect(f.server()[2]).toMatchObject({ mes: expect.stringContaining('山门外忽然传来一阵钟声。') });
-    expect(f.host.pending()).toBeNull(); other.dispose(); f.host.dispose();
-  });
-  it('preserves a concurrent draft instead of persisting a returned story over it', async () => {
-    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
-    const generate = f.adapter.generate;
+    const generate = f.adapter.generateReply;
     let external = '';
-    f.adapter.generate = async (...args) => {
-      const text = await generate(...args);
+    f.adapter.generateReply = async (...args) => {
+      await generate(...args);
       external = JSON.stringify(openingChatDraftCodec.encode({ values: createOpeningDraft(), step: 1, pending: null }));
       localStorage.setItem(openingDraftKey(f.host.target!), external);
-      return text;
     };
-    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ code: 'conflict' });
-    expect(f.host.pending()?.firstText).toContain('晨光映入山门');
-    await expect(f.host.resume()).rejects.toMatchObject({ ending: 'superseded' });
-    expect(localStorage.getItem(openingDraftKey(f.host.target!))).toBe(external);
-    expect(f.state.generated).toBe(1); expect(f.state.appended).toBe(0); f.host.dispose();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await f.host.start(f.draft, 4);
+    expect(f.host.savedPending()).toBe(true);
+    expect(localStorage.getItem(openingDraftKey(f.host.target!))).toBe(external); f.host.dispose();
   });
   it('leaves interrupted empty books unbound and retries a marked placeholder with a new identity', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' }; f.state.failWorldWrite = true;
@@ -1896,9 +1908,9 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const initialTimedWorldInfo = { sticky: {}, cooldown: {} };
     Object.assign(f.context.chatMetadata, { timedWorldInfo: initialTimedWorldInfo });
     await f.context.saveChat();
-    const generate = f.adapter.generate;
+    const generate = f.adapter.generateReply;
     const timedWorldInfo = { sticky: { event: { start: 0, end: 2, protected: true } }, cooldown: {} };
-    f.adapter.generate = async (...args) => {
+    f.adapter.generateReply = async (...args) => {
       Object.assign(f.context.chatMetadata, { timedWorldInfo });
       return generate(...args);
     };
@@ -1977,12 +1989,11 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   });
   it('shares one in-flight submission for duplicate clicks and stops on chat changes', async () => {
     const f = await hostFixture();
-    let finish: ((value: string) => void) | undefined;
-    f.adapter.generate = () => new Promise((resolve) => { finish = resolve; });
+    const generation = f.holdGeneration();
     f.draft.opening = { kind: 'generated', scene: '山门' };
     const first = f.host.start(f.draft, 4); expect(f.host.start(f.draft, 4)).toBe(first);
-    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
-    f.switchChat(); finish?.('山门开启。'); await expect(first).rejects.toMatchObject({ ending: 'session-invalid' });
+    await generation.reached();
+    f.switchChat(); await expect(first).rejects.toMatchObject({ ending: 'session-invalid' });
     expect(f.state.appended).toBe(0); expect(f.state.reloads).toBe(0); f.host.dispose();
   });
   it('preserves existing MVU progress instead of reinitializing untouched fields', async () => {
@@ -2126,9 +2137,10 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   });
   it('leaves the source worldbook edits in place without copying them into the reference book', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
-    f.adapter.generate = async () => {
+    const generate = f.adapter.generateReply;
+    f.adapter.generateReply = async (...args) => {
       f.books.get('shared')!.entries['9']!.content = '另一窗口的改动';
-      return '山门开启。';
+      return generate(...args);
     };
     await f.host.start(f.draft, 4);
     expect(f.books.get('shared')!.entries['9']!.content).toBe('另一窗口的改动');
@@ -2157,13 +2169,11 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     f.draft.opening = { kind: 'generated', scene: '山门' };
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Full', 'QuotaExceededError'); });
     expect(() => f.host.saveDraft(f.draft, 4)).toThrow(expect.objectContaining({ code: 'quota' }));
-    f.state.failAppend = true;
-    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject(SAVE_UNCONFIRMED);
-    f.host.dispose(); f.state.failAppend = false;
+    const pending = await leaveAwaitingGeneration(f);
+    f.host.dispose();
     const resumed = await createCharacterCreatorSession(f.adapter, window);
     await resumed.resume(); resumed.dispose();
-    expect(f.server()[2]).toMatchObject({ mes: expect.stringContaining('晨光映入山门') });
-    expect(f.state.generated).toBe(1);
+    expect(f.server()[2]).toHaveProperty(['extra', OPENING_REPLY_KEY, 'data', 'attemptId'], pending.attemptId);
     const reopened = await createCharacterCreatorSession(f.adapter, window);
     expect(reopened.pending()).toBeNull();
     expect(reopened.rawDraft()).toBeNull(); reopened.dispose();
@@ -2203,11 +2213,10 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   it('blocks a joining frame from replacing a newer recovery envelope and offers its exact bytes for backup', async () => {
     const f = await hostFixture();
     f.host.saveDraft(f.draft, 2);
-    await leaveAwaitingGeneration(f);
     const other = await createCharacterCreatorSession(f.adapter, window);
     const future = writeFutureCheckpoint();
     f.state.failAppend = true;
-    await Promise.all([expect(f.host.resume()).rejects.toMatchObject(SAVE_UNCONFIRMED), expect(other.resume()).rejects.toMatchObject(SAVE_UNCONFIRMED)]);
+    await Promise.all([expect(f.host.start(f.draft, 4)).rejects.toMatchObject(SAVE_UNCONFIRMED), expect(other.start(f.draft, 4)).rejects.toMatchObject(SAVE_UNCONFIRMED)]);
     expect(other.pending()).toBeNull();
     await expect(other.resume()).rejects.toThrow();
     expect(() => other.resetDraft()).toThrow();
@@ -2275,8 +2284,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     f.draft.opening = { kind: 'generated', scene: '' };
     Reflect.deleteProperty(f.context.chatMetadata, 'world_info');
     await f.context.saveChat();
-    const generate = f.adapter.generate;
-    f.adapter.generate = async (...args) => {
+    const generate = f.adapter.generateReply;
+    f.adapter.generateReply = async (...args) => {
       f.context.chatMetadata.world_info = 'user-selected-book';
       return generate(...args);
     };
@@ -2489,7 +2498,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   });
   it('continues from a deleted source book without recreating it', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '' };
-    f.adapter.generate = async () => { f.books.delete('shared'); return '山门开启。'; };
+    const generate = f.adapter.generateReply;
+    f.adapter.generateReply = async (...args) => { f.books.delete('shared'); return generate(...args); };
     await f.host.start(f.draft, 4);
     expect(f.books.has('shared')).toBe(false);
     expect(Object.values([...f.books.entries()].find(([name]) => name.startsWith('道渊开局 · '))![1].entries).map((entry) => entry.comment))
@@ -2522,21 +2532,109 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     // The owner is the page's own view; jsdom names it differently from `frame.parent`, a browser does not.
     expect(nestedAdapter.sourceWindow === frame.parent.document.defaultView).toBe(true);
     const firstHost = await createCharacterCreatorSession(firstAdapter, frame);
-    let finish: ((text: string) => void) | undefined;
-    firstAdapter.generate = () => new Promise((resolve) => { finish = resolve; });
+    const generation = f.holdGeneration();
     f.draft.opening = { kind: 'generated', scene: '山门' };
     const first = firstHost.start(f.draft, 4);
-    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    await generation.reached();
     const other = await createCharacterCreatorSession({ ...nestedAdapter, reload: f.adapter.reload }, nested);
     expect(other.pending()).not.toBeNull();
     const joined = other.resume();
-    finish?.('山门开启。');
+    generation.release();
     await Promise.all([first, joined]);
     expect(f.state.reloads).toBe(1);
     expect(other.pending()).toBeNull();
     other.saveDraft(f.draft, 2);
     expect((await other.reloadDraft())?.step).toBe(2);
     other.dispose(); firstHost.dispose(); f.host.dispose(); iframe.remove();
+  });
+});
+
+describe('opening through native Tavern generation', () => {
+  async function generatedFixture() {
+    const f = await hostFixture();
+    f.draft.opening = { kind: 'generated', scene: '山门' };
+    return f;
+  }
+  it('gives the model the saved setup and the opening instruction in place of the creator floor', async () => {
+    const f = await generatedFixture();
+    await f.host.start(f.draft, 4);
+    const [prompts] = f.modelRequests;
+    expect(prompts).toEqual([expect.stringContaining('【开局情景】\n山门'), expect.any(String)]);
+    expect(prompts!.join('\n')).not.toContain('[重塑仙缘]');
+    expect(f.context.extensionPrompts).toEqual({}); f.host.dispose();
+  });
+  it('continues from a generated reply already in the chat instead of generating again', async () => {
+    const f = await generatedFixture();
+    f.state.deferMvu = true; captureConsoleErrors();
+    await expectMvuTimeout(f, f.host.start(f.draft, 4));
+    f.host.dispose();
+    const resumed = await createCharacterCreatorSession(f.adapter, window);
+    expect(await resumed.inspectRecoveryAction()).toBe('continue');
+    f.processReply();
+    await resumed.resume();
+    expect(f.state.generated).toBe(1); expect(f.server()).toHaveLength(3);
+    expect(resumed.pending()).toBeNull(); resumed.dispose();
+  });
+  it('does not generate again on a page that has not loaded the saved reply', async () => {
+    const f = await generatedFixture();
+    f.state.deferMvu = true; captureConsoleErrors();
+    await expectMvuTimeout(f, f.host.start(f.draft, 4));
+    f.context.chat.pop();
+    const saved = f.server();
+    await expect(f.host.resume()).rejects.toBeInstanceOf(CreatorError);
+    expect(f.state.generated).toBe(1); expect(f.server()).toEqual(saved); f.host.dispose();
+  });
+  it('asks the player to delete an unfinished reply a closed page left behind', async () => {
+    const f = await generatedFixture();
+    await leaveAwaitingGeneration(f);
+    f.context.chat.push({ ...clone(f.context.chat[0]!), mes: '晨光映入', extra: { api: 'openai' } as never });
+    await f.context.saveChat();
+    await expect(f.host.resume()).rejects.toMatchObject(
+      creatorFailure('Floor one holds a reply that did not finish. Delete that message, then continue the opening.'));
+    f.context.chat.pop(); await f.context.saveChat();
+    await f.host.resume();
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('finishes a reply that Tavern saved after the records of a registered tool', async () => {
+    const f = await generatedFixture();
+    f.state.toolCall = true;
+    await f.host.start(f.draft, 4);
+    expect(f.server()).toHaveLength(5);
+    expect(f.server()[4]).toMatchObject({ mes: expect.stringContaining(f.state.story), extra: { [OPENING_REPLY_KEY]: {} } });
+    expect(f.server()[2]).not.toHaveProperty(['extra', OPENING_REPLY_KEY]);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('waits for Tavern to finish continuing the reply before completing the opening', async () => {
+    const f = await generatedFixture();
+    f.context.eventSource.on('message_received', () => { document.body.dataset.generating = 'true'; });
+    const polls = vi.spyOn(f.adapter, 'mvuReplyReady');
+    const opening = f.host.start(f.draft, 4);
+    await vi.waitFor(() => expect(polls).toHaveReturnedWith(false), { interval: 1 });
+    expect(f.server()[1]).not.toHaveProperty(['extra', OPENING_OWNERSHIP_KEY]);
+    delete document.body.dataset.generating;
+    await runPoll(f); await opening;
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('asks the player to connect Tavern before it generates', async () => {
+    const f = await generatedFixture();
+    f.context.onlineStatus = 'no_connection';
+    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject(
+      creatorFailure('Tavern is not connected to a model API. Connect it, then regenerate the first turn.'));
+    expect(f.state.generated).toBe(0);
+    expect(await f.host.inspectRecoveryAction()).toBe('generate'); f.host.dispose();
+  });
+  it('appends the story an earlier release checkpointed without generating again', async () => {
+    const f = await generatedFixture();
+    const pending = await leaveAwaitingGeneration(f);
+    f.host.dispose();
+    const store = createOpeningRecoveryStore(window, openingDraftKey(pending.target));
+    await store.load();
+    await store.save({ pending: { ...pending, firstText: '林青在山门前停下脚步。' }, step: 4 });
+    const resumed = await createCharacterCreatorSession(f.adapter, window);
+    expect(await resumed.inspectRecoveryAction()).toBe('continue');
+    await resumed.resume();
+    expect(f.server()[2]).toMatchObject({ mes: expect.stringContaining('林青在山门前停下脚步。') });
+    expect(f.state.generated).toBe(1); expect(resumed.pending()).toBeNull(); resumed.dispose();
   });
 });
 
@@ -2554,14 +2652,12 @@ describe('opening operation lifetimes', () => {
   it('stops an active generation and leaves floor zero ready to resume', async () => {
     const f = await hostFixture();
     f.draft.opening = { kind: 'generated', scene: '' };
-    let finish!: (text: string) => void;
-    const generate = vi.spyOn(f.helper, 'generate').mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
-    const stop = vi.spyOn(f.helper, 'stopGenerationById').mockImplementationOnce(() => { finish(''); return true; });
+    const generation = f.holdGeneration();
     const stopped = expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ ending: 'cancelled' });
-    await vi.waitFor(() => expect(generate).toHaveBeenCalled());
+    await generation.reached();
     expect(f.host.cancel()).toBe(true);
     await stopped;
-    expect(stop).toHaveBeenCalledWith(generate.mock.calls[0]![0].generation_id);
+    generation.release();
     expect(f.host.cancel()).toBe(false);
     expect(f.server()).toHaveLength(2);
     expect(await f.host.inspectRecoveryAction()).toBe('generate');
@@ -2592,43 +2688,16 @@ describe('opening operation lifetimes', () => {
     const waiting = new Promise<void>((resolve) => { release = resolve; });
     const save = f.context.saveChat;
     vi.spyOn(f.context, 'saveChat').mockImplementationOnce(async () => { await save(); await waiting; });
-    let finishGeneration!: (text: string) => void;
-    const generate = vi.spyOn(f.helper, 'generate').mockImplementationOnce(() => new Promise((resolve) => { finishGeneration = resolve; }));
-    vi.spyOn(f.helper, 'stopGenerationById').mockImplementationOnce(() => { finishGeneration(''); return true; });
+    const generation = f.holdGeneration();
     const saving = vi.mocked(f.context.saveChat);
     const stopped = expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ ending: 'cancelled' });
     await vi.waitFor(() => expect(saving).toHaveBeenCalled());
     f.timers.advance(HOST_TIMEOUT_MS);
-    await vi.waitFor(() => expect(generate).toHaveBeenCalled());
+    await generation.reached();
     expect(f.host.cancel()).toBe(true);
     await stopped;
     expect(f.host.pending()?.firstText).toBeNull();
     release(); f.host.dispose();
-  });
-  it('keeps a generated story in memory when a settling native write rejects a retry', async () => {
-    const f = await hostFixture();
-    f.draft.opening = { kind: 'generated', scene: '' };
-    let release!: () => void;
-    const waiting = new Promise<void>((resolve) => { release = resolve; });
-    const save = f.context.saveChat;
-    let settled = false;
-    vi.spyOn(f.context, 'saveChat').mockImplementationOnce(async () => { await save(); await waiting; settled = true; });
-    f.adapter.generate = async () => {
-      vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(() => { throw new DOMException('Full', 'QuotaExceededError'); });
-      return 'The saved story.';
-    };
-    const saving = vi.mocked(f.context.saveChat);
-    const failed = expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ code: 'quota' });
-    await vi.waitFor(() => expect(saving).toHaveBeenCalled());
-    f.timers.advance(HOST_TIMEOUT_MS); await failed;
-    await expect(f.host.resume()).rejects.toMatchObject({ reason: 'host-operation-timeout' });
-    expect(f.host.pending()?.firstText).toBe('The saved story.');
-    release();
-    // The chat stays locked until the abandoned write settles.
-    await vi.waitFor(() => expect(settled).toBe(true));
-    await f.host.resume();
-    expect(f.server()[2]).toMatchObject({ mes: expect.stringContaining('The saved story.') });
-    f.host.dispose();
   });
   async function completedSessionWithHeldMaintenance() {
     const f = await hostFixture(); await f.host.start(f.draft, 4); await asHistoricalCompletion(f); f.host.dispose();
@@ -2677,12 +2746,11 @@ describe('opening operation lifetimes', () => {
   it('ends an opening quietly when its chat changes and shows no diagnostic ID, since nothing was reported', async () => {
     const errors = vi.spyOn(console, 'error');
     const f = await hostFixture();
-    let finish: ((value: string) => void) | undefined;
-    f.adapter.generate = () => new Promise((resolve) => { finish = resolve; });
+    const generation = f.holdGeneration();
     f.draft.opening = { kind: 'generated', scene: '山门' };
     const started = f.host.start(f.draft, 4).catch((error: unknown) => error);
-    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
-    f.switchChat(); finish?.('山门开启。');
+    await generation.reached();
+    f.switchChat();
     const failure = creatorFailureOf(await started, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
     expect(failure).toMatchObject({ reason: 'ended.session-invalid',
       key: 'The current chat changed or was modified. This opening was stopped. Changed fields: /target.' });
@@ -3086,10 +3154,10 @@ describe('opening start without avoidable stops', () => {
     if (path === 'resumed') await leaveAwaitingGeneration(f);
     const reads = vi.spyOn(f.adapter, 'readChat');
     await (path === 'resumed' ? f.host.resume() : f.host.start(f.draft, 4));
-    // Start's verification, after guide I/O, the setup readback, after generation,
-    // after MVU and the final readback. A fixed opening has no generation gap;
+    // Start's verification, after guide I/O, the setup readback, before and after
+    // the generated reply is processed ahead of its save, after MVU and the final readback. A fixed opening has no generation gap;
     // a resumed one has a saved setup and so no guide I/O or setup save.
-    expect(reads).toHaveBeenCalledTimes({ fixed: 5, generated: 6, resumed: 4 }[path]);
+    expect(reads).toHaveBeenCalledTimes({ fixed: 5, generated: 7, resumed: 5 }[path]);
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
   it.each(['fixed', 'generated'] as const)('decodes a fresh %s draft once outside its persistence boundaries', async (kind) => {
@@ -3102,10 +3170,9 @@ describe('opening start without avoidable stops', () => {
     schema._zod.run = (...args) => { runs += 1; return run.apply(schema._zod, args); };
     try { await f.host.start(f.draft, 4); }
     finally { schema._zod.run = run; }
-    // Start and pending creation each parse once. Each checkpoint validates
+    // Start and pending creation each parse once. The checkpoint validates
     // the current draft and reads its v1 projection back through the v2 codec.
-    const checkpoints = kind === 'fixed' ? 1 : 2;
-    expect(runs).toBe(2 + checkpoints * 2);
+    expect(runs).toBe(4);
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
 

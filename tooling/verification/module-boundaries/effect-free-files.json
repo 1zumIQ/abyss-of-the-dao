@@ -399,6 +399,7 @@
     "packages/tavern-runtime/src/host-operations/host-window.ts",
     "packages/tavern-runtime/src/host-operations/http.ts",
     "packages/tavern-runtime/src/host-operations/index.ts",
+    "packages/tavern-runtime/src/host-operations/native-reply.ts",
     "packages/tavern-runtime/src/host-operations/report.ts",
     "packages/tavern-runtime/src/host-operations/scope.ts",
     "packages/tavern-runtime/src/host-operations/tavern-frame.ts",

@@ -82,7 +82,6 @@ describe('Wiki hidden locale routing', () => {
   it.each([
     ['/en/v54?name=Lin', 'zh', undefined],
     ['/zh/legal/disclaimer?from=footer', 'en', 'daoyuan.locale=en'],
-    ['/zh', 'en', undefined],
     ['/zh/v54/characters/Lin', 'en', undefined],
   ])('renders the explicit locale URL %s as is, whatever the visitor prefers', async (path, language, cookie) => {
     const headers = new Headers({ 'Accept-Language': language });

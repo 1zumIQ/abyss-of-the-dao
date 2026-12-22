@@ -28,12 +28,27 @@ const model = createServer(async (request, response) => {
       if (length > 16 * 1024 * 1024) { response.writeHead(413).end(); return; }
       chunks.push(bytes);
     }
-    const input = z.object({ messages: z.array(z.object({ role: z.string(), content: z.unknown() })), stream: z.boolean().optional() }).passthrough()
+    const input = z.object({ messages: z.array(z.object({ role: z.string(), content: z.unknown() })), stream: z.boolean().optional(),
+      tools: z.array(z.object({ function: z.object({ name: z.string(),
+        parameters: z.object({ properties: z.record(z.string(), z.unknown()) }) }) })).optional() }).passthrough()
       .parse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
     if (modelState.requestLog) await appendFile(modelState.requestLog, `${JSON.stringify(input)}\n`);
     if (input.stream) {
       response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
-      response.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: 'assistant', content: scenario.generatedFirstText }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
+      const event = (delta: object, finish_reason: string | null = null) =>
+        `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+      const tool = input.tools?.[0]?.function;
+      if (tool) {
+        // Like a model told to answer through a tool: the story is the first argument and content stays empty.
+        const call = JSON.stringify({ [Object.keys(tool.parameters.properties)[0]!]: scenario.generatedFirstText });
+        response.write(event({ role: 'assistant', content: null, tool_calls: [{ index: 0, id: 'opening-call', type: 'function', function: { name: tool.name, arguments: '' } }] }));
+        for (let start = 0; start < call.length; start += 40) {
+          response.write(event({ tool_calls: [{ index: 0, function: { arguments: call.slice(start, start + 40) } }] }));
+        }
+        response.end(`${event({}, 'tool_calls')}data: [DONE]\n\n`);
+        return;
+      }
+      response.end(`${event({ role: 'assistant', content: scenario.generatedFirstText })}${event({}, 'stop')}data: [DONE]\n\n`);
     } else {
       response.writeHead(200, { 'content-type': 'application/json' });
       response.end(JSON.stringify({ id: 'opening-local-response', object: 'chat.completion', model: 'opening-fixture', created: 0,
