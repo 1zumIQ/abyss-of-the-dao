@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import { reportDefect } from '@daoyuan/effect-kit/defect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
+import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 
 let activeTransition: ViewTransition | undefined;
 let liveReflows = 0;
@@ -62,7 +63,7 @@ export function animateGridReflow(update: () => void): ViewTransition | undefine
   if (
     typeof document === 'undefined'
     || typeof document.startViewTransition !== 'function'
-    || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    || prefersReducedMotion()
   ) {
     update();
     return undefined;

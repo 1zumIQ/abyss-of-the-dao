@@ -2,44 +2,26 @@ import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { contentPresentationMessages } from './content-presentation-messages';
 
 import {
-  OPENING_NAME_MAX_LENGTH,
-  type CompanionFields,
-  type ProtagonistFields,
+  OPENING_PARAGRAPH_MAX_LENGTH,
+  companionFieldsSchema,
+  openingFieldMaxLength,
+  protagonistFieldsSchema,
+  type Mode,
 } from '@daoyuan/domain/opening/contracts';
 
-export const OPENING_MODE_LABELS = { simple: 'Simple', normal: 'Normal', hard: 'Hard' } as const;
-
-const PROTAGONIST_FIELDS = [
-  { key: 'name', label: 'Name', maxLength: OPENING_NAME_MAX_LENGTH },
-  { key: 'gender', label: 'Gender' },
-  { key: 'race', label: 'Race' },
-  { key: 'realm', label: 'Realm' },
-  { key: 'spiritRoot', label: 'Spiritual root', paragraph: true },
-  { key: 'identity', label: 'Identity', paragraph: true },
-  { key: 'appearance', label: 'Appearance', paragraph: true },
-] as const satisfies readonly OpeningTextFieldDefinition<keyof ProtagonistFields>[];
-
+const PROTAGONIST_FIELDS = ['name', 'gender', 'race', 'realm', 'spiritRoot', 'identity', 'appearance'] as const;
 const COMPANION_FIELDS = [
-  { key: 'name', label: 'Name', maxLength: OPENING_NAME_MAX_LENGTH },
-  { key: 'gender', label: 'Gender' },
-  { key: 'race', label: 'Race' },
-  { key: 'age', label: 'Age' },
-  { key: 'realm', label: 'Realm' },
-  { key: 'appearance', label: 'Appearance', paragraph: true },
-  { key: 'clothing', label: 'Clothing', paragraph: true },
-  { key: 'personality', label: 'Personality', paragraph: true },
-  { key: 'abilities', label: 'Abilities', paragraph: true },
-  { key: 'backstory', label: 'Backstory', paragraph: true },
-] as const satisfies readonly OpeningTextFieldDefinition<keyof CompanionFields>[];
+  'name', 'gender', 'race', 'age', 'realm', 'appearance', 'clothing', 'personality', 'abilities', 'backstory',
+] as const;
 
 export type OpeningTextFieldDefinition<Key extends string> = Readonly<{
   key: Key;
   label: string;
-  maxLength?: number;
-  paragraph?: boolean;
+  maxLength: number;
+  paragraph: boolean;
 }>;
 
-export function openingModeLabel(mode: keyof typeof OPENING_MODE_LABELS, locale: Locale = DEFAULT_LOCALE): string {
+export function openingModeLabel(mode: Mode, locale: Locale = DEFAULT_LOCALE): string {
   return translate(contentPresentationMessages, locale, `mode.${mode}`);
 }
 
@@ -50,10 +32,15 @@ export function openingValueLabel(key: string, locale: Locale = DEFAULT_LOCALE):
     : key;
 }
 
-export function getProtagonistFields(locale: Locale = DEFAULT_LOCALE): readonly OpeningTextFieldDefinition<typeof PROTAGONIST_FIELDS[number]['key']>[] {
-  return PROTAGONIST_FIELDS.map((field) => ({ ...field, label: openingValueLabel(field.key, locale) }));
+/** The schema owns each limit; a paragraph-sized field is edited as a paragraph. */
+function textField<Key extends string>(key: Key, maxLength: number, locale: Locale): OpeningTextFieldDefinition<Key> {
+  return { key, label: openingValueLabel(key, locale), maxLength, paragraph: maxLength >= OPENING_PARAGRAPH_MAX_LENGTH };
 }
 
-export function getCompanionFields(locale: Locale = DEFAULT_LOCALE): readonly OpeningTextFieldDefinition<typeof COMPANION_FIELDS[number]['key']>[] {
-  return COMPANION_FIELDS.map((field) => ({ ...field, label: openingValueLabel(field.key, locale) }));
+export function getProtagonistFields(locale: Locale = DEFAULT_LOCALE): readonly OpeningTextFieldDefinition<typeof PROTAGONIST_FIELDS[number]>[] {
+  return PROTAGONIST_FIELDS.map((key) => textField(key, openingFieldMaxLength(protagonistFieldsSchema.shape[key]), locale));
+}
+
+export function getCompanionFields(locale: Locale = DEFAULT_LOCALE): readonly OpeningTextFieldDefinition<typeof COMPANION_FIELDS[number]>[] {
+  return COMPANION_FIELDS.map((key) => textField(key, openingFieldMaxLength(companionFieldsSchema.shape[key]), locale));
 }

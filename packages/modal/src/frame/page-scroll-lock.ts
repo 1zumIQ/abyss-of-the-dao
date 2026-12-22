@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
+
 import { afterNextPaint } from './after-next-paint';
 
 export type DeferredModalCleanup = {
@@ -142,4 +144,18 @@ export function deferModalCleanup(
     restorePageScroll();
     restoreFocus?.();
   });
+}
+
+/**
+ * Holds the page scroll for as long as a surface that is not a frame yet is
+ * mounted, as a loading state is. The release waits for the end of the commit,
+ * so the modal that replaces the surface takes the lock over without the page
+ * moving in between.
+ */
+export function useModalPageScrollLock(): void {
+  const cleanupRef = useRef<DeferredModalCleanup | null>(null);
+  useEffect(() => {
+    const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
+    return () => deferModalCleanup(cleanupRef, restorePageScroll);
+  }, []);
 }

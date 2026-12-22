@@ -2,26 +2,24 @@
 
 import { defineMessages } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
+import type { BrowserFailureUpload } from '@daoyuan/monitoring/browser-failure-channel';
 import {
   readErrorReportingPreference,
   subscribeErrorReportingPreference,
   writeErrorReportingPreference,
 } from '@daoyuan/monitoring/error-reporting-preference';
-import { Check, CircleAlert, LoaderCircle } from 'lucide-react';
+import { Check, CircleAlert } from 'lucide-react';
 import * as Effect from 'effect/Effect';
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork } from '@daoyuan/effect-kit/run';
 
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 
-/**
- * The delivery evidence of an upload. `recorded`: the server already holds
- * this failure, so the browser sends nothing. `unavailable`: reporting could
- * not start in this browser. `unconfirmed`: no response confirmed delivery in time.
- */
-export type DiagnosticsUploadOutcome = 'sent' | 'recorded' | 'failed' | 'unavailable' | 'unconfirmed';
+/** The delivery evidence of an upload, as Monitoring's failure channel reports it. */
+export type DiagnosticsUploadOutcome = BrowserFailureUpload;
 
 export type DiagnosticsUpload = () => Promise<DiagnosticsUploadOutcome>;
 
@@ -126,7 +124,7 @@ export function DiagnosticsUploadSwitch({ upload }: Readonly<{ upload: Diagnosti
         className={status === null ? 'sr-only' : 'c-diagnostics-upload__status'}
         data-state={status ?? undefined}
       >
-        {status === 'sending' ? <LoaderCircle className="c-diagnostics-upload__spinner" aria-hidden="true" />
+        {status === 'sending' ? <LoadingIcon />
           : status === 'sent' || status === 'recorded' ? <Check aria-hidden="true" />
             : status === null ? null : <CircleAlert aria-hidden="true" />}
         {status === null ? null : t(status)}

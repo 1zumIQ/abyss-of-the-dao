@@ -4,8 +4,6 @@ import { markdownTermMatching, type MarkdownTermMatchingInput } from './markdown
 function input(overrides: Partial<MarkdownTermMatchingInput> = {}): MarkdownTermMatchingInput {
   return {
     locale: 'en',
-    linkCharacters: true,
-    characterNames: [],
     characterLinks: [{ terms: ['林青'], href: '/v52/characters/林青' }],
     loreLinks: [{ terms: ['玉灵宫'], href: '/v52/lore/玉灵宫' }],
     excludeNames: [],

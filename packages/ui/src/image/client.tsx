@@ -204,7 +204,6 @@ export function createImageAdapter(
     width,
     height,
     fill = false,
-    quality: _quality,
     unoptimized = false,
     placeholder = 'empty',
     blurDataURL,

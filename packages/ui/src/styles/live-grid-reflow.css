@@ -1,7 +1,7 @@
 :root {
   --grid-sidebar-gutter: var(--space-4);
-  --grid-sidebar-motion: 300ms var(--ease-standard);
   --grid-sidebar-duration: 300ms;
+  --grid-sidebar-motion: var(--grid-sidebar-duration) var(--ease-standard);
 }
 
 .c-grid-sidebar {

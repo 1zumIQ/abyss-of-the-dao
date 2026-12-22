@@ -1,7 +1,8 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
+import { uiMessages } from '@daoyuan/ui/messages';
+import { cn } from '@daoyuan/ui/cn';
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
@@ -23,21 +24,30 @@ import {
 
 export interface LightboxImage {
   url: string;
+  /** Names the dialog and shows beneath the image. */
   label: string;
+  /** Alternative text when it differs from the label. */
+  alt?: string;
   width?: number;
   height?: number;
 }
 
 interface ImageLightboxProps {
+  /** One surface's stacking level, label type and motion, set through the variables of image-lightbox.css. */
+  className?: string;
+  closeLabel: string;
+  /** A second line beneath the label, such as the image's size. */
+  describe?(image: LightboxImage): string;
   /**
- * Full-inventory image slots; null disables navigation to unloaded neighbors. The current index must be loaded,
- * and the caller fills missing pages promptly.
- */
+   * Full-inventory image slots; null disables navigation to unloaded neighbors. The current index must be loaded,
+   * and the caller fills missing pages promptly.
+   */
   images: readonly (LightboxImage | null)[];
   /** Current image index; null closes the lightbox. */
   index: number | null;
   onClose(): void;
   onNavigate(index: number): void;
+  overlayClassName?: string;
 }
 
 /**
@@ -45,12 +55,16 @@ interface ImageLightboxProps {
  * trapping and Escape; add arrow keys, horizontal swipes, adjacent-image prefetch, and directional transitions.
  */
 export function ImageLightbox({
+  className,
+  closeLabel,
+  describe,
   images,
   index,
   onClose,
   onNavigate,
+  overlayClassName,
 }: ImageLightboxProps) {
-  const t = useTranslations(releasePresentationMessages);
+  const t = useTranslations(uiMessages);
   const image = index === null ? undefined : images[index] ?? undefined;
   const canNavigate = (target: number) => (
     target >= 0 && target < images.length && images[target] !== null
@@ -142,15 +156,16 @@ export function ImageLightbox({
     >
       {image !== undefined && index !== null ? (
         <DialogContent
-          className="c-pub-lightbox"
-          overlayClassName="c-pub-lightbox__overlay"
-          closeLabel={t("close_image_preview")}
+          className={cn('c-image-lightbox', className)}
+          overlayClassName={cn('c-image-lightbox__overlay', overlayClassName)}
+          closeLabel={closeLabel}
+          {...(describe ? {} : { 'aria-describedby': undefined })}
           onClick={handleBackdropClick}
           onKeyDown={handleKeyDown}
           style={{ '--lightbox-direction': direction } as CSSProperties}
         >
           <div
-            className="c-pub-lightbox__stage"
+            className="c-image-lightbox__stage"
             onClick={handleBackdropClick}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
@@ -159,7 +174,7 @@ export function ImageLightbox({
               /* Hold the last decoded image until its replacement is ready. */
               <img
                 key={`leaving-${leaving.url}`}
-                className={`c-pub-lightbox__image${imageReady ? ' c-pub-lightbox__image--leaving' : ''}`}
+                className={`c-image-lightbox__image${imageReady ? ' c-image-lightbox__image--leaving' : ''}`}
                 src={leaving.url}
                 width={leaving.width}
                 height={leaving.height}
@@ -168,15 +183,14 @@ export function ImageLightbox({
                 draggable={false}
               />
             ) : null}
-            {/* Published media uses immutable CDN URLs and needs no next/image optimization. */}
             <img
               key={image.url}
               ref={imageRef}
-              className={`c-pub-lightbox__image ${imageReady ? 'c-pub-lightbox__image--in' : 'c-pub-lightbox__image--pending'}`}
+              className={`c-image-lightbox__image ${imageReady ? 'c-image-lightbox__image--in' : 'c-image-lightbox__image--pending'}`}
               src={image.url}
               width={image.width}
               height={image.height}
-              alt={image.label}
+              alt={image.alt ?? image.label}
               decoding="async"
               draggable={false}
               onLoad={() => setReadyUrl(image.url)}
@@ -184,35 +198,35 @@ export function ImageLightbox({
               onAnimationEnd={() => setLeaving(null)}
             />
           </div>
-          <div className="c-pub-lightbox__chrome">
-            <div className="c-pub-lightbox__caption">
-              <DialogTitle className="c-pub-lightbox__label">
+          <div className="c-image-lightbox__chrome">
+            <div className="c-image-lightbox__caption">
+              <DialogTitle className="c-image-lightbox__label">
                 {image.label}
               </DialogTitle>
-              <DialogDescription className="c-pub-lightbox__size">
-                {image.width !== undefined && image.height !== undefined
-                  ? `${image.width} × ${image.height}`
-                  : t("preview_image")}
-              </DialogDescription>
+              {describe ? (
+                <DialogDescription className="c-image-lightbox__description">
+                  {describe(image)}
+                </DialogDescription>
+              ) : null}
             </div>
             {hasNavigation ? (
-              <div className="c-pub-lightbox__controls">
+              <div className="c-image-lightbox__controls">
                 <button
-                  className="c-pub-lightbox__nav"
+                  className="c-image-lightbox__nav"
                   type="button"
-                  aria-label={t("previous_image")}
+                  aria-label={t('previousImage')}
                   disabled={!canNavigate(index - 1)}
                   onClick={() => navigate(-1)}
                 >
                   <ChevronLeft aria-hidden="true" />
                 </button>
-                <span className="c-pub-lightbox__counter">
+                <span className="c-image-lightbox__counter">
                   {index + 1} / {images.length}
                 </span>
                 <button
-                  className="c-pub-lightbox__nav"
+                  className="c-image-lightbox__nav"
                   type="button"
-                  aria-label={t("next_image")}
+                  aria-label={t('nextImage')}
                   disabled={!canNavigate(index + 1)}
                   onClick={() => navigate(1)}
                 >
