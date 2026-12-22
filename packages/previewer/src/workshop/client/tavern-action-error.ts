@@ -60,6 +60,7 @@ const tavernActionMessages = defineMessages({
     'unexpectedReadFailure': 'An unexpected error stopped reading this character. Retry; if it fails again, report the diagnostics.',
     'contentDiffersFromRecord': 'Tavern content differs from the installation record (possibly edited outside Workshop), so nothing was applied. Read the character again and preview.',
     'thirdPartyContentInvalid': "A faulty third-party entry in this character's Tavern data blocked reading. This did not come from DaoYuan Workshop or the Wiki. Check the script or plugin that added or edited it, then read the character again.",
+    'workshopWorldbookInvalid': 'A Workshop worldbook in Tavern is damaged or cannot be loaded, so the character was not read and nothing was changed. Reload Tavern and try again. If this continues, open Settings › Migration › Repair in Workshop to see which one, then fix or delete it in Tavern.',
     'controller.input-invalid': 'Operation data incomplete or unsupported. Read the character again and retry.',
     'controller.ownership-ambiguous': 'Cannot identify Workshop-managed content.',
     'controller.partial-apply': 'Writing failed partway through. Local state may have changed partially. {recovery}',
@@ -129,7 +130,7 @@ const tavernActionMessages = defineMessages({
     'reason.character-regexes-unsynchronized': 'Character Regexes on this page differ from the saved character; save it or reload Tavern, then read again',
     'reason.target-scripts-not-writable': 'This character\'s Tavern Helper scripts cannot be written exactly',
     'reason.script-id-allocation-exhausted': 'No free script ID could be allocated',
-    'reason.source-script-ledger-mismatch': 'A Workshop script differs from the installation record',
+    'reason.source-script-ledger-mismatch': 'A Workshop script differs from the installation record; if this repeats after reading again, back up your changes and delete that script in Tavern Helper',
     'reason.source-script-uncovered': 'The installation plan does not cover every Workshop script',
     'reason.preserved-script-unavailable': 'A script to keep is missing from the current character',
     'reason.signed-script-body-unavailable': 'The signed content of a target script is unavailable',
@@ -254,6 +255,7 @@ const tavernActionMessages = defineMessages({
     'unexpectedReadFailure': '读取角色时发生意外错误。请重试；仍失败请反馈诊断信息。',
     'contentDiffersFromRecord': '酒馆内容与工坊安装记录不一致（可能在工坊外被修改），未应用。请重新读取角色并预览。',
     'thirdPartyContentInvalid': '此角色的 Tavern 数据中有第三方写入的错误条目，无法读取。这并非来自道渊工坊或 Wiki。请检查添加或修改它的脚本或插件，然后重新读取角色。',
+    'workshopWorldbookInvalid': '酒馆中有一本工坊世界书已损坏或无法加载，因此未读取当前角色，也未作任何更改。请刷新酒馆后重试；若仍失败，请在工坊的“设置 › 迁移 › 修复”中查看是哪一本，再到酒馆中修复或删除。',
     'controller.input-invalid': '操作数据不完整或不受支持，请重新读取当前角色后重试。',
     'controller.ownership-ambiguous': '无法确认哪些内容由道渊工坊管理。',
     'controller.partial-apply': '写入中途停止，本地状态可能已部分改变。{recovery}',
@@ -323,7 +325,7 @@ const tavernActionMessages = defineMessages({
     'reason.character-regexes-unsynchronized': '页面中的角色 Regex 与已保存的角色不一致；请保存角色或刷新酒馆后重新读取',
     'reason.target-scripts-not-writable': '无法准确写入当前角色的 Tavern Helper 脚本',
     'reason.script-id-allocation-exhausted': '无法分配可用的脚本 ID',
-    'reason.source-script-ledger-mismatch': '某个工坊脚本与安装记录不一致',
+    'reason.source-script-ledger-mismatch': '某个工坊脚本与安装记录不一致；若重新读取后仍出现，请备份改动，再到 Tavern Helper 中删除该脚本',
     'reason.source-script-uncovered': '安装方案没有涵盖全部工坊脚本',
     'reason.preserved-script-unavailable': '当前角色中缺少要保留的脚本',
     'reason.signed-script-body-unavailable': '目标脚本的签名内容不可用',
@@ -529,6 +531,15 @@ function isThirdPartyContentFailure({ stage, field, reason }: NonNullable<
     && (reason === 'schema-invalid' || reason === 'worldbook-entry-invalid');
 }
 
+/**
+ * A Workshop book that is malformed, or that Tavern's own loader returned
+ * nothing for, stops the ownership scan of every card. The failure does not say which book; the installation check does.
+ */
+function isWorkshopWorldbookInvalid({ stage, field, reason }: WorkshopTavernFailureDiagnostic): boolean {
+  return stage === 'ownership-scan' && field === 'worldbook-control-entry'
+    && (reason === 'worldbook-response-invalid' || reason === 'schema-invalid');
+}
+
 function hostReadFailureMessageKey(
   { controllerCode, diagnostic }: WorkshopTavernBridgeActionError,
 ): TavernActionMessageKey {
@@ -543,6 +554,7 @@ function hostReadFailureMessageKey(
   if (reason?.startsWith('source-') === true) return 'contentDiffersFromRecord';
   if (controllerCode === 'host-incompatible') {
     if (diagnostic !== undefined && isThirdPartyContentFailure(diagnostic)) return 'thirdPartyContentInvalid';
+    if (diagnostic !== undefined && isWorkshopWorldbookInvalid(diagnostic)) return 'workshopWorldbookInvalid';
     switch (reason) {
       case 'host-operation-timeout':
       case 'host-request-failed':

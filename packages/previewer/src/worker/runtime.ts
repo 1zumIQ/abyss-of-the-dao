@@ -731,9 +731,19 @@ export class WorkshopPreviewWorkerRuntime {
       actionId: request.actionId,
       action,
       resolver: this.#requireResolver(),
+      addedBuiltins: this.#addedPackages(mutation),
     });
     this.#assertCommitFence(request, actionEpoch, registry);
     return this.#hydrateProposal(request, { ...prepared, mutation }, actionEpoch);
+  }
+
+  /** Packages the user added, by a committed intent or by this action's own. */
+  #addedPackages(mutation: ProposalAction['mutation']): readonly string[] {
+    const intents = new Map([
+      ...this.#packageIntentCoordinator.current,
+      ...(mutation.kind === 'intents' ? mutation.intents.map(({ packageId, intent }) => [packageId, intent] as const) : []),
+    ]);
+    return [...intents].flatMap(([packageId, { operation }]) => operation === 'add-unlocked' ? [packageId] : []);
   }
 
   async #hydrateProposal(request: WorkshopPreviewWorkerRequest, pending: PendingProposalCommit, epoch: number): Promise<WorkerExecutionOutcome> {
@@ -789,6 +799,7 @@ export class WorkshopPreviewWorkerRuntime {
     if (!retry) return this.#commitProposalAction(action, fallback);
     const prepared = await prepareLocalPreviewProposalActionV1(action.before, {
       ...retry, actionId: action.actionId, resolver: this.#requireResolver(),
+      addedBuiltins: this.#addedPackages(action.mutation),
     });
     this.#assertCommitFence(request, epoch, registry);
     return this.#hydrateProposal(request, { ...prepared, mutation: action.mutation, fallback }, epoch);

@@ -6355,6 +6355,57 @@ describe('Workshop Tavern controller', () => {
     },
   );
 
+  // #1402: Regexes and the link were confirmed, then the final read found no single owner.
+  it.each([
+    ['the linked book does not show its controls yet', []],
+    ['another book claims the card', ['multiple-candidates', 'multiple-candidates']],
+  ] as const)('writes nothing more when %s after the binding, and recovers on the next read', async (_cause, reasons) => {
+    const { adapter, harness, applyMessage } = await prepareApply();
+    adapter.worldbookWritesSubmitted = true;
+    const managedName = `DaoYuan Workshop · ${installationId}`;
+    let installed: typeof adapter.state | undefined;
+    tamperBeforeFinalCapture(adapter, () => {
+      installed = adapter.state;
+      const book = adapter.state.worldbooks.find(({ name }) => name === managedName)!;
+      adapter.state = { ...adapter.state, worldbooks: reasons.length === 0
+        ? [{ ...book, entries: [] }]
+        : [book, { ...book, name: 'Copied Workshop book' }],
+      bindings: reasons.length === 0 ? adapter.state.bindings
+        : { ...adapter.state.bindings, additional: [managedName, 'Copied Workshop book'] } };
+    });
+
+    await harness.send(applyMessage('action_apply_ambiguous_01'));
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure', code: 'partial-apply',
+      diagnostic: { stage: 'apply-final-verification', field: 'snapshot-blocked', reason: 'readback-mismatch' },
+      evidence: {
+        persistence: { completion: 'partial-unknown', writes: [
+          { target: 'managed-worldbook', outcome: 'unknown' },
+          { target: 'character-binding', outcome: 'confirmed' },
+        ] },
+        verification: { status: 'mismatch', slot: 'blocked' },
+      },
+    });
+    expect(adapter.calls).toEqual([`worldbook:${managedName}`, 'rebind']);
+
+    if (reasons.length > 0) {
+      // Both books stay as they are, and the capture names them, until the user removes one.
+      const ambiguous = await capture(harness);
+      expect(ambiguous.installation).toBeNull();
+      expect(ambiguous.diagnostics.flatMap(({ ownership }) => ownership?.candidates.flatMap((item) => item.reasons) ?? []))
+        .toEqual(reasons);
+      await expect(prepare(harness, plan(ambiguous.snapshotId))).rejects.toThrow('Expected prepared');
+    }
+    adapter.state = installed!;
+    const reread = await capture(harness);
+    expect(reread.installation).toMatchObject({ installationId, revision: 1 });
+    expect(reread.diagnostics).not.toContainEqual(expect.objectContaining({ code: 'ownership-ambiguous' }));
+    // The same plan is already installed, so applying it again writes nothing.
+    await apply(harness, plan(reread.snapshotId), 'action_apply_ambiguous_02');
+    expect(adapter.calls).toEqual([`worldbook:${managedName}`, 'rebind']);
+  });
+
   it('releases a cancelled apply for the next capture while the World Info module is still loading', async () => {
     const { adapter, harness, applyMessage } = await prepareApply();
     const host = createOwnerHost();

@@ -330,19 +330,21 @@ export function applyHash(
   );
 }
 
+export const MANAGED_ID_ATTEMPTS = 32;
+
 /** Reuse a vacant preferred locator before generating a new character-scoped ID. */
 export function allocateManagedId(
   kind: 'script' | 'regex',
   preferredId: string | null,
   occupied: Set<string>,
-  createId: () => string,
+  createId: (attempt: number) => string,
 ): string {
   if (preferredId !== null && !occupied.has(preferredId)) {
     occupied.add(preferredId);
     return preferredId;
   }
-  for (let attempt = 0; attempt < 32; attempt++) {
-    const id = createId();
+  for (let attempt = 0; attempt < MANAGED_ID_ATTEMPTS; attempt++) {
+    const id = createId(attempt);
     if (!occupied.has(id)) {
       occupied.add(id);
       return id;
