@@ -72,11 +72,28 @@ export function localize(
   return interpolate(text[locale] ?? text.en, parameters);
 }
 
+const PLACEHOLDER = /\{(\w+)\}/u;
+
+/** A message in reading order: its own words as strings, and the marked values it was given. */
+export type MessageParts<Part extends object> = readonly (string | Part)[];
+
+/**
+ * Fill a translated message's placeholders with values that keep their identity, such as a name the page
+ * draws as a link. `message` is the translation without parameters, so its placeholders still stand.
+ */
+export function messageParts<Part extends object>(
+  message: string,
+  parameters: Readonly<Record<string, string | number | Part | MessageParts<Part>>>,
+): MessageParts<Part> {
+  // A split on one capture group alternates the message's words with placeholder names.
+  return message.split(PLACEHOLDER).flatMap((piece, index): MessageParts<Part> => {
+    if (index % 2 === 0) return piece === '' ? [] : [piece];
+    const value = Object.hasOwn(parameters, piece) ? parameters[piece]! : `{${piece}}`;
+    if (typeof value === 'number') return [String(value)];
+    return Array.isArray(value) ? value as MessageParts<Part> : [value as string | Part];
+  });
+}
+
 function interpolate(message: string, parameters?: MessageParameters): string {
-  if (!parameters) return message;
-  return message.replace(/\{([\w]+)\}/gu, (placeholder: string, name: string) => (
-    Object.prototype.hasOwnProperty.call(parameters, name)
-      ? String(parameters[name])
-      : placeholder
-  ));
+  return parameters ? messageParts<never>(message, parameters).join('') : message;
 }

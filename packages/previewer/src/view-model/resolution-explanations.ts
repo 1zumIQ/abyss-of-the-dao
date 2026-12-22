@@ -9,9 +9,9 @@ import {
   localPreviewViewModelProfileV1,
 } from './profile';
 import {
+  localPreviewViewModelNodeId,
   localPreviewViewModelNodeLabel,
   localPreviewViewModelRelationTargetKind,
-  type LocalPreviewViewModelNodeLabelV1,
 } from './shared';
 
 type LocalPreviewResolutionExplanationsInputV1 = Readonly<{
@@ -24,7 +24,7 @@ type LocalPreviewResolutionExplanationsInputV1 = Readonly<{
 export type LocalPreviewResolutionExplanationV1 =
   LocalPreviewDiagnosticOverlayViewModelV1['items'][number]['explanations'][number];
 export type LocalPreviewResolutionExplanationListV1 = Extract<LocalPreviewResolutionExplanationV1, { kind: 'required' }>['versions'];
-export type LocalPreviewResolutionExplanationNodeV1 = LocalPreviewViewModelNodeLabelV1;
+export type LocalPreviewResolutionExplanationNodeV1 = Extract<LocalPreviewResolutionExplanationV1, { kind: 'required' }>['node'];
 
 function compactText(value: string, maximum: number): string {
   if (maximum <= 0) return '';
@@ -45,24 +45,28 @@ function compactFact(value: string): string {
   return compactText(value, localPreviewResolutionExplanationFactMaxLengthV1);
 }
 
-function nodeLabel(
-  nodeId: string,
+function explanationNode(
+  id: string,
   versions: readonly string[],
   hardPinVersion: string | undefined,
   registryIndex: VerifiedPinnedRegistryIndexV1 | null,
 ): LocalPreviewResolutionExplanationNodeV1 {
+  const kind = localPreviewViewModelRelationTargetKind(id);
   const label = localPreviewViewModelNodeLabel(
-    localPreviewViewModelRelationTargetKind(nodeId),
-    nodeId,
+    kind,
+    id,
     hardPinVersion ?? versions[0] ?? null,
     registryIndex,
   );
-  return label.kind === 'named'
-    ? {
-        kind: 'named',
-        name: compactText(label.name, localPreviewResolutionExplanationNameMaxLengthV1),
-      }
-    : label;
+  return {
+    nodeId: localPreviewViewModelNodeId(kind, id),
+    label: label.kind === 'named'
+      ? {
+          kind: 'named',
+          name: compactText(label.name, localPreviewResolutionExplanationNameMaxLengthV1),
+        }
+      : label,
+  };
 }
 
 function factList(values: readonly string[]): LocalPreviewResolutionExplanationListV1 {
@@ -81,7 +85,7 @@ function explanationForReason(
   hardPinVersions: ReadonlyMap<string, string>,
 ): LocalPreviewResolutionExplanationV1 {
   const node = (nodeId: string, reasonVersions: readonly string[]) => (
-    nodeLabel(nodeId, reasonVersions, hardPinVersions.get(nodeId), input.registryIndex)
+    explanationNode(nodeId, reasonVersions, hardPinVersions.get(nodeId), input.registryIndex)
   );
   if (reason.kind === 'presence') {
     if (reason.requirement === 'hard-pin') {

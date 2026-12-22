@@ -495,9 +495,8 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
     const checks = within(screen.getByRole('tabpanel'));
     expect(checks.getByRole('heading', { name: graphT('unmanaged_entries_in_workshop_worldbook') })).toBeInTheDocument();
     expect(checks.getByText(graphT('unmanaged_entries_in_workshop_worldbook_detail'))).toBeInTheDocument();
-    for (const entry of entries) {
-      expect(checks.getByText(graphT('diagnostic.detail.thirdPartyEntry', entry))).toBeInTheDocument();
-    }
+    expect(checks.getAllByRole('listitem').map(({ textContent }) => textContent))
+      .toEqual(entries.map((entry) => graphT('diagnostic.detail.thirdPartyEntry', entry)));
     expect(checks.getByRole('status')).toHaveTextContent(t('checks.summaryWithoutNode'));
   });
 
@@ -515,6 +514,49 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
       fireEvent.click(within(firstCard).getByRole('button', { name: cancelLeijie }));
     });
     expect(props.setPackageIntent).toHaveBeenCalledWith(ids.leijie.slice('package:'.length), { operation: 'clear' });
+  });
+
+  it('opens each item a finding names by its display name', () => {
+    const { firstCard } = renderConflict();
+    const title = within(firstCard).getByRole('heading', { name: t('checks.conflictTitle', { first: QINGYUN, second: LEIJIE }) });
+    fireEvent.click(within(title).getByRole('button', { name: LEIJIE }));
+    expect(screen.getByRole('tab', { name: t('inspector.details') })).toHaveAttribute('aria-selected', 'true');
+    expectFocusOn(LEIJIE);
+  });
+
+  it('names a replacement’s packages as links under labelled facts', () => {
+    const contributor = { packageId: ids.qingyun.slice('package:'.length), version: '1.0.0', entryId: 'entry_patch' };
+    renderWorkbench({ overlay: { ...empty.overlay, state: 'blocked', items: [{
+      code: 'REPLACEMENT_CONFLICT', severity: 'blocked', nodeIds: [ids.core, ids.qingyun, ids.leijie], edgeIds: [], unresolvedRelationIds: [],
+      details: [{
+        kind: 'replacement', reason: 'conflict', packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.heroine', ownerVersion: '5.7.0',
+        pointer: '/worldbook/content', contributors: [contributor], omittedContributorCount: 0,
+      }],
+      omittedDetailCount: 0, explanations: [],
+    }] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verdict' }));
+    const finding = screen.getAllByRole('article')
+      .find((article) => within(article).queryByRole('heading', { name: graphT('replacements_conflict') }))!;
+    const fact = (label: Parameters<typeof graphT>[0]) => within(finding).getByText(graphT(label)).nextElementSibling as HTMLElement;
+    expect(fact('diagnostic.fact.field')).toHaveTextContent('/worldbook/content');
+    // The item no line names is listed as affected.
+    expect(within(finding).getByText(t('checks.affects')).nextElementSibling).toHaveTextContent(LEIJIE);
+    fireEvent.click(within(fact('diagnostic.fact.contributors')).getByRole('button', { name: QINGYUN }));
+    expectFocusOn(QINGYUN);
+  });
+
+  it('folds long evidence behind its count', () => {
+    const entries = Array.from({ length: 7 }, (_, index) => ({ kind: 'third-party-entry' as const, name: `Rule ${index}`, uid: index }));
+    renderWorkbench({ overlay: { ...empty.overlay, state: 'warning', items: [{
+      code: 'TAVERN_THIRD_PARTY_ENTRIES_SKIPPED', severity: 'warning', nodeIds: [], edgeIds: [], unresolvedRelationIds: [],
+      details: entries, omittedDetailCount: 0, explanations: [],
+    }] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verdict' }));
+    const evidence = screen.getByRole('list', { name: t('checks.details') });
+    expect(within(evidence).getAllByRole('listitem')).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: t('checks.showMore', { count: 3 }) }));
+    expect(within(evidence).getAllByRole('listitem')).toHaveLength(7);
+    expect(screen.getByRole('button', { name: t('checks.showFewer') })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('lists warnings under Notice', () => {
@@ -808,6 +850,38 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         expect(within(await row()).queryByRole('button', { name: graphT('restore_original') })).not.toBeInTheDocument();
       });
 
+      const replacementCheck = (
+        code: 'REPLACEMENT_CONFLICT' | 'REPLACEMENT_TARGET_INVALID',
+        detail: Readonly<{ reason: 'conflict' | 'target-missing'; packageId: string; entryId: string }>,
+      ): Partial<ConfigurationWorkbenchProps> => ({
+        loadNodeDetail: async () => coreDetail(),
+        overlay: { ...empty.overlay, state: 'blocked', items: [{
+          code, severity: 'blocked', nodeIds: [ids.core], edgeIds: [], unresolvedRelationIds: [],
+          details: [{ kind: 'replacement', ownerVersion: '5.7.0', pointer: null, contributors: [], omittedContributorCount: 0, ...detail }],
+          omittedDetailCount: 0, explanations: [],
+        }] },
+      });
+
+      it('opens a built-in DLC entry a check names in the core entry list', async () => {
+        const entryId = RESOURCES[7]!;
+        renderWorkbench({
+          ...replacementCheck('REPLACEMENT_CONFLICT', { reason: 'conflict', packageId: injectionId, entryId }),
+          bundles: [{ packageId: injectionId, displayName: null, installed: true, entries: [] }],
+        });
+        fireEvent.click(screen.getByRole('button', { name: entryId }));
+        expect((await screen.findByText('玄天资源 8')).closest('li')).toHaveFocus();
+      });
+
+      it('leaves an entry its owner lacks as text, with the owner still a link', () => {
+        renderWorkbench(replacementCheck('REPLACEMENT_TARGET_INVALID', {
+          reason: 'target-missing', packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.gone',
+        }));
+        const evidence = within(screen.getByRole('list', { name: t('checks.details') }));
+        expect(evidence.getByText('daoyuan.worldbook.gone')).toBeInTheDocument();
+        expect(evidence.getAllByRole('button').map(({ textContent }) => textContent)).toEqual([CORE]);
+        expect(screen.queryByRole('button', { name: t('checks.openEntry') })).not.toBeInTheDocument();
+      });
+
       it('opens the entry a blocking check names, on its page of the list', async () => {
         const entryId = RESOURCES[7]!;
         renderWorkbench({
@@ -1022,8 +1096,10 @@ describe('ConfigurationWorkbench inspector', () => {
     expect(checks).toHaveTextContent(t('checks.declaresConflict', { source: `${QINGYUN} 1.0.0`, target: LEIJIE, range: t('checks.anyVersion') }));
     expect(checks).toHaveTextContent(t('checks.youChose', { name: LEIJIE, version: '2.4.1' }));
     expect(within(checks).getByRole('heading', {
-      name: new RegExp(`^${literal(graphT('diagnostic.relation.missing', { source: '灵兽图鉴', target: 'TARGET', range: '≥0.3.0' })).replace('TARGET', 'mod:\\S+')}$`, 'u'),
+      name: graphT('diagnostic.relation.missing', { source: '灵兽图鉴', target: 'archive', range: '≥0.3.0' }),
     })).toBeInTheDocument();
+    // The unnamed requirement reads by its local name; its whole ID stays in the title.
+    expect(within(checks).getAllByText('archive')[0]).toHaveAttribute('title', expect.stringMatching(/^mod:\S+\.archive$/u));
   });
 
   it('offers to cancel the partner’s pending install from the item’s note', async () => {
