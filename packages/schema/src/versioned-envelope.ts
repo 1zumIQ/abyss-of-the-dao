@@ -30,6 +30,15 @@ export function createEnvelopeSchema<
   });
 }
 
+/** Names the version of a value that could not be decoded, for its error message. */
+export function schemaVersionLabel(value: unknown): string {
+  if (typeof value !== 'object' || value === null || !('schemaVersion' in value)) return 'missing';
+  const { schemaVersion } = value;
+  return typeof schemaVersion === 'number' || typeof schemaVersion === 'string'
+    ? String(schemaVersion)
+    : 'invalid';
+}
+
 /** Prevents an unknown future Envelope from being accepted by a legacy object schema. */
 export function createUnversionedLegacySchema<Schema extends z.ZodType>(schema: Schema) {
   return z.unknown().superRefine((value, context) => {
@@ -301,17 +310,10 @@ function createCodecOperations<
         };
       }
     },
-    /** Reads canonical JSON first, falling back only when the legacy scalar is not JSON syntax. */
-    decodeJsonOrLegacyScalar(raw: string): SchemaEnvelope<Version, CurrentData> {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(raw) as unknown;
-      } catch {
-        return decodedSchema.parse(raw);
-      }
-      return decodedSchema.parse(parsed);
-    },
-    /** Never reinterprets a valid-but-unsupported JSON Envelope as a legacy string. */
+    /**
+     * Reads canonical JSON first, falling back only when the legacy scalar is not JSON syntax,
+     * so a valid but unsupported JSON Envelope is never reinterpreted as a legacy string.
+     */
     safeDecodeJsonOrLegacyScalar(raw: string): z.ZodSafeParseResult<SchemaEnvelope<Version, CurrentData>> {
       try {
         return decodedSchema.safeParse(JSON.parse(raw) as unknown);

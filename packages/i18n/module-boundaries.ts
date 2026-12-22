@@ -24,6 +24,5 @@ export default {
     'i18n-browser-entry-family': ['i18n.browser'],
     'i18n-react-entry-family': ['i18n.react'],
   },
-  srcTopLevelRoots: ['packages/i18n/src'],
   strictSourceRoots: ['packages/i18n/src'],
 } satisfies WorkspaceBoundaries;

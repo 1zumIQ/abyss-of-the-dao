@@ -3,12 +3,12 @@ import fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  REGIONAL_AVAILABILITY_HEADER,
   invalidateRegionalAvailability,
   isRegionalDenialConfirmed,
   probeRegionalAvailability,
   recordRegionalAvailability,
 } from './regional-availability';
+import { REGIONAL_AVAILABILITY_HEADER } from '@daoyuan/embed/protocol/regional-availability';
 
 // Two origins with a CDN marker and one without.
 const ORIGINS = ['https://daoyuan.mayuworld.com', 'https://preview.example.com', 'http://localhost:3000'] as const;

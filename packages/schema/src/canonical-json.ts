@@ -1,4 +1,4 @@
-import { isWellFormedUnicode } from '@daoyuan/schema/text';
+import { codeUnitCut, isWellFormedUnicode } from '@daoyuan/schema/text';
 
 type JsonPrimitive = null | boolean | number | string;
 
@@ -288,10 +288,6 @@ export function canonicalizeJson(input: unknown, known?: CanonicalJsonTexts): st
   return serializeStrict(input, traversal(undefined, undefined, known), new Map());
 }
 
-export function requireCanonicalJson(input: unknown, known?: CanonicalJsonTexts): string {
-  return canonicalizeJson(input, known);
-}
-
 /** For JSON.parse results and detached schema outputs with the same dense-array/plain-data guarantees. */
 export function canonicalizeParsedJson(input: unknown): string {
   let result = '';
@@ -312,7 +308,7 @@ function quotedByteLength(text: string, key: boolean, state: Traversal): number 
     const scratch = state.scratch ??= new Uint8Array(chunkSize * 6);
     let bytes = 2;
     for (let start = 0; start < text.length;) {
-      const end = scalarChunkEnd(text, start);
+      const end = codeUnitCut(text, start + chunkSize);
       const part = text.slice(start, end);
       bytes += encoder.encodeInto(escapedBody(part), scratch).written;
       start = end;
@@ -427,12 +423,6 @@ function escapedBody(part: string): string {
   return needsEscape.test(part) ? JSON.stringify(part).slice(1, -1) : part;
 }
 
-function scalarChunkEnd(value: string, start: number): number {
-  const end = Math.min(start + chunkSize, value.length);
-  const last = value.charCodeAt(end - 1);
-  return end < value.length && last >= 0xd800 && last <= 0xdbff ? end - 1 : end;
-}
-
 // Only for JSON.parse results, or plain schema data admitted by a strict measurement.
 function writeParsedChunks(
   input: unknown,
@@ -462,7 +452,7 @@ function writeParsedChunks(
       // still goes through normal escaping.
       const raw = unescaped?.get(value.length) === value;
       for (let start = 0; start < value.length;) {
-        const end = scalarChunkEnd(value, start);
+        const end = codeUnitCut(value, start + chunkSize);
         const part = value.slice(start, end);
         assertPrimitive(part);
         if (!append(raw ? part : escapedBody(part))) return false;

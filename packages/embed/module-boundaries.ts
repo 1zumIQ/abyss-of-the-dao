@@ -11,7 +11,7 @@ export default {
     areaRoots: [`${root}/host`, `${root}/protocol`],
   },
   allowedEdges: {
-    'embed.host': ['effect-kit.timer-port'],
+    'embed.host': ['effect-kit.timer-port', 'embed.protocol'],
     'embed.protocol': ['schema.versioned-envelope'],
   },
   entryClosures: [
@@ -19,10 +19,13 @@ export default {
     // every Tavern frame; it loads no Effect. Its deadline takes a TimerPort.
     {
       entry: 'embed.host',
-      allowedRoots: ['packages/embed/src/host', 'packages/effect-kit/src/timer-port.ts'],
+      allowedRoots: [
+        'packages/embed/src/host',
+        'packages/embed/src/protocol/regional-availability.ts',
+        'packages/effect-kit/src/timer-port.ts',
+      ],
       forbiddenPackages: ['effect'],
     },
   ],
-  srcTopLevelRoots: [root],
   strictSourceRoots: [root],
 } satisfies WorkspaceBoundaries;

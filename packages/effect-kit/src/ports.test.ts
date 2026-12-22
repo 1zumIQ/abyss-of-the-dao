@@ -13,6 +13,8 @@ import {
   portStep,
   promiseFunction,
   settledPortStep,
+  withDeadlineSignal,
+  withExchangeSignal,
   withLent,
   type DatabaseExecutor,
   type TransactionalDatabase,
@@ -20,6 +22,7 @@ import {
 import { causeReport } from '@daoyuan/effect-kit/failure';
 import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 
 class PortClosed extends Error {
   readonly code = 'port-closed';
@@ -387,6 +390,73 @@ describe('lent resources', () => {
     expect(Exit.isFailure(exit) && exit.cause.reasons.some((reason) => (
       Cause.isDieReason(reason) && reason.defect === cleanupFailure
     ))).toBe(true);
+  });
+});
+
+describe('withExchangeSignal', () => {
+  it('aborts the one signal of its calls when a deadline interrupts a later call', async () => {
+    const test = makeTestRunner();
+    const signals: AbortSignal[] = [];
+    const exchange = withExchangeSignal((signal) => portStep(() => { signals.push(signal); return 'headers'; }).pipe(
+      Effect.andThen(portStep(() => { signals.push(signal); return new Promise<never>(() => {}); })),
+    ));
+    const outcome = runPromise(exchange.pipe(Effect.timeoutOrElse({
+      duration: 1_000,
+      orElse: () => Effect.fail(new PortClosed('late')),
+    })), { runner: test.runner }).catch((error: unknown) => error);
+
+    await test.advance(await test.nextWakeUp());
+
+    expect(await outcome).toBeInstanceOf(PortClosed);
+    expect(signals).toHaveLength(2);
+    expect(signals[0]).toBe(signals[1]);
+    expect(signals[0]?.aborted).toBe(true);
+    await test.dispose();
+  });
+
+  it('leaves the signal alone when the exchange settles', async () => {
+    let seen: AbortSignal | undefined;
+    await expect(runPromise(withExchangeSignal((signal) => {
+      seen = signal;
+      return Effect.succeed('body');
+    }))).resolves.toBe('body');
+    expect(seen?.aborted).toBe(false);
+  });
+});
+
+describe('withDeadlineSignal', () => {
+  it('aborts the signal with the expiry and still awaits the work', async () => {
+    const test = makeTestRunner();
+    const expiry = new PortClosed('expired');
+    const settled = gate();
+    let seen: AbortSignal | undefined;
+    const outcome = runPromise(withDeadlineSignal(1_000, () => expiry, (signal) => {
+      seen = signal;
+      return portStep(() => settled.opened).pipe(Effect.as('settled'));
+    }), { runner: test.runner });
+
+    await test.advance(await test.nextWakeUp());
+    expect(seen?.reason).toBe(expiry);
+    settled.open();
+
+    await expect(outcome).resolves.toBe('settled');
+    await test.dispose();
+  });
+
+  it('ends its deadline with the work', async () => {
+    const test = makeTestRunner();
+    let seen: AbortSignal | undefined;
+    const failure = new PortClosed('refused');
+
+    await expect(runPromise(withDeadlineSignal(1_000, () => new PortClosed('expired'), (signal) => {
+      seen = signal;
+      return Effect.fail(failure);
+    }), { runner: test.runner })).rejects.toBe(failure);
+
+    expect(test.pendingSleeps()).toBe(0);
+    await test.advance(2_000);
+    expect(seen?.aborted).toBe(false);
+    await test.dispose();
   });
 });
 

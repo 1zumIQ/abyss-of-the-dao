@@ -17,7 +17,7 @@ export function cacheVersionPrefix(id: string): string {
   return `${CACHE_ROOT}${id}/`;
 }
 
-export const workerVersionIdSchema = z.string().refine(isVersionId, 'Expected a Worker version ID');
+export const workerVersionIdSchema = z.string().regex(versionIdPattern, 'Expected a Worker version ID');
 
 export type Deployment = Readonly<{ createdOn: string; versionIds: readonly string[] }>;
 export type WorkerVersion = Readonly<{ id: string; createdOn: string }>;
