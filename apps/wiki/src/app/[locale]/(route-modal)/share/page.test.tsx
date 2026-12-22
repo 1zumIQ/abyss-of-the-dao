@@ -53,21 +53,17 @@ function renderSharePage(node: React.ReactNode, locale: Locale = 'en') {
 
 const readyResult = {
   kind: 'ready',
-  source: 'direct',
   backgroundVersion: 'v51',
   modalClosePath: '/v51',
-  title: '林若悠 lore excerpt - Daoyuan WIKI',
   description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
   ogImagePath: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB',
-  version: 'v49',
-  character: { name: '林若悠' },
   shareLanding: {
     name: '林若悠',
     version: 'v49',
     rev: 2,
     message: 'A+B',
   },
-} as ReadyShareLanding;
+} satisfies ReadyShareLanding;
 
 describe('/share page', () => {
   beforeEach(() => {
@@ -150,9 +146,6 @@ describe('/share page', () => {
       kind: 'expired',
       backgroundVersion: 'v51',
       modalClosePath: '/v51',
-      toastMessage: 'This share link has expired',
-      title: '分享已过期 - 《道渊》WIKI',
-      description: 'This share link has expired. Visit the Daoyuan WIKI home page.',
       ogImagePath: '/api/og?expired=1',
     } satisfies ShareLandingResult);
 
@@ -167,10 +160,7 @@ describe('/share page', () => {
   });
 
   it('uses notFound for invalid direct share params', async () => {
-    mockResolveCachedDirectShareLanding.mockResolvedValueOnce({
-      kind: 'invalid',
-      reason: 'invalid-version',
-    } satisfies ShareLandingResult);
+    mockResolveCachedDirectShareLanding.mockResolvedValueOnce({ kind: 'invalid' } satisfies ShareLandingResult);
 
     await expect(SharePage({
       params: Promise.resolve({ locale: 'en' }),

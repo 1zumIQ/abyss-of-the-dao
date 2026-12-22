@@ -1,7 +1,6 @@
 'use client';
 import { messages } from "./messages";
-import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
-import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 
 import { gridItemTransitionName, isGridReflowActive } from '@daoyuan/ui/grid-reflow';
 import {
@@ -16,13 +15,13 @@ import {
 import { defaultRangeExtractor, type VirtualItem } from '@tanstack/react-virtual';
 import { flushSync } from 'react-dom';
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Flame } from 'lucide-react';
 import { CharacterCard, type CharacterCardRouteTarget } from "./CharacterCard";
 import { CharacterCardSkeleton } from "./CharacterCardSkeleton";
 import { INITIAL_STATIC_CARD_COUNT } from "./grid-window";
 import { revealDelayMs } from '@daoyuan/ui/reveal';
-import { galleryRevealDelay } from './gallery-reveal';
+import { GALLERY_REVEAL_TIMING, galleryRevealDelay } from './gallery-reveal';
 import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
 import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain';
@@ -62,6 +61,7 @@ type VirtualGridStyle = CSSProperties & {
   '--virtual-grid-columns'?: string;
   '--virtual-card-width'?: string;
   '--virtual-row-start'?: string;
+  '--gallery-card-rise'?: string;
 };
 
 type LoadingGridRow = {
@@ -97,7 +97,6 @@ const DEFAULT_FEATURED_PADDING_START_REM = 1.125;
 const DEFAULT_FEATURED_PADDING_END_REM = 0.5;
 const DEFAULT_FEATURED_ROW_CHROME_REM = DEFAULT_FEATURED_PADDING_START_REM + DEFAULT_FEATURED_PADDING_END_REM;
 const CARD_IMAGE_HEIGHT_RATIO = 1.5;
-const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 /** Measurements by gallery, so a modal's frozen background keeps its own gallery's geometry. */
 const gridMetricsCache = new Map<string, CharacterGridMetrics>();
 /** The mounted cards; both FLIP paths and the order signal read this one set. */
@@ -176,17 +175,13 @@ function cardTransitionName(source: GallerySource, character: GalleryCharacter):
   return gridItemTransitionName('wiki-card', `${gallerySourceKey(source)}:${character.entryId}`);
 }
 
-function featuredRowLabel(source: ReadyFeaturedRow['source'], count: number, locale: Locale = DEFAULT_LOCALE): string {
-  return source === 'previous' ? translate(messages, locale, 'previousWeekTop', { p0: count }) : translate(messages, locale, 'currentWeekTop', { p0: count });
-}
-
-function FeaturedRowMarker({ source, count }: Pick<ReadyFeaturedRow, 'source' | 'count'>) {
-  const { locale } = useLocale();
+function FeaturedRowMarker({ count }: Pick<ReadyFeaturedRow, 'count'>) {
+  const t = useTranslations(messages);
   return (
     <span className="c-character-virtual-grid__featured-label c-app-entrance__frame-label" aria-hidden="true">
       <Flame aria-hidden="true" />
       <span className="c-character-virtual-grid__featured-label-text">
-        {featuredRowLabel(source, count, locale)}
+        {t('previousWeekTop', { p0: count })}
       </span>
     </span>
   );
@@ -293,7 +288,6 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
   onColumnCountChange,
 }: VirtualizedCharacterGridProps) {
   const t = useTranslations(messages);
-  const { locale } = useLocale();
   const gridRef = useRef<HTMLElement | null>(null);
   const reportedColumnCountRef = useRef<number | null>(null);
   const previousFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
@@ -303,7 +297,8 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
   const hydrated = useHydrated();
   const sourceKey = gallerySourceKey(source);
   const cachedMetrics = freezeMeasurements ? gridMetricsCache.get(sourceKey) : undefined;
-  const [columnsMeasured, setColumnsMeasured] = useState(() => cachedMetrics !== undefined);
+  const [measured, setMeasured] = useState(() => cachedMetrics !== undefined);
+  const columnsMeasured = measured || cachedMetrics !== undefined;
   const [metrics, setMetrics] = useState<CharacterGridMetrics>(() => ({
     columns: cachedMetrics?.columns ?? 1,
     cardWidthPx: cachedMetrics?.cardWidthPx ?? DEFAULT_GRID_CARD_MIN_REM * 16,
@@ -313,7 +308,7 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
     scrollMargin: cachedMetrics?.scrollMargin ?? 0,
   }));
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     if (!hydrated || !gridRef.current) return undefined;
     const element = gridRef.current;
     const reportColumnCount = (columns: number) => {
@@ -322,10 +317,7 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
       onColumnCountChange(columns);
     };
 
-    if (cachedMetrics) {
-      reportColumnCount(cachedMetrics.columns);
-      setColumnsMeasured(true);
-    }
+    if (cachedMetrics) reportColumnCount(cachedMetrics.columns);
     if (freezeMeasurements) return undefined;
 
     const updateMetrics = (animate = false) => {
@@ -339,7 +331,7 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
       const next = measureGrid(element);
       gridMetricsCache.set(sourceKey, next);
       reportColumnCount(next.columns);
-      setColumnsMeasured(true);
+      setMeasured(true);
       setMetrics((current) => (hasMetricChanged(current, next) ? next : current));
     };
 
@@ -459,7 +451,7 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
     virtualizer: typeof rowVirtualizer;
   } | null>(null);
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     if (freezeMeasurements) return;
 
     const lastMeasurement = lastRowMeasurementRef.current;
@@ -479,13 +471,14 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
     rowVirtualizer,
   ]);
   const gridStyle: VirtualGridStyle = {
+    ...GALLERY_REVEAL_TIMING,
     '--virtual-grid-columns': String(metrics.columns),
     '--virtual-card-width': `${metrics.cardWidthPx}px`,
   };
 
   // Every card shares one height at a given column width. Read it once the new width is committed: transformed
   // visual bounds are not layout measurements, and the rows below are placed from it before this frame paints.
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     if (freezeMeasurements) return;
     const height = gridRef.current?.querySelector<HTMLElement>('.c-character-card')?.offsetHeight;
     if (height) setMetrics((current) => withRowHeight(current, height));
@@ -494,7 +487,7 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
   // Text zoom and late styles change it without a new width. The observer reports the first mounted card's size
   // from the frame's own layout, so following the window while scrolling forces none.
   const firstVisibleKey = virtualRows[0]?.key;
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     if (freezeMeasurements || typeof ResizeObserver === 'undefined') return undefined;
     const card = gridRef.current?.querySelector<HTMLElement>('.c-character-card');
     if (!card) return undefined;
@@ -506,11 +499,11 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
     return () => observer.disconnect();
   }, [firstVisibleKey, freezeMeasurements]);
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     if (!freezeMeasurements) gridMetricsCache.set(sourceKey, metrics);
   }, [freezeMeasurements, metrics, sourceKey]);
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!reflowing || !grid || freezeMeasurements) return;
     animateGridFrames(grid, captureCardTargets(grid), previousFrames.current, motions.current);
@@ -582,13 +575,13 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
       <div className="c-character-virtual-grid__spacer" style={{ height: `${contentSize}px` }}>
         {feature && featuredVirtualRow && featuredCharacters.length > 0 ? (
           <div className="c-character-virtual-grid__featured-group c-character-virtual-grid__featured-group--virtual c-app-entrance__frame"
-            role="group" aria-label={t('featuredCharacterCount', { p0: featuredRowLabel(feature.source, featuredCharacters.length, locale), p1: featuredCharacters.length })}
+            role="group" aria-label={t('featuredCharacterCount', { p0: t('previousWeekTop', { p0: featuredCharacters.length }), p1: featuredCharacters.length })}
             style={{
               '--featured-columns': featuredCharacters.length,
               width: `${featuredCharacters.length * metrics.cardWidthPx + (featuredCharacters.length - 1) * metrics.gapPx}px`,
               transform: `translateY(calc(${featuredVirtualRow.start - metrics.scrollMargin}px + var(--featured-row-padding-block-start)))`,
             } as CSSProperties}>
-            <FeaturedRowMarker source={feature.source} count={featuredCharacters.length} />
+            <FeaturedRowMarker count={featuredCharacters.length} />
             {featuredCharacters.map((character, column) => (
               <div key={character.entryId}>{renderCharacter(character, true, 0, column)}</div>
             ))}

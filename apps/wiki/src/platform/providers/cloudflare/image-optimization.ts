@@ -1,26 +1,28 @@
 import 'server-only';
 
 import { workshopDymodReleaseAssetPathnameSchema } from '@daoyuan/content/workshop-identity/release-object-pathname';
-import { buildCloudflareImageUrl } from '@daoyuan/ui/image/cloudflare';
+import {
+  buildCloudflareImageUrl,
+  CLOUDFLARE_IMAGE_QUALITY,
+  CLOUDFLARE_IMAGE_ROUTE,
+  CLOUDFLARE_IMAGE_SOURCE_PREFIX,
+  normalizeCloudflareImageWidth,
+} from '@daoyuan/ui/image/cloudflare';
 
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
+import { ownValue } from '@daoyuan/monitoring/failure-facts';
 import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 
 import { parseBareHttpOriginConfig } from '@/platform/assets/config';
 import { contentLengthExceedsLimit, readBoundedRequestBody } from '@daoyuan/http/request-body';
-import { logWikiServerFailure, WIKI_FAILURE_ID_HEADER } from '@daoyuan/wiki-observability/server';
-import {
-  catalogImagePathFromCloudflareSource,
-  normalizeWikiImageWidth,
-  WIKI_CLOUDFLARE_IMAGE_ROUTE,
-  WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX,
-  WIKI_IMAGE_QUALITY,
-} from '@/platform/image';
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import { catalogImagePathFromCloudflareSource } from '@/platform/image';
+import { portStep, withDeadlineSignal } from '@daoyuan/effect-kit/ports';
 
 import { wikiResponseHeaders } from '../response-headers';
 
@@ -73,7 +75,7 @@ type ImageTransformer = Readonly<{
   }>): Readonly<{
     output(options: Readonly<{
       format: 'image/webp';
-      quality: typeof WIKI_IMAGE_QUALITY;
+      quality: typeof CLOUDFLARE_IMAGE_QUALITY;
       anim: false;
     }>): Promise<ImageTransformation>;
   }>;
@@ -104,7 +106,7 @@ function errorResponse(status: number, message: string, allow?: string, failureI
     status,
     headers: wikiResponseHeaders({
       ...(allow ? { Allow: allow } : {}),
-      ...(failureId === undefined ? {} : { [WIKI_FAILURE_ID_HEADER]: failureId }),
+      ...(failureId === undefined ? {} : { [FAILURE_ID_HEADER]: failureId }),
       'Cache-Control': 'no-store',
       'Cloudflare-CDN-Cache-Control': 'no-store',
       'Content-Type': 'text/plain; charset=utf-8',
@@ -114,9 +116,9 @@ function errorResponse(status: number, message: string, allow?: string, failureI
 }
 
 function isPrivateImageRequest(url: URL): boolean {
-  return url.pathname === WIKI_CLOUDFLARE_IMAGE_ROUTE
+  return url.pathname === CLOUDFLARE_IMAGE_ROUTE
     && url.searchParams.getAll('url').some(
-      (source) => source.startsWith(WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX),
+      (source) => source.startsWith(CLOUDFLARE_IMAGE_SOURCE_PREFIX),
     );
 }
 
@@ -126,8 +128,8 @@ function parseRequestedWidth(value: string): number {
 }
 
 function workshopImagePathFromCloudflareSource(source: string): string | null {
-  if (!source.startsWith(WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX)) return null;
-  const pathname = source.slice(WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX.length);
+  if (!source.startsWith(CLOUDFLARE_IMAGE_SOURCE_PREFIX)) return null;
+  const pathname = source.slice(CLOUDFLARE_IMAGE_SOURCE_PREFIX.length);
   return workshopDymodReleaseAssetPathnameSchema.safeParse(pathname).success ? `/${pathname}` : null;
 }
 
@@ -145,7 +147,7 @@ function parseImageRequest(url: URL): Readonly<{
     sources.length !== 1
     || widths.length !== 1
     || qualities.length !== 1
-    || qualities[0] !== String(WIKI_IMAGE_QUALITY)
+    || qualities[0] !== String(CLOUDFLARE_IMAGE_QUALITY)
   ) {
     return null;
   }
@@ -154,7 +156,7 @@ function parseImageRequest(url: URL): Readonly<{
   const assetPath = catalogImagePathFromCloudflareSource(source)
     ?? workshopImagePathFromCloudflareSource(source);
   const requestedWidth = parseRequestedWidth(widths[0]!);
-  const width = normalizeWikiImageWidth(requestedWidth);
+  const width = normalizeCloudflareImageWidth(requestedWidth);
   const canonicalUrl = buildCloudflareImageUrl(source, requestedWidth);
   if (
     !assetPath
@@ -286,7 +288,7 @@ function logImageFailure(
 ): string | undefined {
   try {
     const code: unknown = facts.error !== null && typeof facts.error === 'object'
-      ? Object.getOwnPropertyDescriptor(facts.error, 'code')?.value
+      ? ownValue(facts.error, 'code')
       : undefined;
     return logWikiServerFailure({
       event: 'wiki_image_failure',
@@ -325,16 +327,13 @@ function readSource(
   imageRequest: ImageRequest,
   telemetry: SourceFailureTelemetry,
 ): Effect.Effect<Uint8Array<ArrayBuffer> | Response, unknown> {
-  return Effect.scoped(Effect.gen(function* () {
+  const sourceTimedOut = () => new DOMException(`Image source exceeded ${SOURCE_DEADLINE_MS} ms`, 'TimeoutError');
+  return withDeadlineSignal(SOURCE_DEADLINE_MS, sourceTimedOut, Effect.fnUntraced(function* (signal) {
     const clock = yield* Clock.Clock;
-    const sourceDeadline = new AbortController();
-    yield* Effect.forkScoped(Effect.sleep(SOURCE_DEADLINE_MS).pipe(Effect.andThen(Effect.sync(() => {
-      sourceDeadline.abort(new DOMException(`Image source exceeded ${SOURCE_DEADLINE_MS} ms`, 'TimeoutError'));
-    }))));
     // The platform traces the source subrequest; its rejection is the source stage.
     const sourceFetchStartedAt = clock.monotonicTimeNanosUnsafe();
     const source = yield* Effect.tryPromise({
-      try: () => fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath, sourceDeadline.signal)),
+      try: () => fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath, signal)),
       // The platform's rejection stays as raised.
       catch: (cause) => cause,
     }).pipe(withFailurePhase('wiki.image.source_fetch'));
@@ -396,7 +395,7 @@ export function handleWikiImageOptimization(
         })
         .output({
           format: IMAGE_OUTPUT.format,
-          quality: WIKI_IMAGE_QUALITY,
+          quality: CLOUDFLARE_IMAGE_QUALITY,
           anim: IMAGE_OUTPUT.anim,
         })).pipe(withFailurePhase('wiki.image.transform'));
       const response = transformed.response();

@@ -8,7 +8,7 @@ import { NotificationBell } from '@daoyuan/notifications/ui/notification-center'
 
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@daoyuan/ui/breadcrumb';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
-import { ArrowLeft, ArrowUpRight, BookOpen, History, House, Menu, Search, Settings, Sparkles, Store, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, House, Menu, Search, Settings, Store } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import type { Route } from 'next';
@@ -18,13 +18,14 @@ import { VERSION_LABELS, versionPath, DEFAULT_VERSION_KEY } from '@daoyuan/conte
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { decodeCharacterRouteName } from '@daoyuan/content/character/routes';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
-import { fortuneIndexPath } from '@/features/fortune/routes';
 import { catalogListPath } from '@/shared/routing/catalog-list-path';
 import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
 import { ThemeToggle } from '@daoyuan/ui/theme';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { RankingsToggle } from '@/shared/shell/RankingsToggle';
 import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
+import { wikiMainNavigation, type WikiMainSection } from '@/shared/shell/main-navigation';
+import { CATALOG_SEARCH_QUERY_PARAM } from '@/shared/search/search-query';
 import { useAuth } from '@daoyuan/auth/wiki/client';
 import { useUserPreferencesContext } from '@/features/preferences/UserPreferencesProvider';
 import { VersionControl } from '@/features/gallery/components/VersionControl';
@@ -32,12 +33,10 @@ import { messages as galleryMessages } from '@/features/gallery/gallery-client-m
 import { GALLERY_SEARCH_MODES, useGallerySearchModes } from '@/features/gallery/use-gallery-filters';
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 
-type WikiRouteSection = 'character' | 'lore' | 'fortune' | 'changelog' | 'rankings';
-
 type WikiRouteHeaderProps = {
   children?: ReactNode;
 } & (
-  | { version: VersionKey; section: WikiRouteSection; breadcrumbs?: never }
+  | { version: VersionKey; section: WikiMainSection; breadcrumbs?: never }
   | { version?: VersionKey; section: 'lore'; breadcrumbs?: never }
   | { version?: never; section: 'character'; breadcrumbs: readonly BreadcrumbEntry[] }
 );
@@ -69,50 +68,18 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
     { label: t('characters'), href: galleryHref },
     { label: currentCharacterName(pathname) || VERSION_LABELS[version] },
   ];
-  const mainNavigationItems = [
-    {
-      icon: Users,
-      section: 'character',
-      label: t('characters'),
-      href: galleryHref,
-    },
-    {
-      icon: BookOpen,
-      section: 'lore',
-      label: t('lore'),
-      href: catalogListPath('lore', catalogVersion),
-    },
-    {
-      icon: Sparkles,
-      section: 'fortune',
-      label: t('fortunes'),
-      href: fortuneIndexPath(version),
-    },
-    {
-      icon: Trophy,
-      section: 'rankings',
-      label: t('rankings'),
-      href: '/applause/rankings',
-    },
-    {
-      icon: History,
-      section: 'changelog',
-      label: t('changelog'),
-      href: '/changelog',
-    },
-  ] as const satisfies readonly {
-    icon: typeof Users;
-    section: WikiRouteSection;
-    label: string;
-    href: string;
-  }[];
+  const labels: Readonly<Record<WikiMainSection, string>> = {
+    character: isRankings ? g('characterList') : t('characters'),
+    lore: t('lore'),
+    fortune: t('fortunes'),
+    rankings: t('rankings'),
+    changelog: t('changelog'),
+  };
   // The pressed trophy says where the rankings view is; the section menu stays the gallery's.
   const menuSection = isRankings ? 'character' : section;
-  const menuItems = isRankings
-    ? mainNavigationItems
-      .filter((item) => item.section !== 'rankings')
-      .map((item) => (item.section === 'character' ? { ...item, label: g('characterList') } : item))
-    : mainNavigationItems;
+  const menuItems = wikiMainNavigation(catalogVersion, version)
+    .filter((item) => !isRankings || item.section !== 'rankings')
+    .map((item) => ({ ...item, label: labels[item.section] }));
 
   return (
     <div className={`c-wiki-route-shell${collapsed ? ' c-wiki-route-shell--sidebar-collapsed' : ''}`}>
@@ -160,7 +127,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
             ? <input type="hidden" name="searchMode" value={searchMode} />
             : null}
           {/* Pages without a directory sidebar name the search by its subject alone. */}
-          <input type="search" name="q" aria-label={t('searchCharacters')}
+          <input type="search" name={CATALOG_SEARCH_QUERY_PARAM} aria-label={t('searchCharacters')}
             placeholder={hasSidebar ? t('searchPlaceholder') : t('searchCharacters')} />
         </Form>
         <div className="c-topbar__actions">

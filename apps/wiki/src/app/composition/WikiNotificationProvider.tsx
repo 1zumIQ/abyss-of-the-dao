@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/vertical-cover';
 import {
   NotificationProvider,
   type NotificationFailureReporting,
@@ -22,7 +23,7 @@ type NotificationFailure = Parameters<NotificationFailureReporting['report']>[0]
  */
 function notificationFailureContext(error: NotificationFailure): WikiClientFailureContext {
   return {
-    operation: `notifications_${error.operation}`,
+    operation: error.reportOperation,
     outcome: error.outcome ?? undefined,
     failureId: error.failureId,
     httpStatus: error.status,
@@ -49,7 +50,7 @@ export function WikiNotificationProvider({
   const scope = isEmbed ? null : session?.sessionKey ?? null;
   return (
     <NotificationProvider
-      mobileMediaQuery="(max-width: 45rem)"
+      mobileMediaQuery={MOBILE_MODAL_QUERY}
       reporting={notificationFailureReporting}
       auth={{
         loading: scope === null && (status === 'unknown' || status === 'loading'),

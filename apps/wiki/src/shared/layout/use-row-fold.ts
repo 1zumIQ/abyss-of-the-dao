@@ -1,6 +1,8 @@
 'use client';
 
-import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { type AnimationEvent, type CSSProperties, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+
+import { animationsSettled } from './animations-settled';
 
 type RowFoldOptions = Readonly<{
   /** The custom property on the set that names how many rows it shows folded (2 when unset). */
@@ -9,15 +11,30 @@ type RowFoldOptions = Readonly<{
   itemSelector: string;
   /** The token that opens the folded items; it must end the last allowed row. */
   moreSelector: string;
-  /** The items' identity: a new identity lays every item out again before folding. */
-  identity: string;
-  open: boolean;
+  /** The items' text, in order: new items are laid out again before folding. */
+  items: readonly string[];
 }>;
 
 type RowFold<T extends HTMLElement> = Readonly<{
   ref: RefObject<T | null>;
-  /** `undefined` while measuring, `null` when every item fits, else how many items show folded. */
-  limit: number | null | undefined;
+  open: boolean;
+  /** How many items wait behind the more token; 0 while measuring and when every item fits. */
+  hiddenCount: number;
+  toggle: () => void;
+  /** What the set's styles select on, beside its `ref`. */
+  setProps: Readonly<{
+    'data-measured': 'true' | undefined;
+    'data-open': 'true' | undefined;
+    /** Opening reveals the folded items once, not on every re-show; see animationsSettled. */
+    'data-revealing': 'true' | undefined;
+    onAnimationEnd: ((event: AnimationEvent<T>) => void) | undefined;
+  }>;
+  /** The fold of the item at an index; `--k` is its place in the reveal. */
+  itemProps: (index: number) => Readonly<{
+    'data-folded': 'true' | undefined;
+    hidden: boolean;
+    style: CSSProperties;
+  }>;
 }>;
 
 /** Rows the set shows before it folds, read from its rows property (2 by default). */
@@ -49,16 +66,19 @@ function rowCentres(items: readonly HTMLElement[]): number[] {
  * past the last allowed row, and a slot is given back whenever the more token
  * would start a row of its own. The fold belongs to the width, fonts and items
  * it was measured for, so a resize, a font that finishes loading or new items
- * measure again.
+ * measure again. It opens in place: the hook also keeps whether the set is open
+ * and gives the attributes its styles read, so callers own only their markup.
  */
 export function useRowFold<T extends HTMLElement>({
   rowsProperty,
   itemSelector,
   moreSelector,
-  identity,
-  open,
+  items: texts,
 }: RowFoldOptions): RowFold<T> {
   const ref = useRef<T>(null);
+  const [open, setOpen] = useState(false);
+  const [revealing, setRevealing] = useState(false);
+  const identity = texts.join('\u0000');
   const [width, setWidth] = useState(0);
   // Fonts that load after a measurement change every token's width but not the set's.
   const [fontLoads, setFontLoads] = useState(0);
@@ -109,5 +129,27 @@ export function useRowFold<T extends HTMLElement>({
     if (tops.length > rows && limit > 1) setFold({ key: measureKey, limit: limit - 1 });
   }, [itemSelector, limit, measureKey, moreSelector, open, rowsProperty]);
 
-  return { ref, limit };
+  const folded = (index: number) => typeof limit === 'number' && index >= limit;
+  return {
+    ref,
+    open,
+    hiddenCount: typeof limit === 'number' ? texts.length - limit : 0,
+    toggle: () => {
+      setRevealing(!open);
+      setOpen(!open);
+    },
+    setProps: {
+      'data-measured': limit === undefined ? undefined : 'true',
+      'data-open': open ? 'true' : undefined,
+      'data-revealing': revealing ? 'true' : undefined,
+      onAnimationEnd: revealing ? (event) => {
+        if (animationsSettled(event.currentTarget)) setRevealing(false);
+      } : undefined,
+    },
+    itemProps: (index) => ({
+      'data-folded': folded(index) ? 'true' : undefined,
+      hidden: !open && folded(index),
+      style: { '--k': typeof limit === 'number' ? Math.max(0, index - limit) : 0 } as CSSProperties,
+    }),
+  };
 }

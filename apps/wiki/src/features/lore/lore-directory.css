@@ -309,12 +309,16 @@
  * entry's own name leads in gold, then hairline tokens. Past --lore-keys-rows
  * rows (2, or 3 on phones) the rest fold behind a +N token (LoreKeywordSet
  * measures where). Until measured, the set is clipped to its fold height so
- * nothing jumps.
+ * nothing jumps. The Lore Modal draws the same set; its --modal variant joins
+ * the Modal's entrance and takes the phone sizes with the Modal's phone layout.
  */
 .c-lore-keys {
   --lore-keys-rows: 2;
   --lore-key-height: 1.625rem;
   --lore-keys-gap: 0.375rem;
+  --lore-key-size: 0.8125rem;
+  --lore-key-padding-inline: 0.625rem;
+  --lore-keys-label-gap: 0.5rem;
   position: relative;
   display: flex;
   flex-wrap: wrap;
@@ -326,7 +330,7 @@
   background: color-mix(in srgb, var(--text) 2.5%, transparent);
 }
 
-.c-lore-keys:not([data-measured]) {
+.c-lore-keys:not([data-measured]):has(> .c-lore-keys__list) {
   max-block-size: calc(
     var(--lore-keys-rows) * var(--lore-key-height)
     + (var(--lore-keys-rows) - 1) * var(--lore-keys-gap)
@@ -339,7 +343,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  margin-inline-end: 0.5rem;
+  margin-inline-end: var(--lore-keys-label-gap);
   color: var(--text-muted);
   font-size: 0.75rem;
   letter-spacing: 0.08em;
@@ -370,11 +374,11 @@
 .c-lore-keys__key,
 .c-lore-keys__more {
   min-block-size: var(--lore-key-height);
-  padding: 0.1875rem 0.625rem;
+  padding: 0.1875rem var(--lore-key-padding-inline);
   border: 0.0625rem solid color-mix(in srgb, var(--text) 12%, transparent);
   border-radius: 0.375rem;
   color: var(--text);
-  font-size: 0.8125rem;
+  font-size: var(--lore-key-size);
   line-height: 1.25;
 }
 
@@ -397,7 +401,7 @@
 
 /* Only the keywords that were folded reveal, and only while the reader's open is playing (data-revealing). */
 .c-lore-keys[data-revealing] .c-lore-keys__key[data-folded] {
-  animation: c-lore-key-in 320ms var(--ease-out, ease-out) both;
+  animation: c-lore-key-in 320ms var(--ease-out) both;
   animation-delay: calc(var(--k, 0) * 16ms);
 }
 
@@ -410,14 +414,14 @@
   background: transparent;
   /* The font shorthand would reset the token's line height; keep it equal to the keywords'. */
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: var(--lore-key-size);
   line-height: 1.25;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition:
-    background-color 140ms var(--ease-out, ease-out),
-    transform 260ms var(--ease-spring, ease-out);
+    background-color 140ms var(--ease-out),
+    transform 260ms var(--ease-spring);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -452,17 +456,10 @@
     --lore-keys-rows: 3;
     --lore-key-height: 1.5rem;
     --lore-keys-gap: 0.3125rem;
+    --lore-key-size: 0.75rem;
+    --lore-key-padding-inline: 0.5rem;
+    --lore-keys-label-gap: 0.25rem;
     padding: 0.625rem 0.75rem;
-  }
-
-  .c-lore-keys__label {
-    margin-inline-end: 0.25rem;
-  }
-
-  .c-lore-keys__key,
-  .c-lore-keys__more {
-    padding-inline: 0.5rem;
-    font-size: 0.75rem;
   }
 }
 

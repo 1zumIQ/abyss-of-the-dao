@@ -114,11 +114,6 @@
     box-shadow: 0 1.25rem 2.5rem -1.25rem color-mix(in srgb, var(--shadow-color) 24%, transparent);
   }
 
-  .c-filter-panel.is-pinned,
-  [data-theme='light'] .c-filter-panel.is-pinned {
-    box-shadow: 0 0.75rem 1.75rem -1.25rem color-mix(in srgb, var(--shadow-color) 40%, transparent);
-  }
-
   .c-filter-panel__toolbar {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -12,9 +12,9 @@ import {
 } from "./preference-migration";
 import { encodeFavoriteListPreference, favoriteListStorageCodec } from '../preference-storage-codecs';
 
-function expectOk<T>(result: { ok: true; value: T } | { ok: false; error: string }): T {
+function expectOk<T>(result: { ok: true; value: T } | { ok: false; code: string }): T {
   if (!result.ok) {
-    throw new Error(result.error);
+    throw new Error(result.code);
   }
   return result.value;
 }

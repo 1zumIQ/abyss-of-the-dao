@@ -7,7 +7,8 @@ import { useRouter } from 'next/navigation';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { fork } from '@daoyuan/effect-kit/run';
-import type { SearchHit } from '@daoyuan/search/ranking';
+import type { CatalogSearchOutcome } from '@daoyuan/search/contracts';
+import type { SearchUnavailableReason } from '@daoyuan/search/provider';
 import type { WikiCatalogSearchProvider } from './search-provider';
 import { useCatalogSearchSession, useCatalogSearchSessionRefresh } from './CatalogSearchSessionProvider';
 import type { CatalogSearchSession } from './search-session';
@@ -65,16 +66,14 @@ function createCatalogSearchProviderLoader(
 export type CatalogSearchState =
   | Readonly<{ status: 'idle' }>
   | Readonly<{ status: 'loading' }>
-  | Readonly<{
+  | Readonly<Pick<Extract<CatalogSearchOutcome, { status: 'success' }>, 'hits' | 'provider'> & {
       status: 'ready';
-      hits: readonly SearchHit<string, 'orama' | 'substring'>[];
-      provider: 'orama' | 'substring';
       isUpdating: boolean;
     }>
   | Readonly<{
       status: 'error';
       recoverable: boolean;
-      reason: 'stale-resource' | 'provider-failed';
+      reason: SearchUnavailableReason;
     }>;
 
 export type CatalogSearchProgress = 'initial-loading' | 'updating' | null;

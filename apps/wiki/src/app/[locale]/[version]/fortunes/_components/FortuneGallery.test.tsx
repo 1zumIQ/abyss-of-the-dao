@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { fortuneDescriptionsCodec, type FortuneDescriptionsData } from '@/features/fortune/contracts';
@@ -60,8 +61,6 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 }
 
 const mockSampleData: FortuneSummaryData = {
-  sourceVersion: 'v52',
-  generatedAt: '2026-07-03T00:00:00.000Z',
   descriptionsRevision: 'test-descriptions-revision',
   stats: {
     fortuneCount: 3,
@@ -103,7 +102,7 @@ const mockSampleData: FortuneSummaryData = {
 
 const mockDescriptions: FortuneDescriptionsData = {
   sourceVersion: 'v52',
-  generatedAt: mockSampleData.generatedAt,
+  generatedAt: '2026-07-03T00:00:00.000Z',
   descriptions: [
     { id: 1, description: '更容易撞见高阶机缘。' },
     { id: 2, description: '修行速度稳定。' },
@@ -129,13 +128,14 @@ async function renderFortunePage(
   fetchImpl: typeof fetch = vi.fn(async () => descriptionResponse()),
   initialSearch = '',
   data = mockSampleData,
+  version: VersionKey = 'v52',
 ) {
-  window.history.replaceState(null, '', `/${data.sourceVersion}/fortunes${initialSearch}`);
+  window.history.replaceState(null, '', `/${version}/fortunes${initialSearch}`);
   vi.stubGlobal('fetch', fetchImpl);
   const result = render(
     <WikiCatalogDataProvider>
       <MobileShell tabs={[]} title="气运库" linkComponent={TestLink}>
-        <FortunePageProvider version={data.sourceVersion} initialData={data}>
+        <FortunePageProvider version={version} initialData={data}>
           <FortuneDirectory />
           <FortuneGallery />
         </FortunePageProvider>
@@ -314,7 +314,6 @@ describe('FortuneGallery', () => {
   it('filters companion fortunes and shows the bound root before loading effects', async () => {
     await renderFortunePage(vi.fn(() => new Promise<Response>(() => {})), '', {
       ...mockSampleData,
-      sourceVersion: 'v57',
       stats: {
         fortuneCount: 5,
         byCategory: { ...mockSampleData.stats.byCategory, tiandao: 1, jiuqi: 1 },
@@ -329,7 +328,7 @@ describe('FortuneGallery', () => {
         { id: 750, category: 'tiandao', name: '天·杂鱼读档', spiritRoot: '时空灵根' },
         { id: 760, category: 'jiuqi', name: '玖·彼岸花开', spiritRoot: '彼岸灵根' },
       ],
-    });
+    }, 'v57');
     expect(screen.getAllByPlaceholderText('Search names, effects or spirit roots').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: /Jiuqi companions/u }));
     expect(screen.queryByRole('button', { name: '天·杂鱼读档' })).not.toBeInTheDocument();

@@ -69,7 +69,7 @@ export function WorkshopEntryRoute({
     if (kind === 'character') {
       const [entry, index] = yield* Effect.all([
         portStep(() => wikiWorkshopDatasets.requireEntry(entryId, 'character')),
-        portStep(() => wikiWorkshopDatasets.requireIndex('character')),
+        portStep(() => wikiWorkshopDatasets.findIndex('character')),
       ], { concurrency: 'unbounded' });
       const view = workshopEntryView(entry);
       return (
@@ -84,7 +84,7 @@ export function WorkshopEntryRoute({
 
     const [entry, index] = yield* Effect.all([
       portStep(() => wikiWorkshopDatasets.requireEntry(entryId, 'lore')),
-      portStep(() => wikiWorkshopDatasets.requireIndex('lore')),
+      portStep(() => wikiWorkshopDatasets.findIndex('lore')),
     ], { concurrency: 'unbounded' });
     const view = workshopEntryView(entry);
     const { previous, next } = workshopLoreNeighbours(workshopLoreList(index), view.document.id);

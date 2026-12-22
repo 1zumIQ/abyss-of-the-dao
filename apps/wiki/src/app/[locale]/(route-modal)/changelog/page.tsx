@@ -11,6 +11,7 @@ import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { ReaderSeparator } from '@/shared/shell/ReaderSeparator';
 
 export function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   return runPromise(Effect.gen(function* () {
@@ -60,15 +61,7 @@ export default function ChangelogPage() {
                 </div>
               </div>
 
-              <div
-                className="c-character-detail__separator"
-                role="separator"
-                aria-orientation="horizontal"
-              >
-                <div className="c-character-detail__separator-line" />
-                <span className="c-character-detail__separator-icon">✦</span>
-                <div className="c-character-detail__separator-line" />
-              </div>
+              <ReaderSeparator />
 
               <div className="c-changelog__layout">
                 <aside className="c-changelog__sidebar c-scroll-region">

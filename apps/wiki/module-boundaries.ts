@@ -40,10 +40,10 @@ export default {
     },
     {
       id: 'platform.publishing.config',
-      entryFile: 'apps/wiki/src/platform/publishing/config/agent-friendly.mjs',
+      entryFile: 'apps/wiki/src/platform/publishing/config/agent-friendly.ts',
       runtimeKind: 'browser-safe',
       additionalEntryFiles: [
-        'apps/wiki/src/platform/publishing/config/public-discovery-cache.mjs',
+        'apps/wiki/src/platform/publishing/config/public-discovery-cache.ts',
       ],
     },
     {
@@ -71,6 +71,7 @@ export default {
     { id: 'platform.fonts', entryFile: 'apps/wiki/src/platform/fonts/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.image', entryFile: 'apps/wiki/src/platform/image/index.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.image.client', entryFile: 'apps/wiki/src/platform/image/client/index.tsx', runtimeKind: 'client' },
+    { id: 'platform.zones', entryFile: 'apps/wiki/src/platform/zones/loopback-origin.ts', runtimeKind: 'browser-safe' },
     // package.json `imports` names the provider entries.
     {
       id: 'platform.providers.server',
@@ -93,7 +94,6 @@ export default {
     { id: 'shared.styles', sourceRoot: 'apps/wiki/src/shared/styles', runtimeKind: 'browser-safe' },
     { id: 'platform.sharing.assets', sourceRoot: 'apps/wiki/src/platform/sharing/assets', runtimeKind: 'browser-safe' },
   ],
-  srcTopLevelRoots: ['apps/wiki/src/app', 'apps/wiki/src/features', 'apps/wiki/src/platform', 'apps/wiki/src/shared'],
   strictSourceRoots: ['apps/wiki/src/platform'],
   acyclicModuleRoots: ['apps/wiki/src/features'],
   retiredSourceRoots: [

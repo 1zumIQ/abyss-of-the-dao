@@ -2,6 +2,7 @@
 
 import type { ComponentProps, MouseEvent } from 'react';
 import Link from 'next/link';
+import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 import { useRouteModalActions } from '@/features/modal/navigation/RouteModalCoordinator';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 
@@ -18,11 +19,10 @@ export function RankingsCharacterLink({
       href={href}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         onClick?.(event);
-        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (!isPlainPrimaryClick(event)) return;
         event.preventDefault();
         const backgroundPath = `${window.location.pathname}${window.location.search}` as import('next').Route;
         openRouteModal({
-          source: 'rankings',
           targetRoute: resolveRootSlotModalRoute(href),
           backgroundPath,
           context: {

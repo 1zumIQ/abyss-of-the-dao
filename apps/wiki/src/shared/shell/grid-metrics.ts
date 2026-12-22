@@ -1,12 +1,7 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
-import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
-
-export function getRootFontSize(): number {
-  if (typeof window === 'undefined') return 16;
-  return Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
-}
+import { useLayoutEffect, useState, type RefObject } from 'react';
+import { getRootFontSize, resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
 
 function parseCssLength(value: string, fallbackPx: number): number {
   const trimmed = value.trim();
@@ -82,8 +77,6 @@ function measureGrid(element: HTMLElement, options: GridMeasureOptions): GridMet
   };
 }
 
-const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
 /** Row height comes from CSS. The gallery measures live cards separately. */
 export function useGridMetrics(
   container: RefObject<HTMLElement | null>,
@@ -97,7 +90,7 @@ export function useGridMetrics(
     rowHeightPx: options.defaultRowHeightRem * 16,
     scrollMargin: 0,
   }));
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     const element = container.current;
     if (!enabled || !element) return;
     const update = () => {

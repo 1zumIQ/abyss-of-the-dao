@@ -3,7 +3,6 @@ import 'server-only';
 import { cache } from 'react';
 import type { Route } from 'next';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
-import { formatWikiTitle, WIKI_SITE_NAME } from '@/platform/publishing/metadata';
 import { wikiCatalog } from '@/platform/catalog';
 import { createShareLandingResolver, type ShareLandingResult as SharedShareLandingResult } from '@daoyuan/sharing/server/landing';
 import * as Effect from 'effect/Effect';
@@ -14,7 +13,6 @@ import { defaultShareStore } from './share-store';
 const landing = createShareLandingResolver({
   store: defaultShareStore,
   catalog: wikiCatalog,
-  site: { name: WIKI_SITE_NAME, formatTitle: formatWikiTitle },
 });
 
 function withWikiNavigation(result: SharedShareLandingResult) {

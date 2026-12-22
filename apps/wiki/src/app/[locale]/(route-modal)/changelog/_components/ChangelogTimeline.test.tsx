@@ -3,7 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ChangelogTimeline } from './ChangelogTimeline';
 import { type ChangelogItem } from '../_lib/changelog-item';
-import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
+import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
 
 const mockPush = vi.hoisted(() => vi.fn());
@@ -104,7 +104,7 @@ function makeChangelogItem(
 }
 
 function ModalInteractionSnapshot() {
-  const { state } = useModalInteraction();
+  const state = useModalInteractionSelector((current) => current);
   return (
     <output aria-label="modal interaction">
       {JSON.stringify({

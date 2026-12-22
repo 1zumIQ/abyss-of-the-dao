@@ -7,7 +7,7 @@ import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { messages as cardMessages } from '@/features/gallery/components/messages';
 import { WORKSHOP_WIKI_VISIBILITY_PATH } from '@daoyuan/content/wiki-dataset/routes';
 import { GalleryClient } from "./GalleryClient";
-import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
+import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ToastProvider } from '@daoyuan/ui/toast';
@@ -45,7 +45,6 @@ const replaceMock = vi.hoisted(() => vi.fn());
 const prefetchMock = vi.hoisted(() => vi.fn());
 const searchMocks = vi.hoisted(() => ({ get: vi.fn(), preload: vi.fn(), search: vi.fn(), reset: vi.fn() }));
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
-const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
 
 // Keep the gallery adapter and useCatalogSearch real; control only provider outcomes.
 
@@ -73,7 +72,6 @@ vi.mock('@daoyuan/auth/wiki/client', () => ({
 
 const mockData: GalleryData = {
   source: { kind: 'builtin', version: 'v51' },
-  generatedAt: GALLERY_GENERATED_AT,
   characters: [
     {
       id: 1,
@@ -199,7 +197,7 @@ function queueAnimationFrames() {
 }
 
 function ModalInteractionSnapshot() {
-  const { state } = useModalInteraction();
+  const state = useModalInteractionSelector((current) => current);
   return (
     <pre data-testid="modal-interaction-snapshot">
       {JSON.stringify(state)}
@@ -235,7 +233,6 @@ function makeMockCharacter(index: number): BuiltinGalleryCharacter {
 function makeLargeMockData(count: number): GalleryData {
   return {
     source: { kind: 'builtin', version: 'v51' },
-    generatedAt: GALLERY_GENERATED_AT,
     characters: Array.from({ length: count }, (_, index) => makeMockCharacter(index + 1)),
   };
 }

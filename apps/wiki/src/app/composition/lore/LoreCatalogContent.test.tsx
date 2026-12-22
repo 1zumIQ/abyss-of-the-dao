@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { LoreIndexRouteContent } from './LoreIndexRouteContent';
+import { LoreCatalogContent } from './LoreCatalogContent';
 
 const getLoreIndexDataMock = vi.hoisted(() => vi.fn());
 
@@ -19,7 +19,7 @@ vi.mock("@/features/lore/LoreCatalogShell", () => ({
   ),
 }));
 
-describe('LoreIndexRouteContent', () => {
+describe('LoreCatalogContent', () => {
   beforeEach(() => {
     getLoreIndexDataMock.mockResolvedValue({
       version: 'v52',
@@ -34,7 +34,7 @@ describe('LoreIndexRouteContent', () => {
   });
 
   it('loads the index inside the route Suspense boundary', async () => {
-    render(await LoreIndexRouteContent({ version: 'v52' }));
+    render(await LoreCatalogContent({ version: 'v52' }));
 
     expect(getLoreIndexDataMock).toHaveBeenCalledWith('v52');
     expect(screen.getByTestId('lore-catalog')).toBeInTheDocument();

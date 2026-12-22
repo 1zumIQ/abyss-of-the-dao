@@ -31,7 +31,7 @@
   ) .c-wiki-main-navigation-link[aria-current="page"]:not(:has(
     > .c-wiki-main-navigation-link__pending-marker[data-pending="true"]
   )) {
-    color: var(--text-muted, #a89f8a);
+    color: var(--text-muted);
     opacity: 1;
     background-color: transparent;
     box-shadow: none;
@@ -43,16 +43,11 @@
   }
 
   /* Gallery search lives in the top bar; the sheet owns filters and versions, and the menu owns sorting and toggles. */
-  .c-page-header__version-control {
-    display: none;
-  }
-
   .c-filter-panel {
     display: none;
   }
 
   /* The top bar h1 owns the mobile title; hide the duplicate card title. */
-  .c-page-header,
   .c-lore-page__reader .c-character-detail__title-stack,
   .c-fortune-page .c-character-detail__hero,
   .c-changelog-page .c-character-detail__hero,
@@ -71,17 +66,17 @@
   /* Leave room for the fixed top bar and floating tab bar. */
   .l-app-shell {
     padding-block-start: calc(
-      var(--mobile-shell-topbar-size, 4rem) + env(safe-area-inset-top, 0rem) + 0.5rem
+      var(--mobile-shell-topbar-size) + env(safe-area-inset-top, 0rem) + 0.5rem
     );
     padding-block-end: calc(
-      var(--mobile-shell-tabbar-size, 4.125rem) + env(safe-area-inset-bottom, 0rem) + 1rem
-      + var(--mobile-shell-float-clearance, 0rem)
+      var(--mobile-shell-tabbar-size) + env(safe-area-inset-bottom, 0rem) + 1rem
+      + var(--mobile-shell-float-clearance)
     );
   }
 
   html {
     scroll-padding-top: calc(
-      var(--mobile-shell-topbar-size, 4rem) + env(safe-area-inset-top, 0rem) + 0.75rem
+      var(--mobile-shell-topbar-size) + env(safe-area-inset-top, 0rem) + 0.75rem
     );
   }
 

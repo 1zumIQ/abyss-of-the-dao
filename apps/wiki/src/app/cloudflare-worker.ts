@@ -30,6 +30,7 @@ import { wikiCloudflareSentryOptions } from '#wiki/provider/observability';
 import {
   rejectMissingStaticAssetRequest,
 } from '#wiki/provider/static-asset-boundary';
+import { boundaryPathname } from '@/platform/providers/cloudflare/boundary-path';
 import { serveWorkshopWikiBrowsing } from '@/platform/providers/cloudflare/workshop-wiki-browsing';
 import { checkWikiRegionalIngress } from '@/platform/providers/cloudflare/regional-ingress';
 import { checkApplauseIngress } from '@/platform/providers/cloudflare/applause-ingress';
@@ -64,18 +65,9 @@ export type WikiCatalogPointer = WikiCatalogPointerClass;
 const INTERNAL_ROUTE_PREFIX = '/api/internal/';
 const WIKI_INTERNAL_ORIGIN = 'https://wiki.internal';
 
-/**
- * Whether a public request names an internal route, as the framework will
- * match it: it decodes each segment first, so `/api/%69nternal/...` is one.
- * An undecodable path is treated as one too.
- */
+/** Whether a public request names an internal route. An undecodable path is treated as one. */
 function namesInternalRoute(request: Request): boolean {
-  const { pathname } = new URL(request.url);
-  try {
-    return decodeURIComponent(pathname).replace(/\/{2,}/gu, '/').startsWith(INTERNAL_ROUTE_PREFIX);
-  } catch {
-    return true;
-  }
+  return boundaryPathname(request)?.startsWith(INTERNAL_ROUTE_PREFIX) ?? true;
 }
 
 class WikiImageBindingClass extends WorkerEntrypoint<CloudflareEnv> {
@@ -224,6 +216,7 @@ const revalidateWeekly = Effect.fn('wiki.worker.revalidate-weekly')(function* (
   // through the real fetch handler so the route runs with a request
   // context (edge purge included).
   yield* portStep(() => dispatchWeeklyCronRevalidation(
+    WIKI_INTERNAL_ORIGIN,
     (request) => serveCatalogRequest(request, () => handler.fetch(request, environment, context)),
     {
       scheduledTime: controller.scheduledTime,

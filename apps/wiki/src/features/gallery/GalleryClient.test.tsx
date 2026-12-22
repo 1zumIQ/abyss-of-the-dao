@@ -12,7 +12,7 @@ import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY } from '@/features/preferen
 import { portraitStorageCodec } from '@/features/preferences/preference-storage-codecs';
 import { GalleryClient } from "./GalleryClient";
 import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
-import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
+import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ApplauseStore } from '@daoyuan/applause/client/store';
@@ -310,7 +310,6 @@ const han = {
   cardSummary: '',
 } satisfies GalleryCharacter;
 
-const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
 // The page's search session, which a version gallery always has; the index itself is mocked below.
 const BUILTIN_SEARCH_SESSION = { sourceVersion: 'v51', searchRevision: `sha256:${'a'.repeat(64)}`, token: 'a'.repeat(64) } as const;
 
@@ -324,12 +323,11 @@ vi.mock("./use-gallery-search-index", () => ({
 }));
 const data = {
   source: { kind: 'builtin', version: 'v51' },
-  generatedAt: GALLERY_GENERATED_AT,
   characters: [lin, qiao, han],
 } satisfies GalleryData;
 
 function ModalSequenceProbe() {
-  const { state } = useModalInteraction();
+  const state = useModalInteractionSelector((current) => current);
   return (
     <output aria-label="modal character sequence">{state.characterSequenceEntries.map((entry) => ('name' in entry ? entry.name : entry.workshopEntryId)).join('|')}</output>
   );
@@ -768,7 +766,6 @@ describe('GalleryClient', () => {
       } satisfies GalleryCharacter));
     const stableData = {
       source: data.source,
-      generatedAt: data.generatedAt,
       characters: [...data.characters, ...extraCharacters],
     } satisfies GalleryData;
     const store = createWeeklyRankingStore(new Map(

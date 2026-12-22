@@ -24,8 +24,6 @@ describe('fortune route page', () => {
   beforeEach(() => {
     notFoundMock.mockClear();
     getFortuneSummaryDataMock.mockResolvedValue({
-      sourceVersion: 'v52',
-      generatedAt: '2026-07-27T00:00:00.000Z',
       stats: {
         fortuneCount: 1,
         byCategory: {

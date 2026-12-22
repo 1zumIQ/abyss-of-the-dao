@@ -100,13 +100,7 @@ export function useWorkshopEntryRelease<Kind extends WikiEntryKind>(
   const shownView = useMemo<WorkshopEntryView<Kind>>(() => {
     if (edition === null) return view;
     // The edition's citations stand for the view's, also when it cites nothing.
-    return {
-      packageId: view.packageId,
-      packageTitle: view.packageTitle,
-      packageEntries: view.packageEntries,
-      releases: view.releases,
-      ...edition.edition,
-    };
+    return { ...view, citations: undefined, ...edition.edition };
   }, [edition, view]);
   const release = useMemo<WorkshopReleaseChoice | null>(() => (own === undefined ? null : {
     versions: view.releases,

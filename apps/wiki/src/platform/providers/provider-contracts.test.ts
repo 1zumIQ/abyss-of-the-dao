@@ -24,10 +24,6 @@ import {
   rejectMissingStaticAssetRequest,
 } from '#wiki/provider/static-asset-boundary';
 import {
-  readProviderDeploymentOrigins as readCloudflareDeploymentOrigins,
-  resolveProviderRequestOrigin as resolveCloudflareRequestOrigin,
-} from './cloudflare/request-identity';
-import {
   handleWikiProviderZoneRequest as handleCloudflareZoneRequest,
 } from './cloudflare/zone-proxy';
 
@@ -372,17 +368,4 @@ describe('Wiki provider leaf contracts', () => {
     expect(response.status).toBe(502);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
-
-  it('does not adapt Vercel proxy hosts or deployment env on Cloudflare', () => {
-    const env = {
-      VERCEL_ENV: 'preview',
-      VERCEL_BRANCH_URL: 'feature.example.vercel.app',
-      VERCEL_URL: 'deploy-abc.vercel.app',
-      VERCEL_PROJECT_PRODUCTION_URL: 'production.example.com',
-    };
-
-    expect(resolveCloudflareRequestOrigin('vercel.com', env)).toBeNull();
-    expect(readCloudflareDeploymentOrigins(env)).toEqual([]);
-  });
-
 });

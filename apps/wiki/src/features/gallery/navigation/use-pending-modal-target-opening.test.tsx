@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { MODAL_ROUTE_NAVIGATION_OPTIONS } from '@/features/modal/navigation/modal-history';
+import type { Route } from 'next';
+import { MODAL_ROUTE_NAVIGATION_OPTIONS } from '@/features/modal/navigation/route-path';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorStateProvider, useRouteModalOpeningState } from '@/features/modal/navigation/RouteModalCoordinator';
 import type { GalleryCharacter } from '@/features/gallery/gallery';
@@ -54,15 +55,16 @@ const characters: GalleryCharacter[] = [{
 }];
 
 const SOURCE = { kind: 'builtin', version: 'v51' } as const;
-const characterSequenceEntries: [] = [];
-const getGalleryModalRouteScope = () => ({ backgroundSearch: '?q=%E6%9E%97' });
+const galleryModalOrigin = () => ({
+  backgroundPath: '/v51?q=%E6%9E%97' as Route,
+  context: { variant: 'gallery' as const, backgroundSearch: '?q=%E6%9E%97' },
+});
 
 function OpeningProbe({ consumePendingTarget }: { consumePendingTarget: () => string | undefined }) {
   useGalleryPendingModalTargetOpening({
     source: SOURCE,
     characters,
-    characterSequenceEntries,
-    getGalleryModalRouteScope,
+    galleryModalOrigin,
     consumePendingTarget,
   });
   const opening = useRouteModalOpeningState();
@@ -127,6 +129,12 @@ describe('useGalleryPendingModalTargetOpening', () => {
       '/modal/v51/lore/%E5%8A%BF%E5%8A%9B/12-%E7%8E%89%E7%81%B5-%E5%AE%AB',
       MODAL_ROUTE_NAVIGATION_OPTIONS,
     );
+  });
+
+  it('names a pending lore entry whose title holds a slash as its page does', () => {
+    renderPendingOpening('/v51/lore/%E5%85%B6%E5%AE%83%E5%BA%95%E5%B1%82%E6%9C%BA%E5%88%B6/1-%E7%A7%98%E5%A2%83~2F%E9%81%97%E8%BF%B9%E7%94%9F%E6%88%90');
+
+    expect(screen.getByRole('status', { name: 'opening label' })).toHaveTextContent('秘境/遗迹生成');
   });
 
   it('keeps malformed URI segments as raw names', () => {

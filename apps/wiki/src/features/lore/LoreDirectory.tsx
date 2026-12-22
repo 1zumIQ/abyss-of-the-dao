@@ -5,7 +5,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { withLoreSearchQuery } from '@daoyuan/content/lore/routes';
+import { withCatalogSearchQuery } from '@/shared/search/search-query';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
@@ -212,7 +212,7 @@ function LoreDirectoryList({
         <LorePackageChoice source={source} overview={!currentCategory && currentEntryId === undefined} />
       ) : null}
       <IntentPrefetchLink
-        href={withLoreSearchQuery(loreIndexHref(source), searchQuery) as import('next').Route}
+        href={withCatalogSearchQuery(loreIndexHref(source), searchQuery) as import('next').Route}
         prefetchMode="full"
         className="c-lore-directory__home-link"
         aria-current={!currentCategory && currentEntryId === undefined ? 'page' : undefined}
@@ -224,7 +224,7 @@ function LoreDirectoryList({
           return (
             <section key={group.category} className="c-lore-directory__group">
               <IntentPrefetchLink
-                href={withLoreSearchQuery(loreCategoryHref(source, group.category), searchQuery) as import('next').Route}
+                href={withCatalogSearchQuery(loreCategoryHref(source, group.category), searchQuery) as import('next').Route}
                 prefetchMode="full"
                 className="c-lore-directory__category-link"
                 aria-current={isCurrentCategory && currentEntryId === undefined ? 'page' : undefined}
@@ -238,7 +238,7 @@ function LoreDirectoryList({
                   {group.entries.map((entry) => (
                     <li key={entry.id}>
                       <IntentPrefetchLink
-                        href={withLoreSearchQuery(loreEntryHref(source, entry), searchQuery) as import('next').Route}
+                        href={withCatalogSearchQuery(loreEntryHref(source, entry), searchQuery) as import('next').Route}
                         prefetchMode="full"
                         className="c-lore-directory__entry-link"
                         aria-current={entry.id === currentEntryId ? 'page' : undefined}

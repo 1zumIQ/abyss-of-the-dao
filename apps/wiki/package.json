@@ -34,8 +34,8 @@
     "build:cloudflare:compile": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare tsx tooling/build/platform/run-build.ts"
   },
   "imports": {
-    "#publishing/agent-friendly": "./src/platform/publishing/config/agent-friendly.mjs",
-    "#publishing/public-discovery-cache": "./src/platform/publishing/config/public-discovery-cache.mjs",
+    "#publishing/agent-friendly": "./src/platform/publishing/config/agent-friendly.ts",
+    "#publishing/public-discovery-cache": "./src/platform/publishing/config/public-discovery-cache.ts",
     "#wiki/provider/analytics": "./src/app/composition/providers/cloudflare/analytics.tsx",
     "#wiki/provider/assets": "./src/platform/providers/cloudflare/assets.ts",
     "#wiki/provider/cache-headers": "./src/platform/providers/cloudflare/cache-headers.ts",
@@ -47,7 +47,6 @@
     "#wiki/provider/observability": "./src/platform/providers/cloudflare/observability.ts",
     "#wiki/provider/page-cache": "./src/platform/providers/cloudflare/page-cache.ts",
     "#wiki/provider/ranking-cache": "./src/platform/providers/cloudflare/ranking-cache.ts",
-    "#wiki/provider/request-identity": "./src/platform/providers/cloudflare/request-identity.ts",
     "#wiki/provider/static-asset-boundary": "./src/platform/providers/cloudflare/static-asset-boundary.ts",
     "#wiki/provider/wiki-datasets": "./src/platform/providers/cloudflare/wiki-datasets.ts",
     "#wiki/provider/zone-proxy": "./src/platform/providers/cloudflare/zone-proxy.ts"

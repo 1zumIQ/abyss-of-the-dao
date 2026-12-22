@@ -11,7 +11,6 @@ export const VERSION_STORAGE_KEY = 'daoyuan_character_gallery_version';
 export const PORTRAIT_STORAGE_KEY = 'daoyuan_character_gallery_portrait';
 export const IMAGE_PREFERENCES_STORAGE_KEY = 'daoyuan_character_gallery_image';
 export const DEFAULT_VERSION_COOKIE_NAME = 'default-version';
-export const DEFAULT_PORTRAIT_COOKIE_NAME = 'default-portrait';
 
 export type PortraitPreferences = Readonly<{
   female: boolean;
@@ -79,28 +78,9 @@ export function buildDefaultVersionCookie(version: VersionKey, maxAgeSeconds = 3
   return `${DEFAULT_VERSION_COOKIE_NAME}=${version}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax`;
 }
 
-function defaultPortraitCookieValue(preferences: PortraitPreferences): string {
-  if (preferences.female && preferences.special) return 'female+special';
-  if (preferences.special) return 'special';
-  if (preferences.female) return 'female';
-  return 'male';
-}
-
-export function buildDefaultPortraitCookie(
-  preferences: PortraitPreferences,
-  maxAgeSeconds = 31536000,
-): string {
-  return `${DEFAULT_PORTRAIT_COOKIE_NAME}=${defaultPortraitCookieValue(preferences)}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax`;
-}
-
 export function writeDefaultVersionCookie(version: VersionKey): void {
   if (typeof document === 'undefined') return;
   document.cookie = buildDefaultVersionCookie(version);
-}
-
-export function writeDefaultPortraitCookie(preferences: PortraitPreferences): void {
-  if (typeof document === 'undefined') return;
-  document.cookie = buildDefaultPortraitCookie(preferences);
 }
 
 export function readCookieValue(name: string, cookieString = typeof document === 'undefined' ? '' : document.cookie): string | undefined {

@@ -3,9 +3,9 @@ import { messages } from './navigation-messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import type { Route } from 'next';
-import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
-import { withLoreSearchQuery } from '@daoyuan/content/lore/routes';
+import { listNeighbours } from '@/shared/catalog/list-neighbours';
+import { DetailBottomNavigation } from '@/shared/shell/DetailBottomNavigation';
+import { withCatalogSearchQuery } from '@/shared/search/search-query';
 import { loreEntryHref, loreEntryView, type LoreEntrySource, type LoreListEntry } from './lore-source';
 
 type LoreSearchNavigationValue = {
@@ -72,55 +72,27 @@ export function LoreEntryBottomNavigation({
       };
     }
 
-    return {
-      previousEntry: currentIndex > 0 ? searchNavigation.entries[currentIndex - 1] : null,
-      nextEntry: currentIndex < searchNavigation.entries.length - 1
-        ? searchNavigation.entries[currentIndex + 1]
-        : null,
-      searchQuery: searchNavigation.query,
-    };
+    const { previous, next } = listNeighbours(searchNavigation.entries, currentIndex);
+    return { previousEntry: previous, nextEntry: next, searchQuery: searchNavigation.query };
   }, [entryId, nextEntry, previousEntry, searchNavigation]);
 
-  if (!navigation.previousEntry && !navigation.nextEntry) return null;
-
-  const entryHref = (target: LoreListEntry) => (
-    navigation.searchQuery
-      ? withLoreSearchQuery(loreEntryHref(source, target), navigation.searchQuery)
-      : loreEntryHref(source, target)
-  );
+  const neighbour = (target: LoreListEntry | null | undefined) => {
+    if (!target) return null;
+    const href = loreEntryHref(source, target);
+    return {
+      name: target.title,
+      href: navigation.searchQuery ? withCatalogSearchQuery(href, navigation.searchQuery) : href,
+    };
+  };
 
   return (
-    <div className="c-character-detail__bottom-nav" role="navigation" aria-label={t('loreEntryNavigation')}>
-      {navigation.previousEntry ? (
-        <IntentPrefetchLink
-          href={entryHref(navigation.previousEntry) as Route}
-          prefetchMode="full"
-          className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--prev"
-        >
-          <span className="c-character-detail__bottom-nav-label">{t('previousEntry')}</span>
-          <span className="c-character-detail__bottom-nav-name">{navigation.previousEntry.title}</span>
-        </IntentPrefetchLink>
-      ) : (
-        <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
-          <span className="c-character-detail__bottom-nav-label">{t('previousEntry')}</span>
-          <span className="c-character-detail__bottom-nav-name">{t('none')}</span>
-        </div>
-      )}
-      {navigation.nextEntry ? (
-        <IntentPrefetchLink
-          href={entryHref(navigation.nextEntry) as Route}
-          prefetchMode="full"
-          className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--next"
-        >
-          <span className="c-character-detail__bottom-nav-label">{t('nextEntry')}</span>
-          <span className="c-character-detail__bottom-nav-name">{navigation.nextEntry.title}</span>
-        </IntentPrefetchLink>
-      ) : (
-        <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
-          <span className="c-character-detail__bottom-nav-label">{t('nextEntry')}</span>
-          <span className="c-character-detail__bottom-nav-name">{t('none')}</span>
-        </div>
-      )}
-    </div>
+    <DetailBottomNavigation
+      label={t('loreEntryNavigation')}
+      previousLabel={t('previousEntry')}
+      nextLabel={t('nextEntry')}
+      noneLabel={t('none')}
+      previous={neighbour(navigation.previousEntry)}
+      next={neighbour(navigation.nextEntry)}
+    />
   );
 }

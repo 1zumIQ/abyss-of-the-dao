@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const getModalCharacterAssetRouteData = vi.hoisted(() => vi.fn());
+const resolvePublishedModalCharacterAssetRoute = vi.hoisted(() => vi.fn());
 
-vi.mock("./character-asset-projection", () => ({
-  getModalCharacterAssetRouteData,
+vi.mock("./published-asset-route", () => ({
+  resolvePublishedModalCharacterAssetRoute,
 }));
 
 import { resolveModalCharacterAssetPage } from "./asset-route";
 
 describe('modal route descriptor resolution', () => {
   beforeEach(() => {
-    getModalCharacterAssetRouteData.mockReset();
+    resolvePublishedModalCharacterAssetRoute.mockReset();
   });
 
   it('renders, redirects, and returns not-found from the asset lookup result', async () => {
@@ -18,12 +18,10 @@ describe('modal route descriptor resolution', () => {
       kind: 'found' as const,
       version: 'v53' as const,
       canonicalName: '林若悠',
-      matchedBy: 'name' as const,
       characterAsset: {
         pathname: `/api/v1/catalog/modal/builtin-characters/v53/2.${'a'.repeat(64)}.json`,
         identity: {
           sourceVersion: 'v53' as const,
-          generatedAt: '2026-08-07T15:34:40.000Z',
           revision: `sha256:${'a'.repeat(64)}` as const,
         },
       },
@@ -31,15 +29,14 @@ describe('modal route descriptor resolution', () => {
         pathname: `/api/v1/catalog/modal/links/${'d'.repeat(64)}/v53.${'b'.repeat(64)}.json`,
         identity: {
           sourceVersion: 'v53' as const,
-          generatedAt: '2026-08-07T15:34:40.000Z',
           revision: `sha256:${'b'.repeat(64)}` as const,
         },
       },
     };
 
-    getModalCharacterAssetRouteData
+    resolvePublishedModalCharacterAssetRoute
       .mockReturnValueOnce(resolution)
-      .mockReturnValueOnce({ ...resolution, matchedBy: 'alias' })
+      .mockReturnValueOnce(resolution)
       .mockReturnValueOnce(null);
 
     await expect(resolveModalCharacterAssetPage(
@@ -51,6 +48,9 @@ describe('modal route descriptor resolution', () => {
       kind: 'redirect',
       href: '/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
     });
+    await expect(resolveModalCharacterAssetPage(
+      { version: 'latest', name: '林若悠' },
+    )).resolves.toEqual({ kind: 'not-found' });
     await expect(resolveModalCharacterAssetPage(
       { version: 'v53', name: '不存在的人物' },
     )).resolves.toEqual({ kind: 'not-found' });

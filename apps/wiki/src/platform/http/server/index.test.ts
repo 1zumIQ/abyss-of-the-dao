@@ -20,19 +20,7 @@ describe('HTTP request origin', () => {
       host: 'ignored.example.test',
     }), {
       fallbackUrl: 'https://localhost:3000',
-      env: {},
     })).toBe('http://preview.example.test');
-  });
-
-  it('never adapts Vercel proxy hosts in the Cloudflare provider runtime', () => {
-    expect(getRequestHeadersOrigin(headerReader({ host: 'vercel.com' }), {
-      fallbackUrl: 'https://localhost:3000',
-      env: {
-        VERCEL_ENV: 'preview',
-        VERCEL_BRANCH_URL: 'feature.example.vercel.app',
-        VERCEL_PROJECT_PRODUCTION_URL: 'production.example.com',
-      },
-    })).toBe('https://vercel.com');
   });
 
   it('keeps Request-based consumers on the same shared origin policy', () => {

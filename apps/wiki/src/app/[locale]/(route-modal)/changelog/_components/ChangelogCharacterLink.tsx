@@ -5,6 +5,7 @@ import { publicWikiRoute } from '@/shared/routing/public-route';
 import { useRouteModalActions } from '@/features/modal/navigation/RouteModalCoordinator';
 import type { ImageSource } from '@daoyuan/ui/image';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
+import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 import { decodedImageHandoffFrom } from '@/shared/character/portrait';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 
@@ -42,11 +43,10 @@ export function ChangelogCharacterLink({
       scroll={scroll}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         onClick?.(event);
-        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (!isPlainPrimaryClick(event)) return;
 
         event.preventDefault();
         openRouteModal({
-          source: 'changelog',
           targetRoute: routeTarget,
           backgroundPath: publicWikiRoute('/changelog'),
           context: {

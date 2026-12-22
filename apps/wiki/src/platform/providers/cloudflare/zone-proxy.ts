@@ -8,6 +8,8 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import * as Result from 'effect/Result';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
+import { readLoopbackZoneOrigin } from '@/platform/zones/loopback-origin';
+
 const HOP_BY_HOP_HEADERS = [
   'connection',
   'keep-alive',
@@ -64,27 +66,9 @@ function isScriptsZoneMethod(method: string): boolean {
 // paths: published scripts load from the Scripts CDN.
 function readScriptsZoneOrigin(): string | undefined {
   if (process.env.DAOYUAN_SCRIPTS_ZONE_ENABLED !== 'true') return undefined;
-  const rawOrigin = process.env.SCRIPTS_ZONE_ORIGIN?.trim();
-  if (!rawOrigin) return undefined;
-
-  let origin: URL;
-  try {
-    origin = new URL(rawOrigin);
-  } catch {
-    return undefined;
-  }
-  if (
-    origin.protocol !== 'http:'
-    || (origin.hostname !== '127.0.0.1' && origin.hostname !== 'localhost')
-  ) return undefined;
-  if (
-    origin.pathname !== '/'
-    || origin.search
-    || origin.hash
-    || origin.username
-    || origin.password
-  ) return undefined;
-  return origin.origin;
+  const url = readLoopbackZoneOrigin(process.env.SCRIPTS_ZONE_ORIGIN);
+  // As in next.config.mjs, an IPv6 loopback origin composes no zone.
+  return url === null || url.hostname === '[::1]' ? undefined : url.origin;
 }
 
 const proxyScriptsZoneRequest = Effect.fn('wiki.zone-proxy.scripts')(function* (

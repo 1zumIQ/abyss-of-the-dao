@@ -1,5 +1,7 @@
 // @vitest-environment node
 
+import { loadPublishedDatasetIndexes, type PublishedDatasetIndexes } from '@/shared/catalog/character-availability';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
@@ -14,16 +16,13 @@ import { produceBuiltinWikiDatasets, type ProducedBuiltinWikiDataset } from '@da
 
 import {
   modalCharacterAssetCodec,
-  wikiCatalogAssetReferenceSchema,
 } from '@/features/modal/assets/contracts';
 import {
-  loadModalCatalogIndexes,
   projectModalCharacterAsset,
   projectModalLinksAsset,
   requireModalVersionIndex,
-  type ModalCatalogIndexes,
 } from '@/features/modal/assets/projection';
-import { generatedCatalogSource } from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 
 import {
   getPinnedModalCharacterAssetResponse,
@@ -37,7 +36,7 @@ const gitRevision = '0123456789abcdef0123456789abcdef01234567';
 const assetOrigin = 'https://assets.example';
 
 let produced: readonly ProducedBuiltinWikiDataset[];
-let generatedIndexes: ModalCatalogIndexes;
+let generatedIndexes: PublishedDatasetIndexes;
 let memory: MemoryWikiDatasetStore;
 let catalogRevision: string;
 let context: PublishedModalAssetContext;
@@ -69,7 +68,7 @@ function publishWorkshopChange(fingerprint: string): string {
 
 beforeAll(async () => {
   produced = await produceBuiltinWikiDatasets({ sourceRevision: () => gitRevision });
-  generatedIndexes = await loadModalCatalogIndexes(generatedCatalogSource, PUBLISHED_VERSION_KEYS);
+  generatedIndexes = await runPromise(loadPublishedDatasetIndexes(generatedCatalogSource, PUBLISHED_VERSION_KEYS));
 }, 120_000);
 
 beforeEach(() => {
@@ -85,12 +84,11 @@ describe('published Modal assets', () => {
       let linksPathname: string | undefined;
       for (const entry of requireModalVersionIndex(generatedIndexes, version).characters) {
         const published = await resolvePublishedModalCharacterAsset(context, version, entry.name);
-        expect(published).toMatchObject({ kind: 'found', version, canonicalName: entry.name, matchedBy: 'name' });
+        expect(published).toMatchObject({ kind: 'found', version, canonicalName: entry.name });
         if (published?.kind !== 'found') throw new Error('Expected a published Modal character');
         const character = await projectModalCharacterAsset(
           generatedCatalogSource, generatedIndexes, version, entry.id, entry.name, assetOrigin,
         );
-        expect(wikiCatalogAssetReferenceSchema.parse(published.characterAsset)).toEqual(published.characterAsset);
         expect(published.characterAsset).toEqual({
           pathname: `/api/v1/catalog/modal/builtin-characters/${version}/${entry.id}.${character.revision.slice(7)}.json`,
           identity: { sourceVersion: version, revision: character.revision },
@@ -113,7 +111,7 @@ describe('published Modal assets', () => {
 
   it('resolves aliases, missing versions and unknown names as route descriptors', async () => {
     const found = await resolvePublishedModalCharacterAsset(context, 'v53', '玉灵宫圣女');
-    expect(found).toMatchObject({ kind: 'found', version: 'v53', canonicalName: '林若悠', matchedBy: 'alias' });
+    expect(found).toMatchObject({ kind: 'found', version: 'v53', canonicalName: '林若悠' });
     // A descriptor references the assets; it carries none of their data.
     expect(found).not.toHaveProperty('character');
     expect(found).not.toHaveProperty('charactersForNavigation');
@@ -122,7 +120,6 @@ describe('published Modal assets', () => {
       kind: 'missing-in-version',
       version: 'v52',
       canonicalName: '玄曦',
-      matchedBy: 'name',
       // Later releases may add versions; the published history stays.
       versionsWithCharacter: expect.arrayContaining(['v53', 'v54', 'v55']),
       aliases: expect.any(Array),

@@ -4,8 +4,8 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 import { developmentInspectorPort, developmentPortOffset } from '@daoyuan/config/development-ports';
 import { readLocalEnvironmentFile } from '@daoyuan/config/local-environment';
 import { setPreviewRouteHost } from '@daoyuan/workers-builds/wrangler-source';
-import { vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
-import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
+import { SENTRY_SOURCE_MAPS_ENV, vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
+import { assertCloudflarePlatform } from '@daoyuan/schema/platform-provider';
 import { defineConfig } from 'vite';
 import vinext from 'vinext';
 
@@ -55,13 +55,11 @@ const localCloudflareVariables = developmentServer
   }
   : undefined;
 
-if (resolvePlatformProvider(process.env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER') !== 'cloudflare') {
-  throw new Error('Wiki Cloudflare provider selection is required');
-}
+assertCloudflarePlatform(process.env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER');
 
 export default defineConfig({
   // Release builds emit hidden browser maps for the Sentry upload only.
-  build: { sourcemap: process.env.DAOYUAN_SENTRY_SOURCE_MAPS === 'true' ? 'hidden' : false },
+  build: { sourcemap: process.env[SENTRY_SOURCE_MAPS_ENV] === 'true' ? 'hidden' : false },
   server: {
     strictPort: true,
     proxy: { ...notificationDevelopmentProxy(process.env), ...workshopDevelopmentProxy(process.env) },

@@ -1,10 +1,3 @@
-import {
-  parseBareHttpOriginConfig,
-  type OriginConfig,
-} from '@/platform/assets/config';
-
-export type FontOriginVariable = 'DAOYUAN_FONT_ORIGIN' | 'NEXT_PUBLIC_FONT_CDN_BASE_URL';
-
 export const OG_FONT_WEIGHTS = Object.freeze([400, 700, 900] as const);
 
 export type OgFontWeight = typeof OG_FONT_WEIGHTS[number];
@@ -17,11 +10,4 @@ const OG_FONT_FILENAMES = Object.freeze({
 
 export function ogFontUrl(origin: string, weight: OgFontWeight): string {
   return new URL(`/fonts/${OG_FONT_FILENAMES[weight]}`, origin).toString();
-}
-
-export function parseFontOriginConfig(
-  env: Readonly<Record<string, string | undefined>>,
-  variable: FontOriginVariable,
-): OriginConfig {
-  return parseBareHttpOriginConfig(env, variable);
 }

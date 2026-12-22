@@ -3,6 +3,7 @@
 import { messages } from '@/app/composition/route-messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
+import { ReaderSeparator } from '@/shared/shell/ReaderSeparator';
 
 type CatalogSection = 'lore' | 'fortune';
 
@@ -137,11 +138,7 @@ function CatalogReaderLoadingState({ section }: CatalogLoadingProps) {
           </div>
         </div>
 
-        <div className="c-character-detail__separator">
-          <div className="c-character-detail__separator-line" />
-          <span className="c-character-detail__separator-icon">✦</span>
-          <div className="c-character-detail__separator-line" />
-        </div>
+        <ReaderSeparator />
 
         <div className="c-catalog-loading__tiles">
           {tiles.map((tile) => (

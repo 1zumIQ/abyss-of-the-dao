@@ -4,7 +4,7 @@ import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry'
 import { getBeijingPeriods } from '@daoyuan/applause/domain';
 import { APPLAUSE_ORIGIN_AGE_HEADER, APPLAUSE_SCHEMA_VERSION } from '@daoyuan/applause/protocol';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
-import { loadDatasetIndex } from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import { createVinextResponseStoreHandler } from '@vinext/cloudflare/cache/response-store-adapter.worker';
 import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
@@ -277,7 +277,7 @@ describe('public Wiki JSON response caching', () => {
   });
 
   it('fills cold search resources from a browser with cookies and reuses them on the next page', async () => {
-    const index = await loadDatasetIndex('v53');
+    const index = await generatedCatalogSource.loadDatasetIndex('v53');
     const identity = { sourceVersion: 'v53', scope: 'characters' } as const;
     const expectedKeys = index.characters.map(({ id }) => `character:${id}`);
     const cache = fixture();

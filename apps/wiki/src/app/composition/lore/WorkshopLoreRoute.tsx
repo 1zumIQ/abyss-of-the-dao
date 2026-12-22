@@ -23,7 +23,7 @@ export function WorkshopLoreRoute({ params }: { params: Promise<WorkshopListRout
   return runPromise(Effect.gen(function* () {
     if (!parseLocale((yield* portStep(() => params)).locale)) notFound();
     const [index, searchSession] = yield* Effect.all([
-      portStep(() => wikiWorkshopDatasets.requireIndex('lore')),
+      portStep(() => wikiWorkshopDatasets.findIndex('lore')),
       portStep(() => loadWorkshopListSearchSession('lore')),
     ], { concurrency: 'unbounded' });
     const { source, groups } = workshopLoreList(index);

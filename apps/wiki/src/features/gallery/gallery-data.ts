@@ -28,7 +28,7 @@ import { toWikiPortraitSource } from '@/shared/character/portrait';
 import { wikiCatalog, wikiWorkshopDatasets } from '@/platform/catalog';
 import { withholdFromResponseCache } from '@/platform/catalog/response-cache';
 import { getApplauseRankingServices } from '@/platform/applause/runtime';
-import { requireWikiCatalogVersion } from '@/shared/catalog/version';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -115,15 +115,13 @@ const resolveFeaturedTop = Effect.fn('wiki.gallery.resolve-featured-top')(functi
 });
 
 /** Gallery projection over Wiki content and the configured Applause runtime. */
-export function loadVersionGalleryData(versionValue: unknown): Promise<BuiltinGalleryData> {
+export function loadVersionGalleryData(version: VersionKey): Promise<BuiltinGalleryData> {
   return runPromise(Effect.gen(function* () {
-    const version = requireWikiCatalogVersion(versionValue);
     const dataset = yield* portStep(() => wikiCatalog.getVersionDataset(version));
     const characters = dataset.characters.map(projectGalleryCharacter);
 
     return {
       source: { kind: 'builtin', version },
-      generatedAt: dataset.generatedAt,
       characters,
       featuredTop: yield* resolveFeaturedTop(characters),
     };
@@ -137,7 +135,7 @@ export function loadVersionGalleryData(versionValue: unknown): Promise<BuiltinGa
  */
 export function loadWorkshopGalleryData(): Promise<WorkshopGalleryData> {
   return runPromise(Effect.gen(function* () {
-    const index = yield* portStep(() => wikiWorkshopDatasets.requireIndex('character'));
+    const index = yield* portStep(() => wikiWorkshopDatasets.findIndex('character'));
     return {
       source: WORKSHOP_GALLERY_SOURCE,
       packages: index?.packages ?? [],

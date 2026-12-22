@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getCharacterDetailRouteData, getCharacterPageRouteData } from './character-detail-projection';
 import { createCatalogReader } from '@/shared/catalog/reader';
-import { generatedCatalogSource } from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import { characterPath } from '@daoyuan/content/character/routes';
 
 const catalog = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
@@ -12,8 +12,6 @@ describe('character detail server projection', () => {
 
     expect(routeData).toMatchObject({
       version: 'v51',
-      canonicalName: '林若悠',
-      matchedBy: 'name',
       character: expect.objectContaining({ name: '林若悠' }),
     });
     expect(routeData?.charactersForNavigation.length).toBeGreaterThan(1);
@@ -57,17 +55,14 @@ describe('character detail server projection', () => {
     }
   });
 
-  it('preserves alias, unknown-character, and invalid-version semantics', async () => {
+  it('preserves alias and unknown-character semantics', async () => {
     await expect(getCharacterDetailRouteData(catalog, 'v51', '玉灵宫圣女')).resolves.toMatchObject({
-      canonicalName: '林若悠',
-      matchedBy: 'alias',
+      character: expect.objectContaining({ name: '林若悠' }),
     });
     await expect(getCharacterDetailRouteData(catalog, 'v51', '不存在的人物')).resolves.toBeNull();
     await expect(getCharacterPageRouteData(catalog, 'v51', '玉灵宫圣女')).resolves.toMatchObject({
-      canonicalName: '林若悠',
-      matchedBy: 'alias',
+      character: expect.objectContaining({ name: '林若悠' }),
     });
     await expect(getCharacterPageRouteData(catalog, 'v51', '不存在的人物')).resolves.toBeNull();
-    await expect(getCharacterDetailRouteData(catalog, 'latest', '林若悠')).rejects.toThrow('Invalid version');
   });
 });

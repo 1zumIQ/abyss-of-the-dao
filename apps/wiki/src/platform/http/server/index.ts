@@ -5,10 +5,6 @@ import {
   type BrowserWriteAttestationResult,
 } from '@daoyuan/http/browser-write';
 import { normalizeOrigin, parseOriginList } from '@daoyuan/http/origins';
-import {
-  readProviderDeploymentOrigins,
-  resolveProviderRequestOrigin,
-} from '#wiki/provider/request-identity';
 
 function getRequestUrl(request: Request): URL {
   return new URL(request.url);
@@ -23,11 +19,6 @@ export type BrowserWriteAttestationOptions = {
   additionalAllowedOrigins?: readonly string[];
 };
 
-type RequestOriginOptions = {
-  fallbackUrl: string | URL;
-  env?: Record<string, string | undefined>;
-};
-
 export function getRequestOrigin(request: Request): string {
   return getRequestHeadersOrigin(request.headers, {
     fallbackUrl: getRequestUrl(request),
@@ -36,18 +27,12 @@ export function getRequestOrigin(request: Request): string {
 
 export function getRequestHeadersOrigin(
   headers: HttpHeaderReader,
-  {
-    fallbackUrl,
-    env = process.env,
-  }: RequestOriginOptions,
+  { fallbackUrl }: Readonly<{ fallbackUrl: string | URL }>,
 ): string {
   const fallback = typeof fallbackUrl === 'string' ? new URL(fallbackUrl) : fallbackUrl;
   const host = firstHeaderValue(headers.get('x-forwarded-host'))
     ?? headers.get('host')
     ?? fallback.host;
-
-  const providerOrigin = resolveProviderRequestOrigin(host, env);
-  if (providerOrigin) return providerOrigin;
 
   const protocol = firstHeaderValue(headers.get('x-forwarded-proto'))
     ?? fallback.protocol.replace(/:$/u, '');
@@ -84,10 +69,6 @@ export function getBrowserWriteAllowedOrigins(
   }
 
   for (const origin of parseOriginList(env.NEXT_PUBLIC_LEGACY_ORIGINS)) {
-    origins.add(origin);
-  }
-
-  for (const origin of readProviderDeploymentOrigins(env)) {
     origins.add(origin);
   }
 
