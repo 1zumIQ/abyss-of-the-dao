@@ -100,15 +100,16 @@ CHARACTER_CREATOR_ARTIFACT_DIR=/tmp/daoyuan-character-creator-local \
 
 Seeding recreates only the disposable fixture's `opening-fixed`,
 `opening-generated`, `opening-control`, `opening-visual`, `opening-recovery`,
-`opening-timed-metadata` and `opening-extra-model` chats. Reseed before a repeated
+`opening-timed-metadata`, `opening-extra-model` and `opening-tool-call` chats. Reseed before a repeated
 journey. Existing private books remain untouched.
 
 Original MVU and ZOD scripts and Helper CDN dependencies run natively; their
 read-only imports must be reachable. Other card scripts are disabled to exclude
 unrelated effects. Fixture settings pre-approve Helper scripts for the opening
 cards only, under both their names and avatars; suites that exercise Helper's
-consent prompt import cards under run-unique names and avatars. The local model service records requests and supports ordinary
-and streaming responses. Tests do not replace host globals, fetch, persistence
+consent prompt import cards under run-unique names and avatars. Tavern connects to the local model service on load, because it
+generates nothing while disconnected. The service records requests, supports ordinary
+and streaming responses, and answers a streaming request that offers a tool by calling it. Tests do not replace host globals, fetch, persistence
 or MVU APIs.
 
 For authentication-return acceptance, restart only the signed-directory fixture

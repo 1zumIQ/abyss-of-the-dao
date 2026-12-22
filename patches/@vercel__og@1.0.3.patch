@@ -1,0 +1,138 @@
+diff --git a/dist/index.edge.js b/dist/index.edge.js
+index ee0cd4fd75bc5f00135de3170a98fce4134a2fc8..aaf63967ec5048789fe7632128bb5d27337e50a9 100644
+--- a/dist/index.edge.js
++++ b/dist/index.edge.js
+@@ -23561,6 +23561,124 @@ var loadDynamicAsset = ({ emoji }) => {
+     return asset;
+   };
+ };
++// DaoYuan patch: resvg 0.29 composites full-canvas layers for every filtered
++// group, however small. Each filtered group satori emits is rendered on a canvas
++// of its own filter region instead and drawn back in its place, which gives the
++// same pixels. Anything this does not recognize is left to resvg as it was.
++var SVG_ELEMENT = /<(\/?)([a-zA-Z]+)((?:[^>"]|"[^"]*")*?)(\/?)>/g;
++function topLevelElements(markup) {
++  const elements = [];
++  let depth = 0, start = 0;
++  for (const match of markup.matchAll(SVG_ELEMENT)) {
++    const end = match.index + match[0].length;
++    if (match[1]) {
++      if (--depth === 0)
++        elements.push({ start, end });
++    } else {
++      if (depth === 0)
++        start = match.index;
++      if (!match[4])
++        depth++;
++      else if (depth === 0)
++        elements.push({ start, end });
++    }
++  }
++  return elements.map((element) => ({ ...element, markup: markup.slice(element.start, element.end) }));
++}
++function svgNumber(tag, name) {
++  const value = tag.match(new RegExp(`\\s${name}="(-?[\\d.]+)"`));
++  return value ? Number(value[1]) : void 0;
++}
++// A box around a filtered group's shapes: satori gives boxes x, y, width and
++// height, and writes text as absolute M, L, Q, C and Z commands.
++function filteredGroupBox(group) {
++  const box = [Infinity, Infinity, -Infinity, -Infinity];
++  const add = (x, y) => {
++    box[0] = Math.min(box[0], x);
++    box[1] = Math.min(box[1], y);
++    box[2] = Math.max(box[2], x);
++    box[3] = Math.max(box[3], y);
++  };
++  for (const [tag, close, name] of group.matchAll(SVG_ELEMENT)) {
++    if (close || name === "g")
++      continue;
++    if (name !== "path" && name !== "rect" || /\stransform="/.test(tag))
++      return null;
++    const [x, y, width, height] = ["x", "y", "width", "height"].map((key) => svgNumber(tag, key));
++    if (x !== void 0 && y !== void 0 && width !== void 0 && height !== void 0) {
++      add(x, y);
++      add(x + width, y + height);
++      continue;
++    }
++    const data = tag.match(/\sd="([^"]*)"/)?.[1];
++    if (data === void 0 || /[^MLQCZ\d\s,.-]/.test(data))
++      return null;
++    const points = data.match(/-?(?:\d+\.?\d*|\.\d+)/g) ?? [];
++    if (points.length % 2)
++      return null;
++    for (let index = 0; index < points.length; index += 2)
++      add(Number(points[index]), Number(points[index + 1]));
++  }
++  return box.every(Number.isFinite) ? box : null;
++}
++function isolateFilteredGroups(svg, resvg) {
++  const size = svg.match(/^<svg width="(\d+)" height="(\d+)" viewBox="0 0 \1 \2" xmlns="http:\/\/www\.w3\.org\/2000\/svg">/);
++  if (!size || !svg.endsWith("</svg>") || !svg.includes(' filter="url(#'))
++    return svg;
++  const width = Number(size[1]), height = Number(size[2]);
++  const body = svg.slice(size[0].length, -"</svg>".length);
++  const elements = topLevelElements(body);
++  const definitions = /* @__PURE__ */ new Map();
++  for (const { markup } of elements) {
++    const nested = markup.startsWith("<defs>") ? topLevelElements(markup.slice(6, -7)) : /^<(?:mask|clipPath)\s/.test(markup) ? [{ markup }] : [];
++    for (const definition of nested) {
++      const id = definition.markup.match(/^<[a-zA-Z]+ id="([^"]+)"/)?.[1];
++      if (id !== void 0)
++        definitions.set(id, definition.markup);
++    }
++  }
++  let output = size[0], copied = 0;
++  for (const { markup, start, end } of elements) {
++    const filter = markup.match(/^<g(?=\s)[^>]*\sfilter="url\(#([^)]+)\)"/)?.[1];
++    const region = filter === void 0 ? void 0 : definitions.get(filter)?.match(/^<filter id="[^"]+" x="(-?[\d.]+)%" y="(-?[\d.]+)%" width="([\d.]+)%" height="([\d.]+)%">/);
++    const box = region ? filteredGroupBox(markup) : null;
++    if (!region || !box)
++      continue;
++    const [x, y, w, h] = region.slice(1).map((percent) => Number(percent) / 100);
++    const boxWidth = box[2] - box[0], boxHeight = box[3] - box[1];
++    const left = Math.max(0, Math.floor(box[0] + Math.min(0, x) * boxWidth) - 1);
++    const top = Math.max(0, Math.floor(box[1] + Math.min(0, y) * boxHeight) - 1);
++    const right = Math.min(width, Math.ceil(box[0] + Math.max(1, x + w) * boxWidth) + 1);
++    const bottom = Math.min(height, Math.ceil(box[1] + Math.max(1, y + h) * boxHeight) + 1);
++    if (left >= right || top >= bottom)
++      continue;
++    const used = /* @__PURE__ */ new Map();
++    const use = (source) => {
++      for (const [, id] of source.matchAll(/url\(#([^)]+)\)/g)) {
++        if (used.has(id) || !definitions.has(id))
++          continue;
++        used.set(id, definitions.get(id));
++        use(definitions.get(id));
++      }
++    };
++    use(markup);
++    // A mask without a region covers -10% to 110% of the viewport, which is smaller here.
++    const masks = `maskUnits="userSpaceOnUse" x="${-width * 0.1}" y="${-height * 0.1}" width="${width * 1.2}" height="${height * 1.2}">`;
++    const group = new resvg.Resvg(
++      `<svg width="${right - left}" height="${bottom - top}" viewBox="${left} ${top} ${right - left} ${bottom - top}" xmlns="http://www.w3.org/2000/svg">${[...used.values()].join("").replaceAll('maskUnits="userSpaceOnUse">', masks)}${markup}</svg>`
++    );
++    const rendered = group.render();
++    const png = rendered.asPng();
++    rendered.free();
++    group.free();
++    let binary = "";
++    for (let offset = 0; offset < png.length; offset += 32768)
++      binary += String.fromCharCode(...png.subarray(offset, offset + 32768));
++    output += `${body.slice(copied, start)}<image x="${left}" y="${top}" width="${right - left}" height="${bottom - top}" href="data:image/png;base64,${btoa(binary)}"/>`;
++    copied = end;
++  }
++  return `${output}${body.slice(copied)}</svg>`;
++}
+ async function render(satori, resvg, sharp, opts, defaultFonts, element) {
+   const options = Object.assign(
+     {
+@@ -23583,7 +23701,7 @@ async function render(satori, resvg, sharp, opts, defaultFonts, element) {
+   if (sharp) {
+     pngBuffer = await sharp(new TextEncoder().encode(svg)).resize(options.width).png().toBuffer();
+   } else {
+-    const resvgJS = new resvg.Resvg(svg, {
++    const resvgJS = new resvg.Resvg(isolateFilteredGroups(svg, resvg), {
+       fitTo: {
+         mode: "width",
+         value: options.width

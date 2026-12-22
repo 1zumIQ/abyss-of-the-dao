@@ -208,7 +208,11 @@ for (const version of OPENING_CORE_VERSIONS) {
             && object.safeParse(parsed.data[1]?.extra).data?.daoyuanOpening) exactFirstReads.push(parsed.data);
         }).catch(() => undefined);
       });
-      page.on('pageerror', (error) => { errors.push(error.message); console.warn(`Tavern page error: ${error.message}`); });
+      page.on('pageerror', (error) => {
+        // Tavern's own SVGInject can fail on a generated message's model icon; an ordinary turn does the same.
+        if (!error.stack?.includes('/lib.js')) errors.push(error.message);
+        console.warn(`Tavern page error: ${error.message}`);
+      });
       page.on('console', (message) => { if (message.type() === 'error') console.warn(`Tavern console error: ${message.text()}`); });
       page.on('requestfailed', (request) => { console.warn(`Tavern request failed: ${request.url()} ${request.failure()?.errorText}`); });
       const beforeControl = await readFile(path.join(fixture.data, 'default-user/chats', descriptor.avatar.replace(/\.png$/u, ''), 'opening-control.jsonl'), 'utf8');
@@ -268,6 +272,8 @@ for (const version of OPENING_CORE_VERSIONS) {
         daoyuanOpening: object.parse(message.extra).daoyuanOpening,
       } });
       expect(message.extra).toEqual({ ...object.parse(baselineChat[1]?.extra), type: 'narrator',
+        // Tavern adds an empty reasoning field to a message it puts in a prompt.
+        ...(kind === 'generated' ? { reasoning: '' } : {}),
         daoyuanOpeningSetup: expect.objectContaining({ schemaVersion: 1 }),
         daoyuanOpening: expect.objectContaining({ schemaVersion: 2 }) });
       const replyVariables = z.array(object).parse(reply.variables);
@@ -354,6 +360,54 @@ test('native extra-model analysis processes the opening reply at floor one', asy
   expect(await countRequests()).toBe(beforeRequests + 2);
   await expectOpeningStatus(page);
   await writeEvidence(info, 'extra-model-opening-readback.json', chat);
+});
+
+test('a preset that answers through a tool call writes the opening', async ({ page }, info) => {
+  const descriptor = fixture.cards.find((card) => card.version === '5.4.2')!;
+  const chatName = 'opening-tool-call';
+  await prepareCard(page, descriptor.avatar, descriptor.primaryWorldbook, chatName);
+  // As such presets do: ask for a tool, then turn its arguments into the reply
+  // by wrapping the streaming processor of Tavern's own generation.
+  await page.evaluate(() => {
+    type Packet = { text: string; toolCalls: { function: { arguments: string } }[][] };
+    type Context = { chatCompletionSettings: object;
+      eventSource: { on(event: string, listener: (request: Record<string, unknown>) => void): void };
+      streamingProcessor: { generate(): Promise<string>; generator(): AsyncGenerator<Packet> } | null };
+    const global = window as unknown as { SillyTavern: { getContext(): Context } };
+    const context = global.SillyTavern.getContext();
+    Object.assign(context.chatCompletionSettings, { stream_openai: true, function_calling: true });
+    context.eventSource.on('chat_completion_settings_ready', (request) => {
+      const processor = global.SillyTavern.getContext().streamingProcessor;
+      if (!processor) return;
+      request.tools = [{ type: 'function', function: { name: 'write_story',
+        parameters: { type: 'object', properties: { story: { type: 'string' } } } } }];
+      const generate = processor.generate;
+      processor.generate = function () {
+        const packets = this.generator;
+        this.generator = async function* () {
+          for await (const packet of packets()) {
+            const call = packet.toolCalls[0]?.[0]?.function.arguments ?? '';
+            let story = '';
+            try { story = (JSON.parse(call) as { story: string }).story; } catch { /* The arguments are still arriving. */ }
+            yield { ...packet, text: story, toolCalls: [] };
+          }
+        };
+        return generate.call(this);
+      };
+    });
+  });
+  const creator = await creatorFrame(page);
+  await creator.getByRole('link', { name: '重塑仙缘，返回人物与模式' }).press('Enter');
+  await creator.getByRole('textbox', { name: '姓名', exact: true }).fill('青禾');
+  await creator.getByRole('button', { name: '04 情景与开场', exact: true }).press('Enter');
+  await creator.getByRole('button', { name: '开始游戏', exact: true }).press('Enter');
+  const chat = await readCompletedChat(page.request, {
+    ch_name: descriptor.name, file_name: chatName, avatar_url: descriptor.avatar,
+  });
+  expect(chat).toHaveLength(3);
+  expect(chat[2]?.mes).toBe(`${fixture.scenario.generatedFirstText}\n\n<StatusPlaceHolderImpl/>`);
+  await expectOpeningStatus(page);
+  await writeEvidence(info, 'tool-call-opening.json', chat);
 });
 
 test('failed worldbook persistence resumes after refresh without regenerating the opening', async ({ page }, info) => {

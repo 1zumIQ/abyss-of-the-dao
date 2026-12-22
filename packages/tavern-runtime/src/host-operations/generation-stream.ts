@@ -1,15 +1,5 @@
 import { isHostRecord } from './values';
 
-type Generation = {
-  failed: boolean;
-  signal?: AbortSignal;
-};
-
-const DISPATCHER = Symbol.for('daoyuan.tavern.generationStreams');
-type Owner = Window & { [DISPATCHER]?: ReturnType<typeof installDispatcher> };
-type Emitter = { emit: (event: string, ...args: unknown[]) => unknown };
-const endpoint = '/api/backends/chat-completions/generate';
-
 function eventOutcome(frame: string): 'error' | 'done' | undefined {
   let event = '';
   const data: string[] = [];
@@ -31,7 +21,7 @@ function eventOutcome(frame: string): 'error' | 'done' | undefined {
     || typeof json.message === 'string')) return 'error';
 }
 
-function observeResponse(response: Response, generation: Generation): Response {
+function observeResponse(response: Response, onError: () => void): Response {
   const mediaType = response.headers.get('content-type');
   // SillyTavern 1.19 forwards the upstream SSE bytes and status without its headers.
   if (response.status !== 200 || !response.body
@@ -43,211 +33,74 @@ function observeResponse(response: Response, generation: Generation): Response {
   let previousCR = false;
   const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
-      const decoded = decoder.decode(chunk, { stream: true });
-      if (decoded) {
-        const text = previousCR && decoded.startsWith('\n') ? decoded.slice(1) : decoded;
-        previousCR = decoded.endsWith('\r');
-        // Only the last newline can form a separator with the next chunk.
-        const frames = (trailingLF + text.replace(/\r\n?/gu, '\n')).split('\n\n');
-        const last = frames.pop()!;
-        for (const complete of frames) {
-          fragments.push(complete);
-          const outcome = eventOutcome(fragments.join(''));
-          fragments.length = 0;
-          if (!outcome) continue;
-          // Helper can swallow a read error or return accumulated text at EOF.
-          // End its reader without forwarding the provider's private error body.
-          if (outcome === 'error') generation.failed = true;
-          else controller.enqueue(chunk);
-          controller.terminate();
-          return;
-        }
-        trailingLF = last.endsWith('\n') ? '\n' : '';
-        if (last.length > trailingLF.length) fragments.push(last.slice(0, last.length - trailingLF.length));
-      }
+      // Tavern still reads every byte: its own error notice names the provider's reason.
       controller.enqueue(chunk);
+      const decoded = decoder.decode(chunk, { stream: true });
+      if (!decoded) return;
+      const text = previousCR && decoded.startsWith('\n') ? decoded.slice(1) : decoded;
+      previousCR = decoded.endsWith('\r');
+      // Only the last newline can form a separator with the next chunk.
+      const frames = (trailingLF + text.replace(/\r\n?/gu, '\n')).split('\n\n');
+      const last = frames.pop()!;
+      for (const complete of frames) {
+        fragments.push(complete);
+        const outcome = eventOutcome(fragments.join(''));
+        fragments.length = 0;
+        if (!outcome) continue;
+        if (outcome === 'error') onError();
+        // Nothing after an error or the end marker belongs to the reply, even on an open socket.
+        controller.terminate();
+        return;
+      }
+      trailingLF = last.endsWith('\n') ? '\n' : '';
+      if (last.length > trailingLF.length) fragments.push(last.slice(0, last.length - trailingLF.length));
     },
   }));
   return new Response(body, response);
 }
 
-type MatchRequest = (input: RequestInfo | URL, init?: RequestInit) => Generation | undefined;
-
-// Extensions may keep this function in their own fetch wrapper. Disconnecting
-// drops its only reference to the observer and leaves the original delegate.
-function forwardFetch(owner: Window) {
+/**
+ * Watches one turn's model requests. SillyTavern shows an error frame as a
+ * notice, then finishes the reply with the text it already had, so only the
+ * stream can tell that reply is partial.
+ */
+export function observeGenerationRequests(owner: Window, turn: Readonly<{
+  /** Whether a stream's request carries this turn's signal. */
+  ownsStream: (signal: AbortSignal) => boolean;
+  /** Runs just before a stream is requested, while its signal can still prevent it. */
+  onStream: () => void;
+  /** Whether a request is this turn's own without streaming. */
+  ownsReply: (input: unknown) => boolean;
+  /** Receives that reply's data before Tavern does. */
+  onReply: (data: unknown) => void;
+}>) {
+  let failed = false;
+  let live = true;
   const delegate = owner.fetch;
-  let match: MatchRequest | undefined;
-  const forward: typeof fetch = function (this: Window, ...args) {
-    const generation = match?.(...args);
-    const result = delegate.apply(this, args);
-    return generation ? result.then(response => generation.signal ? observeResponse(response, generation) : response) : result;
+  const readReply = async (response: Response) => {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Tavern reads the same response and reports what is wrong with it.
+    try { turn.onReply(await response.clone().json()); } catch { /* Not a reply. */ }
+    return response;
   };
-  owner.fetch = forward;
+  // Extensions may keep this function in their own fetch wrapper; once released it only forwards.
+  const forward: typeof fetch = function (this: Window, ...args) {
+    const signal = args[1]?.signal;
+    if (live && signal && turn.ownsStream(signal)) {
+      turn.onStream();
+      return delegate.apply(this, args).then((response) => observeResponse(response, () => { failed = true; }));
+    }
+    const reply = live && turn.ownsReply(args[0]);
+    const result = delegate.apply(this, args);
+    return reply ? result.then(readReply) : result;
+  };
+  try { owner.fetch = forward; }
+  // A fetch binding the page locked leaves the request unobserved, as in Tavern's own chat.
+  catch { live = false; }
   return {
-    observe(lookup: MatchRequest) { match = lookup; },
+    get failed() { return failed; },
     release() {
-      match = undefined;
+      live = false;
       if (owner.fetch === forward) owner.fetch = delegate;
     },
   };
-}
-
-function installDispatcher(owner: Owner, emitter: Emitter) {
-  const generations = new Map<string, Generation>();
-  const signals = new Map<AbortSignal, Generation>();
-  const prepared = new Set<() => void>();
-  const emit = emitter.emit;
-  const ownEmit = Object.hasOwn(emitter, 'emit');
-  let handoff: Generation | undefined;
-  let restoreSignal: (() => void) | undefined;
-  let transport: ReturnType<typeof forwardFetch> | undefined;
-  let pendingSettings = 0;
-  let streaming = false;
-
-  function endHandoff() {
-    handoff = undefined;
-    restoreSignal?.();
-    restoreSignal = undefined;
-  }
-
-  function releaseUnusedPrompts() {
-    // Each invocation has one private signal. Once all have been read, none
-    // of the remaining prepared objects can be needed by an owned reader.
-    if (signals.size === generations.size) for (const restore of prepared) restore();
-  }
-
-  function captureSignal(generation: Generation) {
-    // In Helper's realm the next operand after generateData.prompt is
-    // abortController.signal. Restore its getter before returning that very signal.
-    const prototype = (owner as Window & typeof globalThis).AbortController.prototype;
-    const property = Object.getOwnPropertyDescriptor(prototype, 'signal');
-    const original = property?.get;
-    if (!property?.configurable || !original) return;
-    const get = function (this: AbortController): AbortSignal {
-      endHandoff();
-      const signal = original.call(this) as AbortSignal;
-      generation.signal = signal;
-      signals.set(signal, generation);
-      releaseUnusedPrompts();
-      return signal;
-    };
-    restoreSignal = () => {
-      if (Object.getOwnPropertyDescriptor(prototype, 'signal')?.get === get) Object.defineProperty(prototype, 'signal', property);
-    };
-    Object.defineProperty(prototype, 'signal', { ...property, get });
-  }
-
-  function watchPrompt(data: Record<string, unknown>) {
-    const property = Object.getOwnPropertyDescriptor(data, 'prompt');
-    if (!property?.configurable || !property.writable || !Array.isArray(property.value)) return;
-    const restore = () => {
-      if (Object.getOwnPropertyDescriptor(data, 'prompt')?.get === get) Object.defineProperty(data, 'prompt', property);
-      prepared.delete(restore);
-    };
-    const get = (): unknown => {
-      // A started listener can inspect this prompt before Helper reads it.
-      if (handoff && !restoreSignal) {
-        restore();
-        captureSignal(handoff);
-      }
-      return property.value;
-    };
-    Object.defineProperty(data, 'prompt', {
-      configurable: true, enumerable: property.enumerable, get, set(value: unknown) { property.value = value; },
-    });
-    prepared.add(restore);
-  }
-
-  const matchRequest: MatchRequest = (input, init) => {
-    const signal = init?.signal ?? (typeof input === 'object' && 'signal' in input ? input.signal : undefined);
-    const generation = signal && signals.get(signal);
-    if (!generation) return;
-    const method = init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : undefined);
-    if (method?.toUpperCase() !== 'POST' || typeof init?.body !== 'string') return;
-    const url = new URL(typeof input === 'string' ? input : 'url' in input ? input.url : input.href, owner.location.href);
-    if (url.protocol !== owner.location.protocol || url.host !== owner.location.host || url.pathname !== endpoint) return;
-    // The serialized POST includes the final result of any settings hooks or
-    // custom toJSON. Leave both the object and the bytes supplied to fetch alone.
-    let settings: unknown;
-    try { settings = JSON.parse(init.body); } catch { return; }
-    if (isHostRecord(settings) && settings.stream === true) return generation;
-  };
-
-  async function settingsReady(receiver: Emitter, data: Record<string, unknown>, args: unknown[]) {
-    // Let a forwarding extension capture a plain delegate and install/uninstall
-    // its own binding normally. Only a possible stream enables response matching.
-    pendingSettings++;
-    try {
-      // Observation is optional: a fetch binding it cannot replace leaves the request unobserved.
-      try { transport ??= forwardFetch(owner); }
-      catch { transport = undefined; }
-      const result = await emit.call(receiver, 'chat_completion_settings_ready', ...args);
-      // Only the native serializer should evaluate a custom field getter or
-      // toJSON. matchRequest reads the actual decision from the emitted bytes.
-      const stream = Object.getOwnPropertyDescriptor(data, 'stream');
-      if (signals.size && ('toJSON' in data || stream?.get || stream?.value === true)) {
-        streaming = true;
-        transport?.observe(matchRequest);
-      }
-      return result;
-    } finally {
-      if (--pendingSettings === 0 && !streaming) {
-        transport?.release();
-        transport = undefined;
-      }
-    }
-  }
-
-  function dispatch(this: Emitter, event: string, ...args: unknown[]): unknown {
-    endHandoff();
-    const data = args[0];
-    if (event === 'chat_completion_settings_ready' && signals.size && isHostRecord(data)) {
-      return settingsReady(this, data, args);
-    }
-    const result = emit.call(this, event, ...args);
-    if (event === 'js_generation_started' && typeof data === 'string') {
-      const generation = generations.get(data);
-      if (generation && !generation.signal) {
-        handoff = generation;
-        // Helper does not await started. Never keep a missed handoff open.
-        queueMicrotask(() => { if (handoff === generation) endHandoff(); });
-      }
-    } else if (event === 'generate_after_data' && args[1] !== true && isHostRecord(data)) {
-      return Promise.resolve(result).then(value => { if (generations.size > signals.size) watchPrompt(data); return value; });
-    }
-    return result;
-  }
-
-  emitter.emit = dispatch;
-  return {
-    acquire(id: string) {
-      const generation: Generation = { failed: false };
-      if (!generations.has(id)) generations.set(id, generation);
-      return {
-        get failed() { return generation.failed; },
-        release() {
-          if (generations.get(id) !== generation) return;
-          generations.delete(id);
-          if (handoff === generation) endHandoff();
-          if (generation.signal) signals.delete(generation.signal);
-          delete generation.signal;
-          releaseUnusedPrompts();
-          if (generations.size) return;
-          if (emitter.emit === dispatch) {
-            if (ownEmit) emitter.emit = emit;
-            else Reflect.deleteProperty(emitter, 'emit');
-          }
-          transport?.release();
-          transport = undefined;
-          delete owner[DISPATCHER];
-        },
-      };
-    },
-  };
-}
-
-export function observeGenerationStream(owner: Owner, emitter: unknown, id: string) {
-  if (!isHostRecord(emitter) || typeof emitter.emit !== 'function' || typeof owner.fetch !== 'function') return;
-  return (owner[DISPATCHER] ??= installDispatcher(owner, emitter as Emitter)).acquire(id);
 }
