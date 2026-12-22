@@ -14,10 +14,11 @@ import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { fork } from '@daoyuan/effect-kit/run';
 import { syncModalSummaryHeight } from '@daoyuan/modal/layout';
 import { isModalMediaTouchGestureClaimed } from '@daoyuan/modal/media';
+import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import { animateCoverMotion, captureCoverLayout, ignoreCancelledMotion, type CoverLayout } from './cover-motion';
 
-const MOBILE_MODAL_QUERY = '(max-width: 45rem)';
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+/** Where the detail modal takes its phone layout. */
+export const MOBILE_MODAL_QUERY = '(max-width: 45rem)';
 const MOBILE_MODAL_FALLBACK_MAX_WIDTH = 45 * 16;
 const COVER_TRANSITION_MS = 180;
 const COLLAPSE_SCROLL_EPSILON = 4;
@@ -25,6 +26,18 @@ const EXPAND_SCROLL_TOLERANCE = 2;
 const WHEEL_GESTURE_IDLE_MS = 120;
 const TOUCH_DIRECTION_THRESHOLD = 10;
 const EXPAND_TOUCH_PULL_DISTANCE = 15;
+
+/**
+ * The axis a touch on the modal settled on, or null while it has barely moved.
+ * The cover takes a vertical one and an app's card swipe a horizontal one, so
+ * both read this: a single gesture never does both.
+ */
+export function modalTouchDirection(deltaX: number, deltaY: number): 'horizontal' | 'vertical' | null {
+  const absX = Math.abs(deltaX);
+  const absY = Math.abs(deltaY);
+  if (absX <= TOUCH_DIRECTION_THRESHOLD && absY <= TOUCH_DIRECTION_THRESHOLD) return null;
+  return absX > absY ? 'horizontal' : 'vertical';
+}
 
 export type ModalVerticalCoverMode = 'expanded' | 'compact';
 export type ModalVerticalCoverPhase =
@@ -49,7 +62,8 @@ function getMobileModalMediaQueryList(): MediaQueryList | undefined {
   return window.matchMedia(MOBILE_MODAL_QUERY);
 }
 
-function isModalVerticalCoverViewport(): boolean {
+/** Whether the viewport shows the modal's phone layout. */
+export function isMobileModalViewport(): boolean {
   const mediaQueryList = getMobileModalMediaQueryList();
   if (mediaQueryList) return mediaQueryList.matches;
   return typeof window !== 'undefined'
@@ -72,12 +86,6 @@ function subscribeToModalVerticalCoverViewport(
 
 function getModalVerticalCoverServerSnapshot(): boolean {
   return false;
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia(REDUCED_MOTION_QUERY).matches;
 }
 
 /**
@@ -120,7 +128,7 @@ export function useModalVerticalCover({
 
   const isMobileViewport = useSyncExternalStore(
     subscribeToModalVerticalCoverViewport,
-    isModalVerticalCoverViewport,
+    isMobileModalViewport,
     getModalVerticalCoverServerSnapshot,
   );
   const isCoverViewport = enabled && (isMobileViewport || desktopEnabled);
@@ -338,10 +346,9 @@ export function useModalVerticalCover({
     const deltaY = start.y - touch.clientY;
 
     if (touchDirectionRef.current === 'none') {
-      const absX = Math.abs(deltaX);
-      const absY = Math.abs(deltaY);
-      if (absX <= TOUCH_DIRECTION_THRESHOLD && absY <= TOUCH_DIRECTION_THRESHOLD) return;
-      touchDirectionRef.current = absX > absY ? 'horizontal' : 'vertical';
+      const direction = modalTouchDirection(deltaX, deltaY);
+      if (direction === null) return;
+      touchDirectionRef.current = direction;
     }
     if (touchDirectionRef.current !== 'vertical') return;
 

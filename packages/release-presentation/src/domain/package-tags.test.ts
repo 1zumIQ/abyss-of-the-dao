@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { WORKSHOP_PACKAGE_TAG_DEFINITIONS } from './package-tags';
-import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
+import { WORKSHOP_PACKAGE_TAG_IDS, workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 
 describe('Workshop package tags', () => {
   it('keeps stable ordered tag identifiers', () => {
-    expect(WORKSHOP_PACKAGE_TAG_DEFINITIONS.map(({ id }) => id)).toEqual([
+    expect(WORKSHOP_PACKAGE_TAG_IDS).toEqual([
       'story',
       'character',
       'gameplay',

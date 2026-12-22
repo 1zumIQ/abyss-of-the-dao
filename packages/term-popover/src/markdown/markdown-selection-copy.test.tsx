@@ -65,7 +65,6 @@ describe('MarkdownSection source copy', () => {
     render(
       <MarkdownSection
         value="第一段普通文本"
-        characterNames={[]}
         excludeNames={[]}
       />,
     );
@@ -82,7 +81,6 @@ describe('MarkdownSection source copy', () => {
     render(
       <MarkdownSection
         value="这是 **重要设定** 和 `灵力`。"
-        characterNames={[]}
         excludeNames={[]}
       />,
     );
@@ -98,7 +96,6 @@ describe('MarkdownSection source copy', () => {
     render(
       <MarkdownSection
         value="查看 [境界](https://example.com)。"
-        characterNames={[]}
         excludeNames={[]}
       />,
     );
@@ -112,7 +109,6 @@ describe('MarkdownSection source copy', () => {
     render(
       <MarkdownSection
         value={'- 第一项内容\n- 第二项内容'}
-        characterNames={[]}
         excludeNames={[]}
       />,
     );
@@ -131,7 +127,6 @@ describe('MarkdownSection source copy', () => {
     render(
       <MarkdownSection
         value={'第一段内容\n\n第二段内容'}
-        characterNames={[]}
         excludeNames={[]}
       />,
     );
@@ -150,7 +145,6 @@ describe('MarkdownSection source copy', () => {
     render(
       <MarkdownSection
         value={'```ts\nconst a = 1;\nconst b = 2;\n```'}
-        characterNames={[]}
         excludeNames={[]}
       />,
     );
@@ -164,7 +158,7 @@ describe('MarkdownSection source copy', () => {
     const directive = '@@if getvar("地点")';
     const example = '<%= example %>';
     const source = [directive, '', '地点 <%= name %>', '', '```ejs-template', example, '```'].join('\n');
-    render(<MarkdownSection value={source} characterNames={[]} excludeNames={[]} />);
+    render(<MarkdownSection value={source} excludeNames={[]} />);
     for (const disclosure of screen.getAllByRole<HTMLDetailsElement>('group')) disclosure.open = true;
 
     selectRange({
@@ -178,7 +172,6 @@ describe('MarkdownSection source copy', () => {
     render(
       <MarkdownSection
         value="相关设定：境界"
-        characterNames={[]}
         excludeNames={[]}
         loreLinks={[
           {
@@ -201,7 +194,6 @@ describe('MarkdownSection source copy', () => {
       <>
         <MarkdownSection
           value="正文内容"
-          characterNames={[]}
           excludeNames={[]}
         />
         <p>外部内容</p>
@@ -224,7 +216,6 @@ describe('MarkdownSection source copy', () => {
     render(
       <MarkdownSection
         value="正文内容"
-        characterNames={[]}
         excludeNames={[]}
       />,
     );

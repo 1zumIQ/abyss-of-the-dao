@@ -50,7 +50,6 @@ html,
 @media (max-width: 48rem) {
   :root {
     --scrollbar-size: 0.25rem;
-    --scrollbar-track: transparent;
     --scrollbar-thumb: color-mix(in srgb, var(--text) 34%, transparent);
     --scrollbar-thumb-hover: color-mix(in srgb, var(--text) 48%, transparent);
   }

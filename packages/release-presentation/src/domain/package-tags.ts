@@ -6,26 +6,14 @@ import {
   type WorkshopPackageTagId,
 } from '@daoyuan/domain/dymod/package-tags';
 
-/**
- * The Workshop presentation catalog for public PackageRelease theme tags.
- * Stable IDs belong to the shared release contract; labels remain UI metadata.
- */
-export const WORKSHOP_PACKAGE_TAG_DEFINITIONS = Object.freeze([
-  ...WORKSHOP_PACKAGE_TAG_IDS.map((id) => Object.freeze({
-    id,
-    label: workshopPackageTagLabel(id),
-  })),
-]);
-
 export function orderWorkshopPackageTags(
   tags: Iterable<WorkshopPackageTagId>,
 ): WorkshopPackageTagId[] {
   const selected = new Set(tags);
-  return WORKSHOP_PACKAGE_TAG_DEFINITIONS
-    .filter(({ id }) => selected.has(id))
-    .map(({ id }) => id);
+  return WORKSHOP_PACKAGE_TAG_IDS.filter((id) => selected.has(id));
 }
 
+/** Labels are UI metadata; the stable IDs and their order belong to the shared release contract. */
 export function workshopPackageTagLabel(tag: WorkshopPackageTagId, locale: Locale = DEFAULT_LOCALE): string {
   return translate(contentPresentationMessages, locale, `tag.${tag}`);
 }

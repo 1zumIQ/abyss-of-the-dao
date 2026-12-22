@@ -6,7 +6,6 @@ import { defineMessages, parseLocale } from '@daoyuan/i18n/core';
 import {
   CircleCheck,
   ExternalLink,
-  LoaderCircle,
   LogIn,
   LogOut,
   Languages,
@@ -21,6 +20,7 @@ import {
 } from 'react';
 
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { cn } from '@daoyuan/ui/cn';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
@@ -407,7 +407,7 @@ export function AccountSettingsDialog({
               />
               {loading ? (
                 <div className="c-settings-account__loading" role="status">
-                  <LoaderCircle aria-hidden="true" />
+                  <LoadingIcon />
                   {t('loading')}
                 </div>
               ) : isConnected ? (

@@ -1,6 +1,6 @@
 import { DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 
-const compactNumberFormatter = (locale: Locale) => new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+const compactNumberFormatter = (locale: Locale) => new Intl.NumberFormat(locale, {
   maximumFractionDigits: 1,
 });
 const compactNumberFormatters = { en: compactNumberFormatter('en'), zh: compactNumberFormatter('zh') };

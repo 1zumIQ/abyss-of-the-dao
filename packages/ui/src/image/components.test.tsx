@@ -11,7 +11,6 @@ import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
 const ResourceImage = forwardRef<HTMLImageElement, ImageProps>(function ResourceImage({
   alt,
   fill: _fill,
-  quality: _quality,
   unoptimized: _unoptimized,
   placeholder: _placeholder,
   blurDataURL: _blurDataURL,

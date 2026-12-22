@@ -59,7 +59,7 @@
 .c-legal-consent__copy small {
   display: block;
   margin-top: 0.2rem;
-  color: var(--text-faint, var(--text-muted));
+  color: var(--text-faint);
   font-size: 0.68rem;
 }
 

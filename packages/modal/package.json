@@ -16,6 +16,7 @@
     "./frame/after-next-paint": "./src/frame/after-next-paint.ts",
     "./frame/backdrop-dismiss": "./src/frame/backdrop-dismiss.ts",
     "./frame/overlay": "./src/frame/overlay.ts",
+    "./frame/page-scroll-lock": "./src/frame/page-scroll-lock.ts",
     "./layout": "./src/layout/index.ts",
     "./lore": "./src/lore/index.tsx",
     "./lore.css": "./src/lore/styles.css",
