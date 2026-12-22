@@ -9,7 +9,7 @@
     "dev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ENV=preview CLOUDFLARE_INCLUDE_PROCESS_ENV=true node --env-file-if-exists=.env.local node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port ${DAOYUAN_WIKI_PORT:-3000}",
     "build": "tsx tooling/build/platform/run-build.ts",
     "sync:catalog-public": "pnpm --filter @daoyuan/data sync:wiki-public",
-    "font-corpus": "NODE_OPTIONS=--conditions=react-server tsx tooling/fonts/corpus.ts",
+    "font-corpus": "NODE_OPTIONS=--conditions=react-server tsx tooling/build/font-corpus.ts",
     "seed:wiki-datasets": "NODE_OPTIONS=--conditions=react-server tsx tooling/build/seed-wiki-datasets.ts",
     "preview": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3000",
     "check:vinext": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext check",
