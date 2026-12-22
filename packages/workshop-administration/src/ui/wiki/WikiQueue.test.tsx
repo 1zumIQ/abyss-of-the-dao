@@ -7,9 +7,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import {
+  WIKI_HIDE_REASON_MAX_CHARS,
   wikiAuthoringUuidSchema,
   wikiBulkCommandSchema,
   wikiGenerationCommandSchema,
+  WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT,
   type WikiBulkCommand,
   type WikiBulkResult,
   type WikiGenerationCommand,
@@ -17,6 +19,7 @@ import {
   type WikiQueueView,
 } from '@daoyuan/workshop-administration/domain';
 
+import { messages as sharedMessages } from '../shared-messages';
 import { messages } from './messages';
 import { WikiQueue } from './WikiQueue';
 
@@ -159,6 +162,14 @@ describe('the Wiki queues', () => {
     expect(screen.getByRole('status')).toHaveTextContent(t('queue.total', { count: '1,036' }));
   });
 
+  it('shows a failed-run count at its read limit as a lower bound', () => {
+    renderQueue({ view: { ...view, failedRuns: WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT } });
+
+    expect(screen.getByRole('link', {
+      name: `${t('wiki.queue.runs')} ${t('wiki.runsFailed', { count: '99+' })}`,
+    })).toBeInTheDocument();
+  });
+
   it('offers to widen a checked page to the whole queue', () => {
     renderQueue();
 
@@ -199,6 +210,9 @@ describe('the Wiki queues', () => {
     fireEvent.click(screen.getByRole('button', { name: t('queue.hide') }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: t('queue.hideTitle', { count: '1' }) })).toBeInTheDocument();
+    expect(within(dialog).getByText(
+      translate(sharedMessages, 'en', 'moderationreasondialog.count', { count: 0, max: WIKI_HIDE_REASON_MAX_CHARS }),
+    )).toBeInTheDocument();
     fireEvent.change(within(dialog).getByRole('textbox', { name: t('queue.hideReason') }), {
       target: { value: 'Spoils the ending' },
     });
@@ -212,6 +226,15 @@ describe('the Wiki queues', () => {
       target: { type: 'entries', entries: [{ entryId: entries[1], revisionId: heads[1] }] },
       action: { type: 'hide', reason: 'Spoils the ending' },
     });
+  });
+
+  it('offers every kind of entry in the Kind filter', () => {
+    stubServer();
+    renderQueue();
+    const filter = screen.getByRole('group', { name: t('packages.kind') });
+    expect(within(filter).getAllByRole('link').map((link) => [link.textContent, new URL(link.getAttribute('href')!, 'https://x').searchParams.get('kind')])).toEqual([
+      [t('packages.all'), null], [t('kind.character'), 'character'], [t('kind.lore'), 'lore'],
+    ]);
   });
 
   it('names the checked rows’ work and offers the checked rows as one more scope', async () => {
@@ -274,6 +297,14 @@ describe('the Wiki queues', () => {
       const dialog = await screen.findByRole('dialog');
       return within(dialog).findByRole('button', { name: t('generate.confirm', { count: '2' }) });
     }
+
+    it('names the entry limit when the selection holds more', async () => {
+      stubServer({ action: 'regenerate', overflow: true, works: [] });
+      renderQueue();
+      selectPage();
+      fireEvent.click(screen.getByRole('button', { name: t('queue.regenerate') }));
+      expect(await screen.findByText(t('generate.overflow', { count: '1,000' }))).toBeInTheDocument();
+    });
 
     it('plans a regeneration of the selection before it starts anything', async () => {
       const sent = stubServer(regenerate());

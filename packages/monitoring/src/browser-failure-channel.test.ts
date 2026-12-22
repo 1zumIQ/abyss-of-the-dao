@@ -13,19 +13,18 @@ describe('browser failure channel', () => {
   it('captures nothing until a reporter is installed', () => {
     const channel = createBrowserFailureChannel<Failure>();
     const createFailure = vi.fn(failureOf('first'));
-    expect(channel.capture(new Error('early'), createFailure)).toBeUndefined();
+    channel.capture(new Error('early'), createFailure);
     expect(createFailure).not.toHaveBeenCalled();
   });
 
-  it('sends each error once and returns its first delivery afterwards', async () => {
+  it('sends each error once, whether captured or sent', async () => {
     const channel = createBrowserFailureChannel<Failure>();
     const reporter = createFakeBrowserFailureReporter<Failure>();
     channel.setReporter(reporter);
     const error = new Error('render failed');
 
-    const delivery = channel.capture(error, failureOf('first'));
-    await expect(delivery).resolves.toBe(true);
-    expect(channel.capture(error, failureOf('second'))).toBe(delivery);
+    channel.capture(error, failureOf('first'));
+    channel.capture(error, failureOf('second'));
     await expect(channel.send(error, failureOf('third'))).resolves.toBe('sent');
     expect(reporter.reports).toEqual([{ failure: { failureId: 'first', operation: 'render' }, error }]);
   });
@@ -48,7 +47,7 @@ describe('browser failure channel', () => {
     const reporter = createFakeBrowserFailureReporter<Failure>('not-captured');
     channel.setReporter(reporter);
     const error = new Error('raised after opt-out');
-    expect(channel.capture(error, failureOf('first'))).toBeUndefined();
+    channel.capture(error, failureOf('first'));
     await expect(channel.send(error, failureOf('first'))).resolves.toBe('unavailable');
 
     reporter.settleAs('accepted');
@@ -80,9 +79,7 @@ describe('browser failure channel', () => {
   });
 
   it.each([
-    [true, 'sent'],
     ['accepted', 'sent'],
-    [false, 'failed'],
     ['rejected', 'failed'],
     ['unconfirmed', 'unconfirmed'],
   ] as const)('maps delivery evidence %s to %s', async (evidence, expected) => {
@@ -90,7 +87,6 @@ describe('browser failure channel', () => {
     channel.setReporter(() => Promise.resolve(evidence));
     const error = new Error('render failed');
     await expect(channel.send(error, failureOf('first'))).resolves.toBe(expected);
-    await expect(channel.capture(error, failureOf('second'))).resolves.toBe(expected === 'sent');
   });
 
   it('leaves failures recorded elsewhere to their owner', async () => {
@@ -99,7 +95,7 @@ describe('browser failure channel', () => {
     });
     const reporter = createFakeBrowserFailureReporter<Failure>();
     channel.setReporter(reporter);
-    expect(channel.capture(new Error('server'), failureOf('server'))).toBeUndefined();
+    channel.capture(new Error('server'), failureOf('server'));
     await expect(channel.send(new Error('server'), failureOf('server'))).resolves.toBe('recorded');
     expect(reporter.reports).toEqual([]);
   });
@@ -108,7 +104,8 @@ describe('browser failure channel', () => {
     const channel = createBrowserFailureChannel<Failure>();
     const reporter = createFakeBrowserFailureReporter<Failure>();
     channel.setReporter(reporter);
-    expect(channel.capture(new Error('unrecorded'), () => null)).toBeUndefined();
+    channel.capture(new Error('unrecorded'), () => null);
+    expect(reporter.reports).toEqual([]);
 
     await expect(channel.send('thrown text', failureOf('first'))).resolves.toBe('sent');
     await expect(channel.send('thrown text', failureOf('second'))).resolves.toBe('sent');
@@ -120,7 +117,7 @@ describe('browser failure channel', () => {
       isRecordedElsewhere: () => { throw new Error('inspection failed'); },
     });
     channel.setReporter(() => { throw new Error('reporter failed'); });
-    expect(channel.capture(new Error('first'), failureOf('first'))).toBeUndefined();
+    expect(() => channel.capture(new Error('first'), failureOf('first'))).not.toThrow();
     await expect(channel.send(new Error('first'), failureOf('first'))).resolves.toBe('failed');
     await expect(channel.send(new Error('second'), () => { throw new Error('record failed'); }))
       .resolves.toBe('failed');

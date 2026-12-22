@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
+import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 
 /**
  * How a browser request failed, the same words for every DaoYuan client. The
@@ -32,6 +33,18 @@ const STAGES: Readonly<Record<RequestFailureReason, RequestFailureStage>> = {
 
 export function requestFailureStage(reason: RequestFailureReason): RequestFailureStage {
   return STAGES[reason];
+}
+
+/**
+ * Whether a failed write is known not to have been applied. Only an error
+ * status below 500 says so: a lost response, one that cannot be read or a
+ * server error does not prove that nothing changed.
+ */
+export function requestFailureOutcome(
+  reason: RequestFailureReason,
+  status: number | null,
+): Extract<FailureOutcome, 'rejected' | 'unknown'> {
+  return reason === 'http-status' && status !== null && status < 500 ? 'rejected' : 'unknown';
 }
 
 export type ResponseBodyFailure = Readonly<{

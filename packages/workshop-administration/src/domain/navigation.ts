@@ -88,15 +88,29 @@ const destinationCapabilities = Object.freeze({
   notifications: 'manage_notifications',
 } as const satisfies Record<Exclude<WorkshopAdministrationDestination, 'review'>, WorkshopCapability>);
 
+/** The capability a destination's page and API guards check. */
+export function workshopAdministrationDestinationCapability(
+  destination: keyof typeof destinationCapabilities,
+): WorkshopCapability {
+  return destinationCapabilities[destination];
+}
+
 /** Whether the viewer may open a destination, by the capability its pages check. */
 export function canOpenWorkshopAdministrationDestination(
-  actor: WorkshopActor,
+  actor: Pick<WorkshopActor, 'roles' | 'status'>,
   destination: WorkshopAdministrationDestination,
 ): boolean {
   if (destination === 'review') {
     return WORKSHOP_PACKAGE_TYPES.some((packageType) => hasWorkshopReviewCapability(actor, packageType));
   }
   return hasWorkshopCapability(actor, destinationCapabilities[destination]);
+}
+
+/** Whether a reviewer's capabilities open a destination; the others are for administrators. */
+export function canReviewersOpenWorkshopAdministrationDestination(
+  destination: WorkshopAdministrationDestination,
+): boolean {
+  return canOpenWorkshopAdministrationDestination({ status: 'active', roles: ['moderator'] }, destination);
 }
 
 /** The destinations the viewer may open, in rail order, and the access level they amount to. */

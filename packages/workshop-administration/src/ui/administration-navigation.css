@@ -58,8 +58,8 @@
 @media (width > 56rem) {
   .c-admin-layout__nav {
     position: sticky;
-    top: var(--workshop-header-block-size, 5rem);
-    max-height: calc(100dvh - var(--workshop-header-block-size, 5rem));
+    top: var(--workshop-header-block-size);
+    max-height: calc(100dvh - var(--workshop-header-block-size));
     padding-block-end: var(--space-6);
     overflow-y: auto;
     overscroll-behavior: contain;

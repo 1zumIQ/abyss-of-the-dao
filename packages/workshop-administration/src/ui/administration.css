@@ -134,7 +134,7 @@
 
 /* Wiki entry editor: the Markdown body and read-only source text keep their line structure. */
 .c-admin-wiki-body {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
 }
 
 .c-admin-wiki-source {

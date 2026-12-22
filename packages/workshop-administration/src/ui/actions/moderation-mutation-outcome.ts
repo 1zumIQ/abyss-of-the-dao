@@ -1,10 +1,12 @@
-import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
+import {
+  WORKSHOP_MUTATION_OUTCOME_MISMATCH,
+  WorkshopMutationError,
+} from '@daoyuan/workshop-client/shell/client-http';
 
-export const WORKSHOP_MUTATION_OUTCOME_MISMATCH =
-  'MUTATION_OUTCOME_MISMATCH' as const;
+import type { PackageAvailability, ReleaseAvailability } from './commands';
 
 type ExpectedModerationMutationOutcome = Readonly<{
-  availability: 'available' | 'withdrawn' | 'yanked';
+  availability: PackageAvailability | ReleaseAvailability;
   availabilityRevision: number;
   availabilityUpdatedAt: string;
   mutationId: string;
@@ -14,7 +16,7 @@ type ExpectedModerationMutationOutcome = Readonly<{
 }>;
 
 type ModerationMutationOutcome = Readonly<{
-  availability: 'available' | 'withdrawn' | 'yanked';
+  availability: PackageAvailability | ReleaseAvailability;
   availabilityRevision: number | null;
   availabilityUpdatedAt: string | null;
   changed: boolean;

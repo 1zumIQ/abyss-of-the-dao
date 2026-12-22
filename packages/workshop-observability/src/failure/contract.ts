@@ -1,13 +1,11 @@
-import { FAILURE_OUTCOMES } from '@daoyuan/monitoring/failure-facts';
+import { FAILURE_LABEL, FAILURE_OUTCOMES } from '@daoyuan/monitoring/failure-facts';
 import { renderDigestSchema } from '@daoyuan/monitoring/failure-reference';
 import { z } from 'zod';
 
 export const WORKSHOP_FAILURE_SCHEMA_VERSION = 1 as const;
 
-const operationalLabelSchema = z.string()
-  .min(1)
-  .max(128)
-  .regex(/^[A-Za-z0-9_.:-]+$/u);
+/** The labels every reader of an error's facts passes on, so a label one accepts never fails the whole record. */
+const operationalLabelSchema = z.string().regex(FAILURE_LABEL);
 
 /** A query-free request path: the endpoint a browser request failed against. */
 const endpointSchema = z.string()

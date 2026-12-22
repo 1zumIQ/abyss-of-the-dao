@@ -23,6 +23,7 @@ import { useEffect, useId, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
 
 import {
+  WIKI_REGENERATE_MAX_ENTRIES,
   wikiGenerationTotals,
   type WikiBulkResult,
   type WikiBulkTarget,
@@ -338,7 +339,7 @@ export function WikiGenerateDialog({
                   {presentWorkshopMutationFailure(planState.error, t('generate.planFailed'), locale)}
                 </p>
               ) : plan?.overflow ? (
-                <p className="c-feedback-text" data-tone="error">{t('generate.overflow')}</p>
+                <p className="c-feedback-text" data-tone="error">{t('generate.overflow', { count: number(WIKI_REGENERATE_MAX_ENTRIES) })}</p>
               ) : plan?.unavailable ? (
                 <p className="c-feedback-text" data-tone="error">{t(`generate.unavailable.${plan.unavailable}`)}</p>
               ) : plan ? (

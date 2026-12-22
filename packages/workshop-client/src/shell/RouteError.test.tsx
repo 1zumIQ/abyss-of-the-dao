@@ -73,7 +73,7 @@ describe('Workshop route error reporting', () => {
   });
 
   it('sends no browser event for a server-rendered failure and says it is recorded', async () => {
-    const reporter = vi.fn(async () => true as const);
+    const reporter = vi.fn(async () => 'accepted' as const);
     setWorkshopClientRemoteReporter(reporter);
     renderRouteError(serverRenderedError());
 
@@ -85,7 +85,7 @@ describe('Workshop route error reporting', () => {
   });
 
   it('reports a server failure that arrives without its digest under a browser ID', async () => {
-    const reporter = vi.fn(async () => true as const);
+    const reporter = vi.fn(async () => 'accepted' as const);
     setWorkshopClientRemoteReporter(reporter);
     renderRouteError(digestlessServerError());
 

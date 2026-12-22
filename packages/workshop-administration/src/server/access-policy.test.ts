@@ -13,7 +13,7 @@ import {
 const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const SESSION_SECRET = Buffer.alloc(32, 7).toString('base64');
 const environment = Object.freeze({
-  VERCEL_ENV: 'development',
+  DAOYUAN_ENVIRONMENT: 'development',
   DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
 });
 /** The session is issued and verified at the same moment. */

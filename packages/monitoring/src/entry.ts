@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import * as Effect from 'effect/Effect';
 
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep, isPromiseLike } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
@@ -82,11 +82,6 @@ export function isReturnedToCaller(error: unknown): boolean {
     && returnedFailures().has(error);
 }
 
-function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return ((typeof value === 'object' && value !== null) || typeof value === 'function')
-    && typeof (value as { then?: unknown }).then === 'function';
-}
-
 /** Marks what `run` throws or rejects with as returned to the caller; a synchronous result stays synchronous. */
 function returningFailures(run: () => unknown): unknown {
   let result: unknown;
@@ -96,7 +91,7 @@ function returningFailures(run: () => unknown): unknown {
     markReturnedToCaller(error);
     throw error;
   }
-  return isThenable(result)
+  return isPromiseLike(result)
     ? runPromise(awaitPort(result).pipe(Effect.tapError((error) => Effect.sync(() => markReturnedToCaller(error)))))
     : result;
 }

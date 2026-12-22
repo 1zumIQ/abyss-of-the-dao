@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { ownValue } from '@daoyuan/monitoring/failure-facts';
+
 /**
  * Fixed facts known before the operation starts, such as a delivery attempt or
  * the internal identities a failure record correlates by. Never request, user,
@@ -21,14 +23,10 @@ const FRAMEWORK_CONTROL_FLOW_DIGESTS = [
 ] as const;
 
 export function isFrameworkControlFlow(error: unknown): boolean {
-  try {
-    if (typeof error !== 'object' || error === null) return false;
-    const digest: unknown = Object.getOwnPropertyDescriptor(error, 'digest')?.value;
-    return typeof digest === 'string'
-      && FRAMEWORK_CONTROL_FLOW_DIGESTS.some(prefix => digest.startsWith(prefix));
-  } catch {
-    return false;
-  }
+  if (typeof error !== 'object' || error === null) return false;
+  const digest = ownValue(error, 'digest');
+  return typeof digest === 'string'
+    && FRAMEWORK_CONTROL_FLOW_DIGESTS.some(prefix => digest.startsWith(prefix));
 }
 
 /** The async context current when it was captured: `run` enters it, `release` frees it. */

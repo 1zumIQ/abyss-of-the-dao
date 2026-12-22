@@ -715,15 +715,6 @@ button.c-stat:hover {
   overflow-wrap: anywhere;
 }
 
-.c-rowlist__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
 .c-rowlist__actions {
   display: flex;
   flex: 0 0 auto;
@@ -732,59 +723,7 @@ button.c-stat:hover {
   margin-inline-start: auto;
 }
 
-.c-rowlist__row--interactive {
-  transition: background 120ms ease;
-}
-
-.c-rowlist__row--interactive:hover {
-  background: color-mix(in srgb, var(--panel-raised) 60%, transparent);
-}
-
-/* Details-based overflow menus. */
-.c-menu {
-  position: relative;
-  display: inline-flex;
-}
-
-.c-menu > summary {
-  list-style: none;
-}
-
-.c-menu > summary::-webkit-details-marker {
-  display: none;
-}
-
-.c-menu[open] > summary::before {
-  position: fixed;
-  z-index: 29;
-  content: "";
-  inset: 0;
-  cursor: default;
-}
-
-.c-menu__panel {
-  position: absolute;
-  z-index: 30;
-  inset-inline-end: 0;
-  top: calc(100% + var(--space-1));
-  display: grid;
-  min-width: 13rem;
-  padding: var(--space-1);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--popover);
-  box-shadow: var(--shadow-md);
-}
-
-/* Opens like the shared floating surfaces (@daoyuan/ui/motion.css). */
-.c-menu[open] > .c-menu__panel {
-  animation: c-floating-in-bottom var(--duration-base) var(--ease-out);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .c-menu[open] > .c-menu__panel {
-    animation-name: c-floating-fade-in;
-  }
 
   .c-dropzone .c-dropzone__icon,
   .c-meter__fill {
@@ -925,10 +864,6 @@ button.c-stat:hover {
   border-color: var(--ring);
   outline: none;
   box-shadow: 0 0 0 0.1875rem var(--gold-softer);
-}
-
-.c-muted {
-  color: var(--text-muted);
 }
 
 .c-faint {

@@ -31,6 +31,5 @@ export default {
       'monitoring.response-lifecycle',
     ],
   },
-  srcTopLevelRoots: ['packages/wiki-observability/src'],
   strictSourceRoots: ['packages/wiki-observability/src'],
 } satisfies WorkspaceBoundaries;

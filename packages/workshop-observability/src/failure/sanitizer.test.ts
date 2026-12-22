@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { failureLabel } from '@daoyuan/monitoring/failure-facts';
+
 import { sanitizedWorkshopFailureSchema } from './contract';
 import {
   createSanitizedWorkshopFailure,
@@ -194,5 +196,17 @@ describe('Workshop failure counters', () => {
       kind: 'watermark',
       counters: { 'not a label': 1 },
     })).toBeNull();
+  });
+});
+
+describe('Workshop failure labels', () => {
+  it.each(['a', 'run_step', 'HTTP:503', 'x'.repeat(128)])('records a label an error may state: %s', (reason) => {
+    expect(failureLabel(reason)).toBe(reason);
+    expect(sanitizedWorkshopFailureSchema.shape.operation.safeParse(reason).success).toBe(true);
+  });
+
+  it.each(['', 'free text', 'x'.repeat(129)])('refuses what no error may state: %j', (reason) => {
+    expect(failureLabel(reason)).toBeUndefined();
+    expect(sanitizedWorkshopFailureSchema.shape.operation.safeParse(reason).success).toBe(false);
   });
 });

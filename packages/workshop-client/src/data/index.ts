@@ -16,6 +16,7 @@ export {
   exchangeWorkshopJson,
   parseRetryAfterMilliseconds,
   recordWorkshopRequestFailure,
+  requestLifetimeProjection,
   workshopRequestFailureContext,
 } from './request-exchange';
 export type {

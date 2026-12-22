@@ -7,10 +7,13 @@ import * as Outcome from 'effect/Result';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-import { refreshWorkshopProjection, WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
+import {
+  refreshWorkshopProjection,
+  WORKSHOP_MUTATION_OUTCOME_MISMATCH,
+  WorkshopMutationError,
+} from '@daoyuan/workshop-client/shell/client-http';
 
 import { administrationConflictPresentation } from './administration-conflict-presentation';
-import { WORKSHOP_MUTATION_OUTCOME_MISMATCH } from './moderation-mutation-outcome';
 
 export type AdministrationMutationOutcome<Result> =
   | Readonly<{ status: 'ignored' }>

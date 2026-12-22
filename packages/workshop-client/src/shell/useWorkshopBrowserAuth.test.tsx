@@ -318,13 +318,6 @@ describe('Workshop browser Auth provider', () => {
             authorizationId: 'generation-1',
             expiresAt: '2026-08-24T08:00:00.000Z',
           },
-          context: {
-            kind: 'dpop-consumer',
-            transport: 'dpop',
-            authorizationClass: 'consumer',
-            consumerPolicyId:
-              WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-          },
         });
       }
     });

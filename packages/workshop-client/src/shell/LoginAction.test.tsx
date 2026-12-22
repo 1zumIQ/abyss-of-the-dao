@@ -10,7 +10,7 @@ import {
 import {
   AUTH_POPUP_MESSAGE_TYPE,
   DAOYUAN_WIKI_LEGAL_VERSION,
-  decodeDiscordAuthStartRequest,
+  discordAuthStartRequestCodec,
   decodeEmbedCookieProbeRequest,
   decodeExternalAuthAttemptCreateRequest,
   decodeExternalAuthAttemptResultRequest,
@@ -90,13 +90,13 @@ function availableCookieProbe(init?: RequestInit): Response {
 }
 
 function captureSubmittedStarts() {
-  const requests: Array<NonNullable<ReturnType<typeof decodeDiscordAuthStartRequest>>> = [];
+  const requests: Array<ReturnType<typeof discordAuthStartRequestCodec.decode>['data']> = [];
   vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
     expect(this.method).toBe('post');
     expect(new URL(this.action).pathname).toBe('/api/auth/discord/start');
     expect(this.target).toBe('_blank');
     const value = new FormData(this).get('request');
-    const request = decodeDiscordAuthStartRequest(JSON.parse(String(value)));
+    const request = discordAuthStartRequestCodec.decode(JSON.parse(String(value))).data;
     if (!request) throw new Error('Expected a current Discord start form');
     requests.push(request);
   });

@@ -1,3 +1,4 @@
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 
 import { messages } from '../work-messages';
@@ -8,7 +9,7 @@ export type ModerationWork = Readonly<{
   title: string;
   /** Null for official DLC, which has no publisher. */
   publisherName: string | null;
-  packageType: 'dlc' | 'mod';
+  packageType: WorkshopPackageType;
   latestVersion: string;
   releaseCount: number;
 }>;

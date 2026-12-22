@@ -1,24 +1,7 @@
-import {
-  failureIdSchema,
-  LEGACY_WORKSHOP_FAILURE_ID_HEADER,
-  readFailureIdHeader,
-  readRenderDigest,
-} from '@daoyuan/monitoring/failure-reference';
+import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
 import type { BrowserFailureUpload } from '@daoyuan/monitoring/browser-failure-channel';
-import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
+import { isHttpStatus, type FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
-
-/**
- * Workshop's original failure ID header. Responses send it beside the shared
- * `X-DaoYuan-Failure-Id` for shipped Scripts releases and open pages.
- */
-export const WORKSHOP_FAILURE_ID_HEADER = LEGACY_WORKSHOP_FAILURE_ID_HEADER;
-export const workshopFailureIdSchema = failureIdSchema;
-
-/** The server failure ID of a response, from the shared or the original Workshop header. */
-export function readWorkshopFailureId(headers: Headers): string | null {
-  return readFailureIdHeader(headers);
-}
 
 /** Sends one failure a surface shows, under the diagnostic ID its copied report carries. */
 export type WorkshopFailureUpload = () => Promise<BrowserFailureUpload>;
@@ -72,10 +55,6 @@ export type WorkshopFailureDetailsData = Readonly<{
   /** Present when this failure can be sent on request. */
   upload?: WorkshopFailureUpload | null;
 }>;
-
-function isHttpStatus(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599;
-}
 
 /** This browser build's identity; Vinext replaces the expression at build time. */
 function workshopBrowserRelease(): string | undefined {

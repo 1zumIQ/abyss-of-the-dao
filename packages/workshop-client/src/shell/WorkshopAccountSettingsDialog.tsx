@@ -14,6 +14,7 @@ import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   type ConsumerPolicyId,
+  hasConsumerAuthorization,
 } from '@daoyuan/auth/contracts';
 import {
   AccountSettingsDialog,
@@ -167,8 +168,9 @@ export function WorkshopAccountSettingsDialog({
 
   const errorReportingSection = useErrorReportingSettingsSection(reportingAvailable);
   const session = snapshot.session;
-  const hasDownloadAuthorization = snapshot.consumerAuthorizations.some(
-    (authorization) => authorization.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  const hasDownloadAuthorization = hasConsumerAuthorization(
+    snapshot.consumerAuthorizations,
+    WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   );
 
   return (
