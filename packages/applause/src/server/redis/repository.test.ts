@@ -84,7 +84,7 @@ describe('RedisApplauseRepository', () => {
 
   it('reads all five counters for every ranked character atomically with one HMGET', async () => {
     const characterIds = [7, 62];
-    const fields = characterIds.flatMap((characterId) => getApplauseCountFields(characterId, periods));
+    const fields = characterIds.flatMap((characterId) => Object.values(getApplauseCountFields(characterId, periods)));
     const hmget = vi.fn(async () => Object.fromEntries(fields.map((field, index) => [field, index + 1])));
     const store = repository({ hmget } as never);
 
@@ -101,7 +101,7 @@ describe('RedisApplauseRepository', () => {
 
   it('fills every missing full-ranking field with zero in the same HMGET snapshot', async () => {
     const characterIds = [7, 62];
-    const fields = characterIds.flatMap((characterId) => getApplauseCountFields(characterId, periods));
+    const fields = characterIds.flatMap((characterId) => Object.values(getApplauseCountFields(characterId, periods)));
     const hmget = vi.fn(async () => ({
       [fields[1]]: '3',
       [fields[9]]: 4,
@@ -229,7 +229,7 @@ describe('RedisApplauseRepository', () => {
 
   it('fails the complete rankings snapshot when any stored dimension is invalid', async () => {
     const characterIds = [1, 2];
-    const fields = characterIds.flatMap((characterId) => getApplauseCountFields(characterId, periods));
+    const fields = characterIds.flatMap((characterId) => Object.values(getApplauseCountFields(characterId, periods)));
     const hmget = vi.fn(async () => Object.fromEntries(
       fields.map((field, index) => [field, index === 7 ? '-1' : index]),
     ));

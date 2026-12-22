@@ -138,16 +138,13 @@ function weeklyFetchCount(fetchMock: Mock): number {
 }
 
 describe('ApplauseProvider core boundary', () => {
-  it.each([
-    { kind: 'keyed', messageKey: 'weeklyRankingsFailed', text: '周榜加载失败' },
-    { kind: 'unkeyed', messageKey: undefined, text: '点赞有更新' },
-  ] as const)('localizes a $kind notice without exposing raw diagnostics', async ({ messageKey, text }) => {
+  it('localizes a notice by its key', async () => {
     const snapshot: ApplauseGlobalSnapshot = {
       writeDisabled: false,
       writeDisabledUntilMono: 0,
       readDisabled: false,
       readDisabledUntilMono: 0,
-      notice: { id: 1, message: 'raw English diagnostic detail', messageKey },
+      notice: { id: 1, messageKey: 'weeklyRankingsFailed' },
     };
     class NoticeStore extends InertApplauseStore {
       override getGlobalSnapshot = () => snapshot;
@@ -160,8 +157,7 @@ describe('ApplauseProvider core boundary', () => {
     render(
       <LocaleProvider initialLocale="zh"><NoticeHarness /></LocaleProvider>,
     );
-    expect(await screen.findByText(text, { exact: false })).toBeInTheDocument();
-    expect(screen.queryByText('raw English diagnostic detail')).not.toBeInTheDocument();
+    expect(await screen.findByText('周榜加载失败', { exact: false })).toBeInTheDocument();
   });
 
   it('keeps the document provider inert until an applause consumer installs the core', () => {

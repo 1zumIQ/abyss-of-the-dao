@@ -21,13 +21,16 @@ function headers(rateLimit = '"applause-day";r=173;t=14400', date = DATE): Heade
 
 describe('applause quota header contract', () => {
   it('parses the pinned policy against the independent Beijing midnight', () => {
-    expect(parseApplauseQuotaAuthorities(headers(), 250)?.account).toEqual({
-      policy: 'applause-day',
-      dayId: '2026-07-10',
-      remaining: 173,
-      resetAtEpochMs: RESET_AT,
+    expect(parseApplauseQuotaAuthorities(headers(), 250)).toEqual({
       resetDeadlineMono: 14_400_250,
-      authorityAtEpochMs: Date.parse(DATE),
+      account: {
+        policy: 'applause-day',
+        dayId: '2026-07-10',
+        remaining: 173,
+        resetAtEpochMs: RESET_AT,
+        authorityAtEpochMs: Date.parse(DATE),
+      },
+      characters: [],
     });
   });
 
@@ -36,12 +39,12 @@ describe('applause quota header contract', () => {
       '"applause-day";r=173;t=14400, '
       + '"applause-character-day";id=2;r=42;t=14400',
     ), 250)).toEqual({
+      resetDeadlineMono: 14_400_250,
       account: {
         policy: 'applause-day',
         dayId: '2026-07-10',
         remaining: 173,
         resetAtEpochMs: RESET_AT,
-        resetDeadlineMono: 14_400_250,
         authorityAtEpochMs: Date.parse(DATE),
       },
       characters: [{
@@ -50,7 +53,6 @@ describe('applause quota header contract', () => {
         dayId: '2026-07-10',
         remaining: 42,
         resetAtEpochMs: RESET_AT,
-        resetDeadlineMono: 14_400_250,
         authorityAtEpochMs: Date.parse(DATE),
       }],
     });
@@ -107,8 +109,8 @@ describe('applause quota persistence contract', () => {
     characters: [],
   };
 
-  it('keeps the receiving tab’s clock and response time out of storage and broadcasts', () => {
-    const authority = { ...localSnapshot, resetDeadlineMono: 17, authorityAtEpochMs: 100 };
+  it('keeps the response time out of storage and broadcasts', () => {
+    const authority = { ...localSnapshot, authorityAtEpochMs: 100 };
     expect(quotaBroadcastCodec.encode(authority)).toEqual({
       schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION, data: localSnapshot,
     });

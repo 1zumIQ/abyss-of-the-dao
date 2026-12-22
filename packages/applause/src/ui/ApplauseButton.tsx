@@ -4,6 +4,7 @@ import { messages } from './messages';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 
 import {
+  type CSSProperties,
   useCallback,
   useEffect,
   useId,
@@ -15,7 +16,6 @@ import {
   type RefObject,
 } from 'react';
 import { Heart } from 'lucide-react';
-import { APPLAUSE_DAILY_QUOTA_THRESHOLD } from '@daoyuan/applause/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import {
   applauseDisplayEquals,
@@ -23,8 +23,8 @@ import {
   getApplauseDisplayValue,
   type ApplauseDisplayValue,
 } from '@daoyuan/applause/client/display';
-import type { ApplauseFeedbackPresentation } from '@daoyuan/applause/client/feedback-presentation';
 import type { ApplauseQuotaSnapshot } from '@daoyuan/applause/client/quota';
+import type { ApplauseEmbedState } from '@daoyuan/applause/protocol';
 import {
   useApplauseActionButton,
   type ApplauseActionButtonSize,
@@ -42,6 +42,7 @@ import {
   type ApplauseFeedbackOpenDetail,
 } from '@daoyuan/applause/client/feedback-events';
 import {
+  APPLAUSE_COUNT_EXIT_MS,
   ApplauseCountPopover,
   type ApplauseCountDirection,
   type ApplauseCountTransition,
@@ -49,24 +50,15 @@ import {
 import { useApplauseRankBadgeVisual } from './useApplauseRankBadgeVisual';
 import { useApplauseAuthorization } from './useApplauseAuthorization';
 import {
+  LONG_PRESS_DELAY_MS,
   useApplauseLongPress,
   type ApplauseGestureController,
 } from './useApplauseLongPress';
 
+/** The ring around the button fills over the wait that starts a long press. */
+const HOLD_TIMING = { '--applause-hold-delay': `${LONG_PRESS_DELAY_MS}ms` } as CSSProperties;
 const FEEDBACK_AUTO_CLOSE_MS = 1_500;
 const ANNOUNCEMENT_DEBOUNCE_MS = 350;
-const FEEDBACK_EXIT_MS = 100;
-const UNKNOWN_QUOTA_SNAPSHOT: ApplauseQuotaSnapshot = Object.freeze({
-  state: 'unknown',
-  limit: APPLAUSE_DAILY_QUOTA_THRESHOLD,
-  remaining: APPLAUSE_DAILY_QUOTA_THRESHOLD,
-  pending: 0,
-  inFlight: 0,
-  hasLocalAuthority: false,
-  effectiveRemaining: APPLAUSE_DAILY_QUOTA_THRESHOLD,
-  limitingDimension: 'account',
-});
-
 function transitionDirection(
   previous: ApplauseDisplayValue,
   current: ApplauseDisplayValue,
@@ -100,9 +92,8 @@ function ApplauseFeedbackPopover({
   triggerRef,
   transition,
   onQuotaSnapshot,
-  onPresentationChange,
+  onOpenChange,
   onRequestClose,
-  renderPopover,
 }: {
   characterId: number;
   characterWeekId: string | undefined;
@@ -113,68 +104,27 @@ function ApplauseFeedbackPopover({
   triggerRef: RefObject<HTMLButtonElement | null>;
   transition: ApplauseCountTransition;
   onQuotaSnapshot: (quota: ApplauseQuotaSnapshot, changed: boolean) => void;
-  onPresentationChange?: (presentation: ApplauseFeedbackPresentation | null) => void;
+  onOpenChange?: (open: boolean) => void;
   onRequestClose: () => void;
-  renderPopover: boolean;
 }) {
   const rankBadgeVisual = useApplauseRankBadgeVisual(characterId, characterWeekId);
   const quota = useApplauseQuota(characterId);
-  const presentationLifecycleRef = useRef(0);
+  const lifecycleRef = useRef(0);
 
   useEffect(() => {
-    onPresentationChange?.({
-      badge: rankBadgeVisual,
-      continuous,
-      currentText: transition.to.text,
-      direction: transition.direction,
-      open,
-      quota: {
-        limit: quota.limit,
-        remaining: quota.remaining,
-        state: quota.state,
-        ...(quota.character ? {
-          character: {
-            characterId: quota.character.characterId,
-            limit: quota.character.limit,
-            remaining: quota.character.remaining,
-            state: quota.character.state,
-          },
-        } : {}),
-        effectiveRemaining: quota.effectiveRemaining,
-        limitingDimension: quota.limitingDimension,
-      },
-      revision: transition.revision,
-    });
-  }, [
-    continuous,
-    onPresentationChange,
-    open,
-    quota.character,
-    quota.effectiveRemaining,
-    quota.limit,
-    quota.limitingDimension,
-    quota.remaining,
-    quota.state,
-    rankBadgeVisual,
-    transition.direction,
-    transition.revision,
-    transition.to.text,
-  ]);
+    onOpenChange?.(open);
+  }, [onOpenChange, open]);
 
   useEffect(() => {
-    const lifecycle = presentationLifecycleRef.current + 1;
-    presentationLifecycleRef.current = lifecycle;
+    const lifecycle = lifecycleRef.current + 1;
+    lifecycleRef.current = lifecycle;
 
     return () => {
       queueMicrotask(() => {
-        if (presentationLifecycleRef.current === lifecycle) {
-          onPresentationChange?.(null);
-        }
+        if (lifecycleRef.current === lifecycle) onOpenChange?.(false);
       });
     };
-  }, [onPresentationChange]);
-
-  if (!renderPopover) return null;
+  }, [onOpenChange]);
 
   return (
     <ApplauseCountPopover
@@ -206,29 +156,22 @@ export type ApplauseTriggerRenderState = {
   triggerRef: RefObject<HTMLButtonElement | null>;
 };
 
-export type ApplauseControlState = {
-  busy: boolean;
-  disabled: boolean;
-  holdState: ApplauseLongPressResult['holdState'];
-};
-
 export function ApplauseControl({
   character,
   onAction,
-  onFeedbackPresentationChange,
+  onFeedbackOpenChange,
   onGestureControllerChange,
   onStateChange,
   announceFeedback = true,
-  renderFeedback = true,
   renderTrigger,
 }: {
   character: Pick<CharacterRecord, 'id' | 'name'>;
   onAction?: (count: number, continuous: boolean) => void;
-  onFeedbackPresentationChange?: (presentation: ApplauseFeedbackPresentation | null) => void;
+  /** Reports the feedback popover opening and closing; an unmount also closes it. */
+  onFeedbackOpenChange?: (open: boolean) => void;
   onGestureControllerChange?: (controller: ApplauseGestureController | null) => void;
-  onStateChange?: (state: ApplauseControlState) => void;
+  onStateChange?: (state: ApplauseEmbedState) => void;
   announceFeedback?: boolean;
-  renderFeedback?: boolean;
   renderTrigger: (state: ApplauseTriggerRenderState) => ReactNode;
 }) {
   const t = useTranslations(messages);
@@ -245,7 +188,7 @@ export function ApplauseControl({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const characterIdRef = useRef(character.id);
   const displayRef = useRef(display);
-  const quotaRef = useRef(UNKNOWN_QUOTA_SNAPSHOT);
+  const quotaRef = useRef(store.getQuotaSnapshot(character.id));
   const openRef = useRef(false);
   const quotaInspectionRef = useRef(false);
   const longPressActiveRef = useRef(false);
@@ -270,7 +213,7 @@ export function ApplauseControl({
     openRef.current = false;
     quotaInspectionRef.current = false;
     setOpen(false);
-    exitTimer.arm(FEEDBACK_EXIT_MS, () => {
+    exitTimer.arm(APPLAUSE_COUNT_EXIT_MS, () => {
       setRendered(false);
     });
   }, [exitTimer]);
@@ -522,9 +465,8 @@ export function ApplauseControl({
           triggerRef={triggerRef}
           transition={transition}
           onQuotaSnapshot={handleQuotaSnapshot}
-          onPresentationChange={onFeedbackPresentationChange}
+          onOpenChange={onFeedbackOpenChange}
           onRequestClose={closeFeedback}
-          renderPopover={renderFeedback}
         />
       ) : null}
     </>
@@ -560,6 +502,7 @@ export function ApplauseButton({
         'c-applause-button',
         className,
       ].filter(Boolean).join(' ')}
+      style={HOLD_TIMING}
       aria-label={label}
       aria-description={quotaExhausted
         ? t('exhaustedQuotaHelp')

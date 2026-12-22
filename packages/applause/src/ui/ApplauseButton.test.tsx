@@ -303,14 +303,14 @@ describe('ApplauseButton', () => {
 
   it('reuses the main feedback state machine for a visually empty trigger', async () => {
     const onAction = vi.fn();
-    const onFeedbackPresentationChange = vi.fn();
+    const onFeedbackOpenChange = vi.fn();
     const onStateChange = vi.fn();
     render(
       <ApplauseProvider store={createIdleStore()} enableLifecycle={false}>
         <ApplauseControl
           character={{ id: 2, name: '林若悠' }}
           onAction={onAction}
-          onFeedbackPresentationChange={onFeedbackPresentationChange}
+          onFeedbackOpenChange={onFeedbackOpenChange}
           onStateChange={onStateChange}
           renderTrigger={({
             handlers,
@@ -334,10 +334,8 @@ describe('ApplauseButton', () => {
     fireEvent.click(button);
 
     expect(onAction).toHaveBeenCalledWith(1, false);
-    expect(onFeedbackPresentationChange).toHaveBeenLastCalledWith(expect.objectContaining({
-      currentText: '+1',
-      open: true,
-    }));
+    expect(onFeedbackOpenChange).toHaveBeenLastCalledWith(true);
+    expect(document.querySelector('[data-current-value="+1"]')).toBeInTheDocument();
     expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({
       busy: false,
       disabled: false,

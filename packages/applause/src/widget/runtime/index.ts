@@ -1,8 +1,5 @@
 import { windowTimers, type TimerHandle, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { applauseWidgetText } from '../messages';
-import type {
-  ApplauseVersionKey as VersionKey,
-} from '@daoyuan/applause/domain';
 import {
   createApplauseHostMessage,
   decodeApplauseEmbedMessage,
@@ -20,9 +17,9 @@ import {
 } from '@daoyuan/applause/protocol';
 import {
   createExternalAuthHostBridge,
-  normalizeHttpOrigin,
   type ExternalAuthHostBridge,
 } from '@daoyuan/auth/external-auth-host';
+import { EMBED_FRAME_SANDBOX } from '@daoyuan/embed/host/iframe-permissions';
 import { withEmbedThemeQuery } from '@daoyuan/embed/protocol/theme';
 import { createEmbedRandomId } from '@daoyuan/embed/host/random-id';
 import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
@@ -41,24 +38,11 @@ export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 export const DEFAULT_APPLAUSE_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
 
 const SURFACE_RUNTIME_KEY = '__DaoYuanApplauseSurfaceRuntimeV2__';
-const SANDBOX_TOKENS = [
-  'allow-scripts',
-  'allow-same-origin',
-  'allow-forms',
-  'allow-popups',
-  'allow-popups-to-escape-sandbox',
-  'allow-storage-access-by-user-activation',
-].join(' ');
 
 export type ApplauseRuntimeState = 'idle' | 'loading' | 'ready' | 'error';
 export type ApplauseErrorScope = 'runtime' | 'instance' | 'action';
 /** Bounded facts the host page observed about a runtime failure. */
 export type ApplauseErrorEvidence = Readonly<Record<string, string | number | boolean>>;
-export type ApplauseElementConfig = {
-  characterId: number;
-  label: string;
-  version: VersionKey;
-};
 
 type ActiveOwner = {
   element: DaoyuanApplauseElementPort;
@@ -70,8 +54,8 @@ type ActiveOwner = {
 const RELEASED_OWNER_LIMIT = 8;
 
 function sameApplauseTarget(
-  left: ApplauseElementConfig | undefined,
-  right: ApplauseElementConfig | undefined,
+  left: ApplauseEmbedTarget | undefined,
+  right: ApplauseEmbedTarget | undefined,
 ): boolean {
   return left !== undefined
     && right !== undefined
@@ -98,7 +82,7 @@ export interface DaoyuanApplauseElementPort extends HTMLElement {
   readonly revision: number;
   beginInteractionRevision(): number;
   getAnchor(): ApplauseEmbedAnchor;
-  getConfig(): ApplauseElementConfig | undefined;
+  getConfig(): ApplauseEmbedTarget | undefined;
   isInteractionDisabled(): boolean;
   receiveRuntimeMessage(message: ApplauseEmbedMessage): void;
   receiveRuntimeState(state: ApplauseRuntimeState): void;
@@ -141,24 +125,23 @@ type SurfaceRuntimeWindow = Window & {
 
 export function installApplauseSurfaceRuntime(
   surfaceWindow: Window,
-  appOrigin: string = DEFAULT_APPLAUSE_APP_ORIGIN,
+  /** A resolved origin, as `resolveApplauseAppOrigin` gives. */
+  appOrigin: string,
   /** The runtime's timers; tests pass virtual ones. Defaults to the page window's. */
   timers?: TimerPort,
 ): ApplauseSurfaceRuntimeHost {
-  const normalizedOrigin = normalizeHttpOrigin(appOrigin)
-    ?? DEFAULT_APPLAUSE_APP_ORIGIN;
   const runtimeWindow = surfaceWindow as SurfaceRuntimeWindow;
   const existing = runtimeWindow[SURFACE_RUNTIME_KEY];
   if (existing) {
-    if (existing.appOrigin !== normalizedOrigin) {
+    if (existing.appOrigin !== appOrigin) {
       throw new Error('Conflicting DaoYuan applause app origins in one surface document.');
     }
     return existing;
   }
 
   const host: ApplauseSurfaceRuntimeHost = {
-    appOrigin: normalizedOrigin,
-    runtime: new ApplauseSurfaceRuntime(normalizedOrigin, surfaceWindow, timers),
+    appOrigin,
+    runtime: new ApplauseSurfaceRuntime(appOrigin, surfaceWindow, timers),
   };
   Object.defineProperty(runtimeWindow, SURFACE_RUNTIME_KEY, {
     configurable: true,
@@ -186,7 +169,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
    */
   private readonly releasedOwners = new Map<string, Readonly<{
     element: DaoyuanApplauseElementPort;
-    config: ApplauseElementConfig | undefined;
+    config: ApplauseEmbedTarget | undefined;
   }>>();
   private externalAuthBridge?: ExternalAuthHostBridge;
   private frame?: HTMLIFrameElement;
@@ -313,7 +296,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       payload: {
         anchor: this.getAnchor(element),
         intent: this.getIntent(element, intent),
-        ...(isApplauseGestureStart(intent) ? { target: toTarget(config) } : {}),
+        ...(isApplauseGestureStart(intent) ? { target: config } : {}),
       },
     }));
   }
@@ -416,7 +399,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       `${this.appOrigin}/embed/applause#channel=${encodeURIComponent(this.channelId)}`,
       getHostThemeObserver(this.surfaceDocument).getTheme(),
     );
-    iframe.setAttribute('sandbox', SANDBOX_TOKENS);
+    iframe.setAttribute('sandbox', EMBED_FRAME_SANDBOX);
     iframe.setAttribute('allow', 'storage-access');
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
     iframe.addEventListener('error', () => {
@@ -868,14 +851,6 @@ function sourceWindowFor(
   fallback: Window,
 ): Window {
   return element.ownerDocument.defaultView ?? fallback;
-}
-
-function toTarget(config: ApplauseElementConfig): ApplauseEmbedTarget {
-  return {
-    characterId: config.characterId,
-    label: config.label,
-    version: config.version,
-  };
 }
 
 function supportsTopLayer(surfaceWindow: Window): boolean {

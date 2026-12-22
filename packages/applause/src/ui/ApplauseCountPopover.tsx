@@ -129,6 +129,10 @@ function AnimatedNumber({
   );
 }
 
+/** How long a closing count stays mounted; its style carries it to its exit animation. */
+export const APPLAUSE_COUNT_EXIT_MS = 100;
+const EXIT_TIMING = { '--applause-count-exit': `${APPLAUSE_COUNT_EXIT_MS}ms` } as CSSProperties;
+
 export function ApplauseCountPopover({
   continuous,
   open,
@@ -268,7 +272,7 @@ export function ApplauseCountPopover({
       ref={contentRef}
       id={`${ownerId}-count-popover`}
       className={`c-applause-count-popover${portalRoot === document.body ? '' : ' c-applause-count-popover--modal'}`}
-      style={position}
+      style={{ ...EXIT_TIMING, ...position }}
       data-placement={placement}
       data-state={open ? 'open' : 'closed'}
       data-current-value={transition.to.text}

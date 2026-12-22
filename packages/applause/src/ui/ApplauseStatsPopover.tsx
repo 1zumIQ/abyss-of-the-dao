@@ -37,6 +37,7 @@ import {
   applauseRankBadgeLabel,
   resolveApplauseRankBadgeVisual,
 } from '@daoyuan/applause/rank-badge';
+import { currentWeeklyRank } from './useApplauseRankBadgeVisual';
 
 const LABELS: Record<ApplausePeriodKey | 'total', keyof typeof messages.en> = {
   day: 'today',
@@ -213,36 +214,18 @@ export function ApplauseStatsPopover({
   }, [boundaryRevision, open, snapshot.periods, store]);
 
   const nowMono = store.getMonoNow();
-  const hasCurrentWeeklyRanking = weeklyRanking.boundaryDeadlineMono !== undefined
-    && weeklyRanking.boundaryDeadlineMono > nowMono
-    && weeklyRanking.weekId !== undefined
-    && (snapshot.weekId === undefined || snapshot.weekId === weeklyRanking.weekId);
-  const weeklyRankedCount = hasCurrentWeeklyRanking
-    ? weeklyRanking.rankings?.get(character.id)
-    : undefined;
+  const weekly = currentWeeklyRank(weeklyRanking, character.id, snapshot.weekId, nowMono);
   const rankedCounts = ranking.rankings;
   const fullCounts = ranking.counts?.get(character.id);
-  const weeklyVisual = resolveApplauseRankBadgeVisual(
-    weeklyRankedCount,
-    hasCurrentWeeklyRanking
-      ? weeklyRanking.state
-      : weeklyRanking.state === 'idle' || weeklyRanking.state === 'loading'
-        ? 'loading'
-        : 'failed',
-  );
+  const weeklyVisual = resolveApplauseRankBadgeVisual(weekly.rankedCount, weekly.state);
   const triggerLabel = t('viewCharacterPopularity', { p0: character.name, p1: applauseRankBadgeLabel(weeklyVisual, locale) });
   const periodDisplay = (period: ApplausePeriodKey) => {
     const authority = snapshot.periods[period];
     if (authority && authority.boundaryDeadlineMono > nowMono) {
       return { state: 'confirmed', value: authority.value } as const;
     }
-    if (
-      period === 'week'
-      && weeklyRankedCount
-      && weeklyRanking.boundaryDeadlineMono !== undefined
-      && weeklyRanking.boundaryDeadlineMono > nowMono
-    ) {
-      return { state: 'confirmed', value: weeklyRankedCount.count } as const;
+    if (period === 'week' && weekly.rankedCount) {
+      return { state: 'confirmed', value: weekly.rankedCount.count } as const;
     }
     const boundaryDeadline = ranking.periodBoundaryDeadlinesMono?.[period];
     if (fullCounts && boundaryDeadline !== undefined && boundaryDeadline > nowMono) {

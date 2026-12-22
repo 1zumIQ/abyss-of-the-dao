@@ -1,10 +1,16 @@
-import type { ApplauseEmbedGestureIntent } from './applause-embed-messages';
+import type { ApplauseEmbedGestureIntent, ApplauseGestureStart } from './applause-embed-messages';
 
-type Start = Extract<ApplauseEmbedGestureIntent, { kind: 'pointer-start' | 'key-start' }>;
 type Move = Extract<ApplauseEmbedGestureIntent, { kind: 'pointer-move' }>;
 
-export function isApplauseGestureStart(intent: ApplauseEmbedGestureIntent): intent is Start {
-  return intent.kind === 'pointer-start' || intent.kind === 'key-start';
+export function isApplauseActivationKey(key: string): key is 'Enter' | ' ' {
+  return key === 'Enter' || key === ' ';
+}
+
+/** A press of the primary button; a touch pointer that has not made contact reports -1. */
+export function isPrimaryApplausePointer(button: number | undefined, pointerType: string | undefined): boolean {
+  return button === undefined
+    || button === 0
+    || (pointerType === 'touch' && button === -1);
 }
 
 export function exceedsApplausePressSlop(dx: number, dy: number, document: Document): boolean {
@@ -20,7 +26,7 @@ export class PendingApplauseGesture {
   private move?: Move;
 
   /** `now` reads a monotonic clock in milliseconds; the widget passes its own timers' clock. */
-  constructor(private readonly start: Start, private readonly now: () => number = () => performance.now()) {
+  constructor(private readonly start: ApplauseGestureStart, private readonly now: () => number = () => performance.now()) {
     this.startedAt = now() - start.elapsedMs;
   }
 
