@@ -936,7 +936,9 @@ function packageBatchMemberId(action: LocalPreviewPackageBatchMemberV1): string 
   return action.kind === 'pin-package' ? action.selection.packageId : action.packageId;
 }
 
-function explicitBuiltinAdditions(action: LocalPreviewProposalActionV1): ReadonlySet<string> {
+function explicitBuiltinAdditions(
+  action: LocalPreviewProposalActionV1 | LocalPreviewDirectSwitchActionV1,
+): ReadonlySet<string> {
   const actions = action.kind === 'package-batch' ? action.actions : [action];
   return new Set(actions.flatMap(item =>
     item.kind === 'add-package' && isBuiltinDlc(item.packageId) ? [item.packageId] : []));
@@ -1201,7 +1203,8 @@ function applyDirectAction(
     packages,
     hardPins,
     hardExclusions,
-    poolPlan: action.kind === 'add-package' && action.packageId === injectionId ? undefined : state.poolPlan,
+    // A pool the user adds is no longer a suggestion, so a restored roster cannot drop it.
+    poolPlan: explicitBuiltinAdditions(action).has(injectionId) ? undefined : state.poolPlan,
     resolution: uncheckedResolution(),
   }) as LocalPreviewProposalSnapshotV1;
 }
@@ -1376,6 +1379,8 @@ export async function prepareLocalPreviewProposalActionV1(
   input: Readonly<{
     actionId: string;
     resolver: LocalPreviewResolverPortV1;
+    /** Built-in DLCs earlier actions explicitly added, which stay roots as the current action's do. */
+    addedBuiltins?: Iterable<string>;
   } & ({ action: LocalPreviewProposalActionV1; direct?: never } | TemporaryPackageConstraint)>,
 ): Promise<PreparedLocalPreviewProposalActionV1> {
   const { actionId, action, resolver } = input;
@@ -1395,7 +1400,7 @@ export async function prepareLocalPreviewProposalActionV1(
   // The solver reports one conflict per attempt, so exclude each in turn.
   if (result.status === 'unsatisfiable' && selection.actual?.core) {
     const inherited = selection.actual.core.installedBuiltinDlcs ?? [];
-    const explicit = explicitBuiltinAdditions(action);
+    const explicit = new Set([...explicitBuiltinAdditions(action), ...input.addedBuiltins ?? []]);
     const removable = new Set<string>();
     let attempt: LocalPreviewResolutionResultV1 = result;
     while (attempt.status === 'unsatisfiable' && removable.size < inherited.length) {

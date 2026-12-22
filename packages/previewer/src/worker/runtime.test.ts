@@ -1569,6 +1569,57 @@ describe('Workshop preview Worker runtime', () => {
     harness.runtime.dispose();
   });
 
+  it('keeps a built-in the user added back a root when a later action conflicts with it', async () => {
+    const coreVersion = '5.7.0';
+    const core = await loadVerifiedCardCoreSnapshot(coreVersion);
+    const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(
+      coreVersion, await readRegisteredCardSourceFile(coreVersion))).json);
+    const fixture = await createSignedFixture(2, '', false, core.card, {
+      releases: [
+        { packageIndex: 0, version, worldbook: 'Creator', conflicts: { 'daoyuan.character_creator': '*' } },
+        { packageIndex: 1, version, worldbook: 'Independent lore' },
+      ],
+    });
+    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) =>
+      new Map(entries.flatMap(({ entryId }) => {
+        const original = originals.originals[entryId];
+        return original?.status === 'available' ? [[entryId, original.content] as const] : [];
+      })) });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_readded_bundle';
+    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
+      ...currentTavernSnapshot(), snapshotId, cardName: core.card.source.formalName, ...nativeBindings(core.card, originals),
+    }) });
+    const act = async (request: Parameters<typeof harness.send>[0]) => (await commitProposalReleaseDocuments(
+      harness, await harness.send(request), plan => fixtureDocumentsForPlan(fixture, plan))).state;
+    const set = (id: string, operation: 'add-unlocked' | 'remove') =>
+      act({ kind: 'set-package-intent', packageId: id, intent: { operation } });
+    const creator = 'dlc:daoyuan.character_creator';
+    await act({ kind: 'repair' });
+    await set(creator, 'remove');
+    await set(creator, 'add-unlocked');
+
+    const kept = {
+      packageId: creator, actual: true, proposed: true, intent: { operation: 'add-unlocked', version: null },
+    };
+    // The same user choice holds for the conflicting install, for any action after it, and for a repair.
+    for (const state of [
+      await set(fixturePackageId(0), 'add-unlocked'),
+      await set(fixturePackageId(1), 'add-unlocked'),
+      await act({ kind: 'repair' }),
+    ]) {
+      expect(state.projection.packages).toContainEqual(expect.objectContaining(kept));
+      expect(state.projection.graph.verdict.diagnosticCodes).toContain('DEPENDENCY_UNSATISFIABLE');
+    }
+    // Either side of the conflict resolves it.
+    const resolved = await set(creator, 'remove');
+    expect(resolved.projection.graph.verdict.diagnosticCodes).not.toContain('DEPENDENCY_UNSATISFIABLE');
+    expect(resolved.projection.packages).toContainEqual(expect.objectContaining({
+      packageId: creator, proposed: false, intent: { operation: 'remove', version: null },
+    }));
+    harness.runtime.dispose();
+  });
+
   it.each(['5.7.0', '5.7.1'] as const)('plans %s bundles on the original book and adds unified injection on removal', async version => {
     const core = await loadVerifiedCardCoreSnapshot(version);
     const source = await readRegisteredCardSourceFile(version);
