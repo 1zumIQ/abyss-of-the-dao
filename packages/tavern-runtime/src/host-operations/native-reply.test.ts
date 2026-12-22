@@ -152,6 +152,7 @@ function installTavern({ streaming = true, tools = undefined as object[] | undef
     extensionPrompts: {} as Record<string, { value: string; depth: number }>,
     setExtensionPrompt: (key: string, value: string, _position: number, depth: number) => { context.extensionPrompts[key] = { value, depth }; },
     streamingProcessor: null as StreamingProcessor | null,
+    ToolManager: { hasToolCalls: (data: { toolCalls?: ToolCall[] }) => data.toolCalls !== undefined },
     eventSource: events,
     generate,
     stopGeneration: () => {
@@ -295,6 +296,29 @@ describe('native Tavern reply', () => {
     await startReply({ beforeSave }).reply;
 
     expect(tavern.saves.map((saved) => saved[0]!.mes)).toEqual(['Another window\'s note', 'Another window\'s note']);
+  });
+
+  it('takes over another window\'s save again before the save that follows a tool call', async () => {
+    const tavern = installTavern();
+    tavern.responses.push(stream(toolCall('roll_dice', { sides: 20 })), stream([text(STORY)]));
+    let note = 'none';
+    tavern.events.on('chat_completion_settings_ready', () => { note = `note in pass ${tavern.requests.length}`; });
+
+    await startReply({ beforeSave: async () => { tavern.context.chat[0]!.mes = note; } }).reply;
+
+    const notes = tavern.saves.map((saved) => [saved.at(-1)!.mes, saved[0]!.mes]);
+    expect(notes).toContainEqual(['Tool calls', 'note in pass 1']);
+    expect(notes.at(-1)).toEqual([STORY, 'note in pass 2']);
+  });
+
+  it('marks a final reply before any save when a request without streaming only offered tools', async () => {
+    const tavern = installTavern({ streaming: false, tools: [{ type: 'function' }] });
+    tavern.responses.push(() => Response.json({ message: STORY }));
+    tavern.events.on('message_received', () => tavern.context.saveChat());
+
+    await startReply().reply;
+
+    expect(tavern.saves.map((saved) => saved[1]!.extra)).toEqual([expect.objectContaining(RECEIPT), expect.objectContaining(RECEIPT)]);
   });
 
   it('neither keeps nor saves a reply when the saved chat refuses it', async () => {
