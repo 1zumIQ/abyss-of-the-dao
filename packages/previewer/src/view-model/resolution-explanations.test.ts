@@ -146,40 +146,40 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
 
     expect(explanations).toEqual([{
       kind: 'locked',
-      node: { kind: 'named', name: '第一版角色扩展' },
+      node: { nodeId: `package:${SOURCE_ID}`, label: { kind: 'named', name: '第一版角色扩展' } },
       version: '1.0.0',
     }, {
       kind: 'dependency',
-      source: { kind: 'named', name: '第一版角色扩展' },
+      source: { nodeId: `package:${SOURCE_ID}`, label: { kind: 'named', name: '第一版角色扩展' } },
       sourceVersions: { items: ['1.0.0'], total: 1 },
-      target: { kind: 'named', name: '依赖扩展' },
+      target: { nodeId: `package:${TARGET_ID}`, label: { kind: 'named', name: '依赖扩展' } },
       ranges: { items: ['^2.0.0'], total: 1 },
       targetRemoved: true,
       matchingVersions: { items: ['2.0.0'], total: 1 },
     }, {
       kind: 'conflict',
-      source: { kind: 'named', name: '第一版角色扩展' },
+      source: { nodeId: `package:${SOURCE_ID}`, label: { kind: 'named', name: '第一版角色扩展' } },
       sourceVersion: '1.0.0',
-      target: { kind: 'named', name: '依赖扩展' },
+      target: { nodeId: `package:${TARGET_ID}`, label: { kind: 'named', name: '依赖扩展' } },
       targetVersions: { items: ['2.0.0'], total: 1 },
       range: '^2.0.0',
     }, {
       kind: 'no-versions',
-      node: { kind: 'named', name: '依赖扩展' },
+      node: { nodeId: `package:${TARGET_ID}`, label: { kind: 'named', name: '依赖扩展' } },
       lockedVersion: null,
       removed: true,
     }, {
       kind: 'cycle',
       nodes: [
-        { kind: 'named', name: '第一版角色扩展' },
-        { kind: 'named', name: '依赖扩展' },
-        { kind: 'core' },
+        { nodeId: `package:${SOURCE_ID}`, label: { kind: 'named', name: '第一版角色扩展' } },
+        { nodeId: `package:${TARGET_ID}`, label: { kind: 'named', name: '依赖扩展' } },
+        { nodeId: 'core:daoyuan.core', label: { kind: 'core' } },
       ],
       total: 3,
     }, {
       // A historical release that conflicts with a card component was never a candidate.
       kind: 'ineligible',
-      node: { kind: 'named', name: '第一版角色扩展' },
+      node: { nodeId: `package:${SOURCE_ID}`, label: { kind: 'named', name: '第一版角色扩展' } },
       version: '2.0.0',
       components: { items: [COMPONENT_ID], total: 1 },
     }]);
@@ -213,15 +213,15 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
 
     expect(pinned).toEqual([{
       kind: 'no-versions',
-      node: { kind: 'named', name: '第一版角色扩展' },
+      node: { nodeId: `package:${SOURCE_ID}`, label: { kind: 'named', name: '第一版角色扩展' } },
       lockedVersion: '1.0.0',
       removed: false,
     }]);
     expect(multiple).toEqual([{
       kind: 'dependency',
-      source: { kind: 'named', name: '第一版角色扩展' },
+      source: { nodeId: `package:${SOURCE_ID}`, label: { kind: 'named', name: '第一版角色扩展' } },
       sourceVersions: { items: ['1.0.0', '2.0.0'], total: 2 },
-      target: { kind: 'named', name: '依赖扩展' },
+      target: { nodeId: `package:${TARGET_ID}`, label: { kind: 'named', name: '依赖扩展' } },
       ranges: { items: ['^2.0.0'], total: 1 },
       targetRemoved: false,
       matchingVersions: { items: ['2.0.0'], total: 1 },
@@ -243,12 +243,12 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
 
     expect(explanations).toHaveLength(1);
     const explanation = explanations[0];
-    if (explanation?.kind !== 'no-versions' || explanation.node.kind !== 'named') {
+    if (explanation?.kind !== 'no-versions' || explanation.node.label.kind !== 'named') {
       throw new Error('Expected a named unavailable-version explanation');
     }
-    expect(explanation.node.name.length).toBeLessThanOrEqual(56);
-    expect(explanation.node.name).toContain('…');
-    expect(isWellFormedUnicode(explanation.node.name)).toBe(true);
+    expect(explanation.node.label.name.length).toBeLessThanOrEqual(56);
+    expect(explanation.node.label.name).toContain('…');
+    expect(isWellFormedUnicode(explanation.node.label.name)).toBe(true);
     expect(explanation.lockedVersion).toBe('1.0.0');
   });
 
@@ -326,7 +326,7 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     expect(explanations.at(-1)).toEqual({ kind: 'hidden', count: 2 });
   });
 
-  it('identifies an unrecognized package without leaking its machine ID', () => {
+  it('labels an unrecognized package without its machine ID', () => {
     const unknownId = 'mod:pub_v1_cccccccccccccccccccccccccccccccc.unknown';
     const explanations = createLocalPreviewResolutionExplanationsV1({
       reasons: [{
@@ -341,11 +341,10 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
 
     expect(explanations).toEqual([{
       kind: 'no-versions',
-      node: { kind: 'unrecognized', subject: 'package' },
+      node: { nodeId: `package:${unknownId}`, label: { kind: 'unrecognized', subject: 'package' } },
       lockedVersion: null,
       removed: false,
     }]);
-    expect(JSON.stringify(explanations)).not.toContain(unknownId);
   });
 });
 
