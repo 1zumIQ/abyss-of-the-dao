@@ -315,6 +315,17 @@ async function advanceToScheduledSleep(delayMs: number): Promise<void> {
   await clock.advance(delayMs);
 }
 
+/** Longer than any delay between session read retries, shorter than the flows' own deadlines. */
+const LONGEST_SESSION_RETRY_DELAY_MS = 3_000;
+
+/** Lets a session read that keeps failing use up its three retries. */
+async function exhaustSessionReadRetries(): Promise<void> {
+  for (let retry = 0; retry < 3; retry += 1) {
+    await waitFor(async () => expect(await clock.nextWakeUp()).toBeLessThan(LONGEST_SESSION_RETRY_DELAY_MS));
+    await clock.advance(await clock.nextWakeUp());
+  }
+}
+
 /** Opens the notification sockets once their connect delay has started. */
 async function waitForNotificationSockets() {
   await advanceToScheduledSleep(NOTIFICATION_CONNECT_DELAY_MS);
@@ -1205,6 +1216,10 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await clickDiscordLogin();
     await pollAfterExternalOpen(parent);
+    if (expectedStatus === 'error') {
+      expect(output).not.toHaveBeenCalled();
+      await exhaustSessionReadRetries();
+    }
 
     expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement();
     expect(screen.getByRole('heading', { name: chrome('signInToViewNotifications') })).toBeInTheDocument();
@@ -1483,11 +1498,12 @@ describe('AuthProvider', () => {
     });
     await clickDiscordLogin();
     await pollAfterLoginSubmit();
+    expect(output).not.toHaveBeenCalled();
+    await exhaustSessionReadRetries();
 
     await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('error'));
     expect(screen.getByRole('status', { name: translate(authPromptMessages, 'en', 'login') })).not.toBeEmptyDOMElement();
     expect(screen.queryByText("Discord sign-in cancelled")).not.toBeInTheDocument();
-    expect(sessionRequestCount).toBe(2);
     expect(output).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining('[DaoYuan Wiki] auth failed'), expect.any(TypeError),
       expect.objectContaining({ stage: 'session-confirmation', reason: 'network' }),

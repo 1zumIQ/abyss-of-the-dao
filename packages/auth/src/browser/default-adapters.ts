@@ -52,7 +52,8 @@ import {
 import { observeRequestLifetime } from '@daoyuan/monitoring/request-lifetime';
 import { z } from 'zod';
 import * as Effect from 'effect/Effect';
-import { fork, runPromise } from '@daoyuan/effect-kit/run';
+import * as Schedule from 'effect/Schedule';
+import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { createDefaultDpopConsumerPort } from './dpop-adapter';
@@ -217,7 +218,22 @@ const requestEmpty = Effect.fn('auth.browser.request-empty')(function* (
 
 export type DefaultBrowserAuthPortsOptions = Readonly<{
   sessionFallbackPath?: string;
+  runner?: EffectRunner;
 }>;
+
+/**
+ * Retries a session read up to three times, after about 0.5, 1 and 2 seconds.
+ * A page often returns before its device has reconnected, and that first read
+ * is rejected at once. The delays end well inside the facade's ten-second
+ * sign-in deadlines.
+ */
+const sessionReadBackoff = Schedule.max([Schedule.exponential('500 millis'), Schedule.recurs(3)]).pipe(
+  Schedule.jittered,
+);
+
+function isRetryableFailure(result: AuthHttpResult<unknown>): boolean {
+  return result.kind === 'failure' && result.failure.kind === 'retryable';
+}
 
 function requireSameOriginSessionPath(value: string): string {
   const base = new URL('https://auth.daoyuan.invalid');
@@ -271,7 +287,9 @@ function createHttpPort(
               AUTH_BROWSER_SCHEMA_VERSION,
               (value) => authSessionResponseCodec.decode(value).data,
             )) : primary;
-      }));
+      }).pipe(
+        Effect.repeat({ schedule: sessionReadBackoff, while: isRetryableFailure }),
+      ), { runner: options.runner, signal });
     },
     probeEmbedCookie(signal) {
       return runPromise(Effect.gen(function* () {

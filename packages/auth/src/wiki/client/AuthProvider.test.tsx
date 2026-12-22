@@ -182,17 +182,22 @@ describe('restored Wiki account confirmation', () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockResolvedValueOnce(Response.json({
       schemaVersion: 2, data: { authenticated: false, reason: 'cookie-missing' },
-    })).mockResolvedValueOnce(new Response(null, { status: 503 }));
+    })).mockImplementation(async () => new Response(null, { status: 503 }));
     renderAuth();
     await act(async () => { await test.advance(0); });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
       await test.advance(0);
     });
+    for (let retry = 0; retry < 3; retry += 1) {
+      await act(async () => { await test.advance(await test.nextWakeUp()); });
+    }
 
     expect(screen.getByText(authMessage('serviceUnavailable'))).toBeVisible();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const requests = fetchMock.mock.calls.length;
+    await act(async () => { await test.advance('1 minute'); });
+    expect(fetchMock).toHaveBeenCalledTimes(requests);
   });
 
   it('shows an independently recovered session after a confirmation timeout', async () => {
