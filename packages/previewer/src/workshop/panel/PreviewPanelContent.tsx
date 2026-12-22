@@ -69,7 +69,9 @@ export function PreviewPanelContent({
   const t = useTranslations(localPreviewMessages);
   const headingId = useId();
   const contentId = useId();
-  const dockRef = useRef<HTMLElement>(null);
+  // State, not a ref: the Activity boundary around the dock hydrates after this component's first effects, so the
+  // effect that measures the dock has to run again once the element is there.
+  const [dock, setDock] = useState<HTMLElement | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const outsidePointerRef = useRef<AbortController | null>(null);
   const status = workshopPreviewSessionStatus(preview.state, t);
@@ -89,9 +91,7 @@ export function PreviewPanelContent({
   }, []);
 
   useLayoutEffect(() => {
-    if (!desktop || expanded) return;
-    const dock = dockRef.current;
-    if (!dock) return;
+    if (!dock || !desktop || expanded) return;
     const root = document.documentElement;
     let frame = 0;
     const updateToastClearance = () => {
@@ -116,14 +116,17 @@ export function PreviewPanelContent({
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleUpdate);
     observer?.observe(dock);
     if (dock.parentElement) observer?.observe(dock.parentElement);
+    // The dock slides in from below the viewport, which resizes nothing: measure again where it comes to rest.
+    dock.addEventListener('animationend', scheduleUpdate);
     return () => {
       window.cancelAnimationFrame(frame);
       observer?.disconnect();
+      dock.removeEventListener('animationend', scheduleUpdate);
       window.removeEventListener('scroll', scheduleUpdate);
       window.removeEventListener('resize', scheduleUpdate);
       root.style.removeProperty(TOAST_VIEWPORT_BOTTOM_PROPERTY);
     };
-  }, [desktop, expanded]);
+  }, [desktop, dock, expanded]);
 
   useEffect(() => () => outsidePointerRef.current?.abort(), [desktop, expanded]);
 
@@ -176,7 +179,7 @@ export function PreviewPanelContent({
 
   const content = (
     <section
-      ref={dockRef}
+      ref={setDock}
       aria-labelledby={headingId}
       // The dock joins the site entrance as its last, separate participant.
       className={`${styles.dock} c-app-entrance__panel`}
@@ -251,7 +254,7 @@ export function PreviewPanelContent({
     </section>
   );
 
-  const dock = expanded ? (
+  const dismissable = expanded ? (
     <DismissableLayer
       asChild
       onDismiss={() => changeExpanded(false)}
@@ -271,7 +274,7 @@ export function PreviewPanelContent({
     <>
       <WorkshopPreviewFailureNotices presentMessage={preview.presentMessage} actionError={preview.actionError} registry={preview.registry} />
       {/* Preserve desktop state while suspending the hidden dock's dismissal effects. */}
-      <Activity mode={desktop ? 'visible' : 'hidden'}>{dock}</Activity>
+      <Activity mode={desktop ? 'visible' : 'hidden'}>{dismissable}</Activity>
     </>
   );
 }
