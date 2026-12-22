@@ -36,6 +36,7 @@ export function useNotifications(
 
   return {
     ...view,
+    now: store.now,
     loadMore: store.loadMore,
     refresh: store.refresh,
     subscribeArrivals: store.subscribeArrivals,

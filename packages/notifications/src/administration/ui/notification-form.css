@@ -311,7 +311,7 @@
 
 .c-notification-form__publication {
   position: sticky;
-  top: calc(var(--workshop-header-block-size, 4.5rem) + var(--space-3));
+  top: calc(var(--workshop-header-block-size) + var(--space-3));
   min-width: 0;
 }
 

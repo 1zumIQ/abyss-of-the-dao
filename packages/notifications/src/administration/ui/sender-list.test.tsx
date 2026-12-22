@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   adminMessageListCodec,
   adminSenderListCodec,
+  notificationErrorCodec,
   pauseSenderCommandCodec,
   retractNotificationsCommandCodec,
   retractNotificationsResultCodec,
@@ -100,7 +101,9 @@ describe('notification senders', () => {
     mount();
     await senderRows();
 
-    expect(screen.queryByRole('button', { name: new RegExp(`^${t('new')}`, 'u') })).not.toBeInTheDocument();
+    for (const name of [t('newAnnouncement'), t('newMessage')]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
   });
 
   // A person sends by hand from New message, so their row reads Manual and has no switch.
@@ -156,6 +159,29 @@ describe('notification senders', () => {
       .toContain(t('retracted', { count: '5' })));
     expect(retractNotificationsCommandCodec.decode(calls.find((call) => call.method === 'POST')!.body).data.target)
       .toEqual({ type: 'batch', batchId });
+  });
+
+  it('keeps the dialog and refreshes the lists when a later round of a retraction fails', async () => {
+    let round = 0;
+    const calls = serve((call) => {
+      if (call.method !== 'POST') return undefined;
+      round += 1;
+      return round === 1
+        ? Response.json(retractNotificationsResultCodec.encode({ retracted: 3, remaining: true }))
+        : Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503 });
+    });
+    mount();
+    await senderRows();
+    fireEvent.pointerDown(screen.getByRole('button', { name: t('moreFor', { title: baize.name }) }), { button: 0, ctrlKey: false });
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: t('retractLastSend') }));
+    const dialog = await screen.findByRole('dialog', { name: t('retractHeading', { count: '5' }) });
+    const reads = () => calls.filter((call) => call.method === 'GET').length;
+    const before = reads();
+    fireEvent.click(within(dialog).getByRole('button', { name: t('retract') }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(t('retractUnconfirmed'));
+    // The first round removed messages, so the counts behind the dialog are stale.
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 
   it('opens a sender’s messages from its name', async () => {

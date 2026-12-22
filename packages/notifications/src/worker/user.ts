@@ -7,6 +7,7 @@ import {
   NOTIFICATION_SHARED_FEED_NAME,
   notificationUserRequestSchema,
   type NotificationMark,
+  type NotificationUserFrame,
   type NotificationUserRequest,
   type NotificationUserSnapshot,
 } from '@daoyuan/notifications/contracts';
@@ -32,7 +33,7 @@ function toMark(row: MarkRow): NotificationMark {
  * One account's read and dismiss marks. It does not know notice contents or
  * deadlines: a tampered client can only silence or hide its own reminders.
  */
-export class NotificationUser extends NotificationSocketObject<NotificationUserEnvironment, NotificationUserRequest> {
+export class NotificationUser extends NotificationSocketObject<NotificationUserEnvironment, NotificationUserRequest, NotificationUserFrame> {
   protected override readonly requestSchema = notificationUserRequestSchema;
 
   constructor(context: DurableObjectState, environment: NotificationUserEnvironment) {
@@ -48,8 +49,8 @@ export class NotificationUser extends NotificationSocketObject<NotificationUserE
     `);
   }
 
-  protected override hello(): NotificationUserSnapshot {
-    return this.snapshot();
+  protected override hello(): Extract<NotificationUserFrame, { type: 'hello' }> {
+    return { type: 'hello', ...this.snapshot() };
   }
 
   protected override handle(request: NotificationUserRequest): unknown {
@@ -86,7 +87,7 @@ export class NotificationUser extends NotificationSocketObject<NotificationUserE
       NOTIFICATION_MARK_LIMIT,
     );
     const mark = toMark(row);
-    this.broadcast(JSON.stringify({ type: 'mark', mark }));
+    this.broadcast({ type: 'mark', mark });
     this.forward(mark);
     return mark;
   }

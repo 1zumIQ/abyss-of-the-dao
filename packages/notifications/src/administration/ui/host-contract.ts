@@ -3,7 +3,6 @@ import type { ComponentType, ReactNode } from 'react';
 import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import type { RequestFailureReason, RequestFailureStage } from '@daoyuan/monitoring/request-failure';
 import type { RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
-import type { DiagnosticsUpload } from '@daoyuan/ui/diagnostics-upload';
 
 /** Transport facts of a failed administration request. */
 export type NotificationAdministrationFailureFacts = Readonly<{
@@ -27,26 +26,6 @@ export type NotificationAdministrationFailedRequest = Readonly<{
   lifetime?: RequestLifetimeFacts;
   /** The write's known state effect; absent for a read. */
   outcome?: FailureOutcome;
-}>;
-
-/** Copyable facts of a failed request, as the delivery presents them. */
-export type NotificationAdministrationFailureDetails = Readonly<{
-  /** The reference: the diagnostic ID the copied report and any uploaded event share. */
-  failureId?: string | null;
-  /** The response's server failure ID, when it differs from the reference. */
-  serverFailureId?: string | null;
-  code?: string | null;
-  operation?: string | null;
-  stage?: string | null;
-  reason?: string | null;
-  httpStatus?: number | null;
-  outcome?: FailureOutcome | null;
-  /** When the failure was first described, in epoch milliseconds. */
-  occurredAt?: number | null;
-  /** The failed request's error, whose cause chain the report lists by names and codes. */
-  error?: unknown;
-  /** Sends this failure under the reference once the user turns diagnostics on. */
-  upload?: DiagnosticsUpload | null;
 }>;
 
 /**
@@ -105,18 +84,16 @@ export type NotificationAdministrationHost = Readonly<{
     onRetry(): void;
     children: ReactNode;
   }>>;
-  /** Copyable diagnostics of one failure. */
-  FailureDetails: ComponentType<NotificationAdministrationFailureDetails>;
+  /**
+   * Copyable diagnostics of one failure as `recordFailure` filed it. `failure` is the same object for
+   * every render, so the delivery keeps one reference for it.
+   */
+  FailureDetails: ComponentType<Readonly<{ failure: NotificationAdministrationFailureFacts & Error }>>;
   /** Identity of the signed-in session; management state resets when it changes. */
   useSessionKey(): string | null;
   /**
    * Files a failed request once, by the delivery's own rule for what is reported and what a surface
-   * only shows. `error` is the object later handed to `describeFailure` and the data failure states.
+   * only shows. `error` is the object later handed to `FailureDetails` and the data failure states.
    */
   recordFailure(error: NotificationAdministrationFailureFacts & Error, request: NotificationAdministrationFailedRequest): void;
-  /**
-   * The copyable details of a failure as `recordFailure` filed it, with the per-failure send that
-   * uploads it under their reference. `failure` is the same object for every render.
-   */
-  describeFailure(failure: NotificationAdministrationFailureFacts & Error): NotificationAdministrationFailureDetails;
 }>;

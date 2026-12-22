@@ -47,8 +47,16 @@ describe('parseDeploymentInput', () => {
     expect(parse).not.toThrow(short);
   });
 
+  it('rejects a secret the running Worker would reject', () => {
+    // Decodes to 32 bytes, but the last character has nonzero spare bits.
+    const nonCanonical = `${'A'.repeat(42)}B=`;
+    const parse = () => parseDeploymentInput('preview', { ...input('preview'), DAOYUAN_AUTH_SESSION_SECRET: nonCanonical });
+    expect(parse).toThrow('- DAOYUAN_AUTH_SESSION_SECRET');
+    expect(parse).not.toThrow(nonCanonical);
+  });
+
   it('rejects variables this Worker does not use', () => {
-    expect(() => parseDeploymentInput('preview', { ...input('preview'), KV_REST_API_TOKEN: 'value' })).toThrow('Invalid Cloudflare deployment input');
+    expect(() => parseDeploymentInput('preview', { ...input('preview'), KV_REST_API_TOKEN: 'value' })).toThrow(/^- KV_REST_API_TOKEN$/mu);
   });
 });
 

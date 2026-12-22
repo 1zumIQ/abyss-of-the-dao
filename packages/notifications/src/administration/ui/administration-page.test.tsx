@@ -247,6 +247,20 @@ describe('notification management', () => {
     expect(screen.getByRole('button', { name: `More for ${notification.title}` })).toBeEnabled();
   });
 
+  it('closes an open row menu when a refresh fails, so it cannot act on stale rows', async () => {
+    vi.stubGlobal('fetch', async (path: string) => (path.includes('polls=') ? unavailable() : announcements()));
+    mount();
+    await screen.findByText(notification.title);
+    openRowMenu(notification.title);
+    expect(screen.getByRole('menuitem', { name: t('delete') })).toBeVisible();
+
+    // The open menu hides the page from assistive technology while the filter still answers.
+    fireEvent.click(screen.getByRole('button', { name: t('pollsEnded'), hidden: true }));
+    await screen.findByRole('alert', { hidden: true });
+
+    await waitFor(() => expect(screen.queryByRole('menuitem')).not.toBeInTheDocument());
+  });
+
   it('keeps a failed deletion visible and allows retrying the same item', async () => {
     let attempts = 0;
     vi.stubGlobal('fetch', async (path: string, options?: RequestInit) => {

@@ -1,12 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import useSWR, { useSWRConfig } from 'swr';
+import useSWR from 'swr';
 import { Bot, Inbox, Undo2, UserRound, Workflow } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
 import { DropdownMenuItem } from '@daoyuan/ui/dropdown-menu';
+import { ListRowMenu } from '@daoyuan/ui/list-controls';
 import type { AdminSenderList } from '@daoyuan/notifications/contracts';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -14,7 +14,6 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   AdministrationDot,
-  AdministrationRowMenu,
   AdministrationTable,
   useAdministrationDateFormat,
   useAdministrationNumberFormat,
@@ -23,6 +22,7 @@ import { NotificationAdministrationClientError } from './client';
 import { useNotificationAdministration } from './host';
 import { accessFailureOf, ListState, type NotificationListProps } from './list-state';
 import { messages } from './messages';
+import { RetractedNotice, RetractionDialog, useRetraction } from './retraction';
 
 type SenderRow = AdminSenderList['items'][number];
 
@@ -47,17 +47,15 @@ export function SenderList({ busy, renderTabs, onAccessFailure, onShowSender }: 
   const date = useAdministrationDateFormat();
   const number = useAdministrationNumberFormat();
   const { client, host: { FailureDetails } } = useNotificationAdministration();
-  const { mutate } = useSWRConfig();
   const state = useSWR(['notification-administration', 'senders'], () => client.loadSenders(), {
     refreshInterval: 0, shouldRetryOnError: false, revalidateOnFocus: false, keepPreviousData: true,
   });
   const [toggling, setToggling] = useState<string | null>(null);
   const [toggleError, setToggleError] = useState<unknown>(null);
-  const [retraction, setRetraction] = useState<SenderRow | null>(null);
-  const [retracting, setRetracting] = useState(false);
-  const [retractError, setRetractError] = useState<unknown>(null);
-  const [retracted, setRetracted] = useState<number | null>(null);
+  const retraction = useRetraction({ onAccessFailure });
   const data = state.data;
+  // A failed refresh pauses the rows, so a menu left open must not act on them.
+  const paused = busy || state.error !== undefined;
 
   function toggle(row: SenderRow) {
     return runPromise(Effect.gen(function* () {
@@ -78,35 +76,14 @@ export function SenderList({ busy, renderTabs, onAccessFailure, onShowSender }: 
     }));
   }
 
-  function retractBatch() {
-    return runPromise(Effect.gen(function* () {
-      const batch = retraction?.lastBatch;
-      if (!batch || retracting) return;
-      setRetracting(true);
-      setRetractError(null);
-      yield* Effect.gen(function* () {
-        let total = 0;
-        for (let round = 0; round < 100; round += 1) {
-          const result = yield* awaitPort(client.retractNotifications({ target: { type: 'batch', batchId: batch.batchId } }));
-          total += result.retracted;
-          if (!result.remaining) break;
-        }
-        setRetraction(null);
-        setRetracted(total);
-        void mutate((key) => Array.isArray(key) && key[0] === 'notification-administration');
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.catch((error) => Effect.sync(() => {
-          const failure = accessFailureOf(error);
-          if (failure) onAccessFailure(failure); else setRetractError(error);
-        })),
-        Effect.ensuring(Effect.sync(() => { setRetracting(false); })),
-      );
-    }));
+  function askRetractLatest(row: SenderRow, batch: NonNullable<SenderRow['lastBatch']>) {
+    retraction.ask({
+      target: { type: 'batch', batchId: batch.batchId },
+      heading: copy('retractHeading', { count: number(batch.count) }),
+      description: copy('retractLastSendDescription', { name: row.sender.name, date: date(batch.sentAt) }),
+    });
   }
 
-  const toggleDetails = client.failureDetails(toggleError);
-  const retractDetails = client.failureDetails(retractError);
   return <ListState
     state={state}
     onAccessFailure={onAccessFailure}
@@ -116,9 +93,9 @@ export function SenderList({ busy, renderTabs, onAccessFailure, onShowSender }: 
     </> : null}
   >
     {data ? <>
-      {retracted !== null ? <p className="c-workshop-notice" data-tone="success" role="status">{copy('retracted', { count: number(retracted) })}</p> : null}
+      <RetractedNotice retracted={retraction.retracted} />
       {toggleError ? <p className="c-workshop-notice" data-tone="error" role="alert">{copy('pauseFailed')}</p> : null}
-      {toggleDetails ? <FailureDetails {...toggleDetails} /> : null}
+      {toggleError instanceof NotificationAdministrationClientError ? <FailureDetails failure={toggleError} /> : null}
       {data.items.length === 0 ? <div className="c-empty">
         <Inbox aria-hidden="true" className="c-empty__icon" />
         <h3 className="c-empty__title">{copy('emptySendersTitle')}</h3>
@@ -165,12 +142,12 @@ export function SenderList({ busy, renderTabs, onAccessFailure, onShowSender }: 
                     aria-label={copy(row.paused ? 'resumeSender' : 'pauseSender', { name: row.sender.name })}
                     onClick={() => { void toggle(row); }}
                   >{copy(row.paused ? 'resume' : 'pause')}</Button>}
-                  <AdministrationRowMenu label={copy('moreFor', { title: row.sender.name })} disabled={busy}>
+                  <ListRowMenu label={copy('moreFor', { title: row.sender.name })} disabled={paused}>
                     <DropdownMenuItem onSelect={() => onShowSender?.(row.sender.key)}><Inbox aria-hidden="true" />{copy('senderMessages')}</DropdownMenuItem>
-                    {row.lastBatch ? <DropdownMenuItem data-tone="danger" onSelect={() => { setRetractError(null); setRetracted(null); setRetraction(row); }}>
+                    {row.lastBatch ? <DropdownMenuItem data-tone="danger" onSelect={() => askRetractLatest(row, row.lastBatch!)}>
                       <Undo2 aria-hidden="true" />{copy('retractLastSend')}
                     </DropdownMenuItem> : null}
-                  </AdministrationRowMenu>
+                  </ListRowMenu>
                 </div>
               </td>
             </tr>;
@@ -178,22 +155,6 @@ export function SenderList({ busy, renderTabs, onAccessFailure, onShowSender }: 
         </tbody>
       </AdministrationTable>}
     </> : null}
-    <Dialog open={retraction !== null} onOpenChange={(open) => { if (!open && !retracting) setRetraction(null); }}>
-      <DialogContent className="c-notification-management__dialog" showCloseButton={!retracting}>
-        <DialogTitle>{copy('retractHeading', { count: number(retraction?.lastBatch?.count ?? 0) })}</DialogTitle>
-        <DialogDescription>
-          {retraction?.lastBatch ? copy('retractLastSendDescription', { name: retraction.sender.name, date: date(retraction.lastBatch.sentAt) }) : null}
-          {' '}{copy('retractDescription')}
-        </DialogDescription>
-        {retractError ? <p className="c-feedback-text" data-tone="error" role="alert">
-          {copy(retractError instanceof NotificationAdministrationClientError && retractError.outcomeUnknown ? 'retractUnconfirmed' : 'retractFailed')}
-        </p> : null}
-        {retractDetails ? <FailureDetails {...retractDetails} /> : null}
-        <div className="c-notification-management__actions">
-          <Button variant="outline" disabled={retracting} onClick={() => setRetraction(null)}>{copy('cancel')}</Button>
-          <Button variant="destructive" disabled={retracting} onClick={() => { void retractBatch(); }}>{copy(retracting ? 'retracting' : 'retract')}</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <RetractionDialog retraction={retraction} />
   </ListState>;
 }

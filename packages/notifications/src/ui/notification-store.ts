@@ -11,7 +11,7 @@ import { listen } from '@daoyuan/effect-kit/dom';
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   NOTIFICATION_PATHS,
-  compareNotificationReminderFacts,
+  compareNotificationReminders,
   getNotificationStage,
   notificationDetailResponseSchema,
   notificationFeedFrameSchema,
@@ -23,11 +23,13 @@ import {
   type NotificationDetails,
   type NotificationFeedFrame,
   type NotificationFeedPage,
+  type NotificationFeedRequest,
   type NotificationMark,
   type NotificationReadStage,
   type NotificationRow,
   type NotificationSummary,
   type NotificationUserFrame,
+  type NotificationUserRequest,
   type NotificationUserSnapshot,
   type VoteNotificationCommand,
 } from '@daoyuan/notifications/contracts';
@@ -42,8 +44,6 @@ import {
 
 const CONNECT_DELAY_MS = 3_000;
 const ARRIVAL_FLUSH_MS = 200;
-/** Platform timers overflow past this; a later deadline is re-armed when the timer fires. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 const BADGE_KEY = 'daoyuan:notification-badge';
 const cachedBadgeSchema = z.object({ scope: z.string(), count: z.number().int().nonnegative() });
 
@@ -87,8 +87,8 @@ export type NotificationStoreView = Readonly<{
 export class NotificationStore {
   private readonly listeners = new Set<() => void>();
   private readonly arrivalListeners = new Set<ArrivalListener>();
-  private readonly feed: NotificationChannel<NotificationFeedFrame>;
-  private readonly user: NotificationChannel<NotificationUserFrame>;
+  private readonly feed: NotificationChannel<NotificationFeedFrame, NotificationFeedRequest>;
+  private readonly user: NotificationChannel<NotificationUserFrame, NotificationUserRequest>;
 
   private rows = new Map<string, FeedRow>();
   private marks = new Map<string, NotificationMark>();
@@ -229,9 +229,8 @@ export class NotificationStore {
     return this.wallClock();
   }
 
-  private now(): number {
-    return this.wallNow() + this.clockOffset;
-  }
+  /** The server's clock, by which every notice's stage and voting progress is read. */
+  readonly now = (): number => this.wallNow() + this.clockOffset;
 
   private receiveFeed(frame: Exclude<NotificationFeedFrame, Readonly<{ type: 'res' }>>): void {
     switch (frame.type) {
@@ -353,10 +352,7 @@ export class NotificationStore {
     const visible = (id: string) => !this.marks.get(id)?.dismissed;
     const windowRows = [...this.rows.values()].filter((row) => visible(row.id));
     const windowItems = ready
-      ? windowRows.map((row) => this.toSummary(row, now, true)).sort((left, right) => compareNotificationReminderFacts(
-        { ...left, voting: left.pollCount > 0, stage: left.currentStage },
-        { ...right, voting: right.pollCount > 0, stage: right.currentStage },
-      ))
+      ? windowRows.map((row) => this.toSummary(row, now, true)).sort(compareNotificationReminders)
       : [];
     const historyItems = this.history
       .filter((row) => visible(row.id) && !this.rows.has(row.id))
@@ -416,7 +412,7 @@ export class NotificationStore {
       if (this.detailId && passed(this.rows.get(this.detailId))) this.rereadInBackground(this.detailId);
       this.publish();
     });
-    FiberHandle.setUnsafe(run.deadline, fork(Effect.delay(reached, Math.min(nearest - now, MAX_TIMER_MS)), { runner: this.runner }));
+    FiberHandle.setUnsafe(run.deadline, fork(Effect.delay(reached, nearest - now), { runner: this.runner }));
   }
 
   private readCachedBadge(): number | null {

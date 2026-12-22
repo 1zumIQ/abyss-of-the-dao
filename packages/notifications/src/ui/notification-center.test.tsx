@@ -319,7 +319,8 @@ describe('Notification center', () => {
   });
 
   it('keeps open voting notifications visible until their deadline permits dismissing them', async () => {
-    server.seed(details({ closesAt: localNow() + 60_000 }));
+    // Within one heartbeat: a longer single jump would drop the live socket mid-way.
+    server.seed(details({ closesAt: localNow() + 30_000 }));
     render(<Center />);
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     const dismiss = await screen.findByRole('button', { name: /^Dismiss notification:/ });
@@ -327,7 +328,7 @@ describe('Notification center', () => {
     fireEvent.click(dismiss);
     expect(screen.getByRole('button', { name: /^Weekly vote/ })).toBeTruthy();
     expect(server.requestsOf('dismiss')).toEqual([]);
-    await advance(60_000);
+    await advance(30_000);
     await waitFor(() => expect(screen.getByRole('button', { name: /^Dismiss notification:/ })).toHaveProperty('disabled', false));
   });
 
@@ -867,15 +868,15 @@ describe('Notification center', () => {
 
     const preview = await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 1', number: '1' }) });
     expect(within(preview).getByText('1 / 14')).toBeTruthy();
-    expect(within(preview).getByRole('button', { name: t('previousImage') })).toHaveProperty('disabled', true);
+    expect(within(preview).getByRole('button', { name: tUi('previousImage') })).toHaveProperty('disabled', true);
 
     fireEvent.keyDown(preview, { key: 'ArrowRight' });
     expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 1', number: '2' }) })).toBeTruthy();
 
     // Button navigation crosses option boundaries within the flattened gallery
     // (options are listed in ranked order: Theme 1, 3, 4, 2).
-    fireEvent.click(within(preview).getByRole('button', { name: t('nextImage') }));
-    fireEvent.click(within(preview).getByRole('button', { name: t('nextImage') }));
+    fireEvent.click(within(preview).getByRole('button', { name: tUi('nextImage') }));
+    fireEvent.click(within(preview).getByRole('button', { name: tUi('nextImage') }));
     expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 3', number: '1' }) })).toBeTruthy();
     expect(within(preview).getByText('4 / 14')).toBeTruthy();
 
@@ -898,8 +899,8 @@ describe('Notification center', () => {
     fireEvent.click(within(poll).getByRole('button', { name: t('optionImage', { label: 'Theme 2', number: '2' }) }));
     const last = await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 2', number: '2' }) });
     expect(within(last).getByText('14 / 14')).toBeTruthy();
-    expect(within(last).getByRole('button', { name: t('nextImage') })).toHaveProperty('disabled', true);
-    fireEvent.click(within(last).getByRole('button', { name: t('previousImage') }));
+    expect(within(last).getByRole('button', { name: tUi('nextImage') })).toHaveProperty('disabled', true);
+    fireEvent.click(within(last).getByRole('button', { name: tUi('previousImage') }));
     expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 2', number: '1' }) })).toBeTruthy();
   });
 
@@ -913,6 +914,19 @@ describe('Notification center', () => {
     expect(within(poll).queryByRole('button', { name: t('submit') })).toBeNull();
     fireEvent.click(within(poll).getByRole('button', { name: t('optionImage', { label: 'Theme 4', number: '5' }) }));
     expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 4', number: '5' }) })).toBeTruthy();
+  });
+
+  it('keeps voting open by the server clock when this device runs ahead of it', async () => {
+    const hour = 3_600_000;
+    server.clockSkew = -hour;
+    const now = localNow();
+    server.seed(details({ title: 'Still open', closesAt: now - hour / 2 }), { publishedAt: now - 3 * hour / 2 });
+    render(<Center />);
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    const entry = await screen.findByRole('button', { name: /^Still open/ });
+    expect(within(entry).getByRole('progressbar', { name: t('votingProgress') }).getAttribute('aria-valuenow')).toBe('50');
+    fireEvent.click(entry);
+    expect(await screen.findByRole('radio', { name: 'Forest' })).toHaveProperty('disabled', false);
   });
 
   it('shows voting progress for read and unread open polls, and omits it once closed', async () => {

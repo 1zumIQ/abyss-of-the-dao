@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
-import { withoutApplicationVariables } from '@daoyuan/workers-builds/environment';
+import { targetSchema, type Target } from '@daoyuan/cli/target';
+import { withoutApplicationVariables, wranglerPublishEnvironment } from '@daoyuan/workers-builds/environment';
 import { assertWorkersBuildNodeRuntime } from '@daoyuan/workers-builds/node-runtime';
 import { readWranglerSource, wranglerTargetEnvironment } from '@daoyuan/workers-builds/wrangler-source';
 import { z } from 'zod';
@@ -15,13 +16,10 @@ import { notificationWranglerConfig } from './run-wrangler';
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
 const actionSchema = z.enum(['prepare', 'deploy', 'upload']);
-const targetSchema = z.enum(['preview', 'production']);
-
-type WorkersBuildTarget = z.infer<typeof targetSchema>;
 
 const applicationVariablePrefixes = Object.freeze(['CLOUDFLARE_', 'DAOYUAN_']);
 
-export function parseWorkersBuildTarget(environment: Readonly<Record<string, string | undefined>>): WorkersBuildTarget {
+export function parseWorkersBuildTarget(environment: Readonly<Record<string, string | undefined>>): Target {
   const parsed = targetSchema.safeParse(environment.DAOYUAN_ENVIRONMENT);
   if (!parsed.success) throw new Error('Invalid Notification Worker Workers Builds input');
   return parsed.data;
@@ -33,14 +31,14 @@ export function workersBuildCheckEnvironment(source: Readonly<NodeJS.ProcessEnv>
 }
 
 /** `keep_vars` retains the session secret, so these commands need no deployment input. */
-export function wranglerArguments(target: WorkersBuildTarget, action: 'prepare' | 'deploy' | 'upload'): string[] {
+export function wranglerArguments(target: Target, action: 'prepare' | 'deploy' | 'upload'): string[] {
   const environment = `--env=${wranglerTargetEnvironment(readWranglerSource(projectRoot), target)}`;
   if (action === 'prepare') return ['deploy', '--dry-run', '--outdir', 'dist', environment];
   return action === 'deploy' ? ['deploy', environment] : ['versions', 'upload', environment];
 }
 
 async function runBuildWrangler(
-  target: WorkersBuildTarget,
+  target: Target,
   action: 'prepare' | 'deploy' | 'upload',
   environment: NodeJS.ProcessEnv,
 ): Promise<void> {
@@ -60,7 +58,7 @@ async function runBuildWrangler(
   }
 }
 
-async function prepare(target: WorkersBuildTarget): Promise<void> {
+async function prepare(target: Target): Promise<void> {
   const environment = workersBuildCheckEnvironment(process.env);
   await runCommand(
     resolve(monorepoRoot, 'node_modules/.bin/turbo'),
@@ -70,12 +68,8 @@ async function prepare(target: WorkersBuildTarget): Promise<void> {
   await runBuildWrangler(target, 'prepare', environment);
 }
 
-async function publish(target: WorkersBuildTarget, action: 'deploy' | 'upload'): Promise<void> {
-  await runBuildWrangler(target, action, {
-    ...process.env,
-    CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
-    CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
-  });
+async function publish(target: Target, action: 'deploy' | 'upload'): Promise<void> {
+  await runBuildWrangler(target, action, wranglerPublishEnvironment(process.env));
 }
 
 async function main(): Promise<void> {

@@ -2,6 +2,7 @@
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/ui/tailwind-theme.css";
 @import "@daoyuan/ui/dialog.css";
+@import "@daoyuan/ui/image-lightbox.css";
 @import "@daoyuan/ui/drawer.css";
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/notifications/notification-center.css";
