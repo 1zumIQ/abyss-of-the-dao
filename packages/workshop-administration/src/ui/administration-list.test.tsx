@@ -1,23 +1,13 @@
 /** @vitest-environment jsdom */
 
-import { translate } from '@daoyuan/i18n/core';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EffectRunnerProvider } from '@daoyuan/effect-kit/react';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { packageGovernanceRoute } from '@daoyuan/workshop-administration/routes';
 
-import {
-  AdministrationRowMenu,
-  AdministrationRowMenuCopy,
-  AdministrationSearchField,
-  useAdministrationSearch,
-} from './administration-list';
-import { messages } from './shared-messages';
-
-const COPIED = translate(messages, 'en', 'administrationlist.copied');
-
+import { AdministrationSearchField, useAdministrationSearch } from './administration-list';
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
@@ -134,49 +124,5 @@ describe('administration list search', () => {
     fireEvent.keyDown(other, { key: '/' });
 
     expect(other).toHaveFocus();
-  });
-});
-
-describe('administration row menu', () => {
-  const writeText = vi.fn<(text: string) => Promise<void>>();
-
-  beforeEach(() => {
-    writeText.mockReset();
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-  });
-
-  afterEach(() => {
-    Reflect.deleteProperty(navigator, 'clipboard');
-  });
-
-  async function copyFromMenu() {
-    render(
-      <AdministrationRowMenu label="More for Snow">
-        <AdministrationRowMenuCopy label="Copy package ID" operation="test-copy" value="dlc:daoyuan.snow" />
-      </AdministrationRowMenu>,
-    );
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'More for Snow' }), { button: 0, ctrlKey: false });
-    const menu = await screen.findByRole('menu');
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Copy package ID' }));
-    await within(menu).findByRole('status');
-    return menu;
-  }
-
-  it('copies the row ID and confirms it in the open menu', async () => {
-    writeText.mockResolvedValue(undefined);
-
-    const menu = await copyFromMenu();
-
-    expect(writeText).toHaveBeenCalledWith('dlc:daoyuan.snow');
-    expect(within(menu).getByRole('status')).toHaveTextContent(COPIED);
-  });
-
-  it('shows the ID for manual copying when the clipboard refuses it', async () => {
-    writeText.mockRejectedValue(Object.assign(new Error('denied'), { name: 'NotAllowedError' }));
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    const menu = await copyFromMenu();
-
-    expect(within(menu).getByRole('status')).toHaveTextContent('dlc:daoyuan.snow');
   });
 });

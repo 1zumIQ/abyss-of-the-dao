@@ -39,6 +39,8 @@ export default {
       'ui.clipboard',
       'ui.dialog',
       'ui.dropdown-menu',
+      'ui.identity-tone',
+      'ui.list-controls',
       'ui.field',
       'schema.text',
       'ui.code-point-limit',
@@ -59,6 +61,7 @@ export default {
     'workshop-administration.routes': [
       'domain.mod-content',
       'workshop-administration.domain',
+      'workshop-governance.identity.domain',
       'workshop-governance.moderation.domain',
     ],
     'workshop-administration.server': [
@@ -72,6 +75,7 @@ export default {
       'effect-kit.ports',
       'effect-kit.run',
       'monitoring.tracing',
+      'schema.runtime-environment',
       'schema.workshop-runtime-environment',
       'workshop-administration.domain',
       'workshop-governance.identity.domain',
@@ -90,6 +94,5 @@ export default {
       'workshop-governance.moderation.domain',
     ],
   },
-  srcTopLevelRoots: [root],
   strictSourceRoots: [root],
 } satisfies WorkspaceBoundaries;

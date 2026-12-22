@@ -1,0 +1,120 @@
+/* The Workshop document: what every page inherits before its own styles. Workshop consumes the shared
+   design tokens from @daoyuan/ui/tokens.css and adds only its layout widths and font aliases. The site uses two breakpoints:
+   - Mobile: < 40rem
+   - Desktop: >= 64rem; 40–64rem is transitional, with flexible component sizing. */
+:root {
+  --font-sans: var(--font-family-sans);
+  --font-serif: var(--font-family-serif);
+
+  --workshop-max: 76rem;
+  --workshop-reading: 52rem;
+  --workshop-gutter: clamp(1rem, 3vw, 2rem);
+}
+
+/* Instant by default so Back restores the saved scroll position without replaying a scroll from the top;
+ * in-page jumps animate on their own (InPageAnchor). */
+html {
+  min-width: 0;
+  background: var(--bg);
+  scroll-behavior: auto;
+}
+
+/* Local interaction transitions leave the surrounding controls live. */
+::view-transition-old(root) {
+  display: none;
+}
+
+::view-transition-new(root) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+body {
+  min-width: 0;
+  min-height: 100dvh;
+  margin: 0;
+  color: var(--text);
+  background: var(--bg);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+}
+
+@media (max-width: 40rem) {
+  html,
+  body {
+    scrollbar-width: none;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Borders and outlines default to the theme's line colour, as on the Wiki; without it Tailwind's bare `border`
+   falls back to currentColor and popovers get a bright outline. */
+@layer base {
+  * {
+    border-color: var(--border);
+    outline-color: color-mix(in srgb, var(--ring), transparent 50%);
+  }
+}
+
+a {
+  text-decoration: none;
+}
+
+/* Tailwind preflight owns form-control typography through `font: inherit` in
+   @layer base. Unlayered rules would override text-* utilities and make buttons
+   inherit the body font size. */
+
+code,
+pre {
+  font-family: var(--font-mono);
+}
+
+::selection {
+  color: var(--primary-foreground);
+  background: var(--gold-bright);
+}
+
+:focus-visible:not([data-slot="input-group-control"]) {
+  outline: 0.125rem solid var(--gold-bright);
+  outline-offset: 0.1875rem;
+}
+
+@media (forced-colors: active) {
+  body {
+    color: CanvasText;
+    background: Canvas;
+  }
+
+  :focus-visible:not([data-slot="input-group-control"]),
+  [data-slot="input-group"]:has(> [data-slot="input-group-control"]:focus-visible) {
+    outline: 0.125rem solid Highlight;
+    outline-offset: 0.1875rem;
+  }
+}

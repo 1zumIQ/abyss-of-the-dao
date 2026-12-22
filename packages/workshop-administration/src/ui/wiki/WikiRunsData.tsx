@@ -1,5 +1,5 @@
 'use client';
-import { translate } from '@daoyuan/i18n/core';
+import { selectMessage } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { useWorkshopDataReload } from '@daoyuan/workshop-client/data';
@@ -44,7 +44,7 @@ export function WikiRunsData({ query }: Readonly<{ query: WikiRunsQuery }>) {
     hrefFor: (cursors) => wikiRunsAdministrationRoute({ ...query, cursor: cursors.runs }),
   });
   const search = useAdministrationSearch({
-    hrefFor: (text) => wikiRunsAdministrationRoute({ status: query.status, startedBy: query.startedBy, search: text }),
+    hrefFor: (text) => wikiRunsAdministrationRoute({ ...query, cursor: null, search: text }),
     label: t('runs.searchLabel'),
     placeholder: t('runs.searchPlaceholder'),
     value: query.search,
@@ -102,14 +102,7 @@ export function WikiRunsData({ query }: Readonly<{ query: WikiRunsQuery }>) {
         initialScope="missing"
         onOpenChange={setGenerateOpen}
         onStarted={(count) => {
-          const values = { count: number(count) };
-          setStarted({
-            tone: 'success',
-            text: {
-              en: translate(messages, 'en', 'generate.started', values),
-              zh: translate(messages, 'zh', 'generate.started', values),
-            },
-          });
+          setStarted({ tone: 'success', text: selectMessage(messages, 'generate.started', { count: number(count) }) });
           void reloadRuns();
         }}
         open={generateOpen}

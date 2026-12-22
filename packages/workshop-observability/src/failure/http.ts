@@ -1,13 +1,7 @@
-import type {
-  SanitizedWorkshopError,
-  WorkshopFailureOutcome,
-  WorkshopFailureSubsystem,
-} from './contract';
+import type { WorkshopFailureContext, WorkshopFailureSubsystem } from './contract';
 import { sanitizedWorkshopFailureSchema } from './contract';
-import { setFailureIdHeaders } from '@daoyuan/monitoring/failure-reference';
+import { readFailureIdHeader, setFailureIdHeaders } from '@daoyuan/monitoring/failure-reference';
 import { recordedFailureId } from '@daoyuan/monitoring/recorded-failures';
-
-import { readWorkshopFailureId } from './support';
 
 /** A completed HTTP rejection crossing a use-case boundary before any work begins. */
 export class WorkshopHttpRejection extends Error {
@@ -30,24 +24,15 @@ export type WorkshopHttpFailureOutcome = Readonly<{
   response: Response;
   status: number;
   code?: string;
-  workItemId?: string;
-  outcome?: WorkshopFailureOutcome;
-  errorProjection?: SanitizedWorkshopError;
-}>;
+}> & Pick<WorkshopFailureContext, 'workItemId' | 'outcome' | 'errorProjection'>;
 
+/** A `WorkshopFailureReporter` as a route calls it: with the status it answers. */
 export type WorkshopHttpFailureReporter = (
   error: unknown,
-  context: Readonly<{
-    boundary: 'http';
-    subsystem: WorkshopFailureSubsystem;
-    operation: string;
-    httpStatus: number;
-    httpCode?: string;
-    workItemId?: string;
-    method?: string;
-    outcome?: WorkshopFailureOutcome;
-    errorProjection?: SanitizedWorkshopError;
-  }>,
+  context: Pick<
+    WorkshopFailureContext,
+    'subsystem' | 'operation' | 'httpCode' | 'workItemId' | 'method' | 'outcome' | 'errorProjection'
+  > & Readonly<{ boundary: 'http'; httpStatus: number }>,
   request?: Request,
 ) => unknown;
 
@@ -92,7 +77,7 @@ export function reportWorkshopHttpFailure(
     if (failureId !== null) {
       const headers = new Headers(outcome.response.headers);
       setFailureIdHeaders(headers, failureId, { legacyWorkshop: true });
-      if (readWorkshopFailureId(headers) !== null) {
+      if (readFailureIdHeader(headers) !== null) {
         return new Response(outcome.response.body, {
           status: outcome.response.status,
           statusText: outcome.response.statusText,

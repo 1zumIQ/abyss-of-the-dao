@@ -1,8 +1,7 @@
 'use client';
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
-import { useRef, useState } from 'react';
-import { v7 as uuidV7 } from 'uuid';
+import { useState } from 'react';
 
 import {
   builtinWikiCharacterFacetValues,
@@ -21,12 +20,8 @@ import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { useWorkshopDataReload } from '@daoyuan/workshop-client/data';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
 import {
-  WorkshopMutationError,
-  workshopMutationFailureDetails,
-} from '@daoyuan/workshop-client/shell/client-http';
-import {
-  WIKI_REVISION_CONFLICT_CODE,
   type WikiEntryEditorView,
   type WikiEntryRevisionCommand,
   type WikiEntryRevisionContentView,
@@ -41,8 +36,8 @@ import {
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import * as Result from 'effect/Result';
 
+import { useAdministrationMutation } from '../actions/administration-mutation';
 import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
 import { AdministrationPage } from '../admin-page';
 import { AdministrationDataState, isAdministrationRecordMissing } from '../data/AdministrationDataState';
@@ -72,10 +67,6 @@ function notice(tone: 'success' | 'error', key: keyof typeof messages.en, error?
     text: selectMessage(messages, key) satisfies LocalizedText,
     ...(error === undefined ? {} : { error, details: workshopMutationFailureDetails(error, WIKI_ENTRY_REVISION_REPORT) }),
   };
-}
-
-function isConflict(error: unknown): boolean {
-  return error instanceof WorkshopMutationError && error.code === WIKI_REVISION_CONFLICT_CODE;
 }
 
 /** The entry's public Wiki path; the Wiki is another application on this origin. */
@@ -245,10 +236,8 @@ function WikiEntryEditor({
    * head. Until then the base is ahead of the head shown, so writing stays paused.
    */
   const [restored, setRestored] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<AdministrationNoticeState | null>(null);
-  // One ID per intended action: a retry after an unknown outcome repeats it.
-  const operation = useRef<Readonly<{ intent: string; operationId: string }> | null>(null);
+  const { pending, run: runMutation } = useAdministrationMutation(reload);
   const headId = view.head?.revision.revisionId ?? null;
   const kind = view.kind;
 
@@ -287,38 +276,25 @@ function WikiEntryEditor({
   /** Runs a command; `selected` receives the revision it selected, by default the form's new base. */
   function run(action: Action, selected: (revisionId: string) => void = setBase): Promise<void> {
     return runPromise(Effect.gen(function* () {
-      if (pending) return;
-      const intent = JSON.stringify({ base, action });
-      if (operation.current?.intent !== intent) operation.current = { intent, operationId: uuidV7() };
-      const { operationId } = operation.current;
-      setPending(true);
-      yield* Effect.gen(function* () {
-        const sent = yield* Effect.result(portStep(() => selectWikiEntryRevision(view.entryId, {
-          operationId,
-          base,
-          action,
-        })));
-        if (Result.isFailure(sent)) {
-          const error = sent.failure;
-          if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) operation.current = null;
-          if (isConflict(error)) {
-            setFeedback(notice('error', 'notice.conflict'));
-            // A failed reload leaves the conflict notice; the form still holds the text. The entry
-            // read reports its own failure and its view shows it; the conflict is
-            // what this action tells the author.
-            yield* Effect.ignore(portStep(reload));
-          } else {
-            setFeedback(notice('error', 'notice.failed', error));
-          }
+      const outcome = yield* portStep(() => runMutation({ base, action }, (operationId) => (
+        selectWikiEntryRevision(view.entryId, { operationId, base, action })
+      )));
+      switch (outcome.status) {
+        case 'ignored':
           return;
-        }
-        operation.current = null;
-        selected(sent.success.revisionId);
-        setFeedback(notice('success', sent.success.publication === 'started' ? 'notice.saved' : 'notice.savedNotStarted'));
-        const reloaded = yield* Effect.result(portStep(reload));
-        // The revision is selected; only the page could not follow it.
-        if (Result.isFailure(reloaded)) setFeedback(notice('error', 'notice.savedReloadFailed', reloaded.failure));
-      }).pipe(Effect.ensuring(Effect.sync(() => setPending(false))));
+        case 'reconciling':
+          // The form still holds the text; the reload behind this shows the head it lost to.
+          setFeedback(notice('error', 'notice.conflict'));
+          return;
+        case 'failed':
+          setFeedback(notice('error', 'notice.failed', outcome.error));
+          return;
+        case 'committed':
+          selected(outcome.value.revisionId);
+          setFeedback(notice('success', outcome.value.publication === 'started' ? 'notice.saved' : 'notice.savedNotStarted'));
+          // The revision is selected; only the page could not follow it.
+          if (!(yield* portStep(() => outcome.reloaded))) setFeedback(notice('error', 'notice.savedReloadFailed'));
+      }
     }));
   }
 

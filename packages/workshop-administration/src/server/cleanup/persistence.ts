@@ -14,9 +14,8 @@ import type {
   WorkshopUploadCleanupReadModelV1,
   WorkshopUploadCleanupReprocessDataV1,
 } from '@daoyuan/workshop-administration/domain';
+import type { WorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-
-export type WorkshopCleanupAdministrationEnvironment = 'preview' | 'production';
 
 type WorkshopCleanupReprocessRegistration<Data> = Readonly<{
   data: Data;
@@ -27,32 +26,32 @@ export type WorkshopCleanupReprocessRecord = Readonly<{
   actor: WorkshopActor;
   clientRequestId: string;
   outboxId: string;
-  environment: WorkshopCleanupAdministrationEnvironment;
+  environment: WorkshopDeploymentEnvironment;
   now: Date;
 }>;
 
 export type WorkshopCleanupAdministrationPersistence<Transaction> = Readonly<{
   listUploadCleanup: (
     transaction: Transaction,
-    environment: WorkshopCleanupAdministrationEnvironment,
+    environment: WorkshopDeploymentEnvironment,
     now: Date,
     query: ListWorkshopUploadCleanupQueryV1,
   ) => Promise<WorkshopUploadCleanupReadModelV1>;
   listPrivateObjectCleanup: (
     transaction: Transaction,
-    environment: WorkshopCleanupAdministrationEnvironment,
+    environment: WorkshopDeploymentEnvironment,
     now: Date,
     query: ListWorkshopPrivateObjectCleanupQueryV1,
   ) => Promise<WorkshopPrivateObjectCleanupReadModelV2>;
   listPublicationCleanup: (
     transaction: Transaction,
-    environment: WorkshopCleanupAdministrationEnvironment,
+    environment: WorkshopDeploymentEnvironment,
     now: Date,
     query: ListWorkshopPublicationCleanupQueryV1,
   ) => Promise<WorkshopPublicationCleanupReadModelV2>;
   listScriptReviewReportCleanup: (
     transaction: Transaction,
-    environment: WorkshopCleanupAdministrationEnvironment,
+    environment: WorkshopDeploymentEnvironment,
     now: Date,
     query: ListWorkshopScriptReviewReportCleanupQueryV1,
   ) => Promise<WorkshopScriptReviewReportCleanupReadModelV2>;

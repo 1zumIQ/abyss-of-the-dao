@@ -7,7 +7,7 @@ import {
   type BrowserAuthSnapshot,
 } from '@daoyuan/auth/browser';
 import {
-  normalizeAuthReturnTo,
+  normalizeWorkshopAuthReturnTo,
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import {
@@ -33,12 +33,7 @@ import { reportWorkshopAuthFailure } from './auth-failure-reporting';
 import { resolveEmbedMode } from './use-embed-mode';
 
 export function normalizeWorkshopReturnTo(value: string): string {
-  const normalized = normalizeAuthReturnTo(value);
-  if (!normalized) return '/workshop';
-  const pathname = new URL(normalized, 'https://workshop.daoyuan.invalid').pathname;
-  return pathname === '/workshop' || pathname.startsWith('/workshop/')
-    ? normalized
-    : '/workshop';
+  return normalizeWorkshopAuthReturnTo(value) ?? '/workshop';
 }
 
 export type WorkshopAuthDialogState =

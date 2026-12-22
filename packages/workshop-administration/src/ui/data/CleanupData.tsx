@@ -17,11 +17,13 @@ import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages'
 
 import { AdministrationPage } from '../admin-page';
 import {
+  CLEANUP_LANES,
   CleanupLaneSummary,
   PrivateObjectCleanupSection,
   PublicationCleanupSection,
   ScriptReviewReportCleanupSection,
   UploadCleanupSection,
+  type CleanupLane,
 } from '../cleanup-administration';
 import {
   AdministrationDataFailure,
@@ -33,7 +35,7 @@ import {
   useAdministrationScriptReviewReportCleanup,
   useAdministrationUploadCleanup,
 } from './hooks';
-import { administrationDataInvalidations } from './keys';
+import { administrationDataKeys } from './keys';
 
 export type CleanupAdministrationQueries = Readonly<{
   uploads: ListWorkshopUploadCleanupQueryV1;
@@ -104,7 +106,7 @@ export function CleanupData({
   // Stalled lanes follow the summary in its order as panels; clear lanes fold to one line each,
   // together at the end. A lane still loading, failing or paged keeps its place among the panels.
   const laneStates = { uploads, publications, privateObjects, scriptReviewReports };
-  const clear = (lane: keyof typeof laneStates) => {
+  const clear = (lane: CleanupLane) => {
     const state = laneStates[lane];
     return state.data !== undefined
       && state.error === undefined
@@ -112,8 +114,7 @@ export function CleanupData({
       && state.data.nextCursor === null
       && pages.cursors[lane] === null;
   };
-  const laneOrder = ['uploads', 'publications', 'privateObjects', 'scriptReviewReports'] as const;
-  const sections: Readonly<Record<(typeof laneOrder)[number], ReactNode>> = {
+  const sections: Readonly<Record<CleanupLane, ReactNode>> = {
     uploads: (
       <AdministrationDataState
         key="uploads"
@@ -127,11 +128,7 @@ export function CleanupData({
           <UploadCleanupSection
             actionsDisabled={actionsDisabled}
             items={data.items}
-            onReadModelChanged={() => reload(
-              administrationDataInvalidations.uploadCleanupChanged(
-                currentQueries.uploads,
-              ),
-            )}
+            onReadModelChanged={() => reload([administrationDataKeys.uploadCleanup(currentQueries.uploads)])}
             pager={pages.pager('uploads', {
               nextCursor: data.nextCursor,
               pending: uploads.isLoading,
@@ -153,11 +150,7 @@ export function CleanupData({
           <PublicationCleanupSection
             actionsDisabled={actionsDisabled}
             items={data.items}
-            onReadModelChanged={() => reload(
-              administrationDataInvalidations.publicationCleanupChanged(
-                currentQueries.publications,
-              ),
-            )}
+            onReadModelChanged={() => reload([administrationDataKeys.publicationCleanup(currentQueries.publications)])}
             pager={pages.pager('publications', {
               nextCursor: data.nextCursor,
               pending: publications.isLoading,
@@ -179,11 +172,7 @@ export function CleanupData({
           <PrivateObjectCleanupSection
             actionsDisabled={actionsDisabled}
             items={data.items}
-            onReadModelChanged={() => reload(
-              administrationDataInvalidations.privateObjectCleanupChanged(
-                currentQueries.privateObjects,
-              ),
-            )}
+            onReadModelChanged={() => reload([administrationDataKeys.privateObjectCleanup(currentQueries.privateObjects)])}
             pager={pages.pager('privateObjects', {
               nextCursor: data.nextCursor,
               pending: privateObjects.isLoading,
@@ -205,11 +194,7 @@ export function CleanupData({
           <ScriptReviewReportCleanupSection
             actionsDisabled={actionsDisabled}
             items={data.items}
-            onReadModelChanged={() => reload(
-              administrationDataInvalidations.scriptReviewReportCleanupChanged(
-                currentQueries.scriptReviewReports,
-              ),
-            )}
+            onReadModelChanged={() => reload([administrationDataKeys.scriptReviewReportCleanup(currentQueries.scriptReviewReports)])}
             pager={pages.pager('scriptReviewReports', {
               nextCursor: data.nextCursor,
               pending: scriptReviewReports.isLoading,
@@ -247,10 +232,10 @@ export function CleanupData({
               scriptReviewReports: scriptReviewReports.data,
             }}
           />
-          {laneOrder.filter((lane) => !clear(lane)).map((lane) => sections[lane])}
-          {laneOrder.some(clear) ? (
+          {CLEANUP_LANES.filter((lane) => !clear(lane)).map((lane) => sections[lane])}
+          {CLEANUP_LANES.some(clear) ? (
             <div className="c-admin-clear-list">
-              {laneOrder.filter(clear).map((lane) => sections[lane])}
+              {CLEANUP_LANES.filter(clear).map((lane) => sections[lane])}
             </div>
           ) : null}
         </>

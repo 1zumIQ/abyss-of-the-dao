@@ -1,5 +1,5 @@
 import type { ErrorEvent, EventHint } from '@sentry/core';
-import { daoyuanFailureTags } from '@daoyuan/monitoring/failure-reference';
+import { daoyuanFailureTags, WORKSHOP_FAILURE_TAGS } from '@daoyuan/monitoring/failure-reference';
 import { isFailureRecorded } from '@daoyuan/monitoring/recorded-failures';
 import { redactSentryEventUrlQueries, sentryRuntimeFailureKind } from '@daoyuan/monitoring/sentry';
 
@@ -54,14 +54,14 @@ export function sanitizeWorkshopSentryEvent(
         hostRelease: projected.hostRelease,
         renderDigest: failure.renderDigest,
       }),
-      'workshop.failure_id': failure.failureId,
+      [WORKSHOP_FAILURE_TAGS.failureId]: failure.failureId,
       'daoyuan.runtime': failure.runtime,
       'workshop.boundary': failure.boundary,
       'workshop.subsystem': failure.subsystem,
-      'workshop.operation': failure.operation,
+      [WORKSHOP_FAILURE_TAGS.operation]: failure.operation,
       ...(failure.httpStatus === undefined ? {} : { 'workshop.http_status': String(failure.httpStatus) }),
       ...(failure.httpCode === undefined ? {} : { 'workshop.http_code': failure.httpCode }),
-      ...(failure.actionId === undefined ? {} : { 'workshop.action_id': failure.actionId }),
+      ...(failure.actionId === undefined ? {} : { [WORKSHOP_FAILURE_TAGS.actionId]: failure.actionId }),
       ...(failure.requestId === undefined ? {} : { 'workshop.request_id': failure.requestId }),
       ...(failure.executionId === undefined ? {} : { 'workshop.execution_id': failure.executionId }),
       ...(failure.workItemId === undefined ? {} : { 'workshop.work_item_id': failure.workItemId }),
@@ -69,13 +69,13 @@ export function sanitizeWorkshopSentryEvent(
       ...(failure.outcome === undefined ? {} : { 'workshop.outcome': failure.outcome }),
       ...(projected.classification === undefined ? {} : { 'workshop.classification': projected.classification }),
       ...(projected.code === undefined ? {} : { 'workshop.code': projected.code }),
-      ...(projected.phase === undefined ? {} : { 'workshop.stage': projected.phase }),
-      ...(projected.field === undefined ? {} : { 'workshop.field': projected.field }),
-      ...(projected.reason === undefined ? {} : { 'workshop.reason': projected.reason }),
+      ...(projected.phase === undefined ? {} : { [WORKSHOP_FAILURE_TAGS.stage]: projected.phase }),
+      ...(projected.field === undefined ? {} : { [WORKSHOP_FAILURE_TAGS.field]: projected.field }),
+      ...(projected.reason === undefined ? {} : { [WORKSHOP_FAILURE_TAGS.reason]: projected.reason }),
       ...(projected.providerStatus === undefined ? {} : { 'workshop.provider_status': String(projected.providerStatus) }),
-      ...(projected.origin === undefined ? {} : { 'workshop.origin': projected.origin }),
-      ...(projected.checkpoint === undefined ? {} : { 'workshop.checkpoint': projected.checkpoint }),
-      ...(projected.hostOperation === undefined ? {} : { 'workshop.host_operation': projected.hostOperation }),
+      ...(projected.origin === undefined ? {} : { [WORKSHOP_FAILURE_TAGS.origin]: projected.origin }),
+      ...(projected.checkpoint === undefined ? {} : { [WORKSHOP_FAILURE_TAGS.checkpoint]: projected.checkpoint }),
+      ...(projected.hostOperation === undefined ? {} : { [WORKSHOP_FAILURE_TAGS.hostOperation]: projected.hostOperation }),
       ...(projected.hostRelease === undefined ? {} : { 'workshop.host_release': projected.hostRelease }),
     },
     contexts: { workshop: failure, ...contexts },

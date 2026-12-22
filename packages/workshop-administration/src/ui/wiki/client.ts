@@ -1,6 +1,6 @@
 'use client';
 import useSWR from 'swr';
-import { wikiQueueParameters, wikiRunsParameters } from '@daoyuan/workshop-administration/routes';
+import { wikiQueueParameters, wikiRunsParameters, withSearch } from '@daoyuan/workshop-administration/routes';
 
 import {
   requestWorkshopData,
@@ -8,9 +8,6 @@ import {
   type WorkshopRequestReport,
 } from '@daoyuan/workshop-client/data';
 import { sendWorkshopMutation } from '@daoyuan/workshop-client/shell/client-http';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
-import * as Effect from 'effect/Effect';
 import {
   wikiBulkResponseSchema,
   wikiGenerationResponseCodec,
@@ -36,6 +33,8 @@ import {
   type WikiPackageEntriesView,
 } from '@daoyuan/workshop-administration/domain';
 
+import { envelopeData } from '../data/client';
+
 const API_ROOT = '/workshop/api/admin/wiki';
 
 /** The resources the Wiki pages read; a command reloads the ones it changed. */
@@ -57,23 +56,9 @@ export const wikiAdministrationDataKeys = Object.freeze({
   ),
 });
 
-/** Waits for one Workshop data envelope and returns its data. */
-function envelopeData<Value>(
-  request: Promise<{ readonly data: Value }>,
-): Promise<Value> {
-  return runPromise(Effect.map(awaitPort(request), (response) => response.data));
-}
-
-function withQuery(pathname: string, values: Readonly<Record<string, string | null | undefined>>): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(values)) if (value) search.set(key, value);
-  const encoded = search.toString();
-  return encoded === '' ? pathname : `${pathname}?${encoded}`;
-}
-
 function readWikiQueue(query: WikiQueueQuery): Promise<WikiQueueView> {
   return envelopeData(requestWorkshopData(
-    withQuery(`${API_ROOT}/queue`, wikiQueueParameters(query)),
+    withSearch(`${API_ROOT}/queue`, wikiQueueParameters(query)),
     wikiQueueResponseSchema,
     { subsystem: 'administration', operation: 'list_wiki_queue' },
   ));
@@ -95,7 +80,7 @@ export function useWikiRuns(query: WikiRunsQuery) {
   return useSWR<WikiRunsView, WorkshopDataError>(
     wikiAdministrationDataKeys.runs(query),
     () => envelopeData(requestWorkshopData(
-      withQuery(`${API_ROOT}/runs`, wikiRunsParameters(query)),
+      withSearch(`${API_ROOT}/runs`, wikiRunsParameters(query)),
       wikiRunsResponseSchema,
       { subsystem: 'administration', operation: 'list_wiki_generation_runs' },
     )),

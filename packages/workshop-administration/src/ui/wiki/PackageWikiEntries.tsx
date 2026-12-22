@@ -23,6 +23,7 @@ import {
 } from '../administration-list';
 import { WorkFrame } from '../work-head';
 import { messages } from './messages';
+import { WikiKindFilter } from './wiki-destination';
 import './wiki.css';
 
 type WikiPackageEntry = WikiPackageEntriesView['entries'][number];
@@ -109,15 +110,7 @@ export function PackageWikiEntries({
           <>
             <AdministrationToolbar>
               <AdministrationSearchField search={search} />
-              <AdministrationFilter
-                label={t('packages.kind')}
-                options={[
-                  { value: 'all', label: t('packages.all'), href: href({ kind: 'all' }) },
-                  { value: 'character', label: t('kind.character'), href: href({ kind: 'character' }) },
-                  { value: 'lore', label: t('kind.lore'), href: href({ kind: 'lore' }) },
-                ]}
-                value={query.kind}
-              />
+              <WikiKindFilter hrefFor={(kind) => href({ kind })} value={query.kind} />
               <AdministrationFilter
                 label={t('packages.show')}
                 options={[

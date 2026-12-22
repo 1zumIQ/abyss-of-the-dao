@@ -21,8 +21,12 @@ export const FAILURE_OUTCOMES = [
 
 export type FailureOutcome = (typeof FAILURE_OUTCOMES)[number];
 
-/** A single-token label: no spaces, so free text never becomes a tag or a grouping component. */
-const FAILURE_LABEL = /^[A-Za-z0-9_.:-]{1,128}$/u;
+/**
+ * A single-token label: no spaces, so free text never becomes a tag or a
+ * grouping component. The shipped Workshop failure record v1 accepts exactly
+ * these labels, so relaxing the pattern widens that record too.
+ */
+export const FAILURE_LABEL = /^[A-Za-z0-9_.:-]{1,128}$/u;
 
 /**
  * The reasons that say an owner did not recognise a failure. They are shown and
@@ -63,13 +67,44 @@ export type FailureFault = Readonly<{
   httpStatus?: number;
 }>;
 
+/** The nil-like failure ID an older generator used; it identifies nothing. */
+export const PLACEHOLDER_FAILURE_ID = '00000000-0000-4000-8000-000000000000';
+/** A Cloudflare Ray ID, with or without its data center. */
+export const RAY_ID = /^[0-9a-f]{16}(?:-[A-Z]{3})?$/u;
+/** A React render digest: an unsigned 32-bit decimal. */
+export const RENDER_DIGEST = /^[0-9]{1,10}$/u;
+
+export function isHttpStatus(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599;
+}
+
 /** An own data property; a getter is never run and a throwing proxy reads as absent. */
-function ownValue(error: object, key: string): unknown {
+export function ownValue(error: object, key: string): unknown {
   try {
     return Object.getOwnPropertyDescriptor(error, key)?.value;
   } catch {
     return undefined;
   }
+}
+
+/** Longer than any class hierarchy; it only stops a proxy that invents prototypes. */
+const MAX_PROTOTYPES = 64;
+
+/**
+ * The error's `name`, which most errors inherit, without running an
+ * application getter: only DOMException's native one is read. `Object` when
+ * the value states no name. A throwing proxy throws here; each report decides
+ * what it says about a value it cannot inspect.
+ */
+export function errorName(error: object): string {
+  if (typeof DOMException !== 'undefined' && error instanceof DOMException) return error.name;
+  let target: object | null = error;
+  for (let depth = 0; target !== null && depth < MAX_PROTOTYPES; depth += 1) {
+    const property = Object.getOwnPropertyDescriptor(target, 'name');
+    if (property !== undefined) return typeof property.value === 'string' ? property.value : 'Object';
+    target = Object.getPrototypeOf(target) as object | null;
+  }
+  return 'Object';
 }
 
 /** The error and the causes its report covers, nearest first. */
@@ -117,8 +152,7 @@ export function readFailureFault(error: unknown): FailureFault | undefined {
       component,
       reason: facts.reason ?? facts.code ?? facts.kind,
       ...(facts.stage === undefined ? {} : { stage: facts.stage }),
-      ...(typeof httpStatus === 'number' && Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599
-        ? { httpStatus } : {}),
+      ...(isHttpStatus(httpStatus) ? { httpStatus } : {}),
     });
   }
   return undefined;

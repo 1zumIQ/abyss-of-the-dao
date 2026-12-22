@@ -1,9 +1,7 @@
+import { WORKSHOP_MUTATION_OUTCOME_MISMATCH } from '@daoyuan/workshop-client/shell/client-http';
 import { describe, expect, it } from 'vitest';
 
-import {
-  assertModerationMutationOutcome,
-  WORKSHOP_MUTATION_OUTCOME_MISMATCH,
-} from './moderation-mutation-outcome';
+import { assertModerationMutationOutcome } from './moderation-mutation-outcome';
 
 const expected = Object.freeze({
   availability: 'yanked' as const,

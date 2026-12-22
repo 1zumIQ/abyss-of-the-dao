@@ -137,39 +137,3 @@ export const administrationDataKeys = Object.freeze({
     ] as const
   ),
 });
-
-/**
- * Successful Administration command handlers revalidate only these exact
- * resources, keeping each operation's invalidations beside its keys.
- */
-export const administrationDataInvalidations = Object.freeze({
-  publisherChanged: (
-    ...input: Parameters<typeof administrationDataKeys.publisherDetail>
-  ) => (
-    [administrationDataKeys.publisherDetail(...input)] as const
-  ),
-  packageChanged: (
-    query: Parameters<typeof administrationDataKeys.packages>[0],
-  ) => (
-    [administrationDataKeys.packages(query)] as const
-  ),
-  packageReleaseChanged: (
-    ...input: Parameters<
-      typeof administrationDataKeys.packageReleases
-    >
-  ) => (
-    [administrationDataKeys.packageReleases(...input)] as const
-  ),
-  uploadCleanupChanged: (
-    query: Parameters<typeof administrationDataKeys.uploadCleanup>[0],
-  ) => ([administrationDataKeys.uploadCleanup(query)] as const),
-  privateObjectCleanupChanged: (
-    query: Parameters<typeof administrationDataKeys.privateObjectCleanup>[0],
-  ) => ([administrationDataKeys.privateObjectCleanup(query)] as const),
-  publicationCleanupChanged: (
-    query: Parameters<typeof administrationDataKeys.publicationCleanup>[0],
-  ) => ([administrationDataKeys.publicationCleanup(query)] as const),
-  scriptReviewReportCleanupChanged: (
-    query: Parameters<typeof administrationDataKeys.scriptReviewReportCleanup>[0],
-  ) => ([administrationDataKeys.scriptReviewReportCleanup(query)] as const),
-});

@@ -145,6 +145,20 @@ describe('A work on a phone', () => {
     expect(banner.queryByText(tShared('administrationlist.copied'))).not.toBeInTheDocument();
   });
 
+  it('restarts the copy confirmation when the ID is copied again', async () => {
+    renderWork();
+    fireEvent.click(within(await openPhoneMenu()).getByRole('menuitem', { name: COPY_ID }));
+    const banner = within(screen.getByRole('banner'));
+    await banner.findByText(tShared('administrationlist.copied'));
+    await act(() => test.advance('1 second'));
+    fireEvent.click(within(await openPhoneMenu()).getByRole('menuitem', { name: COPY_ID }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+
+    await act(() => test.advance('1 second'));
+
+    expect(banner.getByText(tShared('administrationlist.copied'))).toBeInTheDocument();
+  });
+
   it('offers restoring an unlisted work, which has no public page', async () => {
     const operator = { publisherId, displayName: 'Moderator', username: 'moderator' };
     renderWork({ ...work, availability: 'withdrawn', availabilityRevision: 3, unlistedBy: operator });

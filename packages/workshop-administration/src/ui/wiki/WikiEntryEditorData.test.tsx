@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { builtinWikiCharacterFacetValues } from '@daoyuan/content/wiki-dataset/character-facets';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -174,6 +174,20 @@ describe('Wiki entry editor', () => {
       },
     }]);
     await waitFor(() => expect(server.reads()).toBe(2));
+  });
+
+  it('sends one command for a form submitted twice before it renders again', async () => {
+    const server = stubServer({ reads: [view(headId)] });
+    renderEditor();
+    const form = (await screen.findByRole('textbox', { name: t('form.body') })).closest('form')!;
+
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    expect(await screen.findByText(t('notice.saved'))).toBeInTheDocument();
+    expect(server.sent).toHaveLength(1);
   });
 
   it('keeps the text after a conflict and pauses saving until the latest revision is loaded', async () => {

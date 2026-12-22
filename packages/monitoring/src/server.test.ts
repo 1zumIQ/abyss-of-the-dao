@@ -16,7 +16,7 @@ function productionEnvironment(
   overrides: MonitoringEnvironment = {},
 ): MonitoringEnvironment {
   return Object.freeze({
-    VERCEL_ENV: 'production',
+    DAOYUAN_ENVIRONMENT: 'production',
     [PRODUCTION_READINESS_SECRET_VARIABLE]: secret,
     ...overrides,
   });
@@ -78,15 +78,15 @@ describe('healthz handler', () => {
 
 describe('Production readiness handler', () => {
   it.each([
-    [{ VERCEL_ENV: 'preview', [PRODUCTION_READINESS_SECRET_VARIABLE]: secret }],
-    [{ VERCEL_ENV: 'production' }],
+    [{ DAOYUAN_ENVIRONMENT: 'preview', [PRODUCTION_READINESS_SECRET_VARIABLE]: secret }],
+    [{ DAOYUAN_ENVIRONMENT: 'production' }],
     [{
-      VERCEL_ENV: 'production',
+      DAOYUAN_ENVIRONMENT: 'production',
       [PRODUCTION_READINESS_SECRET_VARIABLE]: 'not-a-32-byte-secret',
     }],
     // The same 32 bytes with nonzero unused bits in the final character.
     [{
-      VERCEL_ENV: 'production',
+      DAOYUAN_ENVIRONMENT: 'production',
       [PRODUCTION_READINESS_SECRET_VARIABLE]: `${secret.slice(0, -1)}d`,
     }],
   ])('fails closed before probing when Production config is unavailable', async (

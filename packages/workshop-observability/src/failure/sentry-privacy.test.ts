@@ -91,7 +91,7 @@ describe('Workshop Sentry privacy gate', () => {
       runtime: 'cloudflare-worker' as const,
       boundary: 'http' as const,
       subsystem: 'administration' as const,
-      operation: 'notifications_create',
+      operation: 'notifications_send',
       workItemId: '8ca6f7fc-fae0-4469-baf8-59b8fe076d60',
       outcome: 'unknown' as const,
       error: { kind: 'NotificationStorageError', phase: 'notification_rpc' },
@@ -103,7 +103,7 @@ describe('Workshop Sentry privacy gate', () => {
     });
     expect(event?.contexts?.workshop).toEqual(failure);
     expect(event?.fingerprint).toEqual([
-      'workshop', 'administration', 'notifications_create',
+      'workshop', 'administration', 'notifications_send',
       'NotificationStorageError', 'notification_rpc',
     ]);
   });

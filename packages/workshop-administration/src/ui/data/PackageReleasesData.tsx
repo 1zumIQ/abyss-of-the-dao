@@ -18,7 +18,7 @@ import { AdministrationPage } from '../admin-page';
 import { ReleaseGovernance } from '../release-governance';
 import { AdministrationDataState, isAdministrationRecordMissing } from './AdministrationDataState';
 import { useAdministrationPackageReleases } from './hooks';
-import { administrationDataInvalidations } from './keys';
+import { administrationDataKeys } from './keys';
 
 export function PackageReleasesData({
   packageRecordId,
@@ -73,12 +73,9 @@ export function PackageReleasesData({
         {(releases, actionsDisabled) => (
           <ReleaseGovernance
             actionsDisabled={actionsDisabled}
-            onReadModelChanged={() => reload(
-              administrationDataInvalidations.packageReleaseChanged(
-                packageRecordId,
-                { ...query, cursor: pages.cursors.releases },
-              ),
-            )}
+            onReadModelChanged={() => reload([
+              administrationDataKeys.packageReleases(packageRecordId, { ...query, cursor: pages.cursors.releases }),
+            ])}
             pager={pages.pager('releases', {
               caption: translateCopy("administrationpackagesdata.newestFirstPerPage", { count: query.limit }),
               nextCursor: releases.nextCursor,

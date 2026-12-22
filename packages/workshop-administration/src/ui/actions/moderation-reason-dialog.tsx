@@ -1,5 +1,4 @@
 'use client';
-import { WORKSHOP_MODERATION_REASON_MAX_LENGTH } from '@daoyuan/workshop-governance/moderation/domain';
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { codePointLength } from '@daoyuan/schema/text';
 import { useTranslations } from '@daoyuan/i18n/react';
@@ -120,7 +119,8 @@ type ModerationReasonFormProps = Readonly<{
   /** Whether `error` rejects the reason itself rather than the action. */
   reasonInvalid?: boolean;
   reasonLabel: string;
-  reasonMaxLength?: number;
+  /** The limit of the field the action submits, in code points. */
+  reasonMaxLength: number;
   reasonPlaceholder?: string;
   target: ModerationReasonTarget;
 }>;
@@ -138,7 +138,7 @@ function ModerationReasonForm({
   reasonId,
   reasonInvalid = error !== null,
   reasonLabel,
-  reasonMaxLength = WORKSHOP_MODERATION_REASON_MAX_LENGTH,
+  reasonMaxLength,
   reasonPlaceholder,
   target,
 }: ModerationReasonFormProps) {

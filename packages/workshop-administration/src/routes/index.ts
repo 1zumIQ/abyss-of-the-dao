@@ -8,6 +8,8 @@ import type {
   WorkshopPackageGovernanceTypeFilter,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import { workshopModerationPackageRecordIdSchema } from '@daoyuan/workshop-governance/moderation/domain';
+import type { ListWorkshopPublishersQueryV1 } from '@daoyuan/workshop-governance/identity/domain';
+import { wikiAuthoringUuidSchema } from '@daoyuan/workshop-administration/domain';
 import type {
   WikiPackageEntriesFilter,
   WikiQueueQuery,
@@ -18,12 +20,10 @@ import type {
   WorkshopUploadCleanupCursorV1,
 } from '@daoyuan/workshop-administration/domain';
 
-type PublisherAdministrationListRouteQuery = Readonly<{
-  cursor?: string | null;
-  search?: string;
-  role?: 'admin' | 'all' | 'moderator';
-  status?: 'active' | 'all' | 'banned';
-}>;
+type PublisherAdministrationListRouteQuery = Partial<Pick<
+  ListWorkshopPublishersQueryV1,
+  'cursor' | 'role' | 'search' | 'status'
+>>;
 
 type PublisherAdministrationDetailRouteQuery = Readonly<{
   punishmentCursorEventId?: string;
@@ -52,7 +52,8 @@ type CleanupAdministrationRouteQuery = Readonly<{
   scriptReviewReportCursor?: WorkshopScriptReviewReportCleanupCursorV1 | null;
 }>;
 
-function withSearch(pathname: string, values: Readonly<Record<string, string | undefined>>): Route {
+/** A path with its defined parameters, for the pages here and the API reads behind them. */
+export function withSearch(pathname: string, values: Readonly<Record<string, string | undefined>>): Route {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) {
     if (value !== undefined) search.set(key, value);
@@ -61,15 +62,20 @@ function withSearch(pathname: string, values: Readonly<Record<string, string | u
   return (encoded.length === 0 ? pathname : `${pathname}?${encoded}`) as Route;
 }
 
+/** One server parser reads these from the page and from the API; the API adds `limit`. */
+export function publisherListParameters(query: PublisherAdministrationListRouteQuery) {
+  return {
+    q: query.search || undefined,
+    status: query.status === 'all' ? undefined : query.status,
+    role: query.role === 'all' ? undefined : query.role,
+    cursor: query.cursor ?? undefined,
+  };
+}
+
 export function publisherAdministrationListRoute(
   query: PublisherAdministrationListRouteQuery = {},
 ): Route {
-  return withSearch('/workshop/admin/publishers', {
-    q: query.search || undefined,
-    status: query.status === undefined || query.status === 'all' ? undefined : query.status,
-    role: query.role === undefined || query.role === 'all' ? undefined : query.role,
-    cursor: query.cursor ?? undefined,
-  });
+  return withSearch('/workshop/admin/publishers', publisherListParameters(query));
 }
 
 export function publisherAdministrationDetailRoute(
@@ -136,24 +142,30 @@ export function wikiRunsAdministrationRoute(query: Partial<WikiRunsQuery> = {}):
 
 /** The Wiki editor of one released entry, by its bare entry UUID. */
 export function wikiEntryAdministrationRoute(entryId: string): Route {
-  if (!/^[0-9a-f-]{36}$/u.test(entryId)) throw new TypeError('Expected an entry UUID');
-  return `/workshop/admin/wiki/entries/${entryId}` as Route;
+  return `/workshop/admin/wiki/entries/${wikiAuthoringUuidSchema.parse(entryId)}` as Route;
+}
+
+export function packageGovernanceParameters(query: PackageGovernanceRouteQuery) {
+  return {
+    q: query.search || undefined,
+    packageType: query.packageType === 'all' ? undefined : query.packageType,
+    deletion: query.deletion === 'all' ? undefined : query.deletion,
+    cursorFirstPublishedAt: query.cursor?.firstPublishedAt,
+    cursorPackageId: query.cursor?.packageId,
+  };
 }
 
 export function packageGovernanceRoute(
   query: PackageGovernanceRouteQuery = {},
 ): Route {
-  return withSearch('/workshop/admin/packages', {
-    q: query.search || undefined,
-    packageType: query.packageType === undefined || query.packageType === 'all'
-      ? undefined
-      : query.packageType,
-    deletion: query.deletion === undefined || query.deletion === 'all'
-      ? undefined
-      : query.deletion,
-    cursorFirstPublishedAt: query.cursor?.firstPublishedAt,
-    cursorPackageId: query.cursor?.packageId,
-  });
+  return withSearch('/workshop/admin/packages', packageGovernanceParameters(query));
+}
+
+export function packageReleaseParameters(query: PackageReleaseGovernanceRouteQuery) {
+  return {
+    cursorPublishedAt: query.cursor?.publishedAt,
+    cursorReleaseId: query.cursor?.releaseId,
+  };
 }
 
 export function packageReleaseGovernanceRoute(
@@ -165,10 +177,7 @@ export function packageReleaseGovernanceRoute(
   );
   return withSearch(
     `/workshop/admin/packages/${encodeURIComponent(packageRecordId)}`,
-    {
-      cursorPublishedAt: query.cursor?.publishedAt,
-      cursorReleaseId: query.cursor?.releaseId,
-    },
+    packageReleaseParameters(query),
   );
 }
 

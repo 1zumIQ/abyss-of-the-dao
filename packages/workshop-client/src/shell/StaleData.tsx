@@ -45,7 +45,7 @@ export function StaleData({
   // the note leaves the time out.
   const shownFrom = active ? freshAt.current : null;
   const time = shownFrom
-    ? new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', { timeStyle: 'short' }).format(shownFrom)
+    ? new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(shownFrom)
     : null;
 
   return (

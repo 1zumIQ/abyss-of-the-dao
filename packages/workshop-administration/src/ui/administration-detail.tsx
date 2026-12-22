@@ -5,10 +5,10 @@ import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import * as Effect from 'effect/Effect';
 import { Copy } from 'lucide-react';
 import type { Route } from 'next';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 
 import { awaitPort } from '@daoyuan/effect-kit/ports';
-import { useScopedEffect } from '@daoyuan/effect-kit/react';
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
@@ -18,6 +18,27 @@ import './administration-detail.css';
 
 /** How long a copy confirmation stays beside the ID. */
 const COPIED_NOTICE_MILLISECONDS = 1600;
+
+/**
+ * Copies an ID and says how it went: true for a moment after a copy, false
+ * when the ID has to be copied by hand, null otherwise. `copy` stays the same
+ * function while the ID does.
+ */
+export function useCopiedId(value: string, operation: string): readonly [copied: boolean | null, copy: () => void] {
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const resetCopied = useTimerSlot();
+  const copy = useCallback(() => {
+    void runPromise(Effect.map(
+      awaitPort(writeClipboardText(value, { operation })),
+      (result) => {
+        setCopied(result.ok);
+        if (result.ok) resetCopied.arm(COPIED_NOTICE_MILLISECONDS, () => setCopied(null));
+        else resetCopied.clear();
+      },
+    ));
+  }, [operation, resetCopied, value]);
+  return [copied, copy];
+}
 
 /**
  * The head of a detail page, which names the entity in place of a page title: crumbs back to its
@@ -154,22 +175,14 @@ function CopyableIdChip({
   value: string;
 }>) {
   const translateCopy = useTranslations(messages);
-  const [copied, setCopied] = useState<boolean | null>(null);
-  useScopedEffect(() => (copied === true
-    ? Effect.sleep(COPIED_NOTICE_MILLISECONDS).pipe(Effect.andThen(Effect.sync(() => { setCopied(null); })))
-    : Effect.void), [copied]);
+  const [copied, copy] = useCopiedId(value, operation);
   return (
     <>
       {chip(
         <button
           aria-label={copyLabel}
           className="c-admin-id__copy"
-          onClick={() => {
-            void runPromise(Effect.map(
-              awaitPort(writeClipboardText(value, { operation })),
-              (result) => setCopied(result.ok),
-            ));
-          }}
+          onClick={copy}
           type="button"
         >
           <Copy aria-hidden="true" />

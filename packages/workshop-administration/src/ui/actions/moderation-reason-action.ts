@@ -79,13 +79,7 @@ export function useModerationReasonAction({
         return;
       }
 
-      let reason: string;
-      try {
-        reason = canonicalizeAdministrationReason(rawReason);
-      } catch {
-        setError({ text: copy.failed, reasonInvalid: true });
-        return;
-      }
+      const reason = canonicalizeAdministrationReason(rawReason);
 
       setError(null);
       setNotice(null);

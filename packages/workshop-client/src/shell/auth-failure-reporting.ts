@@ -1,4 +1,5 @@
 import { authFailureReason, type AuthAdapterFailure } from '@daoyuan/auth/browser';
+import { requestLifetimeProjection } from '@daoyuan/workshop-client/data';
 import { projectWorkshopError, reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 /**
@@ -24,10 +25,7 @@ export function reportWorkshopAuthFailure(failure: AuthAdapterFailure): void {
       ...(reason === undefined ? projectWorkshopError(error) : { kind: 'BrowserAuthFailure', reason }),
       phase: failure.stage,
       ...(sessionBefore === undefined ? {} : { sessionBefore }),
-      ...(request === undefined ? {} : {
-        durationMs: request.elapsedMs,
-        classification: request.pageHidden ? 'page-hidden' : 'page-visible',
-      }),
+      ...(request === undefined ? {} : requestLifetimeProjection(request)),
     },
   }, { logToConsole: false });
 }

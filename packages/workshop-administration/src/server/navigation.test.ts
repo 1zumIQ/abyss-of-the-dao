@@ -42,8 +42,6 @@ function setup(viewer: WorkshopActor | null) {
     identity: {
       withExistingActor: vi.fn(async (_request, callback) => viewer && ({
         actor: viewer,
-        created: false as const,
-        lookupKeyRotated: false,
         result: await callback(viewer, transaction),
       })),
     },
