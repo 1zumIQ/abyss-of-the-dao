@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
+import { isAppEntranceActive } from '@daoyuan/ui/app-entrance';
 
 /** Single source of reveal timing for the Workshop catalog; the Wiki gallery keeps its own card timing (gallery-reveal.ts) and passes its window to useRevealPhase. reveal.css consumes injected custom properties instead of millisecond literals. The reveal window uses the same constants, so animation changes do not leave duplicate values to synchronize. */
 const REVEAL_STAGGER_STEP_MS = 30;
@@ -44,6 +45,7 @@ export const REVEAL_STATE_CLASS = 'c-reveal-completing';
 
 /**
  * Reveal phase machine. A consumer whose cards rise for longer passes its own window. If waiting becomes true again after mount, return to pending and replay the reveal when ready. A mount with no waiting, such as client-side navigation back, starts settled without an entrance animation.
+ * Content that becomes ready behind the site preloader settles without a reveal: the entrance animates it.
  * Synchronize waiting during render so content visibility and the state class change in the same frame; the skeleton must not disappear before fading.
  */
 export function useRevealPhase(pending: boolean, windowMs: number = REVEAL_WINDOW_MS): RevealPhase {
@@ -59,6 +61,12 @@ export function useRevealPhase(pending: boolean, windowMs: number = REVEAL_WINDO
 
   useEffect(() => {
     if (phase !== 'revealing') return undefined;
+    // The site entrance brings in the content of a document load. A reveal still open when it ends would take the
+    // cards back out and play them a second time.
+    if (isAppEntranceActive()) {
+      setPhase('settled');
+      return undefined;
+    }
     settle.arm(windowMs, () => setPhase('settled'));
     return () => settle.clear();
   }, [phase, settle, windowMs]);

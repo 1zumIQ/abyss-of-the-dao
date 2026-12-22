@@ -10,7 +10,7 @@
  *
  * The overlay only fades. The motion belongs to the components, each entering in a way suited to its position,
  * size and role, on one shared timeline. Owners opt in with BEM mixes on their existing roots:
- *   .c-app-entrance__topbar      floating top bar; unfolds outward from its centre as it drops into place
+ *   .c-app-entrance__topbar      floating top bar; drops into place at full width, so nothing it holds moves sideways
  *   .c-app-entrance__sidebar     tall inline-start column; sweeps in from the edge like a drawer
  *   .c-app-entrance__main        primary content region; fades so its own lead and cards carry the motion
  *   .c-app-entrance__lead        heading banner inside main; wipes open from its leading edge as it rises
@@ -60,8 +60,8 @@
   visibility: hidden;
 }
 
-/* Keep hidden placeholders measurable without running their pulse behind the overlay. */
-:root[data-app-entrance="pending"] .c-skeleton {
+/* Keep hidden placeholders measurable without running their pulse or entrance behind the overlay. */
+:root[data-app-entrance="pending"] :is(.c-skeleton, .c-character-card--loading) {
   animation: none;
 }
 
@@ -541,7 +541,7 @@
   animation: c-app-entrance-lead var(--app-entrance-lead-duration) var(--app-entrance-ease) var(--app-entrance-lead-delay) backwards;
 }
 
-/* Top bar: a floating pill that unfolds outward from its centre as it drops in; its controls follow. */
+/* Top bar: a floating pill that drops in; its controls follow. */
 :root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) .c-app-entrance__topbar {
   --app-entrance-cascade-delay: var(--app-entrance-topbar-cascade-delay);
   --app-entrance-cascade-step: var(--app-entrance-topbar-cascade-step);
@@ -593,7 +593,7 @@
  * ends, and a bare var() would then make the whole animation shorthand invalid — the decoration would silently stop
  * entering whenever the first paint lands late, which is exactly the case this fix exists for. */
 :root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) .c-app-entrance__frame::before {
-  animation: c-app-entrance-frame var(--app-entrance-card, 1000ms) var(--app-entrance-ease) var(--app-entrance-card-delay, 420ms) backwards;
+  animation: c-app-entrance-frame var(--app-entrance-card, 640ms) var(--app-entrance-ease) var(--app-entrance-card-delay, 140ms) backwards;
 }
 
 /*
@@ -603,9 +603,9 @@
  */
 :root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) .c-app-entrance__frame-label {
   animation-name: c-app-entrance-frame-label;
-  animation-duration: calc(var(--app-entrance-card, 1000ms) * 0.78);
+  animation-duration: calc(var(--app-entrance-card, 640ms) * 0.78);
   animation-timing-function: var(--app-entrance-ease);
-  animation-delay: calc(var(--app-entrance-card-delay, 420ms) + var(--app-entrance-card, 1000ms) * 0.22);
+  animation-delay: calc(var(--app-entrance-card-delay, 140ms) + var(--app-entrance-card, 640ms) * 0.22);
   animation-fill-mode: backwards;
 }
 
@@ -631,6 +631,7 @@
 
 /* Preview dock: a floating tool that docks last, springing out of its bottom-right corner. */
 :root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) .c-app-entrance__panel {
+  transform-origin: 100% 100%;
   animation: c-app-entrance-panel var(--app-entrance-panel-duration) var(--app-entrance-spring) var(--app-entrance-panel-delay) backwards;
 }
 
@@ -669,13 +670,14 @@
 
 /*
  * Cards tilt up out of depth in a wave. Owners apply this keyframe to their card roots during the entrance,
- * with animation-delay: calc(var(--app-entrance-card-delay) + var(--reveal-delay) * var(--app-entrance-card-stagger)).
+ * with animation-delay: calc(var(--app-entrance-card-delay) + var(--reveal-delay) * var(--app-entrance-card-stagger))
+ * and transform-origin: 50% 100% beside it. A keyframe that names transform-origin itself takes every card off the
+ * compositor and restyles all of them on each frame.
  */
 @keyframes c-app-entrance-card {
   from {
     opacity: 0;
-    transform: perspective(60rem) translateY(3.5rem) rotateX(18deg) scale(0.92);
-    transform-origin: 50% 100%;
+    transform: perspective(60rem) translateY(2.25rem) rotateX(10deg) scale(0.96);
   }
 
   40% {
@@ -684,7 +686,6 @@
 
   to {
     transform: perspective(60rem);
-    transform-origin: 50% 100%;
   }
 }
 
@@ -896,15 +897,10 @@
   from {
     opacity: 0;
     translate: 0 -1.75rem;
-    clip-path: inset(0 40% 0 40% round 2rem);
   }
 
   40% {
     opacity: 1;
-  }
-
-  to {
-    clip-path: inset(-1.5rem -1.5rem -1.5rem -1.5rem round 2rem);
   }
 }
 
@@ -987,15 +983,10 @@
     opacity: 0;
     translate: 2rem 3rem;
     scale: 0.55;
-    transform-origin: 100% 100%;
   }
 
   40% {
     opacity: 1;
-  }
-
-  to {
-    transform-origin: 100% 100%;
   }
 }
 

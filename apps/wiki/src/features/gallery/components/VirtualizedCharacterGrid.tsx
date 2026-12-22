@@ -243,6 +243,10 @@ function hasMetricChanged(current: CharacterGridMetrics, next: CharacterGridMetr
     || Math.abs(current.featuredRowChromePx - next.featuredRowChromePx) > GRID_METRIC_DELTA;
 }
 
+function withRowHeight(metrics: CharacterGridMetrics, rowHeightPx: number): CharacterGridMetrics {
+  return Math.abs(rowHeightPx - metrics.rowHeightPx) > GRID_METRIC_DELTA ? { ...metrics, rowHeightPx } : metrics;
+}
+
 function measureGrid(element: HTMLElement): CharacterGridMetrics {
   const style = window.getComputedStyle(element);
   const width = element.getBoundingClientRect().width || element.offsetWidth || window.innerWidth;
@@ -408,6 +412,7 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
     isActive: isVirtualizing,
     virtualItems: virtualRows,
     totalSize,
+    isScrolling,
     virtualizer: rowVirtualizer,
   } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
@@ -478,23 +483,28 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
     '--virtual-card-width': `${metrics.cardWidthPx}px`,
   };
 
-  const firstVisibleKey = virtualRows[0]?.key;
+  // Every card shares one height at a given column width. Read it once the new width is committed: transformed
+  // visual bounds are not layout measurements, and the rows below are placed from it before this frame paints.
   useBrowserLayoutEffect(() => {
     if (freezeMeasurements) return;
+    const height = gridRef.current?.querySelector<HTMLElement>('.c-character-card')?.offsetHeight;
+    if (height) setMetrics((current) => withRowHeight(current, height));
+  }, [freezeMeasurements, metrics.cardWidthPx, metrics.columns]);
+
+  // Text zoom and late styles change it without a new width. The observer reports the first mounted card's size
+  // from the frame's own layout, so following the window while scrolling forces none.
+  const firstVisibleKey = virtualRows[0]?.key;
+  useBrowserLayoutEffect(() => {
+    if (freezeMeasurements || typeof ResizeObserver === 'undefined') return undefined;
     const card = gridRef.current?.querySelector<HTMLElement>('.c-character-card');
-    // Transformed visual bounds are not layout measurements. Read the current
-    // border box after committing the new fixed column width.
-    if (!card) return;
-    const measureHeight = () => {
-      const height = card.offsetHeight;
-      if (height) setMetrics((current) => Math.abs(height - current.rowHeightPx) > GRID_METRIC_DELTA
-        ? { ...current, rowHeightPx: height } : current);
-    };
-    measureHeight();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measureHeight);
-    observer?.observe(card);
-    return () => observer?.disconnect();
-  }, [firstVisibleKey, freezeMeasurements, metrics.cardWidthPx, metrics.columns]);
+    if (!card) return undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      const height = entry?.borderBoxSize[0]?.blockSize;
+      if (height) setMetrics((current) => withRowHeight(current, height));
+    });
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [firstVisibleKey, freezeMeasurements]);
 
   useBrowserLayoutEffect(() => {
     if (!freezeMeasurements) gridMetricsCache.set(sourceKey, metrics);
@@ -510,7 +520,7 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
   // A reorder uses one FLIP animation to move cards from their old to new positions.
   // Sidebar width changes use observeGridResize; the background grid freezes during
   // route modals, so neither path should animate in that state.
-  useGridReorderFlip({
+  const reorderBaseline = useGridReorderFlip({
     grid: gridRef,
     items: characters,
     itemSelector: CARD_ELEMENTS,
@@ -566,7 +576,9 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
 
   return (
     <section ref={gridRef} className="c-character-virtual-grid" aria-label={t('characterList')}
+      data-scrolling={isScrolling ? '' : undefined}
       aria-busy={isFeaturedRowLoading ? 'true' : undefined} style={gridStyle}>
+      {reorderBaseline}
       <div className="c-character-virtual-grid__spacer" style={{ height: `${contentSize}px` }}>
         {feature && featuredVirtualRow && featuredCharacters.length > 0 ? (
           <div className="c-character-virtual-grid__featured-group c-character-virtual-grid__featured-group--virtual c-app-entrance__frame"
