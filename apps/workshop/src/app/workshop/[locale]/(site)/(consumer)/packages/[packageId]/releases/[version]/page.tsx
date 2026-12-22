@@ -7,9 +7,6 @@ import {
 } from '@daoyuan/content/workshop-identity';
 
 import { ConsumerExactReleasePage } from '@daoyuan/registry/ui/client/ConsumerExactReleasePage';
-import {
-  readWorkshopRuntimeEnvironment,
-} from '@daoyuan/schema/workshop-runtime-environment';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -46,10 +43,7 @@ export function generateMetadata({
     const projection = yield* exactReleasePageData(packageId, version);
     const { release } = projection.data;
     return createWorkshopPageMetadata(
-      {
-        publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
-        runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
-      },
+      process.env.PUBLIC_SITE_ORIGIN,
       workshopExactReleasePagePath(release.packageId, release.version),
       locale,
       {

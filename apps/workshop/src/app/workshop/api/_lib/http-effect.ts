@@ -8,6 +8,7 @@ import { causeReport, distinctFailures, type CauseFailure } from '@daoyuan/effec
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { recordFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+import { ownValue } from '@daoyuan/monitoring/failure-facts';
 import { recordFailureRun, type FailureKind } from '@daoyuan/monitoring/failure-phase';
 import {
   isWorkshopHttpRejection,
@@ -37,16 +38,6 @@ class WorkshopRouteFailure extends Data.TaggedError('WorkshopRouteFailure')<{
 
 export type WorkshopRouteProjection = (error: unknown) => Response | WorkshopHttpFailureOutcome;
 
-function ownProperty(value: object, key: string): unknown {
-  try {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined;
-  } catch {
-    // A hostile getter or proxy declares nothing; the failure is then a defect.
-    return undefined;
-  }
-}
-
 /**
  * Whether a value in a route's error channel is a failure the route declares.
  * An Effect stage declares its failures as tagged errors, but a Promise port
@@ -61,8 +52,8 @@ function ownProperty(value: object, key: string): unknown {
 function isDeclaredRouteFailure(error: unknown): boolean {
   if (isWorkshopHttpRejection(error) || isUpstreamWorkshopFailure(error)) return true;
   if (typeof error !== 'object' || error === null) return false;
-  if (typeof ownProperty(error, '_tag') === 'string') return true;
-  const code = ownProperty(error, 'code');
+  if (typeof ownValue(error, '_tag') === 'string') return true;
+  const code = ownValue(error, 'code');
   // A driver or runtime code (a SQLSTATE, a configuration code) names a fault, not a domain outcome.
   return typeof code === 'string' && code !== readWorkshopFailurePhase(error).code;
 }

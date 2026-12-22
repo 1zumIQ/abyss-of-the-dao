@@ -21,7 +21,7 @@ import { createDownloadRankingHttpHandlers } from './download-ranking-handler';
 import { createWikiPackagePublicationHttpHandler } from '../packages/[packageId]/wiki/_lib/handler';
 import type { DownloadRankingSnapshotRead } from '@daoyuan/registry/server/download-rankings';
 import { createWorkshopRegistryHttpHandlers } from './handlers';
-import { createWorkshopRegistryHeadHandler } from './head';
+import { createWorkshopHeadHandler } from '@/app/workshop/api/_lib/head';
 import { dynamic } from '../packages/route';
 import { dynamic as countsMode } from '../downloads/counts/route';
 import { dynamic as rankingsMode } from '../downloads/rankings/route';
@@ -67,7 +67,7 @@ async function read(path: string, handler: (request: Request) => Promise<Respons
   return runCdnRoute(new Request(`https://workshop.example${path}`, { method, headers: { Accept: 'application/json' } }), {
     middleware: { config, proxy: createWorkshopAccessProxy({ environment, readAccess: async () => ({ kind: 'unauthenticated' }) }) },
     dynamic,
-    handler: method === 'HEAD' ? createWorkshopRegistryHeadHandler(handler) : handler,
+    handler: method === 'HEAD' ? createWorkshopHeadHandler(handler) : handler,
   });
 }
 

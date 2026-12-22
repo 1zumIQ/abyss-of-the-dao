@@ -54,7 +54,6 @@ const scriptReviewErrors = Object.freeze({
 
 export function workshopScriptReviewHttpError(
   code: WorkshopScriptReviewHttpErrorCode,
-  status?: number,
   outcomeUnknown = false,
 ): Response {
   const mapping = workshopApiErrorMapping(code, scriptReviewErrors, transportErrors);
@@ -62,7 +61,7 @@ export function workshopScriptReviewHttpError(
     schemaVersion: 1,
     data: { code, message: mapping.message, outcomeUnknown },
   }, {
-    status: status ?? mapping.status,
+    status: mapping.status,
     headers: WORKSHOP_API_NO_STORE_HEADERS,
   });
 }
@@ -76,7 +75,7 @@ export function projectWorkshopScriptReviewHttpError(
   else if (error instanceof WorkshopIdentityError) {
     code = workshopApiIdentityErrorCode(error.code) ?? code;
   }
-  const response = workshopScriptReviewHttpError(code, undefined, outcomeUnknown);
+  const response = workshopScriptReviewHttpError(code, outcomeUnknown);
   return Object.freeze({
     response, code, status: response.status, ...(outcomeUnknown ? { outcome: 'unknown' as const } : {}),
   });

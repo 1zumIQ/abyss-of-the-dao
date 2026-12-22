@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 import { workshopRegistryHttpError } from '@/app/workshop/api/registry/_lib/http';
 import { createWorkshopProviderCacheHeaders } from './cache-headers';
@@ -33,7 +34,7 @@ export function checkArtifactIngress(
   return runPromise(Effect.gen(function* () {
     const head = request.method === 'HEAD';
     if ((!head && request.method !== 'GET') || !artifactPath.test(new URL(request.url).pathname)) return;
-    if (bindings.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    if (!isWorkshopZoneEnabled(bindings)) {
       return new Response(null, {
         status: 404,
         headers: {

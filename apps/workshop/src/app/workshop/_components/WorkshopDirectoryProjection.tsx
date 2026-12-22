@@ -1,10 +1,6 @@
 import { ConsumerDirectoryPage } from '@daoyuan/registry/ui/client/directory/ConsumerDirectoryPage';
-import {
-  waitForWorkshopPublicDirectoryRequest,
-} from '#workshop/provider/public-directory-request';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   loadPublicPackageDirectory,
@@ -18,7 +14,6 @@ import { publicRegistryPageRead } from '../_lib/public-registry-page-read';
  */
 export function WorkshopDirectoryProjection() {
   return runPromise(Effect.gen(function* () {
-    yield* portStep(() => waitForWorkshopPublicDirectoryRequest());
     const result = yield* publicRegistryPageRead(() => loadPublicPackageDirectory(null, 'all', null, null));
     return <ConsumerDirectoryPage initialProjection={result} />;
   }));

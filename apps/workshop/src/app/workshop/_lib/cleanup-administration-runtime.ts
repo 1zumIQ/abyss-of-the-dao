@@ -5,6 +5,7 @@ import type {
   WorkshopScriptReviewReportCleanupCollaborators,
 } from '@daoyuan/workshop-administration/server/cleanup/drizzle-persistence';
 import {
+  privateObjectHeldByReadyUpload,
   transitionDisposablePrivateImageToPendingDelete,
 } from '@daoyuan/assets/server/private-image-gc-transition';
 import { promiseFunction } from '@daoyuan/effect-kit/ports';
@@ -18,6 +19,7 @@ import {
 export const workshopCleanupAdministrationCollaborators:
   WorkshopCleanupAdministrationCollaborators & WorkshopScriptReviewReportCleanupCollaborators = Object.freeze({
     transitionPrivateImageToPendingDelete: promiseFunction(transitionDisposablePrivateImageToPendingDelete),
+    privateObjectHeldByReadyUpload,
     decodePublicationFailure: decodePersistedPublicationFailure,
     listOverdueScriptReviewReportCleanupPackages,
     lockScriptReviewReportCleanupPackage,

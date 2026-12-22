@@ -6,8 +6,10 @@ import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document'
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 
 import {
+  enabledWorkshopEnvironment,
   expectPrivateNoStore,
-  workshopRequest,
+  fromForeignOrigin,
+  jsonMutationRequest,
 } from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 import {
@@ -38,15 +40,17 @@ function handlers(overrides: Partial<WikiReleaseImagesHandlerDependencies> = {})
     head: vi.fn(async (target: string) => (
       stored.has(target) ? { contentType: stored.get(target), size: 1 } : null
     )),
-    get: vi.fn(async () => ({ stream: new Blob([Uint8Array.from(sourceBytes)]).stream() })),
+    get: vi.fn(async () => ({
+      metadata: { size: sourceBytes.byteLength },
+      stream: new Blob([Uint8Array.from(sourceBytes)]).stream(),
+    })),
     put: vi.fn(async (input: { pathname: string; contentType: string }) => {
       stored.set(input.pathname, input.contentType);
       return {};
     }),
   };
   const dependencies = {
-    environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-    evaluateMutationRequest: vi.fn(() => ({ ok: true as const })),
+    environment: enabledWorkshopEnvironment,
     requireAccess: vi.fn(async () => undefined),
     loadRelease: vi.fn(async () => ({ contentBaseUrl: baseUrl, document })),
     publicStore: () => publicStore as never,
@@ -60,11 +64,7 @@ function handlers(overrides: Partial<WikiReleaseImagesHandlerDependencies> = {})
 }
 
 function post(body: unknown) {
-  return workshopRequest('/workshop/api/admin/wiki/release-images', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ schemaVersion: 1, data: body }),
-  });
+  return jsonMutationRequest('/workshop/api/admin/wiki/release-images', { schemaVersion: 1, data: body });
 }
 
 describe('Wiki release image preparation', () => {
@@ -124,8 +124,8 @@ describe('Wiki release image preparation', () => {
   });
 
   it('hides the route from a cross-site browser request and rejects malformed commands', async () => {
-    const crossSite = handlers({ evaluateMutationRequest: () => ({ ok: false, reason: 'ORIGIN_FORBIDDEN' }) });
-    expect((await crossSite.http.prepare(post({ packageId: 'dlc:daoyuan.example', version: '1.0.0', apply: true }))).status).toBe(404);
+    const crossSite = handlers();
+    expect((await crossSite.http.prepare(fromForeignOrigin(post({ packageId: 'dlc:daoyuan.example', version: '1.0.0', apply: true })))).status).toBe(404);
     expect(crossSite.requireAccess).not.toHaveBeenCalled();
 
     const subject = handlers();

@@ -10,8 +10,9 @@ import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/re
 import {
   resolveWorkshopPublicSiteOrigin,
 } from '@daoyuan/schema/workshop-runtime-environment';
+import { evaluateBrowserWriteOrigin } from '@daoyuan/http/browser-write';
 
-export type WorkshopBrowserMutationGuardResult =
+type WorkshopBrowserMutationGuardResult =
   | Readonly<{ ok: true }>
   | Readonly<{
     ok: false;
@@ -78,7 +79,6 @@ function isAllowedWorkshopDirectOrigin(
 ): boolean {
   const runtime = resolveRuntimeEnvironment(environment);
   if (runtime.invalidVariables.length > 0 || runtime.environment === null) return false;
-  if (request.headers.get('origin') !== requestOrigin) return false;
 
   if (runtime.environment === 'development') {
     return workshopDevelopmentDirectOrigins(environment).has(requestOrigin);
@@ -114,23 +114,17 @@ export function evaluateWorkshopBrowserMutation(
     return { ok: false, reason: 'CONFIGURATION_INVALID' };
   }
 
-  const requestOrigin = new URL(request.url).origin;
-  if (
-    request.headers.get('origin') !== expectedOrigin
-    && !isAllowedWorkshopDirectOrigin(request, environment, requestOrigin)
-  ) {
-    return { ok: false, reason: 'ORIGIN_FORBIDDEN' };
-  }
-
-  const fetchSite = request.headers.get('sec-fetch-site');
-  if (fetchSite !== null && fetchSite !== 'same-origin') {
-    return { ok: false, reason: 'FETCH_SITE_FORBIDDEN' };
-  }
-
-  return { ok: true };
+  const attestation = evaluateBrowserWriteOrigin(request, () => {
+    const requestOrigin = new URL(request.url).origin;
+    return new Set(isAllowedWorkshopDirectOrigin(request, environment, requestOrigin)
+      ? [expectedOrigin, requestOrigin]
+      : [expectedOrigin]);
+  });
+  if (attestation.ok) return attestation;
+  return { ok: false, reason: attestation.reason === 'sec-fetch-site' ? 'FETCH_SITE_FORBIDDEN' : 'ORIGIN_FORBIDDEN' };
 }
 
-export type WorkshopBrowserMutationRejectionCode = 'SERVICE_UNAVAILABLE' | 'FORBIDDEN';
+type WorkshopBrowserMutationRejectionCode = 'SERVICE_UNAVAILABLE' | 'FORBIDDEN';
 
 /**
  * Applies the browser mutation boundary for one operation and returns null
@@ -143,15 +137,31 @@ export function rejectWorkshopBrowserMutation(
   environment: Readonly<Record<string, string | undefined>>,
   subsystem: WorkshopFailureSubsystem,
   operation: string,
-  errorResponse: (code: WorkshopBrowserMutationRejectionCode, status: 403 | 503) => Response,
+  errorResponse: (code: WorkshopBrowserMutationRejectionCode) => Response,
 ): Response | null {
   const result = evaluateWorkshopBrowserMutation(request, environment);
   if (result.ok) return null;
-  if (result.reason !== 'CONFIGURATION_INVALID') return errorResponse('FORBIDDEN', 403);
+  if (result.reason !== 'CONFIGURATION_INVALID') return errorResponse('FORBIDDEN');
   return reportWorkshopBrowserMutationConfigurationFailure(
     request,
-    errorResponse('SERVICE_UNAVAILABLE', 503),
+    errorResponse('SERVICE_UNAVAILABLE'),
     subsystem,
     operation,
   );
+}
+
+/**
+ * The same boundary for administration, which answers a refused origin as if
+ * the endpoint did not exist.
+ */
+export function rejectHiddenWorkshopBrowserMutation(
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>>,
+  subsystem: WorkshopFailureSubsystem,
+  operation: string,
+  errorResponse: (code: 'SERVICE_UNAVAILABLE' | 'NOT_FOUND') => Response,
+): Response | null {
+  return rejectWorkshopBrowserMutation(request, environment, subsystem, operation, (code) => (
+    errorResponse(code === 'FORBIDDEN' ? 'NOT_FOUND' : code)
+  ));
 }

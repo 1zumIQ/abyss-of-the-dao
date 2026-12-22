@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 import { useWorkshopWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility';
 import { workshopEntryEmbedPath } from '@daoyuan/content/wiki-dataset/routes';
-import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX, WORKSHOP_WIKI_ID_PREFIX } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_WIKI_ID_PREFIX, workshopEntryId } from '@daoyuan/content/workshop-identity';
 import type { ConsumerEntryEmbedResolver } from '@daoyuan/registry/action-slots';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -61,7 +61,7 @@ export function useWikiEntryEmbed(packageId: string, version: string): ConsumerE
     const embeds = new Map((publication?.entries ?? [])
       .filter((entry) => (entry.contentVersions ?? [entry.version]).includes(version))
       .map(({ entryId, kind }) => [
-        `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`,
+        workshopEntryId(entryId),
         workshopEntryEmbedPath(kind, `${WORKSHOP_WIKI_ID_PREFIX}${entryId}`),
       ]));
     return (entryId) => embeds.get(entryId) ?? null;

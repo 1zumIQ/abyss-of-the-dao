@@ -19,9 +19,6 @@ import {
 } from './http';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
-  WORKSHOP_API_TRANSPORT_ERROR_STATUSES,
-  hasNoQueryParameters,
-  hasNoRequestBody,
   workshopApiIdentityErrorCode,
 } from '../../_lib/http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
@@ -29,6 +26,8 @@ import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { hasNoQueryParameters, hasNoRequestBody } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 export type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 export type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
@@ -53,27 +52,22 @@ export function preflightAuthoringRead(
   environment: WorkshopEnvironment,
   allowQuery = false,
 ): Response | null {
-  if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-    return workshopAuthoringHttpError('NOT_FOUND', 404);
+  if (!isWorkshopZoneEnabled(environment)) {
+    return workshopAuthoringHttpError('NOT_FOUND');
   }
   if (
     request.method !== 'GET'
     || !hasNoRequestBody(request)
     || (!allowQuery && !hasNoQueryParameters(request))
   ) {
-    return workshopAuthoringHttpError('INVALID_REQUEST', 400);
+    return workshopAuthoringHttpError('INVALID_REQUEST');
   }
   return null;
 }
 
 function mapAuthoringReadError(error: unknown) {
-  if (error instanceof WorkshopIdentityError) {
-    const code = workshopApiIdentityErrorCode(error.code);
-    if (code) {
-      return workshopAuthoringHttpFailure(code, WORKSHOP_API_TRANSPORT_ERROR_STATUSES[code]);
-    }
-  }
-  return workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503);
+  const code = error instanceof WorkshopIdentityError ? workshopApiIdentityErrorCode(error.code) : null;
+  return workshopAuthoringHttpFailure(code ?? 'SERVICE_UNAVAILABLE');
 }
 
 /** Runs an authoring read core; its failures are declared by the authoring read projection. */
@@ -121,12 +115,12 @@ export function readDraftView<Result>(
         rawParameters.failure,
         'authoring',
         options.parametersOperation,
-        () => workshopAuthoringHttpFailure('NOT_FOUND', 404),
+        () => workshopAuthoringHttpFailure('NOT_FOUND'),
         request,
       );
     }
     const parsed = workshopDraftLocatorSchema.safeParse(rawParameters.success);
-    if (!parsed.success) return workshopAuthoringHttpError('NOT_FOUND', 404);
+    if (!parsed.success) return workshopAuthoringHttpError('NOT_FOUND');
 
     return yield* portStep(() => respondWorkshopRoute('authoring', Effect.gen(function* () {
       const outcome = yield* portStep(() => dependencies.requestIdentity.withReadOnlyActor(
@@ -136,7 +130,7 @@ export function readDraftView<Result>(
       ));
       const result = outcome?.result ?? null;
       return result === null
-        ? workshopAuthoringHttpError('NOT_FOUND', 404)
+        ? workshopAuthoringHttpError('NOT_FOUND')
         : options.respond(result);
     }), {
       request,

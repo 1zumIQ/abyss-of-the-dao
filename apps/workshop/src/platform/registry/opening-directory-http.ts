@@ -7,10 +7,15 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { openingDirectoryHttpErrorCodec, type OpeningDirectoryErrorCode } from '@daoyuan/domain/opening/bridge';
 
-import { authorizeConsumerPreview, type ConsumerPreviewAuthorizer } from './consumer-preview-access';
-import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
-import { readWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
-import { mapAndReportWorkshopHttpFailure, withWorkshopFailureId } from '@daoyuan/workshop-observability/server/reporter';
+import {
+  admitPublishedRead,
+  authorizeConsumerPreview,
+  privateConsumerReadHeaders,
+  type ConsumerPreviewAuthorizer,
+} from './consumer-preview-access';
+import { registryOpeningDirectoryApiPath } from '@daoyuan/registry/domain/routes';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { publicRegistryReadHeaders } from './public-cache-policy';
 import { getWorkshopMaterializedRegistryRuntime } from './materialized-runtime';
 import {
@@ -21,10 +26,7 @@ import {
 
 const privateHeaders = () => ({
   'Content-Type': 'application/json; charset=utf-8',
-  'Cache-Control': 'private, no-store',
-  'Referrer-Policy': 'no-referrer',
-  'X-Content-Type-Options': 'nosniff',
-  ...createWorkshopProviderCacheHeaders('no-store'),
+  ...privateConsumerReadHeaders(),
 });
 
 function errorResponse(code: OpeningDirectoryErrorCode, status: number, request: Request): Response {
@@ -52,11 +54,11 @@ export function createWorkshopOpeningDirectoryHttpHandler(dependencies: Readonly
 }> = {}) {
   return (request: Request): Promise<Response> => runPromise(Effect.gen(function* () {
     const environment = dependencies.environment ?? process.env;
-    if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    if (!isWorkshopZoneEnabled(environment)) {
       return errorResponse('unavailable', 404, request);
     }
     const url = new URL(request.url);
-    if (url.pathname !== '/workshop/api/registry/opening-directory' || url.search || url.hash) {
+    if (url.pathname !== registryOpeningDirectoryApiPath || url.search || url.hash) {
       return errorResponse('unavailable', 400, request);
     }
     const { method } = request;
@@ -64,19 +66,13 @@ export function createWorkshopOpeningDirectoryHttpHandler(dependencies: Readonly
       return new Response(null, { status: 405, headers: { ...privateHeaders(), Allow: 'GET, HEAD' } });
     }
     return yield* Effect.gen(function* () {
-      const publishedPublicRead = readWorkshopRuntimeEnvironment(environment) === 'production';
-      const access = publishedPublicRead ? { kind: 'allowed' as const } : yield* portStep(() => (dependencies.authorize ?? authorizeConsumerPreview)(request, { method, canonicalPath: url.pathname }, environment));
-      if (access.kind === 'limited') {
-        const response = errorResponse('unavailable', 429, request);
-        response.headers.set('Retry-After', String(access.retryAfterSeconds));
-        return response;
-      }
-      if (access.kind === 'unauthenticated') return errorResponse('unauthenticated', 401, request);
-      if (access.kind === 'denied') return errorResponse('forbidden', 403, request);
-      // The access check already reported this failure; reuse its identity.
-      if (access.kind === 'unavailable') return withWorkshopFailureId(errorResponse('unavailable', 503, request), access.failureId);
+      const admission = yield* admitPublishedRead(
+        request, { method, canonicalPath: url.pathname }, environment, dependencies.authorize ?? authorizeConsumerPreview,
+        (code, status) => errorResponse(code, status, request),
+      );
+      if (admission instanceof Response) return admission;
       const canonicalJson = yield* portStep(() => (dependencies.loadDirectory ?? loadRuntimeDirectory)());
-      return new Response(request.method === 'HEAD' ? null : canonicalJson, { status: 200, headers: publishedPublicRead
+      return new Response(request.method === 'HEAD' ? null : canonicalJson, { status: 200, headers: admission.publicRead
         ? { ...publicRegistryReadHeaders(environment, [{ kind: 'opening-directory' }]), 'Content-Type': 'application/json; charset=utf-8' }
         : privateHeaders() });
     }).pipe(

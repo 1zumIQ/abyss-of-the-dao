@@ -10,7 +10,7 @@ import { readPendingPublicationAttempt } from '@daoyuan/publication/server/workf
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 
 import { startWorkshopWorkflow, type WorkshopWorkflowBindings } from '#workshop/provider/workflow-start';
-import { withWorkshopDb } from '@/platform/database';
+import { createWorkshopTransactionRunner, withWorkshopDb } from '@/platform/database';
 
 export function startCommittedPublicationWorkflow(
   target: PublicationWorkflowStartTarget,
@@ -27,7 +27,7 @@ export function startCommittedPublicationWorkflow(
       ], { concurrency: 'unbounded' });
       const publication = createWorkshopPublicationReconciliationService(
         'development',
-        (operation) => withWorkshopDb((database) => database.transaction(operation), environment),
+        createWorkshopTransactionRunner(environment),
         registryPublicationHandoff,
       );
       yield* portStep(() => publication.settleTerminal({ ...pending, attemptStatus: 'pending' }, 'development_unsupported'));

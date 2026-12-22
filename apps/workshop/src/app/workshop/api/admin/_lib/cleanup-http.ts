@@ -66,7 +66,6 @@ function publicCleanupCode(code: CleanupHttpErrorCode) {
 
 export function workshopCleanupAdministrationHttpError(
   code: CleanupHttpErrorCode,
-  status?: number,
 ): Response {
   const mapping = workshopApiErrorMapping(code, cleanupErrors, transportErrors);
   return workshopBrowserJsonResponse(
@@ -76,7 +75,7 @@ export function workshopCleanupAdministrationHttpError(
       data: { code: publicCleanupCode(code), message: mapping.message },
     },
     {
-      status: status ?? mapping.status,
+      status: mapping.status,
       headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
     },
   );

@@ -20,7 +20,11 @@ import {
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
 
-import { countWikiGenerationEntries, logWikiGenerationLaneInterruption } from '../wiki-generation-lane-record';
+import {
+  countWikiGenerationEntries,
+  logWikiGenerationLaneInterruption,
+  logWikiGenerationLaneResult,
+} from '../wiki-generation-lane-record';
 import { createWorkshopWikiGenerationLaneRuntime } from '../wiki-generation-runtime';
 import type { WorkshopWikiSummaryAgent } from '../wiki-summary-agent';
 import { nonRetryableFailure } from './workflow-rejection';
@@ -57,11 +61,11 @@ class WikiGenerationLaneIncomplete extends Data.TaggedError('WikiGenerationLaneI
 }> {}
 
 /**
- * What a lane wrote and spent, as one line an operator reads the measurements
- * from. A lane that ended without running, or left entries unwritten, is also
- * a warning: the run did not fail, and a rerun writes what is missing.
+ * Records a lane's result. A lane that ended without running, or left entries
+ * unwritten, is also a warning: the run did not fail, and a rerun writes what
+ * is missing.
  */
-function logLaneResult(result: WikiGenerationLaneResult, executionId: string): void {
+function observeLaneResult(result: WikiGenerationLaneResult, executionId: string): void {
   const { counts, failedByReason } = countWikiGenerationEntries(result.status === 'completed' ? result.entries : []);
   const unwritten = (counts.failed ?? 0) + (counts.refused ?? 0);
   if (result.status !== 'completed' || unwritten > 0) {
@@ -86,26 +90,7 @@ function logLaneResult(result: WikiGenerationLaneResult, executionId: string): v
         : { kind: 'WikiGenerationLaneUnavailable', reason: result.reason, counters: { refreshed: result.refreshed } },
     });
   }
-  console.info(JSON.stringify({
-    event: 'wiki.generation_lane',
-    executionId,
-    runId: result.runId,
-    lane: result.lane,
-    packageId: result.packageId,
-    version: result.version,
-    status: result.status,
-    ...(result.status === 'completed'
-      ? {
-        model: result.model,
-        sdkRevision: result.sdkRevision,
-        entries: result.entries.length,
-        counts,
-        failedByReason,
-        usage: result.usage,
-        wallMs: result.finishedAt - result.startedAt,
-      }
-      : { reason: result.reason, refreshed: result.refreshed }),
-  }));
+  logWikiGenerationLaneResult(result, executionId);
 }
 
 /**
@@ -128,7 +113,7 @@ export class WorkshopWikiGenerationWorkflowBase extends ThinkWorkflow<WorkshopWi
         observeInterruption: (interruption) => logWikiGenerationLaneInterruption(interruption, event.instanceId),
       },
     )).pipe(
-      Effect.tap((result) => Effect.sync(() => { logLaneResult(result, event.instanceId); })),
+      Effect.tap((result) => Effect.sync(() => { observeLaneResult(result, event.instanceId); })),
       // A thrown failure is reported and rethrown like a rejected one.
       Effect.catchDefect(Effect.fail),
       Effect.mapError((error) => {

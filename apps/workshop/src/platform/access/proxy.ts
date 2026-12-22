@@ -18,8 +18,13 @@ import { readWorkshopAccess } from './policy';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { readWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
+import {
+  isWorkshopZoneEnabled,
+  readWorkshopRuntimeEnvironment,
+} from '@daoyuan/schema/workshop-runtime-environment';
+import { WORKSHOP_CONSUMER_CACHE_REFRESH_PATH } from '@/platform/maintenance';
 import { setFailureIdHeaders } from '@daoyuan/monitoring/failure-reference';
+import { acceptsRscResponse } from '@daoyuan/i18n/middleware';
 
 export const WORKSHOP_ACCESS_GATE_PREPARING_PATH =
   '/workshop/access-gate/preparing';
@@ -42,11 +47,9 @@ export const WORKSHOP_REGISTRY_PACKAGE_LIST_PATH =
 // cookies, so a closed access gate cannot lock the operator out of recovery.
 export const WORKSHOP_OPERATOR_ROOT_PATH = '/workshop/api/operator';
 
-const WORKSHOP_MAINTENANCE_PATHS = new Set([
-  '/workshop/api/internal/maintenance/consumer-cache',
-]);
 const WORKSHOP_REGISTRY_KEYS_PATH = '/workshop/api/registry/dymod-keys';
-const PUBLIC_REFERENCE_PATHS = new Set([
+/** Markdown documents served as they are: public to read and never localized. */
+export const PUBLIC_REFERENCE_PATHS: ReadonlySet<string> = new Set([
   '/workshop/authoring-guide.md',
   '/workshop/mvu-fields.md',
 ]);
@@ -124,7 +127,7 @@ export function classifyWorkshopAccessRequest(
   ) {
     return 'monitoring-machine';
   }
-  if (WORKSHOP_MAINTENANCE_PATHS.has(pathname)) {
+  if (pathname === WORKSHOP_CONSUMER_CACHE_REFRESH_PATH) {
     return 'maintenance-machine';
   }
   if (isPathOrDescendant(pathname, WORKSHOP_OPERATOR_ROOT_PATH)) {
@@ -186,15 +189,6 @@ function isUserApi(pathname: string): boolean {
 
 function assertNever(_value: never): never {
   throw new Error('Unhandled Workshop access state');
-}
-
-export function isRscTransportRequest(request: Pick<NextRequest, 'headers'>): boolean {
-  // Next-compatible middleware removes internal Flight headers before Proxy;
-  // the negotiated response media type remains visible in current vinext.
-  return request.headers.get('Accept')
-    ?.split(',')
-    .some((value) => value.trim().split(';', 1)[0]?.toLowerCase() === 'text/x-component')
-    === true;
 }
 
 function rejectedApiResponse(
@@ -278,7 +272,7 @@ function rejectedPageResponse(
     NextResponse.rewrite(destination, {
       // Current vinext treats a non-2xx Flight response as an invalid payload
       // and hard-navigates. The full document and APIs retain their real status.
-      status: isRscTransportRequest(request) ? 200 : status,
+      status: acceptsRscResponse(request) ? 200 : status,
     }),
     ACCESS_GATE_REJECTION_HEADERS,
   );
@@ -308,13 +302,10 @@ export function createWorkshopAccessProxy(
       );
       if (routeClass === 'outside') return NextResponse.next();
       const environment = dependencies.environment ?? process.env;
-      if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      if (!isWorkshopZoneEnabled(environment)) {
         return disabledZoneResponse();
       }
-      if (routeClass === 'consumer-preview-shell') return setHeaders(NextResponse.next(), {
-        'X-Daoyuan-Zone': 'workshop',
-        'X-Robots-Tag': 'noindex, nofollow, noarchive',
-      });
+      if (routeClass === 'consumer-preview-shell') return setHeaders(NextResponse.next(), ACCESS_GATE_VISIBILITY_HEADERS);
       const databaseConsumer = routeClass === 'registry-artifact-consumer'
         || (routeClass === 'monitoring-machine'
           && isPathOrDescendant(request.nextUrl.pathname, WORKSHOP_READINESS_ROOT_PATH));

@@ -4,6 +4,7 @@ import { Buffer } from 'node:buffer';
 import { env } from 'cloudflare:workers';
 import * as Effect from 'effect/Effect';
 
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -32,7 +33,6 @@ import {
   WEBP_DATA_URL_PREFIX,
   imageStream,
   inspectNormalizedWebp,
-  sha256,
 } from './image-primitives';
 
 function verificationFailure(cause?: unknown): never {
@@ -148,7 +148,7 @@ const verifyNormalizedImage = Effect.fn('workshop.publication-image.verify')(fun
   if (!expected.success) verificationFailure(expected.error);
   if (
     bytes.byteLength !== expected.data.byteLength
-    || (yield* portStep(() => sha256(bytes))) !== expected.data.sha256
+    || (yield* portStep(() => digestSha256Hex(bytes))) !== expected.data.sha256
   ) verificationFailure();
 
   const { data } = expected;

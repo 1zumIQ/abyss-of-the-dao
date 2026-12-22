@@ -2,7 +2,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { createHash } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
@@ -177,7 +177,7 @@ const registryFailureEnvelope = registryPublicationFailureCodec.encode({
 
 function canonicalHash(value: unknown): string {
   return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
+    .update(canonicalizeJson(value), 'utf8')
     .digest('hex');
 }
 
@@ -1622,7 +1622,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     `, [
       ids.registryPendingRequest,
       JSON.stringify(invalidSource),
-      createHash('sha256').update(requireCanonicalJson(invalidSource)).digest('hex'),
+      createHash('sha256').update(canonicalizeJson(invalidSource)).digest('hex'),
     ]));
 
     await expect(inTransaction((transaction) => moderation().softDeletePackage(

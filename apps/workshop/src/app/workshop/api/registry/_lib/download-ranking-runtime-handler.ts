@@ -9,6 +9,7 @@ import {
 } from '#workshop/provider/download-ranking-runtime';
 import { deferWorkshopTask } from '#workshop/provider/request-lifecycle';
 import {
+  isWorkshopZoneEnabled,
   resolveWorkshopDeploymentEnvironment,
 } from '@daoyuan/schema/workshop-runtime-environment';
 import {
@@ -53,7 +54,7 @@ function runWithRuntime(
   operation: string,
   handle: (runtime: DownloadRankingRuntime) => Promise<Response>,
 ): Promise<Response> {
-  if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+  if (!isWorkshopZoneEnabled(process.env)) {
     return Promise.resolve(workshopRegistryHttpError('NOT_FOUND'));
   }
   try {

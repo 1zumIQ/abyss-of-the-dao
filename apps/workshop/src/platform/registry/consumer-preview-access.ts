@@ -7,9 +7,53 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { readWorkshopAccess } from '@/platform/access/policy';
 import type { ArtifactConsumerAuthenticator, ArtifactConsumerResource } from '@daoyuan/registry/server/artifact-consumer-auth';
+import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
+import { readWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
+import { withWorkshopFailureId } from '@daoyuan/workshop-observability/server/reporter';
 import { admitWorkshopSiteRequest } from '@/platform/providers/site-rate-limit';
 
 import { createWorkshopArtifactConsumer } from './artifact-consumer';
+
+/** Headers of an answer only its authorized reader may see, refusals included. */
+export const privateConsumerReadHeaders = () => ({
+  'Cache-Control': 'private, no-store',
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+  ...createWorkshopProviderCacheHeaders('no-store'),
+});
+
+type ConsumerPreviewRefusal = 'unavailable' | 'unauthenticated' | 'forbidden';
+
+/**
+ * Admits a read of published Registry content: everyone in Production, an
+ * authorized consumer elsewhere. The route builds each refusal's body.
+ */
+export const admitPublishedRead = Effect.fn('workshop.registry.admit-published-read')(function* (
+  request: Request,
+  resource: ArtifactConsumerResource,
+  environment: Readonly<Record<string, string | undefined>>,
+  authorize: ConsumerPreviewAuthorizer,
+  refuse: (code: ConsumerPreviewRefusal, status: number) => Response,
+) {
+  if (readWorkshopRuntimeEnvironment(environment) === 'production') return { publicRead: true } as const;
+  const access = yield* portStep(() => authorize(request, resource, environment));
+  switch (access.kind) {
+    case 'allowed':
+      return { publicRead: false } as const;
+    case 'limited': {
+      const response = refuse('unavailable', 429);
+      response.headers.set('Retry-After', String(access.retryAfterSeconds));
+      return response;
+    }
+    case 'unauthenticated':
+      return refuse('unauthenticated', 401);
+    case 'denied':
+      return refuse('forbidden', 403);
+    case 'unavailable':
+      // The access check already reported this failure; reuse its identity.
+      return withWorkshopFailureId(refuse('unavailable', 503), access.failureId);
+  }
+});
 
 type ConsumerPreviewAccess =
   | Readonly<{ kind: 'allowed' }>

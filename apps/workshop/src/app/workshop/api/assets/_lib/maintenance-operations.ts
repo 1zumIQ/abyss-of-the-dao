@@ -9,7 +9,7 @@ import {
   type WorkshopImageAssetMaintenanceOperations,
 } from '@daoyuan/assets/server/maintenance-operations';
 import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
-import { withWorkshopDb } from '@/platform/database';
+import { createWorkshopTransactionRunner } from '@/platform/database';
 
 let operations: WorkshopImageAssetMaintenanceOperations | undefined;
 
@@ -21,10 +21,7 @@ WorkshopImageAssetMaintenanceOperations {
     persistence: createDrizzleWorkshopImageMaintenancePersistence(),
     privateStore: blobPlatform.privateStore,
     environment: blobPlatform.environment,
-    runTransaction: operation => withWorkshopDb(
-      database => database.transaction(operation),
-      process.env,
-    ),
+    runTransaction: createWorkshopTransactionRunner(process.env),
     deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
   });
   return operations;

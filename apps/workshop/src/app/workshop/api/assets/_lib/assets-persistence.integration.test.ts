@@ -36,7 +36,7 @@ import {
 import {
   createDrizzleWorkshopImageUploadPersistence,
 } from '@daoyuan/assets/server/drizzle-upload-persistence';
-import { normalizeWorkshopImage } from '@daoyuan/assets/server/image-normalizer';
+import { normalizeWorkshopImage } from '@daoyuan/assets/testing/image-normalizer';
 import { createWorkshopImageNormalizationOperations } from '@daoyuan/assets/server/normalization-operations';
 import { unwrapImagePersistenceResult } from '@daoyuan/assets/server/operation-primitives';
 import { createWorkshopImageUploadOperations } from '@daoyuan/assets/server/upload-operations';
@@ -119,7 +119,7 @@ type ImageSourceBytes = Readonly<{
   bytes: Uint8Array;
   mediaType: WorkshopSourceImageMediaType;
 }>;
-type NormalizeCommand = Readonly<{ schemaVersion: 1; data: { uploadIntentId: string } }>;
+type NormalizeCommand = Readonly<{ uploadIntentId: string }>;
 
 function createAssetTestOperations(options: AssetTestOperationsOptions) {
   const now = options.now ?? (() => new Date());
@@ -159,7 +159,7 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
         {
           actor: uploadActor,
           environment: 'preview',
-          uploadIntentId: command.data.uploadIntentId,
+          uploadIntentId: command.uploadIntentId,
           authorizedAt: now(),
         },
       )).then(unwrapImagePersistenceResult);
@@ -183,19 +183,19 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
       transaction: WorkshopDatabaseTransaction,
       command: AttachNormalizedImageCommandV1,
     ) {
-      const operation = command.data.operation.kind === 'create'
-        ? { ...command.data.operation, assetId: `asset_${options.generateId()}` }
-        : command.data.operation;
+      const operation = command.operation.kind === 'create'
+        ? { ...command.operation, assetId: `asset_${options.generateId()}` }
+        : command.operation;
       const persisted = unwrapImagePersistenceResult(
         await attachmentPersistence.attachImage(transaction, {
           actor: uploadActor,
           environment: 'preview',
-          draftId: command.data.draftId,
-          uploadIntentId: command.data.uploadIntentId,
-          expectedRevision: command.data.expectedRevision,
+          draftId: command.draftId,
+          uploadIntentId: command.uploadIntentId,
+          expectedRevision: command.expectedRevision,
           operation,
           mutationFingerprint: createHash('sha256')
-            .update(JSON.stringify(command.data))
+            .update(JSON.stringify(command))
             .digest('hex'),
           attachedAt: now(),
           gcOutboxId: options.generateId(),
@@ -223,12 +223,9 @@ describe('Editor and Assets attachment transactions', () => {
       create: { width: 4, height: 4, channels: 3, background: color },
     }).png().toBuffer());
     const prepareReady = async (service: ReturnType<typeof createAssetTestOperations>, bytes: Uint8Array) => {
-      const begun = await service.beginUpload({
-        schemaVersion: 1,
-        data: { draftId, clientRequestId: generateId(), declaredByteLength: bytes.byteLength, declaredMediaType: 'image/png' },
-      });
+      const begun = await service.beginUpload({ draftId, clientRequestId: generateId(), declaredByteLength: bytes.byteLength, declaredMediaType: 'image/png' });
       const normalized = await service.normalizeUpload(
-        { schemaVersion: 1, data: { uploadIntentId: begun.data.uploadIntentId } },
+        { uploadIntentId: begun.data.uploadIntentId },
         { bytes, mediaType: 'image/png' },
       );
       return normalized.data;
@@ -236,19 +233,13 @@ describe('Editor and Assets attachment transactions', () => {
 
     const originalUpload = await prepareReady(author, await source('#204010'));
     const created = await inTransaction(transaction => author.attachImage(actor, transaction, {
-      schemaVersion: 1,
-      data: {
-        draftId, uploadIntentId: originalUpload.uploadIntentId, expectedRevision: 0,
-        operation: { kind: 'create', label: 'Cover', path: WORKSHOP_DYMOD_COVER_ASSET_PATH },
-      },
+      draftId, uploadIntentId: originalUpload.uploadIntentId, expectedRevision: 0,
+      operation: { kind: 'create', label: 'Cover', path: WORKSHOP_DYMOD_COVER_ASSET_PATH },
     }));
     const replacementUpload = await prepareReady(admin, await source('#801020'));
     const command: AttachNormalizedImageCommandV1 = {
-      schemaVersion: 1,
-      data: {
-        draftId, uploadIntentId: replacementUpload.uploadIntentId, expectedRevision: 1,
-        operation: { kind: 'replace', assetId: created.data.assetId },
-      },
+      draftId, uploadIntentId: replacementUpload.uploadIntentId, expectedRevision: 1,
+      operation: { kind: 'replace', assetId: created.data.assetId },
     };
     const replaced = await inTransaction(transaction => admin.attachImage(adminActor, transaction, command));
     expect(replaced.data).toMatchObject({ assetId: created.data.assetId, revision: 2, status: 'attached' });
@@ -317,18 +308,12 @@ describe('Editor and Assets attachment transactions', () => {
       now: () => new Date(currentTime),
     });
     const begun = await service.beginUpload({
-      schemaVersion: 1,
-      data: {
-        draftId,
-        clientRequestId,
-        declaredByteLength: source.byteLength,
-        declaredMediaType: 'image/png',
-      },
+      draftId,
+      clientRequestId,
+      declaredByteLength: source.byteLength,
+      declaredMediaType: 'image/png',
     });
-    await expect(service.authorizeNormalization(actor, {
-      schemaVersion: 1,
-      data: { uploadIntentId },
-    })).resolves.toMatchObject({
+    await expect(service.authorizeNormalization(actor, { uploadIntentId })).resolves.toMatchObject({
       declaredByteLength: source.byteLength,
       declaredMediaType: 'image/png',
       uploadDeadlineAt: new Date(begun.data.uploadDeadlineAt),
@@ -336,7 +321,7 @@ describe('Editor and Assets attachment transactions', () => {
 
     currentTime = new Date();
     const normalized = await service.normalizeUpload(
-      { schemaVersion: 1, data: { uploadIntentId } },
+      { uploadIntentId },
       { bytes: source, mediaType: 'image/png' },
     );
     expect(normalized).toMatchObject({
@@ -390,13 +375,10 @@ describe('Editor and Assets attachment transactions', () => {
       actor,
       transaction,
       {
-        schemaVersion: 1,
-        data: {
-          draftId,
-          uploadIntentId,
-          expectedRevision: 0,
-          operation: { kind: 'create', label: 'Cover', path: 'assets/cover.webp' },
-        },
+        draftId,
+        uploadIntentId,
+        expectedRevision: 0,
+        operation: { kind: 'create', label: 'Cover', path: 'assets/cover.webp' },
       },
     ));
     expect(attached.data).toMatchObject({ status: 'attached', assetId: `asset_${assetId}` });
@@ -468,19 +450,13 @@ describe('Editor and Assets attachment transactions', () => {
         const clientRequestId = clientRequestIds.next().value;
         if (!clientRequestId) throw new Error('Exhausted cover client request IDs');
         const begun = await service.beginUpload({
-          schemaVersion: 1,
-          data: {
-            draftId,
-            clientRequestId,
-            declaredByteLength: source.byteLength,
-            declaredMediaType: 'image/png',
-          },
+          draftId,
+          clientRequestId,
+          declaredByteLength: source.byteLength,
+          declaredMediaType: 'image/png',
         });
         await expect(service.normalizeUpload(
-          {
-            schemaVersion: 1,
-            data: { uploadIntentId: begun.data.uploadIntentId },
-          },
+          { uploadIntentId: begun.data.uploadIntentId },
           { bytes: source, mediaType: 'image/png' },
         )).resolves.toMatchObject({
           data: {
@@ -512,16 +488,13 @@ describe('Editor and Assets attachment transactions', () => {
         actor,
         transaction,
         {
-          schemaVersion: 1,
-          data: {
-            draftId,
-            uploadIntentId: firstCoverUpload,
-            expectedRevision: 0,
-            operation: {
-              kind: 'create',
-              label: 'Package 封面',
-              path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
-            },
+          draftId,
+          uploadIntentId: firstCoverUpload,
+          expectedRevision: 0,
+          operation: {
+            kind: 'create',
+            label: 'Package 封面',
+            path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
           },
         },
       ));
@@ -536,13 +509,10 @@ describe('Editor and Assets attachment transactions', () => {
         actor,
         transaction,
         {
-          schemaVersion: 1,
-          data: {
-            draftId,
-            uploadIntentId: replacementUpload,
-            expectedRevision: 1,
-            operation: { kind: 'replace', assetId: created.data.assetId },
-          },
+          draftId,
+          uploadIntentId: replacementUpload,
+          expectedRevision: 1,
+          operation: { kind: 'replace', assetId: created.data.assetId },
         },
       ));
       expect(replaced.data).toMatchObject({
@@ -611,22 +581,16 @@ async function attachDraftImage() {
   const generateId = () => `019b1022-8a8e-7a86-96e8-3d458ac3${(generatedId++).toString(16).padStart(4, '0')}`;
   const blob = createMemoryBlobPlatform();
   const service = createAssetTestOperations({ blobPlatform: blob.platform, generateId });
-  const begun = await service.beginUpload({
-    schemaVersion: 1,
-    data: { draftId, clientRequestId, declaredByteLength: source.byteLength, declaredMediaType: 'image/png' },
-  });
+  const begun = await service.beginUpload({ draftId, clientRequestId, declaredByteLength: source.byteLength, declaredMediaType: 'image/png' });
   await service.normalizeUpload(
-    { schemaVersion: 1, data: { uploadIntentId: begun.data.uploadIntentId } },
+    { uploadIntentId: begun.data.uploadIntentId },
     { bytes: source, mediaType: 'image/png' },
   );
   const attached = await inTransaction((transaction) => service.attachImage(actor, transaction, {
-    schemaVersion: 1,
-    data: {
-      draftId,
-      uploadIntentId: begun.data.uploadIntentId,
-      expectedRevision: 0,
-      operation: { kind: 'create', label: 'Cover', path: 'assets/cover.webp' },
-    },
+    draftId,
+    uploadIntentId: begun.data.uploadIntentId,
+    expectedRevision: 0,
+    operation: { kind: 'create', label: 'Cover', path: 'assets/cover.webp' },
   }));
   const [pathname] = blob.pathnames();
   const stored = pathname ? await blob.platform.privateStore.get(asServerOwnedPathname(pathname)) : null;
@@ -654,10 +618,7 @@ async function claimNormalizationBeforeFreeze(planned: boolean) {
   const bytes = await sharp({
     create: { width: 2, height: 2, channels: 3, background: '#204010' },
   }).png().toBuffer();
-  const begun = await service.beginUpload({
-    schemaVersion: 1,
-    data: { draftId, clientRequestId: generateId(), declaredByteLength: bytes.byteLength, declaredMediaType: 'image/png' },
-  });
+  const begun = await service.beginUpload({ draftId, clientRequestId: generateId(), declaredByteLength: bytes.byteLength, declaredMediaType: 'image/png' });
   const claim = await inTransaction((transaction) => frozenDraftNormalization.claimNormalization(transaction, {
     actor,
     environment: 'preview',

@@ -7,8 +7,8 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   boundedBytes,
   classifyCloudflareImagesFailure,
-  inspectWebpChunks,
   isAnimatedPng,
+  isAnimatedWebp,
 } from './image-primitives';
 
 const encoder = new TextEncoder();
@@ -56,37 +56,33 @@ function isImageError(error: unknown, code: string): boolean {
   return error instanceof WorkshopImageError && error.code === code;
 }
 
-describe('WebP chunk inspection', () => {
-  it('reports animation and metadata exactly when a chunk carries them, for odd and even chunk sizes at any buffer offset', () => {
+describe('animated WebP detection', () => {
+  it('reports animation exactly when a chunk carries it, for odd and even chunk sizes at any buffer offset', () => {
     fc.assert(
       fc.property(
         fc.array(webpChunkArb, { maxLength: 6 }).chain((chunks) => fc.tuple(fc.constant(chunks), placedArb(webpContainer(chunks)))),
-        fc.boolean(),
-        ([chunks, bytes], requireExactContainer) => {
-          const expected = {
-            animated: chunks.some(({ kind, data }) => (
-              kind === 'ANIM' || kind === 'ANMF' || (kind === 'VP8X' && data.byteLength > 0 && (data[0]! & 0x02) !== 0)
-            )),
-            metadata: chunks.some(({ kind }) => kind === 'EXIF' || kind === 'ICCP' || kind === 'XMP '),
-          };
-
-          expect(inspectWebpChunks(bytes, { requireExactContainer })).toEqual(expected);
+        ([chunks, bytes]) => {
+          expect(isAnimatedWebp(bytes)).toBe(chunks.some(({ kind, data }) => (
+            kind === 'ANIM' || kind === 'ANMF' || (kind === 'VP8X' && data.byteLength > 0 && (data[0]! & 0x02) !== 0)
+          )));
         },
       ),
       { numRuns: 300, seed: 20261221 },
     );
   });
 
-  it('refuses a container cut short inside it with a decode failure when the exact container is required', () => {
+  it('refuses a source cut short inside a chunk with a decode failure', () => {
     fc.assert(
       fc.property(
-        fc.array(webpChunkArb, { minLength: 1, maxLength: 5 }),
+        fc.array(webpChunkArb, { maxLength: 4 }),
+        webpChunkArb.filter(({ data }) => data.byteLength > 0),
         fc.nat(),
-        (chunks, cut) => {
-          const whole = webpContainer(chunks);
-          const length = cut % whole.byteLength;
+        (chunks, last, cut) => {
+          const start = webpContainer(chunks).byteLength;
+          const whole = webpContainer([...chunks, last]);
+          const length = start + 8 + cut % last.data.byteLength;
 
-          expect(() => inspectWebpChunks(whole.subarray(0, length), { requireExactContainer: true }))
+          expect(() => isAnimatedWebp(whole.subarray(0, length)))
             .toThrow(expect.objectContaining({ name: 'WorkshopImageError', code: 'SOURCE_DECODE_FAILED' }));
         },
       ),
@@ -98,10 +94,9 @@ describe('WebP chunk inspection', () => {
     fc.assert(
       fc.property(
         fc.uint8Array({ maxLength: 64 }).chain(placedArb),
-        fc.boolean(),
-        (bytes, requireExactContainer) => {
+        (bytes) => {
           try {
-            inspectWebpChunks(bytes, { requireExactContainer });
+            isAnimatedWebp(bytes);
           } catch (error) {
             expect(isImageError(error, 'SOURCE_DECODE_FAILED'), String(error)).toBe(true);
           }

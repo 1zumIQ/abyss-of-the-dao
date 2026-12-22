@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type WorkshopZoneEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -14,7 +15,7 @@ type PrivatePageLoader<Arguments extends readonly unknown[], Result> = (
 export function requireWorkshopZone(
   environment: WorkshopZoneEnvironment = process.env,
 ): void {
-  if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') notFound();
+  if (!isWorkshopZoneEnabled(environment)) notFound();
 }
 
 /**

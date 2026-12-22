@@ -5,8 +5,7 @@ import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2
 import {
   workshopPublicationWorkflowStatus,
 } from '#workshop/provider/publication-workflow-status';
-import { resolveWorkshopRuntimeDatabaseConfig } from '@/platform/database';
-import { withWorkshopDb } from '@/platform/database';
+import { createWorkshopTransactionRunner } from '@/platform/database';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
@@ -20,18 +19,10 @@ import {
 function createWorkshopPublicationCleanupRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopPublicationCleanupService {
-  const database = resolveWorkshopRuntimeDatabaseConfig(environment);
-  const blob = resolveWorkshopR2RuntimeConfig(environment);
-  if (database.environment !== blob.environment) {
-    throw new Error('Workshop publication cleanup environment isolation is invalid');
-  }
   return createWorkshopPublicationCleanupService<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopPublicationCleanupPersistence(),
-    runTransaction: (operation) => withWorkshopDb(
-      (workshopDatabase) => workshopDatabase.transaction(operation),
-      environment,
-    ),
-    blobPlatform: createWorkshopBlobPlatform(blob),
+    runTransaction: createWorkshopTransactionRunner(environment),
+    blobPlatform: createWorkshopBlobPlatform(resolveWorkshopR2RuntimeConfig(environment)),
     workflow: workshopPublicationWorkflowStatus,
   });
 }

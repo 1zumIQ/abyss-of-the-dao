@@ -331,7 +331,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     };
     mockedRegistry.query.mockResolvedValue({
       kind: 'directory',
-      projection: consumerDirectoryPageCodec.encode(serverPage),
+      projection: serverPage,
     });
     renderPage(
       <ConsumerDirectoryPage
@@ -359,7 +359,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     };
     mockedRegistry.query.mockResolvedValue({
       kind: 'exact-release',
-      projection: yankedExactProjection,
+      projection: yankedExactProjection.data,
     });
     renderPage(
       <ConsumerExactReleasePage
@@ -407,7 +407,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     await act(async () => {
       resolveQuery({
         kind: 'directory',
-        projection: consumerDirectoryPageCodec.encode(registryPage),
+        projection: registryPage,
       });
     });
 

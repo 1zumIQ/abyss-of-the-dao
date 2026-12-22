@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createWorkshopRegistryHeadHandler } from './head';
+import { createWorkshopHeadHandler } from './head';
 
-describe('Workshop Registry HEAD projection', () => {
+describe('Workshop HEAD projection', () => {
   it('preserves a non-success GET result and request identity without a body', async () => {
     const get = vi.fn(async (request: Request) => Response.json(
       { code: 'NOT_FOUND' },
@@ -14,7 +14,7 @@ describe('Workshop Registry HEAD projection', () => {
         },
       },
     ));
-    const head = createWorkshopRegistryHeadHandler(get);
+    const head = createWorkshopHeadHandler(get);
     const url = 'https://daoyuan.example/workshop/api/registry/packages/dlc%3Adaoyuan.core';
     const headers = { 'X-Test-Check': 'performed' };
 
@@ -36,5 +36,28 @@ describe('Workshop Registry HEAD projection', () => {
       { method: 'GET', url },
       { method: 'GET', url },
     ]);
+  });
+
+  it('accepts the tracking Proxy the framework hands a route handler', async () => {
+    const request = new Request('https://daoyuan.example/workshop/api/review/submissions/one/readme', {
+      method: 'HEAD',
+      headers: { 'X-Test-Check': 'performed' },
+    });
+    const tracked = new Proxy(request, {
+      get: (target, key) => {
+        const value: unknown = Reflect.get(target, key, target);
+        return typeof value === 'function' ? value.bind(target) as unknown : value;
+      },
+    });
+    const head = createWorkshopHeadHandler(async (value: Request) => new Response('body', {
+      status: 403,
+      headers: { 'X-Seen': `${value.method} ${value.headers.get('x-test-check')}` },
+    }));
+
+    const response = await head(tracked);
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get('x-seen')).toBe('GET performed');
+    await expect(response.text()).resolves.toBe('');
   });
 });

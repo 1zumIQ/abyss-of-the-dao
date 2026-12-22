@@ -22,10 +22,7 @@ import {
   useWorkshopSitePathname,
 } from './site-navigation';
 
-/**
- * Only the lazily loaded Migration section reads the current CardManifest, so
- * its Registry snapshot decoder loads with it, never with the site shell.
- */
+/** The manifest a reset restores the current card to, from the same pinned Registry the pages read. */
 const readCurrentCardManifestFromRegistry = Effect.fn('workshop.site-shell.read-current-card-manifest')(function* (
   registry: ReturnType<typeof useOptionalWorkshopConsumerRegistry>,
   cardName: string,
@@ -33,11 +30,12 @@ const readCurrentCardManifestFromRegistry = Effect.fn('workshop.site-shell.read-
   if (registry === null) return yield* Effect.fail(new Error('Pinned Registry is unavailable'));
   const version = registeredCardByName(cardName)?.coreVersion;
   if (version === undefined) return yield* Effect.fail(new Error('Current card is not a registered CardManifest'));
-  const { readSelectedWorkshopCardManifest } = yield* Effect.tryPromise({
-    try: () => import('@daoyuan/registry/client/selected-card-manifest'),
+  const manifest = yield* Effect.tryPromise({
+    try: () => registry.cardManifest(version),
     catch: (error) => error,
   });
-  return yield* readSelectedWorkshopCardManifest(registry, version);
+  if (manifest === null) return yield* Effect.fail(new Error('Current CardManifest is absent from the pinned Registry Index'));
+  return manifest;
 });
 
 /** Workshop's shell with its site navigation, directory search and notifications. */

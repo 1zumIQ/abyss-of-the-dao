@@ -4,11 +4,11 @@ import { parseWikiQueueQuery, parseWikiRunsQuery } from '@/app/workshop/_lib/wik
 
 import { z } from 'zod';
 
-import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
+import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
-import { isWorkshopEntityEntry, isWorkshopReplacementEntry, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
+import { wikiSourceEntry } from '@daoyuan/wiki-authoring/agent/source';
 import { setWikiEntryVisibility } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
   countUnresolvedWikiGenerationFailures,
@@ -35,6 +35,7 @@ import {
   wikiAuthoringUuidSchema,
   wikiBulkCommandSchema,
   wikiBulkResponseSchema,
+  wikiGenerationCommandSchema,
   wikiGenerationTotals,
   wikiQueueResponseSchema,
   wikiRegenerationResultSchema,
@@ -47,23 +48,20 @@ import {
 } from '@daoyuan/workshop-administration/domain';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
-import type { WorkshopBrowserMutationGuardResult } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
   parseWorkshopJson,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 
-import {
-  projectWorkshopPublisherAdminHttpError,
-  workshopPublisherAdminHttpError,
-} from '../../_lib/http';
+import { workshopPublisherAdminHttpError } from '../../_lib/http';
 import { executeGenerationCommand, wikiGenerationCommandResponse, type GenerationCommands } from './generation-command';
-import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import { createWikiAdministrationGuard } from './guard';
+import type { WikiPublicationStart } from '#workshop/provider/wiki-publication';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type Release = Readonly<{ document: ReleaseDocument }>;
@@ -77,21 +75,13 @@ const RELEASE_READ_CONCURRENCY = 4;
 
 export type WikiAdministrationHandlerDependencies = GenerationCommands & Readonly<{
   environment: WorkshopEnvironment;
-  evaluateMutationRequest: (request: Request, environment: WorkshopEnvironment) => WorkshopBrowserMutationGuardResult;
   requireAccess: (request: Request, environment: WorkshopEnvironment) => Promise<string>;
   database: WorkshopDatabaseExecutor;
   loadRelease: (identity: Readonly<{ packageId: string; version: string }>) => Promise<Release | null>;
-  /** Requests one publication run. It never rejects: a start that fails is reported by its owner. */
-  /** Asks for a publish run of the packages these entries belong to. */
-  requestPublication: (entryIds: readonly string[]) => Promise<'started' | 'unavailable' | 'failed'>;
+  /** Asks for a publish run of the packages these entries belong to. It never rejects: its owner reports a failed start. */
+  requestPublication: (entryIds: readonly string[]) => Promise<WikiPublicationStart>;
   now?: () => Date;
 }>;
-
-function releaseEntry(release: Release | null, entryId: string) {
-  const entry = release?.document.entries[`${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`];
-  // A replacement patches another owner's entry; only added entries are Wiki subjects.
-  return entry !== undefined && isWorkshopEntityEntry(entry) && !isWorkshopReplacementEntry(entry) ? entry : null;
-}
 
 function runView(run: WikiGenerationRunRow): WikiRunView {
   return {
@@ -124,39 +114,10 @@ const runParametersSchema = z.strictObject({ runId: wikiAuthoringUuidSchema });
  * outcomes and retry.
  */
 export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministrationHandlerDependencies) {
-  const { environment, database } = dependencies;
+  const { database } = dependencies;
   const now = dependencies.now ?? (() => new Date());
 
-  const guard = Effect.fn('workshop.api.guard')(function* (
-    request: Request,
-    operation: string,
-    method: 'GET' | 'POST',
-    run: (actorProfileId: string) => Effect.Effect<Response, unknown>,
-  ): Effect.fn.Return<Response, unknown> {
-    if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return workshopPublisherAdminHttpError('NOT_FOUND');
-    }
-    if (method === 'POST') {
-      const boundary = dependencies.evaluateMutationRequest(request, environment);
-      if (!boundary.ok) {
-        return workshopPublisherAdminHttpError(
-          boundary.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
-        );
-      }
-    }
-    if (request.method !== method || (method === 'GET' && request.body !== null)) {
-      return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    }
-    return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
-      const actorProfileId = yield* portStep(() => dependencies.requireAccess(request, environment));
-      return yield* run(actorProfileId);
-    }), {
-      request,
-      subsystem: 'administration',
-      operation,
-      project: projectWorkshopPublisherAdminHttpError,
-    }));
-  });
+  const guard = createWikiAdministrationGuard(dependencies);
 
   /** The names of these entries in their works' releases; an unreadable release leaves its names out. */
   const entryNames = Effect.fn('workshop.api.entry-names')(function* (
@@ -174,8 +135,9 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
     ), { concurrency: RELEASE_READ_CONCURRENCY, discard: true });
     const names = new Map<string, Readonly<{ name: string; kind: WikiEntryKind | null }>>();
     for (const { entryId, packageId, version } of entries) {
-      const entry = releaseEntry(loaded.get(`${packageId}@${version}`) ?? null, entryId);
-      if (entry !== null) names.set(entryId, { name: entry.content.displayName, kind: workshopEntryWikiKind(entry.type) });
+      const release = loaded.get(`${packageId}@${version}`);
+      const source = release ? wikiSourceEntry(release.document, workshopEntryId(entryId)) : null;
+      if (source !== null) names.set(entryId, { name: source.name, kind: source.kind });
     }
     return names;
   });
@@ -277,7 +239,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
       }
       const publication = changed.length === 0
         ? 'none' as const
-        : (yield* portStep(() => dependencies.requestPublication(changed))) === 'started' ? 'started' as const : 'not_started' as const;
+        : yield* portStep(() => dependencies.requestPublication(changed));
       return {
         action: 'hide',
         changed: changed.length,
@@ -331,7 +293,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
       return runPromise(guard(request, 'apply_wiki_bulk_action', 'POST', (actorProfileId) => Effect.gen(function* () {
         if (!hasNoQueryParameters(request)) return workshopPublisherAdminHttpError('INVALID_REQUEST');
         const command = yield* parseWorkshopJson(request, wikiBulkCommandSchema);
-        if (!command.ok) return workshopPublisherAdminHttpError(command.code, command.status);
+        if (!command.ok) return workshopPublisherAdminHttpError(command.code);
         return workshopBrowserJsonResponse(wikiBulkResponseSchema, {
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
           data: (yield* portStep(() => bulk(command.value.data, actorProfileId))),
@@ -382,6 +344,24 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
             })),
           },
         }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
+      })));
+    },
+
+    /** Plans or starts one work's run, as the request's actor. */
+    generate(request: Request): Promise<Response> {
+      return runPromise(guard(request, 'start_wiki_generation', 'POST', (actorProfileId) => Effect.gen(function* () {
+        if (!hasNoQueryParameters(request)) return workshopPublisherAdminHttpError('INVALID_REQUEST');
+        const command = yield* parseWorkshopJson(request, wikiGenerationCommandSchema);
+        if (!command.ok) return workshopPublisherAdminHttpError(command.code);
+        const { rewrite, ...input } = command.value.data;
+        return yield* portStep(() => wikiGenerationCommandResponse(request, dependencies,
+          input.apply ? { actorProfileId, command: 'generate', input: command.value.data } : null,
+          () => Promise.resolve({
+            ...input,
+            ...(rewrite === true ? { review: true } : {}),
+            origin: { trigger: 'manual', actorProfileId, retryOfRunId: null },
+          }),
+        ));
       })));
     },
 

@@ -24,6 +24,7 @@ import {
   WorkshopBlobProtocolError,
 } from '@daoyuan/blob/workshop/server/errors';
 import {
+  cacheControl,
   createWorkshopR2ReadStore,
   mapWorkshopR2Metadata,
   r2Bounded,
@@ -57,10 +58,6 @@ function requireWriteSize(input: PutWorkshopBlobInput): void {
   ) {
     throw new WorkshopBlobProtocolError('request');
   }
-}
-
-function cacheControl(access: WorkshopBlobAccess, seconds: number): string {
-  return `${access === 'public' ? 'public' : 'private'}, max-age=${seconds}`;
 }
 
 function mapWrite<Access extends WorkshopBlobAccess>(

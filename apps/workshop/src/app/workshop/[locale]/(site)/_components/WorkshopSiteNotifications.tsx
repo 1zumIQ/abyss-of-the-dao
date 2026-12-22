@@ -29,7 +29,7 @@ type NotificationRequestFailure = Parameters<NotificationFailureReporting['repor
 function notificationFailureContext(error: NotificationRequestFailure): WorkshopClientFailureContext {
   return {
     subsystem: 'observability',
-    operation: `notifications_${error.operation}`,
+    operation: error.reportOperation,
     ...(error.failureId === null ? {} : { failureId: error.failureId }),
     ...(error.status === null ? {} : { httpStatus: error.status }),
     httpCode: error.code,

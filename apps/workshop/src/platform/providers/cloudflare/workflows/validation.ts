@@ -5,7 +5,6 @@ import {
   type WorkflowEvent,
   type WorkflowStep,
 } from 'cloudflare:workers';
-import { NonRetryableError } from 'cloudflare:workflows';
 import * as Effect from 'effect/Effect';
 import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
 
@@ -21,7 +20,6 @@ import {
 } from '@daoyuan/validation/workflow/operations';
 import { getWorkshopValidationWorkflowStepService } from '@/platform/validation/workflow-step-service';
 import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { cloudflareWorkflowInstanceId } from '../workflow-instance-id';
 import { workflowRejection } from './workflow-rejection';
 
@@ -36,49 +34,25 @@ const RETRIES = Object.freeze({
   delay: 1_000,
 });
 
-type WorkflowFailureIdentity = Readonly<{
+type WorkflowIdentity = Readonly<{
   executionId: string;
-  /** Validation run from the durable input; absent when that input is invalid. */
-  workItemId?: string;
+  workItemId: string;
 }>;
-
-function reportFailure(
-  error: unknown,
-  identity: WorkflowFailureIdentity,
-  attempt?: number,
-): void {
-  reportWorkshopFailure(error, {
-    boundary: 'workflow',
-    subsystem: 'validation',
-    operation: 'run_validation_workflow',
-    executionId: identity.executionId,
-    ...(identity.workItemId === undefined ? {} : { workItemId: identity.workItemId }),
-    ...(attempt === undefined ? {} : { attempt }),
-    terminal: true,
-  });
-}
 
 function runStep(
   step: WorkflowStep,
   name: string,
   validationRunId: string,
-  identity: WorkflowFailureIdentity,
+  identity: WorkflowIdentity,
   operation: typeof executeValidationRunOperation,
 ) {
   return step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, (context) => {
     const finalAttempt = context.attempt > RETRIES.limit;
-    return runPromise(portStep(() => operation(validationRunId, identity.executionId, context.attempt, finalAttempt)).pipe(
-      // The service reports a failure the step retries; this reports the one
-      // the step will not retry.
-      Effect.tapError((error) => Effect.sync(() => {
-        if (error instanceof NonRetryableError || finalAttempt) {
-          reportFailure(error, identity, context.attempt);
-        }
-      })),
-    ));
+    return operation(validationRunId, identity.executionId, context.attempt, finalAttempt);
   }));
 }
 
+/** `workshopWorkflow` reports each failed attempt and what the run itself raises. */
 class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
   CloudflareEnv,
   unknown
@@ -96,11 +70,10 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
           'Validation Workflow durable boundary is invalid',
           decodedInput.error,
         );
-        reportFailure(error, { executionId: event.instanceId });
         return yield* Effect.fail(error);
       }
       const { validationRunId } = decodedInput.data.data;
-      const identity: WorkflowFailureIdentity = {
+      const identity: WorkflowIdentity = {
         executionId: event.instanceId,
         workItemId: validationRunId,
       };
@@ -110,7 +83,6 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
           'instance_mismatch',
           'Validation Workflow instance does not match its run',
         );
-        reportFailure(error, identity);
         return yield* Effect.fail(error);
       }
       return yield* portStep(() => runValidationWorkflow({

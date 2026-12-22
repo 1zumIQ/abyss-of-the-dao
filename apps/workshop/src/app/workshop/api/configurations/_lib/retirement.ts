@@ -7,7 +7,11 @@ import {
 import { z } from 'zod';
 
 import { WORKSHOP_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import {
+  workshopBrowserJsonResponse,
+  workshopValidatedBrowserJsonResponse,
+} from '@daoyuan/workshop-client/server/browser-json';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 const WORKSHOP_CONFIGURATION_WRITE_RETIREMENT_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_CONFIGURATION_READ_RETIREMENT_SCHEMA_VERSION = 1 as const;
@@ -37,7 +41,6 @@ export const workshopConfigurationWriteRetirementResponseCodec =
     schemaVersion: WORKSHOP_CONFIGURATION_WRITE_RETIREMENT_SCHEMA_VERSION,
     dataSchema: workshopConfigurationWriteRetirementDataSchemaV1,
   });
-const workshopConfigurationWriteRetirementResponseSchemaV1 = workshopConfigurationWriteRetirementResponseCodec.currentSchema;
 
 const workshopConfigurationReadRetirementDataSchemaV1 = z.object({
   code: z.literal('CONFIGURATION_READS_RETIRED'),
@@ -51,7 +54,6 @@ export const workshopConfigurationReadRetirementResponseCodec =
     schemaVersion: WORKSHOP_CONFIGURATION_READ_RETIREMENT_SCHEMA_VERSION,
     dataSchema: workshopConfigurationReadRetirementDataSchemaV1,
   });
-const workshopConfigurationReadRetirementResponseSchemaV1 = workshopConfigurationReadRetirementResponseCodec.currentSchema;
 
 const writeRetirementData = Object.freeze({
   code: 'CONFIGURATION_WRITES_RETIRED' as const,
@@ -101,11 +103,10 @@ function headResponse(response: Response): Response {
 export function workshopConfigurationWriteRetired(
   environment: WorkshopEnvironment = process.env,
 ): Response {
-  if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+  if (!isWorkshopZoneEnabled(environment)) {
     return unavailableResponse();
   }
-  return workshopBrowserJsonResponse(
-    workshopConfigurationWriteRetirementResponseSchemaV1,
+  return workshopValidatedBrowserJsonResponse(
     workshopConfigurationWriteRetirementResponseCodec.encode(writeRetirementData),
     {
       status: 410,
@@ -122,11 +123,10 @@ export function workshopConfigurationWriteRetired(
 export function workshopConfigurationReadRetired(
   environment: WorkshopEnvironment = process.env,
 ): Response {
-  if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+  if (!isWorkshopZoneEnabled(environment)) {
     return unavailableResponse();
   }
-  return workshopBrowserJsonResponse(
-    workshopConfigurationReadRetirementResponseSchemaV1,
+  return workshopValidatedBrowserJsonResponse(
     workshopConfigurationReadRetirementResponseCodec.encode(readRetirementData),
     {
       status: 410,

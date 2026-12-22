@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  getReviewSubmissionCommandSchemaV1,
+  reviewSubmissionParametersSchema,
   reviewSubmissionPresenceResponseSchemaV1,
   WorkshopReviewProtocolSchemaVersion,
 } from '@daoyuan/review/domain';
@@ -14,8 +14,6 @@ import {
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
-  hasNoRequestBody,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 
@@ -27,10 +25,11 @@ import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { hasNoQueryParameters, hasNoRequestBody } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 
-const submissionParametersSchema = getReviewSubmissionCommandSchemaV1.shape.data;
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 const presence = createDrizzleWorkshopReviewPresenceOperations();
 
@@ -43,14 +42,14 @@ const admitPresenceRequest = Effect.fn('workshop.api.admit-presence-request')(fu
   params: Promise<DynamicParameters>,
   operation: string,
 ): Effect.fn.Return<string | Response, unknown> {
-  if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+  if (!isWorkshopZoneEnabled(process.env)) {
     return workshopReviewHttpError('NOT_FOUND');
   }
   const rejected = rejectWorkshopBrowserMutation(
     request, process.env, 'review', operation, workshopReviewHttpError,
   );
   if (rejected) return rejected;
-  const parameters = yield* readWorkshopRouteParameters(params, submissionParametersSchema);
+  const parameters = yield* readWorkshopRouteParameters(params, reviewSubmissionParametersSchema);
   if (!parameters) return workshopReviewHttpError('NOT_FOUND');
   if (!hasNoQueryParameters(request) || !hasNoRequestBody(request)) {
     return workshopReviewHttpError('INVALID_REQUEST');

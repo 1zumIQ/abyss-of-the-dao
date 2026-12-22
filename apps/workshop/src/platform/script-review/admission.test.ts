@@ -19,13 +19,8 @@ vi.mock('#workshop/provider/request-lifecycle', () => ({
 }));
 
 vi.mock('@/platform/database', () => ({
-  withWorkshopDb: async (operation: (database: {
-    transaction: <Result>(
-      callback: (transaction: object) => Promise<Result>,
-    ) => Promise<Result>;
-  }) => Promise<unknown>) => operation({
-    transaction: callback => callback({}),
-  }),
+  withWorkshopDb: async (operation: (database: object) => Promise<unknown>) => operation({}),
+  createWorkshopTransactionRunner: () => async (operation: (transaction: object) => Promise<unknown>) => operation({}),
 }));
 
 vi.mock('#workshop/provider/workflow-start', () => ({

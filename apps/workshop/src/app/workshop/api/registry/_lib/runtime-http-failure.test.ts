@@ -26,37 +26,42 @@ const cases = [
     operation: 'initialize_private_artifact_download',
     method: 'GET',
     cacheControl: 'private, no-store',
+    classification: 'configuration',
     invoke: (request: Request) => artifactHttpHandlers.GET(request, Promise.resolve({})),
   },
   {
     operation: 'initialize_private_artifact_download',
     method: 'HEAD',
     cacheControl: 'private, no-store',
+    classification: 'configuration',
     invoke: (request: Request) => artifactHttpHandlers.HEAD(request, Promise.resolve({})),
   },
   {
     operation: 'initialize_download_rankings',
     method: 'GET',
     cacheControl: 'no-store',
+    classification: 'unknown',
     invoke: (request: Request) => workshopDownloadRankingRuntimeHandlers.rankings(request),
   },
   {
     operation: 'initialize_package_download_count',
     method: 'GET',
     cacheControl: 'no-store',
+    classification: 'unknown',
     invoke: (request: Request) => workshopDownloadRankingRuntimeHandlers.packageCount(request, Promise.resolve({})),
   },
   {
     operation: 'initialize_package_download_counts',
     method: 'GET',
     cacheControl: 'no-store',
+    classification: 'unknown',
     invoke: (request: Request) => workshopDownloadRankingRuntimeHandlers.packageCounts(request),
   },
 ] as const;
 
 describe('Registry HTTP bootstrap failure correlation', () => {
   it.each(cases)('$method $operation returns its single sanitized report identity', async ({
-    operation, method, cacheControl, invoke,
+    operation, method, cacheControl, classification, invoke,
   }) => {
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
     const events: SanitizedWorkshopFailure[] = [];
@@ -73,11 +78,9 @@ describe('Registry HTTP bootstrap failure correlation', () => {
     expect(events).toHaveLength(1);
     expect(response.headers.get('X-Workshop-Failure-Id')).toBe(events[0]?.failureId);
     expect(events[0]).toMatchObject({ boundary: 'http', subsystem: 'registry', operation, method, httpStatus: 503 });
-    if (operation !== 'initialize_private_artifact_download') {
-      expect(events[0]?.error).toMatchObject({
-        phase: 'runtime_initialization', classification: 'unknown', durationMs: expect.any(Number),
-      });
-    }
+    expect(events[0]?.error).toMatchObject({
+      phase: 'runtime_initialization', classification, durationMs: expect.any(Number),
+    });
     expect(response.status).toBe(503);
     expect(response.body).toBeNull();
     expect(response.headers.get('cache-control')).toBe(cacheControl);

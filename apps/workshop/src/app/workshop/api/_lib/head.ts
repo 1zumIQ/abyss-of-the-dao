@@ -3,20 +3,20 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-type WorkshopRegistryGetHandler<Arguments extends readonly unknown[]> = (
+type WorkshopGetHandler<Arguments extends readonly unknown[]> = (
   request: Request,
   ...arguments_: Arguments
 ) => Promise<Response>;
 
 /**
- * Project a Registry GET handler to HEAD without bypassing its normal
- * visibility, validation, or service path.
+ * Answers HEAD through a route's exact GET path, so authorization, visibility
+ * and validation decide it, then drops the body and keeps status and headers.
  */
-export function createWorkshopRegistryHeadHandler<
+export function createWorkshopHeadHandler<
   Arguments extends readonly unknown[],
 >(
-  get: WorkshopRegistryGetHandler<Arguments>,
-): WorkshopRegistryGetHandler<Arguments> {
+  get: WorkshopGetHandler<Arguments>,
+): WorkshopGetHandler<Arguments> {
   return (request, ...arguments_) => runPromise(Effect.gen(function* () {
     const getResponse = yield* portStep(() => get(
       // Frameworks may wrap incoming Requests in a tracking Proxy. Construct

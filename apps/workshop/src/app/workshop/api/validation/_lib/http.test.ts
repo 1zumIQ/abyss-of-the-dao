@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
-import { WorkshopValidationAdmissionError } from '@daoyuan/validation/server/admission-error';
 
 import {
   projectWorkshopValidationHttpError,
@@ -57,35 +56,14 @@ describe('Workshop validation HTTP errors', () => {
   });
 });
 
-describe('Workshop validation admission failure projection', () => {
-  it.each([
-    ['VALIDATION_RATE_LIMITED', 59.2, 429, '60'],
-    ['VALIDATION_CAPACITY_EXCEEDED', 0.2, 429, '1'],
-    ['VALIDATION_SNAPSHOT_QUOTA_EXCEEDED', undefined, 409, null],
-  ] as const)(
-    'projects %s with the appropriate status and retry guidance',
-    async (code, retryAfterSeconds, status, retryAfter) => {
-      const error = code === 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED'
-        ? new WorkshopValidationError(code, 'private server detail')
-        : new WorkshopValidationAdmissionError(retryAfterSeconds, code);
+describe('Workshop validation quota failure projection', () => {
+  it('answers a full snapshot quota as a conflict without retry guidance', async () => {
+    const code = 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED';
+    const outcome = projectWorkshopValidationHttpError(new WorkshopValidationError(code, 'private server detail'));
 
-      const outcome = projectWorkshopValidationHttpError(error);
-
-      expect(outcome.code).toBe(code);
-      expect(outcome.status).toBe(status);
-      expect(outcome.response.status).toBe(status);
-      expect(outcome.response.headers.get('Retry-After')).toBe(retryAfter);
-      expect(outcome.response.headers.get('Cache-Control')).toContain('no-store');
-      expect(outcome.errorProjection).toEqual({
-        kind: error instanceof WorkshopValidationAdmissionError
-          ? 'WorkshopValidationAdmissionError'
-          : 'WorkshopValidationError',
-        code,
-      });
-      await expect(outcome.response.json()).resolves.toMatchObject({
-        schemaVersion: 1,
-        data: { code, message: expect.any(String) },
-      });
-    },
-  );
+    expect(outcome).toMatchObject({ code, status: 409, errorProjection: { kind: 'WorkshopValidationError', code } });
+    expect(outcome.response.headers.get('Retry-After')).toBeNull();
+    expect(outcome.response.headers.get('Cache-Control')).toContain('no-store');
+    await expect(outcome.response.json()).resolves.toMatchObject({ schemaVersion: 1, data: { code } });
+  });
 });

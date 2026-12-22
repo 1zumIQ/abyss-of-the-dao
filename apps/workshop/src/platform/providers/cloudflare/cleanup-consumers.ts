@@ -36,7 +36,7 @@ import {
   type WorkshopCleanupDeploymentEnvironment,
 } from './cleanup-queue-topology';
 import {
-  retryWorkshopQueueUntil,
+  workshopQueueRetryDelaySeconds,
   type WorkshopCloudflareQueueBatch,
   type WorkshopCloudflareQueueMessage,
 } from './queue-consumer';
@@ -117,7 +117,7 @@ function assetDecision(result: WorkshopImageCleanupResult, now: number): Cleanup
     case 'terminal':
       return ACK;
     case 'not_due':
-      return { kind: 'handoff', delaySeconds: retryWorkshopQueueUntil(result.retryAt, now) };
+      return { kind: 'handoff', delaySeconds: workshopQueueRetryDelaySeconds(result.retryAt.getTime() - now) };
     case 'retryable':
       return {
         kind: 'retry',
@@ -260,16 +260,16 @@ function consumeCleanupBatch<Service, Data>(
             retryable: true,
             errorProjection: decision.failure.errorProjection,
           });
-        } else if (message.attempts > WORKSHOP_CLEANUP_QUEUE_MAX_RETRIES[lane.topic]) {
+        } else {
           const exhausted = new CleanupQueueDeliveriesExhausted(lane.topic);
-          reportWorkshopFailure(exhausted, { ...failureContext(exhausted), retryable: true });
+          const context = failureContext(exhausted);
+          if (context.terminal) reportWorkshopFailure(exhausted, { ...context, retryable: true });
         }
         // The domain due time when the service knows one; otherwise the fixed fallback.
-        const deliveredAt = now();
         message.retry({
           delaySeconds: decision.retryAfterMs === undefined
             ? INFRASTRUCTURE_RETRY_SECONDS
-            : retryWorkshopQueueUntil(new Date(deliveredAt + decision.retryAfterMs), deliveredAt),
+            : workshopQueueRetryDelaySeconds(decision.retryAfterMs),
         });
         return;
       }
@@ -305,42 +305,6 @@ function consumeCleanupBatch<Service, Data>(
   return runPromise(Effect.forEach(batch.messages, deliver, { concurrency: lane.concurrency, discard: true }));
 }
 
-export function handleAssetExpiryBatch(
-  batch: WorkshopCloudflareQueueBatch,
-  getService: () => WorkshopImageAssetMaintenanceOperations,
-  now?: () => number,
-  sendQueueMessage?: WorkshopCleanupQueueSender,
-): Promise<void> {
-  return consumeCleanupBatch(assetExpiryLane, batch, getService, now, sendQueueMessage);
-}
-
-export function handleAssetGcBatch(
-  batch: WorkshopCloudflareQueueBatch,
-  getService: () => WorkshopImageAssetMaintenanceOperations,
-  now?: () => number,
-  sendQueueMessage?: WorkshopCleanupQueueSender,
-): Promise<void> {
-  return consumeCleanupBatch(assetGcLane, batch, getService, now, sendQueueMessage);
-}
-
-export function handlePublicationCleanupBatch(
-  batch: WorkshopCloudflareQueueBatch,
-  getService: () => WorkshopPublicationCleanupService,
-  now?: () => number,
-  sendQueueMessage?: WorkshopCleanupQueueSender,
-): Promise<void> {
-  return consumeCleanupBatch(publicationCleanupLane, batch, getService, now, sendQueueMessage);
-}
-
-export function handleScriptReviewReportCleanupBatch(
-  batch: WorkshopCloudflareQueueBatch,
-  getService: () => ScriptReviewReportCleanupService,
-  now?: () => number,
-  sendQueueMessage?: WorkshopCleanupQueueSender,
-): Promise<void> {
-  return consumeCleanupBatch(scriptReviewReportCleanupLane, batch, getService, now, sendQueueMessage);
-}
-
 function requireDeploymentEnvironment(
   environment: Readonly<{ DAOYUAN_ENVIRONMENT?: string }>,
 ): WorkshopCleanupDeploymentEnvironment {
@@ -360,16 +324,16 @@ type CleanupRouteDependencies = Readonly<{
 /** One consumer per topic; a topic without one does not compile. */
 const CLEANUP_BATCH_HANDLERS = Object.freeze({
   asset_expiry: (batch, { getAssetService, now, sendQueueMessage }) => (
-    handleAssetExpiryBatch(batch, getAssetService, now, sendQueueMessage)
+    consumeCleanupBatch(assetExpiryLane, batch, getAssetService, now, sendQueueMessage)
   ),
   asset_gc: (batch, { getAssetService, now, sendQueueMessage }) => (
-    handleAssetGcBatch(batch, getAssetService, now, sendQueueMessage)
+    consumeCleanupBatch(assetGcLane, batch, getAssetService, now, sendQueueMessage)
   ),
   publication_cleanup: (batch, { getPublicationService, now, sendQueueMessage }) => (
-    handlePublicationCleanupBatch(batch, getPublicationService, now, sendQueueMessage)
+    consumeCleanupBatch(publicationCleanupLane, batch, getPublicationService, now, sendQueueMessage)
   ),
   script_review_report_cleanup: (batch, { getScriptReviewReportCleanupService, now, sendQueueMessage }) => (
-    handleScriptReviewReportCleanupBatch(batch, getScriptReviewReportCleanupService, now, sendQueueMessage)
+    consumeCleanupBatch(scriptReviewReportCleanupLane, batch, getScriptReviewReportCleanupService, now, sendQueueMessage)
   ),
 } satisfies Readonly<Record<
   WorkshopCleanupOutboxTopic,

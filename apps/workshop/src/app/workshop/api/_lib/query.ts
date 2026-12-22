@@ -1,18 +1,20 @@
 import 'server-only';
 
+import { decodeCanonicalCursor } from '@daoyuan/schema/canonical-cursor';
 import type { z } from 'zod';
-import { queryLimit, readWorkshopQuery } from '@/app/workshop/_lib/query';
-import { decodeCanonicalCursor } from './canonical-cursor';
+import { queryLimit, readWorkshopQuery, type WorkshopQuerySource } from '@/app/workshop/_lib/query';
+
+const REVIEW_CURSOR_MAX_CHARS = 1_024;
 
 /** Registry cursors stay opaque. Review cursors must decode to their canonical bytes. */
 export function parseWorkshopList<Query>(
-  request: Request,
+  source: WorkshopQuerySource,
   schema: z.ZodType<Query>,
   filters: readonly string[],
   options: { version?: number; cursor?: z.ZodType },
 ): Query | null {
   const { version, cursor } = options;
-  const values = readWorkshopQuery(request, version === undefined
+  const values = readWorkshopQuery(source, version === undefined
     ? [...filters, 'cursor', 'limit']
     : [...filters, 'cursor', 'limit', 'schemaVersion']);
   if (!values) return null;
@@ -25,7 +27,7 @@ export function parseWorkshopList<Query>(
   const token = values.get('cursor');
   if (cursor && token !== undefined) {
     try {
-      data.cursor = decodeCanonicalCursor(token, cursor);
+      data.cursor = cursor.parse(decodeCanonicalCursor(token, REVIEW_CURSOR_MAX_CHARS));
     } catch {
       return null;
     }

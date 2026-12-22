@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
+import { WorkshopAuthoringError, type AuthoringMutationBody } from '@daoyuan/editor/domain/contracts';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import type { WorkshopAuthoringCommand } from '@daoyuan/editor/authoring/server/section-commands';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -9,7 +9,7 @@ import {
   type WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
-import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import {
   projectWorkshopAuthoringHttpError,
@@ -19,7 +19,6 @@ import {
 import {
   assembleAuthoringCommand,
   readAuthoringCommand,
-  type AuthoringMutationBody,
   type DynamicParameters,
   type WorkshopEnvironment,
 } from './mutation-http';
@@ -42,19 +41,19 @@ type WorkshopMutationMethod = 'DELETE' | 'PATCH' | 'POST' | 'PUT';
  */
 export type WorkshopSectionMutationExecutor = Readonly<{
   /** Runs `command` for the route's `method` and answers with `respond`. */
-  execute: <Body extends AuthoringMutationBody, Locator, Command, Result>(
+  execute: <Body extends AuthoringMutationBody, Locator extends object, Result>(
     request: Request,
     params: Promise<DynamicParameters>,
     method: WorkshopMutationMethod,
-    command: Omit<WorkshopAuthoringCommand<Body, Locator, Command, Result>, 'resultSchema'>,
+    command: Omit<WorkshopAuthoringCommand<Body, Locator, Result>, 'resultSchema'>,
     respond: (result: Result) => Response,
   ) => Promise<Response>;
   /** Runs `command` for the route's `method` and answers with its committed result. */
-  run: <Body extends AuthoringMutationBody, Locator, Command, Result>(
+  run: <Body extends AuthoringMutationBody, Locator extends object, Result>(
     request: Request,
     params: Promise<DynamicParameters>,
     method: WorkshopMutationMethod,
-    command: WorkshopAuthoringCommand<Body, Locator, Command, Result>,
+    command: WorkshopAuthoringCommand<Body, Locator, Result>,
     status?: 200 | 201,
   ) => Promise<Response>;
 }>;
@@ -63,11 +62,11 @@ export type WorkshopSectionMutationExecutor = Readonly<{
 export function createWorkshopSectionMutationExecutor(
   dependencies: WorkshopSectionMutationHandlerDependencies,
 ): WorkshopSectionMutationExecutor {
-  function execute<Body extends AuthoringMutationBody, Locator, Command, Result>(
+  function execute<Body extends AuthoringMutationBody, Locator extends object, Result>(
     request: Request,
     params: Promise<DynamicParameters>,
     method: WorkshopMutationMethod,
-    command: Omit<WorkshopAuthoringCommand<Body, Locator, Command, Result>, 'resultSchema'>,
+    command: Omit<WorkshopAuthoringCommand<Body, Locator, Result>, 'resultSchema'>,
     respond: (result: Result) => Response,
   ): Promise<Response> {
     return runPromise(Effect.gen(function* () {
@@ -82,12 +81,8 @@ export function createWorkshopSectionMutationExecutor(
         )).pipe(withFailurePhase('request_decode'));
         if (!parsed.ok) return parsed.response;
         const parameters = yield* readWorkshopRouteParameters(params, command.parametersSchema);
-        if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-        const assembled = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
-          command.commandSchema,
-          parsed.command,
-          parameters as object,
-        ));
+        if (!parameters) return workshopAuthoringHttpError('NOT_FOUND');
+        const assembled = assembleAuthoringCommand(parsed.command, parameters);
         const prepared = command.prepare
           ? yield* portStep(() => command.prepare!(assembled, check => runPromise(Effect.gen(function* () {
             const outcome = yield* portStep(() => dependencies.requestIdentity.withExistingActor(
@@ -115,11 +110,11 @@ export function createWorkshopSectionMutationExecutor(
     }));
   }
 
-  function run<Body extends AuthoringMutationBody, Locator, Command, Result>(
+  function run<Body extends AuthoringMutationBody, Locator extends object, Result>(
     request: Request,
     params: Promise<DynamicParameters>,
     method: WorkshopMutationMethod,
-    command: WorkshopAuthoringCommand<Body, Locator, Command, Result>,
+    command: WorkshopAuthoringCommand<Body, Locator, Result>,
     status: 200 | 201 = 200,
   ): Promise<Response> {
     return runPromise(portStep(() => execute(request, params, method, command, result => (

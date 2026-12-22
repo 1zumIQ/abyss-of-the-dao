@@ -2,33 +2,30 @@ import 'server-only';
 
 import type { z } from 'zod';
 import * as Effect from 'effect/Effect';
+import type { AuthoringCommandOf, AuthoringMutationBody } from '@daoyuan/editor/domain/contracts';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 import { workshopAuthoringHttpError } from './http';
 import { rejectWorkshopBrowserMutation } from '../../_lib/browser-mutation';
 import {
   WORKSHOP_API_JSON_MAX_BYTES,
-  hasNoQueryParameters,
   parseWorkshopJson,
 } from '../../_lib/http';
 
 export type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 export type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
-/** A command body envelope; each command's own schema owns its versions. */
-export type AuthoringMutationBody = Readonly<{
-  schemaVersion: number;
-  data: object;
-}>;
 
-export function assembleAuthoringCommand<Command>(
-  schema: z.ZodType<Command>,
-  body: AuthoringMutationBody,
-  locator: object,
-): Command {
-  return schema.parse({
+/** Joins a parsed body and locator into the command; the locator owns its fields. */
+export function assembleAuthoringCommand<Body extends AuthoringMutationBody, Locator extends object>(
+  body: Body,
+  locator: Locator,
+): AuthoringCommandOf<Body, Locator> {
+  return {
     schemaVersion: body.schemaVersion,
     data: { ...body.data, ...locator },
-  });
+  };
 }
 
 export function readAuthoringCommand<Command>(
@@ -43,8 +40,8 @@ export function readAuthoringCommand<Command>(
   | Readonly<{ ok: false; response: Response }>
 > {
   return runPromise(Effect.gen(function* () {
-    if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return { ok: false, response: workshopAuthoringHttpError('NOT_FOUND', 404) };
+    if (!isWorkshopZoneEnabled(environment)) {
+      return { ok: false, response: workshopAuthoringHttpError('NOT_FOUND') };
     }
 
     const rejected = rejectWorkshopBrowserMutation(
@@ -53,12 +50,12 @@ export function readAuthoringCommand<Command>(
     );
     if (rejected) return { ok: false, response: rejected };
     if (request.method !== method || !hasNoQueryParameters(request)) {
-      return { ok: false, response: workshopAuthoringHttpError('INVALID_REQUEST', 400) };
+      return { ok: false, response: workshopAuthoringHttpError('INVALID_REQUEST') };
     }
 
     const body = yield* parseWorkshopJson(request, schema, { maxBytes });
     return body.ok
       ? { ok: true, command: body.value }
-      : { ok: false, response: workshopAuthoringHttpError(body.code, body.status) };
+      : { ok: false, response: workshopAuthoringHttpError(body.code) };
   }));
 }

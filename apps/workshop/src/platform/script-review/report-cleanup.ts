@@ -9,24 +9,15 @@ import {
   type ScriptReviewReportCleanupService,
 } from '@daoyuan/script-review/server/report-cleanup';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { resolveWorkshopRuntimeDatabaseConfig, withWorkshopDb } from '@/platform/database';
+import { createWorkshopTransactionRunner } from '@/platform/database';
 
 function createWorkshopScriptReviewReportCleanup(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): ScriptReviewReportCleanupService {
-  // The ledger keeps no environment, so its database and bucket must belong to one deployment.
-  const database = resolveWorkshopRuntimeDatabaseConfig(environment);
-  const blob = resolveWorkshopR2RuntimeConfig(environment);
-  if (database.environment !== blob.environment) {
-    throw new Error('Workshop Script Review report cleanup environment isolation is invalid');
-  }
   return createScriptReviewReportCleanup<WorkshopDatabaseTransaction>({
     persistence: createDrizzleScriptReviewReportCleanupPersistence(),
-    store: createWorkshopBlobPlatform(blob).privateStore,
-    runTransaction: (operation) => withWorkshopDb(
-      (workshopDatabase) => workshopDatabase.transaction(operation),
-      environment,
-    ),
+    store: createWorkshopBlobPlatform(resolveWorkshopR2RuntimeConfig(environment)).privateStore,
+    runTransaction: createWorkshopTransactionRunner(environment),
     onBlocked: (error, item) => reportWorkshopFailure(error, {
       boundary: 'maintenance',
       subsystem: 'script_review',

@@ -1,29 +1,19 @@
 import 'server-only';
 
-import {
-  WorkshopAuthoringError,
-  workshopAuthoringErrorPresentation,
-  type WorkshopAuthoringErrorCode,
-} from '@daoyuan/editor/domain/contracts';
+import { WorkshopAuthoringError, type WorkshopAuthoringErrorCode } from '@daoyuan/editor/domain/contracts';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
-import {
-  WORKSHOP_API_TRANSPORT_ERROR_STATUSES,
-  workshopApiIdentityErrorCode,
-} from '@/app/workshop/api/_lib/http';
+import { workshopApiIdentityErrorCode } from '@/app/workshop/api/_lib/http';
 
-export function classifyWorkshopAuthoringError(error: unknown): Readonly<{
-  code: WorkshopAuthoringErrorCode | 'AUTHENTICATION_REQUIRED' | 'FORBIDDEN' | 'SERVICE_UNAVAILABLE';
-  status: number;
-}> {
+/** The code an authoring failure answers with; the area's error table owns its status and message. */
+export function classifyWorkshopAuthoringError(
+  error: unknown,
+): WorkshopAuthoringErrorCode | 'AUTHENTICATION_REQUIRED' | 'FORBIDDEN' | 'SERVICE_UNAVAILABLE' {
   try {
-    if (error instanceof WorkshopAuthoringError) {
-      return { code: error.code, status: workshopAuthoringErrorPresentation[error.code].status };
-    }
+    if (error instanceof WorkshopAuthoringError) return error.code;
     if (error instanceof WorkshopIdentityError) {
-      const code = workshopApiIdentityErrorCode(error.code);
-      if (code) return { code, status: WORKSHOP_API_TRANSPORT_ERROR_STATUSES[code] };
+      return workshopApiIdentityErrorCode(error.code) ?? 'SERVICE_UNAVAILABLE';
     }
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A hostile value (a Proxy whose prototype trap throws) fails closed to the 503 below like any unknown error.
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A hostile value (a Proxy whose prototype trap throws) fails closed to the unavailable answer below like any unknown error.
   } catch {}
-  return { code: 'SERVICE_UNAVAILABLE', status: 503 };
+  return 'SERVICE_UNAVAILABLE';
 }

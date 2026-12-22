@@ -6,11 +6,9 @@ import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry'
 import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
 import {
   WorkshopPreviewWorkerRuntime,
-  type WorkshopPreviewWorkerTimer,
 } from '@daoyuan/previewer/worker/runtime';
 import {
   WORKSHOP_REGISTRY_BUILD_TRUST_ENVIRONMENT_VARIABLES,
-  acceptWorkshopRegistrySnapshotBytes,
   acceptWorkshopRegistrySnapshotBytesValue,
 } from '@daoyuan/registry/client';
 import {
@@ -28,6 +26,7 @@ import {
   WorkshopPreviewSession,
   type WorkshopPreviewWorkerLike,
 } from '@daoyuan/previewer/workshop/client/session';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { recordWorkshopPreviewWorkerFailure } from '@daoyuan/previewer/worker/failure-reporter';
 
 const contentBaseUrl = 'https://workshop-content.example/';
@@ -35,16 +34,11 @@ const keyId = 'workshop-preview-session-integration-v1';
 const createdAt = Date.parse('2026-07-20T00:00:00.000Z');
 const expiresAt = Date.parse('2026-07-27T00:00:00.000Z');
 
-const inertTimer: WorkshopPreviewWorkerTimer = Object.freeze({
-  set: () => Symbol('preview-expiry'),
-  clear: () => undefined,
-});
-
 const unusedSolver: LocalPreviewSolverKernelV1 = Object.freeze({
   async solve() {
     throw new TypeError('The bootstrap integration must not invoke the solver');
   },
-  memoryByteLength: () => null,
+
 });
 
 type WorkerMessageListener = (event: MessageEvent<unknown>) => void;
@@ -150,7 +144,7 @@ function createInProcessWorker(now: () => number): WorkshopPreviewWorkerLike {
     },
     resolverKernel: unusedSolver,
     now,
-    timer: inertTimer,
+    timers: createVirtualTimers().port,
   });
 
   return {
@@ -188,7 +182,7 @@ function createInProcessWorker(now: () => number): WorkshopPreviewWorkerLike {
 
 async function createAcceptedMainHandle() {
   const fixture = await createSignedRegistryFixture();
-  const handle = await acceptWorkshopRegistrySnapshotBytes({
+  const { handle } = await acceptWorkshopRegistrySnapshotBytesValue({
     ...fixture,
     observedAtEpochMilliseconds: expiresAt - 1,
   });
@@ -212,7 +206,6 @@ function createSession(
         fixture.handle.assertFreshAt(expiresAt - 1);
         const indexBytes = fixture.handle.copyIndexBytes();
         return {
-          source: 'current',
           descriptorBytes: fixture.handle.copyDescriptorBytes(),
           indexBytes: input.alterIndexBytes?.(indexBytes) ?? indexBytes,
         };
@@ -244,7 +237,7 @@ describe('Workshop preview Session Registry transfer integration', () => {
       workerFailure: expect.objectContaining({ code: 'SNAPSHOT_EXPIRED' }),
       registryFailureReason: 'DESCRIPTOR_EXPIRED',
     });
-    expect(session.getRegistrySnapshotSource()).toBeNull();
+    expect(session.hasRegistrySnapshot()).toBe(false);
     session.dispose();
   });
 
@@ -258,7 +251,7 @@ describe('Workshop preview Session Registry transfer integration', () => {
       readOnly: false,
       analysis: { reason: 'pending-card-context' },
     });
-    expect(session.getRegistrySnapshotSource()).toBe('current');
+    expect(session.hasRegistrySnapshot()).toBe(true);
     session.dispose();
   });
 
@@ -287,7 +280,7 @@ describe('Workshop preview Session Registry transfer integration', () => {
         },
       },
     });
-    expect(session.getRegistrySnapshotSource()).toBeNull();
+    expect(session.hasRegistrySnapshot()).toBe(false);
     session.dispose();
   });
 });
