@@ -30,12 +30,14 @@ import {
 import {
   cancelResponseBodyBestEffort,
   readRegistryResponseBytesWithinLimit,
+  RegistryResponseReadError,
   settleRegistryOperationBeforeAbort,
 } from './bounded-response';
 import {
   asWorkshopRegistrySnapshotUnavailableError,
   WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotFailureReason,
+  type WorkshopRegistrySnapshotStage,
 } from '@daoyuan/domain/registry/consumer-failure';
 
 type WorkshopRegistrySnapshotIdentity = Readonly<{
@@ -413,8 +415,22 @@ async function fetchCurrentSnapshot(
     lifetimeSignal.addEventListener('abort', abortForLifetime, { once: true });
   }
   const signal = abortController.signal;
-  const diagnostic: NonNullable<WorkshopRegistrySnapshotUnavailableError['diagnostic']> = {
-    phase: 'descriptor-fetch',
+  let stage: WorkshopRegistrySnapshotStage = 'descriptor-fetch';
+  const diagnostic: NonNullable<WorkshopRegistrySnapshotUnavailableError['diagnostic']> = {};
+  /** A body that stopped, or that the deadline stopped, says nothing about the content it would have had. */
+  const bodyFailure = (
+    error: unknown,
+    interrupted: WorkshopRegistrySnapshotFailureReason,
+    invalid: WorkshopRegistrySnapshotFailureReason,
+  ): WorkshopRegistrySnapshotUnavailableError => {
+    if (lifetimeSignal.aborted) return classifySnapshotFailure(error, 'SNAPSHOT_ABORTED');
+    const read = error instanceof RegistryResponseReadError ? error : undefined;
+    if (read?.bytesRead !== undefined) diagnostic.bytesRead = read.bytesRead;
+    if (read?.declaredBytes !== undefined) diagnostic.declaredBytes = read.declaredBytes;
+    return classifySnapshotFailure(
+      error,
+      signal.aborted || read?.reason === 'response-interrupted' ? interrupted : invalid,
+    );
   };
   try {
     let response: Response;
@@ -453,7 +469,7 @@ async function fetchCurrentSnapshot(
     }
 
     let descriptorBytes: Uint8Array;
-    diagnostic.phase = 'descriptor-read';
+    stage = 'descriptor-read';
     try {
       descriptorBytes = await readRegistryResponseBytesWithinLimit(
         response,
@@ -461,15 +477,10 @@ async function fetchCurrentSnapshot(
         signal,
       );
     } catch (error) {
-      throw classifySnapshotFailure(
-        error,
-        lifetimeSignal.aborted
-          ? 'SNAPSHOT_ABORTED'
-          : 'DESCRIPTOR_RESPONSE_INVALID',
-      );
+      throw bodyFailure(error, 'DESCRIPTOR_TRANSFER_INTERRUPTED', 'DESCRIPTOR_RESPONSE_INVALID');
     }
     diagnostic.descriptorBytes = descriptorBytes.byteLength;
-    diagnostic.phase = 'descriptor-verify';
+    stage = 'descriptor-verify';
     const verifiedDescriptor = await verifyDescriptorBytes(
       descriptorBytes,
       observedAt,
@@ -489,7 +500,7 @@ async function fetchCurrentSnapshot(
       trustRoot,
     );
     diagnostic.expectedIndexBytes = verifiedDescriptor.descriptor.indexByteLength;
-    diagnostic.phase = 'index-fetch';
+    stage = 'index-fetch';
     delete diagnostic.httpStatus;
     let indexResponse: Response;
     try {
@@ -521,23 +532,19 @@ async function fetchCurrentSnapshot(
       throw failure;
     }
     let indexBytes: Uint8Array;
-    diagnostic.phase = 'index-read';
+    stage = 'index-read';
     try {
       indexBytes = await readRegistryResponseBytesWithinLimit(
         indexResponse,
         REGISTRY_INDEX_MAX_CANONICAL_BYTES,
         signal,
+        verifiedDescriptor.descriptor.indexByteLength,
       );
     } catch (error) {
-      throw classifySnapshotFailure(
-        error,
-        lifetimeSignal.aborted
-          ? 'SNAPSHOT_ABORTED'
-          : 'INDEX_RESPONSE_INVALID',
-      );
+      throw bodyFailure(error, 'INDEX_TRANSFER_INTERRUPTED', 'INDEX_RESPONSE_INVALID');
     }
     diagnostic.indexBytes = indexBytes.byteLength;
-    diagnostic.phase = 'index-verify';
+    stage = 'index-verify';
     const snapshot = await verifyCompleteSnapshotBytes(
       descriptorBytes,
       indexBytes,
@@ -547,6 +554,7 @@ async function fetchCurrentSnapshot(
     return Object.freeze({ snapshot, reusedFromLkg: false });
   } catch (error) {
     const failure = classifySnapshotFailure(error);
+    failure.stage = stage;
     failure.diagnostic = {
       ...diagnostic,
       ...(signal.aborted && !lifetimeSignal.aborted

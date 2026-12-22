@@ -19,7 +19,7 @@ import {
   WorkshopPreviewSession,
   type WorkshopPreviewWorkerLike,
 } from './session';
-import { reportCaughtWorkshopBrowserFailure } from '@daoyuan/workshop-observability/failure';
+import { recordWorkshopPreviewWorkerFailure } from '@daoyuan/previewer/worker/failure-reporter';
 
 type Listener = (event: Event) => void;
 
@@ -54,7 +54,7 @@ function createPreviewWorker(alterRequest: (message: unknown) => unknown): Works
   const detach = attachWorkshopPreviewWorker(host, {
     acceptRegistrySnapshotBytes: async () => { throw new TypeError('Registry acceptance is not reached'); },
     resolverKernel: { solve: async () => ({}), memoryByteLength: () => null },
-    reportFailure: reportCaughtWorkshopBrowserFailure,
+    reportFailure: recordWorkshopPreviewWorkerFailure,
   });
   return {
     addEventListener(type: string, listener: Listener) {

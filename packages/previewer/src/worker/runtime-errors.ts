@@ -79,8 +79,8 @@ export function workshopPreviewWorkerActionFailure(
   }
   if (failure.category === 'internal' || failure.category === 'resolver' || failure.category === 'input') {
     const failureId = context.reportFailure(error, {
-      subsystem: 'local-preview',
-      operation: 'worker action',
+      subsystem: 'session',
+      operation: 'preview_worker_action',
     });
     failure = {
       ...failure,

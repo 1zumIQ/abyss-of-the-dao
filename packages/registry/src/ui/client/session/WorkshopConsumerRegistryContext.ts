@@ -12,11 +12,12 @@ import type {
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 export type WorkshopConsumerRegistryContextValue = Readonly<{
   status: WorkshopConsumerRegistrySessionStatus;
   failureReason: WorkshopRegistrySnapshotFailureReason | null;
-  failureId?: string | null;
+  failure?: WorkshopFailureDetailsData | null;
   registrySnapshotSource: WorkshopConsumerRegistrySnapshotSourceV1 | null;
   readOnly: boolean;
   consumerRegistry: WorkshopConsumerRegistryClient;

@@ -2263,7 +2263,7 @@ describe('Workshop Tavern package apply plan', () => {
       scenario.packageContent,
       { kind: 'restore-entry-original', entryId: BODY_WORLDBOOK_ENTRY_ID },
     )]]);
-    const reportFailure = () => null;
+    const reportFailure = () => '01890d57-02d8-4cc1-98a1-123456789302';
     const projections = new WorkshopPreviewProjectionMemo();
     const state = {
       ...input,

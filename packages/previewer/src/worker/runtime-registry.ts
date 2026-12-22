@@ -101,8 +101,8 @@ export async function acceptWorkshopPreviewRegistrySnapshot(
       isCancelled: context.isCancelled,
       reportSolverRejection: (error) => {
         context.reportFailure(error, {
-          subsystem: 'local-preview',
-          operation: 'resolver input rejected',
+          subsystem: 'session',
+          operation: 'preview_resolver_input',
         });
       },
     });

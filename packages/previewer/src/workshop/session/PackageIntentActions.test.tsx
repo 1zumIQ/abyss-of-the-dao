@@ -561,25 +561,38 @@ describe('directory registry status', () => {
   });
 
   it('keeps a dismissed directory failure quiet across callback changes until a retry or new failure', () => {
-    const view = renderStatus({ failureId: 'failure-one', status: 'failed' });
+    const view = renderStatus({ failure: { failureId: 'failure-one' }, status: 'failed' });
     const notice = () => screen.queryByRole('alertdialog', { hidden: true });
     fireEvent.click(within(notice()!).getByLabelText(close));
     view.rerender({ onRetry: vi.fn() });
     expect(notice()).not.toBeInTheDocument();
-    view.rerender({ failureId: 'failure-two' });
+    view.rerender({ failure: { failureId: 'failure-two' } });
     expect(notice()).toHaveTextContent(failurePresentation.title);
     fireEvent.click(within(notice()!).getByLabelText(close));
-    view.rerender({ failureId: 'failure-two', status: 'loading' });
-    view.rerender({ failureId: 'failure-two', status: 'failed' });
+    view.rerender({ failure: { failureId: 'failure-two' }, status: 'loading' });
+    view.rerender({ failure: { failureId: 'failure-two' }, status: 'failed' });
     expect(notice()).toHaveTextContent(failurePresentation.title);
   });
 
-  it('keeps a classified integrity failure and offers retry and copy actions', () => {
-    const view = renderStatus({ failureId: 'e34c4d4a-44fe-4396-b124-946c000d6f26', status: 'failed' });
+  it('keeps a classified failure and offers retry and the complete recorded details', async () => {
+    const writeText = vi.fn(async (_text: string) => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const view = renderStatus({
+      failure: {
+        failureId: 'e34c4d4a-44fe-4396-b124-946c000d6f26', operation: 'load_consumer_snapshot',
+        stage: 'index-read', reason: 'INDEX_TRANSFER_INTERRUPTED', component: 'registry_snapshot',
+      },
+      status: 'failed',
+    });
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(failurePresentation.description);
     expect(alert).toHaveTextContent(t('installation_adjustments_paused'));
-    expect(screen.getByRole('button', { name: copyError, hidden: true })).toBeEnabled();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: copyError, hidden: true })); });
+    for (const line of [
+      'Diagnostic ID: e34c4d4a-44fe-4396-b124-946c000d6f26', 'Operation: load_consumer_snapshot',
+      'Stage: index-read', 'Reason: INDEX_TRANSFER_INTERRUPTED', 'Component: registry_snapshot',
+    ]) expect(writeText.mock.calls[0]?.[0]).toContain(line);
+    vi.unstubAllGlobals();
     fireEvent.click(screen.getByRole('button', { name: t('retry_public_directory'), hidden: true }));
     expect(view.onRetry).toHaveBeenCalledOnce();
   });

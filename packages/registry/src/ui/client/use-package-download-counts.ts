@@ -98,6 +98,7 @@ class DownloadCountCache {
     return portCall(() => requestWorkshopData(
       registryPackageDownloadCountsApiUrl(packageIds),
       packageDownloadCountsEnvelopeSchemaV1,
+      { subsystem: 'registry', operation: 'get_package_counts' },
       { cache: 'default', credentials: 'omit' },
     )).pipe(
       Effect.flatMap(({ data: { items, asOf } }) => Effect.sync(() => {

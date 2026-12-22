@@ -139,7 +139,7 @@ export function ConsumerDirectoryPage({
       banner={result === null ? <DirectoryHead lead={metaLead} /> : null}>
       {result !== null ? <RegistryStatus
         failureReason={pinned.failureReason}
-        failureId={pinned.failureId}
+        failure={pinned.failure}
         interactive={pinned.interactive}
         onRetry={pinned.retry}
         status={pinned.status}
@@ -147,7 +147,7 @@ export function ConsumerDirectoryPage({
       {result === null ? (
         <div className="c-directory__loading">
           <ConsumerMissingContent checking={pinned.status === 'loading'}
-            failureReason={pinned.failureReason} failureId={pinned.failureId}
+            failureReason={pinned.failureReason} failure={pinned.failure}
             onRetry={pinned.retry} unavailable={pinned.unavailable} />
         </div>
       ) : (
