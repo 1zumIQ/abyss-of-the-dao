@@ -4,9 +4,13 @@ import {
   workshopSchemaColumnsCodec,
 } from '@daoyuan/database/workshop/schema-columns';
 
-/** Whether the running version predates the route: its own access gate or missing page answers, not the edge. */
+/**
+ * Whether the running version predates the route: its own access gate asks for
+ * a session, or its zone is disabled. A 403 is a version that has the route
+ * while Production is closed for maintenance, so nothing was compared.
+ */
 function lacksRoute(response: Response) {
-  return [401, 403, 404].includes(response.status) && response.headers.get('X-Daoyuan-Zone') === 'workshop';
+  return [401, 404].includes(response.status) && response.headers.get('X-Daoyuan-Zone') === 'workshop';
 }
 
 /**

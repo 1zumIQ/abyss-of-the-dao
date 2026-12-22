@@ -768,7 +768,7 @@ describe('registered artifact consumer ingress', () => {
     return { env, readAccess, proxy: createWorkshopAccessProxy({ readAccess, environment: env }) };
   }
   const databasePaths = [artifact, '/workshop/api/readyz/authoring',
-    '/workshop/api/readyz/downloads', '/workshop/api/readyz/registry'];
+    '/workshop/api/readyz/downloads', '/workshop/api/readyz/registry', WORKSHOP_DATABASE_COLUMNS_PATH];
 
   it.each(databasePaths)('routes the PostgreSQL consumer %s through Proxy', (pathname) => {
     expect(unstable_doesMiddlewareMatch({ config: PROXY_CONFIG, url: `https://daoyuan.example${pathname}` })).toBe(true);
