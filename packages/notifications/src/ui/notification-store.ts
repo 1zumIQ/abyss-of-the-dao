@@ -390,14 +390,18 @@ export class NotificationStore {
     for (const listener of this.listeners) listener();
   }
 
-  /** One timer for the nearest deadline: it re-derives stages and announces the results reminder. */
+  /**
+   * One timer for the nearest deadline on show, in the window, loaded history or the open detail:
+   * it re-derives stages and announces the results reminder, which only window rows have.
+   */
   private scheduleDeadline(): void {
     const run = this.run;
     if (!run) return;
     const now = this.now();
+    const detail = this.detailId ? this.details.get(this.detailId) : undefined;
     let nearest: number | null = null;
-    for (const row of this.rows.values()) {
-      if (row.closesAt !== null && row.closesAt > now && (nearest === null || row.closesAt < nearest)) nearest = row.closesAt;
+    for (const { closesAt } of [...this.rows.values(), ...this.history, ...(detail ? [detail] : [])]) {
+      if (closesAt !== null && closesAt > now && (nearest === null || closesAt < nearest)) nearest = closesAt;
     }
     if (nearest === null) {
       fork(FiberHandle.clear(run.deadline), { runner: this.runner });
@@ -405,11 +409,11 @@ export class NotificationStore {
     }
     const reached = Effect.sync(() => {
       // After a sleep several deadlines can pass at once; announcing is deduplicated by stage.
-      const passed = (row: FeedRow | undefined) => row?.closesAt != null && row.closesAt <= this.now();
+      const passed = (notice: Pick<FeedRow, 'closesAt'> | undefined) => notice?.closesAt != null && notice.closesAt <= this.now();
       for (const row of this.rows.values()) {
         if (passed(row)) this.announceIfUnread(row.id);
       }
-      if (this.detailId && passed(this.rows.get(this.detailId))) this.rereadInBackground(this.detailId);
+      if (this.detailId && (passed(this.rows.get(this.detailId)) || passed(detail))) this.rereadInBackground(this.detailId);
       this.publish();
     });
     FiberHandle.setUnsafe(run.deadline, fork(Effect.delay(reached, nearest - now), { runner: this.runner }));

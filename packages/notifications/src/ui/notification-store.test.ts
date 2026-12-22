@@ -515,6 +515,36 @@ describe('deadlines and the server clock', () => {
     expect(server.requestsOf('detail').length).toBe(before + 1);
     expect(store.getView().detail).toMatchObject({ currentStage: 2, unread: true });
   });
+
+  it('flips a poll in loaded history at its deadline, without announcing it', async () => {
+    const now = localNow();
+    server.windowSize = 1;
+    server.seed(poll(1, now + 120_000), { readStage: 1 }).seed(poll(2, now + 30_000));
+    const store = await openStore();
+    const arrivals = recordArrivals(store);
+    await settle(store.loadMore());
+    expect(item(store, 'Poll 2').currentStage).toBe(1);
+
+    await advance(30_000 + ARRIVAL_FLUSH_MS);
+    expect(item(store, 'Poll 2')).toMatchObject({ currentStage: 2, unread: false });
+    expect(item(store, 'Poll 1').currentStage).toBe(1);
+    expect(arrivals).toEqual([]);
+  });
+
+  it('closes and rereads an open detail outside the window at its deadline', async () => {
+    const now = localNow();
+    server.windowSize = 1;
+    server.seed(poll(1, now + 120_000)).seed(poll(2, now + 30_000));
+    const store = createStore();
+    store.setSurface(notificationIdFixture(2), false);
+    await server.flush();
+    expect(store.getView().detail).toMatchObject({ title: 'Poll 2', currentStage: 1 });
+    const before = server.requestsOf('detail').length;
+
+    await advance(30_000);
+    expect(store.getView().detail).toMatchObject({ title: 'Poll 2', currentStage: 2, unread: false });
+    expect(server.requestsOf('detail').length).toBe(before + 1);
+  });
 });
 
 describe('arrivals', () => {
