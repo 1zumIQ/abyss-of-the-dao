@@ -1,6 +1,5 @@
 import { parseLocale, SUPPORTED_LOCALES, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
-import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
@@ -23,21 +22,6 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import '../../globals.css';
-
-const notoSans = Noto_Sans_SC({
-  display: 'swap',
-  fallback: ['PingFang SC', 'Microsoft YaHei', 'system-ui', 'sans-serif'],
-  preload: false,
-  variable: '--font-noto-sans',
-  weight: 'variable',
-});
-const notoSerif = Noto_Serif_SC({
-  display: 'swap',
-  fallback: ['Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', 'serif'],
-  preload: false,
-  variable: '--font-noto-serif',
-  weight: 'variable',
-});
 
 export function generateMetadata({ params }: {
   params: Promise<{ locale: string }>;
@@ -65,7 +49,7 @@ export default function WorkshopRootLayout({ children, params }: Readonly<{
     if (!locale) notFound();
 
     return (
-      <html lang={locale} className={`${notoSans.variable} ${notoSerif.variable}`} data-scroll-behavior="smooth" suppressHydrationWarning>
+      <html lang={locale} data-scroll-behavior="smooth" suppressHydrationWarning>
         <body>
           <AppEntranceStylesBootstrap />
           <style>{process.env.DAOYUAN_APP_ENTRANCE_CSS}</style>

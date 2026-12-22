@@ -1,6 +1,5 @@
 import { parseLocale, SUPPORTED_LOCALES, translate } from '@daoyuan/i18n/core';
 import type { Metadata, Viewport } from 'next';
-import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { AppEntranceBootstrap, AppEntranceOverlay, AppEntranceStylesBootstrap } from '@daoyuan/ui/app-entrance';
@@ -33,21 +32,6 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 const MODAL_ROUTE_PREFIXES = ['/modal/'] as const;
 // Every route modal, including loading shells, renders an aria-modal dialog.
 const MODAL_DIALOG_SELECTOR = '[role="dialog"][aria-modal="true"]';
-
-const notoSans = Noto_Sans_SC({
-  display: 'swap',
-  fallback: ['PingFang SC', 'Microsoft YaHei', 'system-ui', 'sans-serif'],
-  preload: false,
-  variable: '--font-noto-sans',
-  weight: 'variable',
-});
-const notoSerif = Noto_Serif_SC({
-  display: 'swap',
-  fallback: ['Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', 'serif'],
-  preload: false,
-  variable: '--font-noto-serif',
-  weight: 'variable',
-});
 
 export function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   return runPromise(Effect.gen(function* () {
@@ -100,7 +84,6 @@ export default function RootLayout({
     return (
       <html
         lang={locale}
-        className={`${notoSans.variable} ${notoSerif.variable}`}
         data-scroll-behavior="smooth"
         suppressHydrationWarning
       >

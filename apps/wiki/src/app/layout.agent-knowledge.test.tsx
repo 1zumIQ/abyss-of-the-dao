@@ -10,11 +10,6 @@ vi.mock('next/navigation', async () => {
   const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock();
 });
-vi.mock('next/font/google', () => ({
-  Noto_Sans_SC: () => ({ variable: '--font-sans' }),
-  Noto_Serif_SC: () => ({ variable: '--font-serif' }),
-}));
-
 import RootLayout from './[locale]/layout';
 
 let root: Root;

@@ -67,24 +67,24 @@ export const APP_ENTRANCE_TIMEOUT_MS = 8000;
 /** The logo and bar are on the first painted frame; they only settle in over this short window. */
 const PRELOADER_APPEAR_MS = 360;
 /** The overlay simply fades; the components entering beneath it carry the motion. */
-const PRELOADER_EXIT_MS = 320;
+const PRELOADER_EXIT_MS = 220;
 
 /**
  * Each component enters in its own way, chosen for its position, size and role, on one shared timeline that
  * starts once the overlay has mostly faded, so the motion itself is what the reader sees: the main region and
- * its lead first, the list controls opening just behind them, the top bar unfolding, the sidebar sweeping in
+ * its lead first, the list controls opening just behind them, the top bar dropping in, the sidebar sweeping in
  * like a drawer, mobile navigation springing up, framed row groups settling around their cards, the cards rising
  * in a wave, and the floating preview dock docking last. Regions with a child cascade start it after their own
  * motion is under way.
  */
 const REGION_TIMINGS = {
-  main: { delayMs: 120, durationMs: 600 },
-  lead: { delayMs: 260, durationMs: 1000 },
-  controls: { delayMs: 360, durationMs: 900, cascade: { delayMs: 480, stepMs: 90, durationMs: 800 } },
-  topbar: { delayMs: 200, durationMs: 1100, cascade: { delayMs: 520, stepMs: 60, durationMs: 720 } },
-  sidebar: { delayMs: 320, durationMs: 1200, cascade: { delayMs: 640, stepMs: 80, durationMs: 780 } },
-  navigation: { delayMs: 380, durationMs: 1000, cascade: { delayMs: 760, stepMs: 60, durationMs: 640 } },
-  panel: { delayMs: 1100, durationMs: 1000 },
+  main: { delayMs: 40, durationMs: 420 },
+  lead: { delayMs: 100, durationMs: 640 },
+  controls: { delayMs: 140, durationMs: 560, cascade: { delayMs: 200, stepMs: 45, durationMs: 500 } },
+  topbar: { delayMs: 60, durationMs: 640, cascade: { delayMs: 200, stepMs: 30, durationMs: 460 } },
+  sidebar: { delayMs: 120, durationMs: 700, cascade: { delayMs: 260, stepMs: 40, durationMs: 500 } },
+  navigation: { delayMs: 140, durationMs: 620, cascade: { delayMs: 320, stepMs: 35, durationMs: 420 } },
+  panel: { delayMs: 480, durationMs: 620 },
 } as const satisfies Record<string, Readonly<{
   delayMs: number;
   durationMs: number;
@@ -93,15 +93,15 @@ const REGION_TIMINGS = {
 /** app-entrance.css indexes at most this many cascading children; later ones share the last step. */
 const CASCADE_LIMIT = 8;
 /** Cards rise in a wave on their owner's reveal stagger (capped at 240ms), widened by this factor. */
-const CARD_DELAY_MS = 420;
-const CARD_RISE_MS = 1000;
-const CARD_STAGGER_FACTOR = 2.5;
+const CARD_DELAY_MS = 140;
+const CARD_RISE_MS = 640;
+const CARD_STAGGER_FACTOR = 1.5;
 const CARD_STAGGER_CAP_MS = 240 * CARD_STAGGER_FACTOR;
 /** The gold indicator pill unfurls behind its segment once the capsule carrying it has begun to land. */
-const INDICATOR_DELAY_MS = 620;
-const INDICATOR_DURATION_MS = 760;
+const INDICATOR_DELAY_MS = 320;
+const INDICATOR_DURATION_MS = 480;
 const REDUCED_MOTION_MS = 220;
-const SETTLE_MARGIN_MS = 160;
+const SETTLE_MARGIN_MS = 120;
 
 /** The entrance lasts until the slowest region, cascade, card, indicator or overlay fade completes, plus a margin. */
 export const APP_ENTRANCE_WINDOW_MS = Math.max(
@@ -290,6 +290,11 @@ export function AppEntranceStylesBootstrap() {
       dangerouslySetInnerHTML={{ __html: source }}
     />
   );
+}
+
+/** The site entrance covers or is bringing in the page, so it owns the motion of everything on it. */
+export function isAppEntranceActive(): boolean {
+  return document.documentElement.hasAttribute(APP_ENTRANCE_ATTRIBUTE);
 }
 
 function settle(state: 'entering' | 'dismissed'): void {

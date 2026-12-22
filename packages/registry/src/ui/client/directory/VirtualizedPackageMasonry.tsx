@@ -151,7 +151,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     ])].sort((a, b) => a - b) : defaultRangeExtractor(range)
   ), [items.length, reflowing]);
 
-  const { isActive, virtualItems: entries, totalSize, virtualizer } = useAppRouterWindowVirtualizer<HTMLDivElement>({
+  const { isActive, virtualItems: entries, totalSize, isScrolling, virtualizer } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     enabled: measurable,
     count: items.length,
     lanes: metrics.columns,
@@ -233,7 +233,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   // Use one FLIP transition when sorting or filtering changes item order. Column-width
   // changes use observeGridResize, which sets reflowing before measurements commit,
   // so the two paths never animate the same elements together.
-  useGridReorderFlip({
+  const reorderBaseline = useGridReorderFlip({
     grid: gridRef,
     items,
     itemSelector: ITEM_ELEMENTS,
@@ -250,7 +250,9 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   );
 
   return (
-    <section ref={gridRef} className="c-directory-masonry" aria-label={t("public_content")}>
+    <section ref={gridRef} className="c-directory-masonry" aria-label={t("public_content")}
+      data-scrolling={isScrolling ? '' : undefined}>
+      {reorderBaseline}
       {isActive ? (
         <div className="c-directory-masonry__canvas" style={{ height: totalSize }}>
           {entries.map((entry) => items[entry.index] ? (
