@@ -322,7 +322,7 @@ describe('Reusable Node tooling database sessions', () => {
     })).resolves.toBe(database);
     await expect(execute(async () => undefined, {
       STORAGE_PREVIEW_DATABASE_URL: rotatedPreviewUrl,
-    })).rejects.toBe(openFailure);
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DATABASE_CONNECT_FAILED', cause: openFailure });
     await expect(execute(async (received) => received, {
       STORAGE_PREVIEW_DATABASE_URL: previewUrl,
     })).resolves.toBe(database);

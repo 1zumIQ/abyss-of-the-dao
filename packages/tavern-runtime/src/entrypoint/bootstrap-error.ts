@@ -1,7 +1,9 @@
-import { brandWorkshopTavernFailure } from '../runtime/contracts';
+import { brandWorkshopTavernFailure } from '../host-operations/errors';
 
 /** Local bootstrap diagnostics; never persisted or sent across the bridge. */
 export class WorkshopBootstrapError extends Error {
+  readonly _tag = 'WorkshopBootstrapError';
+
   constructor(
     readonly reason: WorkshopBootstrapFailureReason,
     message: string,

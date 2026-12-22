@@ -1,9 +1,9 @@
 import type { ComponentType, ReactNode } from 'react';
 
+import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
+import type { RequestFailureReason, RequestFailureStage } from '@daoyuan/monitoring/request-failure';
+import type { RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
 import type { DiagnosticsUpload } from '@daoyuan/ui/diagnostics-upload';
-
-/** Where a request stopped: in transport, while reading the response, on a rejection or an unusable result. */
-export type NotificationAdministrationFailureStage = 'not-sent' | 'transport' | 'response' | 'rejected' | 'result';
 
 /** Transport facts of a failed administration request. */
 export type NotificationAdministrationFailureFacts = Readonly<{
@@ -11,7 +11,22 @@ export type NotificationAdministrationFailureFacts = Readonly<{
   code: string | null;
   outcomeUnknown: boolean;
   failureId: string | null;
-  stage: NotificationAdministrationFailureStage;
+  reason: RequestFailureReason;
+  stage: RequestFailureStage;
+}>;
+
+/** The failed request behind those facts, as the client that sent it knows it. */
+export type NotificationAdministrationFailedRequest = Readonly<{
+  /** The server record's operation name, such as `notifications_messages`. */
+  operation: string;
+  /** The request path without its query. */
+  endpoint: string;
+  /** Cloudflare Ray ID of the response, when one arrived. */
+  requestId?: string | null;
+  /** How long a request that got no response was pending. */
+  lifetime?: RequestLifetimeFacts;
+  /** The write's known state effect; absent for a read. */
+  outcome?: FailureOutcome;
 }>;
 
 /** Copyable facts of a failed request, as the delivery presents them. */
@@ -23,8 +38,9 @@ export type NotificationAdministrationFailureDetails = Readonly<{
   code?: string | null;
   operation?: string | null;
   stage?: string | null;
+  reason?: string | null;
   httpStatus?: number | null;
-  outcome?: string | null;
+  outcome?: FailureOutcome | null;
   /** When the failure was first described, in epoch milliseconds. */
   occurredAt?: number | null;
   /** The failed request's error, whose cause chain the report lists by names and codes. */
@@ -78,7 +94,7 @@ export type NotificationAdministrationHost = Readonly<{
    * administration pages draw it: the read failed, the session is missing or expired, or the account
    * can't manage notifications. Without `onRetry` the delivery reloads the page.
    */
-  DataFailure: ComponentType<Readonly<{ failure: NotificationAdministrationFailureFacts; onRetry?(): void }>>;
+  DataFailure: ComponentType<Readonly<{ failure: NotificationAdministrationFailureFacts & Error; onRetry?(): void }>>;
   /**
    * A failed refresh over the content it keeps: a note with a retry above it, and its actions paused.
    * `subject` names what is showing, as in "Showing the list from 9:41 AM".
@@ -94,16 +110,13 @@ export type NotificationAdministrationHost = Readonly<{
   /** Identity of the signed-in session; management state resets when it changes. */
   useSessionKey(): string | null;
   /**
-   * A failed request as copyable details, per the delivery's shared presenter. `failure` is the
-   * request's error itself, so the delivery can attach the per-failure send that uploads it under
-   * the details' reference; it is the same object for every render of one failure.
+   * Files a failed request once, by the delivery's own rule for what is reported and what a surface
+   * only shows. `error` is the object later handed to `describeFailure` and the data failure states.
    */
-  describeFailure(failure: NotificationAdministrationFailureFacts & Error, operation: string): NotificationAdministrationFailureDetails;
-  /** The delivery's failure ID on a response, for correlation. */
-  readFailureId(headers: Headers): string | null;
+  recordFailure(error: NotificationAdministrationFailureFacts & Error, request: NotificationAdministrationFailedRequest): void;
   /**
-   * Records an unavailable request; the page already shows the failure. `error` is the object later
-   * handed to `describeFailure` and the data failure states.
+   * The copyable details of a failure as `recordFailure` filed it, with the per-failure send that
+   * uploads it under their reference. `failure` is the same object for every render.
    */
-  reportFailure(error: NotificationAdministrationFailureFacts & Error, context: Readonly<{ failureId?: string }>): void;
+  describeFailure(failure: NotificationAdministrationFailureFacts & Error): NotificationAdministrationFailureDetails;
 }>;

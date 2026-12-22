@@ -70,9 +70,26 @@ export type AuthFailureStage =
  */
 type AuthRequestCorrelation = RequestLifetimeFacts & Readonly<{ endpoint: string }>;
 
+/**
+ * The sign-in state this page last confirmed. A failed read says nothing
+ * about the session itself, so this never means that the user was signed out.
+ */
+export type AuthKnownSession = 'authenticated' | 'anonymous' | 'unknown';
+
 /** Diagnostic evidence stays in this browser's memory, outside auth wire/storage contracts. */
+export type AuthFailureDiagnostics = Readonly<{
+  error: unknown;
+  status?: number;
+  failureId?: string;
+  request?: AuthRequestCorrelation;
+  /** How often a retried read was made before this failure was final; absent where nothing retries. */
+  attempts?: number;
+  /** What the page knew before a session read failed. */
+  sessionBefore?: AuthKnownSession;
+}>;
+
 export type AuthAdapterFailure = Readonly<{
-  diagnostics?: Readonly<{ error: unknown; status?: number; failureId?: string; request?: AuthRequestCorrelation }>;
+  diagnostics?: AuthFailureDiagnostics;
 }> & (
   | Readonly<{
       kind: 'capability-unavailable';
@@ -81,7 +98,8 @@ export type AuthAdapterFailure = Readonly<{
   | Readonly<{
       kind: 'retryable';
       stage: AuthFailureStage;
-      reason: 'network' | 'deadline-exceeded' | 'server-unavailable';
+      /** `network`: no response arrived; `response-interrupted`: one started and its body stopped. */
+      reason: 'network' | 'response-interrupted' | 'deadline-exceeded' | 'server-unavailable';
     }>
   | Readonly<{
       kind: 'terminal';
@@ -111,6 +129,15 @@ export type AuthAdapterFailure = Readonly<{
       reason: 'unexpected-http-status';
       status: number;
     }>);
+
+/**
+ * The reason a report classifies the failure by. A flow that threw instead of
+ * answering has status 0 and no reason: its exception is the only evidence,
+ * and unrelated exceptions must not share one group.
+ */
+export function authFailureReason(failure: AuthAdapterFailure): AuthAdapterFailure['reason'] | undefined {
+  return failure.reason === 'unexpected-http-status' && failure.status === 0 ? undefined : failure.reason;
+}
 
 export type AuthRecoveryAction =
   | 'retry-current-stage'

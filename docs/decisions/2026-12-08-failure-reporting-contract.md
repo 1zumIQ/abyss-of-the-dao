@@ -9,6 +9,9 @@
 >
 > Amends: [application and platform observability](../operations/observability.md)
 > and the [coverage matrix](../operations/observability-coverage.md).
+>
+> Amended by: [failures state their own facts](./2026-12-22-failure-facts-and-grouping.md),
+> which completes rule 4 for shared reads and authoring requests.
 
 ## Context
 
@@ -108,9 +111,8 @@ in the [new failure path checklist](../operations/observability.md#new-failure-p
   [reader retirement rule](../architecture/schema-evolution.md#25-retiring-historical-readers).
 - Mutations previously grouped under `observability/send_mutation` move to their
   owners' subsystems and operations, which opens new Sentry groups for those
-  failures; old groups remain historical evidence. Shared data reads keep
-  `request_data`, whose ~30 callers do not yet name an operation; their events
-  now carry the endpoint, status and Ray ID that identify the read.
+  failures; old groups remain historical evidence. Shared data reads
+  kept `request_data` until 2026-12-22, when every caller named its operation.
 - The `workshop.failure` record gains an optional `endpoint` field. The record is
   produced and read by the same build (Workers Logs and Sentry context), so its
   schema version is unchanged.
@@ -156,7 +158,6 @@ These gaps remain and are out of this change's scope:
   drops the digest, so Workshop `admin` and Wiki `share` and `embed` show a
   browser ID that matches no server record; see
   [server-rendered errors](../operations/observability.md#server-rendered-errors).
-- **Copied reports:** the Tavern runtime, Character Creator and Term Widget
-  formatters should adopt `formatFailureReport`
-  (`@daoyuan/monitoring/failure-report`), the canonical block that Workshop and
-  Wiki surfaces copy. It has no dependencies.
+- **Copied reports:** done on 2026-12-22. The Tavern runtime and Character Creator
+  copy the canonical block; the Term Widget prints only a Console trace and has
+  no copied failure report.

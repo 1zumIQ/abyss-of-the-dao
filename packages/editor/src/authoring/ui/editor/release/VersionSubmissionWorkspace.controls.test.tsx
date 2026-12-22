@@ -752,7 +752,7 @@ describe('VersionSubmissionWorkspace validation', () => {
     expect(pollAlert).toHaveTextContent(t('versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly'));
     const report = failureReport(pollAlert);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
-    expect(report).toHaveTextContent('read_validation_run');
+    expect(report).toHaveTextContent('get_validation_run');
     expect(within(pollAlert).getByRole('button', { name: t('commonrelationshortcut.retry') })).toBeEnabled();
     expect(pollAlert).not.toHaveTextContent('private run detail');
   });
@@ -938,7 +938,9 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     const dialog = screen.getByRole('dialog');
     const report = failureReport(dialog);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
-    expect(report).toHaveTextContent('validate_draft');
+    // The report is the failed read's, and names the validation that was committed before it.
+    expect(report).toHaveTextContent('get_editor_shell');
+    expect(report).toHaveTextContent('Committed action: validate_draft');
     expect(dialog).toHaveTextContent(authoring('failure.reloadAfterCommit'));
     expect(server.writesTo('startValidation')).toHaveLength(1);
   });

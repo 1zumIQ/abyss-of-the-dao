@@ -8,6 +8,7 @@ import {
 } from '@daoyuan/notifications/ui/notification-center';
 import {
   reportWorkshopClientFailure,
+  workshopClientFailureDetails,
   workshopClientFailureHandle,
   type WorkshopClientFailureContext,
 } from '@daoyuan/workshop-observability/browser-reporter';
@@ -20,39 +21,31 @@ import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/br
 
 type NotificationRequestFailure = Parameters<NotificationFailureReporting['report']>[0];
 
-/** How a notification request failure is filed: under the Wiki record's ID when it sent one. */
+/**
+ * How a notification request failure is filed: under the notification
+ * record's ID when it sent one. The center is no Workshop capability and no
+ * Workshop handler answers it, so it stays under `observability`.
+ */
 function notificationFailureContext(error: NotificationRequestFailure): WorkshopClientFailureContext {
   return {
     subsystem: 'observability',
     operation: `notifications_${error.operation}`,
     ...(error.failureId === null ? {} : { failureId: error.failureId }),
-    ...(error.status === null || error.status < 400 ? {} : { httpStatus: error.status }),
+    ...(error.status === null ? {} : { httpStatus: error.status }),
     httpCode: error.code,
-    ...(error.writeOutcome === 'unconfirmed' ? { outcome: 'unknown' as const } : {}),
+    ...(error.outcome === null ? {} : { outcome: error.outcome }),
   };
 }
 
 /**
- * Unexpected notification request failures, and the diagnostic ID and
- * per-failure send of each failure the center shows; both use one ID.
+ * Unexpected notification request failures, and the diagnostic ID, copied
+ * report and per-failure send of each failure the center shows; all read one
+ * description.
  */
 const notificationFailureReporting: NotificationFailureReporting = {
   report: (error) => reportWorkshopClientFailure(error, notificationFailureContext(error)),
   handle: (error) => workshopClientFailureHandle(error, notificationFailureContext(error)),
-  format: (input) => formatWorkshopFailureDetails({
-    failureId: input.reference,
-    serverFailureId: input.serverFailureId,
-    occurredAt: input.time instanceof Date ? input.time.getTime() : input.time,
-    operation: input.operation,
-    stage: input.stage,
-    reason: input.reason,
-    code: input.code,
-    outcome: input.outcome,
-    httpStatus: input.httpStatus,
-    requestId: input.rayId,
-    actionId: input.actionId,
-    error: input.error,
-  }),
+  format: ({ error }) => formatWorkshopFailureDetails(workshopClientFailureDetails(error, notificationFailureContext(error))),
 };
 
 /**

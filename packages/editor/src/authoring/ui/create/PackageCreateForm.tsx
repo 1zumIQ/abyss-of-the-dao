@@ -99,7 +99,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
       }).pipe(
         Effect.catchDefect(Effect.fail),
         Effect.catch((error) => Effect.sync(() => {
-          setFailure(workshopAuthoringFailureDetails(error, 'authoring_create_package'));
+          setFailure(workshopAuthoringFailureDetails(error, type === 'mod' ? 'create_mod' : 'create_dlc'));
           if (
             error instanceof WorkshopAuthoringApiError
             && error.code === 'PACKAGE_SLUG_CONFLICT'

@@ -2,9 +2,7 @@ import 'server-only';
 
 import {
   isWorkshopHttpRejection,
-  recordedWorkshopFailureId,
   reportWorkshopHttpFailure,
-  wasWorkshopErrorReported,
   type WorkshopHttpFailureOutcome,
 } from '@daoyuan/workshop-observability/failure';
 import {
@@ -13,6 +11,7 @@ import {
   type WorkshopFailureSubsystem,
 } from '@daoyuan/workshop-observability/failure/contract';
 import { setFailureIdHeaders } from '@daoyuan/monitoring/failure-reference';
+import { isFailureRecorded, recordedFailureId } from '@daoyuan/monitoring/recorded-failures';
 import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
 
 import { reportUnregisteredWorkshopFailure } from './logtape';
@@ -54,11 +53,7 @@ export function reportWorkshopEntryFailure(
   context: Omit<WorkshopFailureContext, 'errorProjection'>,
 ): void {
   try {
-    for (let current: unknown = error, depth = 0; depth <= 5; depth += 1) {
-      if (wasWorkshopErrorReported(current)) return;
-      if (typeof current !== 'object' || current === null) break;
-      current = (current as { cause?: unknown }).cause;
-    }
+    if (isFailureRecorded(error, context.level ?? 'error')) return;
     reportWorkshopFailure(error, context);
   // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Reporting never replaces the failure the runtime receives.
   } catch {}
@@ -73,7 +68,7 @@ export function reportWorkshopFailureId(
   const reported = sanitizedWorkshopFailureSchema.safeParse(
     reportWorkshopFailure(error, context, request),
   );
-  return reported.success ? reported.data.failureId : recordedWorkshopFailureId(error) ?? undefined;
+  return reported.success ? reported.data.failureId : recordedFailureId(error) ?? undefined;
 }
 
 /** Correlates a response with a failure reported earlier in the same request. */

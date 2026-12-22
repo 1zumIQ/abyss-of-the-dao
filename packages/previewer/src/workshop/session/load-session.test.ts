@@ -92,19 +92,27 @@ describe('Workshop preview session module bootstrap', () => {
     expect((error as Error).cause).toBe(cause);
   });
 
-  it('attributes a Registry reader chunk failure to session module loading', async () => {
+  it.each([
+    ['preview_session', 'loadModule'],
+    ['preview_worker', 'loadWorkerFactory'],
+    ['registry_resource_reader', 'loadRegistryResourceReader'],
+  ] as const)('names the %s part whose chunk did not load', async (component, part) => {
     const cause = new Error('https://private.example/reader.js?secret=module');
     const createBrowserWorkshopPreviewSession = vi.fn();
     const error = await loadBrowserWorkshopPreviewSession({
       capabilities,
       loadModule: async () => ({ createBrowserWorkshopPreviewSession }),
       loadWorkerFactory: async () => workerFactory,
-      loadRegistryResourceReader: async () => { throw cause; },
+      loadRegistryResourceReader: async () => registryResourceReader,
       registryBytes,
+      [part]: async () => { throw cause; },
     }).catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
-    expect(error).toMatchObject({ stage: 'session-module-load', cause, message: 'Workshop preview bootstrap could not be completed' });
+    expect(error).toMatchObject({
+      stage: 'session-module-load', message: 'Workshop preview bootstrap could not be completed',
+      cause: { component, reason: 'module-load-failed', cause },
+    });
     expect(createBrowserWorkshopPreviewSession).not.toHaveBeenCalled();
   });
 

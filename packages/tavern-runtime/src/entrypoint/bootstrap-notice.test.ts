@@ -2,10 +2,8 @@
 
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  WorkshopRuntimeAdmissionError,
-  brandWorkshopTavernFailure,
-} from '../runtime/contracts';
+import { brandWorkshopTavernFailure } from '../host-operations/errors';
+import { WorkshopRuntimeAdmissionError } from '../runtime/contracts';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { showWorkshopBootstrapFailure } from './bootstrap-notice';
 
@@ -125,12 +123,14 @@ describe('Workshop bootstrap failure notice', () => {
     await vi.waitFor(() => expect(toasts.success).toHaveBeenCalledOnce());
     const copied = String(writeText.mock.calls[0]?.[0]).split('\n');
     expect(copied).toEqual(expect.arrayContaining([
-      `failureId: ${reference.failureId}`,
-      'stage: bootstrap',
-      'code: controller-timeout',
-      `release: ${reference.releaseId}`,
+      `Diagnostic ID: ${reference.failureId}`,
+      'App: scripts',
+      'Runtime: tavern',
+      `Release: ${reference.releaseId}`,
+      'Operation: bootstrap',
+      'Reason: controller-timeout',
+      'WorkshopBootstrapError: Controller did not register',
     ]));
-    expect(copied.some((line) => line.startsWith('reason: '))).toBe(true);
   });
 
   it('leaves a persistent warning with the ID when the page denies the clipboard', async () => {

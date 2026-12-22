@@ -97,13 +97,21 @@ type WorkshopRegistryMaintenanceErrorCode =
   | 'REGISTRY_MAINTENANCE_DRIFT_INCOMPATIBLE'
   | 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED';
 
+type WorkshopRegistryMaintenanceFailure =
+  Lowercase<WorkshopRegistryMaintenanceErrorCode> extends `registry_maintenance_${infer Reason}` ? Reason : never;
+
 class WorkshopRegistryMaintenanceError extends Error {
+  readonly _tag = 'WorkshopRegistryMaintenanceError';
+  /** The code without its owner prefix, such as `drift_incompatible`. */
+  readonly reason: WorkshopRegistryMaintenanceFailure;
+
   constructor(
     readonly code: WorkshopRegistryMaintenanceErrorCode,
     options?: ErrorOptions,
   ) {
     super(code, options);
     this.name = 'WorkshopRegistryMaintenanceError';
+    this.reason = code.slice('REGISTRY_MAINTENANCE_'.length).toLowerCase() as WorkshopRegistryMaintenanceFailure;
   }
 }
 

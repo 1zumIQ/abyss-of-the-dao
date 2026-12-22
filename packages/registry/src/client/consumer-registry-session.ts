@@ -1,6 +1,6 @@
 import type { ConsumerReleaseContentViewV1 } from '@daoyuan/registry/domain/release-document-presentation';
-import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
-import { rememberSnapshotFailureUpload } from './snapshot-failure-upload';
+import { importClientModule } from '@daoyuan/monitoring/client-module';
+import { reportWorkshopClientFailure, workshopClientFailureDetails } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
   consumerDirectoryPageCodec,
@@ -62,7 +62,7 @@ const MAXIMUM_EXPIRY_TIMER_DELAY_MILLISECONDS = 2_147_483_647;
 const INITIAL_SNAPSHOT = Object.freeze({
   status: 'loading',
   failureReason: null,
-  failureId: null,
+  failure: null,
   registrySnapshotSource: null,
   readOnly: true,
 }) satisfies WorkshopConsumerRegistrySessionSnapshot;
@@ -425,7 +425,7 @@ implements WorkshopConsumerRegistrySessionPort {
     return Effect.suspend(() => {
       const existing = this.#releaseContentFiber;
       if (existing) return Fiber.join(existing);
-      const load = portCall(() => this.#loadReleaseContentModule()).pipe(
+      const load = importClientModule('registry_release_content', () => this.#loadReleaseContentModule()).pipe(
         Effect.flatMap((module) => Effect.try({
           try: () => {
             const session = module.createWorkshopConsumerReleaseContentSession({
@@ -441,6 +441,11 @@ implements WorkshopConsumerRegistrySessionPort {
             return session;
           },
           catch: (cause) => cause,
+        })),
+        // Reported once here, for every reader that joins the load.
+        Effect.tapError((error) => Effect.sync(() => {
+          if (this.#disposed) return;
+          reportWorkshopClientFailure(error, { subsystem: 'registry', operation: 'load_release_document' });
         })),
       );
       const fiber = fork(load, { runner: this.#runner, onFailure: failureReachesJoiners });
@@ -519,14 +524,13 @@ implements WorkshopConsumerRegistrySessionPort {
       operation: 'load_consumer_snapshot',
       ...(failure.failureId === undefined ? {} : { failureId: failure.failureId }),
     } as const;
+    // A failure the server recorded keeps that ID, and is still reported here under it.
     const failureId = reportWorkshopClientFailure(failure, report);
-    // The failure panel offers to send this failure under the same ID.
-    rememberSnapshotFailureUpload(failure, report);
-    failure.failureId ??= failureId ?? undefined;
+    failure.failureId ??= failureId;
     this.#setSnapshot(Object.freeze({
       status: 'failed',
       failureReason: failure.reason,
-      failureId: failure.failureId ?? null,
+      failure: workshopClientFailureDetails(failure, report),
       registrySnapshotSource: null,
       readOnly: true,
     }));
@@ -540,7 +544,7 @@ implements WorkshopConsumerRegistrySessionPort {
     this.#setSnapshot(Object.freeze({
       status: fresh ? 'ready' : 'expired',
       failureReason: null,
-      failureId: null,
+      failure: null,
       registrySnapshotSource: acceptance.source,
       readOnly: !fresh,
     }));
@@ -567,7 +571,7 @@ implements WorkshopConsumerRegistrySessionPort {
     if (
       this.#snapshot.status === snapshot.status
       && this.#snapshot.failureReason === snapshot.failureReason
-      && this.#snapshot.failureId === snapshot.failureId
+      && this.#snapshot.failure === snapshot.failure
       && this.#snapshot.registrySnapshotSource
         === snapshot.registrySnapshotSource
       && this.#snapshot.readOnly === snapshot.readOnly

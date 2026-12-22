@@ -20,7 +20,6 @@ vi.mock('@sentry/browser', async () => {
 vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
-import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import {
   WorkshopLocalPreviewDetailError,
   WorkshopTavernApplyPlanError,
@@ -58,9 +57,8 @@ import {
 } from '@daoyuan/previewer/worker/runtime-tavern-apply';
 import { WorkshopTavernApplyPlanFailure } from '@daoyuan/previewer/worker/tavern-apply-plan';
 
-import { workshopPreviewUiFailureDetails } from '@daoyuan/previewer/workshop/session/failure-details';
-import { classifyWorkshopPreviewFailure } from '@daoyuan/previewer/workshop/session/failure-policy';
-import { reportCaughtWorkshopBrowserFailure } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopPreviewFailure, workshopPreviewUiFailureDetails } from '@daoyuan/previewer/workshop/session/failure-details';
+import { recordWorkshopPreviewWorkerFailure } from '@daoyuan/previewer/worker/failure-reporter';
 
 const LEDGER_ID = '01890d57-02d8-4cc1-98a1-123456789361';
 const OBSERVED_ID = '01890d57-02d8-4cc1-98a1-123456789302';
@@ -194,25 +192,12 @@ function workerRecordFailureId(operation: string): string {
   return failureId;
 }
 
-/** The Preview owner's one report call and copied details for an action failure. */
+/** Reports as the Preview owner does, and copies what its notice offers. */
 async function reportAndCopy(error: unknown, operation: string) {
-  const disposition = classifyWorkshopPreviewFailure(error);
-  const failureId = reportWorkshopClientFailure(error, {
-    ...(disposition.ui?.error.failureId ? { failureId: disposition.ui.error.failureId } : {}),
-    subsystem: 'session',
-    operation: `local_preview_${operation}`,
-    retryable: disposition.ui?.error.retryable,
-    errorProjection: disposition.report!.projection,
-    ...(disposition.report!.outcome === undefined ? {} : { outcome: disposition.report!.outcome }),
-  }, { capture: disposition.report!.error });
+  const failure = reportWorkshopPreviewFailure(error, operation)!;
   await getClient()!.flush(1_000);
-  return {
-    failureId,
-    copied: formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(
-      { ...disposition.ui!.error, failureId },
-      operation,
-    )]),
-  };
+  const details = workshopPreviewUiFailureDetails(failure.error);
+  return { failureId: details.failureId, copied: formatWorkshopLocalPreviewFailureDetails([details]) };
 }
 
 // The loader installs the consented SDK once per page, as in the app.
@@ -319,7 +304,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     });
     const session = createSession({
       apply: (request) => respondToTavernApplyRequest(request, {
-        reportFailure: reportCaughtWorkshopBrowserFailure,
+        reportFailure: recordWorkshopPreviewWorkerFailure,
         readOnly: false,
         latestRevision: request.sessionRevision,
         registry: { descriptor: {}, index: { current: {} } },
@@ -330,7 +315,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     try {
       const error = await session.createTavernApplyPlan('snapshot_unexpected_fixture').catch((reason: unknown) => reason);
       expect(error).toBeInstanceOf(WorkshopTavernApplyPlanError);
-      const workerFailureId = workerRecordFailureId('tavern.worker apply planning');
+      const workerFailureId = workerRecordFailureId('session.tavern_apply_plan');
       expect(error).toMatchObject({ workerReason: 'plan-contract-invalid', failureId: workerFailureId });
 
       const { failureId, copied } = await reportAndCopy(error, 'prepare_tavern_apply');
@@ -353,7 +338,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     });
     const session = createSession({
       detail: (request) => respondToLocalPreviewDetailRequest(request, {
-        reportFailure: reportCaughtWorkshopBrowserFailure,
+        reportFailure: recordWorkshopPreviewWorkerFailure,
         latestRevision: request.sessionRevision,
         replacements: null,
         replacementOriginal: () => null,
@@ -370,7 +355,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
       expect(error).toBeInstanceOf(WorkshopLocalPreviewDetailError);
       await getClient()!.flush(1_000);
 
-      const workerFailureId = workerRecordFailureId('local-preview.worker detail projection');
+      const workerFailureId = workerRecordFailureId('session.preview_detail');
       expect(error).toMatchObject({ workerCode: 'INTERNAL', failureId: workerFailureId });
       expect(outgoingEvents()).toHaveLength(1);
       const [event] = outgoingEvents();
@@ -392,7 +377,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     writeErrorReportingPreference(false);
     const session = createSession({
       detail: (request) => respondToLocalPreviewDetailRequest(request, {
-        reportFailure: reportCaughtWorkshopBrowserFailure,
+        reportFailure: recordWorkshopPreviewWorkerFailure,
         latestRevision: request.sessionRevision,
         replacements: null,
         replacementOriginal: () => null,
@@ -408,7 +393,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
       }).catch((reason: unknown) => reason);
       await getClient()!.flush(1_000);
       expect(outgoingEvents()).toHaveLength(0);
-      const workerFailureId = workerRecordFailureId('local-preview.worker detail projection');
+      const workerFailureId = workerRecordFailureId('session.preview_detail');
       expect(error).toMatchObject({ failureId: workerFailureId });
       // The page's own Console record carries the same ID.
       expect(console.error).toHaveBeenCalledWith(

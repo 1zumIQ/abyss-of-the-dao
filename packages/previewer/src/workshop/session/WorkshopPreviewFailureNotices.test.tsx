@@ -87,7 +87,7 @@ describe('Workshop preview failure feedback', () => {
       const upload = vi.fn(async () => 'sent' as const);
       // The toast host sits above the app's tree; the notice reads availability where it is mounted.
       render(<ToastProvider><DiagnosticsUploadAvailability available>
-        {notices(idle, { ...actionError, failureId: actionFailureId, upload })}
+        {notices(idle, { ...actionError, details: { failureId: actionFailureId, upload } })}
       </DiagnosticsUploadAvailability></ToastProvider>);
 
       await act(async () => { fireEvent.click(within(toast()!).getByRole('switch', { name: 'Diagnostics', hidden: true })); });
@@ -100,8 +100,8 @@ describe('Workshop preview failure feedback', () => {
       writeErrorReportingPreference(true);
       const registryUpload = vi.fn(async () => 'sent' as const);
       const actionUpload = vi.fn(async () => 'sent' as const);
-      const registry = { ...unavailable, error: { ...unavailable.error, upload: registryUpload } };
-      const action = { ...actionError, failureId: actionFailureId, upload: actionUpload };
+      const registry = { ...unavailable, error: { ...unavailable.error, details: { failureId, upload: registryUpload } } };
+      const action = { ...actionError, details: { failureId: actionFailureId, upload: actionUpload } };
       const warning = (presentMessage: Props['presentMessage']) => (
         <ToastProvider><DiagnosticsUploadAvailability available>
           <WorkshopPreviewFailureNotices actionError={action} presentMessage={presentMessage} registry={registry} />
@@ -121,7 +121,7 @@ describe('Workshop preview failure feedback', () => {
     });
 
     it('offers no switch when the deployment cannot report', () => {
-      renderWithNotices(notices(idle, { ...actionError, failureId: actionFailureId, upload: async () => 'sent' as const }));
+      renderWithNotices(notices(idle, { ...actionError, details: { failureId: actionFailureId, upload: async () => 'sent' as const } }));
 
       expect(within(toast()!).queryByRole('switch', { hidden: true })).not.toBeInTheDocument();
     });

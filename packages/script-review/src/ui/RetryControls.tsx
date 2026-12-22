@@ -17,6 +17,7 @@ import {
 import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
+import type { WorkshopRequestReport } from '@daoyuan/workshop-client/data';
 import {
   presentWorkshopMutationFailure,
   refreshWorkshopProjection,
@@ -33,6 +34,8 @@ import {
 
 import { formatScriptReviewStageList } from './format';
 import { scriptReviewMessages } from './messages';
+
+const RETRY_SCRIPT_REVIEW: WorkshopRequestReport = { subsystem: 'script_review', operation: 'retry_script_review' };
 
 type ScriptReviewRetryOffer = NonNullable<ScriptReviewAvailableAnalysisView['retry']>;
 
@@ -72,7 +75,7 @@ export function RetryControls({
   function submit(stages: readonly ScriptReviewToolStage[]): Promise<void> {
     return runPromise(Effect.gen(function* () {
       const outcome = yield* portStep(() => command.submit('retry', () => sendWorkshopMutation({
-        report: { subsystem: 'script_review', operation: 'retry_script_review' },
+        report: RETRY_SCRIPT_REVIEW,
         pathname: scriptReviewRetryApiPath(submissionId),
         body: scriptReviewRetryCommandSchemaV1.parse({
           schemaVersion: 1,
@@ -115,7 +118,7 @@ export function RetryControls({
 
   const message = presentMessage();
   const failure = state.status === 'failed' && !isRetryConflict(state.error)
-    ? workshopMutationFailureDetails(state.error, 'script_review_retry')
+    ? workshopMutationFailureDetails(state.error, RETRY_SCRIPT_REVIEW)
     : null;
 
   return (

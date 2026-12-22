@@ -225,7 +225,7 @@ describe('character creator failure outcomes', () => {
     vi.mocked(host.start).mockRejectedValueOnce(lost);
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await state.run('start');
-    expect(state.status.value).toMatchObject({ key: 'The operation did not complete. Retry.', operation: 'start-opening', reason: 'unexpected', outcome: 'chat-unchanged' });
+    expect(state.status.value).toMatchObject({ key: 'The operation did not complete. Retry.', operation: 'start-opening', reason: 'unexpected-error', outcome: 'chat-unchanged' });
     expect(state.status.value && 'diagnostic' in state.status.value && state.status.value.diagnostic).toMatch(/subject\.coreVersion: 5\.3\.0[\s\S]*error: TypeError: Failed to fetch/);
     expect(log).toHaveBeenCalledWith(expect.stringContaining('start-opening'), lost);
     log.mockRestore();

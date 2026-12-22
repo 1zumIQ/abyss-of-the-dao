@@ -6,8 +6,11 @@ import { useEffectRunner } from '@daoyuan/effect-kit/react';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { useLocale } from '@daoyuan/i18n/react';
 import {
+  authFailureReason,
   createBrowserAuthFacade,
   getAuthMessage,
+  type AuthAdapterFailure,
+  type AuthFailureStage,
   type AuthMessageKey,
   isBrowserAuthLoginPending,
   type BrowserAuthFacade,
@@ -93,7 +96,10 @@ export type AuthDialogsRenderProps = {
 
 /** An unexpected Auth failure, with the diagnostics the browser flow collected. */
 export type AuthFailureReport = Readonly<{
-  failureId?: string;
+  stage: AuthFailureStage;
+  /** Absent for a flow that threw instead of answering; its exception is the evidence. */
+  reason?: AuthAdapterFailure['reason'] | undefined;
+  failureId?: string | undefined;
   details: Readonly<Record<string, unknown>>;
 }>;
 
@@ -141,12 +147,13 @@ export function AuthProvider({
     runner,
     onFailure(failure) {
       if (!failure.diagnostics || failure.kind === 'capability-unavailable') return;
-      reportFailure?.(failure.diagnostics.error, { failureId: failure.diagnostics.failureId, details: {
+      const { error, failureId, request, ...facts } = failure.diagnostics;
+      reportFailure?.(error, {
         stage: failure.stage,
-        reason: failure.reason,
-        status: failure.diagnostics.status,
-        ...failure.diagnostics.request,
-      } });
+        reason: authFailureReason(failure),
+        failureId,
+        details: { ...facts, ...request },
+      });
     },
   }));
 

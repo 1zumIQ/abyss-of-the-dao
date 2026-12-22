@@ -2,16 +2,27 @@
 
 export {
   isRetryableWorkshopDataError,
-  parseRetryAfterMilliseconds,
   requestWorkshopData,
   shouldWithdrawWorkshopData,
   workshopDataErrorEnvelopeSchema,
   workshopDataFailureKind,
+  workshopDataMismatch,
   WorkshopDataError,
 } from './http';
 export type {
   WorkshopDataFailureKind,
 } from './http';
+export {
+  exchangeWorkshopJson,
+  parseRetryAfterMilliseconds,
+  recordWorkshopRequestFailure,
+  workshopRequestFailureContext,
+} from './request-exchange';
+export type {
+  WorkshopExchangeFailure,
+  WorkshopRequestFailureFacts,
+  WorkshopRequestReport,
+} from './request-exchange';
 export {
   createWorkshopDataRetryConfiguration,
   isWorkshopDataPaused,

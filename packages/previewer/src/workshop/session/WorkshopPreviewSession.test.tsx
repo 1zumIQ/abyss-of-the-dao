@@ -19,9 +19,8 @@ const clock = installEffectTestClock();
 const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
 const observability = vi.hoisted(() => ({
-  reportWorkshopClientFailure: vi.fn(),
+  reportWorkshopClientFailure: vi.fn<typeof import('@daoyuan/workshop-observability/browser-reporter').reportWorkshopClientFailure>(),
   reportWorkshopClientWatermark: vi.fn(),
-  workshopClientFailureHandle: vi.fn(() => ({ failureId: null, occurredAt: 0, upload: async () => 'unavailable' as const })),
 }));
 
 const privateArtifacts = vi.hoisted(() => ({
@@ -99,7 +98,14 @@ const tavernBridge = vi.hoisted(() => {
   };
 });
 
-vi.mock('@daoyuan/workshop-observability/browser-reporter', () => observability);
+// The real reporter names and describes each failure; the spies record what was reported.
+vi.mock('@daoyuan/workshop-observability/browser-reporter', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@daoyuan/workshop-observability/browser-reporter')>();
+  observability.reportWorkshopClientFailure.mockImplementation((error, context, options) => (
+    original.reportWorkshopClientFailure(error, context, { ...options, logToConsole: false })
+  ));
+  return { ...original, ...observability };
+});
 vi.mock(
   '@daoyuan/previewer/workshop/client/private-artifact-fetch',
   async (importOriginal) => {
@@ -1363,6 +1369,7 @@ describe('Workshop preview Tavern operations', () => {
       expect.any(Function),
       [],
       historicalDocuments,
+      expect.any(Function),
     );
     expect(tavernBridge.client.prepareApply.mock.calls.at(-1)![1]()).toEqual({
       descriptorBytes: new Uint8Array([8, 9]),
@@ -1567,9 +1574,7 @@ describe('Workshop preview Tavern failures', () => {
   });
 
   it('exports the controller field and reason with the same reported action identity', async () => {
-    const failureId = '136b2384-8f2d-42a5-b753-ad9cd15721a1';
     const actionId = 'action_08e060bf570974a0a73559d4b1c946af2b44';
-    observability.reportWorkshopClientFailure.mockReturnValueOnce(failureId);
     const writeText = stubClipboard();
     try {
       tavernBridge.client.captureSnapshot.mockRejectedValueOnce(new WorkshopTavernBridgeActionError(
@@ -1579,6 +1584,7 @@ describe('Workshop preview Tavern failures', () => {
       renderTavernPreview();
       run((actions) => actions.captureTavernSnapshot());
       const exported = await copyToastFailureDetails(writeText);
+      const failureId = observability.reportWorkshopClientFailure.mock.results.at(-1)?.value;
       for (const value of [failureId, actionId]) {
         expect(exported).toContain(value);
       }
@@ -1873,7 +1879,12 @@ describe('Workshop preview artifact downloads', () => {
             artifactBytes: new Uint8Array([1]),
           };
         });
-        if (stage === 'controller-prepare') tavernBridge.client.prepareApply.mockImplementationOnce(stall);
+        if (stage === 'controller-prepare') {
+          tavernBridge.client.prepareApply.mockImplementationOnce((_plan, _registry, _artifacts, _documents, onAction) => {
+            onAction?.('action_prepare_0123456789');
+            return stall();
+          });
+        }
         renderTavernPreview({
           createTavernApplyPlan: stage === 'plan-generation' ? stall : async () => tavernArtifactApplyDraft(),
         }, {
@@ -1897,11 +1908,15 @@ describe('Workshop preview artifact downloads', () => {
         expect(preview().tavern.operation.status).toBe('failed');
         expect(tavernBridge.client.applyPrepared).not.toHaveBeenCalled();
         expect(tavernBridge.client.cancelPrepared).toHaveBeenCalled();
-        expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
-          expect.any(Error), expect.objectContaining({ errorProjection: expect.objectContaining({
-            reason: 'timeout', phase: stage, durationMs: 240_000,
-          }) }),
-        );
+        // The connected host is known throughout; an action exists only once one was sent.
+        const context = expect.objectContaining({ errorProjection: expect.objectContaining({
+          reason: 'timeout', phase: stage, durationMs: 240_000, hostRelease: 'release-test',
+        }), ...(stage === 'controller-prepare' ? { actionId: 'action_prepare_0123456789' } : {}) });
+        expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(expect.any(Error), context);
+        if (stage !== 'controller-prepare') {
+          expect(observability.reportWorkshopClientFailure)
+            .not.toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ actionId: expect.anything() }));
+        }
         if (stage === 'artifact-download') {
           expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
           for (const signal of inFlightSignals) expect(signal?.aborted).toBe(true);
@@ -2100,7 +2115,7 @@ describe('Workshop preview package migration', () => {
 
     expect(await settle(startMigration())).toEqual(expect.objectContaining({
       status: 'completed', added: [], failed: ['One', 'Two'],
-      failure: expect.objectContaining({ diagnosticCode: 'INTERNAL' }),
+      failure: expect.objectContaining({ details: expect.objectContaining({ code: 'INTERNAL', operation: 'local_preview_migrate_packages' }) }),
     }));
   });
 

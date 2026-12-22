@@ -509,6 +509,9 @@ export function inspectInstallationInventory(
 }
 
 export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
+  readonly _tag = 'WorkshopTavernRuntimeEntitiesInvalidError';
+  readonly reason = 'runtime-entities-invalid';
+
   constructor(options?: ErrorOptions) {
     super('Workshop Tavern runtime entities are invalid', options);
     this.name = 'WorkshopTavernRuntimeEntitiesInvalidError';

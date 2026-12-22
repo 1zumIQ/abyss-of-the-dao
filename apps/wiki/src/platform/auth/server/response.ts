@@ -7,7 +7,6 @@ import {
   type AuthErrorResponse,
   type AuthSessionResponse,
 } from '@daoyuan/auth/contracts';
-import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 import type { SchemaEnvelope } from '@daoyuan/schema/versioned-envelope';
 import { NextResponse } from 'next/server';
 import {
@@ -45,8 +44,5 @@ export function authServiceUnavailable(failureId?: string): Response {
 
 /** Records an unexpected Auth route failure and returns the ID for its response header. */
 export function logAuthRequestFailure(operation: string, stage: string, error: unknown): string {
-  return logWikiServerFailure({
-    event: 'auth_request_failure', operation, stage,
-    ...(error === undefined ? {} : readRuntimeFailureFacts(error)),
-  }, error);
+  return logWikiServerFailure({ event: 'auth_request_failure', operation, stage }, error);
 }

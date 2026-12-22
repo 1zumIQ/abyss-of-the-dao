@@ -5,6 +5,7 @@ import {
   readRenderDigest,
 } from '@daoyuan/monitoring/failure-reference';
 import type { BrowserFailureUpload } from '@daoyuan/monitoring/browser-failure-channel';
+import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
 
 /**
@@ -41,9 +42,13 @@ export type WorkshopFailureDetailsData = Readonly<{
   providerStatus?: number | null;
   /** HTTP status of the Workshop response that failed, when one arrived. */
   httpStatus?: number | null;
-  /** Known state outcome, such as `rejected`, `not_sent` or `unconfirmed`. */
-  outcome?: string | null;
+  /** The known state effect of a write. */
+  outcome?: FailureOutcome | null;
   reason?: string | null;
+  /** The shared component that failed below the operation. */
+  component?: string | null;
+  /** The action the server committed before this failure, such as before the read that refreshes its view. */
+  committedAction?: string | null;
   /** Public package and entry identifiers of the rejected content, when known. */
   packageId?: string | null;
   entryId?: string | null;
@@ -54,6 +59,8 @@ export type WorkshopFailureDetailsData = Readonly<{
   checkpoint?: string | null;
   /** The host-side operation the failure came from. */
   hostOperation?: string | null;
+  /** The release of the separately deployed host the failure came from. */
+  hostRelease?: string | null;
   /** Client profile limit that stopped the operation, when one did. */
   profileViolation?: Readonly<{
     budget: string;
@@ -62,7 +69,7 @@ export type WorkshopFailureDetailsData = Readonly<{
   }> | null;
   /** The failed value; the report lists its cause chain by names and codes. */
   error?: unknown;
-  /** Present when this failure can be sent on request; see `withWorkshopFailureUpload`. */
+  /** Present when this failure can be sent on request. */
   upload?: WorkshopFailureUpload | null;
 }>;
 
@@ -95,6 +102,7 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
     operation: input.operation,
     stage: input.stage,
     reason: input.reason,
+    component: input.component,
     code: input.code,
     outcome: input.outcome,
     httpStatus: input.httpStatus,
@@ -102,10 +110,12 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
     rayId: input.requestId,
     actionId: input.actionId,
     facts: [
+      ['Committed action', input.committedAction],
       ['Field', input.field],
       ['Origin', input.origin],
       ['Checkpoint', input.checkpoint],
       ['Host operation', input.hostOperation],
+      ['Host release', input.hostRelease],
       ['Package', input.packageId],
       ['Entry', input.entryId],
       ['Duration (ms)', input.durationMs],

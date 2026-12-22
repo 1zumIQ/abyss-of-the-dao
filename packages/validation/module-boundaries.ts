@@ -81,7 +81,6 @@ export default {
       'database.workshop.contract',
       'validation.domain',
       'validation.server',
-      'workshop-observability.server',
     ],
   },
   // Submission admission admits no analysis; Script Review admits its own attempts.

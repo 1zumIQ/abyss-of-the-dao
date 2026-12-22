@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import { notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import {
   ADMINISTRATION_TEST_API_PATH,
-  ADMINISTRATION_TEST_FAILURE_ID_HEADER,
   administrationTestHost,
-  reportedAdministrationFailures,
+  recordedAdministrationFailures,
 } from '../../../testing/administration-host';
 import { createNotificationAdministrationClient } from './client';
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  reportedAdministrationFailures.length = 0;
+  recordedAdministrationFailures.clear();
 });
 
 describe('notification failure correlation', () => {
@@ -33,43 +33,45 @@ describe('notification failure correlation', () => {
     await client.loadMessages({ search: '@qingfeng', sender: 'workflow:review', sent: '7d', read: 'unread', cursor: null }).catch(() => undefined);
     expect(Object.fromEntries(new URL(String(fetch.mock.lastCall?.[0]), 'https://admin.test').searchParams))
       .toEqual({ q: '@qingfeng', sender: 'workflow:review', sent: '7d', read: 'unread' });
-    // Expected rejections are not reported.
-    expect(reportedAdministrationFailures).toEqual([]);
   });
 
   it.each(['server', 'decode'] as const)('retains the %s failure boundary', async (scenario) => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(
       scenario === 'decode' ? 'not JSON' : JSON.stringify(notificationErrorCodec.encode({ code: 'UNAVAILABLE' })),
-      { status: 503, headers: { [ADMINISTRATION_TEST_FAILURE_ID_HEADER]: failureId } },
+      { status: 503, headers: { [FAILURE_ID_HEADER]: failureId } },
     )));
 
     const error = await client.loadMessages({ search: '', sender: null, sent: 'all', read: 'any', cursor: null }).catch((caught: unknown) => caught);
     expect(error).toMatchObject({ code: 'UNAVAILABLE', failureId });
     if (scenario === 'decode') expect(error).toMatchObject({ cause: expect.any(SyntaxError) });
-    expect(reportedAdministrationFailures).toEqual([{ error, failureId }]);
+    expect(error).toMatchObject({ reason: 'http-status', stage: 'rejected' });
+    // The delivery files it under the name the server's own record has.
+    expect(recordedAdministrationFailures.get(error as Error)).toEqual({
+      operation: 'notifications_messages', endpoint: `${ADMINISTRATION_TEST_API_PATH}/messages`, requestId: null,
+    });
   });
 
   it('separates unconfirmed writes, rejected writes and failed reads', async () => {
     const { deleteNotification, loadNotification, failureDetails: notificationFailureDetails } = client;
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
     const lostWrite = await deleteNotification('id', {}).catch((caught: unknown) => caught);
-    expect(notificationFailureDetails(lostWrite, 'delete_notification'))
-      .toMatchObject({ code: 'UNAVAILABLE', stage: 'transport', outcome: 'unconfirmed' });
+    expect(notificationFailureDetails(lostWrite))
+      .toMatchObject({ code: 'UNAVAILABLE', stage: 'transport', outcome: 'unknown' });
     const lostRead = await loadNotification('id').catch((caught: unknown) => caught);
-    expect(notificationFailureDetails(lostRead, 'read_notification'))
-      .toMatchObject({ stage: 'transport', outcome: null });
+    expect(notificationFailureDetails(lostRead))
+      .toMatchObject({ stage: 'transport', outcome: undefined });
 
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(
-      notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503, headers: { [ADMINISTRATION_TEST_FAILURE_ID_HEADER]: failureId } },
+      notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503, headers: { [FAILURE_ID_HEADER]: failureId } },
     )));
     const failedWrite = await deleteNotification('id', {}).catch((caught: unknown) => caught);
-    expect(notificationFailureDetails(failedWrite, 'delete_notification'))
-      .toMatchObject({ failureId, httpStatus: 503, stage: 'rejected', outcome: 'unconfirmed' });
+    expect(notificationFailureDetails(failedWrite))
+      .toMatchObject({ failureId, httpStatus: 503, stage: 'rejected', outcome: 'unknown' });
 
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(
       notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }), { status: 409 },
     )));
     const conflict = await deleteNotification('id', {}).catch((caught: unknown) => caught);
-    expect(notificationFailureDetails(conflict, 'delete_notification')).toMatchObject({ httpStatus: 409, outcome: 'rejected' });
+    expect(notificationFailureDetails(conflict)).toMatchObject({ httpStatus: 409, outcome: 'rejected' });
   });
 });

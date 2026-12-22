@@ -84,7 +84,7 @@ export function PackageModerationAction({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const sharedCopy = useTranslations(sharedMessages);
-  const { action, nextAvailability } = packageModerationTransition(availability);
+  const { action, nextAvailability, report } = packageModerationTransition(availability);
   const unlisting = action === 'soft-delete';
   const reasonId = `package-reason-${packageRecordId}`;
   const {
@@ -104,6 +104,7 @@ export function PackageModerationAction({
     },
     disabled,
     onReadModelChanged,
+    report,
     request: (reason) => ({
       intent: {
         action,
@@ -114,7 +115,7 @@ export function PackageModerationAction({
       },
       send: (mutationId) => runPromise(Effect.gen(function* () {
         const response = yield* awaitPort(sendWorkshopMutation({
-          report: { subsystem: 'moderation', operation: 'moderate_package' },
+          report,
           ...buildPackageModerationMutation({
             availability,
             availabilityRevision,

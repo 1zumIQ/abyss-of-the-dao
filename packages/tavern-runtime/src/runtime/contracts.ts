@@ -1,6 +1,7 @@
 import type { WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import { z } from 'zod';
 
+import { brandWorkshopTavernFailure } from '../host-operations/errors';
 import type { WorkshopCharacters } from './content';
 import type { DaoyuanWorkshopPublicApi } from './public-api';
 
@@ -52,6 +53,8 @@ export type WorkshopRuntimeAdmissionReason =
   | 'disposing' | 'disposed' | 'incomplete';
 
 export class WorkshopRuntimeAdmissionError extends Error {
+  readonly _tag = 'WorkshopRuntimeAdmissionError';
+
   constructor(readonly reason: WorkshopRuntimeAdmissionReason, options?: ErrorOptions) {
     const messages: Record<WorkshopRuntimeAdmissionReason, string> = {
       legacy: 'Workshop runtime requires a whole-page upgrade',
@@ -92,20 +95,6 @@ function ownData(value: unknown, key: PropertyKey): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
   return descriptor && 'value' in descriptor ? descriptor.value : undefined;
-}
-
-// Classified failures carry their reason across the loader and controller
-// bundles, whose class copies live in different realms; readers validate the
-// branded string against the reasons they know.
-const WORKSHOP_TAVERN_FAILURE_REASON =
-  Symbol.for('@daoyuan/workshop/tavern/failure-reason');
-
-export function brandWorkshopTavernFailure(target: object, reason: string): void {
-  Object.defineProperty(target, WORKSHOP_TAVERN_FAILURE_REASON, { value: reason });
-}
-
-export function readWorkshopTavernFailureReason(failure: unknown): unknown {
-  return ownData(failure, WORKSHOP_TAVERN_FAILURE_REASON);
 }
 
 function frozenObject(value: unknown): value is object {

@@ -128,13 +128,16 @@ describe('Auth diagnostic correlation', () => {
     },
   );
 
-  it('reports a rejected session read with its endpoint and page lifecycle', async () => {
+  it.each([
+    ['Chrome', 'Failed to fetch'],
+    ['Safari', 'Load failed'],
+  ])('reports a rejected session read with its attempts and endpoint, in one group for %s', async (_browser, wording) => {
     const wiki = await startWiki('true');
     wiki.writeErrorReportingPreference(true);
     await vi.dynamicImportSettled();
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input) === '/api/auth/session') throw new TypeError('Failed to fetch');
+      if (String(input) === '/api/auth/session') throw new TypeError(wording);
       return new Response(null, { status: 200 });
     });
     const { AuthProvider, useAuth } = await import('@daoyuan/auth/wiki/client');
@@ -147,17 +150,20 @@ describe('Auth diagnostic correlation', () => {
     expect(output).toHaveBeenCalledOnce();
     const [browserEvent] = outgoingEvents();
     expect(browserEvent?.exception?.values).toEqual(expect.arrayContaining([
-      expect.objectContaining({ type: 'TypeError', value: 'Failed to fetch' }),
+      expect.objectContaining({ type: 'TypeError', value: wording }),
     ]));
     expect(browserEvent?.contexts?.wiki).toMatchObject({
       operation: 'auth',
+      stage: 'session-confirmation',
+      reason: 'network',
       details: {
-        stage: 'session-confirmation',
-        reason: 'network',
         endpoint: '/session',
         elapsedMs: expect.any(Number),
         pageHidden: false,
+        attempts: 4,
+        sessionBefore: 'unknown',
       },
     });
+    expect(browserEvent?.fingerprint).toEqual(['wiki', 'auth', 'network', 'session-confirmation']);
   });
 });

@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { projectWorkshopAuthoringReadModelError } from '@daoyuan/editor/authoring/server/read-model';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 /**
@@ -18,7 +17,6 @@ export function editorValidationUnavailableReporter(
       operation: 'read_editor_validation_evidence',
       routeType,
       method: request.method,
-      errorProjection: projectWorkshopAuthoringReadModelError(error),
     }, request);
   };
 }

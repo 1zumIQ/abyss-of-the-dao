@@ -1,4 +1,5 @@
 import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+import { readFailureFacts, type FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { daoyuanFailureTags } from '@daoyuan/monitoring/failure-reference';
 import { parseSentryDsn, readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
@@ -9,7 +10,7 @@ import { readEmbedCapabilities } from '@daoyuan/embed/host/capabilities';
 import type * as SentryBrowser from '@sentry/browser';
 
 import { readTavernVersions } from '../host-operations/tavern-frame';
-import { createHostFailureReport, type HostFailureReport } from '../host-operations/report';
+import { createHostFailureReport, hostOperationLabel, type HostFailureReport } from '../host-operations/report';
 import { createHostTraceId } from '../host-operations/scope';
 import {
   WORKSHOP_FAILURE_REPORTER_KEY,
@@ -42,6 +43,8 @@ const bridgeKey = WORKSHOP_FAILURE_REPORTER_KEY;
 export type WorkshopTavernFailureDiagnostics = Readonly<Record<string, unknown>> & Readonly<{
   diagnostic?: WorkshopTavernFailureDiagnostic;
   partial?: boolean;
+  /** The mutation's known state effect; absent for a read or when it is not known. */
+  outcome?: FailureOutcome;
   /** Regex IDs the failure's evidence names; always listed in the workload. */
   focusRegexIds?: readonly string[];
 }>;
@@ -249,6 +252,17 @@ function forwardToControllerBridge(report: HostFailureReport): void {
 }
 
 /**
+ * The step a failure stopped at: its owner's diagnostic, then the stage the
+ * error states, then the innermost Effect operation it left.
+ */
+export function readTavernFailureStage(
+  error: unknown,
+  diagnostic?: Pick<WorkshopTavernFailureDiagnostic, 'stage'>,
+): string | undefined {
+  return diagnostic?.stage ?? readFailureFacts(error)?.stage ?? readFailureSpans(error)[0];
+}
+
+/**
  * After consent, the SDK captures the original thrown value with its bounded
  * error data, grouped by the report's fingerprint and searchable by its trace.
  */
@@ -280,8 +294,7 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
       // carries; the evidence reader admits only fixed-vocabulary labels.
       if (conflictOrigin !== undefined) scope.setTag('workshop.origin', conflictOrigin);
       if (conflictCheckpoint !== undefined) scope.setTag('workshop.checkpoint', conflictCheckpoint);
-      // Unclassified failures keep the SDK's grouping, so distinct defects stay apart.
-      if (report.fingerprint !== undefined) scope.setFingerprint([...report.fingerprint]);
+      scope.setFingerprint([...report.fingerprint]);
       scope.setContext('tavern_workload', workload ?? { source: 'unavailable' });
       if (Object.keys(report.evidence).length > 0) scope.setContext('host_evidence', report.evidence);
       if (diagnostics !== undefined) scope.setContext('diagnostics', diagnostics);
@@ -297,11 +310,10 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
       scope.setTags(daoyuanFailureTags({
         failureId: report.actionId === undefined ? report.traceId : undefined,
         actionId: report.actionId,
-        // Tavern operations are spaced phrases; the shared tag uses snake_case like other apps.
-        operation: report.operation.trim().replace(/\s+/gu, '_'),
-        // A failure without a diagnostic still names the Effect operation it left, innermost first.
-        stage: diagnostics?.diagnostic?.stage ?? readFailureSpans(report.error)[0],
+        operation: hostOperationLabel(report.operation),
+        stage: readTavernFailureStage(report.error, diagnostics?.diagnostic),
         reason: report.reason,
+        outcome: diagnostics?.outcome,
       }));
       scope.captureException(report.error);
       // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The SDK is the only remote channel, so its own failure has nowhere to go; the Console reporter already logged the failure with its trace.

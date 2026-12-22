@@ -408,7 +408,9 @@ describe('Workshop consumer ReleaseDocument session', () => {
     await expect(session.open(
       fixture.releases[0].packageId,
       version,
-    )).rejects.toMatchObject({ workerCode: 'RELEASE_DOCUMENT_INVALID' });
+    )).rejects.toMatchObject({
+      workerCode: 'RELEASE_DOCUMENT_INVALID', reason: 'RELEASE_DOCUMENT_VERIFICATION_FAILED', stage: 'verify',
+    });
     await expect(session.query(
       fixture.releases[0].packageId,
       version,
@@ -602,9 +604,9 @@ describe('Workshop consumer ReleaseDocument session', () => {
     expect(settled).toBe(false);
     await clock.advance(1);
     await expect(first).rejects.toMatchObject({
-      workerCode: 'RELEASE_DOCUMENT_INVALID',
+      workerCode: 'RELEASE_DOCUMENT_INVALID', reason: 'RELEASE_DOCUMENT_DEADLINE_EXCEEDED', stage: 'fetch',
       diagnostic: {
-        stage: 'fetch', documentBytes: fixture.releases[0].bytes.byteLength,
+        documentBytes: fixture.releases[0].bytes.byteLength,
         pendingDocumentCount: 1, cachedDocumentCount: 0,
         deadlineMs: RELEASE_DOCUMENT_DEADLINE_MS,
       },
@@ -635,9 +637,10 @@ describe('Workshop consumer ReleaseDocument session', () => {
       session.open(fixture.releases[0].packageId, version),
     ]);
     expect(results[0]).toMatchObject({ status: 'rejected', reason: {
-      cause: { cause: { cause: transport } },
+      reason: 'request-failed', stage: 'fetch',
+      cause: { cause: { component: 'registry_release_document', cause: transport } },
       diagnostic: {
-        stage: 'fetch', packageId: fixture.releases[0].packageId, version,
+        packageId: fixture.releases[0].packageId, version,
         documentBytes: fixture.releases[0].bytes.byteLength,
         entryCount: 1, styleCount: 0, assetCount: 0,
         worldbookEntryCount: 0, characterEntryCount: 0, regexEntryCount: 1, openingPresetCount: 3,

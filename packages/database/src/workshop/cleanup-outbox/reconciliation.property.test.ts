@@ -86,7 +86,6 @@ describe('cleanup Outbox reconciliation', () => {
               await Promise.resolve();
               if (failing.has(outboxId)) throw new Error('Queue rejected the row');
             },
-            projectFailure: () => ({ kind: 'QueueRejected' }) as never,
             reportFailure: (_error, context) => {
               reports.push(context.operation);
             },

@@ -194,7 +194,9 @@ export function projectWorkshopReviewHttpError(
     code = workshopApiIdentityErrorCode(error.code) ?? code;
   }
   const response = workshopReviewHttpError(code, undefined, outcomeUnknown);
-  return Object.freeze({ response, code, status: response.status });
+  return Object.freeze({
+    response, code, status: response.status, ...(outcomeUnknown ? { outcome: 'unknown' as const } : {}),
+  });
 }
 
 /** Why a Review request without a usable actor is rejected. */

@@ -49,7 +49,6 @@ import {
   updateStyle,
 } from '../../api/assets';
 import { uploadAndAttachImage } from '../../api/image-upload';
-import { imageUploadFailureStep } from '../../api/image-upload-step';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { PromptDialog } from '../../components/PromptDialog';
 import {
@@ -334,10 +333,7 @@ export function AssetStylesWorkspace({
   const [uploadOutcome, setUploadOutcome] = useState<Readonly<{ kind: 'ok' | 'error'; text: FailureMessage }> | null>(null);
   const uploadMessage = presentAuthoringFailureNotice(uploadOutcome?.text ?? null, messages, locale);
   const uploadFailureDetails = uploadOutcome?.kind === 'error' && 'error' in uploadOutcome.text
-    ? workshopAuthoringFailureDetails(
-      uploadOutcome.text.error,
-      imageUploadFailureStep(uploadOutcome.text.error) ?? 'attach_image',
-    )
+    ? workshopAuthoringFailureDetails(uploadOutcome.text.error, 'attach_image')
     : null;
   const [createStyleOpen, setCreateStyleOpen] = useState(false);
   const [selectedStylePath, setSelectedStylePath] = useState(selectedStyle?.path ?? '');

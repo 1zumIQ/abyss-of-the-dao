@@ -11,6 +11,7 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   isWorkshopTavernLocalStateRefusal,
+  workshopTavernWriteOutcome,
   type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernFailureEvidence,
   type WorkshopTavernFrameMessage,
@@ -48,7 +49,6 @@ import { workshopTavernWorldbookName } from '../domain';
 import { WorkshopTavernHostError, type HostOperationEnding } from '../host-operations/errors';
 import {
   readHostFailureEvidence,
-  type HostFailureEvidence,
   type HostFailureReporter,
 } from '../host-operations/report';
 import {
@@ -131,6 +131,7 @@ import {
   type PreparedRecord,
 } from './readback';
 import {
+  WorkshopTavernFinalCaptureError,
   WorkshopTavernFinalSessionInvalidatedError,
   applyPersistenceEvidence,
   applyVerificationEvidence,
@@ -347,19 +348,6 @@ function maintenanceUnavailable(): WorkshopTavernMaintenanceRejection {
     stage: 'installation-maintenance',
     reason: 'host-capability-unavailable',
   }, 'Workshop installation maintenance is unavailable');
-}
-
-type FirstReadbackEvidence = Readonly<{ diagnostic: WorkshopTavernFailureDiagnostic } & HostFailureEvidence>;
-
-class WorkshopTavernFinalCaptureError extends TypeError {
-  /** The bounded facts of the first read, when its retry failed too. */
-  declare readonly firstReadback?: FirstReadbackEvidence;
-
-  constructor(cause: unknown, firstReadback?: FirstReadbackEvidence) {
-    super('Final snapshot capture failed', { cause });
-    this.name = 'WorkshopTavernFinalCaptureError';
-    if (firstReadback !== undefined) Object.assign(this, { firstReadback });
-  }
 }
 
 /** Every failure of `effect` as a result, thrown ones included: one settled read of `Promise.allSettled`. */
@@ -1113,11 +1101,13 @@ export class WorkshopTavernController {
           Object.freeze({ diagnostic, ...readHostFailureEvidence(firstFailure) }),
         )),
       );
+      const persistence = applyPersistenceEvidence(writes, true);
       // An ended read can still report the failure it ended with.
       first.fail(firstFailure, {
         diagnostic,
         partial: true,
-        persistence: applyPersistenceEvidence(writes, true),
+        persistence,
+        outcome: workshopTavernWriteOutcome(persistence.completion),
         verification: applyVerificationEvidence(firstFailure, true, true),
         recovery: 'readback-recovered',
       });
@@ -1297,6 +1287,7 @@ export class WorkshopTavernController {
       action.fail(error, {
         diagnostic,
         partial: false,
+        outcome: 'not_submitted',
         ledger,
         ...(focusRegexIds.length === 0 ? {} : { focusRegexIds }),
       });
@@ -1712,6 +1703,10 @@ export class WorkshopTavernController {
         ...input.report,
         ...(ledger === undefined ? {} : { ledger }),
         persistence,
+        outcome: workshopTavernWriteOutcome(persistence.completion, {
+          conflict: evidence.conflict,
+          targetMissed: verification.status === 'mismatch',
+        }),
         verification,
         ...(firstReadback === undefined ? {} : { firstReadback }),
         ...(evidence.cacheConflict === undefined ? {} : { cacheConflict: evidence.cacheConflict }),
@@ -1871,6 +1866,7 @@ export class WorkshopTavernController {
     actionId: string,
     actionEpoch: number,
     error: unknown,
+    outcome: 'not_submitted' | undefined,
   ): void {
     if (!this.#isActionCurrent(actionEpoch)) {
       this.#emitFailure(emit, actionId, this.#endStale(action), false);
@@ -1881,20 +1877,25 @@ export class WorkshopTavernController {
       return;
     }
     const diagnostic = safeFailureDiagnostic(error, { stage: 'ownership-scan' });
-    action.fail(error, { diagnostic, partial: false });
+    action.fail(error, { diagnostic, partial: false, ...(outcome === undefined ? {} : { outcome }) });
     this.#emitFailure(emit, actionId, 'host-incompatible', false, diagnostic, wireFailureEvidence({ error }));
   }
 
-  /** Runs a maintenance read or validation; a failure ends it through `#failMaintenanceAction`. */
+  /**
+   * Runs a maintenance read or validation; a failure ends it through
+   * `#failMaintenanceAction`. A preparation states that it wrote nothing; an
+   * inspection has no write to state.
+   */
   #maintenanceAction(
     action: HostOperationScope,
     emit: Emit,
     actionId: string,
     actionEpoch: number,
     work: Effect.Effect<void, unknown>,
+    outcome?: 'not_submitted',
   ): Effect.Effect<void> {
     return thrownAsFailure(work).pipe(Effect.catch((error) => Effect.sync(() => {
-      this.#failMaintenanceAction(action, emit, actionId, actionEpoch, error);
+      this.#failMaintenanceAction(action, emit, actionId, actionEpoch, error, outcome);
     })));
   }
 
@@ -1953,7 +1954,7 @@ export class WorkshopTavernController {
         planHash: plan.planHash,
         summary: plan.summary,
       });
-    }).pipe(Effect.withSpan('tavern.controller.prepare-maintenance')));
+    }).pipe(Effect.withSpan('tavern.controller.prepare-maintenance')), 'not_submitted');
   }
 
   #prepareReset(
@@ -2001,7 +2002,7 @@ export class WorkshopTavernController {
         planHash: plan.planHash,
         summary: plan.summary,
       });
-    }).pipe(Effect.withSpan('tavern.controller.prepare-reset')));
+    }).pipe(Effect.withSpan('tavern.controller.prepare-reset')), 'not_submitted');
   }
 
   #prepareGlobalReset(
@@ -2027,7 +2028,7 @@ export class WorkshopTavernController {
         planHash: prepared.planHash,
         summary: prepared.summary,
       });
-    }).pipe(Effect.withSpan('tavern.controller.prepare-global-reset')));
+    }).pipe(Effect.withSpan('tavern.controller.prepare-global-reset')), 'not_submitted');
   }
 
   readonly #applyReset = Effect.fn('tavern.controller.apply-reset')(function* (

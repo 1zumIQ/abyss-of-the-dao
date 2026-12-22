@@ -21,6 +21,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import type { DraftSectionSaveResult } from '../state/draft-mutation-coordinator';
 import {
+  authoring,
   draftPath,
   jsonRequest,
   requestData,
@@ -33,6 +34,7 @@ export function getRelationsSection(
   return requestData(
     draftPath(draftId, '/relations'),
     workshopAuthoringEditorRelationsSchemaV1,
+    authoring('get_editor_relations'),
   );
 }
 
@@ -42,6 +44,7 @@ export function getDraftResolutionPreview(
   return requestData(
     draftPath(draftId, '/resolution-preview'),
     workshopDraftResolutionPreviewSchemaV1,
+    authoring('get_resolution_preview'),
   );
 }
 
@@ -53,6 +56,7 @@ export function saveRelationsSection(
   return requestData(
     draftPath(draftId, '/relations'),
     savedAuthoringDraftSchemaV1,
+    authoring('updateRelations'),
     jsonRequest('PUT', {
       schemaVersion: 1,
       data: { expectedRevision, ...value },
@@ -75,6 +79,7 @@ export function searchRegistryTargets(
     const response = yield* awaitPort(requestEnvelope(
       `${registryTargetsApiPath()}?${search.toString()}`,
       registryTargetsResponseEnvelopeSchema,
+      { subsystem: 'registry', operation: 'list_targets' },
       { cache: 'default', credentials: 'omit' },
     ));
     return response.data.targets;

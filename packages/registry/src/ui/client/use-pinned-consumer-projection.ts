@@ -17,6 +17,8 @@ import type {
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
+import { workshopClientFailureDetails } from '@daoyuan/workshop-observability/browser-reporter';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import {
   consumerDirectoryPageCodec,
   consumerExactReleasePageCodec,
@@ -46,7 +48,7 @@ type PinnedConsumerProjectionStatus =
 type PinnedConsumerProjection<Value> = Readonly<{
   projection: Value | null;
   failureReason: WorkshopRegistrySnapshotFailureReason | null;
-  failureId?: string | null;
+  failure?: WorkshopFailureDetailsData | null;
   source: 'server' | 'registry' | 'none';
   status: PinnedConsumerProjectionStatus;
   interactive: boolean;
@@ -60,6 +62,8 @@ type SettledProjection<Value> = Readonly<{
   routeKey: string;
   projection: Value | null;
   status: 'ready' | 'failed' | 'not-found';
+  /** The failed read, for a page whose Registry itself did not fail. */
+  failure?: WorkshopFailureDetailsData;
 }>;
 
 type PinnedProjectionOptions<Value> = Readonly<{
@@ -110,7 +114,7 @@ function usePinnedConsumerProjection<Value>({
   const {
     consumerRegistry,
     failureReason,
-    failureId,
+    failure: registryFailure,
     readOnly,
     retry: retryRegistry,
     status: registryStatus,
@@ -128,6 +132,7 @@ function usePinnedConsumerProjection<Value>({
   const runner = useEffectRunner();
   const [retryScheduler] = useState(() => createRegistryRetryScheduler(runner));
   const current = settled?.routeKey === routeKey ? settled : null;
+  const failure = registryFailure ?? current?.failure ?? null;
 
   const retry = useCallback((): void => {
     retryScheduler.run(
@@ -164,7 +169,10 @@ function usePinnedConsumerProjection<Value>({
     })),
     // Every failed read settles from the pinned cache or the server projection;
     // the session records and reports the Registry's own failures.
-    Effect.catch(() => Effect.sync(() => {
+    Effect.catch((error) => Effect.sync(() => {
+      const failure = workshopClientFailureDetails(error, {
+        subsystem: 'registry', operation: 'query_consumer_registry',
+      });
       const cached = pinnedSession.rememberFailure(routeKey, query.kind);
       if (cached !== null) {
         const projection = cached.result === null
@@ -176,6 +184,7 @@ function usePinnedConsumerProjection<Value>({
           routeKey,
           projection,
           status: cached.status === 'not-found' ? 'not-found' : 'failed',
+          failure,
         }));
         return;
       }
@@ -185,6 +194,7 @@ function usePinnedConsumerProjection<Value>({
         routeKey,
         projection: serverProjection,
         status: 'failed',
+        failure,
       }));
     })),
   ), [
@@ -210,7 +220,7 @@ function usePinnedConsumerProjection<Value>({
     return Object.freeze({
       projection: current.projection,
       failureReason,
-      failureId,
+      failure,
       source: current.projection === null ? 'none' : 'registry',
       status: cached.status === 'not-found'
         ? 'not-found'
@@ -229,7 +239,7 @@ function usePinnedConsumerProjection<Value>({
       return Object.freeze({
         projection: null,
         failureReason,
-        failureId,
+        failure,
         source: 'none',
         status: retrying ? 'loading' : 'failed',
         interactive: false,
@@ -241,7 +251,7 @@ function usePinnedConsumerProjection<Value>({
     return Object.freeze({
       projection,
       failureReason,
-      failureId,
+      failure,
       source: projection === null ? 'none' : 'registry',
       status: cached.status === 'not-found'
         ? 'not-found'
@@ -257,7 +267,7 @@ function usePinnedConsumerProjection<Value>({
     return Object.freeze({
       projection: null,
       failureReason,
-      failureId,
+      failure,
       source: 'none',
       status: supersededServerFailure && !retrying ? 'failed' : 'loading',
       interactive: false,
@@ -270,7 +280,7 @@ function usePinnedConsumerProjection<Value>({
     return Object.freeze({
       projection: current.projection,
       failureReason,
-      failureId,
+      failure,
       source: current.projection === null ? 'none' : 'server',
       status: retrying ? 'loading' : current.status,
       interactive: false,
@@ -282,7 +292,7 @@ function usePinnedConsumerProjection<Value>({
   return Object.freeze({
     projection: serverProjection,
     failureReason,
-    failureId,
+    failure,
     source: serverProjection === null ? 'none' : 'server',
     status: 'loading',
     interactive: false,

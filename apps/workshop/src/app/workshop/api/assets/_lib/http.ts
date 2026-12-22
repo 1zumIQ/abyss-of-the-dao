@@ -41,11 +41,8 @@ import {
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
-import {
-  sanitizedWorkshopErrorSchema,
-  type SanitizedWorkshopError,
-} from '@daoyuan/workshop-observability/failure/contract';
+import { projectWorkshopError, type WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 
 const WORKSHOP_ASSET_HTTP_SCHEMA_VERSION = 1 as const;
 
@@ -123,20 +120,12 @@ const identityConfigurationVariableSchema = z.enum([
   'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
   'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
 ]);
-const unknownAssetFailure = Object.freeze({
-  kind: 'UnknownFailure',
-} satisfies SanitizedWorkshopError);
 
 type ProjectedAssetFailure = Readonly<{
   code: WorkshopAssetHttpErrorCode;
   status: number;
   error: SanitizedWorkshopError;
 }>;
-
-function parseAssetProjection(value: unknown): SanitizedWorkshopError {
-  const parsed = sanitizedWorkshopErrorSchema.safeParse(value);
-  return parsed.success ? Object.freeze(parsed.data) : unknownAssetFailure;
-}
 
 /** The broken WebP invariant and its chunk inventory, when a profile check failed. */
 function projectWebpProfileCause(error: object): SanitizedWorkshopError | undefined {
@@ -165,7 +154,7 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       return Object.freeze({
         code: parsedCode.data,
         status: imageErrors[parsedCode.data].status,
-        error: parseAssetProjection({
+        error: Object.freeze({
           kind: 'WorkshopImageError',
           code: parsedCode.data,
           ...(parsedPhase.success ? { phase: parsedPhase.data } : {}),
@@ -181,7 +170,7 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       return Object.freeze({
         code,
         status: WORKSHOP_API_TRANSPORT_ERROR_STATUSES[code],
-        error: parseAssetProjection({
+        error: Object.freeze({
           kind: 'WorkshopIdentityError',
           code: parsedCode.data,
         }),
@@ -193,7 +182,7 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       return Object.freeze({
         code: boundary.data === 'request' ? 'INVALID_REQUEST' : 'SERVICE_UNAVAILABLE',
         status: boundary.data === 'request' ? 400 : 503,
-        error: parseAssetProjection({
+        error: Object.freeze({
           kind: 'WorkshopBlobProtocolError',
           code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
           classification: boundary.data,
@@ -206,7 +195,7 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       return Object.freeze({
         code: 'SERVICE_UNAVAILABLE',
         status: 503,
-        error: parseAssetProjection({
+        error: Object.freeze({
           kind: 'WorkshopBlobProviderConfigurationError',
           code: 'WORKSHOP_BLOB_PROVIDER_CONFIGURATION_INVALID',
           variableName: variable.data,
@@ -222,7 +211,7 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       return Object.freeze({
         code: 'SERVICE_UNAVAILABLE',
         status: 503,
-        error: parseAssetProjection({
+        error: Object.freeze({
           kind: 'WorkshopDatabaseConfigurationError',
           code: 'WORKSHOP_DATABASE_CONFIGURATION_INVALID',
           variableName: variable.data,
@@ -237,7 +226,7 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       return Object.freeze({
         code: 'SERVICE_UNAVAILABLE',
         status: 503,
-        error: parseAssetProjection({
+        error: Object.freeze({
           kind: 'WorkshopIdentityKeyConfigurationError',
           code: 'WORKSHOP_IDENTITY_KEY_CONFIGURATION_INVALID',
           invalidVariables: variables.data,
@@ -248,7 +237,7 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       return Object.freeze({
         code: 'SERVICE_UNAVAILABLE',
         status: 503,
-        error: parseAssetProjection({
+        error: Object.freeze({
           kind: 'WorkshopBlobProviderConfigurationError',
           code: 'WORKSHOP_BLOB_PROVIDER_CONFIGURATION_INVALID',
         }),
@@ -259,7 +248,7 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
   return Object.freeze({
     code: 'SERVICE_UNAVAILABLE',
     status: 503,
-    error: unknownAssetFailure,
+    error: projectWorkshopError(error),
   });
 }
 

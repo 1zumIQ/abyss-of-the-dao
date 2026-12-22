@@ -25,11 +25,13 @@ import type {
 import type { ScriptReviewReportCleanupService } from '@daoyuan/script-review/server/report-cleanup';
 import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
+import { queueDeliveryFailure } from '@daoyuan/workshop-observability/server/queue-delivery';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 import {
+  WORKSHOP_CLEANUP_QUEUE_MAX_RETRIES,
   workshopCleanupQueueNames,
   type WorkshopCleanupDeploymentEnvironment,
 } from './cleanup-queue-topology';
@@ -84,6 +86,17 @@ class CleanupQueueMessageRejected extends Error {
   constructor(topic: WorkshopCleanupOutboxTopic, options?: ErrorOptions) {
     super(`Workshop ${topic} Queue message is invalid`, options);
     this.name = 'CleanupQueueMessageRejected';
+  }
+}
+
+/** The service reported each attempt itself and asked for another, and the queue has none left. */
+class CleanupQueueDeliveriesExhausted extends Error {
+  readonly _tag = 'CleanupQueueDeliveriesExhausted';
+  readonly reason = 'deliveries_exhausted';
+
+  constructor(topic: WorkshopCleanupOutboxTopic, options?: ErrorOptions) {
+    super(`Workshop ${topic} Queue message was not completed within its deliveries`, options);
+    this.name = 'CleanupQueueDeliveriesExhausted';
   }
 }
 
@@ -214,6 +227,17 @@ function consumeCleanupBatch<Service, Data>(
   const deliver = (message: WorkshopCloudflareQueueMessage) => {
     let workItemId: string | undefined;
     let stage: CleanupDeliveryStage = 'decode_message';
+    const failureContext = (error: unknown) => ({
+      boundary: 'maintenance' as const,
+      subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[lane.topic],
+      operation: `consume_${lane.topic}`,
+      ...queueDeliveryFailure(error, {
+        messageId: message.id,
+        attempts: message.attempts,
+        maxRetries: WORKSHOP_CLEANUP_QUEUE_MAX_RETRIES[lane.topic],
+        workItemId,
+      }),
+    });
     return Effect.gen(function* () {
       const envelope = decodeDelivery(lane, message.body);
       const id = lane.workItemId(envelope.data);
@@ -228,16 +252,17 @@ function consumeCleanupBatch<Service, Data>(
       ));
       if (decision.kind === 'retry') {
         if (decision.failure !== undefined) {
+          const context = failureContext(decision.failure.cause);
           reportWorkshopFailure(decision.failure.cause, {
-            level: 'warning',
-            boundary: 'maintenance',
-            subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[lane.topic],
-            operation: `consume_${lane.topic}`,
-            attempt: message.attempts,
-            workItemId,
+            ...context,
+            // The service settled it as transient; only running out of deliveries makes it an error.
+            level: context.terminal ? 'error' : 'warning',
             retryable: true,
             errorProjection: decision.failure.errorProjection,
           });
+        } else if (message.attempts > WORKSHOP_CLEANUP_QUEUE_MAX_RETRIES[lane.topic]) {
+          const exhausted = new CleanupQueueDeliveriesExhausted(lane.topic);
+          reportWorkshopFailure(exhausted, { ...failureContext(exhausted), retryable: true });
         }
         // The domain due time when the service knows one; otherwise the fixed fallback.
         const deliveredAt = now();
@@ -264,12 +289,7 @@ function consumeCleanupBatch<Service, Data>(
       Effect.catchDefect(Effect.fail),
       Effect.catch((error) => Effect.sync(() => {
         reportWorkshopFailure(error, {
-          boundary: 'maintenance',
-          subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[lane.topic],
-          operation: `consume_${lane.topic}`,
-          attempt: message.attempts,
-          ...(workItemId === undefined ? {} : { workItemId }),
-          retryable: true,
+          ...failureContext(error),
           errorProjection: {
             // A tagged error names itself; any other failure groups by its exception.
             ...projectWorkshopError(error),

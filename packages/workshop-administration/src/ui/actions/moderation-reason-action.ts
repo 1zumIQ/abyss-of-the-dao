@@ -7,6 +7,7 @@ import { messages } from '../shared-messages';
 import { useState } from 'react';
 import { z } from 'zod';
 
+import type { WorkshopRequestReport } from '@daoyuan/workshop-client/data';
 import { WorkshopMutationError, workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -25,8 +26,8 @@ import { resolveAdministrationMessage, type AdministrationNoticeState } from './
 export function useModerationReasonAction({
   copy,
   disabled,
-  failureOperation = 'administration_moderation',
   onReadModelChanged,
+  report,
   request,
 }: Readonly<{
   copy: Readonly<{
@@ -36,9 +37,9 @@ export function useModerationReasonAction({
     reloadFailed: LocalizedText;
   }>;
   disabled: boolean;
-  /** Names the action in copyable failure details. */
-  failureOperation?: string;
   onReadModelChanged?: () => void | Promise<unknown>;
+  /** The request `send` makes, which names a failure raised around it. */
+  report: WorkshopRequestReport;
   request: (reason: string) => Readonly<{
     intent: unknown;
     send: (mutationId: string) => Promise<unknown>;
@@ -101,7 +102,7 @@ export function useModerationReasonAction({
           setOpen(false);
           setError(null);
           setNotice({ text: copy.failed, error: outcome.error, tone: 'error',
-            details: workshopMutationFailureDetails(outcome.error, failureOperation) });
+            details: workshopMutationFailureDetails(outcome.error, report) });
           return;
         case 'failed':
           setError({
@@ -120,7 +121,7 @@ export function useModerationReasonAction({
   return {
     changeOpen,
     error: error ? resolveAdministrationMessage(error.text, locale, error.failure) : null,
-    errorDetails: error ? workshopMutationFailureDetails(error.failure, failureOperation) : null,
+    errorDetails: error ? workshopMutationFailureDetails(error.failure, report) : null,
     notice,
     open: !disabled && open,
     pending,

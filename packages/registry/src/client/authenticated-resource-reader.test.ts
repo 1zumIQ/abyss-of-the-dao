@@ -98,7 +98,10 @@ describe('authenticated exact-byte Registry resource reader', () => {
     expect(cancelled).toHaveBeenCalled();
   });
 
-  it.each([1, 3])('reports actual decoded bytes when a %s-byte body violates the authenticated length', async (length) => {
+  it.each([
+    // The response declared the signed length, so a shorter body was cut off in transfer.
+    [1, 'response-interrupted'], [3, 'byte-length'],
+  ] as const)('reports actual decoded bytes when a %s-byte body violates the authenticated length', async (length, reason) => {
     await expect(readWorkshopAuthenticatedExactResourceBytes({
       url: 'https://workshop-content.example/release.json',
       byteLength: 2,
@@ -108,7 +111,7 @@ describe('authenticated exact-byte Registry resource reader', () => {
       }),
       signal: new AbortController().signal,
     })).rejects.toMatchObject({
-      diagnostic: { stage: 'body', expectedBytes: 2, receivedBytes: length, reason: 'byte-length' },
+      reason, stage: 'body', diagnostic: { expectedBytes: 2, receivedBytes: length },
     });
   });
 
@@ -122,7 +125,7 @@ describe('authenticated exact-byte Registry resource reader', () => {
       signal: new AbortController().signal,
     }).catch((error: unknown) => error);
     expect(failure).toMatchObject({
-      diagnostic: { stage: 'response', expectedBytes: 2, reason: 'content-length' },
+      reason: 'content-length', stage: 'response', diagnostic: { expectedBytes: 2 },
     });
     if (length === '3') expect(failure).toMatchObject({ diagnostic: { declaredBytes: 3 } });
     else expect((failure as WorkshopAuthenticatedResourceReadError).diagnostic).not.toHaveProperty('declaredBytes');
@@ -135,7 +138,7 @@ describe('authenticated exact-byte Registry resource reader', () => {
       fetch: async () => new Response('unavailable', { status: 503 }),
       signal: new AbortController().signal,
     })).rejects.toMatchObject({
-      diagnostic: { stage: 'response', expectedBytes: 128, httpStatus: 503, reason: 'representation' },
+      reason: 'http-status', stage: 'response', diagnostic: { expectedBytes: 128, httpStatus: 503 },
     });
   });
 

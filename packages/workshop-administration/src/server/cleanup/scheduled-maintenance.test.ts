@@ -136,7 +136,6 @@ describe('Workshop scheduled maintenance', () => {
       reconcileOutbox: createWorkshopCleanupOutboxReconciler({
         ...delivery,
         sendMessage: send,
-        projectFailure: () => ({ kind: 'QueueFailure' }),
       }),
       decodePublicationFailure: () => ({ data: { safeMessage: 'Publication failure' } }),
       scriptReviewReportReaders,

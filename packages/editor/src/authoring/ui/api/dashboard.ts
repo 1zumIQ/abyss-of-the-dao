@@ -6,7 +6,7 @@ import {
   type WorkshopAuthoringDashboardPageV1,
 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 
-import { requestVersionedData } from './request';
+import { authoring, requestEnvelope } from './request';
 
 export function getAuthoringDashboardPage(
   query: WorkshopAuthoringDashboardQueryV1,
@@ -14,8 +14,9 @@ export function getAuthoringDashboardPage(
   const parameters = new URLSearchParams(
     AUTHORING_DASHBOARD_QUERY_FIELDS.map((field) => [field, String(query[field])]),
   );
-  return requestVersionedData(
+  return requestEnvelope(
     `/workshop/api/authoring/dashboard/packages?${parameters.toString()}`,
     workshopAuthoringDashboardPageEnvelopeReaderSchema,
+    authoring('get_dashboard_page'),
   );
 }

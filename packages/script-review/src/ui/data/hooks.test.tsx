@@ -199,7 +199,7 @@ describe('useScriptReviewAnalysis', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(envelope({ state: 'available', viewToken: 'forged' })));
     const { result } = renderHook(() => useScriptReviewAnalysis(submissionId), { wrapper });
 
-    await waitFor(() => expect(result.current.error).toMatchObject({ kind: 'decode' }));
+    await waitFor(() => expect(result.current.error).toMatchObject({ reason: 'response-incompatible' }));
     expect(result.current.view).toBeNull();
   });
 

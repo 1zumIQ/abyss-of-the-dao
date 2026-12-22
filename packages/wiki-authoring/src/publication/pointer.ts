@@ -33,6 +33,8 @@ export type WikiCatalogPointerPort = Readonly<{
 
 /** The pointer moved since the run read it; a retry reads it again. */
 export class WikiCatalogPointerConflictError extends Error {
+  readonly _tag = 'WikiCatalogPointerConflictError';
+
   constructor(readonly current: WikiResourceRevision | null, options?: ErrorOptions) {
     super('The Wiki catalog pointer names another catalog than this run read', options);
     this.name = 'WikiCatalogPointerConflictError';

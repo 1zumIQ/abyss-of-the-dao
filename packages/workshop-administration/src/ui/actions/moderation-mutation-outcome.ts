@@ -32,7 +32,7 @@ function mismatch(): never {
     true,
     null,
     undefined,
-    'result',
+    'response-incompatible',
   );
 }
 

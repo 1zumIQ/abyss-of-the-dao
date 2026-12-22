@@ -17,7 +17,7 @@ beforeEach(() => {
 describe('request errors on unusable published bytes', () => {
   it('mark the request and keep its render out of the response cache', () => {
     const error = new Error('render failed', {
-      cause: new WikiDatasetUnavailableError('Missing published value wiki:current', { key: 'wiki:current' }),
+      cause: new WikiDatasetUnavailableError('Missing published value wiki:current', { key: 'wiki:current', reason: 'missing' }),
     });
 
     const unavailability = runWithCatalogRequestScope(() => {

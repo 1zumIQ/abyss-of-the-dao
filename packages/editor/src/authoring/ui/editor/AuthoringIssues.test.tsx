@@ -285,7 +285,7 @@ describe('Authoring validation run polling', () => {
   function serveRuns(states: Readonly<Record<string, Array<WorkshopAuthorValidationRunTransportV1 | Error>>>) {
     api.getValidationRun.mockImplementation(async (runId: string) => {
       const queue = states[runId];
-      if (!queue) throw new WorkshopDataError('http', 'unknown run', 404);
+      if (!queue) throw new WorkshopDataError('http-status', 'unknown run', 404);
       const next = queue.length > 1 ? queue.shift()! : queue[0]!;
       if (next instanceof Error) throw next;
       return next;
@@ -440,7 +440,7 @@ describe('Authoring validation run polling', () => {
   });
 
   it('recovers polling when a retry timer fires while the tab is hidden', async () => {
-    serveRuns({ [firstRunId]: [new WorkshopDataError('network', 'offline'), validation(firstRunId)] });
+    serveRuns({ [firstRunId]: [new WorkshopDataError('request-failed', 'offline'), validation(firstRunId)] });
     const { result } = renderValidation();
     await advance(1_500);
     expect(result.current.validation.pollFailure).toBeNull();

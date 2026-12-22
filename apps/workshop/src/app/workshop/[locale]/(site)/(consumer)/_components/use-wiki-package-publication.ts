@@ -25,6 +25,7 @@ function readWikiPackagePublication(packageId: string): Promise<WikiPackagePubli
   return runPromise(Effect.map(portStep(() => requestWorkshopData(
     wikiPackagePublicationApiPath(packageId),
     z.unknown(),
+    { subsystem: 'registry', operation: 'get_wiki_package_publication' },
     { cache: 'default', credentials: 'omit' },
   )), (envelope) => {
     const decoded = wikiPackagePublicationCodec.safeDecode(envelope);

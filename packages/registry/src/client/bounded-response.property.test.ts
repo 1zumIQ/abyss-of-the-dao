@@ -52,7 +52,8 @@ describe('bounded Registry response reads', () => {
 
           const canonicalHeader = declared === null || /^(?:0|[1-9][0-9]{0,14})$/u.test(declared);
           const withinDeclared = declared === null || !canonicalHeader || Number(declared) <= maximumBytes;
-          const accepted = canonicalHeader && withinDeclared && total <= maximumBytes;
+          const complete = declared === null || !canonicalHeader || total >= Number(declared);
+          const accepted = canonicalHeader && withinDeclared && complete && total <= maximumBytes;
           if (accepted) {
             expect(outcome).toEqual({ bytes: chunks === null ? new Uint8Array() : concat(chunks) });
             return;

@@ -58,7 +58,7 @@ describe('Workshop Registry metadata Queue publisher', () => {
       queueFailure,
       expect.objectContaining({
         operation: 'publish_registry_metadata_request',
-        requestId,
+        workItemId: requestId,
         retryable: true,
       }),
     );

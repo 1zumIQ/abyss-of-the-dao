@@ -660,7 +660,7 @@ describe('AuthoringDashboard package actions', () => {
 
       const report = within(dialog).getByText(new RegExp(failureId, 'u'));
       expect(report).toHaveTextContent('delete_unpublished_package');
-      expect(report).toHaveTextContent('unconfirmed');
+      expect(report).toHaveTextContent('Outcome: unknown');
       expect(report).toHaveTextContent(packageId);
       expect(report).toHaveTextContent('503');
       expect(report).not.toHaveTextContent('private detail');

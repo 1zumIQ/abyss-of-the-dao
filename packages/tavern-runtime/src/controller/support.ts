@@ -204,6 +204,8 @@ export function differingRegexFields(
 }
 
 export class WorkshopTavernTargetMaterializationError extends TypeError {
+  readonly _tag = 'WorkshopTavernTargetMaterializationError';
+
   constructor(
     readonly field: Extract<
       FailureField,

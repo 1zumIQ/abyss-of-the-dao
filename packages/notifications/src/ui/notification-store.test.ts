@@ -644,7 +644,7 @@ describe('marks', () => {
     expect(titles(store)).toEqual(['Notice 1']);
     expect(store.getView().unreadCount).toBe(unread);
     expect(error).toMatchObject({ operation: 'dismiss', stage: 'rejected', status: 503, diagnosticId: 'browser-report-id' });
-    expect(error.writeOutcome).toBe('unconfirmed');
+    expect(error.outcome).toBe('unknown');
     expect(report).toHaveBeenCalledTimes(1);
   });
 
@@ -1111,7 +1111,7 @@ describe('requests', () => {
     const store = await openStore('login-a', { report });
     server.onRequest('snapshot', () => fakeReply.data({ nonsense: true }));
     await settle(store.refresh());
-    expect(store.getView().error).toMatchObject({ operation: 'read_list', stage: 'response', code: 'UNAVAILABLE', status: null, diagnosticId: 'browser-report-id' });
+    expect(store.getView().error).toMatchObject({ operation: 'read_list', stage: 'result', reason: 'response-incompatible', code: 'UNAVAILABLE', status: null, diagnosticId: 'browser-report-id' });
     expect((store.getView().error as Error).cause).toBeDefined();
     expect(report).toHaveBeenCalledTimes(1);
   });
@@ -1139,7 +1139,7 @@ describe('requests', () => {
     server.onRequest('vote', () => fakeReply.error('INVALID_SELECTION'));
     const error = await failure(settle(store.vote(id, ballot)));
     expect(error).toMatchObject({ stage: 'rejected', code: 'INVALID_SELECTION', status: 400, diagnosticId: null });
-    expect(error.writeOutcome).toBe('not_applied');
+    expect(error.outcome).toBe('rejected');
     expect(report).not.toHaveBeenCalled();
   });
 });
@@ -1342,7 +1342,7 @@ describe('votes', () => {
 
     const error = await settle(voting);
     expect(error).toMatchObject({ operation: 'vote', stage: 'transport', status: null, diagnosticId: 'browser-report-id', voteRecovery: 'reread' });
-    expect(error.writeOutcome).toBe('unconfirmed');
+    expect(error.outcome).toBe('unknown');
     expect(report).toHaveBeenCalledTimes(1);
     expect(store.getView().detail?.polls[0].selectedOptionIds).toEqual([optionId]);
     expect(store.getView().detailError).toBeUndefined();

@@ -11,6 +11,9 @@ import { uploadAndAttachImage } from './image-upload';
 import { createNextVersionDraft } from './packages';
 import { saveReadmeSection } from './readme';
 import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
 import { submitDraft } from './release';
 import { messages } from '../messages';
@@ -186,7 +189,7 @@ describe('Workshop authoring browser transport compatibility', () => {
 
     await expect(coordinator.flush('readme')).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
     expect(coordinator.read('readme')).toMatchObject({
-      state: 'error', outcome: 'rejected', failureId, value: 'My edit',
+      state: 'error', code: 'DRAFT_DATA_INVALID', failureId, value: 'My edit',
     });
 
     request.mockResolvedValueOnce(Response.json({
@@ -223,7 +226,7 @@ describe('Workshop authoring browser transport compatibility', () => {
     }));
 
     await expect(getBasicSection(draftId))
-      .rejects.toMatchObject({ kind: 'decode' });
+      .rejects.toMatchObject({ reason: 'response-incompatible' });
   });
 
   it('sends the current revision and controlled tags in the basic write body', async () => {
@@ -534,6 +537,8 @@ describe('Workshop authoring image upload preflight', () => {
   });
 
   it('best-effort cancels an interrupted binary upload and preserves its error', async () => {
+    const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+    setWorkshopClientRemoteReporter(reporter);
     installXhr((request) => request.dispatchEvent(new Event('error')));
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const pathname = String(input);
@@ -560,6 +565,11 @@ describe('Workshop authoring image upload preflight', () => {
       uncertain: true,
       message: "The image upload connection was interrupted. Aborting this upload.",
     });
+    // The upload is filed like any other request, under its handler's name.
+    expect(reporter.reports.map(({ failure }) => failure)).toContainEqual(expect.objectContaining({
+      subsystem: 'assets', operation: 'normalize_upload', stage: 'transport', outcome: 'unknown',
+      error: { kind: 'DraftMutationRequestError', reason: 'request-failed' },
+    }));
 
     expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel')))
       .toBe(true);

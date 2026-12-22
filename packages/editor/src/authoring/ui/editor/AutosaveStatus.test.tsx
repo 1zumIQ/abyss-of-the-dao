@@ -67,7 +67,7 @@ function EditableSections({ saveBasic, saveReadme }: Readonly<{
 function StructuralSection({ failure }: Readonly<{ failure: 'reload' | 'cas' }>) {
   const section = useDraftSection('basic', { revision: 1, value: 'initial' }, {
     load: async () => {
-      throw new WorkshopDataError('http', 'private read detail', 503, 'SERVICE_UNAVAILABLE');
+      throw new WorkshopDataError('http-status', 'private read detail', 503, 'SERVICE_UNAVAILABLE');
     },
     save: async (_value, revision) => ({ revision, changed: false }),
   });
@@ -223,7 +223,7 @@ describe('AutosaveStatus failure send', () => {
     render(<DiagnosticsUploadAvailability available>
       <DraftEditorProvider draftId="draft-1" revision={1}>
         <EditableSections saveBasic={async () => {
-          await requestData('/workshop/api/drafts/draft-1/basic', z.unknown(), { method: 'PATCH' });
+          await requestData('/workshop/api/drafts/draft-1/basic', z.unknown(), { subsystem: 'authoring', operation: 'updateBasic' }, { method: 'PATCH' });
           throw new Error('expected the save to fail');
         }} saveReadme={async (_value, revision) => ({ revision, changed: false })} />
         <AutosaveStatus />
@@ -239,7 +239,7 @@ describe('AutosaveStatus failure send', () => {
 
     expect(details).toHaveTextContent(failureId);
     await waitFor(() => expect(reporter.reports.at(-1)?.failure).toMatchObject({
-      failureId, subsystem: 'authoring', operation: 'authoring_request', endpoint: '/workshop/api/drafts/draft-1/basic',
+      failureId, subsystem: 'authoring', operation: 'updateBasic', endpoint: '/workshop/api/drafts/draft-1/basic',
     }));
   });
 });

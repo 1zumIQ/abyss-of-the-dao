@@ -10,7 +10,7 @@ import * as Effect from 'effect/Effect';
 
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
-import { shouldWithdrawWorkshopData, WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { shouldWithdrawWorkshopData, workshopDataMismatch } from '@daoyuan/workshop-client/data';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
@@ -18,6 +18,7 @@ import {
   getDraftResolutionPreview,
   searchRegistryTargets,
 } from '../../api/relations';
+import { authoring } from '../../api/request';
 import { authoringDataKeys } from '../../data-keys';
 
 export function useDraftResolutionPreviewProjection(
@@ -32,10 +33,9 @@ export function useDraftResolutionPreviewProjection(
     () => runPromise(Effect.gen(function* () {
       const preview = yield* awaitPort(getDraftResolutionPreview(draftId));
       if (preview.revision !== revision) {
-        throw new WorkshopDataError(
-          'decode',
+        throw workshopDataMismatch(
           translate(messages, 'en', "usedraftresolutionpreviewprojection.theDraftVersionForTheDependencyPreviewHasChanged"),
-          200,
+          authoring('get_resolution_preview'),
         );
       }
       return preview;

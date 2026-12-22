@@ -37,6 +37,8 @@ export type WikiTakedownResult = Readonly<{
 
 /** The current catalog still publishes the entry; a takedown follows its removal, it does not perform it. */
 export class WikiTakedownRefusedError extends Error {
+  readonly _tag = 'WikiTakedownRefusedError';
+
   constructor(entry: WikiTakedownEntry, options?: ErrorOptions) {
     super(
       `Wiki entry ${entry.entryId} of ${entry.packageId} is still published; unpublish it or withdraw its source first`,

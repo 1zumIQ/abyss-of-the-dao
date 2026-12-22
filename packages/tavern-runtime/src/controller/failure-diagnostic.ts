@@ -4,14 +4,14 @@ import {
   type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernFailureEvidence,
   type WorkshopTavernHostMessage,
+  type WorkshopTavernWriteCompletion,
 } from '@daoyuan/domain/tavern';
-import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 
 import {
   WorkshopTavernAdapterError,
   WorkshopTavernMutationConflictError,
-  type WorkshopTavernMutationConflict,
 } from '../adapters';
+import { readHostFailureEvidence, type HostFailureEvidence } from '../host-operations/report';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 
 import {
@@ -29,8 +29,18 @@ export type SessionInvalidationReason = Extract<
   { type: 'session-invalidated' }
 >['reason'];
 
+const sessionInvalidationReasons = {
+  'character-changed': 'character-changed',
+  closed: 'session-closed',
+  reloaded: 'session-reloaded',
+  'session-closed': 'session-closed',
+} as const satisfies Readonly<Record<SessionInvalidationReason | 'session-closed', FailureReason>>;
+
 /** Console/Sentry-only: which local invalidation ended the session before final readback. */
 export class WorkshopTavernFinalSessionInvalidatedError extends TypeError {
+  readonly _tag = 'WorkshopTavernFinalSessionInvalidatedError';
+  readonly reason: typeof sessionInvalidationReasons[keyof typeof sessionInvalidationReasons];
+
   // 'character-changed' is the protocol reason, which also covers a character
   // that could not be re-validated; 'session-closed' is a host or frame close.
   constructor(
@@ -39,6 +49,22 @@ export class WorkshopTavernFinalSessionInvalidatedError extends TypeError {
   ) {
     super('Final installation verification failed: session-invalidated', options);
     this.name = 'WorkshopTavernFinalSessionInvalidatedError';
+    this.reason = sessionInvalidationReasons[invalidation];
+  }
+}
+
+/** The bounded facts of a final read that failed before its one retry. */
+export type FirstReadbackEvidence = Readonly<{ diagnostic: WorkshopTavernFailureDiagnostic } & HostFailureEvidence>;
+
+/** The read that decides a mutation's outcome failed, and so did its retry. */
+export class WorkshopTavernFinalCaptureError extends TypeError {
+  /** The bounded facts of the first read, when its retry failed too. */
+  declare readonly firstReadback?: FirstReadbackEvidence;
+
+  constructor(cause: unknown, firstReadback?: FirstReadbackEvidence) {
+    super('Final snapshot capture failed', { cause });
+    this.name = 'WorkshopTavernFinalCaptureError';
+    if (firstReadback !== undefined) Object.assign(this, { firstReadback });
   }
 }
 
@@ -56,68 +82,38 @@ const readbackSlotFields = {
   blocked: 'snapshot-blocked',
 } as const satisfies Readonly<Record<ApplyReadbackSlot, FailureField>>;
 
-/** The wire reason naming each owner comparison that refuses a write. */
-const conflictReasons = {
-  'cache-diverged': 'conflict-cache-diverged',
-  'target-exists': 'conflict-target-exists',
-  'target-changed': 'conflict-target-changed',
-} as const satisfies Readonly<Record<WorkshopTavernMutationConflict, FailureReason>>;
-
-const sessionInvalidationReasons = {
-  'character-changed': 'character-changed',
-  closed: 'session-closed',
-  reloaded: 'session-reloaded',
-  'session-closed': 'session-closed',
-} as const satisfies Readonly<Record<
-  WorkshopTavernFinalSessionInvalidatedError['invalidation'],
-  FailureReason
->>;
-
+/**
+ * The wire diagnostic of a failed action: the stage and field its owner
+ * reached or the error names, and the reason every report of it states.
+ */
 export function safeFailureDiagnostic(
   error: unknown,
   fallback: WorkshopTavernFailureDiagnostic,
   preserveAdapterStage = true,
 ): WorkshopTavernFailureDiagnostic {
-  if (error instanceof WorkshopTavernTargetMaterializationError) {
+  const { stage } = fallback;
+  if (error instanceof WorkshopTavernAdapterError) {
+    const field = error.diagnostic.field ?? fallback.field;
     return {
-      stage: fallback.stage,
-      field: error.field,
-      reason: error.reason,
-      ...(error.subject === undefined ? {} : error.subject),
+      ...error.diagnostic,
+      stage: preserveAdapterStage ? error.diagnostic.stage : stage,
+      ...(field === undefined ? {} : { field }),
     };
+  }
+  const stated = diagnoseTavernHostFailure(error);
+  if (error instanceof WorkshopTavernTargetMaterializationError) {
+    return { stage, field: error.field, ...stated, ...error.subject };
   }
   if (error instanceof WorkshopTavernApplyReadbackMismatchError) {
-    return {
-      stage: fallback.stage,
-      field: readbackSlotFields[error.slot],
-      reason: error.reason,
-    };
+    return { stage, field: readbackSlotFields[error.slot], ...stated };
   }
   if (error instanceof WorkshopTavernFinalSessionInvalidatedError) {
-    return {
-      stage: fallback.stage,
-      field: fallback.field ?? 'snapshot',
-      reason: sessionInvalidationReasons[error.invalidation],
-    };
+    return { stage, field: fallback.field ?? 'snapshot', ...stated };
   }
   if (error instanceof WorkshopTavernMutationConflictError) {
-    // An expected refusal names its comparison, never an unexpected error.
-    return {
-      stage: fallback.stage,
-      ...(fallback.field === undefined ? {} : { field: fallback.field }),
-      reason: error.conflict === null ? 'conflict-unclassified' : conflictReasons[error.conflict],
-    };
+    return { stage, ...(fallback.field === undefined ? {} : { field: fallback.field }), ...stated };
   }
-  if (!(error instanceof WorkshopTavernAdapterError)) return { ...diagnoseTavernHostFailure(error), ...fallback };
-  const stage = preserveAdapterStage
-    ? error.diagnostic.stage
-    : fallback.stage;
-  const field = error.diagnostic.field ?? fallback.field;
-  return {
-    ...error.diagnostic,
-    stage,
-    ...(field === undefined ? {} : { field }),
-  };
+  return { ...stated, ...fallback };
 }
 
 /** The host write one apply or maintenance step submits. */
@@ -153,7 +149,7 @@ export function applyPersistenceEvidence(
 ) {
   const confirmed = writes.filter(({ outcome }) => outcome === 'confirmed').length;
   const unknown = writes.some(({ outcome }) => outcome === 'unknown');
-  const completion = confirmed === 0 && !unknown
+  const completion: WorkshopTavernWriteCompletion = confirmed === 0 && !unknown
     ? 'not-submitted'
     : unknown
       ? confirmed === 0 ? 'unknown' : 'partial-unknown'
@@ -217,17 +213,6 @@ export function capturedLedgerEvidence(capture: Readonly<{
   } as const;
 }
 
-/** The first error among a failure and its reported causes that names its host operation. */
-function hostOperationFailure(error: unknown): Readonly<Record<string, unknown>> | null {
-  let current = error;
-  for (let depth = 0; depth <= REPORTED_FAILURE_LIMITS.causes; depth += 1) {
-    if (typeof current !== 'object' || current === null) return null;
-    if (Object.hasOwn(current, 'hostOperation')) return current as Readonly<Record<string, unknown>>;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return null;
-}
-
 /**
  * The wire's request rows are strict and predate the body fields and the
  * `downloading-body` phase: a row with more keys would replace the whole
@@ -235,18 +220,13 @@ function hostOperationFailure(error: unknown): Readonly<Record<string, unknown>>
  * timings, with a streamed body reported as `reading-body`. The full rows stay
  * on the error, which reaches the Scripts-side report.
  */
-function wireRequests(requests: unknown): unknown {
-  if (!Array.isArray(requests)) return requests ?? null;
-  return requests.map((request: unknown) => {
-    if (typeof request !== 'object' || request === null) return request;
-    const { endpoint, phase, elapsedMs, responseMs } = request as Record<string, unknown>;
-    return {
-      endpoint,
-      phase: phase === 'downloading-body' ? 'reading-body' : phase,
-      elapsedMs,
-      ...(responseMs === undefined ? {} : { responseMs }),
-    };
-  });
+function wireRequests(reads: NonNullable<HostFailureEvidence['reads']>): readonly unknown[] {
+  return reads.map(({ endpoint, phase, elapsedMs, responseMs }) => ({
+    endpoint,
+    phase: phase === 'downloading-body' ? 'reading-body' : phase,
+    elapsedMs,
+    ...(responseMs === undefined ? {} : { responseMs }),
+  }));
 }
 
 /**
@@ -254,18 +234,16 @@ function wireRequests(requests: unknown): unknown {
  * whether it timed out or settled with an error, and the owned bridge
  * requests it was waiting for. Undefined when no read names itself.
  */
-function hostReadEvidence(error: unknown): unknown {
-  const failure = hostOperationFailure(error);
-  if (failure === null) return undefined;
-  const timedOut = failure.hostPhase === undefined;
-  const reads = failure.reads as Readonly<{ requests?: unknown; omittedCount?: unknown }> | undefined;
+function hostReadEvidence(host: HostFailureEvidence): unknown {
+  if (host.hostOperation === undefined) return undefined;
+  const timedOut = host.hostPhase === undefined;
   return {
-    status: timedOut ? 'timed-out' : failure.hostPhase,
-    operation: failure.hostOperation,
-    elapsedMs: failure.elapsedMs,
-    deadlineMs: timedOut ? failure.timeoutMs : failure.deadlineMs,
-    requests: wireRequests(reads?.requests),
-    omittedRequestCount: reads?.omittedCount ?? 0,
+    status: timedOut ? 'timed-out' : host.hostPhase,
+    operation: host.hostOperation,
+    elapsedMs: host.elapsedMs,
+    deadlineMs: timedOut ? host.timeoutMs : host.deadlineMs,
+    requests: host.reads === undefined ? null : wireRequests(host.reads),
+    omittedRequestCount: host.omittedReadCount ?? 0,
   };
 }
 
@@ -276,20 +254,36 @@ function boundedWrites(writes: readonly ApplyWriteRecord[]): readonly ApplyWrite
 }
 
 /**
- * The refusing owner's origin and checkpoint, when the failure is a refusal
- * whose owner named them. A refusal from an older owner states neither, and
- * the section stays absent rather than guessing one.
+ * The refusing guard's origin and checkpoint. A refusal from an older owner
+ * states neither, and the section stays absent rather than guessing one.
  */
-function conflictEvidence(error: unknown) {
-  if (!(error instanceof WorkshopTavernMutationConflictError) || error.attribution === null) return undefined;
-  return { status: 'recorded', ...error.attribution } as const;
+function conflictEvidence({ conflictOrigin: origin, conflictCheckpoint: checkpoint }: HostFailureEvidence): unknown {
+  return origin === undefined || checkpoint === undefined
+    ? undefined
+    : { status: 'recorded', origin, checkpoint };
+}
+
+/** Why the final readback did not confirm the target: its blocking notices, or a first read that failed too. */
+function readbackEvidence(error: unknown): unknown {
+  if (error instanceof WorkshopTavernFinalCaptureError && error.firstReadback !== undefined) {
+    return { status: 'recorded', firstRead: error.firstReadback.diagnostic };
+  }
+  if (!(error instanceof WorkshopTavernApplyReadbackMismatchError)) return undefined;
+  const reasons = error.blockedReasons ?? [];
+  return reasons.length === 0 ? undefined : {
+    status: 'recorded',
+    blocked: {
+      reasons: reasons.slice(0, WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT),
+      omittedReasonCount: Math.max(0, reasons.length - WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT),
+    },
+  };
 }
 
 /**
  * The facts a failed action sends to the Workshop page: the same Ledger,
  * persistence and verification evidence the Tavern runtime reports, plus the
- * failed host read, the refusing guard and bounded Worldbook cache-conflict
- * differences. Each section is checked on its own; one that does not fit the
+ * failed host read, the refusing guard, the final readback's facts and bounded
+ * Worldbook cache-conflict differences. Each section is checked on its own; one that does not fit the
  * wire is marked omitted instead of withholding the others.
  */
 export function wireFailureEvidence(input: Readonly<{
@@ -299,6 +293,7 @@ export function wireFailureEvidence(input: Readonly<{
   verification?: ReturnType<typeof applyVerificationEvidence> | MaintenanceVerificationEvidence;
 }>): WorkshopTavernFailureEvidence {
   const { persistence, verification } = input;
+  const host = readHostFailureEvidence(input.error);
   return boundWorkshopTavernFailureEvidenceV4({
     ledger: input.ledger,
     persistence: persistence === undefined
@@ -311,8 +306,9 @@ export function wireFailureEvidence(input: Readonly<{
           omittedWriteCount: Math.max(0, persistence.writes.length - WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT),
         },
     verification: verification?.status === 'failed' ? { status: 'failed' } : verification,
-    hostRead: hostReadEvidence(input.error),
+    hostRead: hostReadEvidence(host),
     cacheConflict: input.error instanceof WorkshopTavernMutationConflictError ? input.error.cacheConflict : undefined,
-    conflict: conflictEvidence(input.error),
+    conflict: conflictEvidence(host),
+    readback: readbackEvidence(input.error),
   });
 }

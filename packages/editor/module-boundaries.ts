@@ -75,6 +75,7 @@ export default {
       'effect-kit.ports',
       'effect-kit.react',
       'effect-kit.run',
+      'monitoring.failure-facts',
       'monitoring.failure-reference',
       'domain.entry-content.resource',
       'publishing.agent-knowledge-client',
@@ -225,7 +226,6 @@ export default {
       'workshop-client.server.browser-json',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
-      'workshop-observability.failure',
     ],
     'editor.drafts': [
       'schema.text',

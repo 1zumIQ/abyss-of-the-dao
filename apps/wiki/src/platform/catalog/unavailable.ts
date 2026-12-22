@@ -1,7 +1,6 @@
 import 'server-only';
 
-import { parseWikiDatasetKey, wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
-import { WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
+import { wikiDatasetKeyResource, WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
 import { requestLocale } from '@daoyuan/i18n/routing';
 import {
@@ -117,10 +116,9 @@ export function wikiDatasetUnavailableResponse(request: Request, failureId?: str
   return new Response(request.method === 'HEAD' ? null : unavailablePage(locale), { status: 503, headers });
 }
 
-/** Which published value a key names: the pointer, or the kind of an immutable key. */
+/** The kind of value the 503 records: an error that lost its key names none. */
 function publishedResourceOf(key: string | undefined): string {
-  if (key === wikiDatasetKeys.current) return 'pointer';
-  return (key === undefined ? null : parseWikiDatasetKey(key)?.kind) ?? 'unknown';
+  return (key === undefined ? null : wikiDatasetKeyResource(key)) ?? 'unknown';
 }
 
 /**

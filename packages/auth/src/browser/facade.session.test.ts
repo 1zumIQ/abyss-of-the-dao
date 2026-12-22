@@ -58,6 +58,11 @@ describe('browser Auth facade session reads and logout', () => {
       reason: 'network',
       diagnostics: { error: new TypeError('Failed to fetch'), request: { endpoint: '/session', elapsedMs: 487, pageHidden: false } },
     } as const;
+    /** The failure as the facade reports it: with what the page knew before the read. */
+    const reported = <Failure extends { diagnostics: object }>(
+      failure: Failure,
+      sessionBefore: 'authenticated' | 'anonymous' | 'unknown',
+    ) => ({ ...failure, diagnostics: { ...failure.diagnostics, sessionBefore } });
 
     it('keeps an embed signed in when its ambient refresh fails and confirms it on the next return', async () => {
       const harness = createHarness();
@@ -71,7 +76,7 @@ describe('browser Auth facade session reads and logout', () => {
       await settle();
 
       expect(harness.requests('session')).toHaveLength(reads + 1);
-      expect(failures).toEqual([network]);
+      expect(failures).toEqual([reported(network, 'authenticated')]);
       // The failure is reported, and the account stays shown: no sign-out.
       expect(facade.getSnapshot()).toMatchObject({ status: 'error', session: AUTHENTICATED_SESSION });
       await expect(facade.requireSession()).resolves.toMatchObject({ kind: 'authenticated', session: AUTHENTICATED_SESSION });
@@ -107,7 +112,7 @@ describe('browser Auth facade session reads and logout', () => {
 
         // A2: the Workshop startup effect's first read fails.
         await expect(facade.loadSession()).resolves.toMatchObject({ kind: 'failure', failure: network });
-        expect(failures).toEqual([network]);
+        expect(failures).toEqual([reported(network, 'unknown')]);
         // Unconfirmed, not signed out: the snapshot never claims `unauthenticated`.
         expect(facade.getSnapshot().status).toBe('error');
         expect(facade.getSnapshot().session).toBeUndefined();
@@ -135,7 +140,20 @@ describe('browser Auth facade session reads and logout', () => {
       await settle();
 
       expect(harness.requests('session')).toHaveLength(1);
-      expect(failures).toEqual([terminal]);
+      expect(failures).toEqual([reported(terminal, 'unknown')]);
+    });
+
+    it('keeps the last confirmed anonymous state through repeated failures', async () => {
+      const harness = createHarness();
+      harness.signOut();
+      const { facade, failures } = startFacade(harness, 'wiki-top-level', { adoptGrantedStorageAccessOnStart: false });
+      await facade.loadSession();
+      for (let read = 0; read < 2; read += 1) {
+        harness.respondOnce('session', async () => ({ kind: 'failure', failure: network }));
+        await facade.loadSession({ force: true });
+      }
+
+      expect(failures).toEqual([reported(network, 'anonymous'), reported(network, 'anonymous')]);
     });
 
     it.each([

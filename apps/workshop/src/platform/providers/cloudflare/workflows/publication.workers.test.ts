@@ -107,17 +107,19 @@ it('runs the named publication steps through the loopback entrypoint', async () 
 });
 
 it('retries a step whose invocation fails before it returns', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const { service } = installPublicationWorkflowTestContext();
   const context = createWorkflowEntrypointTestContext();
-  const terminated = new Error('Worker exceeded CPU time limit.');
+  // Each invocation the runtime ends rejects with an error of its own.
+  const terminated = () => new Error('Worker exceeded CPU time limit.');
   const entrypoint = stepEntrypointOf(context);
   const runStep = entrypoint.runStep.bind(entrypoint);
   vi.spyOn(entrypoint, 'runStep').mockImplementation(async (request) => {
     if (request.operation === 'build_artifact' && request.attempt === 1) {
-      throw terminated;
+      throw terminated();
     }
-    if (request.operation === 'prepare_registry') throw terminated;
+    if (request.operation === 'prepare_registry') throw terminated();
     return runStep(request);
   });
   const harness = createRecordingWorkflowStep();
@@ -125,7 +127,7 @@ it('retries a step whose invocation fails before it returns', async () => {
   await expect(createWorkflow(context).run(
     createWorkflowEvent(),
     harness.step,
-  )).rejects.toBe(terminated);
+  )).rejects.toThrow('Worker exceeded CPU time limit.');
 
   const buildCall = harness.calls.find(
     (call) => call.name === 'build publication artifact',
@@ -136,7 +138,12 @@ it('retries a step whose invocation fails before it returns', async () => {
     (call) => call.name === 'prepare registry publication',
   );
   expect(prepareCall).toMatchObject({ attempts: 4, delays: [1_000, 1_000, 1_000] });
-  // Only the exhausted invocation failure is reported, with its step identity.
+  // The exhausted invocation failure is an error; those the step retried are warnings of the same run.
+  expect(consoleWarn.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([1, 1, 2, 3].map((attempt) => (
+    expect.objectContaining({
+      operation: 'run_publication_workflow', executionId: instanceId, attempt, terminal: false,
+    })
+  )));
   expect(consoleError).toHaveBeenCalledOnce();
   expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
     level: 'error',
@@ -148,6 +155,7 @@ it('retries a step whose invocation fails before it returns', async () => {
 });
 
 it('retries the same Queue handoff if its response is lost, without failing the publication', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const { service, registryService } = installPublicationWorkflowTestContext();
   const harness = createRecordingWorkflowStep();
   publishRegistryMessage.mockRejectedValueOnce(new Error('Queue response lost'));
@@ -159,17 +167,22 @@ it('retries the same Queue handoff if its response is lost, without failing the 
   expect(publishRegistryMessage.mock.calls).toEqual([[message], [message]]);
   expect(registryService.prepareRegistryPublication).toHaveBeenCalledOnce();
   expect(service.recordExecutionFailure).not.toHaveBeenCalled();
+  expect(consoleWarn).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(consoleWarn.mock.calls[0]?.[0]))).toMatchObject({
+    stage: 'send_publication_to_registry_queue', attempt: 1, terminal: false,
+  });
 });
 
 it('reports a Queue handoff once its retries are exhausted', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   installPublicationWorkflowTestContext();
   const harness = createRecordingWorkflowStep();
-  const unavailable = new Error('Queue unavailable');
-  publishRegistryMessage.mockRejectedValue(unavailable);
+  publishRegistryMessage.mockImplementation(async () => { throw new Error('Queue unavailable'); });
 
-  await expect(createWorkflow().run(createWorkflowEvent(), harness.step)).rejects.toBe(unavailable);
+  await expect(createWorkflow().run(createWorkflowEvent(), harness.step)).rejects.toThrow('Queue unavailable');
   expect(publishRegistryMessage).toHaveBeenCalledTimes(4);
+  expect(consoleWarn).toHaveBeenCalledTimes(3);
   expect(consoleError).toHaveBeenCalledOnce();
   expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
     level: 'error',

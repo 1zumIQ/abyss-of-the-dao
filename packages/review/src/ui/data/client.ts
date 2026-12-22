@@ -48,6 +48,7 @@ export function getReviewQueue(
     return (yield* awaitPort(requestWorkshopData(
       reviewQueueApiPath(query),
       reviewQueueTransportResponseSchemaV1,
+      { subsystem: 'review', operation: 'list_queue' },
     ))).data;
   }));
 }
@@ -60,6 +61,7 @@ export function getReviewDecisions(
     return (yield* awaitPort(requestWorkshopData(
       reviewDecisionsApiPath(query),
       reviewDecisionsResponseSchemaV1,
+      { subsystem: 'review', operation: 'list_decisions' },
     ))).data;
   }));
 }
@@ -74,7 +76,7 @@ export function getReviewSubmission(
       ? `${pathname}?include=initial-sections`
       : pathname;
     return (yield* awaitPort(requestWorkshopData(
-      path, reviewSubmissionDetailTransportCodec.decodedSchema,
+      path, reviewSubmissionDetailTransportCodec.decodedSchema, { subsystem: 'review', operation: 'get_submission' },
     ))).data;
   }));
 }
@@ -86,6 +88,7 @@ export function getReviewSubmissionDiff(
     return (yield* awaitPort(requestWorkshopData(
       reviewSubmissionDiffApiPath(submissionId),
       reviewDiffDataTransportCodec.decodedSchema,
+      { subsystem: 'review', operation: 'get_submission_diff' },
     ))).data;
   }));
 }
@@ -98,6 +101,7 @@ export function getReviewSubmissionSection(
     return (yield* awaitPort(requestWorkshopData(
       reviewSubmissionSectionApiPath(submissionId, section),
       reviewSubmissionSectionTransportCodec.decodedSchema,
+      { subsystem: 'review', operation: 'get_submission_section' },
     ))).data;
   }));
 }
@@ -110,6 +114,7 @@ export function getReviewSubmissionEntry(
     return (yield* awaitPort(requestWorkshopData(
       reviewSubmissionEntryApiPath(submissionId, entryId),
       reviewSubmissionEntryRawTransportCodec.decodedSchema,
+      { subsystem: 'review', operation: 'get_submission_entry' },
     ))).data;
   }));
 }
@@ -121,6 +126,7 @@ export function getReviewPublication(
     const response = yield* awaitPort(requestWorkshopData(
       reviewPublicationApiPath(releasePublicationId),
       workshopPublicationStatusResponseSchemaV1,
+      { subsystem: 'publication', operation: 'get_publication_status' },
     ));
     return workshopPublicationStatusDataSchemaV1.parse(response.data);
   }));
@@ -134,6 +140,7 @@ export function getReviewPublicationOperations(
     return (yield* awaitPort(requestWorkshopData(
       reviewPublicationOperationsApiPath(query),
       reviewPublicationTasksResponseSchemaV1,
+      { subsystem: 'publication', operation: 'list_publication_operations' },
     ))).data;
   }));
 }

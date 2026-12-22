@@ -260,7 +260,7 @@ describe('Workshop browser error reporting', () => {
         });
         await getClient()!.flush(1_000);
         const [event] = outgoingEvents();
-        expect(failureId).toBe('00000000-0000-4000-8000-000000000000');
+        expect(failureId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-/u);
         expect(event?.fingerprint).toEqual(['workshop', 'registry', 'artifact_download', reason]);
         expect(event?.tags?.['workshop.failure_id']).toBe(failureId);
       } finally {
@@ -338,6 +338,8 @@ describe('Workshop browser error reporting', () => {
 
 
 describe('caught HTTP diagnostics', () => {
+  const report = { subsystem: 'authoring', operation: 'get_editor_shell' } as const;
+
   it('retains distinct SDK exceptions for network and JSON failures in one HTTP adapter', async () => {
     const fixture = await createFixture();
     fixture.writeErrorReportingPreference(true);
@@ -350,16 +352,86 @@ describe('caught HTTP diagnostics', () => {
       .mockResolvedValueOnce(new Response('{', { status: 200 }));
     vi.stubGlobal('fetch', fetch);
     try {
-      await expect(requestWorkshopData('/workshop/api/fixture', z.unknown())).rejects.toMatchObject({ kind: 'network' });
-      await expect(requestWorkshopData('/workshop/api/fixture', z.unknown())).rejects.toMatchObject({ kind: 'decode' });
+      await expect(requestWorkshopData('/workshop/api/fixture', z.unknown(), report)).rejects.toMatchObject({ reason: 'request-failed' });
+      await expect(requestWorkshopData('/workshop/api/fixture', z.unknown(), report)).rejects.toMatchObject({ reason: 'response-not-json' });
       await getClient()!.flush(1_000);
       const events = outgoingEvents();
       expect(events).toHaveLength(2);
-      for (const event of events) {
-        expect(event.fingerprint).toEqual(['{{ default }}', 'workshop', 'browser', 'observability', 'request_data']);
-      }
+      expect(events.map((event) => event.fingerprint)).toEqual([
+        ['workshop', 'authoring', 'get_editor_shell', 'request-failed'],
+        ['workshop', 'authoring', 'get_editor_shell', 'response-not-json'],
+      ]);
       expect(events[0]?.exception?.values).toContainEqual(expect.objectContaining({ type: 'TypeError', stacktrace: expect.any(Object) }));
       expect(events[1]?.exception?.values).toContainEqual(expect.objectContaining({ type: 'SyntaxError', stacktrace: expect.any(Object) }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('files the review queue and the download counts apart when both fail alike', async () => {
+    const fixture = await createFixture();
+    fixture.writeErrorReportingPreference(true);
+    fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
+    await vi.dynamicImportSettled();
+    const { requestWorkshopData } = await import('@daoyuan/workshop-client/data');
+    const { getReviewQueue } = await import('@daoyuan/review/ui/data/client');
+    const { z } = await import('zod');
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    try {
+      await getReviewQueue({ schemaVersion: 1, data: { packageType: 'all', lane: 'all', cursor: null, limit: 30 } }).catch(() => undefined);
+      await requestWorkshopData(
+        '/workshop/api/registry/downloads/counts', z.unknown(), { subsystem: 'registry', operation: 'get_package_counts' },
+      ).catch(() => undefined);
+      await getClient()!.flush(1_000);
+
+      expect(outgoingEvents().map(({ tags, fingerprint }) => [tags?.['workshop.operation'], fingerprint])).toEqual([
+        ['list_queue', ['workshop', 'review', 'list_queue', 'request-failed']],
+        ['get_package_counts', ['workshop', 'registry', 'get_package_counts', 'request-failed']],
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(['a read', 'a mutation'] as const)('copies the operation, stage, reason and outcome the event of %s carries', async (request) => {
+    const fixture = await createFixture();
+    fixture.writeErrorReportingPreference(true);
+    fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
+    await vi.dynamicImportSettled();
+    const { requestWorkshopData } = await import('@daoyuan/workshop-client/data');
+    const client = await import('@daoyuan/workshop-client/shell/client-http');
+    const { formatWorkshopFailureDetails } = await import('@daoyuan/workshop-observability/support');
+    const { z } = await import('zod');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+      start(controller) { controller.error(new TypeError('connection lost')); },
+    }), { status: 200, headers: { 'cf-ray': '8f3a1b2c3d4e5f60-NRT' } })));
+    try {
+      const error: unknown = await (request === 'a read'
+        ? requestWorkshopData('/workshop/api/draft?revision=4', z.unknown(), report)
+        : client.sendWorkshopMutation({
+          pathname: '/workshop/api/review/submissions/example/decisions', body: {}, responseSchema: z.unknown(),
+          report: { subsystem: 'review', operation: 'decide_submission' },
+        })).catch((caught: unknown) => caught);
+      await getClient()!.flush(1_000);
+
+      const surface = { subsystem: 'observability', operation: 'show_page' } as const;
+      const copied = formatWorkshopFailureDetails(
+        client.workshopDataFailureDetails(error) ?? client.workshopMutationFailureDetails(error, surface) ?? {},
+      );
+      const [event] = outgoingEvents();
+      const tags: Readonly<Record<string, unknown>> = event?.tags ?? {};
+      expect(tags).toMatchObject({
+        'daoyuan.operation': request === 'a read' ? 'get_editor_shell' : 'decide_submission',
+        'daoyuan.stage': 'response', 'daoyuan.reason': 'response-interrupted', 'workshop.http_status': '200',
+      });
+      expect(tags['daoyuan.outcome']).toBe(request === 'a read' ? undefined : 'unknown');
+      for (const [line, tag] of [
+        ['Diagnostic ID', 'daoyuan.failure_id'], ['Operation', 'daoyuan.operation'], ['Stage', 'daoyuan.stage'],
+        ['Reason', 'daoyuan.reason'], ['Outcome', 'daoyuan.outcome'], ['Ray ID', 'daoyuan.request_id'],
+      ] as const) {
+        expect(copied.split('\n').find((copiedLine) => copiedLine.startsWith(`${line}: `)))
+          .toBe(tags[tag] === undefined ? undefined : `${line}: ${String(tags[tag])}`);
+      }
     } finally {
       vi.unstubAllGlobals();
     }
@@ -384,7 +456,7 @@ describe('caught HTTP diagnostics', () => {
     });
     vi.stubGlobal('fetch', vi.fn(async () => response));
     try {
-      await expect(requestWorkshopData('/workshop/api/draft', z.unknown()))
+      await expect(requestWorkshopData('/workshop/api/draft', z.unknown(), report))
         .rejects.toMatchObject({ failureId: serverFailure.failureId });
       await getClient()!.flush(1_000);
       expect(reportServer).toHaveBeenCalledOnce();
@@ -393,7 +465,7 @@ describe('caught HTTP diagnostics', () => {
       expect(outgoingEvents()[0]).toMatchObject({
         tags: { 'workshop.failure_id': serverFailure.failureId, 'daoyuan.runtime': 'browser' },
         contexts: { workshop: { runtime: 'browser', failureId: serverFailure.failureId } },
-        fingerprint: ['{{ default }}', 'workshop', 'browser', 'observability', 'request_data'],
+        fingerprint: ['workshop', 'authoring', 'get_editor_shell', 'http-status', '503'],
       });
     } finally {
       vi.unstubAllGlobals();
@@ -407,9 +479,9 @@ describe('caught HTTP diagnostics', () => {
     const cause = new TypeError('Network connection interrupted');
     vi.stubGlobal('fetch', vi.fn(async () => { throw cause; }));
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const request = () => requestWorkshopData('/workshop/api/fixture', z.unknown());
+    const request = () => requestWorkshopData('/workshop/api/fixture', z.unknown(), report);
 
-    await expect(request()).rejects.toMatchObject({ kind: 'network', cause });
+    await expect(request()).rejects.toMatchObject({ reason: 'request-failed', cause });
     expect(outgoingEvents()).toEqual([]);
     expect(output).not.toHaveBeenCalled();
     fixture.writeErrorReportingPreference(true);
@@ -421,7 +493,7 @@ describe('caught HTTP diagnostics', () => {
     fixture.reportWorkshopClientFailure(error, { subsystem: 'session', operation: 'render_failure' });
     await getClient()!.flush(1_000);
     expect(outgoingEvents()).toHaveLength(1);
-    expect(outgoingEvents()[0]?.fingerprint).toEqual(['{{ default }}', 'workshop', 'browser', 'observability', 'request_data']);
+    expect(outgoingEvents()[0]?.fingerprint).toEqual(['workshop', 'authoring', 'get_editor_shell', 'request-failed']);
     expect(outgoingEvents()[0]?.exception?.values).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: 'TypeError', value: cause.message, stacktrace: expect.any(Object) }),
       expect.objectContaining({ type: 'WorkshopDataError' }),

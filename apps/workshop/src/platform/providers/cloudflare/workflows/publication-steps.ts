@@ -23,7 +23,11 @@ import {
   getWorkshopRegistryPublicationWorkflowStepService,
 } from '@/platform/publication/workflow-step-service';
 import { workshopEntrypoint } from '@/platform/providers/cloudflare/observed-entry';
+import { failureCauses } from '@daoyuan/monitoring/failure-facts';
+import { claimFailureRecord, isFailureRecorded, recordedFailureId } from '@daoyuan/monitoring/recorded-failures';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+
+import { nonRetryableFailure } from './workflow-rejection';
 
 const publicationStepOperations = createPublicationWorkflowOperations({
   publication: getWorkshopPublicationWorkflowStepService,
@@ -61,6 +65,8 @@ const publicationStepResultSchema = z.discriminatedUnion('status', [
     name: z.string(),
     message: z.string(),
     retryAfterMs: z.number().nonnegative().optional(),
+    /** The record this attempt wrote for its failure, which the Workflow must not repeat. */
+    failureId: z.string().optional(),
   }),
 ]);
 
@@ -70,11 +76,13 @@ export function reportPublicationWorkflowFailure(
   error: unknown,
   identity: PublicationWorkflowFailureIdentity,
   attempt?: number,
+  terminal = true,
 ): void {
   reportWorkshopFailure(error, {
     // A classified terminal outcome's original exception was already reported
     // at error level by the step attempt that observed it.
-    ...(error instanceof PublicationWorkflowTerminalError ? { level: 'warning' as const } : {}),
+    level: !terminal || error instanceof PublicationWorkflowTerminalError ? 'warning' : 'error',
+    terminal,
     boundary: 'workflow',
     subsystem: 'publication',
     operation: 'run_publication_workflow',
@@ -83,15 +91,21 @@ export function reportPublicationWorkflowFailure(
     ...(attempt === undefined ? {} : { attempt }),
     errorProjection: projectPublicationWorkflowError(error),
   });
+  // The error-level record of this failure is its step's, so no wrapper raises this warning to a second one.
+  const failureId = error instanceof PublicationWorkflowTerminalError ? recordedFailureId(error) : null;
+  if (failureId !== null) claimFailureRecord(error, failureId, 'error');
 }
 
-/** Runs one step attempt and reports its terminal failure with the original error. */
+/**
+ * Runs one step attempt and reports its failure with the original error, unless
+ * the operation already did. The Workflow receives the record's ID with it.
+ */
 function executePublicationStep(
   request: PublicationStepRequest,
 ): Promise<PublicationStepResult> {
   const { operation, persisted, identity, attempt, finalAttempt } = request;
   return runPromise(portStep((): Promise<PublicationOperationResult> => publicationStepOperations[operation](persisted, {
-    executionId: identity.executionId,
+    ...identity,
     attempt,
     finalAttempt,
   })).pipe(Effect.match({
@@ -100,9 +114,13 @@ function executePublicationStep(
       const nonRetryable = error instanceof PublicationWorkflowBoundaryError
         || error instanceof NonRetryableError;
       const stepError = error instanceof PublicationWorkflowBoundaryError
-        ? Object.assign(new NonRetryableError(error.message), { cause: error })
+        ? nonRetryableFailure(error)
         : error;
-      if (nonRetryable || finalAttempt) reportPublicationWorkflowFailure(stepError, identity, attempt);
+      const terminal = nonRetryable || finalAttempt;
+      if (!isFailureRecorded(stepError, terminal ? 'error' : 'warning')) {
+        reportPublicationWorkflowFailure(stepError, identity, attempt, terminal);
+      }
+      const failureId = failureCauses(stepError).map(recordedFailureId).find((id) => id !== null);
       return {
         status: 'failed',
         disposition: nonRetryable
@@ -110,6 +128,7 @@ function executePublicationStep(
           : error instanceof PublicationWorkflowRetryError ? 'retry' : 'error',
         name: stepError instanceof Error ? stepError.name : 'Error',
         message: stepError instanceof Error ? stepError.message : String(stepError),
+        ...(failureId === undefined || failureId === null ? {} : { failureId }),
         ...(error instanceof PublicationWorkflowRetryError && error.retryAfterMs !== undefined
           ? { retryAfterMs: error.retryAfterMs }
           : {}),
@@ -145,6 +164,10 @@ export function decodePublicationStepResult(
     error = new PublicationWorkflowRetryError(result.message, result.retryAfterMs);
   } else {
     error = Object.assign(new Error(result.message), { name: result.name });
+  }
+  if (result.failureId !== undefined) {
+    // A later failure of the run still supersedes the record of an attempt that was repeated.
+    claimFailureRecord(error, result.failureId, result.disposition === 'retry' ? 'warning' : 'error');
   }
   return { error };
 }

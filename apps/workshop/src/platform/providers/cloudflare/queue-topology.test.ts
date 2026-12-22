@@ -3,11 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { describe, expect, it } from 'vitest';
 
-import { REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT } from '@daoyuan/registry/server/publication/metadata-queue-consumer';
+import {
+  REGISTRY_METADATA_QUEUE_MAX_RETRIES,
+  REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT,
+} from '@daoyuan/registry/server/publication/metadata-queue-consumer';
 
 import { workshopRegistryMetadataQueueNames } from '@/platform/registry-metadata-queue-topology';
 
-import { workshopCleanupQueueNames } from './cleanup-queue-topology';
+import { WORKSHOP_CLEANUP_QUEUE_MAX_RETRIES, workshopCleanupQueueNames } from './cleanup-queue-topology';
 
 type QueueConfiguration = Readonly<{
   producers: readonly Readonly<{ binding: string; queue: string }>[];
@@ -22,15 +25,24 @@ async function queueConfiguration(environment: 'preview' | 'production'): Promis
 }
 
 describe('Workshop Queue topology', () => {
+  it('leaves most Registry metadata deliveries to the full refresh fallback', () => {
+    const deliveries = REGISTRY_METADATA_QUEUE_MAX_RETRIES + 1;
+    const scopedOnly = REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT - 1;
+
+    expect(scopedOnly).toBeLessThan(deliveries - scopedOnly);
+  });
+
   it.each(['preview', 'production'] as const)(
-    'leaves most %s Registry metadata deliveries to the full refresh fallback',
+    'gives the %s consumers the delivery limits their failure reports count to',
     async (environment) => {
       const { consumers } = await queueConfiguration(environment);
-      const consumer = consumers.find(({ queue }) => queue === workshopRegistryMetadataQueueNames[environment]);
-      const deliveries = consumer!.max_retries! + 1;
-      const scopedOnly = REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT - 1;
+      const names = workshopCleanupQueueNames[environment];
+      const topics = Object.keys(names) as (keyof typeof names)[];
 
-      expect(scopedOnly).toBeLessThan(deliveries - scopedOnly);
+      expect(Object.fromEntries(consumers.map(({ queue, max_retries }) => [queue, max_retries]))).toEqual({
+        ...Object.fromEntries(topics.map((topic) => [names[topic], WORKSHOP_CLEANUP_QUEUE_MAX_RETRIES[topic]])),
+        [workshopRegistryMetadataQueueNames[environment]]: REGISTRY_METADATA_QUEUE_MAX_RETRIES,
+      });
     },
   );
 

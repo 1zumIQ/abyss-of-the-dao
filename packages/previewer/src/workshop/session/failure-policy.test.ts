@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
+import { ClientModuleLoadError } from '@daoyuan/monitoring/client-module';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import { workshopFailureFingerprint } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { boundedWorkshopTavernEvidenceId } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
-import { workshopPreviewUiFailureDetails } from './failure-details';
+import { reportWorkshopPreviewFailure, workshopPreviewUiFailureDetails } from './failure-details';
 
 import {
   WorkshopTavernApplyPlanError,
@@ -47,8 +52,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       }),
     ));
     expect(result.ui?.error).toMatchObject({
-      code: 'check-engine-failed', diagnosticCode: 'LOCAL_PREVIEW_PROJECTION_INVALID',
-      stage: 'automatic-check', failureId,
+      code: 'check-engine-failed', stage: 'automatic-check', failureId,
     });
     expect(result.report?.projection).toMatchObject({ code: 'LOCAL_PREVIEW_PROJECTION_INVALID', phase: 'automatic-check' });
   });
@@ -58,9 +62,8 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       const cause = Object.assign(new Error('private content'), { code: 'secret-account-id' });
       const result = classifyWorkshopPreviewFailure(new WorkshopPreviewImportError(stage, cause));
       expect(result.ui?.error.stage).toBe(stage);
-      expect(result.ui?.error.diagnosticCode).not.toBe('check-engine-failed');
-      expect(result.ui?.error.diagnosticCode).not.toBe('INTERNAL');
-      expect(JSON.stringify(result)).not.toMatch(/private content|secret-account-id/);
+      expect(result.report?.projection.code).toMatch(/^[A-Z_]+_FAILED$/u);
+      expect(JSON.stringify([result.ui, result.report?.projection])).not.toMatch(/private content|secret-account-id/);
     },
   );
 
@@ -101,7 +104,6 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       }));
       expect(result.ui?.error).toMatchObject({
         code: 'verification-unavailable',
-        diagnosticCode: 'TAVERN_SNAPSHOT_IMPORT_FAILED',
         retryable: reason === 'CRYPTO_OPERATION_FAILED',
       });
       expect(result.report?.projection).toMatchObject({ code: 'TAVERN_SNAPSHOT_IMPORT_FAILED', reason });
@@ -181,7 +183,6 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
     }).trim());
     expect(notice).toMatch(locale === 'en' ? /was not modified/u : /未被修改/u);
     expect(result.ui?.error).toMatchObject({
-      reason: 'preserved-regex-id-mismatch',
       packageId: 'dlc:daoyuan.notice',
       entryId: 'entry_notice',
       retryable: false,
@@ -198,7 +199,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
 
     expect(recheck.ui?.error).toMatchObject({ retryable: true, message: { kind: 'tavern-plan-rejection', next: 'recheck' } });
     expect(reread.ui?.error).toMatchObject({ retryable: false, message: { kind: 'tavern-plan-rejection', next: 'reread' } });
-    expect(reread.report?.projection).toMatchObject({ reason: 'regex-ownership-ambiguous', retryable: false });
+    expect(reread.report?.projection).toMatchObject({ reason: 'regex-ownership-ambiguous' });
   });
 
   it('keeps an unexpected plan-contract failure in the internal category', () => {
@@ -326,13 +327,26 @@ describe('local input and download recovery', () => {
     ));
 
     expect(result.ui?.error).toMatchObject({
-      diagnosticCode: 'RELEASE_DOCUMENT_LOAD_FAILED',
       stage: 'release-document-load',
       retryable: false,
       profileViolation: { budget: 'releases', actual: 769, limit: 768 },
       message: { kind: 'profile-limit', violation: { budget: 'releases', actual: 769, limit: 768 } },
     });
     expect(text(result)).toContain('769');
+  });
+
+  it('copies the import step and Worker code of a limit that is not reported', () => {
+    const failure = reportWorkshopPreviewFailure(new WorkshopPreviewImportError(
+      'automatic-check',
+      new WorkshopPreviewWorkerActionError({
+        category: 'action', code: 'CLIENT_PROFILE_LIMIT_EXCEEDED', stage: null,
+        diagnostic: { stage: 'automatic-check', profileViolation: { budget: 'entries', actual: 10_241, limit: 10_240 } },
+      }),
+    ), 'import_card')!;
+    expect(workshopPreviewUiFailureDetails(failure.error)).toMatchObject({
+      operation: 'local_preview_import_card', stage: 'automatic-check', code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      upload: null, profileViolation: { budget: 'entries' },
+    });
   });
 
   it('presents the exceeded budget in the active locale', () => {
@@ -422,6 +436,59 @@ it('preserves HTTP correlation without duplicate reporting and still reports unr
   expect(classifyWorkshopPreviewFailure(local).report).not.toBeNull();
 });
 
+describe('Local Preview failure reports', () => {
+  let destination: ReturnType<typeof createFakeBrowserFailureReporter<SanitizedWorkshopFailure>>;
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    destination = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+    setWorkshopClientRemoteReporter(destination);
+  });
+  afterEach(() => {
+    setWorkshopClientRemoteReporter(createFakeBrowserFailureReporter('rejected'));
+    vi.restoreAllMocks();
+  });
+
+  it('gives three actions that met one missing page part one group, and each its operation', () => {
+    const meet = (operation: string, chunk: string) => {
+      const cause = new TypeError(`Failed to fetch dynamically imported module: https://workshop.example/${chunk}.js`);
+      reportWorkshopPreviewFailure(new WorkshopPreviewBootstrapError('session-module-load', {
+        cause: new ClientModuleLoadError({ component: 'preview_session', reason: 'module-load-failed', cause }),
+      }), operation);
+    };
+    meet('start', 'create-session-a1b2c3');
+    meet('import_card', 'create-session-a1b2c3');
+    meet('repair', 'create-session-d4e5f6');
+
+    const failures = destination.reports.map(({ failure }) => failure);
+    expect(failures.map(({ operation }) => operation))
+      .toEqual(['local_preview_start', 'local_preview_import_card', 'local_preview_repair']);
+    expect(new Set(failures.map((failure) => JSON.stringify(workshopFailureFingerprint(failure))))).toEqual(new Set([
+      JSON.stringify(['workshop', 'component', 'preview_session', 'module-load-failed']),
+    ]));
+  });
+
+  it('sends an unknown failure as itself, grouped by its own exception', () => {
+    const unknown = new RangeError('Invalid array length');
+    reportWorkshopPreviewFailure(unknown, 'repair');
+
+    expect(destination.reports[0]?.error).toBe(unknown);
+    expect(workshopFailureFingerprint(destination.reports[0]!.failure)[0]).toBe('{{ default }}');
+  });
+
+  it('copies the operation, stage, reason and code its event carries', () => {
+    const error = new WorkshopPreviewWorkerActionError({
+      category: 'resolver', code: 'RESOLVER_FAILED', stage: 'worker-runtime',
+    });
+    const details = workshopPreviewUiFailureDetails(reportWorkshopPreviewFailure(error, 'repair')!.error);
+    const failure = destination.reports[0]!.failure;
+
+    expect(details).toMatchObject({
+      failureId: failure.failureId, operation: failure.operation, stage: failure.error.phase, code: failure.error.code,
+    });
+    expect(failure).toMatchObject({ operation: 'local_preview_repair', error: { phase: 'worker-runtime', code: 'RESOLVER_FAILED' } });
+  });
+});
+
 describe('unsupported browser presentation', () => {
   const error = new WorkshopPreviewBootstrapError('browser-capabilities', {
     missingCapabilities: ['Worker', 'WebAssembly'],
@@ -435,15 +502,16 @@ describe('unsupported browser presentation', () => {
   });
 
   it('carries the missing features into the copyable diagnostic and the report', () => {
-    const result = classifyWorkshopPreviewFailure(error);
-
-    expect(formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(result.ui!.error)]))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failure = reportWorkshopPreviewFailure(error, 'start');
+    expect(formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(failure!.error)]))
       .toContain('Reason: Worker:WebAssembly');
+
+    const result = classifyWorkshopPreviewFailure(error);
     expect(result.report?.error).toBe(error);
     expect(result.report?.projection).toMatchObject({
       code: 'BROWSER_CAPABILITIES_MISSING',
       reason: 'Worker:WebAssembly',
-      retryable: false,
     });
   });
 });

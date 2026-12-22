@@ -42,7 +42,7 @@ const linksAsset = {
   pathname: `/api/v1/catalog/modal/links/${'d'.repeat(64)}/${DEFAULT_VERSION_KEY}.${digest}.json`,
   identity,
 };
-const modalAssetFailure = new WikiCatalogDataError('http', 'Preview asset unavailable', 503);
+const modalAssetFailure = new WikiCatalogDataError('http-status', 'Preview asset unavailable', 503);
 const modalCache = new Map([
   [characterAsset.pathname, { error: modalAssetFailure }],
   [linksAsset.pathname, { error: modalAssetFailure }],

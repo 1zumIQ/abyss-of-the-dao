@@ -54,8 +54,10 @@ export default {
       'domain.entry-index',
       'domain.tavern',
       'rules.transport',
+      'monitoring.failure-facts',
       'monitoring.failure-limits',
       'monitoring.failure-reference',
+      'monitoring.failure-report',
       'monitoring.sentry',
       'monitoring.sentry-collection',
       'monitoring.sentry-error-data',
@@ -88,17 +90,19 @@ export default {
     'tavern-runtime.controller.support': ['domain.entry-content', 'content.workshop-identity', 'crypto.sha256', 'domain.tavern', 'tavern-runtime.domain'],
     'tavern-runtime.domain': ['content.workshop-identity', 'domain.entry-content', 'domain.tavern'],
     'tavern-runtime.host-operations': ['tavern-runtime.host-operations.kernel'],
-    'tavern-runtime.host-operations.kernel': ['domain.tavern', 'effect-kit.timer-port', 'monitoring.failure-limits'],
+    'tavern-runtime.host-operations.kernel': ['domain.tavern', 'effect-kit.timer-port', 'monitoring.failure-facts', 'monitoring.failure-grouping'],
   },
   entryClosures: [
     // Scripts loading the host-operations entry load only the kernel, its
-    // timer seam and the reported-failure limits: no installation, controller
+    // timer seam and the shared failure facts and grouping: no installation, controller
     // or domain code, no schema runtime and no Effect runtime.
     {
       entry: 'tavern-runtime.host-operations',
       allowedRoots: [
         'packages/tavern-runtime/src/host-operations',
         'packages/effect-kit/src/timer-port.ts',
+        'packages/monitoring/src/failure-facts.ts',
+        'packages/monitoring/src/failure-grouping.ts',
         'packages/monitoring/src/failure-limits.ts',
       ],
       forbiddenPackages: ['effect', 'zod'],

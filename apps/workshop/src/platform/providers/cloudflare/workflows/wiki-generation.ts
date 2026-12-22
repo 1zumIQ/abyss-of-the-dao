@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { NonRetryableError } from 'cloudflare:workflows';
 import { ThinkWorkflow, type ThinkWorkflowStep } from '@cloudflare/think/workflows';
 import type { AgentWorkflowEvent } from 'agents/workflows';
 import * as Data from 'effect/Data';
@@ -24,6 +23,7 @@ import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry
 import { countWikiGenerationEntries, logWikiGenerationLaneInterruption } from '../wiki-generation-lane-record';
 import { createWorkshopWikiGenerationLaneRuntime } from '../wiki-generation-runtime';
 import type { WorkshopWikiSummaryAgent } from '../wiki-summary-agent';
+import { nonRetryableFailure } from './workflow-rejection';
 
 /**
  * Lane step results are plain data, so the core's step drops only the SDK's
@@ -138,11 +138,12 @@ export class WorkshopWikiGenerationWorkflowBase extends ThinkWorkflow<WorkshopWi
           subsystem: 'publication',
           operation: 'run_wiki_generation_workflow',
           executionId: event.instanceId,
-          ...(input.success ? { actionId: input.data.data.runId } : {}),
+          terminal: true,
+          ...(input.success ? { actionId: input.data.data.runId, workItemId: input.data.data.runId } : {}),
         });
         // An input this version cannot read stays unreadable.
         return error instanceof WikiGenerationInputError
-          ? Object.assign(new NonRetryableError(error.message), { cause: error })
+          ? nonRetryableFailure(error)
           : error;
       }),
     ));

@@ -10,6 +10,7 @@ export type PublicationImageProviderReason = WorkshopImageProviderFailureReason
   | 'provider_output_limit';
 
 export class PublicationImageVerificationError extends Error {
+  readonly _tag = 'PublicationImageVerificationError';
   readonly code = 'PUBLICATION_IMAGE_INTEGRITY_FAILED';
 
   constructor(options?: ErrorOptions) {
@@ -19,6 +20,7 @@ export class PublicationImageVerificationError extends Error {
 }
 
 export class PublicationImageProviderError extends Error {
+  readonly _tag = 'PublicationImageProviderError';
   readonly code = 'PUBLICATION_IMAGE_PROVIDER_FAILED';
 
   constructor(

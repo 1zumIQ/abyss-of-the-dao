@@ -40,7 +40,7 @@ import {
   AdministrationToolbar,
 } from '../administration-list';
 import { formatAdministrationDateTime } from '../format';
-import { sendWikiBulkAction } from './client';
+import { sendWikiBulkAction, WIKI_BULK_ACTION_REPORT } from './client';
 import { messages } from './messages';
 import { WikiGenerateDialog } from './WikiGenerateDialog';
 import { useWikiNumber, WikiChipFilter, WikiTabs } from './wiki-destination';
@@ -172,11 +172,11 @@ export function WikiQueue({
       reloadFailed: selectMessage(messages, 'queue.reloadFailed'),
     },
     disabled: busy,
-    failureOperation: 'hide_wiki_entries',
     onReadModelChanged: () => runPromise(Effect.gen(function* () {
       select(new Set());
       yield* awaitPort(onReadModelChanged?.());
     })),
+    report: WIKI_BULK_ACTION_REPORT,
     request: (reason) => {
       const bulkTarget = target;
       return {

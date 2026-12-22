@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { createHostFailureReport, hostOperationLabel, WorkshopTavernHostError } from '@daoyuan/tavern-runtime/host-operations';
 import { creatorFailureOf, describeCreatorError } from './diagnostics';
 import { openingMemoryJsonSchema } from './host/memory-json';
 import { OpeningStorageError } from './persistence/chat-draft';
@@ -18,8 +19,8 @@ describe('creator failure diagnostics', () => {
     const foreign = Reflect.construct(z.ZodError, [issues], tavern.Object);
     const failure = creatorFailureOf(foreign, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
     expect(failure.diagnostic).toContain(`ZodError: 1 issue(s): characterId: expected string | number, received ${received}`);
-    expect(failure.diagnostic).toContain('outcome: opening-pending');
-    const trace = /\ntrace: ([0-9a-f]{32})\n/u.exec(failure.diagnostic)?.[1];
+    expect(failure.diagnostic).toContain('Creator outcome: opening-pending');
+    const trace = /^Diagnostic ID: ([0-9a-f]{32})\n/u.exec(failure.diagnostic)?.[1];
     expect(errors).toHaveBeenCalledWith(expect.stringContaining(`[trace=${trace}]`), foreign);
     errors.mockRestore();
   });
@@ -169,8 +170,8 @@ describe('creator failure diagnostics', () => {
     const again = creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'edit-draft', outcome: 'draft-unchanged' });
     const trace = /\[trace=([0-9a-f]{32})\]/u.exec(String(errors.mock.calls[0]?.[0]))?.[1];
     expect(errors).toHaveBeenCalledOnce();
-    expect(first.diagnostic).toContain(`trace: ${trace}`);
-    expect(again.diagnostic).toContain(`trace: ${trace}`);
+    expect(first.diagnostic).toContain(`Diagnostic ID: ${trace}`);
+    expect(again.diagnostic).toContain(`Diagnostic ID: ${trace}`);
     errors.mockRestore();
   });
 
@@ -190,12 +191,27 @@ describe('creator failure diagnostics', () => {
     const error = new Error('Unexpected creator state');
     const failure = creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'edit-draft', outcome: 'draft-unchanged' });
     expect(failure.failureId).toMatch(/^[0-9a-f]{32}$/u);
-    expect(failure.diagnostic).toContain(`trace: ${failure.failureId}`);
+    expect(failure.diagnostic).toContain(`Diagnostic ID: ${failure.failureId}`);
     expect(controller.reports).toEqual([expect.objectContaining({
       operation: 'character creator edit-draft',
       error,
       diagnostics: expect.objectContaining({ failureId: failure.failureId, creatorBuildId: 'unavailable' }),
     })]);
+    errors.mockRestore();
+  });
+
+  it('copies the operation and reason the controller reports for a failure it did not classify itself', () => {
+    using controller = installControllerReporter();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const invalid = z.object({ chatId: z.string() }).safeParse({ chatId: 1 }).error!;
+    const timeout = new Error('Chat read failed', { cause: new WorkshopTavernHostError('host-operation-timeout', 'timed out') });
+    for (const [error, reason] of [[invalid, 'schema-invalid'], [timeout, 'host-operation-timeout'], [new Error('defect'), 'unexpected-error']] as const) {
+      const failure = creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'chat-unchanged' });
+      const { operation, error: reported } = controller.reports.at(-1)!;
+      expect(createHostFailureReport({ operation, traceId: failure.failureId!, error: reported }).reason).toBe(reason);
+      expect(failure.reason).toBe(reason);
+      expect(failure.diagnostic).toContain(`Operation: ${hostOperationLabel(operation)}\nReason: ${reason}\n`);
+    }
     errors.mockRestore();
   });
 
@@ -209,7 +225,7 @@ describe('creator failure diagnostics', () => {
 
   it('states the build identity, which only a built creator knows', () => {
     const failure = creatorFailureOf(new OpeningStorageError('unavailable', 'The browser did not allow saving this chat draft. Export a backup first.'), 'The operation did not complete. Retry.', { operation: 'save-draft', outcome: 'draft-not-saved' });
-    expect(failure.diagnostic).toContain('build.id: unavailable');
+    expect(failure.diagnostic).toContain('Release: unavailable');
     expect(failure.diagnostic).toContain('build.workshopOrigin: unavailable');
   });
 });

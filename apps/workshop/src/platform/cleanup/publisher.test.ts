@@ -5,7 +5,6 @@ const mocks = vi.hoisted(() => ({
   readPage: vi.fn(),
   remove: vi.fn(),
   send: vi.fn(),
-  project: vi.fn(),
   defer: vi.fn(),
   report: vi.fn(),
 }));
@@ -19,7 +18,6 @@ vi.mock('@daoyuan/database/workshop/cleanup-outbox', async importOriginal => ({
 
 vi.mock('#workshop/provider/cleanup-queues', () => ({
   sendWorkshopCleanupQueueMessage: mocks.send,
-  projectWorkshopCleanupQueueFailure: mocks.project,
 }));
 
 vi.mock('#workshop/provider/request-lifecycle', () => ({
@@ -58,7 +56,6 @@ it('binds the deployed queue, database and request lifetime to durable Outbox de
   mocks.defer.mockImplementation((task: () => Promise<void>) => { deferredTask = task; });
   const error = new Error('Queue unavailable');
   mocks.send.mockRejectedValue(error);
-  mocks.project.mockReturnValue({ kind: 'BoundQueueFailure' });
 
   deferWorkshopCleanupOutbox(outboxId, {});
   expect(mocks.send).not.toHaveBeenCalled();
@@ -69,6 +66,5 @@ it('binds the deployed queue, database and request lifetime to durable Outbox de
   expect(mocks.report).toHaveBeenCalledWith(error, expect.objectContaining({
     operation: 'publish_cleanup_outbox',
     workItemId: outboxId,
-    errorProjection: { kind: 'BoundQueueFailure' },
   }));
 });

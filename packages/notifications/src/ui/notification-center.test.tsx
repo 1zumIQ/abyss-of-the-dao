@@ -990,7 +990,7 @@ describe('Notification center', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     fireEvent.click(within(alert).getByRole('button', { name: t('copyDiagnostics') }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Stage: transport')));
-    expect(writeText.mock.calls[0]?.[0]).toContain('Operation: notifications.read_list');
+    expect(writeText.mock.calls[0]?.[0]).toContain('Operation: notifications_read_list');
     const retry = within(alert).getByRole('button', { name: t('retry') });
     server.handshakes.feed = 'accept';
     server.handshakes.user = 'accept';
@@ -1024,7 +1024,7 @@ describe('Notification failure diagnostics', () => {
       `Diagnostic ID: ${browserId}`,
       'App: test-app',
       'Time (UTC): 2026-12-08T09:30:00Z',
-      'Operation: notifications.read_list',
+      'Operation: notifications_read_list',
       'Stage: transport',
       'Code: UNAVAILABLE',
     ]));
@@ -1092,7 +1092,7 @@ describe('Notification failure diagnostics', () => {
     expect(lines).toEqual(expect.arrayContaining([
       `Diagnostic ID: ${browserId}`,
       `Server diagnostic ID: ${serverId}`,
-      'Operation: notifications.read_detail',
+      'Operation: notifications_read_detail',
       'Stage: rejected',
       'HTTP status: 404',
     ]));

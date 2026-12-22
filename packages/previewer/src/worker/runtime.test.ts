@@ -2762,7 +2762,7 @@ describe('Workshop preview Worker runtime', () => {
     }));
     expect(reportedFailures).toEqual([expect.objectContaining({
       error: resolverError,
-      context: { subsystem: 'local-preview', operation: 'worker action' },
+      context: { subsystem: 'session', operation: 'preview_worker_action' },
     })]);
   });
 
@@ -3488,7 +3488,7 @@ describe('Workshop preview Worker runtime', () => {
     expect(finalState(responses).projection.graph.verdict.diagnosticCodes)
       .toContain('RESOLUTION_RESULT_INVALID');
     expect(reportedFailures).toContainEqual(expect.objectContaining({
-      context: { subsystem: 'local-preview', operation: 'resolver input rejected' },
+      context: { subsystem: 'session', operation: 'preview_resolver_input' },
       error: expect.objectContaining({
         name: 'LocalPreviewSolverRejectionError',
         reason: 'unsupported-schema',

@@ -3,6 +3,8 @@ import 'server-only';
 import * as Effect from 'effect/Effect';
 
 import {
+  parseWikiDatasetKey,
+  WIKI_DATASET_RESOURCES,
   wikiCatalogCodec,
   wikiCurrentPointerCodec,
   wikiDatasetKeys,
@@ -14,6 +16,7 @@ import {
   wikiWorkshopLoreIndexCodec,
   type WikiCatalog,
   type WikiCatalogDataset,
+  type WikiDatasetKeyKind,
   type WikiDatasetEntrySummary,
   type WikiDatasetManifest,
   type WikiDatasetPresentation,
@@ -70,25 +73,64 @@ export type WikiDatasetReadStore = Readonly<{
  */
 export type WikiDatasetRequestLoads = <T>(key: string, load: () => Promise<T>) => Promise<T>;
 
+/** Which published value a key names: the pointer, or the kind of an immutable key; null for any other key. */
+export function wikiDatasetKeyResource(key: string): 'pointer' | WikiDatasetKeyKind | null {
+  return key === wikiDatasetKeys.current ? 'pointer' : parseWikiDatasetKey(key)?.kind ?? null;
+}
+
+/** Many pages read the same published values, so reports group by the value that failed, not by the page. */
+const WIKI_DATASET_COMPONENT = 'wiki_dataset';
+
+export type WikiDatasetUnavailableReason =
+  /** The Worker has no Dataset storage: no Workers runtime, or no binding. */
+  | 'store-unavailable'
+  /** Storage did not answer the read. */
+  | 'unreadable'
+  /** A published reference names a key that holds no value. */
+  | 'missing'
+  /** The value that should name the resource does not. */
+  | 'not-listed'
+  /** The stored bytes fail their format, size or verification. */
+  | 'undecodable'
+  /** The value is valid but is not the one its reference describes. */
+  | 'mismatched';
+
 /**
  * The published bytes cannot be used right now: the pointer, a catalog, a
  * manifest or a value they reference is missing, unreadable or undecodable.
  * KV propagation is eventual, so a later read may succeed.
  */
 export class WikiDatasetUnavailableError extends Error {
+  readonly _tag = 'WikiDatasetUnavailableError';
+  readonly component = WIKI_DATASET_COMPONENT;
   readonly retryable = true;
+  readonly reason: WikiDatasetUnavailableReason;
+  /** The kind of value that failed, or a resource's fixed name; never an ID, key or revision. */
+  readonly stage: string;
   /** The key whose value is missing or unusable. */
   readonly key: string;
 
-  constructor(message: string, options: Readonly<{ key: string; cause?: unknown }>) {
+  constructor(message: string, options: Readonly<{
+    key: string;
+    reason: WikiDatasetUnavailableReason;
+    /** The resource's fixed name where the reader knows one; the kind its key names by default. */
+    resource?: string | undefined;
+    cause?: unknown;
+  }>) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'WikiDatasetUnavailableError';
+    this.reason = options.reason;
+    this.stage = options.resource ?? wikiDatasetKeyResource(options.key) ?? 'unknown';
     this.key = options.key;
   }
 }
 
 /** The published catalog does not list a Dataset; retrying does not change that. */
 export class WikiDatasetNotListedError extends Error {
+  readonly _tag = 'WikiDatasetNotListedError';
+  readonly component = WIKI_DATASET_COMPONENT;
+  readonly reason = 'not-listed';
+  readonly stage = 'dataset';
   readonly retryable = false;
   readonly datasetId: string;
 
@@ -275,23 +317,31 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
     });
   }
 
-  function readOptional(key: string, load: () => Promise<string | null>): Effect.Effect<string | null, WikiDatasetUnavailableError> {
+  function readOptional(
+    key: string,
+    load: () => Promise<string | null>,
+    resource?: string,
+  ): Effect.Effect<string | null, WikiDatasetUnavailableError> {
     return portStep(load).pipe(Effect.mapError((error) => (
       error instanceof WikiDatasetUnavailableError
         ? error
-        : new WikiDatasetUnavailableError(`Cannot read ${key}`, { key, cause: error })
+        : new WikiDatasetUnavailableError(`Cannot read ${key}`, { key, reason: 'unreadable', resource, cause: error })
     )));
   }
 
-  function read(key: string, load: () => Promise<string | null>): Effect.Effect<string, WikiDatasetUnavailableError> {
-    return readOptional(key, load).pipe(Effect.flatMap((text) => (
+  function read(
+    key: string,
+    load: () => Promise<string | null>,
+    resource?: string,
+  ): Effect.Effect<string, WikiDatasetUnavailableError> {
+    return readOptional(key, load, resource).pipe(Effect.flatMap((text) => (
       text === null
-        ? Effect.fail(new WikiDatasetUnavailableError(`Missing published value ${key}`, { key }))
+        ? Effect.fail(new WikiDatasetUnavailableError(`Missing published value ${key}`, { key, reason: 'missing', resource }))
         : Effect.succeed(text)
     )));
   }
 
-  const readImmutable = (key: string) => read(key, () => store.getReferenced(key));
+  const readImmutable = (key: string, resource?: string) => read(key, () => store.getReferenced(key), resource);
   /**
    * A referenced value must exist. A requested one may be gone, which its
    * caller answers differently from unusable bytes.
@@ -300,10 +350,17 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
     ? readImmutable(key)
     : readOptional(key, () => store.getRequested(key));
 
-  function decode<Data>(codec: EnvelopeCodec<Data>, key: string, text: string): Effect.Effect<Data, WikiDatasetUnavailableError> {
+  function decode<Data>(
+    codec: EnvelopeCodec<Data>,
+    key: string,
+    text: string,
+    resource?: string,
+  ): Effect.Effect<Data, WikiDatasetUnavailableError> {
     const decoded = codec.safeDecodeJson(text);
     if (!decoded.success) {
-      return Effect.fail(new WikiDatasetUnavailableError(`Undecodable published value ${key}`, { key, cause: decoded.error }));
+      return Effect.fail(new WikiDatasetUnavailableError(`Undecodable published value ${key}`, {
+        key, reason: 'undecodable', resource, cause: decoded.error,
+      }));
     }
     return Effect.succeed(decoded.data.data);
   }
@@ -312,12 +369,13 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
   function catalogResource<Data extends object>(
     cache: ReturnType<typeof createBoundedCache<Data>>,
     codec: EnvelopeCodec<Data>,
+    resource: string,
     revision: WikiResourceRevision | undefined,
   ): Effect.Effect<Data | null, unknown> {
     if (revision === undefined) return Effect.succeed(null);
     const key = wikiDatasetKeys.resource(revision);
-    return remember(cache, key, 'referenced', () => readImmutable(key).pipe(
-      Effect.flatMap((text) => decode(codec, key, text)),
+    return remember(cache, key, 'referenced', () => readImmutable(key, resource).pipe(
+      Effect.flatMap((text) => decode(codec, key, text, resource)),
     ));
   }
 
@@ -336,7 +394,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
     if (search === undefined) return null;
     return Object.freeze({
       manifestRevision: search.manifest,
-      manifest: () => runPromise(readImmutable(wikiDatasetKeys.resource(search.manifest))),
+      manifest: () => runPromise(readImmutable(wikiDatasetKeys.resource(search.manifest), WIKI_DATASET_RESOURCES.searchManifest)),
     });
   }
 
@@ -369,7 +427,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
         if (document.id !== id || document.kind !== kind) {
           return yield* Effect.fail(new WikiDatasetUnavailableError(
             `${key} is not the ${kind} entry ${id} that ${manifestKey} references`,
-            { key },
+            { key, reason: 'mismatched' },
           ));
         }
         return document as Extract<WikiEntryDocument, { kind: Kind }>;
@@ -402,7 +460,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
             const key = wikiDatasetKeys.entry(edition.document);
             return yield* Effect.fail(new WikiDatasetUnavailableError(
               `${key} is not the edition of release ${version} that ${manifestKey} references`,
-              { key },
+              { key, reason: 'mismatched' },
             ));
           }
           return document;
@@ -410,15 +468,17 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
       },
       resource(name: string): Promise<string | null> {
         const key = resourceKey(name);
-        return key === null ? Promise.resolve(null) : runPromise(readImmutable(key));
+        return key === null ? Promise.resolve(null) : runPromise(readImmutable(key, name));
       },
       decodedResource<T>(name: string, decodeText: (text: string) => T): Promise<T | null> {
         const key = resourceKey(name);
         if (key === null) return Promise.resolve(null);
         // Keyed by name too: a name identifies the format its bytes are decoded from.
-        const decodeResource = () => readImmutable(key).pipe(Effect.flatMap((text) => Effect.try({
+        const decodeResource = () => readImmutable(key, name).pipe(Effect.flatMap((text) => Effect.try({
           try: () => ({ decode: decodeText, value: decodeText(text) }),
-          catch: (error) => new WikiDatasetUnavailableError(`Unusable ${name} resource ${key}`, { key, cause: error }),
+          catch: (error) => new WikiDatasetUnavailableError(`Unusable ${name} resource ${key}`, {
+            key, reason: 'undecodable', resource: name, cause: error,
+          }),
         })));
         return runPromise(Effect.gen(function* () {
           const cached = (yield* remember(resources, `${name}:${key}`, 'referenced', decodeResource))!;
@@ -444,7 +504,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
     return loadManifest(listed.manifest, 'referenced').pipe(Effect.flatMap((dataset) => {
       if (dataset.datasetId !== listed.datasetId) {
         const key = wikiDatasetKeys.dataset(listed.manifest);
-        return Effect.fail(new WikiDatasetUnavailableError(`${key} does not describe ${listed.datasetId}`, { key }));
+        return Effect.fail(new WikiDatasetUnavailableError(`${key} does not describe ${listed.datasetId}`, { key, reason: 'mismatched' }));
       }
       return Effect.succeed(dataset);
     }));
@@ -463,7 +523,12 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
       dataset: (datasetId: string) => runPromise(dataset(datasetId)),
       workshopEntryDataset(entryId: string): Promise<PinnedWikiDataset | null> {
         return runPromise(Effect.gen(function* () {
-          const index = yield* catalogResource(entryIndexes, wikiWorkshopEntryIndexCodec, catalog.workshopEntries);
+          const index = yield* catalogResource(
+            entryIndexes,
+            wikiWorkshopEntryIndexCodec,
+            'workshop-entries',
+            catalog.workshopEntries,
+          );
           const datasetId = index !== null && Object.hasOwn(index.datasets, entryId)
             ? index.datasets[entryId]
             : undefined;
@@ -473,12 +538,19 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
       workshopCharacters: () => runPromise(catalogResource(
         characterIndexes,
         wikiWorkshopCharacterIndexCodec,
+        'workshop-characters',
         catalog.workshopCharacters,
       )),
-      workshopLore: () => runPromise(catalogResource(loreIndexes, wikiWorkshopLoreIndexCodec, catalog.workshopLore)),
+      workshopLore: () => runPromise(catalogResource(
+        loreIndexes,
+        wikiWorkshopLoreIndexCodec,
+        'workshop-lore',
+        catalog.workshopLore,
+      )),
       workshopCitations: () => runPromise(catalogResource(
         citationIndexes,
         wikiWorkshopCitationIndexCodec,
+        'workshop-citations',
         catalog.workshopCitations,
       )),
       workshopSearch: pinWorkshopSearch(catalog.workshopSearch),

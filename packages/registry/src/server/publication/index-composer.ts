@@ -148,6 +148,7 @@ type RegistryIndexCompositionFailure =
 
 /** Stable and safe to persist: the message never contains source values. */
 export class RegistryIndexCompositionError extends Error {
+  readonly _tag = 'RegistryIndexCompositionError';
   readonly code = 'REGISTRY_INDEX_COMPOSITION_INVALID' as const;
 
   constructor(

@@ -1284,6 +1284,8 @@ describe('Workshop Tavern iframe bridge', () => {
         reason: 'not-delivered',
         cause: deliveryError,
         diagnostic: { stage: 'bridge-delivery', durationMs: 0 },
+        actionId: expect.any(String),
+        hostRelease: 'release-1',
       });
       await clock().advance(20_000);
       expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
@@ -1353,6 +1355,8 @@ describe('Workshop Tavern iframe bridge', () => {
       operation,
       reason: 'timeout',
       diagnostic: { stage: 'bridge-response', durationMs: 60_000, budgetMs: 60_000 },
+      actionId: expect.any(String),
+      hostRelease: 'release-1',
     });
     const retry = performAction();
     await vi.waitFor(() => expect(actionRequests).toBe(2));
@@ -1431,9 +1435,9 @@ describe('Workshop Tavern iframe bridge', () => {
     const pending = bridge.captureSnapshot().catch((error: unknown) => error);
     channel.port1.dispatchEvent(new MessageEvent('messageerror'));
 
-    await expect(pending).resolves.toBeInstanceOf(
-      WorkshopTavernSessionTerminatedError,
-    );
+    const terminated = await pending;
+    expect(terminated).toBeInstanceOf(WorkshopTavernSessionTerminatedError);
+    expect(terminated).toMatchObject({ actionId: 'capture_pending_0123456789', hostRelease: 'release-1' });
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('port_messageerror'),
@@ -2337,7 +2341,8 @@ describe('Workshop Tavern installation maintenance client', () => {
     const failure = await connection.bridge.inspectInstallations().catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(WorkshopTavernBridgeTransportError);
-    expect(failure).toMatchObject({ operation: 'inspect', reason: 'unsupported' });
+    expect(failure).toMatchObject({ operation: 'inspect', reason: 'unsupported', hostRelease: 'release-1' });
+    expect(failure).not.toHaveProperty('actionId');
     expect(connection.received).toEqual(['handshake']);
     expect(connection.bridge.getSnapshot().status).toBe('ready');
     connection.close();

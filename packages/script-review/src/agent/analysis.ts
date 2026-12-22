@@ -57,7 +57,7 @@ function analysisStep(
   workflowRunId: string,
 ): ScriptReviewWorkflowStep {
   // Each step callback is an invocation of its own, whose start record names the step and run.
-  const stepDo = (name: string, policy: Parameters<ScriptReviewWorkflowStep['do']>[1], callback: () => Promise<never>) => (
+  const stepDo = (name: string, policy: Parameters<ScriptReviewWorkflowStep['do']>[1], callback: (...context: unknown[]) => Promise<never>) => (
     step.do(name, policy, markWorkflowStep({ operation: name, executionId: workflowRunId }, callback))
   );
   return Object.freeze({

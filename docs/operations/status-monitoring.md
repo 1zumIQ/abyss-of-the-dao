@@ -170,9 +170,9 @@ Directory count reads use `get_package_counts`; package-detail reads use
 Installation uses separate `admit_artifact_download` and `issue_private_artifact`
 operations. An installation `limiter` or `file-check` failure is not a count-write
 failure; the latter has `phase: counting`. Installation steps report
-`classification: timeout` when the cause chain carries a Redis, Registry object or
-Blob read deadline code; other Registry read failures, including non-success object
-responses, remain `operation-failed` with the original code on the exception cause.
+the shared classification with its `code`: `network_timeout` for a Redis, Registry
+object or Blob read deadline, `provider_response` for a non-success object response,
+`schema_validation` for undecodable data and `unknown` otherwise.
 
 The count-read path uses the existing safe phase metadata and HTTP reporter:
 

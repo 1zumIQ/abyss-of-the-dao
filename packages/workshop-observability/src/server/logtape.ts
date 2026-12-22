@@ -10,11 +10,8 @@ import { getSentrySink, type SentryNamespace } from '@logtape/sentry';
 import { serializeFailure, serializeFailureOrigin } from '@daoyuan/monitoring/failure-phase';
 import { readInvocationFacts } from '@daoyuan/monitoring/invocation';
 
-import {
-  createSanitizedWorkshopFailure,
-  markWorkshopErrorReported,
-  rememberWorkshopFailureId,
-} from '@daoyuan/workshop-observability/failure';
+import { claimFailureRecord } from '@daoyuan/monitoring/recorded-failures';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import {
   sanitizedWorkshopFailureSchema,
   type SanitizedWorkshopFailure,
@@ -198,8 +195,7 @@ export function reportUnregisteredWorkshopFailure(
       writeInternalFailure(console, error, context);
       return null;
     }
-    if (markWorkshopErrorReported(error, failure.level)) return null;
-    rememberWorkshopFailureId(error, failure.failureId);
+    if (!claimFailureRecord(error, failure.failureId, failure.level)) return null;
     console.error(JSON.stringify({
       ...failure,
       reporter: 'unregistered',
@@ -231,8 +227,7 @@ export function reportWorkshopServerFailure(
       writeInternalFailure(console, error, context);
       return null;
     }
-    if (markWorkshopErrorReported(error, failure.level)) return null;
-    rememberWorkshopFailureId(error, failure.failureId);
+    if (!claimFailureRecord(error, failure.failureId, failure.level)) return null;
     const logger = getLogger([...FAILURE_CATEGORY, failure.subsystem]);
     // Sentry captures only error/fatal Error objects; the console keeps every exception.
     const properties = { failure, ...(error === undefined ? {} : { exception: error }) };

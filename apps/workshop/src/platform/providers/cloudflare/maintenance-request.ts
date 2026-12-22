@@ -15,10 +15,8 @@ import {
   workshopMaintenanceExecutionEnvironmentSchema,
   workshopMaintenanceSecretSchema,
 } from '@/platform/maintenance';
-import {
-  sanitizedWorkshopErrorSchema,
-  type SanitizedWorkshopError,
-} from '@daoyuan/workshop-observability/failure/contract';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 const INTERNAL_MAINTENANCE_ORIGIN = 'https://workshop.internal';
@@ -44,55 +42,25 @@ type MaintenanceRequestFailureReason =
   | 'response_read_failed'
   | 'response_rejected';
 
-const unknownFailure = Object.freeze({
-  kind: 'UnknownFailure',
-} satisfies SanitizedWorkshopError);
-const errorIdentities = new WeakSet<object>();
-const errorProjections = new WeakMap<object, SanitizedWorkshopError>();
-
 class WorkshopCloudflareMaintenanceRequestError extends Error {
+  readonly _tag = 'WorkshopCloudflareMaintenanceRequestError';
   readonly code = 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED';
-  readonly reason: MaintenanceRequestFailureReason;
-  readonly providerStatus: number | undefined;
 
   constructor(
-    reason: MaintenanceRequestFailureReason,
-    providerStatus?: number,
+    readonly reason: MaintenanceRequestFailureReason,
+    readonly providerStatus?: number,
     options?: ErrorOptions,
   ) {
     super('Workshop Cloudflare maintenance request failed', options);
     this.name = 'WorkshopCloudflareMaintenanceRequestError';
-    this.reason = reason;
-    this.providerStatus = providerStatus;
-    const projection = sanitizedWorkshopErrorSchema.safeParse({
-      kind: 'WorkshopCloudflareMaintenanceRequestError',
-      code: this.code,
-      reason,
-      ...(providerStatus === undefined ? {} : { providerStatus }),
-    });
-    errorIdentities.add(this);
-    errorProjections.set(
-      this,
-      projection.success ? Object.freeze(projection.data) : unknownFailure,
-    );
   }
 }
 
 export function projectWorkshopCloudflareMaintenanceRequestFailure(
   error: unknown,
 ): SanitizedWorkshopError {
-  try {
-    if (
-      typeof error !== 'object'
-      || error === null
-      || !errorIdentities.has(error)
-    ) {
-      return unknownFailure;
-    }
-    return errorProjections.get(error) ?? unknownFailure;
-  } catch {
-    return unknownFailure;
-  }
+  const providerStatus = error instanceof WorkshopCloudflareMaintenanceRequestError ? error.providerStatus : undefined;
+  return { ...projectWorkshopError(error), ...(providerStatus === undefined ? {} : { providerStatus }) };
 }
 
 function fail(

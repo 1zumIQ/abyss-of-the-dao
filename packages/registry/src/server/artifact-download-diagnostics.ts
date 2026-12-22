@@ -1,35 +1,15 @@
 import 'server-only';
 
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
 
 import { runServerEffect } from '@daoyuan/monitoring/effect';
-import { readFailureErrorChain } from '@daoyuan/monitoring/failure-phase';
+import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 
 type DownloadPhase = 'limiter' | 'file-check' | 'signing' | 'counting';
 
-// Owner deadline codes; the Registry read mapping keeps them in the cause chain.
-const TIMEOUT_CODES: ReadonlySet<unknown> = new Set([
-  'WORKSHOP_ARTIFACT_REDIS_TIMEOUT',
-  'WORKSHOP_REGISTRY_OBJECT_TIMEOUT',
-  'WORKSHOP_BLOB_OPERATION_TIMEOUT',
-  'WORKSHOP_BLOB_BODY_TIMEOUT',
-]);
-
-function isOwnedTimeout(cause: unknown, phase: DownloadPhase): boolean {
-  try {
-    return readFailureErrorChain(cause).some((error) => (
-      TIMEOUT_CODES.has(Object.getOwnPropertyDescriptor(error, 'code')?.value)
-      || ((phase === 'limiter' || phase === 'counting') && error instanceof Error && error.name === 'TimeoutError')
-    ));
-  } catch {
-    // A hostile proxy must not replace the step failure.
-    return false;
-  }
-}
-
 /** The response uses the safe projection; telemetry retains diagnostics and cause. */
 export class ArtifactDownloadStepError extends Error {
+  readonly _tag = 'ArtifactDownloadStepError';
   readonly projection;
 
   constructor(
@@ -41,11 +21,9 @@ export class ArtifactDownloadStepError extends Error {
     super('Artifact download step failed', { cause });
     this.name = 'ArtifactDownloadStepError';
     this.projection = Object.freeze({
-      kind: 'ArtifactDownloadStepError',
+      kind: this._tag,
+      ...readWorkshopFailurePhase(cause),
       phase,
-      classification: isOwnedTimeout(cause, phase)
-        ? 'timeout'
-        : cause instanceof z.ZodError ? 'invalid-data' : 'operation-failed',
       durationMs,
     });
   }

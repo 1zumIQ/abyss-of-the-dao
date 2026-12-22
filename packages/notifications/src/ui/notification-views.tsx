@@ -56,7 +56,7 @@ function writeFailureToast(
   operation: 'dismiss' | 'restore',
   diagnostics: NotificationFailureDiagnostics,
 ) {
-  const unconfirmed = notificationWriteOutcome(error) === 'unconfirmed';
+  const unconfirmed = notificationWriteOutcome(error) === 'unknown';
   const key = operation === 'dismiss'
     ? unconfirmed ? 'dismissUnconfirmed' : 'dismissFailed'
     : unconfirmed ? 'restoreUnconfirmed' : 'restoreFailed';
@@ -717,7 +717,7 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
     }));
   }
 
-  const voteUnconfirmed = voteFailure !== undefined && notificationWriteOutcome(voteFailure.error) === 'unconfirmed';
+  const voteUnconfirmed = voteFailure !== undefined && notificationWriteOutcome(voteFailure.error) === 'unknown';
   // The poll stays usable after a failed vote, so the inline note offers only the copy.
   const voteDiagnostics = useNotificationFailureDiagnostics(voteFailure?.error);
 

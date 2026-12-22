@@ -76,7 +76,7 @@ it('sends the root failure from its diagnostics when the user turns on reporting
     fireEvent.click(toggle);
     expect(toggle).toBeChecked();
     expect(await page.findByText(/^sent\./iu)).toBeVisible();
-    expect(reporter.sendWikiClientFailure).toHaveBeenCalledExactlyOnceWith(error, 'render_root');
+    expect(reporter.sendWikiClientFailure).toHaveBeenCalledExactlyOnceWith(error, { operation: 'render_root' });
   } finally {
     await act(() => root.unmount());
   }

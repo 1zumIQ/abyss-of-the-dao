@@ -6,7 +6,7 @@ import { messages } from './messages';
 import { Button } from '@daoyuan/ui/button';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Maximize2 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import type {
   ReviewDiffMetadataTransportV1,
@@ -14,7 +14,7 @@ import type {
 } from '@daoyuan/review/domain';
 import {
   shouldWithdrawWorkshopData,
-  WorkshopDataError,
+  workshopDataMismatch,
 } from '@daoyuan/workshop-client/data';
 import {
   ReviewDiffCompact,
@@ -55,6 +55,13 @@ export function DiffData({
   const translateCopy = useTranslations(messages);
   const [requested, setRequested] = useState(false);
   const state = useReviewSubmissionDiff(submissionId, requested);
+  // One failure per answer, so re-renders keep the reference its details show.
+  const mismatch = useMemo(() => state.data === undefined || metadataMatches(metadata, state.data) ? null
+    : workshopDataMismatch(
+      'The complete diff does not match the review summary.',
+      { subsystem: 'review', operation: 'get_submission_diff' },
+      { code: 'REVIEW_DATA_INTEGRITY_FAILED' },
+    ), [metadata, state.data]);
 
   if (!requested) {
     return (
@@ -79,7 +86,7 @@ export function DiffData({
     );
   }
 
-  if (state.data && metadataMatches(metadata, state.data)) {
+  if (state.data && mismatch === null) {
     return (
       <StaleData
         error={state.error}
@@ -98,19 +105,14 @@ export function DiffData({
     );
   }
 
-  if (state.error || state.data) {
+  if (state.error || mismatch) {
     return (
       <>
         <DiffSummary diff={metadata} />
         <ReviewDataFailure
           fallbackTitle={translateCopy("reviewerrorview.reviewDataIsTemporarilyUnavailable")}
           contextDescription={translateCopy("reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf")}
-          error={state.error ?? new WorkshopDataError(
-            'decode',
-            'The complete diff does not match the review summary.',
-            null,
-            'REVIEW_DATA_INTEGRITY_FAILED',
-          )}
+          error={state.error ?? mismatch}
           onRetry={state.mutate}
           returnTo={`/workshop/review/submissions/${encodeURIComponent(submissionId)}`}
         />

@@ -95,7 +95,7 @@ function packageOf(dataset: PinnedWikiDataset): WorkshopPackage {
   const { presentation } = dataset;
   if (presentation.kind !== 'workshop' || workshopWikiDatasetId(presentation.packageId) !== dataset.datasetId) {
     const key = wikiDatasetKeys.dataset(dataset.manifestRevision);
-    throw new WikiDatasetUnavailableError(`${key} is not the Workshop Dataset ${dataset.datasetId}`, { key });
+    throw new WikiDatasetUnavailableError(`${key} is not the Workshop Dataset ${dataset.datasetId}`, { key, reason: 'mismatched' });
   }
   return Object.freeze({ packageId: presentation.packageId, title: presentation.title });
 }
