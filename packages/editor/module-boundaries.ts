@@ -125,6 +125,7 @@ export default {
       'ui.checkbox',
       'ui.clipboard',
       'ui.cn',
+      'ui.icon-swap',
       'ui.dialog',
       'ui.dropdown-menu',
       'ui.feedback',

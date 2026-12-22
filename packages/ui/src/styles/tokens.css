@@ -28,6 +28,7 @@
   --border-content-card-hover: rgba(228, 200, 120, 0.48);
   --content-card-hover-bg: #101010;
   --content-card-hover-transform: translateY(-0.25rem);
+  --content-card-press-transform: translateY(-0.0625rem) scale(0.985);
   --content-card-transition:
     background-color var(--duration-base) var(--ease-out),
     border-color var(--duration-base) var(--ease-out),
@@ -42,6 +43,12 @@
   --duration-fast: 140ms;
   --duration-base: 220ms;
   --duration-slow: 420ms;
+  /* A pressed control goes down in --motion-press and springs back with --motion-release. How far it gives: text
+     controls and rows, then icon-only controls. */
+  --motion-press: 80ms;
+  --motion-release: 280ms var(--ease-spring);
+  --press-scale: 0.97;
+  --press-scale-icon: 0.92;
   --text: #dedede;
   --text-muted: #a3a3a3;
   --gold: #c8a45a;
@@ -255,6 +262,9 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --content-card-hover-transform: none;
+    --content-card-press-transform: none;
     --content-card-transition: none;
+    --press-scale: 1;
+    --press-scale-icon: 1;
   }
 }

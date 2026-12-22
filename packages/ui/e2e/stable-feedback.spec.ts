@@ -45,6 +45,16 @@ test('a wrapped dialog title stays clear of the close button on a narrow screen'
   expect(overlapsClose).toBe(false);
 });
 
+test('a disclosure takes its links out of the tab order as soon as it closes', async ({ page }) => {
+  await page.goto(`${server.origin}/disclosure`);
+  await page.getByText('Entries', { exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('link', { name: 'First entry' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Next group' })).toBeFocused();
+});
+
 test('select arrow stays centered when adjacent content makes its grid row taller', async ({ page }) => {
   await page.goto(`${server.origin}/native-select`);
   const select = page.getByRole('combobox', { name: 'Entry type' });

@@ -52,7 +52,7 @@ export function QuotaMeter({
         aria-valuemax={quotaBytes}
         aria-valuenow={Math.min(usedBytes, quotaBytes)}
       >
-        <div className="c-meter__fill" style={{ inlineSize: `${percentage}%` }} />
+        <div className="c-meter__fill" style={{ transform: `translateX(${percentage - 100}%)` }} />
       </div>
       {breakdown && breakdown.length > 0 ? (
         <dl className="c-meter__breakdown" aria-label={translateCopy("quotameter.details", { value1: String(label) })}>

@@ -106,6 +106,7 @@ export default {
       'ui.app-entrance',
       'ui.badge',
       'ui.button',
+      'ui.changing-count',
       'schema.text',
       'ui.code-point-limit',
       'ui.filter-sheet',

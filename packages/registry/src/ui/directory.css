@@ -748,12 +748,11 @@
   background: var(--panel);
   box-shadow: 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 45%, transparent);
   pointer-events: none;
-  will-change: left;
-  transition: left 240ms var(--ease-standard);
+  transition: transform 240ms var(--ease-standard);
 }
 
 .c-directory-scope__sub[data-checked='updatable']::before {
-  left: calc(100% - var(--scope-control-ring) - var(--scope-control-sub-pill-width));
+  transform: translateX(calc(100% + var(--scope-control-inset)));
 }
 
 /* The 60ms beat staggers the sub in behind the sliding gold capsule on
