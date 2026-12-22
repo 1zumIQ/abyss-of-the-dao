@@ -1,8 +1,13 @@
 import { JSON_POINTER_PATTERN } from '@daoyuan/schema/json-pointer';
 import { z } from 'zod';
 
-import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import {
+  assetIdSchema,
+  entryIdSchema,
+  stylePathSchemaV1,
+  workshopRelationKindSchema,
+  type WorkshopRelationKind,
+} from '@daoyuan/domain/mod-content/primitives';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 
 const singleSearchValueSchema = z.string().max(1_024);
@@ -15,8 +20,8 @@ const positiveIntegerSearchValueSchema = z.string()
 const editorNavigationSearchParamsSchema = z.strictObject({
   entry: entryIdSchema.optional(),
   asset: assetIdSchema.optional(),
-  style: draftStylePathSchemaV1.optional(),
-  relation: z.enum(['dependency', 'conflict']).optional(),
+  style: stylePathSchemaV1.optional(),
+  relation: workshopRelationKindSchema.optional(),
   target: workshopNormalizedLabelSchema.optional(),
   focus: jsonPointerSchema.optional(),
   line: positiveIntegerSearchValueSchema.optional(),
@@ -45,7 +50,7 @@ export type EditorNavigationState = Readonly<{
   entryId: string | null;
   assetId: string | null;
   stylePath: string | null;
-  relation: 'dependency' | 'conflict' | null;
+  relation: WorkshopRelationKind | null;
   relationTargetId: string | null;
   focusPointer: string | null;
   textPosition: EditorTextPosition | null;

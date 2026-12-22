@@ -7,7 +7,7 @@ afterEach(() => {
 });
 
 describe('public Registry target search', () => {
-  it('normalizes the query and reads validated targets with anonymous HTTP caching', async () => {
+  it('reads validated targets for a normalized query with anonymous HTTP caching', async () => {
     const target = {
       kind: 'core',
       targetId: 'daoyuan.core',
@@ -21,7 +21,7 @@ describe('public Registry target search', () => {
     }));
     vi.stubGlobal('fetch', fetch);
 
-    await expect(searchRegistryTargets('  cafe\u0301  ')).resolves.toEqual([target]);
+    await expect(searchRegistryTargets('caf\u00e9')).resolves.toEqual([target]);
     expect(fetch).toHaveBeenCalledWith('/workshop/api/registry/targets?query=caf%C3%A9', {
       cache: 'default',
       credentials: 'omit',

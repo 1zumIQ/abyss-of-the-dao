@@ -6,15 +6,15 @@ import {
   displayTextSchema,
   entryIdSchema,
   packageTitleInputSchema,
+  stylePathSchemaV1,
 } from '@daoyuan/domain/mod-content/primitives';
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { authoringDraftBasicSliceValueSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
   packageLocalNameSchema,
   packageTypeSchemaV1,
   packageVersionSchema,
 } from '@daoyuan/domain/mod-content/manifest';
-import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
 import { draftRevisionShape } from '@daoyuan/editor/domain/contracts';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import {
@@ -29,11 +29,11 @@ import {
   validationFindingSchemaV1,
 } from '@daoyuan/rules/findings';
 import { publicationFailureDataSchemaV1 } from '@daoyuan/publication/domain/shared';
-import { releasePublicationIdSchema } from '@daoyuan/publication/domain/release-publication';
+import { releasePublicationIdSchema, releasePublicationStatusSchema } from '@daoyuan/publication/domain/release-publication';
 import {
-  validationFindingSummarySchemaV1,
-  validationInfrastructureFailureSchemaV1,
-  validationRunStaleReasonSchemaV1,
+  authorValidationRunShapesV1,
+  refineAuthorValidationRun,
+  validationRunIdSchema,
 } from '@daoyuan/validation/domain';
 import { z } from 'zod';
 
@@ -59,7 +59,6 @@ export const WORKSHOP_EDITOR_STYLE_MAX_BYTES = WORKSHOP_AUTHORING_STYLE_SOURCE_M
 export const WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE = 100;
 
 const timestampSchema = z.iso.datetime({ offset: true });
-const validationRunIdSchema = z.uuidv7();
 const submissionIdSchema = z.uuidv7();
 
 export const workshopAuthoringAssetDescriptorSchemaV1 = z.strictObject({
@@ -74,90 +73,30 @@ export const workshopAuthoringAssetDescriptorSchemaV1 = z.strictObject({
   previewTarget: workshopDraftAssetPreviewTargetSchemaV1,
 });
 
-const validationIdentityShapeV1 = {
-  purpose: z.enum(['draft_gate', 'submission_evidence']),
-  validationRunId: validationRunIdSchema,
-  revision: draftRevisionShape.revision,
-  rulesetVersion: z.string().min(1),
-  matchesDraftRevision: z.boolean(),
-  staleReasons: z.array(validationRunStaleReasonSchemaV1).max(4),
-  isStale: z.boolean(),
-  queuedAt: timestampSchema,
-} as const;
-
 const workshopAuthoringValidationReadModelSchemaV1 = z.discriminatedUnion('status', [
   z.strictObject({
-    ...validationIdentityShapeV1,
-    status: z.literal('queued'),
-    canSubmit: z.literal(false),
+    ...authorValidationRunShapesV1.queued,
+    queuedAt: timestampSchema,
   }),
   z.strictObject({
-    ...validationIdentityShapeV1,
-    status: z.literal('running'),
+    ...authorValidationRunShapesV1.running,
+    queuedAt: timestampSchema,
     startedAt: timestampSchema,
-    canSubmit: z.literal(false),
   }),
   z.strictObject({
-    ...validationIdentityShapeV1,
-    status: z.literal('completed'),
+    ...authorValidationRunShapesV1.completed,
+    queuedAt: timestampSchema,
     startedAt: timestampSchema,
     completedAt: timestampSchema,
-    summary: validationFindingSummarySchemaV1,
-    canSubmit: z.boolean(),
   }),
   z.strictObject({
-    ...validationIdentityShapeV1,
-    status: z.literal('failed'),
+    ...authorValidationRunShapesV1.failed,
+    queuedAt: timestampSchema,
     startedAt: timestampSchema.nullable(),
     failedAt: timestampSchema,
-    failure: validationInfrastructureFailureSchemaV1,
-    canSubmit: z.literal(false),
   }),
 ]).superRefine((run, context) => {
-  if (run.purpose === 'submission_evidence') {
-    if (
-      run.status !== 'completed'
-      || (run.status === 'completed' && run.summary.gate !== 'passed')
-      || !run.matchesDraftRevision
-      || run.staleReasons.length > 0
-      || run.isStale
-      || run.canSubmit
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['purpose'],
-        message: 'Submission validation evidence must remain immutable historical evidence',
-      });
-    }
-    return;
-  }
-  if (run.isStale !== (run.staleReasons.length > 0)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['isStale'],
-      message: 'Validation staleness must match its reasons',
-    });
-  }
-  if (
-    run.matchesDraftRevision
-    === run.staleReasons.includes('revision_changed')
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['matchesDraftRevision'],
-      message: 'Validation revision freshness must match its stale reason',
-    });
-  }
-  if (
-    run.status === 'completed'
-    && run.canSubmit !== (run.summary.gate === 'passed' && !run.isStale)
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['canSubmit'],
-      message: 'Validation submission permission must match gate and freshness',
-    });
-  }
+  refineAuthorValidationRun(run, context);
   if (
     run.status === 'failed'
     && ((run.failure.code === 'workflow_start_failed') === (run.startedAt !== null))
@@ -195,7 +134,7 @@ const workshopAuthoringRejectionSchemaV1 = z.strictObject({
 const workshopAuthoringPublicationSchemaV1 = z.strictObject({
   releasePublicationId: releasePublicationIdSchema,
   version: packageVersionSchema,
-  status: z.enum(['pending', 'running', 'failed', 'succeeded']),
+  status: releasePublicationStatusSchema,
   failure: publicationFailureDataSchemaV1.nullable(),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
@@ -216,7 +155,7 @@ const workshopAuthoringEditorPermissionsSchemaV1 = z.strictObject({
 
 export const workshopAuthoringEditorBasicSchemaV1 = z.object({
   ...draftRevisionShape,
-  ...workshopAuthoringBasicValueSchemaV1.shape,
+  ...authoringDraftBasicSliceValueSchemaV1.shape,
   updatedAt: timestampSchema,
 });
 
@@ -228,7 +167,7 @@ export const workshopAuthoringEditorRelationsSchemaV1 = z.object({
 
 const workshopAuthoringEntrySummaryShape = {
   entryId: entryIdSchema,
-  // Regex and script names or entity display names, projected without truncation.
+  // A Regex or script name or an entity display name, cut to ENTRY_LIST_LABEL_LENGTH.
   label: workshopContentNameSchema,
   order: z.number().int().nonnegative().safe(),
 } as const;
@@ -324,7 +263,7 @@ export const workshopAuthoringReadmeReadModelSchemaV1 = z.object({
 export const workshopAuthoringStyleListSchemaV1 = z.object({
   ...draftRevisionShape,
   styles: z.array(z.strictObject({
-    path: draftStylePathSchemaV1,
+    path: stylePathSchemaV1,
     byteLength: z.number().int().nonnegative().safe(),
     order: z.number().int().nonnegative().safe(),
   })),
@@ -332,7 +271,7 @@ export const workshopAuthoringStyleListSchemaV1 = z.object({
 
 export const workshopAuthoringStyleReadModelSchemaV1 = z.object({
   ...draftRevisionShape,
-  path: draftStylePathSchemaV1,
+  path: stylePathSchemaV1,
   content: z.string(),
   byteLength: z.number().int().nonnegative().safe(),
 });

@@ -13,9 +13,9 @@ import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { JSON_MISSING, readJsonPath, type JsonSlot } from '@daoyuan/schema/json-pointer';
+import { worldbookPositionLabels } from '@daoyuan/release-presentation/domain/worldbook-positions';
 import { withOriginalSlots, withSlot } from '@daoyuan/editor/domain/entry-replacements';
 
-import { WORLDBOOK_POSITION_KEYS } from './kinds/EntryFields';
 import { LineBlockRevert, Segmented, Tip } from './kinds/field-ui';
 import { messages } from './messages';
 
@@ -119,6 +119,7 @@ function tokensFor(
   changed: boolean,
   side: 'original' | 'draft',
   t: (key: MessageKey, parameters?: Readonly<Record<string, string>>) => string,
+  positionLabels: readonly string[],
 ): Token[] {
   const changedClass = side === 'draft' ? 'c-ins' : 'c-del';
   const same = !changed;
@@ -138,8 +139,7 @@ function tokensFor(
     return [plain(t('diff.imagesCount', { value1: String(value.length) }), same ? '' : changedClass)];
   }
   if (field.kind === 'position') {
-    const key = WORLDBOOK_POSITION_KEYS[Number(value)];
-    return [plain(key ? t(key) : asText(value), same ? '' : changedClass)];
+    return [plain(positionLabels[Number(value)] ?? asText(value), same ? '' : changedClass)];
   }
   if (field.kind === 'text') {
     // A changed text reads as its line diff instead.
@@ -192,6 +192,7 @@ export function ReplacementDiff({
 }>) {
   const t = useTranslations(messages);
   const { locale } = useLocale();
+  const positionLabels = worldbookPositionLabels(locale);
   const [view, setView] = useState<'changed' | 'all'>('changed');
   const rows = diffFields(kind, original, edited, t).map((field): DiffRow => {
     const before = readJsonPath(original, field.path);
@@ -272,9 +273,9 @@ export function ReplacementDiff({
                 ) : (
                   <>
                     <td data-label={t('diff.original', { value1: ownerVersion })}>
-                      <Tokens tokens={tokensFor(field, before, after, changed, 'original', t)} />
+                      <Tokens tokens={tokensFor(field, before, after, changed, 'original', t, positionLabels)} />
                     </td>
-                    <td data-label={t('diff.thisDraft')}><Tokens tokens={tokensFor(field, after, before, changed, 'draft', t)} /></td>
+                    <td data-label={t('diff.thisDraft')}><Tokens tokens={tokensFor(field, after, before, changed, 'draft', t, positionLabels)} /></td>
                   </>
                 )}
                 <td>

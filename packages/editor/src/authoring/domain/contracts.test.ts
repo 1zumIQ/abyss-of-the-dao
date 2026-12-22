@@ -4,9 +4,9 @@ import { WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH } from '@daoyuan/content/wor
 import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content/primitives';
 
 import {
-  createNextVersionDraftCommandSchemaV1,
+  createNextVersionDraftBodySchemaV1,
   createPackageDraftCommandSchemaV1,
-  deleteUnpublishedPackageCommandSchemaV1,
+  deleteUnpublishedPackageBodySchemaV1,
 } from './contracts';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
@@ -60,17 +60,14 @@ describe('authoring command contracts', () => {
   });
 
   it('uses a versioned hard-delete command', () => {
-    expect(deleteUnpublishedPackageCommandSchemaV1.parse({
+    expect(deleteUnpublishedPackageBodySchemaV1.parse({
       schemaVersion: 1,
       data: { packageRecordId: draftId, actorProfileId: draftId },
-    })).toEqual({
-      schemaVersion: 1,
-      data: { packageRecordId: draftId },
-    });
+    })).toEqual({ schemaVersion: 1, data: {} });
   });
 
   it('lets the server select next-version lineage from only a package identity', () => {
-    expect(createNextVersionDraftCommandSchemaV1.parse({
+    expect(createNextVersionDraftBodySchemaV1.parse({
       schemaVersion: 1,
       additiveEnvelopeField: true,
       data: {
@@ -80,11 +77,11 @@ describe('authoring command contracts', () => {
       },
     })).toEqual({
       schemaVersion: 1,
-      data: { clientRequestId, packageRecordId: draftId },
+      data: { clientRequestId },
     });
-    expect(createNextVersionDraftCommandSchemaV1.safeParse({
+    expect(createNextVersionDraftBodySchemaV1.safeParse({
       schemaVersion: 2,
-      data: { clientRequestId, packageRecordId: draftId },
+      data: { clientRequestId },
     }).success).toBe(false);
   });
 });

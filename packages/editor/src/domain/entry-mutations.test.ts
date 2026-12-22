@@ -7,20 +7,19 @@ import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-
 import { createBlankAuthoringDraft } from './blank-draft';
 import {
   convertDraftEntry,
-  convertDraftEntryCommandSchemaV1,
+  convertDraftEntryBodySchemaV1,
   createDraftEntry,
   updateDraftEntryMetadata,
   updateDraftEntryMetadataBodySchemaV3,
-  createDraftEntryCommandSchema,
+  createDraftEntryBodySchema,
   deleteDraftEntries,
   disableDraftEntryRecursion,
-  disableEntryRecursionCommandSchemaV1,
+  disableEntryRecursionBodySchemaV1,
   updateDraftEntry,
   withEntryRecursionDisabled,
 } from './entry-mutations';
 import { type DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 
-const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const worldbookId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
 const characterId = 'entry_01890d57-02d8-7cc1-98a1-123456789abe';
 const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abf';
@@ -69,10 +68,9 @@ describe('Draft entry mutation contracts', () => {
   });
 
   it('uses versioned browser commands without platform identities', () => {
-    expect(createDraftEntryCommandSchema.parse({
+    expect(createDraftEntryBodySchema.parse({
       schemaVersion: 1,
       data: {
-        draftId,
         expectedRevision: 0,
         type: 'worldbook',
         label: '雪境',
@@ -80,60 +78,56 @@ describe('Draft entry mutation contracts', () => {
       },
     })).toEqual({
       schemaVersion: 1,
-      data: { draftId, expectedRevision: 0, type: 'worldbook', label: '雪境' },
+      data: { expectedRevision: 0, type: 'worldbook', label: '雪境' },
     });
     // V1 keeps its meaning and cannot name a script; V2 names a script at entry-content 2.
-    expect(createDraftEntryCommandSchema.safeParse({
+    expect(createDraftEntryBodySchema.safeParse({
       schemaVersion: 1,
-      data: { draftId, expectedRevision: 0, type: 'script', label: '状态栏' },
+      data: { expectedRevision: 0, type: 'script', label: '状态栏' },
     }).success).toBe(false);
-    expect(createDraftEntryCommandSchema.safeParse({
+    expect(createDraftEntryBodySchema.safeParse({
       schemaVersion: 2,
-      data: { draftId, expectedRevision: 0, contentVersion: 2, type: 'script', label: '状态栏' },
+      data: { expectedRevision: 0, contentVersion: 2, type: 'script', label: '状态栏' },
     }).success).toBe(true);
     // Entry-content 1 has no scripts; 5 is not a version.
     for (const contentVersion of [undefined, 1, 5]) {
-      expect(createDraftEntryCommandSchema.safeParse({
+      expect(createDraftEntryBodySchema.safeParse({
         schemaVersion: 2,
-        data: { draftId, expectedRevision: 0, contentVersion, type: 'script', label: '状态栏' },
+        data: { expectedRevision: 0, contentVersion, type: 'script', label: '状态栏' },
       }).success).toBe(false);
     }
-    expect(createDraftEntryCommandSchema.safeParse({
+    expect(createDraftEntryBodySchema.safeParse({
       schemaVersion: 2,
       data: {
-        draftId,
         expectedRevision: 0,
         contentVersion: 2,
         type: 'character',
         label: 'c'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
       },
     }).success).toBe(false);
-    expect(createDraftEntryCommandSchema.safeParse({
+    expect(createDraftEntryBodySchema.safeParse({
       schemaVersion: 3,
-      data: { draftId, expectedRevision: 0, type: 'worldbook', label: '雪境' },
+      data: { expectedRevision: 0, type: 'worldbook', label: '雪境' },
     }).success).toBe(false);
-    expect(createDraftEntryCommandSchema.safeParse({
+    expect(createDraftEntryBodySchema.safeParse({
       schemaVersion: 1,
       data: {
-        draftId,
         expectedRevision: 0,
         type: 'character',
         label: 'c'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
       },
     }).success).toBe(false);
-    expect(createDraftEntryCommandSchema.safeParse({
+    expect(createDraftEntryBodySchema.safeParse({
       schemaVersion: 1,
       data: {
-        draftId,
         expectedRevision: 0,
         type: 'regex',
         label: 'r'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH),
       },
     }).success).toBe(true);
-    expect(createDraftEntryCommandSchema.safeParse({
+    expect(createDraftEntryBodySchema.safeParse({
       schemaVersion: 1,
       data: {
-        draftId,
         expectedRevision: 0,
         type: 'regex',
         label: 'r'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH + 1),
@@ -298,39 +292,31 @@ describe('Draft entry mutation contracts', () => {
       { type: 'worldbook', label: 'Lore' },
       identities([worldbookId]),
     );
-    expect(convertDraftEntryCommandSchemaV1.safeParse({
+    expect(convertDraftEntryBodySchemaV1.safeParse({
       schemaVersion: 1,
       data: {
-        draftId,
         expectedRevision: 0,
-        entryId: worldbookId,
         targetType: 'character',
       },
     }).success).toBe(true);
-    expect(convertDraftEntryCommandSchemaV1.parse({
+    expect(convertDraftEntryBodySchemaV1.parse({
       schemaVersion: 1,
       data: {
-        draftId,
         expectedRevision: 0,
-        entryId: worldbookId,
         targetType: 'worldbook',
         displayName: 'not allowed',
       },
     })).toEqual({
       schemaVersion: 1,
       data: {
-        draftId,
         expectedRevision: 0,
-        entryId: worldbookId,
         targetType: 'worldbook',
       },
     });
-    expect(convertDraftEntryCommandSchemaV1.safeParse({
+    expect(convertDraftEntryBodySchemaV1.safeParse({
       schemaVersion: 2,
       data: {
-        draftId,
         expectedRevision: 0,
-        entryId: worldbookId,
         targetType: 'worldbook',
       },
     }).success).toBe(false);
@@ -530,20 +516,20 @@ describe('Draft entry mutation contracts', () => {
   });
 
   it('accepts versioned recursion-closure commands without entry identities', () => {
-    expect(disableEntryRecursionCommandSchemaV1.safeParse({
+    expect(disableEntryRecursionBodySchemaV1.safeParse({
       schemaVersion: 1,
-      data: { draftId, expectedRevision: 0 },
+      data: { expectedRevision: 0 },
     }).success).toBe(true);
-    expect(disableEntryRecursionCommandSchemaV1.parse({
+    expect(disableEntryRecursionBodySchemaV1.parse({
       schemaVersion: 1,
-      data: { draftId, expectedRevision: 0, entryIds: [worldbookId] },
+      data: { expectedRevision: 0, entryIds: [worldbookId] },
     })).toEqual({
       schemaVersion: 1,
-      data: { draftId, expectedRevision: 0 },
+      data: { expectedRevision: 0 },
     });
-    expect(disableEntryRecursionCommandSchemaV1.safeParse({
+    expect(disableEntryRecursionBodySchemaV1.safeParse({
       schemaVersion: 2,
-      data: { draftId, expectedRevision: 0 },
+      data: { expectedRevision: 0 },
     }).success).toBe(false);
   });
 

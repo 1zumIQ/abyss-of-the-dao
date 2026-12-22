@@ -18,7 +18,7 @@ import {
   workshopPrivateImageObjects,
 } from '@daoyuan/database/workshop/schema';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 
@@ -49,7 +49,7 @@ export function seedRows<Table extends PgTable>(
 
 /** The SHA-256 hex and UTF-8 byte length a stored envelope column carries. */
 function storedEnvelopeIdentity(envelope: unknown): Readonly<{ hash: string; bytes: number }> {
-  const canonical = requireCanonicalJson(envelope);
+  const canonical = canonicalizeJson(envelope);
   return {
     hash: createHash('sha256').update(canonical, 'utf8').digest('hex'),
     bytes: Buffer.byteLength(canonical, 'utf8'),

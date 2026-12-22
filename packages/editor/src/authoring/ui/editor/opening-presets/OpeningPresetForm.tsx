@@ -5,6 +5,9 @@ import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import {
   OPENING_TEXT_MAX_LENGTH,
+  modeSchema,
+  openingBody,
+  openingOfKind,
   type Companion,
   type Mode,
   type Opening,
@@ -13,7 +16,7 @@ import {
 } from '@daoyuan/domain/opening/contracts';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { openingModeRules } from '@daoyuan/rules/opening';
-import { OPENING_MODE_LABELS, openingModeLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
+import { openingModeLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
@@ -32,7 +35,7 @@ import { OpeningCharacterFields, OpeningCurrentCompanionFields } from './Opening
 import { messages } from './messages';
 import { IncludeBox, insertAfter, moveItem, nextOpeningItemName } from './opening-ui';
 
-const MODES = Object.keys(OPENING_MODE_LABELS) as Mode[];
+const MODES = modeSchema.options;
 
 function pointerPath(pointer: string): readonly string[] {
   const path = jsonPointerSegments(pointer);
@@ -147,7 +150,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
   }
 
   const kind = opening?.kind ?? 'generated';
-  const openingText = opening === undefined ? '' : opening.kind === 'fixed' ? opening.text : opening.scene;
+  const openingText = opening === undefined ? '' : openingBody(opening);
   const openingLocked = disabled || (partial && opening === undefined);
 
   return (
@@ -215,7 +218,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
             options={[{ value: 'generated', label: translateCopy('generated') }, { value: 'fixed', label: translateCopy('fixedText') }]}
             onChange={(next) => {
               if (next === kind) return;
-              updateOpening(next === 'fixed' ? { kind: 'fixed', text: openingText } : { kind: 'generated', scene: openingText });
+              updateOpening(openingOfKind(next, openingText));
             }} />
         </div>
         <div className="c-opening-field">
@@ -224,8 +227,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
             <span className="c-opening-label__aside">{translateCopy('openingpresetform.textCount', { value1: codePointLength(openingText).toLocaleString(locale), value2: OPENING_TEXT_MAX_LENGTH.toLocaleString(locale) })}</span>
           </div>
           <Textarea id={`${idPrefix}-opening-text`} rows={4} value={openingText} disabled={openingLocked} {...codePointLimit(OPENING_TEXT_MAX_LENGTH)} onChange={(event) => {
-            const text = event.currentTarget.value;
-            updateOpening(kind === 'fixed' ? { kind: 'fixed', text } : { kind: 'generated', scene: text });
+            updateOpening(openingOfKind(kind, event.currentTarget.value));
           }} />
         </div>
       </section>

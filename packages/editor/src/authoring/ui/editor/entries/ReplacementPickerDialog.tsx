@@ -7,11 +7,12 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { FeedbackHint } from '@daoyuan/ui/feedback';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
+import { isSearchShortcut } from '@daoyuan/ui/search-shortcut';
 import { Lock, Package } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import useSWR from 'swr';
 
-import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
+import { workshopEntryPatchTargetKey, type WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -24,11 +25,12 @@ import { useRegistryTargetSearch } from '../data/relations-data';
 import { retryRead } from '../data/retry-read';
 import { targetLabel } from '../relations/CommonRelationShortcuts';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
-import { EntryTypeIcon, type EntryListItem } from './EntryOrderGroup';
+import type { EntryListItem } from './entry-collection';
+import { EntryTypeIcon } from './EntryOrderGroup';
 import { Tip } from './kinds/field-ui';
 import { entryTypeLabel } from './kinds';
 import { messages } from './messages';
-import { FilterMenu, SearchField } from './SearchField';
+import { FilterMenu, matchesEntrySearch, SearchField } from './SearchField';
 
 export type ReplacementPick = Readonly<{
   type: WorkshopEntryKind;
@@ -40,10 +42,6 @@ export type ReplacementPick = Readonly<{
 const DEFAULT_OWNER_QUERY = 'daoyuan.core';
 
 type TypeFilter = WorkshopEntryKind | 'all';
-
-function targetKey(target: WorkshopEntryPatchTarget): string {
-  return `${target.packageId}\u0000${target.entryId}`;
-}
 
 /**
  * Chooses the entry a replacement patches by its stable identity. Left: the
@@ -90,14 +88,13 @@ function ReplacementPickerSession({
   const all = useMemo(() => (targets.data?.entries ?? []).filter((entry) => (
     scriptEditingEnabled || !editorEntryKind(entry.kind).requiresScriptEditing
   )), [targets.data, scriptEditingEnabled]);
-  const normalizedQuery = query.trim().toLocaleLowerCase(locale);
-  const shown = all.filter((entry) => (type === 'all' || entry.kind === type) && (normalizedQuery === ''
-    || entry.label.toLocaleLowerCase(locale).includes(normalizedQuery)
-    || entry.entryId.toLocaleLowerCase(locale).includes(normalizedQuery)));
+  const shown = all.filter((entry) => (
+    (type === 'all' || entry.kind === type) && matchesEntrySearch(query, entry.label, entry.entryId)
+  ));
   const changed = useMemo(() => new Map(replacements.flatMap((entry) => (
-    entry.operation === 'replace' ? [[targetKey(entry.target), entry.entryId] as const] : []
+    entry.operation === 'replace' ? [[workshopEntryPatchTargetKey(entry.target), entry.entryId] as const] : []
   ))), [replacements]);
-  const changeOf = (candidateId: string) => (owner ? changed.get(targetKey({ packageId: owner.targetId, entryId: candidateId })) : undefined);
+  const changeOf = (candidateId: string) => (owner ? changed.get(workshopEntryPatchTargetKey({ packageId: owner.targetId, entryId: candidateId })) : undefined);
   const entry = all.find((candidate) => candidate.entryId === entryId && changeOf(candidate.entryId) === undefined);
   const kinds = [...new Set(all.map((candidate) => candidate.kind))];
 
@@ -144,8 +141,7 @@ function ReplacementPickerSession({
       }}
       onKeyDown={(event) => {
         // "/" focuses the entry search from anywhere in the dialog outside a text field.
-        if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey) return;
-        if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select')) return;
+        if (!isSearchShortcut(event)) return;
         if (!entrySearchRef.current || entrySearchRef.current.disabled) return;
         event.preventDefault();
         entrySearchRef.current.focus();

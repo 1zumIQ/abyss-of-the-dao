@@ -3,6 +3,7 @@ import 'server-only';
 import type {
   DeletedDraftAsset,
   RenamedDraftAsset,
+  RewrittenDraftAssetReferences,
 } from '@daoyuan/editor/domain/asset-mutations';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
@@ -68,7 +69,7 @@ export type CreatePackageDraftRecord = Readonly<{
   draftId: string;
   authoringMode?: WorkshopAuthoringMode;
   /** Lazy initialization runs only after the creation replay lock misses. */
-  encodedDraft: EncodedAuthoringDraft | (() => Promise<EncodedAuthoringDraft>);
+  encodedDraft: EncodedAuthoringDraft | (() => EncodedAuthoringDraft);
 }>;
 
 export type CreateNextVersionDraftRecord = Readonly<{
@@ -136,19 +137,12 @@ export type PersistedDeletedUnpublishedPackageMutation = Readonly<{
   gcHandoffs: readonly PrivateImageGcHandoff[];
 }>;
 
-export type PreparedDraftAssetReferenceRewrite = Readonly<{
-  sourcePath: string;
-  entryContents: Readonly<Record<string, string>>;
-  readme: string | null;
-  styles: Readonly<Record<string, string>>;
-}>;
-
 export type MutateDraftAssetRecord = Readonly<{
   actor: WorkshopActor;
   draftId: string;
   assetId: string;
   expectedRevision: number;
-  references: PreparedDraftAssetReferenceRewrite;
+  references: RewrittenDraftAssetReferences;
   operation:
     | Readonly<{ kind: 'rename'; path: string }>
     | Readonly<{ kind: 'delete' }>

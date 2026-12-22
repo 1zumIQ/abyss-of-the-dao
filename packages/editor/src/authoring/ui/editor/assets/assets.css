@@ -373,7 +373,7 @@
 }
 
 .c-filter-chips > .c-filter-chip button:hover {
-  background: var(--gold-soft, var(--gold-softer));
+  background: var(--gold-soft);
 }
 
 .c-filter-chips > .c-filter-chip svg {

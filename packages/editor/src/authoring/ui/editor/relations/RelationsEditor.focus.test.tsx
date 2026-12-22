@@ -29,7 +29,10 @@ const api = vi.hoisted(() => ({
   searchRegistryTargets: vi.fn(),
 }));
 
-vi.mock('../../api/relations', () => api);
+vi.mock('../../api/relations', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../api/relations')>(),
+  ...api,
+}));
 
 const draftId = '019f7920-0000-7000-8000-000000000001';
 const core: RegistryTarget = {

@@ -232,10 +232,6 @@ export function presentWorkshopAuthoringFailure(
       return translate(messages, locale, "packagecreateform.thisPackageIdIsAlreadyInUseChooseAnother");
     case 'CREATE_REQUEST_CONFLICT':
       return translate(messages, locale, "presentworkshopauthoringfailure.theCreationRequestDiffersFromTheCurrentInputChange");
-    case 'VALIDATION_RATE_LIMITED':
-      return translate(messages, locale, "presentworkshopauthoringfailure.tooManyValidationRequestsTryAgainLater");
-    case 'VALIDATION_CAPACITY_EXCEEDED':
-      return translate(messages, locale, "presentworkshopauthoringfailure.thisAccountAlreadyHasQueuedOrRunningValidationWait");
     case 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED':
       return translate(messages, locale, "presentworkshopauthoringfailure.thisAccountHasInsufficientValidationQuotaForEditableDrafts");
     case 'MUTABLE_DRAFT_QUOTA_EXCEEDED':

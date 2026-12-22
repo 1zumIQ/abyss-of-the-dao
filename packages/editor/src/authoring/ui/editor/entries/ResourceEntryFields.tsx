@@ -10,29 +10,25 @@ import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 import { Check, ChevronRight, RefreshCw } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
 
+import type { AttachedEntryContentV1 } from '@daoyuan/domain/assets/entry-content';
 import type { WorkshopEntryResourceReference } from '@daoyuan/domain/entry-content/resource';
-import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
-import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
-import { presentFindingCode, type FindingPresentation } from '@daoyuan/rules/findings/presentation';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import * as Effect from 'effect/Effect';
-import * as Result from 'effect/Result';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { getEntrySource } from '../../api/entries';
-import { entryContentNativeJson, type EntryContentImportCandidate } from '../../api/entry-content-upload';
-import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
+import { entryContentNativeJson } from '../../api/entry-content-upload';
+import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails } from '../../failures';
 import { messages } from './messages';
+import { presentEntryFileMessage, readNativeEntryFile, type EntryFileMessage } from './native-entry-file';
 import { entryTypeLabel } from './kinds';
 import { FieldLabel, Section, Tip, TipText } from './kinds/field-ui';
 
-type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en> | { finding: FindingPresentation };
-
 const KIB = 1024;
 
-export type ResourceReplacementOutcome = 'attached' | 'unchanged';
+export type ResourceReplacementOutcome = AttachedEntryContentV1['data']['status'];
 
 export interface ResourceEntryFieldsProps {
   entry: WorkshopEntryResourceReference;
@@ -40,7 +36,6 @@ export interface ResourceEntryFieldsProps {
   entryId: string;
   idPrefix: string;
   editable: boolean;
-  scriptEditingEnabled: boolean;
   update: (entry: WorkshopEntryResourceReference) => void;
   /** Uploads one native entry of the entry's kind and attaches it as its resource. */
   replace: (nativeJson: string) => Promise<ResourceReplacementOutcome>;
@@ -62,7 +57,6 @@ export function ResourceEntryFields({
   entryId,
   idPrefix,
   editable,
-  scriptEditingEnabled,
   update,
   replace,
 }: ResourceEntryFieldsProps) {
@@ -70,12 +64,10 @@ export function ResourceEntryFields({
   const { locale } = useLocale();
   const kindLabel = entryTypeLabel(entry.type, locale);
   const [replacing, setReplacing] = useState(false);
-  const [replaceMessage, setReplaceMessage] = useState<FailureMessage | null>(null);
+  const [replaceMessage, setReplaceMessage] = useState<EntryFileMessage | null>(null);
   const [replaceOutcome, setReplaceOutcome] = useState<ResourceReplacementOutcome | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const renderedReplaceMessage = replaceMessage && 'finding' in replaceMessage
-    ? presentFindingCode(replaceMessage.finding, locale)
-    : presentAuthoringFailureNotice(replaceMessage, messages, locale);
+  const renderedReplaceMessage = presentEntryFileMessage(replaceMessage, locale);
   const replaceFailureDetails = replaceMessage !== null && 'error' in replaceMessage
     ? workshopAuthoringFailureDetails(replaceMessage.error, 'attach_entry_content')
     : null;
@@ -88,30 +80,14 @@ export function ResourceEntryFields({
       if (!file || replacing) return;
       setReplaceMessage(null);
       setReplaceOutcome(null);
-      if (file.size > WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes) {
-        setReplaceMessage({ messageKey: 'tavernjsonimportsession.theSelectedTavernJsonExceedsThe16MibImport' });
-        return;
-      }
       setReplacing(true);
       yield* Effect.gen(function* () {
-        const decoded = yield* Effect.result(readEntryFile(file));
-        if (Result.isFailure(decoded)) {
-          setReplaceMessage({ messageKey: "resourceentry.replaceFileUnreadable" });
+        const chosen = yield* readNativeEntryFile(file, entry.type);
+        if (!chosen.ok) {
+          setReplaceMessage(chosen.message);
           return;
         }
-        const text = decoded.success;
-        const preview = parseTavernJsonImport(text, { mode: 'append', existingEntries: [], scriptEditingEnabled });
-        const [candidate] = preview.entries;
-        if (!preview.canImport || preview.entries.length !== 1 || candidate?.type !== entry.type) {
-          const limit = preview.issues.find(({ code, diagnosticCode }) => (
-            code === 'entry-too-large' || diagnosticCode === 'string-too-large'
-          ));
-          setReplaceMessage(limit
-            ? { finding: { code: limit.diagnosticCode ?? limit.code, parameters: limit.presentationParameters } }
-            : { messageKey: 'resourceentry.replaceNeedsOneEntry' });
-          return;
-        }
-        setReplaceOutcome((yield* awaitPort(replace(entryContentNativeJson(candidate as EntryContentImportCandidate)))));
+        setReplaceOutcome((yield* awaitPort(replace(entryContentNativeJson(chosen.candidate)))));
       }).pipe(
         Effect.catchDefect(Effect.fail),
         Effect.catch((error) => Effect.sync(() => {
@@ -282,14 +258,5 @@ function EntrySourceView({ draftId, entryId }: Readonly<{ draftId: string; entry
         </div>
       </details>
     </section>
-  );
-}
-
-export function readEntryFile(file: File) {
-  return portStep(() => file.arrayBuffer()).pipe(
-    Effect.flatMap(buffer => Effect.try({
-      try: () => new TextDecoder('utf-8', { fatal: true }).decode(buffer),
-      catch: cause => cause,
-    })),
   );
 }

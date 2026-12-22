@@ -14,6 +14,7 @@ import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
+import { useSearchShortcut } from '@daoyuan/ui/search-shortcut';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,9 +37,11 @@ import type {
   WorkshopAuthoringEntryReadModel,
 } from '@daoyuan/editor/authoring/domain';
 import {
+  isWorkshopEntityEntryKind,
   WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryOrderGroup,
   workshopEntryOrderingKey,
+  type WorkshopEntityEntryKind,
   type WorkshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
 import { HelpHint } from '@daoyuan/ui/help-hint';
@@ -75,15 +78,14 @@ import { useEntryImageUpload } from './use-entry-image-upload';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { EntryEditor } from './EntryEditor';
 import { ReplacementPickerDialog, type ReplacementPick } from './ReplacementPickerDialog';
-import { FilterMenu, SearchField } from './SearchField';
+import { FilterMenu, matchesEntrySearch, SearchField } from './SearchField';
 import { editorEntryForm, entryOrderGroupTitle, entryTypeLabel } from './kinds';
 import { Segmented, Tip } from './kinds/field-ui';
 import { importTavernEntries, type TavernImportFailure } from './entry-import';
-import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import {
-  byOrdering, entryCollectionValue, entryOrdersEqual, groupEntries, orderedEntryItems, type EntryCollectionValue,
+  byOrdering, entryCollectionValue, entryOrdersEqual, groupEntries, importExistingEntries, orderedEntryItems, type EntryCollectionValue, type EntryListItem,
 } from './entry-collection';
-import { EntryRows, EntryTypeIcon, entryListLabel, entrySelectionControlId, type EntryListItem } from './EntryOrderGroup';
+import { EntryRows, EntryTypeIcon, entryListLabel, entrySelectionControlId } from './EntryOrderGroup';
 import {
   TavernJsonImportDialog,
   type TavernJsonImportCommitInput,
@@ -159,7 +161,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     { type: 'all', query: '' },
   );
   const { type: filter, query } = browserFilters;
-  const [newType, setNewType] = useState<EntryType>('worldbook');
+  const [newType, setNewType] = useState<WorkshopEntityEntryKind>('worldbook');
   const [composerOpen, setComposerOpen] = useState(false);
   // Order: the entries in the order Tavern reads them. Grouped: folded by type, for long lists.
   const [view, setView] = useRememberedState<'order' | 'grouped'>(`entry-browser-view:${initialList.draftId}`, 'order');
@@ -168,19 +170,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [onlyChanges, setOnlyChanges] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // "/" focuses the entry search from anywhere outside a text field.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey) return;
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
-      if (!searchRef.current) return;
-      event.preventDefault();
-      searchRef.current.focus();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
+  useSearchShortcut(searchRef);
   const [newLabel, setNewLabel] = useState('');
   const [message, setMessage] = useState<FailureMessage | null>(null);
   const renderedMessage = presentAuthoringFailureNotice(message, messages, locale);
@@ -230,13 +220,13 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   ), [authoritativeIssues]);
   const visibleEntries = useMemo(() => {
     if (filter === 'all' && !query && !onlyIssues && !onlyChanges) return entries;
-    const normalizedQuery = query.toLocaleLowerCase('zh-CN');
     return entries.filter((entry) => (
       (filter === 'all' || entry.type === filter)
       && (!onlyIssues || authoritativeIssues.has(entry.entryId))
       && (!onlyChanges || entry.operation === 'replace')
-      && (entryListLabel(entry).toLocaleLowerCase('zh-CN').includes(normalizedQuery)
-        || (entry.operation === 'replace' && entry.target.packageId.toLocaleLowerCase('zh-CN').includes(normalizedQuery)))
+      && matchesEntrySearch(
+        query, entryListLabel(entry), entry.entryId, ...(entry.operation === 'replace' ? [entry.target.packageId] : []),
+      )
     ));
   }, [authoritativeIssues, entries, filter, onlyChanges, onlyIssues, query]);
   const visibleByOrder = useMemo(() => visibleEntries === entries ? entriesByOrder : groupEntries(visibleEntries),
@@ -344,13 +334,6 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
 
   function addEntry() {
     return runPromise(Effect.gen(function* () {
-      if (isWorkshopEntryResourceKind(newType)) {
-        // A Regex/script entry is created from an uploaded resource.
-        setMessage(null);
-        setNotice(null);
-        setImportOpen(true);
-        return;
-      }
       if (!newLabel || orderingDisabled) return;
       setMessage(null);
       setCreating(true);
@@ -643,7 +626,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const describesScripts = scriptEditingEnabled || entriesByOrder.scriptOrder.length > 0;
   // New entries by name: the field-edited kinds. Regex and script entries come from a file.
   const newEntryTypes = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
-    .filter((type) => !isWorkshopEntryResourceKind(type));
+    .filter(isWorkshopEntityEntryKind);
   const typeOptions = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
     .filter((type) => describesScripts || !editorEntryKind(type).requiresScriptEditing);
   const newLabelMax = editorEntryKind(newType).labelMaxLength;
@@ -903,7 +886,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                       className="c-composer__name"
                       value={newLabel}
                       {...codePointLimit(newLabelMax)}
-                      placeholder={isWorkshopEntryResourceKind(newType) ? '' : translateCopy(editorEntryForm(newType).namePlaceholder)}
+                      placeholder={translateCopy(editorEntryForm(newType).namePlaceholder)}
                       onChange={(event) => setNewLabel(event.currentTarget.value.replace(/\n/gu, ''))}
                       onKeyDown={(event) => {
                         if (event.key !== 'Enter') return;
@@ -1145,9 +1128,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         onConfirm={() => void removeBatchEntries()}
       />
       <TavernJsonImportDialog
-        existingEntries={entries.flatMap((entry) => (entry.operation === 'add'
-          ? [{ type: entry.type, localId: entry.localId }]
-          : []))}
+        existingEntries={importExistingEntries(entries)}
         scriptEditingEnabled={scriptEditingEnabled}
         importing={importing}
         open={importOpen}

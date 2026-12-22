@@ -8,14 +8,18 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { InputGroupButton } from '@daoyuan/ui/input-group';
 import { SlidersHorizontal } from 'lucide-react';
 
-import type { WorkshopAuthoringDashboardStageV1 } from '@daoyuan/editor/authoring/domain';
-import { AUTHORING_DASHBOARD_TYPE_FILTERS } from '@daoyuan/editor/authoring/domain/dashboard-page';
+import { workshopAuthoringDashboardStageSchemaV1 } from '@daoyuan/editor/authoring/domain';
+import {
+  AUTHORING_DASHBOARD_SORTS,
+  AUTHORING_DASHBOARD_TYPE_FILTERS,
+  type WorkshopAuthoringDashboardQueryV1,
+} from '@daoyuan/editor/authoring/domain/dashboard-page';
 
-import { getDashboardStageCopy, DASHBOARD_STAGE_OPTIONS } from './StatusProgress';
+import { getDashboardStageCopy } from './StatusProgress';
 
-export type DashboardStageFilter = 'all' | WorkshopAuthoringDashboardStageV1;
-export type DashboardTypeFilter = typeof AUTHORING_DASHBOARD_TYPE_FILTERS[number];
-export type DashboardSort = 'updated' | 'name';
+export type DashboardStageFilter = WorkshopAuthoringDashboardQueryV1['stage'];
+export type DashboardTypeFilter = WorkshopAuthoringDashboardQueryV1['type'];
+export type DashboardSort = WorkshopAuthoringDashboardQueryV1['sort'];
 
 export interface DashboardFilterMenuProps {
   /** Selected filters, the overview stat included; Reset clears them all. */
@@ -126,7 +130,7 @@ export function FilterMenu({
                 value="all"
               >
                 {translateCopy("dashboardfiltermenu.allStatuses")}</DropdownMenuPrimitive.RadioItem>
-              {DASHBOARD_STAGE_OPTIONS.map((value) => (
+              {workshopAuthoringDashboardStageSchemaV1.options.map((value) => (
                 <DropdownMenuPrimitive.RadioItem
                   className="c-dashboard-filter-option"
                   key={value}
@@ -147,7 +151,7 @@ export function FilterMenu({
               onValueChange={(value) => onSortChange(value as DashboardSort)}
               value={sort}
             >
-              {(['updated', 'name'] as const).map((value) => (
+              {AUTHORING_DASHBOARD_SORTS.map((value) => (
                 <DropdownMenuPrimitive.RadioItem
                   className="c-dashboard-filter-option"
                   key={value}

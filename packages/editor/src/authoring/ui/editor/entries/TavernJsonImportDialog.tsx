@@ -1,4 +1,5 @@
 'use client';
+import { translate, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -12,14 +13,13 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@daoyu
 import { Check, File as FileIcon, Import } from 'lucide-react';
 import { useRef, useState, type DragEvent } from 'react';
 
-import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
 import {
   parseTavernJsonImport,
-  type TavernJsonImportEntryCandidateV2,
   type TavernJsonImportExistingEntry,
   type TavernJsonImportModeV1,
   type TavernJsonImportPreview,
 } from '@daoyuan/editor/domain/tavern-json-import';
+import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 
@@ -30,6 +30,8 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { formatBytes } from '../assets/asset-files';
 import type { TavernImportFailure } from './entry-import';
+import { entryTypeLabel } from './kinds';
+import { readTavernJsonFile } from './native-entry-file';
 import {
   tavernImportCandidateKeys,
   tavernImportCandidateName,
@@ -52,7 +54,7 @@ type ImportReview = Readonly<{
 
 export type TavernJsonImportCommitInput = Readonly<{
   mode: TavernJsonImportModeV1;
-  entries: readonly TavernJsonImportEntryCandidateV2[];
+  entries: readonly EditorImportCandidate[];
   onProgress: (completed: number, total: number) => void;
 }>;
 
@@ -136,29 +138,19 @@ function TavernJsonImportSession({
       const sequence = ++fileReadSequence.current;
       setFile({ name: selected.name, size: selected.size });
       setSourceError(null);
-      if (selected.size > WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes) {
-        setReadingFile(false);
+      setReadingFile(true);
+      const read = yield* readTavernJsonFile(selected);
+      if (sequence !== fileReadSequence.current) return;
+      setReadingFile(false);
+      if (!read.ok) {
         setSource('');
-        setSourceError({ messageKey: "tavernjsonimportsession.theSelectedTavernJsonExceedsThe16MibImport" });
+        setSourceError({ messageKey: read.reason === 'too-large'
+          ? "tavernjsonimportsession.theSelectedTavernJsonExceedsThe16MibImport"
+          : "tavernjsonimportsession.theSelectedJsonFileCouldNotBeReadAs" });
         return;
       }
-      setReadingFile(true);
-      return yield* Effect.gen(function* () {
-        const bytes = yield* awaitPort(selected.arrayBuffer());
-        const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-        if (sequence !== fileReadSequence.current) return;
-        setReadingFile(false);
-        setSource(text);
-        parse(text, mode, selected.size);
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.catch(() => Effect.sync(() => {
-          if (sequence !== fileReadSequence.current) return;
-          setReadingFile(false);
-          setSource('');
-          setSourceError({ messageKey: "tavernjsonimportsession.theSelectedJsonFileCouldNotBeReadAs" });
-        })),
-      );
+      setSource(read.text);
+      parse(read.text, mode, selected.size);
     }));
   }
 
@@ -191,7 +183,7 @@ function TavernJsonImportSession({
 
   function commit(
     importMode: TavernJsonImportModeV1,
-    entries: readonly TavernJsonImportEntryCandidateV2[],
+    entries: readonly EditorImportCandidate[],
   ): Promise<void> {
     return runPromise(Effect.gen(function* () {
       if (busy) return;
@@ -554,6 +546,11 @@ function TavernJsonImportReview({
   );
 }
 
+/** The kind's label in this dialog, which names Regex as its file formats do. */
+function importTypeLabel(type: EditorImportCandidate['type'], locale: Locale): string {
+  return type === 'regex' ? translate(messages, locale, 'tavernimport.typeRegex') : entryTypeLabel(type, locale);
+}
+
 function TavernJsonImportRows({ rows }: Readonly<{ rows: readonly TavernImportRow[] }>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
@@ -561,11 +558,6 @@ function TavernJsonImportRows({ rows }: Readonly<{ rows: readonly TavernImportRo
     ready: translateCopy("tavernimport.statusReady"),
     converted: translateCopy("tavernimport.statusConverted"),
     'not-imported': translateCopy("tavernimport.statusNotImported"),
-  } as const;
-  const typeLabel = {
-    worldbook: translateCopy("tavernimport.typeWorldbook"),
-    regex: translateCopy("tavernimport.typeRegex"),
-    script: translateCopy("tavernimport.typeScript"),
   } as const;
 
   return (
@@ -580,8 +572,8 @@ function TavernJsonImportRows({ rows }: Readonly<{ rows: readonly TavernImportRo
           const detail = candidate === null
             ? null
             : candidate.type === 'worldbook'
-              ? `${typeLabel.worldbook} · ${keys.length > 0 ? keys.join(translateCopy("tavernimport.keySeparator")) : translateCopy("tavernimport.noKeywords")}`
-              : typeLabel[candidate.type];
+              ? `${importTypeLabel(candidate.type, locale)} · ${keys.length > 0 ? keys.join(translateCopy("tavernimport.keySeparator")) : translateCopy("tavernimport.noKeywords")}`
+              : importTypeLabel(candidate.type, locale);
           return (
             <li key={row.path} className={`c-tavern-import__row c-tavern-import__row--${row.status}`}>
               <span className="c-tavern-import__row-text">
@@ -655,7 +647,7 @@ function TavernJsonImportDone({
           {failures.map(({ candidate, error }, index) => (
             <li key={index} className="c-tavern-import__row c-tavern-import__row--not-imported">
               <span className="c-tavern-import__row-text">
-                <b>{tavernImportCandidateName(candidate) || candidate.type}</b>
+                <b>{tavernImportCandidateName(candidate) || importTypeLabel(candidate.type, locale)}</b>
                 <small className="c-tavern-import__note">
                   {presentAuthoringFailureNotice({ error, fallbackKey: "tavernjsonimportsession.tavernJsonCouldNotBeImported" }, messages, locale)}
                 </small>

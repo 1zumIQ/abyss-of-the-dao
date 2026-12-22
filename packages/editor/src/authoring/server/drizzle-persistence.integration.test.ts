@@ -12,7 +12,7 @@ import {
 import { createHash } from 'node:crypto';
 import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   WorkshopAuthoringError,
 } from '@daoyuan/editor/domain/contracts';
@@ -242,8 +242,6 @@ function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
     async withExistingActor(_request, callback) {
       return inTransaction(async (transaction) => ({
         actor,
-        created: false,
-        lookupKeyRotated: false,
         result: await callback(actor, transaction),
       }));
     },
@@ -253,8 +251,6 @@ function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
         if (decision.status === 'rollback') throw decision.error;
         return {
           actor,
-          created: false,
-          lookupKeyRotated: false,
           result: decision.value,
         };
       });
@@ -797,7 +793,7 @@ type CleanupObjectFixture = 'none' | 'artifact' | 'asset_planned' | 'asset_writt
 
 function canonicalHash(value: unknown): string {
   return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
+    .update(canonicalizeJson(value), 'utf8')
     .digest('hex');
 }
 
@@ -1043,7 +1039,7 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
           value: 'A'.repeat(86),
         },
       };
-      const manifestJson = requireCanonicalJson(manifest);
+      const manifestJson = canonicalizeJson(manifest);
       const buildEnvelope = publicationBuildCodec.encode({
         buildId: publicationBuildId,
         releasePublicationId,
@@ -3756,7 +3752,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         publicStore: { access: 'public', head, get, delete: deleteObject, put: vi.fn() },
         privateStore: { access: 'private', head: vi.fn(), get: vi.fn(), delete: vi.fn(), put: vi.fn() },
       } as unknown as Parameters<typeof createWorkshopPublicationCleanupService>[0]['blobPlatform'],
-      workflow: { readStatus: async () => 'failed' },
+      workflow: { isTerminal: async () => true },
     });
     await expect(cleanup.runCleanupById(cleanupBatchId, {
       deadlineAt: Date.now() + 10 * 60 * 1_000,
@@ -3794,7 +3790,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       transaction,
       { schemaVersion: 1, data: { packageRecordId } },
       { generateId: () => cleanupBatchId, generateCleanupRecordId: () => generatedCleanupIds.next().value! },
-    ))).rejects.toThrow('failed its frozen build-plan hash');
+    ))).rejects.toMatchObject({ code: 'PUBLICATION_BUILD_PLAN_HASH_MISMATCH' });
     await expect(database.query(
       'select 1 from workshop_packages where package_record_id = $1',
       [packageRecordId],

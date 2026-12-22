@@ -50,8 +50,6 @@ describe('Workshop validation admission guidance', () => {
   });
 
   it.each([
-    ['VALIDATION_RATE_LIMITED', 429, "Too many validation requests"],
-    ['VALIDATION_CAPACITY_EXCEEDED', 429, "already running"],
     ['VALIDATION_SNAPSHOT_QUOTA_EXCEEDED', 409, "Not enough validation quota"],
     ['SERVICE_UNAVAILABLE', 429, "Too many requests"],
     ['FUTURE_VALIDATION_LIMIT', 429, "Too many requests"],

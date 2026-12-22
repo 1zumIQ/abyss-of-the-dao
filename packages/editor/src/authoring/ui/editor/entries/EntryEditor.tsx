@@ -11,9 +11,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type FocusEven
 
 import type {
   EditorTextPosition,
-  WorkshopAuthoringAssetsReadModelV1,
   WorkshopAuthoringEntryReadModel,
-  WorkshopAuthoringMode,
 } from '@daoyuan/editor/authoring/domain';
 import { withDerivedEntryFields, withEntryRecursionDisabled } from '@daoyuan/editor/domain/entry-mutations';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
@@ -47,34 +45,15 @@ import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
-import { entryContentPathForPointer, focusEditorElement, focusTextPosition } from '../navigation';
+import { entryContentPathForPointer } from '../navigation';
+import type { EntryEditorProps } from './entry-editor-props';
+import { focusEntryField } from './focus-entry-field';
 import type { WorldbookFieldsHandle } from './kinds/EntryFields';
 import { editorEntryForm, editorResourceEntryForm } from './kinds';
 import { EntryHead } from './EntryHead';
-import type { EditorEntityEntry, EntryImageUpload } from './kinds/behavior';
+import type { EditorEntityEntry } from './kinds/behavior';
 import { ResourceEntryFields, type ResourceReplacementOutcome } from './ResourceEntryFields';
 import { ReplacementEntryEditor } from './ReplacementEntryEditor';
-
-export interface EntryEditorProps {
-  initialOwnerVersion?: string;
-  assets: WorkshopAuthoringAssetsReadModelV1['assets'];
-  closeAllRecursionPending?: boolean;
-  editable: boolean;
-  focusPointer: string | null;
-  initial: WorkshopAuthoringEntryReadModel;
-  onCloseAllRecursion?: () => void | Promise<void>;
-  onDeleted?: (entryId: string) => void;
-  onEntryCollectionMutationPendingChange?: (pending: boolean) => void;
-  onUploadImage: EntryImageUpload;
-  textPosition: EditorTextPosition | null;
-  variant?: WorkshopAuthoringMode;
-  /** Opens the entry above this one in the list; the header's step button is disabled without it. */
-  onPrevious?: () => void;
-  /** Opens the entry below this one in the list. */
-  onNext?: () => void;
-  /** The entry's number in the list, shown as a `#n` badge when given. */
-  listNumber?: number;
-}
 
 type InlineEntryReadModel = WorkshopAuthoringEntryReadModel & Readonly<{ entry: EditorEntityEntry }>;
 type ResourceEntryReadModel = WorkshopAuthoringEntryReadModel & Readonly<{ entry: WorkshopEntryResourceReference }>;
@@ -144,10 +123,7 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
   // editable fields here; list them so the author sees what to replace.
   const issues = useAuthoringFieldIssues({ area: 'entries', entryId: initial.entryId });
   const hasErrors = issues.some((issue) => issue.severity === 'error');
-  const [deleting, setDeleting] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const deleteButtonRef = useRef<HTMLButtonElement>(null);
-  const removeEntry = useEntryDeletion({
+  const deletion = useEntryDeletion({
     draftId: initial.draftId,
     entryId: initial.entryId,
     controller,
@@ -187,9 +163,9 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
         onPrevious={onPrevious}
         onNext={onNext}
         conversionNote={translateCopy(editorResourceEntryForm(entry.type).conversionNote)}
-        deleteDisabled={!sectionEditable || deleting}
-        onDelete={() => setDeleteOpen(true)}
-        menuRef={deleteButtonRef}
+        deleteDisabled={!sectionEditable || deletion.deleting}
+        onDelete={deletion.requestDelete}
+        menuRef={deletion.menuRef}
         feedback={<FeedbackHint label={translateCopy("entryeditor.entrySave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />}
       />
 
@@ -221,28 +197,11 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
         entryId={initial.entryId}
         idPrefix={`entry-${initial.entryId}`}
         editable={editable}
-        scriptEditingEnabled={scriptEditingEnabled}
         update={controller.update}
         replace={replace}
       />
 
-      <EntryDeleteDialog
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-        busy={deleting}
-        returnFocusRef={deleteButtonRef}
-        onConfirm={() => {
-          if (deleting) return;
-          setDeleting(true);
-          settleDraftCommand(
-            portStep(() => removeEntry()).pipe(
-              Effect.tap(() => Effect.sync(() => { setDeleteOpen(false); })),
-              Effect.ensuring(Effect.sync(() => { setDeleting(false); })),
-            ),
-            'delete_draft_entry',
-          );
-        }}
-      />
+      <EntryDeleteDialog {...deletion.dialog} />
     </article>
   );
 });
@@ -250,7 +209,7 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
 const InlineEntryEditor = memo(function InlineEntryEditor({
   assets,
   closeAllRecursionPending = false,
-  editable: sectionEditable,
+  editable,
   focusPointer,
   initial,
   onCloseAllRecursion,
@@ -266,10 +225,6 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const coordinator = useDraftCoordinator();
-  const scriptEditingEnabled = useDraftScriptEditingEnabled();
-  // Script entries stay visible but read-only while script editing is closed.
-  const scriptLocked = editorEntryKind(initial.entry.type).requiresScriptEditing && !scriptEditingEnabled;
-  const editable = sectionEditable && !scriptLocked;
   const adapter = useMemo(() => ({
     load: () => runPromise(Effect.gen(function* () {
       const loaded = yield* awaitPort(getEntry(initial.draftId, initial.entryId));
@@ -304,11 +259,9 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
   const entry = controller.snapshot.value;
   const entryLabel = workshopEntryLabel(entry);
   const Form = editorEntryForm(entry.type);
-  const [pending, setPending] = useState<'delete' | 'convert' | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [converting, setConverting] = useState(false);
   const [jsonOpen, setJsonOpen] = useState(false);
   const entryJson = useMemo(() => jsonOpen ? JSON.stringify(entry, null, 2) : null, [entry, jsonOpen]);
-  const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const worldbookFieldsRef = useRef<WorldbookFieldsHandle>(null);
   const [touchedFieldIds, setTouchedFieldIds] = useState<ReadonlySet<string>>(new Set());
   const idPrefix = `entry-${initial.entryId}`;
@@ -339,56 +292,30 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
     issue.code === ENTRY_RECURSION_ACTIVATION_FINDING_CODE
   ));
 
-  const focusEntryField = useCallback((
-    fieldId: string | null,
-    position: EditorTextPosition | null = null,
-  ) => {
-    if (fieldId === `${idPrefix}-worldbook-content`) {
-      worldbookFieldsRef.current?.focusContent(position);
-      return;
-    }
-    const target = fieldId ? document.getElementById(fieldId) : null;
-    if (target instanceof HTMLTextAreaElement && position) {
-      focusTextPosition(target, position);
-      return;
-    }
-    focusEditorElement(fieldId);
+  const focusField = useCallback((fieldId: string | null, position: EditorTextPosition | null = null) => {
+    focusEntryField(idPrefix, fieldId, position, worldbookFieldsRef);
   }, [idPrefix]);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      focusEntryField(focusTargetId, textPosition);
+      focusField(focusTargetId, textPosition);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [focusEntryField, focusTargetId, textPosition]);
+  }, [focusField, focusTargetId, textPosition]);
 
-  const deleteEntryNow = useEntryDeletion({
+  const deletion = useEntryDeletion({
     draftId: initial.draftId,
     entryId: initial.entryId,
     controller,
     onDeleted,
     onPendingChange: onEntryCollectionMutationPendingChange,
   });
-
-  function removeEntry() {
-    return runPromise(Effect.gen(function* () {
-      if (pending) return;
-      setPending('delete');
-      yield* Effect.gen(function* () {
-        yield* awaitPort(deleteEntryNow());
-        setDeleteOpen(false);
-      }).pipe(
-        Effect.ensuring(Effect.sync(() => {
-          setPending(null);
-        })),
-      );
-    }));
-  }
+  const pending = converting || deletion.deleting;
 
   function convert(targetType: WorkshopEntityEntryKind) {
     return runPromise(Effect.gen(function* () {
       if (pending) return;
-      setPending('convert');
+      setConverting(true);
       onEntryCollectionMutationPendingChange?.(true);
       yield* Effect.gen(function* () {
         yield* awaitPort(coordinator.flush('entries'));
@@ -405,7 +332,7 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
       }).pipe(
         Effect.ensuring(Effect.sync(() => {
           onEntryCollectionMutationPendingChange?.(false);
-          setPending(null);
+          setConverting(false);
         })),
       );
     }));
@@ -434,13 +361,13 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
           onPrevious={onPrevious}
           onNext={onNext}
           conversion={{
-            label: pending === 'convert' ? translateCopy('head.converting') : translateCopy(Form.conversion.label),
-            disabled: !editable || pending !== null,
+            label: converting ? translateCopy('head.converting') : translateCopy(Form.conversion.label),
+            disabled: !editable || pending,
             onSelect: () => settleDraftCommand(portStep(() => convert(Form.conversion.target)), 'convert_draft_entry'),
           }}
-          deleteDisabled={!sectionEditable || pending !== null}
-          onDelete={() => setDeleteOpen(true)}
-          menuRef={deleteButtonRef}
+          deleteDisabled={!editable || pending}
+          onDelete={deletion.requestDelete}
+          menuRef={deletion.menuRef}
           feedback={<FeedbackHint label={translateCopy("entryeditor.entrySave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />}
         />
       ) : (
@@ -475,13 +402,13 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
               const fieldId = fieldIdForPointer(issue.pointer);
               return (
                 <li key={`authoritative:${issue.pointer}:${issue.message}`}>
-                  <button className="c-entries-issues__link" type="button" onClick={() => focusEntryField(fieldId)}>{issue.message}</button>
+                  <button className="c-entries-issues__link" type="button" onClick={() => focusField(fieldId)}>{issue.message}</button>
                 </li>
               );
             })}
             {localIssues.map((issue) => (
               <li key={`${issue.pointer}:${issue.message}`}>
-                <button className="c-entries-issues__link" type="button" onClick={() => focusEntryField(issue.fieldId)}>{issue.message}</button>
+                <button className="c-entries-issues__link" type="button" onClick={() => focusField(issue.fieldId)}>{issue.message}</button>
                 {editable && issue.code === ENTRY_RECURSION_ACTIVATION_FINDING_CODE ? (
                   <button
                     type="button"
@@ -500,10 +427,6 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
         </Notice>
       ) : null}
 
-      {scriptLocked && sectionEditable ? (
-        <Notice role="status" tone="info">{translateCopy("entryeditor.scriptEditingUnavailable")}</Notice>
-      ) : null}
-
       <Form.Fields
         entry={entry}
         update={controller.update}
@@ -514,10 +437,7 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
         flush={controller.flush}
         editable={editable}
         idPrefix={idPrefix}
-        entryId={initial.entryId}
         variant={variant}
-        focusTargetId={focusTargetId}
-        textPosition={textPosition}
         assets={assets}
         onUploadImage={onUploadImage}
         worldbookFieldsRef={worldbookFieldsRef}
@@ -537,13 +457,7 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
         </section>
       ) : null}
 
-      {variant === 'full' ? <EntryDeleteDialog
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-        busy={pending === 'delete'}
-        returnFocusRef={deleteButtonRef}
-        onConfirm={() => settleDraftCommand(portStep(() => removeEntry()), 'delete_draft_entry')}
-      /> : null}
+      {variant === 'full' ? <EntryDeleteDialog {...deletion.dialog} /> : null}
     </article>
   );
 });

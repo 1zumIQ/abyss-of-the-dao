@@ -175,7 +175,7 @@ export function OpeningPresetPreview({ entryId, value, source, mode }: Readonly<
         value1: skippedFieldLabel(issue.field, locale),
         value2: previewIssueMessage(issue.code, locale, 'openingpresetpreview.settingSkipped'),
       })),
-      ...(!partial && mode !== 'simple' ? [translateCopy('thePlayerMustStillDrawSpiritualRootsAndFortunes')] : []),
+      ...(!partial && rules.spiritRootRolls > 0 && !rules.manualFortunes ? [translateCopy('thePlayerMustStillDrawSpiritualRootsAndFortunes')] : []),
     ];
     return (
       <>

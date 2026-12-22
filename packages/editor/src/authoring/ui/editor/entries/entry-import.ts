@@ -1,9 +1,9 @@
 'use client';
 import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import type {
-  TavernJsonImportEntryCandidateV2,
   TavernJsonImportModeV1,
 } from '@daoyuan/editor/domain/tavern-json-import';
+import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 import * as Effect from 'effect/Effect';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
@@ -29,7 +29,7 @@ export type TavernImportFailure = Readonly<{
 
 type Prepared = Readonly<{ candidate: EntryContentImportCandidate; prepared: PreparedEntryContent }>;
 
-function isResourceCandidate(candidate: TavernJsonImportEntryCandidateV2): candidate is EntryContentImportCandidate {
+export function isResourceCandidate(candidate: EditorImportCandidate): candidate is EntryContentImportCandidate {
   return isWorkshopEntryResourceKind(candidate.type);
 }
 
@@ -92,7 +92,7 @@ function cancelPrepared(prepared: readonly Prepared[]): void {
 export function importTavernEntries(input: Readonly<{
   draftId: string;
   mode: TavernJsonImportModeV1;
-  entries: readonly TavernJsonImportEntryCandidateV2[];
+  entries: readonly EditorImportCandidate[];
   structural: (
     operation: DraftStructuralOperation,
     mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,

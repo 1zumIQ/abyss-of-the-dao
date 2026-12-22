@@ -5,8 +5,6 @@ import { HelpHint } from '@daoyuan/ui/help-hint';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 import {
-  OPENING_LINE_MAX_LENGTH,
-  OPENING_PARAGRAPH_MAX_LENGTH,
   type CompanionFields,
   type ProtagonistFields,
 } from '@daoyuan/domain/opening/contracts';
@@ -30,7 +28,7 @@ function OpeningTextField({ field, id, value, partial, disabled, multiline, plac
   onChange: (value: string | undefined) => void;
 }>) {
   const translateCopy = useTranslations(messages);
-  const limit = codePointLimit(field.maxLength ?? (field.paragraph ? OPENING_PARAGRAPH_MAX_LENGTH : OPENING_LINE_MAX_LENGTH));
+  const limit = codePointLimit(field.maxLength);
   const props = {
     id,
     value: value ?? '',
@@ -115,7 +113,7 @@ export function OpeningCurrentCompanionFields({ value, disabled, idPrefix, onCha
       id={`${idPrefix}-${definition.key}`}
       value={value[definition.key]}
       partial
-      multiline={definition.paragraph === true}
+      multiline={definition.paragraph}
       disabled={disabled}
       onChange={(next) => onChange(setField(value, definition.key, next))}
     />

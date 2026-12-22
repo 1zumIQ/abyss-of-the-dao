@@ -2,6 +2,7 @@ import 'server-only';
 
 import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
+import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import { createQuickCharacterDraft } from '@daoyuan/editor/domain/quick-character';
 import type { CreateQuickCharacterCommandV1 } from '@daoyuan/editor/domain/quick-character-contracts';
 import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
@@ -45,12 +46,10 @@ export function createWorkshopQuickCharacterDraft(
       workItemId: workshopWorkItemIdSchema.parse(generateId()),
       draftId: workshopDraftIdSchema.parse(generateId()),
       // Initialize after replay lookup so retries retain the saved draft and entry identity.
-      encodedDraft: () => runPromise(Effect.gen(function* () {
-    return encodeAuthoringDraftForStorage(createQuickCharacterDraft(characterName, {
-        entryId: () => `entry_${generateId()}`,
+      encodedDraft: () => encodeAuthoringDraftForStorage(createQuickCharacterDraft(characterName, {
+        entryId: () => workshopEntryId(generateId()),
         regexId: uuidV4,
-      }));
-  })),
+      })),
     })));
   }));
 }

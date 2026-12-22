@@ -14,7 +14,8 @@ import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { DraftEditorProvider } from '../../state';
 import { WORKSHOP_AUTOSAVE_DEBOUNCE_MS } from '../../state/use-autosave';
 import { messages } from './messages';
-import { RelationsEditor, type RelationsValue } from './RelationsEditor';
+import type { AuthoringDraftRelationsValue } from '@daoyuan/domain/mod-content/draft';
+import { RelationsEditor } from './RelationsEditor';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
   translate(messages, 'en', key, parameters)
@@ -26,7 +27,10 @@ const api = vi.hoisted(() => ({
   getDraftResolutionPreview: vi.fn(),
   searchRegistryTargets: vi.fn(),
 }));
-vi.mock('../../api/relations', () => api);
+vi.mock('../../api/relations', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../api/relations')>(),
+  ...api,
+}));
 
 const draftId = '019f7920-0000-7000-8000-000000000001';
 const characterId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId;
@@ -55,7 +59,7 @@ const clock = installEffectTestClock();
 const SEARCH_DEBOUNCE_MS = 280;
 
 function renderEditor(
-  value: RelationsValue = { dependencies: {}, conflicts: {} },
+  value: AuthoringDraftRelationsValue = { dependencies: {}, conflicts: {} },
   editable = true,
   focusPointer: string | null = null,
 ) {

@@ -11,7 +11,7 @@ import { seedWorkshopAuthoringDraft } from '@daoyuan/database/testing/workshop/f
 import { workshopAuthoringDrafts, workshopAuthoringDraftSlices } from '@daoyuan/database/workshop/schema';
 import { eq } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import { encodeAuthoringDraftForStorage } from './draft-storage';
 import { encodeAuthoringDraftSliceForStorage } from './draft-slice-storage';
@@ -53,7 +53,7 @@ function read(selection: AuthoringDraftReadSelection) {
 
 async function replaceBaseData(data: unknown) {
   const envelope = { schemaVersion: 2, data };
-  const canonical = requireCanonicalJson(envelope);
+  const canonical = canonicalizeJson(envelope);
   const hash = createHash('sha256').update(canonical, 'utf8').digest('hex');
   await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
     update workshop_authoring_drafts set content_envelope = $1::jsonb,

@@ -287,7 +287,8 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(headings).toHaveText(['Aster']);
     await dlc.click();
     await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
-    await page.getByRole('button', { name: dashboard('dashboardpackageactions.moreActionsFor', { value1: 'Aster' }) }).click();
+    // The author's own unpublished MOD; only a DLC manager may delete the DLC.
+    await page.getByRole('button', { name: dashboard('dashboardpackageactions.moreActionsFor', { value1: 'Zinnia' }) }).click();
     await expect(page.getByRole('menuitem', { name: dashboard('dashboardpackageactions.deleteWork') })).toBeVisible();
   });
 

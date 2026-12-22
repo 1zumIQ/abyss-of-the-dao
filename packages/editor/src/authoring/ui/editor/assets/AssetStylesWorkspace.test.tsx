@@ -279,6 +279,7 @@ describe('AssetStylesWorkspace image library', () => {
       { revision: input.expectedRevision + 1, changed: true }
     ));
     api.getAssets.mockReset().mockResolvedValue({ draftId, revision: 3, assets: [libraryAssets.assets[2]] });
+    api.getStyleList.mockReset().mockResolvedValue({ ...styles, revision: 3 });
     renderWorkspace({ assets: libraryAssets });
 
     fireEvent.click(screen.getByRole('button', { name: t('imagelibrary.selectImages') }));
@@ -297,6 +298,26 @@ describe('AssetStylesWorkspace image library', () => {
       libraryAssets.assets[1].assetId,
     ]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('refreshes the CSS files whose references an image rename rewrote', async () => {
+    api.renameAsset.mockReset().mockResolvedValue({ revision: 2, changed: true });
+    api.getAssets.mockReset().mockResolvedValue({ ...libraryAssets, revision: 2 });
+    api.getStyleList.mockReset().mockResolvedValue({
+      ...styles, revision: 2, styles: styles.styles.map((style) => ({ ...style, byteLength: 21 })),
+    });
+    renderWorkspace({ assets: libraryAssets });
+
+    fireEvent.click(within(openTile('角色主肖像')).getByRole('button', { name: t('assetcardcontent.changePath') }));
+    const renameDialog = screen.getByRole('dialog');
+    fireEvent.change(within(renameDialog).getByRole('textbox', { name: t('assetstylesworkspace.newFilePath') }), {
+      target: { value: 'assets/p.webp' },
+    });
+    fireEvent.click(within(renameDialog).getByRole('button', { name: t('assetcardcontent.changePath') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /^CSS/u, pressed: false }));
+    expect((await screen.findAllByText(/^21 B$/u)).length).toBeGreaterThan(0);
   });
 
   it('clears a rename failure once the dialog is cancelled', async () => {

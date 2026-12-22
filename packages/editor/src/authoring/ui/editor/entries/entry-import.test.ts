@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { TavernJsonImportEntryCandidateV2 } from '@daoyuan/editor/domain/tavern-json-import';
+import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 
 import { importTavernEntries } from './entry-import';
 
@@ -18,7 +18,7 @@ vi.mock('../../api/entry-content-upload', async (importOriginal) => ({
 
 const draftId = '019f7920-0000-7000-8000-000000000001';
 
-function regex(name: string): TavernJsonImportEntryCandidateV2 {
+function regex(name: string): EditorImportCandidate {
   return {
     type: 'regex',
     sourceId: null,
@@ -33,7 +33,7 @@ const worldbook = {
   type: 'worldbook',
   sourceId: 7,
   content: { worldbook: { comment: 'North', content: 'Snow lore' } },
-} as unknown as TavernJsonImportEntryCandidateV2;
+} as unknown as EditorImportCandidate;
 
 /** A structural mutation applied in order against an advancing revision, as the coordinator does. */
 function structuralLog() {

@@ -4,32 +4,25 @@ import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 import type { z } from 'zod';
 
 import { editorEntryRuleset } from '@daoyuan/rules/entry';
-import { formatJsonPointer } from '@daoyuan/schema/json-pointer';
+import { formatJsonPointer, readJsonPath } from '@daoyuan/schema/json-pointer';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 
 import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
 export type LocalEntryIssue = Readonly<{
   pointer: string;
   message: string;
   code: string;
   severity?: 'error' | 'warning' | 'info';
-  textPosition?: Readonly<{ line: number; column: number }>;
 }>;
 
-/** Issue paths are relative to the entry body; only a script body has top-level `name` and `data`. */
+/** Issue paths are relative to the entry body. */
 function humanEntryIssue(
   issue: z.core.$ZodIssue,
   locale: Locale = DEFAULT_LOCALE,
 ): string {
   const field = String(issue.path.at(-1) ?? 'field');
-  if (field === 'scriptName' || (field === 'name' && issue.path.length === 1)) {
-    return translate(messages, locale, "humanentryissue.theScriptNameMustNotBeEmptyOrHave");
-  }
-  if (issue.path[0] === 'data') {
-    return translate(messages, locale, "humanentryissue.scriptDataMustBeAJsonObject");
-  }
-  if (field === 'findRegex') return translate(messages, locale, "humanentryissue.theMatchExpressionMustNotBeEmpty");
   if (field === 'displayName') return translate(messages, locale, "humanentryissue.theEntityNameMustNotBeEmptyOrHave");
   if (
     field === 'comment'
@@ -40,29 +33,19 @@ function humanEntryIssue(
     return translate(messages, locale, "humanentryissue.theImageDescriptionMustBeValidTextWithoutLeading");
   }
   if (field === 'comment') return translate(messages, locale, "humanentryissue.theEntryNameMustBeValidText");
-  if (field === 'maxDepth') return translate(messages, locale, "humanentryissue.maximumDepthMustExceedMinimumDepthAndStayWithin");
   if (issue.code === 'invalid_type') return translate(messages, locale, "humanentryissue.enterAValidValueForThisField");
   if (issue.code === 'too_small' || issue.code === 'too_big') return translate(messages, locale, "humanentryissue.theValueIsOutsideThisFieldSValidRange");
   return translate(messages, locale, "humanentryissue.theInputDoesNotMeetThisFieldSPublication");
 }
 
-function draftValueAtPath(value: unknown, path: readonly PropertyKey[]): unknown {
-  let current = value;
-  for (const segment of path) {
-    if (current === null || typeof current !== 'object') return undefined;
-    current = (current as Record<PropertyKey, unknown>)[segment];
-  }
-  return current;
-}
-
 /** Draft numeric fields may temporarily contain strings, while this validator uses the strict publication schema. Filter type errors for string draft values to avoid false positives. Full submission validation still enforces real format and range errors. */
-function isDraftTransientTypeIssue(entry: WorkshopDraftAddedEntry, issue: z.core.$ZodIssue): boolean {
+function isDraftTransientTypeIssue(entry: WorkshopEntityEntry<WorkshopDraftAddedEntry>, issue: z.core.$ZodIssue): boolean {
   if (issue.code !== 'invalid_type' && issue.code !== 'invalid_union') return false;
-  return typeof draftValueAtPath(entry.content, issue.path) === 'string';
+  return typeof readJsonPath(entry.content, issue.path.map(String)) === 'string';
 }
 
 /** Issues of an entity body: an addition, or the edited form of a replacement. */
-export function localEntryIssues(entry: WorkshopDraftAddedEntry, locale: Locale = DEFAULT_LOCALE): readonly LocalEntryIssue[] {
+export function localEntryIssues(entry: WorkshopEntityEntry<WorkshopDraftAddedEntry>, locale: Locale = DEFAULT_LOCALE): readonly LocalEntryIssue[] {
   const result = runRulesetSync(editorEntryRuleset, entry);
   const seen = new Set<string>();
   return result.results.flatMap((ruleResult) => ruleResult.findings.flatMap((finding) => {
@@ -79,7 +62,6 @@ export function localEntryIssues(entry: WorkshopDraftAddedEntry, locale: Locale 
         }, locale),
       code: finding.code,
       severity: ruleResult.severity,
-      ...(finding.textRange === undefined ? {} : { textPosition: finding.textRange.start }),
     };
     const identity = JSON.stringify([normalized.pointer, normalized.message, normalized.severity]);
     if (seen.has(identity)) return [];

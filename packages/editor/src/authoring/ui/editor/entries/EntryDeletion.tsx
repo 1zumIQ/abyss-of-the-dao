@@ -1,16 +1,20 @@
 'use client';
 
-import { useCallback, type RefObject } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { deleteEntry } from '../../api/entries';
 import { useDraftCoordinator, type useDraftSection } from '../../state';
+import { settleDraftCommand } from '../../state/unanswered-failures';
 import { messages } from './messages';
 
-/** Deletes one entry after flushing the ordering, which a deletion would otherwise invalidate. */
+/**
+ * Deletes one entry after a confirmation, once the ordering it would otherwise
+ * invalidate is saved. The dialog closes only when the entry is gone and then
+ * gives focus back to the entry menu.
+ */
 export function useEntryDeletion({ draftId, entryId, controller, onDeleted, onPendingChange }: Readonly<{
   draftId: string;
   entryId: string;
@@ -19,31 +23,41 @@ export function useEntryDeletion({ draftId, entryId, controller, onDeleted, onPe
   onPendingChange?: (pending: boolean) => void;
 }>) {
   const coordinator = useDraftCoordinator();
-  return useCallback(() => runPromise(Effect.gen(function* () {
+  const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const menuRef = useRef<HTMLButtonElement>(null);
+
+  function confirm() {
+    if (deleting) return;
+    setDeleting(true);
     onPendingChange?.(true);
-    yield* Effect.gen(function* () {
-      yield* awaitPort(coordinator.flush('entries'));
-      yield* awaitPort(controller.structural(
-        'delete_draft_entry',
-        (expectedRevision) => deleteEntry({ draftId, entryId, expectedRevision }),
-        ['entries'],
-      ));
-      onDeleted?.(entryId);
-    }).pipe(
-      Effect.ensuring(Effect.sync(() => {
+    settleDraftCommand(
+      Effect.gen(function* () {
+        yield* awaitPort(coordinator.flush('entries'));
+        yield* awaitPort(controller.structural(
+          'delete_draft_entry',
+          (expectedRevision) => deleteEntry({ draftId, entryId, expectedRevision }),
+          ['entries'],
+        ));
+        onDeleted?.(entryId);
+        setOpen(false);
+      }).pipe(Effect.ensuring(Effect.sync(() => {
         onPendingChange?.(false);
-      })),
+        setDeleting(false);
+      }))),
+      'delete_draft_entry',
     );
-  })), [controller, coordinator, draftId, entryId, onDeleted, onPendingChange]);
+  }
+
+  return {
+    deleting,
+    menuRef,
+    requestDelete: () => setOpen(true),
+    dialog: { open, onOpenChange: setOpen, busy: deleting, returnFocusRef: menuRef, onConfirm: confirm },
+  };
 }
 
-export function EntryDeleteDialog({ open, onOpenChange, busy, returnFocusRef, onConfirm }: Readonly<{
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  busy: boolean;
-  returnFocusRef: RefObject<HTMLButtonElement | null>;
-  onConfirm: () => void;
-}>) {
+export function EntryDeleteDialog({ open, onOpenChange, busy, returnFocusRef, onConfirm }: ReturnType<typeof useEntryDeletion>['dialog']) {
   const translateCopy = useTranslations(messages);
   return (
     <ConfirmDialog

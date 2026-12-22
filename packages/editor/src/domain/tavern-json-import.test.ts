@@ -1,4 +1,4 @@
-import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { describe, expect, it } from 'vitest';
 
 import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
@@ -330,7 +330,7 @@ describe('parseTavernJsonImport', () => {
           uid: 8,
           comment: '不兼容条目',
           content: '内容',
-          key: Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
+          key: Array.from({ length: WORKSHOP_CONTENT_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
         },
       },
     }), { mode: 'append', existingEntries: [] });
@@ -368,7 +368,7 @@ describe('parseTavernJsonImport', () => {
       placement: [2],
       substituteRegex: 2,
       trimStrings: Array.from(
-        { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 },
+        { length: WORKSHOP_CONTENT_LIMITS.keywords + 1 },
         (_, index) => `trim-${index}`,
       ),
     }), { mode: 'append', existingEntries: [] });
@@ -389,7 +389,7 @@ describe('parseTavernJsonImport', () => {
           comment: '角色详情：雪',
           content: '内容',
           probability: 101,
-          key: Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
+          key: Array.from({ length: WORKSHOP_CONTENT_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
         },
       },
     }), { mode: 'append', existingEntries: [] });

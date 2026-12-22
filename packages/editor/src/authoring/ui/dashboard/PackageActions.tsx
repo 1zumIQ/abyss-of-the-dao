@@ -49,7 +49,7 @@ import {
   ActionMenuItem,
   ActionMenuSeparator,
 } from './ActionMenu';
-import { formatAbsoluteTime, formatRelativeTime } from './format';
+import { formatAbsoluteTime, formatRelativeTime } from '@daoyuan/release-presentation/domain/format-time';
 import { authoringDataInvalidations } from '../data-keys';
 
 type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en; operation: string }>
@@ -80,10 +80,11 @@ function actionHref(
 export interface PackageActionsProps {
   item: WorkshopAuthoringDashboardPackageV1;
   disabled?: boolean;
-  showDeleteAction?: boolean;
+  /** The author may delete this work while it was never published, at any stage. */
+  canDelete?: boolean;
 }
 
-export function PackageActions({ item, disabled = false, showDeleteAction = true }: PackageActionsProps) {
+export function PackageActions({ item, disabled = false, canDelete = true }: PackageActionsProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const ACTION_LABELS: Readonly<Record<WorkshopAuthoringDashboardActionV1['kind'], string>> = {
@@ -124,11 +125,7 @@ export function PackageActions({ item, disabled = false, showDeleteAction = true
   );
   const rejection = item.stage === 'rejected' ? item.latestRejection : null;
   const createdByProfileId = item.createdByProfileId;
-  // Deletion matches server preconditions: never published (latestRelease is null) and a mutable draft.
-  const deletable = showDeleteAction
-    && item.stage === 'draft'
-    && item.latestRelease === null
-    && !item.isReadOnly;
+  const deletable = canDelete && item.latestRelease === null;
   // Rejected rows place the revision action in the summary instead of repeating it in the action area.
   const primaryInRejection = rejection !== null && primaryAction?.kind === 'revise';
 
@@ -192,7 +189,7 @@ export function PackageActions({ item, disabled = false, showDeleteAction = true
         if (!refreshed) {
           // The deletion committed; only the list refresh failed.
           setMessage({
-            messageKey: "dashboardpackageactions.theDraftWasDeletedButTheWorkListCould",
+            messageKey: "dashboardpackageactions.theWorkWasDeletedButTheWorkListCould",
             details: { operation: 'delete_unpublished_package', stage: 'refresh', outcome: 'committed' },
           });
         }
@@ -200,7 +197,7 @@ export function PackageActions({ item, disabled = false, showDeleteAction = true
       }).pipe(
         Effect.catchDefect(Effect.fail),
         Effect.catch((error) => Effect.sync(() => {
-          setDeleteError({ error, fallbackKey: "dashboardpackageactions.theDraftCouldNotBeDeleted", operation: 'delete_unpublished_package' });
+          setDeleteError({ error, fallbackKey: "dashboardpackageactions.theWorkCouldNotBeDeleted", operation: 'delete_unpublished_package' });
           setPending(null);
         })),
       );
