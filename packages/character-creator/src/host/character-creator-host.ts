@@ -490,9 +490,6 @@ export async function createCharacterCreatorSession(
     try {
       const restored = await recovery!.load();
       recoveryLoaded = true;
-      // A quota failure can leave the returned story only in this frame.
-      if (restored && activeRecovery && restored.pending.attemptId === activeRecovery.pending.attemptId
-        && restored.pending.firstText === null && activeRecovery.pending.firstText !== null) return;
       if (!restored) legacyPendingAttemptId = null;
       setRecovery(restored);
     } catch {
@@ -542,6 +539,11 @@ export async function createCharacterCreatorSession(
   };
   const requireBaseline = (pending: OpeningPending, capture: OpeningCapture) => {
     const fields = openingConflicts(capture, pending.target, pending);
+    // A page closed during generation can leave Tavern's partial reply behind, without this opening's receipt.
+    if (fields.length === 1 && fields[0] === '/messageCount' && pending.layout === 'two-message' && pending.firstText === null
+      && hasOwnSetup(capture.message, pending) && capture.reply && !capture.reply.is_user && !hasOwnReply(capture.reply, pending)) {
+      throw new CreatorError('Floor one holds a reply that did not finish. Delete that message, then continue the opening.');
+    }
     if (fields.length) {
       throw new CreatorError('The target chat message was changed externally. Preserve the current record and investigate.', undefined,
         `The target chat message was changed externally. Preserve the current record and investigate. Changed fields: ${fields.join(', ')}.`);
@@ -749,8 +751,7 @@ export async function createCharacterCreatorSession(
    * validated. Such an attempt is checkpointed only before its first write, so
    * stopping it earlier leaves the draft editable and the chat untouched.
    */
-  const commitTwo = async (scope: HostOperationScope, initial: OpeningTwoPending, step: number, fresh?: OpeningCapture) => {
-    let pending = initial;
+  const commitTwo = async (scope: HostOperationScope, pending: OpeningTwoPending, step: number, fresh?: OpeningCapture) => {
     preparing = null;
     let checkpointed = fresh === undefined;
     const checkpoint = async () => {
@@ -836,20 +837,30 @@ export async function createCharacterCreatorSession(
     // generation gives another window time to save the chat. Only page memory changed since.
     let latest: OpeningCapture | null = server;
     preparing = pending;
-    if (pending.firstText === null) {
-      emit({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
-      const firstText = await cancellableStep(scope, () => adapter.generate(scope, uuidv4(),
-        '根据当前预设和世界书规则，结合第零楼的开局资料与情景撰写开局首轮。', pending.setupText));
-      const [issue] = validateOpeningFirstText(firstText, pending.values.opening.kind);
-      if (issue === 'openingTextEmpty' && pending.values.opening.kind === 'generated') {
-        throw Object.assign(new Error('Tavern returned an empty generated opening'), { hostOperation: 'generate' });
+    // MVU listens for the reply only once it has initialized, which a page reload restarts.
+    const waitForMvu = async () => {
+      try { await cancellableStep(scope, () => adapter.waitForMvu(scope, () => assertActive(scope))); }
+      catch (error) {
+        if (readHostFailureReason(error) !== 'host-operation-timeout') throw error;
+        throw new CreatorError('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.', undefined, undefined, { cause: error });
       }
-      if (issue) throw new OpeningRuleError(issue);
-      pending = { ...pending, firstText };
-      // Keep the returned story in memory if its checkpoint cannot commit.
-      const next = { pending, step };
-      setRecovery(next);
-      await saveRecovery(scope, next);
+    };
+    const extra = { [OPENING_REPLY_KEY]: openingReplyReceiptCodec.encode({ attemptId: pending.attemptId, worldbookName: pending.worldbookName }) };
+    // A page behind the saved chat must not pay for a second reply.
+    const requirePageReply = (page: OpeningCapture, saved: OpeningCapture) => {
+      if (!page.reply && saved.reply) throw new CreatorError('The current chat changed or was modified. This opening was stopped. Changed fields: /target.');
+    };
+    requirePageReply(memory, server);
+    // Tavern saves a generated reply with its receipt, so an owned reply is a finished one.
+    // Only checkpoints from before native generation hold its text instead.
+    if (pending.firstText === null && !memory.reply) {
+      emit({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
+      await waitForMvu();
+      await cancellableStep(scope, () => adapter.generateReply(scope, pending.setupText, extra, (text) => {
+        const [issue] = validateOpeningFirstText(text, 'generated');
+        if (issue === 'openingTextEmpty') throw new Error('Tavern returned an empty generated opening');
+        if (issue) throw new OpeningRuleError(issue);
+      }));
       latest = null;
     }
     preparing = pending;
@@ -859,18 +870,13 @@ export async function createCharacterCreatorSession(
     requireBaseline(pending, server);
     memory = adapter.capture();
     requireBaseline(pending, memory);
-    if (!memory.reply && server.reply) throw new CreatorError('The current chat changed or was modified. This opening was stopped. Changed fields: /target.');
+    requirePageReply(memory, server);
     if (!memory.reply) {
-      const firstText = pending.firstText;
-      const extra = { [OPENING_REPLY_KEY]: openingReplyReceiptCodec.encode({ attemptId: pending.attemptId, worldbookName: pending.worldbookName }) };
-      // MVU listens for the reply only once it has initialized, which a page reload restarts.
+      const { firstText } = pending;
+      if (firstText === null) throw new CreatorError('The saved result still needs confirmation.');
       emit({ type: 'progress', message: { key: 'Adding the first turn to the chat.' } });
-      try { await cancellableStep(scope, () => adapter.waitForMvu(scope, () => assertActive(scope))); }
-      catch (error) {
-        if (readHostFailureReason(error) !== 'host-operation-timeout') throw error;
-        throw new CreatorError('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.', undefined, undefined, { cause: error });
-      }
-      await confirmWrite(scope, () => checked(scope, () => adapter.appendReply(scope, firstText!, extra)), () => {
+      await waitForMvu();
+      await confirmWrite(scope, () => checked(scope, () => adapter.appendReply(scope, firstText, extra)), () => {
         const current = adapter.capture();
         requireBaseline(pending, current);
         if (!current.reply) throw new CreatorError('The saved result still needs confirmation.');
@@ -1047,7 +1053,7 @@ export async function createCharacterCreatorSession(
         return 'clean-up';
       }
       const memory = adapter.capture();
-      if (pending.layout === 'two-message' && pending.firstText === null && hasOwnSetup(server.message, pending)
+      if (pending.layout === 'two-message' && pending.firstText === null && hasOwnSetup(server.message, pending) && !server.reply && !memory.reply
         && !hasOwnCompletion(server.message, pending) && !openingConflicts(server, pending.target, pending).length
         && !openingConflicts(memory, pending.target, pending).length) return 'generate';
       if (originalChatConflicts(server, memory, pending.target).length) return 'continue';

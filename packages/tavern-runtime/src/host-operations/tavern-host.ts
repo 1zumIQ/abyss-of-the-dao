@@ -1,11 +1,6 @@
 import { runScopedHostRead, waitForHostState, withHostReadDeadline, withHostWriteDeadline } from './deadline';
-import {
-  WorkshopTavernHostError,
-  readAbortReason,
-  readHostOperationEnding,
-} from './errors';
+import { WorkshopTavernHostError } from './errors';
 import { subscribeHostEvent, type HostEventListener } from './events';
-import { observeGenerationStream } from './generation-stream';
 import {
   callContextFunction,
   callWindowFunction,
@@ -16,8 +11,9 @@ import {
 } from './host-function';
 import { findTavernOwnerWindow, findTavernHelper, readSillyTavernContext } from './host-window';
 import { postTavernJson } from './http';
+import { isTavernGenerating, startNativeReply, type NativeReply, type NativeReplyRequest } from './native-reply';
 import type { HostOperationScope } from './scope';
-import { isHostRecord, readProperty } from './values';
+import { isHostRecord } from './values';
 
 export type TavernHostOptions = Readonly<{
   /** The wait for one host read; the kernel's read deadline by default. */
@@ -67,13 +63,17 @@ export interface TavernHost {
   readChatFile(scope: HostOperationScope, chat: TavernChatFile, options?: HostCallOptions): Promise<unknown>;
   readSettings(scope: HostOperationScope, options?: HostCallOptions): Promise<unknown>;
   readWorldbook(scope: HostOperationScope, name: string, options?: HostCallOptions): Promise<unknown>;
-  /** Follows the host's streaming preference and its scope, without a default generation deadline. */
-  generate(
-    scope: HostOperationScope,
-    generationId: string,
-    request: Readonly<Record<string, unknown>>,
-    options?: HostCallOptions,
-  ): Promise<unknown>;
+  /** Whether SillyTavern has connected to its selected API; it silently generates nothing until then. */
+  isConnected(): boolean;
+  /** Whether SillyTavern is generating in the current chat. */
+  isGenerating(): boolean;
+  /**
+   * Has SillyTavern generate, process and save the chat's next reply as an
+   * ordinary turn, once a running one ends. A reply that is stopped, fails or
+   * does not validate leaves the chat. Without a deadline by default; ending
+   * the scope stops the turn and settles once Tavern has.
+   */
+  generateReply(scope: HostOperationScope, request: NativeReplyRequest, options?: HostCallOptions): Promise<void>;
   /**
    * MVU's command validation for this frame. Its listener validates the given
    * copies in place and removes accepted commands; nothing is persisted.
@@ -139,15 +139,6 @@ function replaceMessageContents(existing: unknown, message: unknown): boolean {
   return true;
 }
 
-const o1ChatSources = new Set(['openai', 'azure_openai', 'openrouter']);
-
-function usesNonStreamingO1(settings: unknown): boolean {
-  const source = readProperty(settings, 'chat_completion_source');
-  if (typeof source !== 'string' || !o1ChatSources.has(source)) return false;
-  const model = readProperty(settings, `${source}_model`);
-  return model === 'o1' || model === 'o1-2024-12-17';
-}
-
 /** Connects a script frame to its Tavern window, or throws `host-capability-unavailable`. */
 export function connectTavernHost(frameWindow: Window, options: TavernHostOptions = {}): TavernHost {
   const owner = findTavernOwnerWindow(frameWindow);
@@ -182,13 +173,12 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
     const timeoutMs = call?.timeoutMs ?? options.readTimeoutMs;
     return withHostReadDeadline(scope, { hostOperation, ...(timeoutMs === undefined ? {} : { timeoutMs }) }, run);
   };
-  const write = async <T>(
+  const submit = <T>(
     scope: HostOperationScope,
     writeTarget: string,
     call: HostCallOptions | undefined,
     run: () => PromiseLike<T> | T,
   ): Promise<T> => {
-    scope.throwIfEnded();
     const timeoutMs = call?.timeoutMs ?? options.writeTimeoutMs;
     const held = holds.get(scope.traceId);
     return withHostWriteDeadline({
@@ -198,6 +188,15 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
       // Callers await their writes, so only one whose wait expired is still pending.
       ...(held === undefined ? {} : { onAbandoned: (pending: Promise<unknown>) => { held.add(pending); } }),
     }, run);
+  };
+  const write = async <T>(
+    scope: HostOperationScope,
+    writeTarget: string,
+    call: HostCallOptions | undefined,
+    run: () => PromiseLike<T> | T,
+  ): Promise<T> => {
+    scope.throwIfEnded();
+    return submit(scope, writeTarget, call, run);
   };
 
   return Object.freeze({
@@ -245,69 +244,28 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
         postTavernJson(ownerWindow, context(), '/api/worldinfo/get', { name }, signal)
       ))
     ),
-    generate: (
-      scope: HostOperationScope,
-      generationId: string,
-      request: Readonly<Record<string, unknown>>,
-      options?: HostCallOptions,
-    ) => runScopedHostRead(scope, { hostOperation: 'generate', ...options }, async (call) => {
-      const originHelper = findTavernHelper(ownerWindow);
-      if (originHelper === null) throw hostCapabilityUnavailable('Helper');
-      let stopFinished = false;
-      const stopListeners: (() => void)[] = [];
-      const finishStop = () => {
-        stopFinished = true;
-        for (const remove of stopListeners.splice(0)) remove();
-      };
-      const stop = () => {
-        if (stopFinished) return;
-        try {
-          if (findTavernHelper(ownerWindow) === originHelper
-            && requireHostFunction(originHelper, 'stopGenerationById').call(ownerWindow, generationId) === false) return;
-          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The generation was already abandoned with its operation's ending; Helper teardown removes the stop function or its controller, which leaves nothing to stop.
-        } catch {
-          // Helper teardown can remove the stop function or invalidate its controller.
-        }
-        finishStop();
-      };
-      call.defer(() => {
-        if (readHostOperationEnding(readAbortReason(call.signal)) === 'completed') return;
-        stop();
-        if (stopFinished) return;
-        // Helper awaits js_generation_requested before it registers the controller.
-        for (const event of ['GENERATION_AFTER_COMMANDS', 'generate_after_data', 'chat_completion_settings_ready']) {
-          stopListeners.push(events(event, stop, true));
-        }
-      });
-      // Tavern awaits each listener. Observe Stop before another extension can delay its delivery.
-      call.defer(events('generation_stopped', (id) => {
-        if (id !== generationId) return;
-        finishStop(); // Helper already stopped this generation.
-        call.end('cancelled');
-      }, true));
-      let observation: ReturnType<typeof observeGenerationStream>;
+    isConnected: () => context().onlineStatus !== 'no_connection',
+    isGenerating: () => isTavernGenerating(ownerWindow),
+    generateReply: async (scope: HostOperationScope, request: NativeReplyRequest, call?: HostCallOptions) => {
+      const timeoutMs = options.readTimeoutMs;
+      // Like Tavern's own /trigger, wait for a turn already running in this chat.
+      await waitForHostState(scope, { hostOperation: 'generate', ...(timeoutMs === undefined ? {} : { timeoutMs }) },
+        () => !isTavernGenerating(ownerWindow) || undefined);
+      const turn: { reply?: NativeReply } = {};
       try {
-        const { chatCompletionSettings: settings, eventSource } = context();
-        const stream = request.should_stream !== undefined
-          ? request.should_stream === true
-          : (readProperty(settings, 'stream_openai') === true && !usesNonStreamingO1(settings));
-        observation = observeGenerationStream(ownerWindow, eventSource, generationId);
-        if (observation) call.defer(observation.release);
-        const result = await requireHostFunction(originHelper, 'generate').call(ownerWindow, {
-          ...request, should_stream: stream, generation_id: generationId,
+        await runScopedHostRead(scope, { hostOperation: 'generate', ...call }, (running) => {
+          const reply = startNativeReply(ownerWindow, request);
+          turn.reply = reply;
+          running.defer(() => { reply.stop(); });
+          return reply.settled;
         });
-        if (!observation?.failed) return result;
       } catch (error) {
-        if (!observation?.failed) {
-          // The call records timing on the thrown object. Keep unannotatable rejections as causes.
-          if (isHostRecord(error) && Object.isExtensible(error)) throw error;
-          throw new Error('Tavern Helper generation failed', { cause: error });
-        }
-      } finally {
-        finishStop();
+        const { reply } = turn;
+        // Tavern still removes a stopped turn's partial reply; the next operation must not meet it.
+        if (reply?.unfinished) await submit(scope, 'chat-message-generate', call, () => Promise.allSettled([reply.settled]));
+        throw error;
       }
-      throw new Error('The generation stream reported an error');
-    }),
+    },
     validateMvuCommands: async (
       scope: HostOperationScope,
       variables: unknown,
