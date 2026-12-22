@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server.browser';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { SWRConfig } from 'swr';
@@ -31,12 +32,15 @@ const preview: PreviewPanelContentProps['preview'] = {
   actions: unavailableActions,
 };
 
+/** Serves the preview in the page's HTML and hydrates it, as Workshop's directory does. */
+const hydrated = new URLSearchParams(window.location.search).has('hydrated');
+
 function Content() {
   const [expanded, setExpanded] = useState(false);
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(hydrated);
   const { showToast } = useToast();
   return (
-    <main className="c-workshop-main fixture-page">
+    <main className="c-workshop-main fixture-page" data-hydrated={hydrated || undefined}>
       <h1>Toast clearance fixture</h1>
       <button type="button" onClick={() => showToast({ message: 'Preview notification', persistent: true })}>
         Show notification
@@ -49,12 +53,20 @@ function Content() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(
+const app = (
   <AppRouterContext.Provider value={createFixtureAppRouter('toast-clearance-fixture')}>
     <PathnameContext.Provider value={window.location.pathname}>
       <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
         <ToastProvider><Content /></ToastProvider>
       </SWRConfig>
     </PathnameContext.Provider>
-  </AppRouterContext.Provider>,
+  </AppRouterContext.Provider>
 );
+
+const root = document.getElementById('root')!;
+if (hydrated) {
+  root.innerHTML = renderToString(app);
+  hydrateRoot(root, app);
+} else {
+  createRoot(root).render(app);
+}
