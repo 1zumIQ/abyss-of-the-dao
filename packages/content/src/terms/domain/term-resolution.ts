@@ -1,4 +1,5 @@
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 export type TermResolutionCandidate = {
   id: string;
@@ -51,8 +52,11 @@ type TermTrie<TCandidate extends TermResolutionCandidate> = Map<number, TermTrie
 
 /** `String.prototype.localeCompare` without arguments compares with the default locale's collator. */
 const DEFAULT_COLLATOR = new Intl.Collator();
-const DEFAULT_CHARACTER_PRIORITY = 10;
-const DEFAULT_LORE_PRIORITY = 20;
+
+/** The priority of a candidate that names none, by kind; the lower one wins an ambiguous term. */
+export function defaultTermPriority(kind: WikiEntryKind): number {
+  return kind === 'character' ? 10 : 20;
+}
 
 export function resolveTermCandidates<TCandidate extends TermResolutionCandidate>(
   term: string,
@@ -294,7 +298,7 @@ function compareCandidatesForTerm(
 
   // The collator ties ids that differ only by canonical equivalence or an
   // ignorable code point; code units keep the order total.
-  return DEFAULT_COLLATOR.compare(a.id, b.id) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return DEFAULT_COLLATOR.compare(a.id, b.id) || compareUtf16CodeUnits(a.id, b.id);
 }
 
 function titleMatchRank(term: string, candidate: TermResolutionCandidate): number {
@@ -302,10 +306,7 @@ function titleMatchRank(term: string, candidate: TermResolutionCandidate): numbe
 }
 
 function priorityValue(candidate: TermResolutionCandidate): number {
-  if (candidate.priority !== undefined) {
-    return candidate.priority;
-  }
-  return candidate.kind === 'character' ? DEFAULT_CHARACTER_PRIORITY : DEFAULT_LORE_PRIORITY;
+  return candidate.priority ?? defaultTermPriority(candidate.kind);
 }
 
 function kindRank(kind: WikiEntryKind): number {

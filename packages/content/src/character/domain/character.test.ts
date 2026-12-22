@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   characterPortraitAssetsFor,
   characterPrimaryPortraitFor,
+  findCharacterByNameOrAlias,
   hasFemalePortraitVariant,
   hasSpecialPortraitVariant,
   normalizePortraitVariant,
+  splitAffiliations,
 } from './index';
 
 function portrait(url: string, theme = 'default') {
@@ -24,6 +26,25 @@ function portrait(url: string, theme = 'default') {
 }
 
 describe('character helpers', () => {
+  it('resolves a canonical name before an earlier alias, then the first alias', () => {
+    const characters = [
+      { name: '甲', aliases: ['青衣', '圣女'] },
+      { name: '乙', aliases: ['圣女', '__proto__', 'toString'] },
+      { name: '青衣', aliases: [] },
+    ];
+
+    expect(findCharacterByNameOrAlias(characters, '青衣')?.name).toBe('青衣');
+    expect(findCharacterByNameOrAlias(characters, '圣女')?.name).toBe('甲');
+    expect(findCharacterByNameOrAlias(characters, '__proto__')?.name).toBe('乙');
+    expect(findCharacterByNameOrAlias(characters, 'constructor')).toBeUndefined();
+  });
+
+  it('splits an affiliation text at every separator it is written with', () => {
+    expect(splitAffiliations(' 蜀山剑门、昆仑道门,散修，天庭;玉灵宫；极乐宗/阴煞宗／太古王族+散修、、 '))
+      .toEqual(['蜀山剑门', '昆仑道门', '散修', '天庭', '玉灵宫', '极乐宗', '阴煞宗', '太古王族', '散修']);
+    expect(splitAffiliations(' 、')).toEqual([]);
+  });
+
   it('normalizes only supported portrait variant hints', () => {
     expect(normalizePortraitVariant('male')).toBe('male');
     expect(normalizePortraitVariant('female')).toBe('female');

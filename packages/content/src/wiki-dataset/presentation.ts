@@ -50,23 +50,3 @@ export function distinctWikiEntryKeywords(entry: Readonly<{
   const shown = [entry.title, ...entry.aliases];
   return entry.keywords.filter((keyword) => !shown.some((name) => sameText(name, keyword)));
 }
-
-/**
- * One label per image: its theme as authored when that names it, a number
- * when every image has the same theme, and the theme with a number when only
- * some repeat.
- */
-export function wikiEntryImageLabels(images: readonly Readonly<{ theme: string }>[]): string[] {
-  const counts = new Map<string, number>();
-  for (const { theme } of images) counts.set(theme, (counts.get(theme) ?? 0) + 1);
-  const seen = new Map<string, number>();
-  return images.map(({ theme }, index) => {
-    if (counts.size === 1 && images.length > 1) return String(index + 1);
-    if (counts.get(theme) === 1) return theme;
-    // Reserve literal labels before numbering duplicates, including later images.
-    let ordinal = (seen.get(theme) ?? 0) + 1;
-    while (counts.get(`${theme} ${ordinal}`) === 1) ordinal++;
-    seen.set(theme, ordinal);
-    return `${theme} ${ordinal}`;
-  });
-}

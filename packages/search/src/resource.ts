@@ -44,6 +44,7 @@ export type CatalogSearchArtifactResource =
   | Readonly<CatalogSearchResource & { kind: 'legacy'; value: CatalogSearchDocuments }>
   | Readonly<CatalogSearchResource & { kind: 'orama'; value: unknown }>;
 
+const NOT_BYTES = 'Catalog search resource loader must return bytes';
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 const utf8Encoder = new TextEncoder();
 
@@ -82,7 +83,7 @@ const readSearchResourceBytes = Effect.fn('search.read-resource-bytes')(function
   maxBytes: number,
 ): Effect.fn.Return<CatalogSearchResource, unknown> {
   if (!(input instanceof Uint8Array)) {
-    return yield* Effect.fail(new TypeError('Catalog search resource loader must return bytes'));
+    return yield* Effect.fail(new TypeError(NOT_BYTES));
   }
   if (input.byteLength > maxBytes) {
     return yield* Effect.fail(resourceFailure('Catalog search resource exceeds its server budget', input.byteLength, { resourceByteLimit: maxBytes }));
@@ -127,6 +128,36 @@ export const decodeCatalogSearchManifestResource = Effect.fn('search.decode-mani
   return Object.freeze({ manifest: decoded.data, resource });
 });
 
+/** Why stored bytes are not the artifact a manifest binds. */
+export type SearchArtifactFault = 'not-listed' | 'over-budget' | 'mismatched';
+
+export class SearchArtifactBytesError extends Error {
+  constructor(readonly fault: SearchArtifactFault, message: string, readonly resourceBytes: number, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'SearchArtifactBytesError';
+  }
+}
+
+/** One artifact's bytes, within its budget and with the SHA-256 its verified manifest binds; not decoded. */
+export const verifyCatalogSearchArtifactBytes = Effect.fn('search.verify-artifact-bytes')(function* (
+  scope: string,
+  kind: CatalogSearchArtifactKind,
+  bytes: Uint8Array,
+  manifest: CatalogSearchManifest,
+): Effect.fn.Return<CatalogSearchResource, unknown> {
+  const { scopes } = manifest.data;
+  const fail = (fault: SearchArtifactFault, reason: string, options?: ErrorOptions) => Effect.fail(
+    new SearchArtifactBytesError(fault, `Catalog search ${scope}.${kind} ${reason}`, bytes.byteLength, options),
+  );
+  if (!Object.hasOwn(scopes, scope)) return yield* fail('not-listed', 'is not in its manifest');
+  const limit = CATALOG_SEARCH_LIMITS.artifactBytes[kind];
+  if (bytes.byteLength > limit) return yield* fail('over-budget', `exceeds its ${limit} byte budget`);
+  const resource = yield* readSearchResourceBytes(bytes, limit);
+  return resource.sha256 === scopes[scope]!.artifacts[kind].sha256
+    ? resource
+    : yield* fail('mismatched', 'bytes do not hash to the SHA-256 of its manifest');
+});
+
 export const decodeCatalogSearchArtifactResource = Effect.fn('search.decode-artifact-resource')(function* (
   version: string,
   scope: string,
@@ -135,17 +166,8 @@ export const decodeCatalogSearchArtifactResource = Effect.fn('search.decode-arti
   manifest: CatalogSearchManifest,
   policy: SearchArtifactPolicy,
 ): Effect.fn.Return<CatalogSearchArtifactResource, unknown> {
-  const descriptor = manifest.data.scopes[scope]!;
-  const expected = descriptor.artifacts[kind].sha256;
-  const rawResource = yield* readSearchResourceBytes(
-    input,
-    kind === 'orama'
-      ? CATALOG_SEARCH_LIMITS.oramaBytes
-      : CATALOG_SEARCH_LIMITS.legacyBytes,
-  );
-  if (rawResource.sha256 !== expected) {
-    return yield* Effect.fail(resourceFailure(`Invalid Catalog search ${scope}.${kind} hash for ${version}`, rawResource.bytes.byteLength));
-  }
+  if (!(input instanceof Uint8Array)) return yield* Effect.fail(new TypeError(NOT_BYTES));
+  const rawResource = yield* verifyCatalogSearchArtifactBytes(scope, kind, input, manifest);
 
   const rawValue = yield* decodeSearchJson(rawResource);
   if (kind === 'legacy') {
@@ -155,7 +177,7 @@ export const decodeCatalogSearchArtifactResource = Effect.fn('search.decode-arti
       || decoded.data.data.sourceVersion !== version
       || decoded.data.data.scope !== (policy.documentScope?.(scope) ?? scope)
       || decoded.data.data.documentSetHash
-        !== descriptor.documentSetHash
+        !== manifest.data.scopes[scope]!.documentSetHash
     ) {
       return yield* Effect.fail(resourceFailure(`Invalid Catalog search ${scope}.legacy payload for ${version}`, rawResource.bytes.byteLength, {
         cause: decoded.success ? undefined : decoded.error,

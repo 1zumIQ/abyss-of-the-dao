@@ -28,6 +28,7 @@ export default {
       'content.wiki-dataset',
     ],
     'content.terms.index': [
+      'content.terms.domain',
       'content.versioning',
       'content.character.domain',
       'content.character.routes',
@@ -52,6 +53,7 @@ export default {
     'content.workshop-identity': ['content.versioning', 'content.images', 'content.zones'],
     'content.workshop-search': [
       'content.search',
+      'content.wiki-dataset',
       'content.workshop-identity',
       'search.contracts',
       'search.resource',
@@ -93,6 +95,5 @@ export default {
       'content.terms.index',
     ],
   },
-  srcTopLevelRoots: ['packages/content/src'],
   strictSourceRoots: ['packages/content/src'],
 } satisfies WorkspaceBoundaries;

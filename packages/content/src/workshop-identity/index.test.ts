@@ -4,6 +4,7 @@ import {
   decodeCanonicalWorkshopRouteSegment,
   isDerivedWorkshopPackageIdentity,
   isWorkshopPackageIdOfPublisher,
+  WORKSHOP_ASSET_ID_PATTERN,
   WORKSHOP_EMBED_ERROR_PATH,
   WORKSHOP_EMBED_NOT_FOUND_PATH,
   WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH,
@@ -11,7 +12,12 @@ import {
   WORKSHOP_PACKAGE_ID_PATTERN,
   WORKSHOP_PACKAGE_LOCAL_NAME_PATTERN,
   WORKSHOP_PACKAGE_TYPES,
+  WORKSHOP_RELEASE_ENTRY_ID_PATTERN,
+  workshopAssetId,
+  workshopAssetUuid,
   workshopDlcPackageId,
+  workshopEntryId,
+  workshopEntryUuid,
   workshopExactReleasePagePath,
   workshopModPackageId,
   workshopModalEntryEmbedPath,
@@ -39,6 +45,25 @@ describe('Workshop package types', () => {
     expect(workshopPackageTypeOf('mod:not a name')).toBe('mod');
     for (const value of ['', 'daoyuan.core', 'dlc', 'DLC:daoyuan.x', ' mod:x', 'pub:x', 'mods:x']) {
       expect(workshopPackageTypeOf(value)).toBeUndefined();
+    }
+  });
+});
+
+describe('Release entry and asset IDs', () => {
+  const uuid = '01890d57-02d8-7cc1-98a1-123456789abc';
+
+  it('names a stored UUID in documents and reads it back', () => {
+    expect(workshopEntryId(uuid)).toBe(`entry_${uuid}`);
+    expect(workshopAssetId(uuid)).toBe(`asset_${uuid}`);
+    expect(workshopEntryUuid(`entry_${uuid}`)).toBe(uuid);
+    expect(workshopAssetUuid(`asset_${uuid}`)).toBe(uuid);
+  });
+
+  it('accepts only its own prefix over a lowercase UUIDv7', () => {
+    expect(WORKSHOP_ASSET_ID_PATTERN.test(`asset_${uuid}`)).toBe(true);
+    expect(WORKSHOP_RELEASE_ENTRY_ID_PATTERN.test(`asset_${uuid}`)).toBe(false);
+    for (const value of [uuid, `entry_${uuid}`, `asset_${uuid.toUpperCase()}`, `asset_${uuid.replace('-7', '-4')}`, `asset_${uuid}\n`]) {
+      expect(WORKSHOP_ASSET_ID_PATTERN.test(value)).toBe(false);
     }
   });
 });

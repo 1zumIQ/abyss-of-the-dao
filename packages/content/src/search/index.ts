@@ -15,10 +15,8 @@ import {
   builtinWikiEntryNumber,
   wikiEntryIdSchema,
   wikiEntryKindSchema,
-  type WikiDatasetId,
   type WikiEntryId,
   type WikiEntryKind,
-  type WikiEntryReference,
 } from '@daoyuan/content/wiki-dataset/identity';
 import { BUILTIN_WIKI_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 
@@ -62,6 +60,11 @@ export function wikiEntrySearchKey(kind: WikiEntryKind, id: WikiEntryId): string
   return `${ENTRY_SEARCH_KEY_PREFIX[kind]}${builtinWikiEntryNumber(id) ?? id}`;
 }
 
+/** The search document key of a fortune, numbered in its own version's list. */
+export function fortuneSearchKey(id: number): string {
+  return `${FORTUNE_SEARCH_KEY_PREFIX}${id}`;
+}
+
 /** The entry a character or Lore search key names; null for any other key. */
 export function wikiEntryOfSearchKey(key: string): Readonly<{ kind: WikiEntryKind; id: WikiEntryId }> | null {
   for (const kind of wikiEntryKindSchema.options) {
@@ -72,15 +75,6 @@ export function wikiEntryOfSearchKey(key: string): Readonly<{ kind: WikiEntryKin
     return id.success && wikiEntrySearchKey(kind, id.data) === key ? { kind, id: id.data } : null;
   }
   return null;
-}
-
-/** The content reference of a search hit from one Dataset's artifacts. */
-export function wikiSearchHitReference(
-  datasetId: WikiDatasetId,
-  key: string,
-): (WikiEntryReference & Readonly<{ kind: WikiEntryKind }>) | null {
-  const entry = wikiEntryOfSearchKey(key);
-  return entry === null ? null : { datasetId, ...entry };
 }
 
 export const catalogSearchDocumentsCodec = createCurrentVersionedEnvelopeCodec({

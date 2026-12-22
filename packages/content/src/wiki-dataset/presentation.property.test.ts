@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import {
   distinctWikiEntryKeywords,
   wikiEntryBodyWithoutTitleHeadings,
-  wikiEntryImageLabels,
 } from '@daoyuan/content/wiki-dataset/presentation';
 
 const TITLES = ['Moon Gate', '林雪', 'C#', 'Issue #1', 'a+b (x)'] as const;
@@ -75,37 +74,6 @@ describe('distinct Workshop entry keywords', () => {
         expect(narrowed.every((keyword) => kept.includes(keyword))).toBe(true);
       }),
       { numRuns: 200, seed: 20261233 },
-    );
-  });
-});
-
-describe('Workshop entry image labels', () => {
-  const themesArb = fc.array(
-    fc.record({ theme: fc.oneof(fc.constantFrom('a', 'a 1', 'a 2', '1', '2', 'night', ''), fc.string({ maxLength: 3 })) }),
-    { maxLength: 6 },
-  );
-
-  it('gives one label per image and an unrepeated theme its own name', () => {
-    fc.assert(
-      fc.property(themesArb, (images) => {
-        const labels = wikiEntryImageLabels(images);
-        expect(labels).toHaveLength(images.length);
-        images.forEach(({ theme }, index) => {
-          const repeated = images.filter((image) => image.theme === theme).length > 1;
-          if (!repeated && images.length > 0) expect(labels[index]).toBe(theme);
-        });
-      }),
-      { numRuns: 200, seed: 20261234 },
-    );
-  });
-
-  it('labels distinct images distinctly', () => {
-    fc.assert(
-      fc.property(themesArb, (images) => {
-        const labels = wikiEntryImageLabels(images);
-        expect(new Set(labels).size).toBe(labels.length);
-      }),
-      { numRuns: 200, seed: 20261235 },
     );
   });
 });

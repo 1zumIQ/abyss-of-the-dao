@@ -1,5 +1,6 @@
 export {
   createResolvedTermMatcher,
+  defaultTermPriority,
   resolveTermCandidates,
   type ResolvedTermMatch,
   type ResolvedTermMatcher,
@@ -9,7 +10,9 @@ export {
 export {
   buildVersionTermLinks,
   characterTermLink,
+  characterTerms,
   loreTermLink,
+  loreTerms,
   type CatalogTermLink,
   type CatalogTermLinks,
   type CatalogTermLinkTarget,
