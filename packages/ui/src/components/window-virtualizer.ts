@@ -26,6 +26,8 @@ export type AppRouterWindowVirtualizer<TItemElement extends Element> = Readonly<
   isActive: boolean;
   virtualItems: readonly VirtualItem[];
   totalSize: number;
+  /** The reader is scrolling; false once the position has rested. */
+  isScrolling: boolean;
   virtualizer: ReactVirtualizer<Window, TItemElement>;
 }>;
 
@@ -108,6 +110,7 @@ export function useAppRouterWindowVirtualizer<TItemElement extends Element>(
     isActive,
     virtualItems,
     totalSize: virtualizer.getTotalSize(),
+    isScrolling: virtualizer.isScrolling,
     virtualizer,
   };
 }

@@ -4,6 +4,7 @@
 
 @import "@daoyuan/ui/tailwind-theme.css";
 @import "../shared/styles/tailwind.css";
+@import "@daoyuan/ui/fonts.css";
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/ui/theme.css";
 @import "@daoyuan/ui/topbar.css";

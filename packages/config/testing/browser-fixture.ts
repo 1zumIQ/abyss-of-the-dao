@@ -75,7 +75,9 @@ async function compileSpa(request: Extract<CompileRequest, { kind: 'spa' }>): Pr
       },
     }],
     publicPath: '/',
-    // The Cloudflare graph-layout provider imports its ELK worker with a Vite-style `?url` suffix.
+    // The Cloudflare graph-layout provider imports its ELK worker with a Vite-style `?url` suffix. No fixture serves
+    // web fonts, so a stylesheet that declares them leaves text in their fallback faces.
+    external: ['*.woff2?no-inline'],
     loader: { '.min.js': 'file' },
     sourcemap: 'inline',
     target: 'es2022',

@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @import "tw-animate-css";
 @import "@daoyuan/ui/tailwind-theme.css";
+@import "@daoyuan/ui/fonts.css";
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/ui/theme.css";
 @import "@daoyuan/ui/scrollbars.css";

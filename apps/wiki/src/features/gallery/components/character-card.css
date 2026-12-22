@@ -52,7 +52,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .c-character-card:hover .c-character-card__badges [data-slot="badge"] {
+  .c-character-card:hover:not([data-scrolling] *) .c-character-card__badges [data-slot="badge"] {
     border-color: color-mix(in srgb, var(--gold) 36%, transparent);
   }
 }

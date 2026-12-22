@@ -133,6 +133,7 @@
 
 :root[data-app-entrance="entering"] .c-directory-masonry__item > *,
 :root[data-app-entrance="entering"] .c-directory-masonry__initial-item > * {
+  transform-origin: 50% 100%;
   animation: c-app-entrance-card var(--app-entrance-card) var(--app-entrance-ease) backwards;
   animation-delay: calc(var(--app-entrance-card-delay) + var(--reveal-delay, 0ms) * var(--app-entrance-card-stagger));
 }

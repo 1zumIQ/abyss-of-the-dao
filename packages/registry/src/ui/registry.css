@@ -36,9 +36,9 @@
   transition: var(--content-card-transition);
 }
 
-/* A flat card: a hairline border and a lift on hover or keyboard focus. */
+/* A flat card: a hairline border and a lift on hover or keyboard focus, once the grid has stopped scrolling. */
 @media (hover: hover) and (pointer: fine) {
-  .c-pub-card:is(:hover, :has(:focus-visible)) {
+  .c-pub-card:is(:hover, :has(:focus-visible)):not([data-scrolling] *) {
     border-color: var(--border-content-card-hover);
     transform: var(--content-card-hover-transform);
   }

@@ -444,6 +444,21 @@
   height: 1.375rem;
 }
 
+.c-filter-panel__result-count {
+  display: inline-block;
+}
+
+.c-filter-panel__result-count.is-changed {
+  animation: c-filter-panel-count-in var(--duration-base) var(--ease-out);
+}
+
+@keyframes c-filter-panel-count-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(0.3rem);
+  }
+}
+
 .c-filter-panel__toolbar-meta [data-variant="secondary"] {
   background: var(--secondary);
   color: var(--secondary-foreground);
@@ -622,6 +637,7 @@
     transition: none;
   }
 
+  .c-filter-panel__result-count.is-changed,
   .c-filter-option [data-slot="checkbox"][data-popping],
   .c-character-virtual-grid__featured-label svg {
     animation: none;
@@ -1062,6 +1078,11 @@
   left: 0;
 }
 
+/* No card's content lays out another; the inline transform already makes each host a stacking context. */
+.c-character-virtual-grid__item {
+  contain: layout style;
+}
+
 .c-character-virtual-grid__row-grid {
   position: relative;
   display: grid;
@@ -1162,8 +1183,10 @@
   transition: var(--content-card-transition);
 }
 
+/* Cards passing under a resting pointer stay flat until the scroll stops: each would otherwise start a lift, a border
+   and a shadow it never finishes, repainting on every frame. */
 @media (hover: hover) and (pointer: fine) {
-  .c-character-card:is(:hover, :has(:focus-visible)) {
+  .c-character-card:is(:hover, :has(:focus-visible)):not([data-scrolling] *) {
     background-color: var(--content-card-hover-bg);
     border-color: var(--border-content-card-hover);
     box-shadow: var(--character-card-shadow-hover, 0 1rem 2.25rem color-mix(in srgb, var(--shadow-color) 26%, transparent));
@@ -1225,8 +1248,8 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .c-character-card:hover .c-character-card__open-btn > img,
-  .c-character-card:hover .c-character-card__open-btn > .c-text-avatar {
+  .c-character-card:hover:not([data-scrolling] *) .c-character-card__open-btn > img,
+  .c-character-card:hover:not([data-scrolling] *) .c-character-card__open-btn > .c-text-avatar {
     transform: scale(1.04);
   }
 }

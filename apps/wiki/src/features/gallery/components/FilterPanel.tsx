@@ -81,6 +81,21 @@ function groupValues(group: GalleryFilterGroup): string[] {
   return group.sections.flatMap((section) => section.values);
 }
 
+/** Lifts the count into place when a filter or search changes it; the first count stays still. */
+function ResultCount({ count, children }: Readonly<{ count: number; children: ReactNode }>) {
+  const [shownCount, setShownCount] = useState(count);
+  const [changed, setChanged] = useState(false);
+  if (shownCount !== count) {
+    setShownCount(count);
+    setChanged(true);
+  }
+  return (
+    <span className={cn('c-filter-panel__result-count', changed && 'is-changed')} onAnimationEnd={() => setChanged(false)}>
+      {children}
+    </span>
+  );
+}
+
 export function FilterPanel(props: FilterPanelProps) {
   const t = useTranslations(messages);
   const { activeFilterCount, isCollapsed, sortable = true } = props;
@@ -120,8 +135,10 @@ export function FilterPanel(props: FilterPanelProps) {
           <div className="c-filter-panel__toolbar-status" aria-label={t('filterStatusActions')}>
             <div className="c-filter-panel__toolbar-meta" aria-label={t('filterStatus')}>
               <Badge variant="secondary">
-                {props.resultStatusLabel
-                  ?? t('characterResultsCount', { p0: props.resultCount, p1: props.totalCount })}
+                <ResultCount count={props.resultCount}>
+                  {props.resultStatusLabel
+                    ?? t('characterResultsCount', { p0: props.resultCount, p1: props.totalCount })}
+                </ResultCount>
               </Badge>
               {activeFilterCount > 0 ? (
                 <Badge variant="outline" className="c-filter-panel__active-count">
