@@ -7,7 +7,7 @@ import {
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import { WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE } from '@daoyuan/domain/entry-content/resource';
 
-import { projectPrivateAssetPreview } from './drizzle-persistence-primitives';
+import { projectAssetPreview } from './drizzle-persistence-primitives';
 
 const sha256 = 'a'.repeat(64);
 const row = {
@@ -25,7 +25,7 @@ const row = {
 
 describe('private asset preview projection', () => {
   it('decodes a stored image once with the Domain image schema', () => {
-    expect(projectPrivateAssetPreview(row)).toEqual({
+    expect(projectAssetPreview('private', row)).toEqual({
       store: 'private',
       pathname: row.pathname,
       blobId: row.blobId,
@@ -50,6 +50,6 @@ describe('private asset preview projection', () => {
     ['an image above the normalized edge limit', { width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 }],
     ['an object without an ETag', { etag: null }],
   ])('rejects %s', (_label, overrides) => {
-    expect(projectPrivateAssetPreview({ ...row, ...overrides })).toBeNull();
+    expect(projectAssetPreview('private', { ...row, ...overrides })).toBeNull();
   });
 });

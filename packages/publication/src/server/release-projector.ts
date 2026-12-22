@@ -2,14 +2,16 @@ import 'server-only';
 
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { isWorkshopReplacementEntry, workshopEntryOrderGroup } from '@daoyuan/domain/entry-content/facts';
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import { isExternalWorkshopPackage } from '@daoyuan/domain/resolution/historical-relations';
 import {
-  packageReleaseAuthoringSnapshotCodec,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
 import {
   packageReleaseEntryOrdinal,
   packageReleaseEntrySortKey,
   packageReleasePrivateDataSchema,
+  packageReleaseRelationSortKey,
+  publicationAssetImageMetadata,
   type PackageReleasePrivateData,
   type PackageReleaseEntry,
   type PackageReleaseRelationV1,
@@ -17,6 +19,7 @@ import {
 
 import { createPackageReleaseAuthoringSnapshot } from './authoring-snapshot';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import type { PublicationFinalizationRead } from './persistence';
 
 class PublicationReleaseProjectionError extends Error {
@@ -35,7 +38,7 @@ function projectRelations(
   const manifest = read.build.data.signedManifest.manifest;
   const relations: PackageReleaseRelationV1[] = [];
   const add = (
-    relationKind: 'dependency' | 'conflict',
+    relationKind: WorkshopRelationKind,
     entries: Readonly<Record<string, string>>,
   ) => {
     for (const [targetId, versionRange] of Object.entries(entries)) {
@@ -65,11 +68,10 @@ function projectRelations(
   };
   add('dependency', manifest.payload.dependencies);
   add('conflict', manifest.payload.conflicts);
-  relations.sort((left, right) => {
-    const leftKey = `${left.relationKind === 'dependency' ? '0' : '1'}\0${left.targetId}`;
-    const rightKey = `${right.relationKind === 'dependency' ? '0' : '1'}\0${right.targetId}`;
-    return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
-  });
+  relations.sort((left, right) => compareUtf16CodeUnits(
+    packageReleaseRelationSortKey(left),
+    packageReleaseRelationSortKey(right),
+  ));
   return Object.freeze(relations);
 }
 
@@ -122,7 +124,7 @@ function projectEntries(
   entries.sort((left, right) => {
     const leftKey = packageReleaseEntrySortKey(left);
     const rightKey = packageReleaseEntrySortKey(right);
-    return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
+    return compareUtf16CodeUnits(leftKey, rightKey);
   });
   return Object.freeze(entries);
 }
@@ -143,29 +145,18 @@ export function projectPackageRelease(
 
     const releaseAssets = Object.fromEntries(read.assets.map(({ object }) => [
       object.assetId,
-      {
-        normalizerVersion: object.normalizerVersion,
-        blobId: object.blobId,
-        sha256: object.sha256,
-        mimeType: object.mimeType,
-        width: object.width,
-        height: object.height,
-        byteLength: object.byteLength,
-        blurDataURL: object.blurDataURL,
-      },
+      publicationAssetImageMetadata(object),
     ]));
-    const authoringSnapshot = packageReleaseAuthoringSnapshotCodec.encode(
-      createPackageReleaseAuthoringSnapshot({
-        releaseId: plan.plannedReleaseId,
-        sourceLineage: lineage,
-        environment: plan.environment,
-        submissionContent: read.submissionContent.data,
-        releaseAssets,
-      }),
-    );
+    const authoringSnapshot = createPackageReleaseAuthoringSnapshot({
+      releaseId: plan.plannedReleaseId,
+      sourceLineage: lineage,
+      environment: plan.environment,
+      submissionContent: read.submissionContent.data,
+      releaseAssets,
+    });
     const manifestAssets = read.submissionContent.data.assets;
     const assets = [...read.assets].sort((left, right) => (
-      left.object.assetId < right.object.assetId ? -1 : 1
+      compareUtf16CodeUnits(left.object.assetId, right.object.assetId)
     )).map((ledger) => {
       const destination = ledger.destination;
       const authoringAsset = manifestAssets[ledger.object.assetId];
@@ -183,14 +174,7 @@ export function projectPackageRelease(
         assetId: ledger.object.assetId,
         label: authoringAsset.label,
         virtualPath: authoringAsset.path,
-        normalizerVersion: ledger.object.normalizerVersion,
-        blobId: ledger.object.blobId,
-        sha256: ledger.object.sha256,
-        mimeType: ledger.object.mimeType,
-        width: ledger.object.width,
-        height: ledger.object.height,
-        byteLength: ledger.object.byteLength,
-        blurDataURL: ledger.object.blurDataURL,
+        ...publicationAssetImageMetadata(ledger.object),
       };
     });
 

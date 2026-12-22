@@ -7,7 +7,7 @@ import {
   isCanonicalWorkshopPublicUrlPair,
 } from '@daoyuan/domain/assets/object-url';
 import {
-  readWorkshopBlobWithinLimit,
+  readVerifiedWorkshopBlob,
   type ServerOwnedBlobPathname,
   type PutWorkshopBlobInput,
   type WorkshopBlobAccess,
@@ -152,8 +152,8 @@ const readAndVerify = Effect.fn('publication.read-and-verify')(function* (
     yield* awaitPort(object.stream.cancel());
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
-  const bytes = yield* awaitPort(readWorkshopBlobWithinLimit(object, identity.byteLength));
-  if (bytes.byteLength !== identity.byteLength || sha256(bytes) !== identity.sha256) {
+  const bytes = yield* readVerifiedWorkshopBlob(object, identity);
+  if (bytes === null) {
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
   return Object.freeze({ bytes, metadata: object.metadata });
@@ -251,31 +251,24 @@ const writeAndVerify = Effect.fn('publication.write-and-verify')(function* <Acce
   }
   yield* verifyPublicationObjectStream(readback.stream, identity);
   const { url, etag } = readback.metadata;
-  return {
-    bytes: buffer,
-    metadata: readback.metadata,
-    destination: { pathname, url, etag, contentType, byteLength },
-  };
+  return { pathname, url, etag, contentType, byteLength };
 });
 
-/** Public objects retain the bytes and the verified public download URL. */
+/** Returns where the verified public object is stored, with its public download URL. */
 export const putImmutablePublicationObject = Effect.fn('publication.put-immutable-publication-object')(function* (
   input: ImmutableWrite<'public'>,
 ) {
-  const { bytes, metadata, destination } = yield* writeAndVerify(input);
   return Object.freeze({
-    bytes,
-    metadata,
-    destination: Object.freeze({ ...destination, downloadUrl: input.identity.downloadUrl }),
+    ...yield* writeAndVerify(input),
+    downloadUrl: input.identity.downloadUrl,
   });
 });
 
-/** A private artifact retains only server metadata, never bytes or a signed read capability. */
+/** Returns where the verified private object is stored, never a signed read capability. */
 export const putImmutablePrivatePublicationObject = Effect.fn('publication.put-immutable-private-publication-object')(function* (
   input: ImmutableWrite<'private'>,
 ) {
-  const { metadata, destination } = yield* writeAndVerify(input);
-  return Object.freeze({ metadata, destination: Object.freeze(destination) });
+  return Object.freeze(yield* writeAndVerify(input));
 });
 
 type DeleteVerifiedPublicationObjectResult = Readonly<{

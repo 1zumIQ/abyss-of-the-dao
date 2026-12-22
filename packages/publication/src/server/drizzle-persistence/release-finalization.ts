@@ -1,6 +1,12 @@
 import 'server-only';
 import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import { isCardOwner } from '@daoyuan/content/workshop-identity';
+import {
+  isCardOwner,
+  workshopEntryUuid,
+  workshopEntryId,
+  workshopAssetUuid,
+  workshopAssetId,
+} from '@daoyuan/content/workshop-identity';
 
 import {
   insertFrozenEntryContentReferences,
@@ -21,19 +27,18 @@ import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
 import {
-  normalizedPrivateImageMetadataSchemaV1,
+  readNormalizedImageRow,
   sameNormalizedPrivateImageMetadata,
 } from '@daoyuan/domain/assets';
 import {
-  transitionDisposablePrivateImageToPendingDelete,
+  enqueueDisposablePrivateObjectGc,
 } from '@daoyuan/assets/server/private-image-gc-transition';
-import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
-import type {
-  PackageReleasePrivateData,
-  PackageReleaseEntry,
-  PublicationBuildData,
+import {
+  packageReleaseRelationSortKey,
+  type PackageReleasePrivateData,
+  type PackageReleaseEntry,
+  type PublicationBuildData,
 } from '@daoyuan/publication/domain';
 import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -48,7 +53,6 @@ import {
   workshopPackageVersionWorkflows,
   workshopPackages,
   workshopPublicationAttempts,
-  workshopPublicationBuilds,
   workshopPrivateImageObjects,
   workshopReleasePublicationObjectLineage,
   workshopReleasePublicationObjects,
@@ -59,6 +63,7 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { compareUtf16CodeUnits, compareBinaryText } from '@daoyuan/schema/text';
 
 import type {
   CompletePublicationFinalizationResult,
@@ -70,12 +75,17 @@ import type {
 import { projectPackageRelease } from '../release-projector';
 
 import {
+  existingReleaseLineageColumns,
+  lockedBuildMatches,
+  selectLockedBuildIdentity,
+} from './finalization-read';
+import {
   exactFence,
   failure,
   lockAttempt,
   lockPublicationState,
   mapObject,
-  publicationPlanMatchesLineage,
+  sameSourceLineage,
   success,
   type AttemptRow,
   type ObjectRow,
@@ -87,25 +97,11 @@ import {
  * left out: the immutable rows they belong to are compared by hash.
  */
 const existingReleaseReplayColumns = {
-  releaseId: workshopPackageReleaseLineage.releaseId,
-  releasePublicationId: workshopPackageReleaseLineage.releasePublicationId,
+  ...existingReleaseLineageColumns,
   buildId: workshopPackageReleaseLineage.buildId,
-  approvalDecisionId: workshopPackageReleaseLineage.approvalDecisionId,
-  submissionId: workshopPackageReleaseLineage.submissionId,
-  packageRecordId: workshopPackageReleaseLineage.packageRecordId,
-  workItemId: workshopPackageReleaseLineage.workItemId,
-  snapshotId: workshopPackageReleaseLineage.snapshotId,
-  snapshotHash: workshopPackageReleaseLineage.snapshotHash,
-  validationRunId: workshopPackageReleaseLineage.validationRunId,
-  rulesetVersion: workshopPackageReleaseLineage.rulesetVersion,
-  reportHash: workshopPackageReleaseLineage.reportHash,
-  contentHash: workshopPackageReleaseLineage.contentHash,
-  packageId: workshopPackageReleaseLineage.packageId,
-  version: workshopPackageReleaseLineage.version,
   displayName: workshopPackageReleaseLineage.displayName,
   summary: workshopPackageReleaseLineage.summary,
   tags: workshopPackageReleaseLineage.tags,
-  baseReleaseId: workshopPackageReleaseLineage.baseReleaseId,
   environment: workshopPackageReleaseLineage.environment,
   buildPlanHash: workshopPackageReleaseLineage.buildPlanHash,
   buildHash: workshopPackageReleaseLineage.buildHash,
@@ -166,7 +162,7 @@ function releaseEntryOperationColumns(entry: PackageReleaseEntry) {
 function persistedReleaseEntry(
   row: typeof workshopPackageReleaseEntries.$inferSelect,
 ): Record<string, unknown> {
-  const identity = { entryId: `entry_${row.entryId}`, kind: row.kind };
+  const identity = { entryId: workshopEntryId(row.entryId), kind: row.kind };
   const file = { archivePath: row.archivePath, contentHash: row.contentHash, byteLength: row.byteLength };
   return row.operation === 'replace'
     ? {
@@ -198,7 +194,6 @@ function sameReleaseReplay(
   publication: PublicationStateRow,
 ): boolean {
   const content = release.authoringSnapshot.data.content.data;
-  const lineage = release.sourceLineage;
   const manifest = build.data.signedManifest;
   const buildWire = buildManifestWireSchema.safeParse(build.envelope);
   if (!buildWire.success) return false;
@@ -207,22 +202,10 @@ function sameReleaseReplay(
   return row.releaseId === release.releaseId
     && row.releasePublicationId === release.releasePublicationId
     && row.buildId === build.data.buildId
-    && row.approvalDecisionId === lineage.approvalDecisionId
-    && row.submissionId === lineage.submissionId
-    && row.packageRecordId === lineage.packageRecordId
-    && row.workItemId === lineage.workItemId
-    && row.snapshotId === lineage.snapshotId
-    && row.snapshotHash === lineage.snapshotHash
-    && row.validationRunId === lineage.validationRunId
-    && row.rulesetVersion === lineage.rulesetVersion
-    && row.reportHash === lineage.reportHash
-    && row.contentHash === lineage.contentHash
-    && row.packageId === lineage.packageId
-    && row.version === lineage.version
+    && sameSourceLineage(row, release.sourceLineage)
     && row.displayName === content.package.displayName
     && row.summary === content.summary
     && safeCanonicalJsonEquals(persistedTags.data, content.tags)
-    && row.baseReleaseId === lineage.baseReleaseId
     && row.environment === release.environment
     && row.buildPlanHash === publication.inputHash
     && row.buildHash === build.hash
@@ -290,17 +273,11 @@ const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projecti
     targetId: relation.targetId,
     targetPackageRecordId: relation.targetPackageRecordId,
     versionRange: relation.versionRange,
-  })).sort((left, right) => {
-    const leftKey = `${left.relationKind}\0${left.targetId}`;
-    const rightKey = `${right.relationKind}\0${right.targetId}`;
-    return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
-  });
-  const expectedRelations = [...release.relations].sort((left, right) => {
-    const leftKey = `${left.relationKind}\0${left.targetId}`;
-    const rightKey = `${right.relationKind}\0${right.targetId}`;
-    return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
-  });
-  if (!safeCanonicalJsonEquals(persistedRelations, expectedRelations)) return false;
+  })).sort((left, right) => compareUtf16CodeUnits(
+    packageReleaseRelationSortKey(left),
+    packageReleaseRelationSortKey(right),
+  ));
+  if (!safeCanonicalJsonEquals(persistedRelations, release.relations)) return false;
 
   const entryRows = yield* awaitPort(transaction.select().from(
     workshopPackageReleaseEntries,
@@ -312,9 +289,7 @@ const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projecti
     packageRecordId !== release.sourceLineage.packageRecordId
   ))) return false;
   const persistedEntries = entryRows.map(persistedReleaseEntry);
-  const expectedEntries = [...release.entries].sort((left, right) => (
-    left.entryId < right.entryId ? -1 : left.entryId > right.entryId ? 1 : 0
-  ));
+  const expectedEntries = [...release.entries].sort((left, right) => compareUtf16CodeUnits(left.entryId, right.entryId));
   if (!safeCanonicalJsonEquals(persistedEntries, expectedEntries)) return false;
 
   yield* awaitPort(transaction.select({
@@ -341,7 +316,7 @@ const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projecti
     url: asset.url,
     downloadUrl: asset.downloadUrl,
     etag: asset.etag,
-    assetId: `asset_${asset.assetId}`,
+    assetId: workshopAssetId(asset.assetId),
     label: asset.label,
     virtualPath: asset.virtualPath,
     normalizerVersion: asset.normalizerVersion,
@@ -353,9 +328,7 @@ const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projecti
     byteLength: asset.byteLength,
     blurDataURL: asset.blurDataUrl,
   }));
-  const expectedAssets = [...release.assets].sort((left, right) => (
-    left.assetId < right.assetId ? -1 : left.assetId > right.assetId ? 1 : 0
-  )).map(({ contentType: _contentType, ...asset }) => asset);
+  const expectedAssets = [...release.assets].sort((left, right) => compareUtf16CodeUnits(left.assetId, right.assetId)).map(({ contentType: _contentType, ...asset }) => asset);
   return safeCanonicalJsonEquals(persistedAssets, expectedAssets);
 });
 
@@ -412,14 +385,7 @@ function sameVerifiedReleaseObjectInventory(
           && ledger.destination.etag === asset.etag
           && ledger.destination.contentType === asset.contentType
           && ledger.object.assetId === asset.assetId
-          && ledger.object.normalizerVersion === asset.normalizerVersion
-          && ledger.object.blobId === asset.blobId
-          && ledger.object.sha256 === asset.sha256
-          && ledger.object.mimeType === asset.mimeType
-          && ledger.object.width === asset.width
-          && ledger.object.height === asset.height
-          && ledger.object.byteLength === asset.byteLength
-          && ledger.object.blurDataURL === asset.blurDataURL;
+          && sameNormalizedPrivateImageMetadata(ledger.object, asset);
       }));
   } catch (cause) {
     return failure('data_integrity', cause);
@@ -539,17 +505,8 @@ const lockRevisedSubmissionPrivateImageReleasePlan = Effect.fn('publication.lock
     [asset.assetId, asset]
   )));
   return Object.freeze(references.flatMap((reference) => {
-    const publicAsset = publicAssetById.get(`asset_${reference.assetId}`);
-    const objectMetadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
-      normalizerVersion: reference.normalizerVersion,
-      blobId: reference.objectBlobId,
-      sha256: reference.sha256,
-      mimeType: reference.mimeType,
-      width: reference.width,
-      height: reference.height,
-      byteLength: reference.byteLength,
-      blurDataURL: reference.blurDataURL,
-    });
+    const publicAsset = publicAssetById.get(workshopAssetId(reference.assetId));
+    const objectMetadata = readNormalizedImageRow({ ...reference, blobId: reference.objectBlobId });
     const servedByRelease = publicAsset !== undefined
       && reference.packageRecordId === release.sourceLineage.packageRecordId
       && reference.environment === release.environment
@@ -615,7 +572,7 @@ const lockSubmissionPrivateImageReleasePlan = Effect.fn('publication.lock-submis
   if (references.length !== frozenPrivateAssets.length) return null;
 
   const referenceByAssetId = new Map(references.map((reference) => (
-    [`asset_${reference.assetId}`, reference]
+    [workshopAssetId(reference.assetId), reference]
   )));
   const publicAssetById = new Map(release.assets.map((asset) => (
     [asset.assetId, asset]
@@ -624,16 +581,7 @@ const lockSubmissionPrivateImageReleasePlan = Effect.fn('publication.lock-submis
     const reference = referenceByAssetId.get(assetId);
     const publicAsset = publicAssetById.get(assetId);
     const objectMetadata = reference
-      ? normalizedPrivateImageMetadataSchemaV1.safeParse({
-          normalizerVersion: reference.normalizerVersion,
-          blobId: reference.objectBlobId,
-          sha256: reference.sha256,
-          mimeType: reference.mimeType,
-          width: reference.width,
-          height: reference.height,
-          byteLength: reference.byteLength,
-          blurDataURL: reference.blurDataURL,
-        })
+      ? readNormalizedImageRow({ ...reference, blobId: reference.objectBlobId })
       : null;
     if (
       !reference
@@ -727,19 +675,14 @@ const releaseSubmissionPrivateImageOwners = Effect.fn('publication.release-submi
     if (object.unreferencedAt === null) {
       throw new Error('Workshop released private object has no unreferenced time');
     }
-    const pendingDelete = yield* transitionDisposablePrivateImageToPendingDelete(
-      transaction,
-      object.privateObjectId,
-      object.unreferencedAt,
-    );
-    if (!pendingDelete) {
+    const scheduled = yield* enqueueDisposablePrivateObjectGc(transaction, {
+      privateObjectId: object.privateObjectId,
+      transitionedAt: object.unreferencedAt,
+      outboxId: uuidV7(),
+    });
+    if (!scheduled) {
       throw new Error('Workshop successful Submission private object could not enter GC');
     }
-    const scheduled = yield* awaitPort(scheduleAssetGcCleanup(transaction, {
-      outboxId: uuidV7(),
-      privateObjectId: pendingDelete.privateObjectId,
-      availableAt: pendingDelete.pendingDeleteAt,
-    }));
     cleanupOutboxIds.push(scheduled.outboxId);
   }
   return Object.freeze(cleanupOutboxIds);
@@ -823,19 +766,15 @@ const lockReleaseFinalizationContext = Effect.fn('publication.lock-release-final
   )) return failure('fence_lost');
   // Builds are insert-only (workshop_guard_publication_build), so the build
   // readFinalization verified in full stands for the locked row it names.
-  const [lockedBuild] = yield* awaitPort(transaction.select({
-    buildId: workshopPublicationBuilds.buildId,
-    buildHash: workshopPublicationBuilds.buildHash,
-  }).from(workshopPublicationBuilds).where(eq(
-    workshopPublicationBuilds.releasePublicationId,
+  const [lockedBuild] = yield* awaitPort(selectLockedBuildIdentity(
+    transaction,
     record.fence.releasePublicationId,
-  )).for('update'));
+  ));
   if (
-    lockedBuild?.buildHash !== finalization.build.hash
-    || lockedBuild.buildId !== finalization.build.data.buildId
+    !lockedBuild
+    || !lockedBuildMatches(finalization.build, publication, lockedBuild)
     || finalization.build.data.buildPlanHash !== publication.inputHash
     || publication.plannedReleaseId !== release.releaseId
-    || !publicationPlanMatchesLineage(publication, finalization.build.data.buildPlan.data)
     || finalization.submissionContent.hash !== publication.contentHash
   ) return failure('data_integrity');
   return success(Object.freeze({
@@ -952,7 +891,7 @@ const materializeVerifiedRelease = Effect.fn('publication.materialize-verified-r
       release.entries.map((entry) => ({
         releaseId: release.releaseId,
         packageRecordId: lineage.packageRecordId,
-        entryId: entry.entryId.slice('entry_'.length),
+        entryId: workshopEntryUuid(entry.entryId),
         kind: entry.kind,
         ...releaseEntryOperationColumns(entry),
         archivePath: entry.archivePath,
@@ -966,7 +905,7 @@ const materializeVerifiedRelease = Effect.fn('publication.materialize-verified-r
       release.assets.map((asset) => ({
         releaseId: release.releaseId,
         packageRecordId: lineage.packageRecordId,
-        assetId: asset.assetId.slice('asset_'.length),
+        assetId: workshopAssetUuid(asset.assetId),
         objectId: asset.objectId,
         label: asset.label,
         virtualPath: asset.virtualPath,

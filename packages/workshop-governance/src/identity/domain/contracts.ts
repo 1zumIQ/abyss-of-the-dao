@@ -1,9 +1,24 @@
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { discordPublicDisplayNameSchema } from '@daoyuan/auth/contracts';
 import { z } from 'zod';
 
 export const WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES = 16 * 1024 * 1024;
+
+/**
+ * The quota allocation of a package's unpublished content: a MOD charges its
+ * bytes to the package owner, a DLC charges nobody and records no bytes.
+ */
+export function unpublishedContentCharge(
+  target: Readonly<{ packageType: WorkshopPackageType; ownerProfileId: string | null }>,
+  payloadBytes: number,
+): Readonly<{ contentOwnerProfileId: string | null; contentBytes: number }> {
+  return target.packageType === 'mod'
+    ? { contentOwnerProfileId: target.ownerProfileId, contentBytes: payloadBytes }
+    : { contentOwnerProfileId: null, contentBytes: 0 };
+}
+
 export const workshopProfileIdSchema = z.uuidv7();
 export const workshopRoleGrantIdSchema = z.uuidv7();
 export const workshopSecurityAuditEventIdSchema = z.uuidv7();

@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
-import type { VerifiedAuthSession } from '@daoyuan/auth/contracts';
+import { deriveDiscordPublicDisplayName, type VerifiedAuthSession } from '@daoyuan/auth/contracts';
 import { createDiscordPublicAvatarUrl } from '@daoyuan/schema/discord-avatar';
 import { readVerifiedAuthSessionContext } from '@daoyuan/auth/server/principal';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
@@ -23,7 +23,7 @@ import {
   type WorkshopIdentityKeyConfig,
 } from './config';
 import {
-  deriveDiscordSubjectKeyCandidates,
+  deriveDiscordSubjectKeys,
 } from './identifiers';
 import {
   assertAuthSessionKeyIsIndependent,
@@ -32,7 +32,7 @@ import { verifyWorkshopOperatorBearer } from './operator-credential';
 import type { WorkshopOperatorReadOnlyActors } from './operator-profile';
 import type {
   WorkshopProfileLookup,
-  WorkshopReadOnlyActorOutcome,
+  WorkshopActorOutcome,
   WorkshopReadOnlyProfileCallback,
   WorkshopReadOnlyProfilePersistence,
 } from './profile-persistence';
@@ -48,7 +48,7 @@ export type WorkshopIdentityClock = () => Date;
 
 const systemClock: WorkshopIdentityClock = () => new Date();
 
-export type { WorkshopReadOnlyActorOutcome } from './profile-persistence';
+export type { WorkshopActorOutcome } from './profile-persistence';
 
 export type WorkshopReadOnlyIdentityService<Transaction> = Readonly<{
   readActor: (
@@ -61,7 +61,7 @@ export type WorkshopReadOnlyIdentityService<Transaction> = Readonly<{
     config: WorkshopIdentityKeyConfig,
     callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
     signal?: AbortSignal,
-  ) => Promise<WorkshopReadOnlyActorOutcome<Result> | null>;
+  ) => Promise<WorkshopActorOutcome<Result> | null>;
 }>;
 
 export type WorkshopReadOnlyRequestIdentity<Transaction> = Readonly<{
@@ -73,7 +73,7 @@ export type WorkshopReadOnlyRequestIdentity<Transaction> = Readonly<{
     request: Request,
     callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
     environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopReadOnlyActorOutcome<Result> | null>;
+  ) => Promise<WorkshopActorOutcome<Result> | null>;
 }>;
 
 // The actor, presence check and RSC scope key must agree on the same verified cookie.
@@ -133,12 +133,15 @@ export function createWorkshopIdentityLookup(
   session: VerifiedAuthSession;
   lookup: WorkshopProfileLookup;
 }> {
+  const discordSubjectKeys = deriveDiscordSubjectKeys(session.principal.subject, config);
   return Object.freeze({
     session,
     lookup: Object.freeze({
       discordAccountId: session.principal.subject,
-      candidates: deriveDiscordSubjectKeyCandidates(session.principal.subject, config),
+      activeDiscordSubjectKey: discordSubjectKeys.active,
+      discordSubjectKeys: discordSubjectKeys.all,
       identitySnapshot: session.identitySnapshot,
+      publicDisplayName: deriveDiscordPublicDisplayName(session.identitySnapshot),
       publicAvatarUrl: createDiscordPublicAvatarUrl(session.principal.subject, session.identitySnapshot.avatarHash),
       identitySnapshotObservedAt: new Date(session.issuedAt * 1_000),
       requestObservedAt: now(),
@@ -154,20 +157,14 @@ export function createWorkshopReadOnlyIdentityService<Transaction>(
     readActor(rawSession, config, signal) {
       return runPromise(Effect.gen(function* () {
         const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-        const resolution = yield* settledPortStep((stop) => persistence.findProfile(lookup, stop));
-        return resolution?.actor ?? null;
+        return yield* settledPortStep((stop) => persistence.findProfile(lookup, stop));
       }), { signal });
     },
 
     withReadOnlyActor(rawSession, config, callback, signal) {
       return runPromise(Effect.gen(function* () {
         const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-        const outcome = yield* settledPortStep((stop) => persistence.withReadOnlyProfile(lookup, callback, stop));
-        if (!outcome) return null;
-        return Object.freeze({
-          actor: outcome.resolution.actor,
-          result: outcome.result,
-        });
+        return yield* settledPortStep((stop) => persistence.withReadOnlyProfile(lookup, callback, stop));
       }), { signal });
     },
   });

@@ -45,8 +45,6 @@ function requestIdentity(
       events.push('committed');
       return {
         actor: mutationActor,
-        created: false,
-        lookupKeyRotated: false,
         result: decision.value,
       };
     },
@@ -69,13 +67,10 @@ describe('Workshop image asset request cleanup handoffs', () => {
     });
 
     await expect(operations.beginUpload(request, {
-      schemaVersion: 1,
-      data: {
-        draftId,
-        clientRequestId,
-        declaredByteLength: 128,
-        declaredMediaType: 'image/png',
-      },
+      draftId,
+      clientRequestId,
+      declaredByteLength: 128,
+      declaredMediaType: 'image/png',
     }, environment)).rejects.toMatchObject({ code: 'PROFILE_BANNED' });
     expect(beginUpload).not.toHaveBeenCalled();
     expect(deferCleanupOutbox).not.toHaveBeenCalled();
@@ -119,13 +114,10 @@ describe('Workshop image asset request cleanup handoffs', () => {
     });
 
     const response = await operations.beginUpload(request, {
-      schemaVersion: 1,
-      data: {
-        draftId,
-        clientRequestId,
-        declaredByteLength: 128,
-        declaredMediaType: 'image/png',
-      },
+      draftId,
+      clientRequestId,
+      declaredByteLength: 128,
+      declaredMediaType: 'image/png',
     }, environment);
 
     expect(beginUpload).toHaveBeenCalledWith(transaction, expect.objectContaining({
@@ -182,13 +174,10 @@ describe('Workshop image asset request cleanup handoffs', () => {
     });
 
     const response = await operations.attachImage(request, {
-      schemaVersion: 1,
-      data: {
-        draftId,
-        uploadIntentId,
-        expectedRevision: 1,
-        operation: { kind: 'replace', assetId },
-      },
+      draftId,
+      uploadIntentId,
+      expectedRevision: 1,
+      operation: { kind: 'replace', assetId },
     }, environment);
 
     expect(response).toEqual({
@@ -220,10 +209,7 @@ describe('Workshop image asset request cleanup handoffs', () => {
       deferCleanupOutbox,
     });
 
-    const response = await operations.cancelUpload(request, {
-      schemaVersion: 1,
-      data: { uploadIntentId },
-    }, environment);
+    const response = await operations.cancelUpload(request, { uploadIntentId }, environment);
 
     expect(cancelUpload).toHaveBeenCalledWith(transaction, {
       actor,

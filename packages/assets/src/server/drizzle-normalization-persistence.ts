@@ -36,7 +36,7 @@ import {
   readAuthorizedDraftPackageScope,
   lockMaintenanceLedgers,
   lockNormalizationSettlementIntent,
-  lockUsage,
+  lockUploadScope,
   mapPrivateObject,
   markIntentFailed,
   markIntentReady,
@@ -107,7 +107,8 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
         });
         if (result.status === 'not_found') return rejection('UPLOAD_INTENT_NOT_FOUND');
         if (result.status !== 'completed') return failure('UPLOAD_INTENT_STATE_CONFLICT');
-        return success(Object.freeze({ gcOutboxId: result.gcOutboxId }));
+        // A reserved upload never planned an object, so its expiry schedules no GC.
+        return success(null);
       }));
     },
 
@@ -117,24 +118,14 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
           eq(workshopImageUploadIntents.resourceKind, 'image'));
         if (!preliminaryIntent) return rejection('UPLOAD_INTENT_NOT_FOUND');
         if (preliminaryIntent.draftId === null) return rejection('DRAFT_NOT_EDITABLE');
-        let usage: Effect.Success<ReturnType<typeof lockUsage>> | undefined;
-        const scope = yield* lockEditableDraftScope(
-          transaction,
-          drafts,
-          record.actor,
-          preliminaryIntent.draftId,
-          lockedScope => Effect.gen(function* () {
-            usage = yield* lockUsage(transaction, effectivePrivateResourceOwner(record.actor, lockedScope));
-            return usage !== undefined;
-          }),
-        );
-        if (
-          !scope
-          || scope.packageRecordId !== preliminaryIntent.packageRecordId
-          || !usage
-        ) {
+        const lockedScope = yield* lockUploadScope(transaction, drafts, {
+          actor: record.actor,
+          draftId: preliminaryIntent.draftId,
+        });
+        if (lockedScope?.scope.packageRecordId !== preliminaryIntent.packageRecordId) {
           return failure('DRAFT_NOT_EDITABLE');
         }
+        const { scope, usage } = lockedScope;
         const locked = yield* lockReservedUpload(transaction, record, scope, preliminaryIntent.draftId, record.claimedAt);
         if (!locked.ok) return locked;
         const intent = locked.value;

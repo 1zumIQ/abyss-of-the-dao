@@ -1,12 +1,13 @@
 import 'server-only';
 
-import semver from 'semver';
-
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  releaseVersionOrder,
+  timestampMilliseconds,
+  type WorkshopDatabaseTransaction,
+} from '@daoyuan/database/workshop/contract';
 import { WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS } from '@daoyuan/domain/entry-content/facts';
 import {
   type WorkshopPackageReleaseGovernanceCursorV1,
-  workshopPackageReleaseGovernanceItemSchemaV1,
   workshopPackageReleaseGovernancePackageSchemaV1,
   workshopPackageReleaseGovernanceReadModelSchemaV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
@@ -32,39 +33,17 @@ import { alias } from 'drizzle-orm/pg-core';
 import * as Effect from 'effect/Effect';
 import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
-import { firstPublishedAtMilliseconds, latestReleaseOfPackage } from './drizzle-governance-persistence';
+import { latestReleaseOfPackage } from '@daoyuan/workshop-governance/identity/server/latest-release';
+import { publisherReferenceColumns } from '@daoyuan/workshop-governance/identity/server/publisher-reference';
+
+import { firstPublishedAtMilliseconds } from './drizzle-governance-persistence';
 import type { WorkshopPackageReleaseReadPersistence } from './persistence';
 
-const packageAvailabilityUpdatedAtMilliseconds = sql<Date>`date_trunc(
-  'milliseconds', ${workshopPackages.availabilityUpdatedAt}
-)`.mapWith(workshopPackages.availabilityUpdatedAt);
-
-const releasePublishedAtMilliseconds = sql<Date>`date_trunc(
-  'milliseconds', ${workshopPackageReleases.publishedAt}
-)`.mapWith(workshopPackageReleases.publishedAt);
-
-const releaseAvailabilityUpdatedAtMilliseconds = sql<Date>`date_trunc(
-  'milliseconds', ${workshopPackageReleases.availabilityUpdatedAt}
-)`.mapWith(workshopPackageReleases.availabilityUpdatedAt);
+const releasePublishedAtMilliseconds = timestampMilliseconds(workshopPackageReleases.publishedAt);
 
 const ownerProfile = alias(workshopPublisherProfiles, 'release_governance_owner');
 const unlistedByProfile = alias(workshopPublisherProfiles, 'release_governance_unlisted_by');
 const withdrawnByProfile = alias(workshopPublisherProfiles, 'release_governance_withdrawn_by');
-
-/** An account a version page names, or null when the joined profile is absent. */
-function publisherReference(profile: Readonly<{
-  publisherId: string | null;
-  displayName: string | null;
-  username: string | null;
-}>) {
-  return profile.publisherId === null
-    ? null
-    : {
-      publisherId: profile.publisherId,
-      displayName: profile.displayName,
-      username: profile.username,
-    };
-}
 
 function releaseCursorCondition(cursor: WorkshopPackageReleaseGovernanceCursorV1 | null): SQL | undefined {
   if (!cursor) return undefined;
@@ -87,8 +66,7 @@ const readWikiEntryCount = Effect.fn('governance.read-wiki-entry-count')(functio
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
 ): Effect.fn.Return<number, unknown> {
-  const releases = yield* awaitPort(transaction.select({
-    version: workshopPackageReleases.version,
+  const [highest] = yield* awaitPort(transaction.select({
     entryCount: sql<number>`(count(${workshopPackageReleaseEntries.entryId}))::integer`,
   }).from(workshopPackageReleases).leftJoin(
     workshopPackageReleaseEntries,
@@ -100,37 +78,31 @@ const readWikiEntryCount = Effect.fn('governance.read-wiki-entry-count')(functio
   ).where(and(
     eq(workshopPackageReleases.packageRecordId, packageRecordId),
     isNull(workshopPackageReleases.yankedAt),
-  )).groupBy(workshopPackageReleases.releaseId));
-  let highest: (typeof releases)[number] | undefined;
-  for (const release of releases) {
-    if (highest === undefined || semver.gt(release.version, highest.version)) highest = release;
-  }
+  )).groupBy(workshopPackageReleases.releaseId)
+    .orderBy(desc(releaseVersionOrder(workshopPackageReleases.version)))
+    .limit(1));
   return highest?.entryCount ?? 0;
 });
 
-/** The work a work page heads with, or null when the published package does not exist. */
-const readPackage = Effect.fn('governance.read-package')(function* (
+/** The work a work page heads with as stored, or null when the published package does not exist. */
+const selectPackage = Effect.fn('governance.select-package')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
 ) {
   const latestRelease = latestReleaseOfPackage(transaction);
-  const [packageRow] = yield* awaitPort(transaction.select({
+  const [row] = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
     packageId: workshopPackages.packageId,
     packageType: workshopPackages.type,
     title: latestRelease.displayName,
     latestVersion: latestRelease.version,
     releaseCount: latestRelease.releaseCount,
-    ownerPublisherId: ownerProfile.publisherId,
-    ownerDisplayName: ownerProfile.lastKnownDisplayName,
-    ownerUsername: ownerProfile.lastKnownUsername,
+    publisher: publisherReferenceColumns(ownerProfile),
     firstPublishedAt: firstPublishedAtMilliseconds,
     deletedAt: workshopPackages.deletedAt,
-    unlistedByPublisherId: unlistedByProfile.publisherId,
-    unlistedByDisplayName: unlistedByProfile.lastKnownDisplayName,
-    unlistedByUsername: unlistedByProfile.lastKnownUsername,
+    unlistedBy: publisherReferenceColumns(unlistedByProfile),
     availabilityRevision: workshopPackages.availabilityRevision,
-    availabilityUpdatedAt: packageAvailabilityUpdatedAtMilliseconds,
+    availabilityUpdatedAt: workshopPackages.availabilityUpdatedAt,
   }).from(workshopPackages)
     .innerJoinLateral(latestRelease, sql`true`)
     .leftJoin(ownerProfile, eq(ownerProfile.profileId, workshopPackages.ownerProfileId))
@@ -141,39 +113,24 @@ const readPackage = Effect.fn('governance.read-package')(function* (
     .where(and(
       eq(workshopPackages.packageRecordId, packageRecordId),
       isNotNull(workshopPackages.firstPublishedAt),
-      isNotNull(workshopPackages.packageId),
     )).limit(1));
-  if (
-    packageRow === undefined
-    || packageRow.packageId === null
-    || packageRow.firstPublishedAt === null
-  ) {
-    return null;
-  }
-
-  return workshopPackageReleaseGovernancePackageSchemaV1.parse({
-    packageRecordId: packageRow.packageRecordId,
-    packageId: packageRow.packageId,
-    packageType: packageRow.packageType,
-    title: packageRow.title,
-    publisher: publisherReference({
-      publisherId: packageRow.ownerPublisherId,
-      displayName: packageRow.ownerDisplayName,
-      username: packageRow.ownerUsername,
-    }),
-    firstPublishedAt: packageRow.firstPublishedAt.toISOString(),
-    latestVersion: packageRow.latestVersion,
-    releaseCount: packageRow.releaseCount,
+  if (!row) return null;
+  return {
+    ...row,
+    firstPublishedAt: row.firstPublishedAt.toISOString(),
     wikiEntryCount: yield* readWikiEntryCount(transaction, packageRecordId),
-    availability: packageRow.deletedAt === null ? 'available' : 'withdrawn',
-    availabilityRevision: packageRow.availabilityRevision,
-    availabilityUpdatedAt: packageRow.availabilityUpdatedAt.toISOString(),
-    unlistedBy: publisherReference({
-      publisherId: packageRow.unlistedByPublisherId,
-      displayName: packageRow.unlistedByDisplayName,
-      username: packageRow.unlistedByUsername,
-    }),
-  });
+    availability: row.deletedAt === null ? 'available' : 'withdrawn',
+    availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
+  };
+});
+
+const readPackage = Effect.fn('governance.read-package')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  packageRecordId: string,
+) {
+  const row = yield* selectPackage(transaction, packageRecordId);
+  // The one validation of this read model; the service sends it as is.
+  return row === null ? null : workshopPackageReleaseGovernancePackageSchemaV1.parse(row);
 });
 
 /** The record ID of the published work with this package ID, or null when none is published. */
@@ -199,7 +156,7 @@ const readPackageReleases = Effect.fn('governance.read-package-releases')(functi
     ]
   >[2],
 ) {
-  const packageSummary = yield* readPackage(transaction, packageRecordId);
+  const packageSummary = yield* selectPackage(transaction, packageRecordId);
   if (packageSummary === null) return null;
 
   const releaseRows = yield* awaitPort(transaction.select({
@@ -207,11 +164,9 @@ const readPackageReleases = Effect.fn('governance.read-package-releases')(functi
     version: workshopPackageReleases.version,
     publishedAt: releasePublishedAtMilliseconds,
     yankedAt: workshopPackageReleases.yankedAt,
-    withdrawnByPublisherId: withdrawnByProfile.publisherId,
-    withdrawnByDisplayName: withdrawnByProfile.lastKnownDisplayName,
-    withdrawnByUsername: withdrawnByProfile.lastKnownUsername,
+    withdrawnBy: publisherReferenceColumns(withdrawnByProfile),
     availabilityRevision: workshopPackageReleases.availabilityRevision,
-    availabilityUpdatedAt: releaseAvailabilityUpdatedAtMilliseconds,
+    availabilityUpdatedAt: workshopPackageReleases.availabilityUpdatedAt,
   }).from(workshopPackageReleases).leftJoin(
     withdrawnByProfile,
     eq(withdrawnByProfile.profileId, workshopPackageReleases.yankedByProfileId),
@@ -223,23 +178,15 @@ const readPackageReleases = Effect.fn('governance.read-package-releases')(functi
     desc(workshopPackageReleases.releaseId),
   ).limit(query.limit + 1));
 
-  const page = releaseRows.slice(0, query.limit).map((row) => (
-    workshopPackageReleaseGovernanceItemSchemaV1.parse({
-      releaseId: row.releaseId,
-      version: row.version,
-      publishedAt: row.publishedAt.toISOString(),
-      availability: row.yankedAt === null ? 'available' : 'yanked',
-      availabilityRevision: row.availabilityRevision,
-      availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
-      withdrawnBy: publisherReference({
-        publisherId: row.withdrawnByPublisherId,
-        displayName: row.withdrawnByDisplayName,
-        username: row.withdrawnByUsername,
-      }),
-    })
-  ));
+  const page = releaseRows.slice(0, query.limit).map((row) => ({
+    ...row,
+    publishedAt: row.publishedAt.toISOString(),
+    availability: row.yankedAt === null ? 'available' : 'yanked',
+    availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
+  }));
   const last = releaseRows.length > query.limit ? page.at(-1) : undefined;
 
+  // The one validation of this read model; the service and route send it as is.
   return workshopPackageReleaseGovernanceReadModelSchemaV1.parse({
     package: packageSummary,
     items: page,

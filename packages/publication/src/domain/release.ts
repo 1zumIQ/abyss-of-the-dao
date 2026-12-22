@@ -1,4 +1,5 @@
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
 import {
   createVersionedEnvelopeCodec,
   createEnvelopeSchema,
@@ -13,13 +14,13 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
-import { semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   packageIdSchemaV1,
   assetIdSchema,
   assetPathSchemaV1,
   entryIdSchema,
   sha256Schema,
+  workshopRelationKindSchema,
 } from '@daoyuan/domain/mod-content/primitives';
 import {
   byWorkshopEntryContentVersion,
@@ -96,7 +97,7 @@ import {
 const PackageReleaseSchemaVersion = 7 as const;
 
 const packageReleaseRelationIdentityShapeV1 = {
-  relationKind: z.enum(['dependency', 'conflict']),
+  relationKind: workshopRelationKindSchema,
   versionRange: semverRangeSchema,
 } as const;
 
@@ -234,8 +235,9 @@ const packageReleaseAssetMetadataSchemaV1 = z.strictObject({
   }
 });
 
-function relationSortKey(
-  relation: z.infer<typeof packageReleaseRelationSchemaV1>,
+/** The canonical order of a release's relations: dependencies first, then by target. */
+export function packageReleaseRelationSortKey(
+  relation: Pick<z.infer<typeof packageReleaseRelationSchemaV1>, 'relationKind' | 'targetId'>,
 ): string {
   const kind = relation.relationKind === 'dependency' ? '0' : '1';
   return `${kind}\u0000${relation.targetId}`;
@@ -453,7 +455,7 @@ function refinePackageReleasePrivateDataSchemaV1(release: (
     });
   }
 
-  if (!isStrictlySorted(release.relations, relationSortKey)) {
+  if (!isStrictlySorted(release.relations, packageReleaseRelationSortKey)) {
     context.addIssue({
       code: 'custom',
       path: ['relations'],

@@ -28,12 +28,7 @@ import {
   workshopPackageReleases,
   workshopReleasePublications,
 } from './publication';
-import { jsSafeNonnegativeIntegerCheck, jsSafePositiveIntegerCheck } from './shared';
-
-const registryPublicStoreCheck = (environment: unknown, storeIdentity: unknown) => sql`(
-  (${environment} = 'production' and ${storeIdentity} = 'workshop-blob-public')
-  or (${environment} = 'preview' and ${storeIdentity} = 'workshop-preview-blob-public')
-)`;
+import { jsSafeNonnegativeIntegerCheck, jsSafePositiveIntegerCheck, publicStoreIdentityCheck } from './shared';
 
 /**
  * Registry generations are global inside one environment database and may exceed
@@ -251,7 +246,7 @@ export const workshopRegistryObjects = pgTable(
     check(
       'workshop_registry_objects_environment',
       sql`${table.trustDomain} = ${table.environment}::text
-        and ${registryPublicStoreCheck(table.environment, table.storeIdentity)}`,
+        and ${publicStoreIdentityCheck(table.environment, table.storeIdentity)}`,
     ),
     check(
       'workshop_registry_objects_identity',

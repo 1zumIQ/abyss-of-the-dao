@@ -1,38 +1,31 @@
-import { discordPublicAvatarUrlSchema } from '@daoyuan/schema/discord-avatar';
 import 'server-only';
 
 import {
   workshopActorSchema,
   WorkshopIdentityError,
   type WorkshopActor,
+  type WorkshopProfileStatus,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_PROFILE_ROW_LOCK,
   workshopPublisherProfiles,
   workshopRoleGrants,
 } from '@daoyuan/database/workshop/schema';
-import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
-import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import {
-  authIdentitySnapshotSchema,
-  deriveDiscordPublicDisplayName,
-  discordSubjectSchema,
-  type AuthIdentitySnapshot,
-} from '@daoyuan/auth/contracts';
+  WORKSHOP_READ_SNAPSHOT,
+  type WorkshopDatabaseExecutor,
+  type WorkshopDatabaseTransaction,
+} from '@daoyuan/database/workshop/contract';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { and, asc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, onDatabase, settledPortStep } from '@daoyuan/effect-kit/ports';
 
-import {
-  discordSubjectKeySchema,
-  type DerivedDiscordSubjectKeyCandidate,
-} from './identifiers';
 import type {
   WorkshopProfileLookup,
   WorkshopReadOnlyProfileCallback,
-  WorkshopReadOnlyProfileOutcome,
+  WorkshopActorOutcome,
   WorkshopReadOnlyProfilePersistence,
 } from './profile-persistence';
 import { inProfileTransaction } from './profile-transaction';
@@ -40,7 +33,7 @@ import { inProfileTransaction } from './profile-transaction';
 export type WorkshopActorProfileRow = Readonly<{
   profileId: string;
   publisherId: string;
-  status: 'active' | 'banned';
+  status: WorkshopProfileStatus;
 }>;
 
 export type WorkshopProfileRow = WorkshopActorProfileRow & Readonly<{
@@ -58,65 +51,10 @@ export type WorkshopProfileRow = WorkshopActorProfileRow & Readonly<{
   lastSeenAt: Date;
 }>;
 
-type ValidatedWorkshopProfileLookup = Readonly<{
-  discordAccountId: string;
-  candidates: readonly DerivedDiscordSubjectKeyCandidate[];
-  activeDiscordSubjectKey: string;
-  identitySnapshot: AuthIdentitySnapshot;
-  publicDisplayName: string;
-  publicAvatarUrl: string | null;
-  identitySnapshotObservedAt: Date;
-  requestObservedAt: Date;
-}>;
-
 export type WorkshopReadOnlyProfileResolution = Readonly<{
   actor: WorkshopActor;
   profile: WorkshopProfileRow;
 }>;
-
-export function validateWorkshopProfileLookup(
-  lookup: WorkshopProfileLookup,
-): ValidatedWorkshopProfileLookup {
-  const candidates = lookup.candidates.map((candidate) => Object.freeze({
-    keyVersion: candidate.keyVersion,
-    discordSubjectKey: discordSubjectKeySchema.parse(candidate.discordSubjectKey),
-    isActive: candidate.isActive,
-  }));
-  const activeCandidates = candidates.filter((candidate) => candidate.isActive);
-  const candidateKeys = candidates.map((candidate) => candidate.discordSubjectKey);
-  if (
-    activeCandidates.length !== 1
-    || candidates[0]?.isActive !== true
-    || new Set(candidateKeys).size !== candidateKeys.length
-  ) {
-    throw new WorkshopIdentityError(
-      'IDENTITY_CONFLICT',
-      'Workshop identity lookup keys are inconsistent',
-    );
-  }
-  if (
-    !(lookup.identitySnapshotObservedAt instanceof Date)
-    || Number.isNaN(lookup.identitySnapshotObservedAt.getTime())
-    || !(lookup.requestObservedAt instanceof Date)
-    || Number.isNaN(lookup.requestObservedAt.getTime())
-  ) {
-    throw new WorkshopIdentityError(
-      'IDENTITY_CONFLICT',
-      'Workshop identity observation time is invalid',
-    );
-  }
-  const identitySnapshot = authIdentitySnapshotSchema.parse(lookup.identitySnapshot);
-  return Object.freeze({
-    discordAccountId: discordSubjectSchema.parse(lookup.discordAccountId),
-    candidates: Object.freeze(candidates),
-    activeDiscordSubjectKey: activeCandidates[0]!.discordSubjectKey,
-    identitySnapshot,
-    publicDisplayName: deriveDiscordPublicDisplayName(identitySnapshot),
-    publicAvatarUrl: discordPublicAvatarUrlSchema.nullable().parse(lookup.publicAvatarUrl),
-    identitySnapshotObservedAt: new Date(lookup.identitySnapshotObservedAt),
-    requestObservedAt: new Date(lookup.requestObservedAt),
-  });
-}
 
 function queryWorkshopMatchingProfiles(
   transaction: WorkshopDatabaseTransaction,
@@ -147,7 +85,7 @@ function queryWorkshopMatchingProfiles(
 
 export const findWorkshopMatchingProfile = Effect.fn('governance.find-workshop-matching-profile')(function* (
   transaction: WorkshopDatabaseTransaction,
-  lookup: ValidatedWorkshopProfileLookup,
+  lookup: WorkshopProfileLookup,
   lock: boolean = false,
 ): Effect.fn.Return<WorkshopProfileRow | null, unknown> {
   const accountQuery = queryWorkshopMatchingProfiles(
@@ -161,7 +99,7 @@ export const findWorkshopMatchingProfile = Effect.fn('governance.find-workshop-m
     transaction,
     inArray(
       workshopPublisherProfiles.discordSubjectKey,
-      lookup.candidates.map((candidate) => candidate.discordSubjectKey),
+      [...lookup.discordSubjectKeys],
     ),
   );
   const matches = yield* awaitPort(lock ? fallbackQuery.for(WORKSHOP_PROFILE_ROW_LOCK) : fallbackQuery);
@@ -205,7 +143,7 @@ export const readWorkshopCurrentActor = Effect.fn('governance.read-workshop-curr
 
 export const resolveWorkshopReadOnlyProfile = Effect.fn('governance.resolve-workshop-read-only-profile')(function* (
   transaction: WorkshopDatabaseTransaction,
-  lookup: ValidatedWorkshopProfileLookup,
+  lookup: WorkshopProfileLookup,
 ): Effect.fn.Return<WorkshopReadOnlyProfileResolution | null, unknown> {
   const profile = yield* findWorkshopMatchingProfile(transaction, lookup);
   if (!profile) return null;
@@ -215,11 +153,6 @@ export const resolveWorkshopReadOnlyProfile = Effect.fn('governance.resolve-work
   });
 });
 
-const READ_ONLY_PROFILE_TRANSACTION = Object.freeze({
-  isolationLevel: 'repeatable read',
-  accessMode: 'read only',
-} as const);
-
 /** Runs `body` in a repeatable-read, read-only profile transaction. */
 export function inReadOnlyProfileTransaction<Result>(
   execute: WorkshopDatabaseExecutor,
@@ -228,7 +161,7 @@ export function inReadOnlyProfileTransaction<Result>(
   return onDatabase(execute, (database) => inProfileTransaction(
     database,
     body,
-    READ_ONLY_PROFILE_TRANSACTION,
+    WORKSHOP_READ_SNAPSHOT,
   ));
 }
 
@@ -236,40 +169,29 @@ export function createDrizzleReadOnlyProfilePersistence(
   execute: WorkshopDatabaseExecutor,
 ): WorkshopReadOnlyProfilePersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
-    findProfile(rawLookup, signal) {
+    findProfile(lookup, signal) {
       return runPromise(Effect.gen(function* () {
-        const lookup = runFailurePhaseSync(
-          'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
-        );
         const resolution = yield* inReadOnlyProfileTransaction(
           execute,
           (transaction) => resolveWorkshopReadOnlyProfile(transaction, lookup),
         );
-        return resolution === null
-          ? null
-          : Object.freeze({ actor: resolution.actor });
+        return resolution?.actor ?? null;
       }), { signal });
     },
 
     withReadOnlyProfile<Result>(
-      rawLookup: WorkshopProfileLookup,
+      lookup: WorkshopProfileLookup,
       callback: WorkshopReadOnlyProfileCallback<WorkshopDatabaseTransaction, Result>,
       signal?: AbortSignal,
-    ): Promise<WorkshopReadOnlyProfileOutcome<Result> | null> {
+    ): Promise<WorkshopActorOutcome<Result> | null> {
       return runPromise(Effect.gen(function* () {
-        const lookup = runFailurePhaseSync(
-          'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
-        );
         return yield* inReadOnlyProfileTransaction(execute, (transaction) => Effect.gen(function* () {
           const resolution = yield* resolveWorkshopReadOnlyProfile(transaction, lookup);
           if (!resolution) return null;
           const result = yield* settledPortStep((stop) => callback(resolution.actor, transaction, stop)).pipe(
             withFailurePhase('profile_callback'),
           );
-          return Object.freeze({
-            resolution: Object.freeze({ actor: resolution.actor }),
-            result,
-          });
+          return Object.freeze({ actor: resolution.actor, result });
         }));
       }), { signal });
     },

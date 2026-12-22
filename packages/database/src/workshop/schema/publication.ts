@@ -48,13 +48,9 @@ import { workshopSubmissions } from './validation';
 import {
   jsSafeNonnegativeIntegerCheck,
   jsSafePositiveIntegerCheck,
+  publicStoreIdentityCheck,
   storedEntryResourceKindCheck,
 } from './shared';
-
-const publicationStoreCheck = (environment: unknown, storeIdentity: unknown) => sql`(
-  (${environment} = 'production' and ${storeIdentity} = 'workshop-blob-public')
-  or (${environment} = 'preview' and ${storeIdentity} = 'workshop-preview-blob-public')
-)`;
 
 const publicationPrivateStoreCheck = (
   environment: unknown,
@@ -281,7 +277,7 @@ export const workshopReleasePublicationObjects = pgTable(
       sql`((
         ${table.kind} = 'asset'
         and ${table.store} = 'public'
-        and ${publicationStoreCheck(table.environment, table.storeIdentity)}
+        and ${publicStoreIdentityCheck(table.environment, table.storeIdentity)}
       ) or (
         ${table.kind} = 'artifact'
         and ${table.store} = 'private'
@@ -903,7 +899,7 @@ export const workshopBlobCleanupBatches = pgTable('workshop_blob_cleanup_batches
   check(
     'workshop_blob_cleanup_batches_store',
     sql`((${table.store} = 'public'
-        and ${publicationStoreCheck(table.environment, table.storeIdentity)})
+        and ${publicStoreIdentityCheck(table.environment, table.storeIdentity)})
       or (${table.store} = 'mixed'
         and ${table.storeIdentity} = 'workshop-publication-mixed-v1'))`,
   ),
@@ -991,7 +987,7 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
     'workshop_blob_cleanup_items_store',
     sql`((${table.kind} in ('asset', 'registry_release_document')
         and ${table.store} = 'public'
-        and ${publicationStoreCheck(table.environment, table.storeIdentity)})
+        and ${publicStoreIdentityCheck(table.environment, table.storeIdentity)})
       or (${table.kind} = 'artifact'
         and ${table.store} = 'private'
         and ${publicationPrivateStoreCheck(table.environment, table.storeIdentity)}))`,

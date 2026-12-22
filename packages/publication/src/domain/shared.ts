@@ -1,20 +1,25 @@
+import { canonicalHttpsUrl } from '@daoyuan/domain/assets/object-url';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
   WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN,
   buildWorkshopDymodReleaseAssetPathnameV1,
   buildWorkshopDymodReleaseAssetPathnameV2,
   workshopDymodReleaseAssetPathnameSchema,
+  workshopReleaseArtifactPathname,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { z } from 'zod';
 
 import { WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 import { workflowRunIdSchema, normalizedTextSchema } from '@daoyuan/schema/text';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   packageReleaseEnvironmentSchema,
 } from '@daoyuan/domain/mod-content/release-identity';
+import { parseHttpsOrigin } from '@daoyuan/schema/origin';
 
 const PublicationFailureSchemaVersion = 1 as const;
 
@@ -51,6 +56,15 @@ const PUBLICATION_PRIVATE_STORE_BY_ENVIRONMENT = Object.freeze({
 } as const);
 
 export const publicationStoreSchema = z.enum(['public', 'private']);
+
+export const REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE = 'application/json' as const;
+
+/** The store and content type each kind of release object is written with. */
+export const PUBLICATION_OBJECT_STORAGE = Object.freeze({
+  asset: Object.freeze({ store: 'public', contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE }),
+  artifact: Object.freeze({ store: 'private', contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE }),
+  registry_release_document: Object.freeze({ store: 'public', contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE }),
+} as const);
 
 export const publicationWorkflowRunIdSchema = workflowRunIdSchema;
 
@@ -122,61 +136,24 @@ export const publicationObjectPathnameSchema = z.string()
     `Publication object pathname must not exceed ${PUBLICATION_OBJECT_PATHNAME_MAX_BYTES} UTF-8 bytes`,
   );
 
-function isCanonicalHttpsOrigin(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:'
-      && parsed.username === ''
-      && parsed.password === ''
-      && parsed.origin === value;
-  } catch {
-    return false;
-  }
-}
-
-function isCanonicalObjectUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:'
-      && parsed.username === ''
-      && parsed.password === ''
-      && parsed.search === ''
-      && parsed.hash === ''
-      && parsed.toString() === value;
-  } catch {
-    return false;
-  }
-}
-
-function isCanonicalDownloadUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:'
-      && parsed.username === ''
-      && parsed.password === ''
-      && parsed.hash === ''
-      && parsed.search !== ''
-      && parsed.toString() === value;
-  } catch {
-    return false;
-  }
-}
-
 export const publicationPublicOriginSchema = z.url()
   .max(PUBLICATION_OBJECT_URL_MAX_BYTES)
-  .refine(isCanonicalHttpsOrigin, 'Public Blob origin must be a canonical HTTPS origin');
+  .refine((value) => parseHttpsOrigin(value) !== null, 'Public Blob origin must be a canonical HTTPS origin');
 
 export const publicationObjectUrlSchema = z.url()
   .max(PUBLICATION_OBJECT_URL_MAX_BYTES)
   .refine(
-    isCanonicalObjectUrl,
+    (value) => canonicalHttpsUrl(value)?.search === '',
     'Publication object URL must be canonical HTTPS without credentials, query, or fragment',
   );
 
 export const publicationObjectDownloadUrlSchema = z.url()
   .max(PUBLICATION_OBJECT_URL_MAX_BYTES)
   .refine(
-    isCanonicalDownloadUrl,
+    (value) => {
+      const parsed = canonicalHttpsUrl(value);
+      return parsed !== null && parsed.search !== '';
+    },
     'Publication download URL must be canonical HTTPS with provider download parameters',
   );
 
@@ -191,22 +168,14 @@ export function publicationDownloadUrlMatchesObjectUrl(
     && parsedDownloadUrl.pathname === parsedUrl.pathname;
 }
 
-function releaseObjectPrefix(
-  packageRecordId: string,
-  version: string,
-): string {
-  const parsedPackageRecordId = z.uuidv7().parse(packageRecordId);
-  const parsedVersion = packageVersionSchema.parse(version);
-  return `packages/${parsedPackageRecordId}/releases/${parsedVersion}`;
-}
-
 export function releaseArtifactPathname(
   packageRecordId: string,
   version: string,
 ): string {
-  return publicationObjectPathnameSchema.parse(
-    `${releaseObjectPrefix(packageRecordId, version)}/artifact.dymod`,
-  );
+  return publicationObjectPathnameSchema.parse(workshopReleaseArtifactPathname({
+    packageRecordId: z.uuidv7().parse(packageRecordId),
+    version: packageVersionSchema.parse(version),
+  }));
 }
 
 /**

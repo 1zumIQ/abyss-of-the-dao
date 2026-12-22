@@ -4,7 +4,6 @@ import {
   hasWorkshopCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { z } from 'zod';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -35,16 +34,11 @@ export type WorkshopModerationCommand<Transaction, Mutation, Persistence> = (
   options?: WorkshopModerationCommandOptions<Persistence>,
 ) => Promise<WorkshopModerationCommit<Mutation>>;
 
-type WorkshopModerationCommandPolicy<
-  Persistence,
-  Mutation,
-  FailureCode extends string,
-> = Readonly<{
+type WorkshopModerationCommandPolicy<Persistence, FailureCode extends string> = Readonly<{
   /** Returned to actors without moderation capability so existence stays hidden. */
   hiddenCode: FailureCode;
   integrityCode: FailureCode;
   fail: (code: FailureCode, options?: ErrorOptions) => Error;
-  mutationSchema: z.ZodType<Mutation>;
   persistence: Persistence;
 }>;
 
@@ -57,7 +51,7 @@ export function createWorkshopModerationCommandFactory<
   Persistence,
   Mutation,
   FailureCode extends string,
->(policy: WorkshopModerationCommandPolicy<Persistence, Mutation, FailureCode>) {
+>(policy: WorkshopModerationCommandPolicy<Persistence, FailureCode>) {
   function readOccurredAt(now: () => Date): string {
     const value = now();
     if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
@@ -87,7 +81,7 @@ export function createWorkshopModerationCommandFactory<
       }));
       if (!result.ok) throw policy.fail(result.code, { cause: result.cause });
       return Object.freeze({
-        mutation: policy.mutationSchema.parse(result.value),
+        mutation: result.value,
         registryRequestId: result.registryRequestId,
       });
     }));

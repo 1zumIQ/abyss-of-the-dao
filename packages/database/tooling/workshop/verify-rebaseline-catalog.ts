@@ -35,6 +35,7 @@ import {
   verifyPGliteCurrentLineage,
   verifyWorkshopCatalogPolicy,
 } from './current-lineage-verifier';
+import { workshopMigrationJournalTable } from './migration-contract';
 import {
   materializePinnedWorkshopConsolidationSource,
 } from './pinned-consolidation-source';
@@ -74,8 +75,7 @@ async function applyPGliteLineage(
   const database = new PGlite();
   const migrationOptions = {
     migrationsFolder,
-    migrationsSchema: 'drizzle',
-    migrationsTable: '__workshop_migrations',
+    ...workshopMigrationJournalTable,
   } as const;
   try {
     await migrate(drizzle(database), migrationOptions);
@@ -175,12 +175,12 @@ async function main(): Promise<void> {
     join(tmpdir(), 'daoyuan-workshop-consolidation-'),
   );
   try {
-    const pinnedSource = await materializePinnedWorkshopConsolidationSource(
+    const pinnedMigrationsFolder = await materializePinnedWorkshopConsolidationSource(
       temporaryDirectory,
       reference,
     );
     const source = await applyPGliteLineage(
-      pinnedSource.migrationsFolder,
+      pinnedMigrationsFolder,
       reference.runtime.embeddedPostgres,
     );
     if (source.firstApplyCount !== reference.source.journal.entryCount) {

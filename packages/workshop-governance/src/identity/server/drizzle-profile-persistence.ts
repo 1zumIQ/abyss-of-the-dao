@@ -1,13 +1,13 @@
 import 'server-only';
 
 import {
-  workshopActorSchema,
   WorkshopIdentityError,
-  workshopProfileIdSchema,
   workshopPublisherPublicProjectionSchema,
+  type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_PROFILE_ROW_LOCK,
+  workshopProfileDiscordConstraints,
   workshopProfileUsage,
   workshopPublisherProfiles,
 } from '@daoyuan/database/workshop/schema';
@@ -26,20 +26,18 @@ import {
   inReadOnlyProfileTransaction,
   readWorkshopCurrentActor,
   resolveWorkshopReadOnlyProfile,
-  validateWorkshopProfileLookup,
   type WorkshopActorProfileRow,
   type WorkshopProfileRow,
   type WorkshopReadOnlyProfileResolution,
 } from './drizzle-read-only-profile-persistence';
 import type {
+  WorkshopActorOutcome,
   WorkshopExistingProfileCallback,
-  WorkshopExistingProfileOutcome,
   WorkshopProfileCreation,
   WorkshopProfileLookup,
   WorkshopProfileMutation,
   WorkshopProfileMutationInput,
   WorkshopProfilePersistence,
-  WorkshopProfileResolution,
   WorkshopPublisherPublicProjectionProducer,
 } from './profile-persistence';
 import {
@@ -49,23 +47,12 @@ import {
   workshopProfileMutationFailure,
 } from './profile-transaction';
 
-const PROFILE_DISCORD_SUBJECT_KEY_CONSTRAINT =
-  'workshop_publisher_profiles_discord_subject_key_unique';
-const PROFILE_DISCORD_ACCOUNT_ID_CONSTRAINT =
-  'workshop_publisher_profiles_discord_account_id_unique';
 const LAST_SEEN_WRITE_INTERVAL_MS = 15 * 60 * 1_000;
-
-function validateCreation(creation: WorkshopProfileCreation): WorkshopProfileCreation {
-  return Object.freeze({
-    profileId: workshopProfileIdSchema.parse(creation.profileId),
-    publisherId: workshopActorSchema.shape.publisherId.parse(creation.publisherId),
-  });
-}
 
 function profilePersistenceFailure(error: unknown): unknown {
   if (findPostgresError(error, {
     code: '23505',
-    constraint: [PROFILE_DISCORD_SUBJECT_KEY_CONSTRAINT, PROFILE_DISCORD_ACCOUNT_ID_CONSTRAINT],
+    constraint: Object.values(workshopProfileDiscordConstraints),
   })) {
     const mapped = new WorkshopIdentityError(
       'IDENTITY_CONFLICT',
@@ -85,7 +72,7 @@ function profileMutationFailure(error: unknown): unknown {
 
 function needsAvatarRepair(
   profile: WorkshopProfileRow,
-  lookup: ReturnType<typeof validateWorkshopProfileLookup>,
+  lookup: WorkshopProfileLookup,
 ): boolean {
   return lookup.identitySnapshotObservedAt.getTime() === profile.identitySnapshotObservedAt.getTime()
     && lookup.identitySnapshot.avatarHash === profile.lastKnownAvatarHash
@@ -94,7 +81,7 @@ function needsAvatarRepair(
 
 function needsProfileRefresh(
   profile: WorkshopProfileRow,
-  lookup: ReturnType<typeof validateWorkshopProfileLookup>,
+  lookup: WorkshopProfileLookup,
 ): boolean {
   return (
     profile.discordAccountId === null
@@ -115,12 +102,12 @@ function shouldAdvanceLastSeen(
 
 const resolveExistingProfile = Effect.fn('governance.resolve-existing-profile')(function* (
   transaction: WorkshopDatabaseTransaction,
-  lookup: ReturnType<typeof validateWorkshopProfileLookup>,
+  lookup: WorkshopProfileLookup,
   publicProjectionProducer?: WorkshopPublisherPublicProjectionProducer<
     WorkshopDatabaseTransaction
   >,
 ): Effect.fn.Return<Readonly<{
-  resolution: WorkshopProfileResolution;
+  actor: WorkshopActor;
   registryRequestId: string | null;
 }> | null, unknown> {
   const profile = yield* findWorkshopMatchingProfile(transaction, lookup, true);
@@ -228,11 +215,7 @@ const resolveExistingProfile = Effect.fn('governance.resolve-existing-profile')(
     : null;
 
   return Object.freeze({
-    resolution: Object.freeze({
-      actor: yield* readWorkshopCurrentActor(transaction, resolvedProfile),
-      created: false,
-      lookupKeyRotated,
-    }),
+    actor: yield* readWorkshopCurrentActor(transaction, resolvedProfile),
     registryRequestId: registryPreparation !== null
       && 'requestId' in registryPreparation
       ? registryPreparation.requestId
@@ -260,17 +243,14 @@ const advanceLastSeenWithCompareAndSet = Effect.fn('governance.advance-last-seen
 
 const maintainReadProfile = Effect.fn('governance.maintain-read-profile')(function* (
   execute: WorkshopDatabaseExecutor,
-  lookup: ReturnType<typeof validateWorkshopProfileLookup>,
+  lookup: WorkshopProfileLookup,
   resolution: WorkshopReadOnlyProfileResolution,
   publicProjectionProducer?: WorkshopPublisherPublicProjectionProducer<
     WorkshopDatabaseTransaction
   >,
-): Effect.fn.Return<Readonly<{
-  lookupKeyRotated: boolean;
-  registryRequestId: string | null;
-}> | null, unknown> {
+): Effect.fn.Return<Readonly<{ registryRequestId: string | null }> | null, unknown> {
   if (needsProfileRefresh(resolution.profile, lookup)) {
-    const refreshed = yield* onDatabase(execute, (database) => inProfileTransaction(
+    return yield* onDatabase(execute, (database) => inProfileTransaction(
       database,
       (transaction) => resolveExistingProfile(
         transaction,
@@ -278,11 +258,6 @@ const maintainReadProfile = Effect.fn('governance.maintain-read-profile')(functi
         publicProjectionProducer,
       ),
     ));
-    if (refreshed === null) return null;
-    return Object.freeze({
-      lookupKeyRotated: refreshed.resolution.lookupKeyRotated,
-      registryRequestId: refreshed.registryRequestId,
-    });
   }
   if (shouldAdvanceLastSeen(resolution.profile, lookup.requestObservedAt)) {
     yield* onDatabase(execute, (database) => advanceLastSeenWithCompareAndSet(
@@ -291,10 +266,7 @@ const maintainReadProfile = Effect.fn('governance.maintain-read-profile')(functi
       lookup.requestObservedAt,
     ));
   }
-  return Object.freeze({
-    lookupKeyRotated: false,
-    registryRequestId: null,
-  });
+  return Object.freeze({ registryRequestId: null });
 });
 
 const throwCreationCollision = Effect.fn('governance.throw-creation-collision')(function* (
@@ -347,12 +319,6 @@ export function createDrizzleProfilePersistence(
   }
   const readOnlyPersistence = createDrizzleReadOnlyProfilePersistence(execute);
 
-  function prepareLookup(rawLookup: WorkshopProfileLookup) {
-    return runFailurePhaseSync(
-      'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
-    );
-  }
-
   function handOffRegistryRequest(registryRequestId: string | null): void {
     if (registryRequestId === null) return;
     runFailurePhaseSync(
@@ -361,7 +327,7 @@ export function createDrizzleProfilePersistence(
   }
 
   function maintain(
-    lookup: ReturnType<typeof validateWorkshopProfileLookup>,
+    lookup: WorkshopProfileLookup,
     resolution: WorkshopReadOnlyProfileResolution,
   ) {
     return maintainReadProfile(execute, lookup, resolution, publicProjectionProducer).pipe(
@@ -370,9 +336,8 @@ export function createDrizzleProfilePersistence(
   }
 
   const findMaintainedProfile = Effect.fn('governance.find-maintained-profile')(function* (
-    rawLookup: WorkshopProfileLookup,
-  ): Effect.fn.Return<WorkshopProfileResolution | null, unknown> {
-    const lookup = prepareLookup(rawLookup);
+    lookup: WorkshopProfileLookup,
+  ): Effect.fn.Return<WorkshopActor | null, unknown> {
     return yield* Effect.gen(function* () {
       const resolution = yield* inReadOnlyProfileTransaction(
         execute,
@@ -382,20 +347,15 @@ export function createDrizzleProfilePersistence(
       const maintenance = yield* maintain(lookup, resolution);
       if (!maintenance) return null;
       handOffRegistryRequest(maintenance.registryRequestId);
-      return Object.freeze({
-        actor: resolution.actor,
-        created: false,
-        lookupKeyRotated: maintenance.lookupKeyRotated,
-      });
+      return resolution.actor;
     }).pipe(Effect.catchDefect(Effect.fail), Effect.mapError(profilePersistenceFailure));
   });
 
   function withMaintainedProfile<Result>(
-    rawLookup: WorkshopProfileLookup,
+    lookup: WorkshopProfileLookup,
     callback: WorkshopExistingProfileCallback<WorkshopDatabaseTransaction, Result>,
-  ): Effect.Effect<WorkshopExistingProfileOutcome<Result> | null, unknown> {
+  ): Effect.Effect<WorkshopActorOutcome<Result> | null, unknown> {
     return Effect.gen(function* () {
-      const lookup = prepareLookup(rawLookup);
       return yield* Effect.gen(function* () {
         const outcome = yield* inReadOnlyProfileTransaction(execute, (transaction) => Effect.gen(function* () {
           const resolution = yield* resolveWorkshopReadOnlyProfile(transaction, lookup);
@@ -409,33 +369,22 @@ export function createDrizzleProfilePersistence(
         const maintenance = yield* maintain(lookup, outcome.resolution);
         if (!maintenance) return null;
         handOffRegistryRequest(maintenance.registryRequestId);
-        return Object.freeze({
-          resolution: Object.freeze({
-            actor: outcome.resolution.actor,
-            created: false as const,
-            lookupKeyRotated: maintenance.lookupKeyRotated,
-          }),
-          result: outcome.result,
-        });
+        return Object.freeze({ actor: outcome.resolution.actor, result: outcome.result });
       }).pipe(Effect.catchDefect(Effect.fail), Effect.mapError(profilePersistenceFailure));
     });
   }
 
   function withMutationProfile<Result>(
-    rawInput: WorkshopProfileMutationInput,
+    input: WorkshopProfileMutationInput,
     mutation: WorkshopProfileMutation<WorkshopDatabaseTransaction, Result>,
-  ): Effect.Effect<Readonly<{ resolution: WorkshopProfileResolution; result: Result }>, unknown> {
+  ): Effect.Effect<WorkshopActorOutcome<Result>, unknown> {
     return Effect.gen(function* () {
-      const lookup = prepareLookup(rawInput);
-      const creation = runFailurePhaseSync(
-        'profile_prepare', () => validateCreation(rawInput),
-      );
       const outcome = yield* onDatabase(execute, (database) => inProfileTransaction(
         database,
         (transaction) => Effect.gen(function* () {
           let resolved = yield* resolveExistingProfile(
             transaction,
-            lookup,
+            input,
             publicProjectionProducer,
           );
 
@@ -443,21 +392,21 @@ export function createDrizzleProfilePersistence(
             const [created] = yield* awaitPort(transaction
               .insert(workshopPublisherProfiles)
               .values({
-                profileId: creation.profileId,
-                discordAccountId: lookup.discordAccountId,
-                discordSubjectKey: lookup.activeDiscordSubjectKey,
-                publisherId: creation.publisherId,
-                lastKnownUsername: lookup.identitySnapshot.username,
-                lastKnownDisplayName: lookup.identitySnapshot.displayName,
-                lastKnownAvatarHash: lookup.identitySnapshot.avatarHash,
-                publicDisplayName: lookup.publicDisplayName,
-                publicAvatarUrl: lookup.publicAvatarUrl,
+                profileId: input.profileId,
+                discordAccountId: input.discordAccountId,
+                discordSubjectKey: input.activeDiscordSubjectKey,
+                publisherId: input.publisherId,
+                lastKnownUsername: input.identitySnapshot.username,
+                lastKnownDisplayName: input.identitySnapshot.displayName,
+                lastKnownAvatarHash: input.identitySnapshot.avatarHash,
+                publicDisplayName: input.publicDisplayName,
+                publicAvatarUrl: input.publicAvatarUrl,
                 publicProjectionRevision: 0,
-                publicProjectionChangedAt: lookup.requestObservedAt,
-                identitySnapshotObservedAt: lookup.identitySnapshotObservedAt,
-                createdAt: lookup.requestObservedAt,
-                updatedAt: lookup.requestObservedAt,
-                lastSeenAt: lookup.requestObservedAt,
+                publicProjectionChangedAt: input.requestObservedAt,
+                identitySnapshotObservedAt: input.identitySnapshotObservedAt,
+                createdAt: input.requestObservedAt,
+                updatedAt: input.requestObservedAt,
+                lastSeenAt: input.requestObservedAt,
               })
               .onConflictDoNothing()
               .returning({
@@ -470,57 +419,47 @@ export function createDrizzleProfilePersistence(
             if (created) {
               yield* awaitPort(transaction.insert(workshopProfileUsage).values({
                 profileId: created.profileId,
-                updatedAt: lookup.requestObservedAt,
+                updatedAt: input.requestObservedAt,
               }));
               resolved = Object.freeze({
-                resolution: Object.freeze({
-                  actor: yield* readWorkshopCurrentActor(transaction, created),
-                  created: true,
-                  lookupKeyRotated: false,
-                }),
+                actor: yield* readWorkshopCurrentActor(transaction, created),
                 registryRequestId: null,
               });
             } else {
               resolved = yield* resolveExistingProfile(
                 transaction,
-                lookup,
+                input,
                 publicProjectionProducer,
               );
               if (!resolved) {
-                return yield* throwCreationCollision(transaction, creation);
+                return yield* throwCreationCollision(transaction, input);
               }
             }
           }
-          yield* assertProfileUsageExists(transaction, resolved.resolution.actor.profileId);
-          const { resolution } = resolved;
-          const result = yield* runWorkshopProfileMutation(mutation, resolution.actor, transaction);
+          yield* assertProfileUsageExists(transaction, resolved.actor.profileId);
+          const result = yield* runWorkshopProfileMutation(mutation, resolved.actor, transaction);
           return Object.freeze({
-            resolution,
+            actor: resolved.actor,
             result,
             registryRequestId: resolved.registryRequestId,
           });
         }),
       )).pipe(Effect.mapError(profileMutationFailure));
       handOffRegistryRequest(outcome.registryRequestId);
-      return Object.freeze({
-        resolution: outcome.resolution,
-        result: outcome.result,
-      });
+      return Object.freeze({ actor: outcome.actor, result: outcome.result });
     });
   }
 
   function withCallerLockedMutationProfile<Result>(
-    rawInput: WorkshopProfileMutationInput,
+    input: WorkshopProfileMutationInput,
     mutation: WorkshopProfileMutation<WorkshopDatabaseTransaction, Result>,
-  ): Effect.Effect<Readonly<{ resolution: WorkshopProfileResolution; result: Result }>, unknown> {
+  ): Effect.Effect<WorkshopActorOutcome<Result>, unknown> {
     return Effect.gen(function* () {
-      const lookup = prepareLookup(rawInput);
-      const maintained = yield* findMaintainedProfile(rawInput);
-      if (!maintained) return yield* withMutationProfile(rawInput, mutation);
+      if (!(yield* findMaintainedProfile(input))) return yield* withMutationProfile(input, mutation);
       return yield* onDatabase(execute, (database) => inProfileTransaction(
         database,
         (transaction) => Effect.gen(function* () {
-          const current = yield* resolveWorkshopReadOnlyProfile(transaction, lookup);
+          const current = yield* resolveWorkshopReadOnlyProfile(transaction, input);
           if (!current) {
             throw new WorkshopIdentityError(
               'IDENTITY_CONFLICT',
@@ -529,14 +468,7 @@ export function createDrizzleProfilePersistence(
           }
           yield* assertProfileUsageExists(transaction, current.actor.profileId);
           const result = yield* runWorkshopProfileMutation(mutation, current.actor, transaction);
-          return Object.freeze({
-            resolution: Object.freeze({
-              actor: current.actor,
-              created: false,
-              lookupKeyRotated: maintained.lookupKeyRotated,
-            }),
-            result,
-          });
+          return Object.freeze({ actor: current.actor, result });
         }),
       )).pipe(Effect.mapError(profileMutationFailure));
     });
@@ -546,10 +478,10 @@ export function createDrizzleProfilePersistence(
     findProfile: readOnlyPersistence.findProfile,
     findMaintainedProfile: promiseFunction(findMaintainedProfile),
     withReadOnlyProfile: readOnlyPersistence.withReadOnlyProfile,
-    withMaintainedProfile: (rawLookup, callback) => runPromise(withMaintainedProfile(rawLookup, callback)),
-    withMutationProfile: (rawInput, mutation) => runPromise(withMutationProfile(rawInput, mutation)),
-    withCallerLockedMutationProfile: (rawInput, mutation) => runPromise(
-      withCallerLockedMutationProfile(rawInput, mutation),
+    withMaintainedProfile: (lookup, callback) => runPromise(withMaintainedProfile(lookup, callback)),
+    withMutationProfile: (input, mutation) => runPromise(withMutationProfile(input, mutation)),
+    withCallerLockedMutationProfile: (input, mutation) => runPromise(
+      withCallerLockedMutationProfile(input, mutation),
     ),
   });
 }

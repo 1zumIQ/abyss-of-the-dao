@@ -62,6 +62,7 @@ describe('publication Workflow step execution policy', () => {
       phase: 'build_artifact',
       valueSchema: publicationWorkflowArtifactResultSchema,
       operation: async () => ({ assetObjectCount: -1, artifactSha256: 'a'.repeat(64), byteLength: 512 }),
+      executionId: 'publication-run',
       attempt: 4,
       finalAttempt: true,
     }));
@@ -78,6 +79,7 @@ describe('publication Workflow step execution policy', () => {
       phase: 'publish_assets',
       valueSchema: z.object({ verifiedCount: z.number() }),
       operation: async () => Promise.reject(raw),
+      executionId: 'publication-run',
       attempt: 3,
       finalAttempt: false,
     }));
@@ -100,6 +102,7 @@ describe('publication Workflow step execution policy', () => {
       operation: async () => {
         throw new Error('signing provider detail');
       },
+      executionId: 'publication-run',
       attempt: 4,
       finalAttempt: true,
     }));
@@ -122,6 +125,7 @@ describe('publication Workflow step execution policy', () => {
       operation: async () => {
         throw new Error('etag detail');
       },
+      executionId: 'publication-run',
       attempt: 1,
       finalAttempt: false,
     }));
@@ -169,6 +173,7 @@ describe('publication Workflow step execution policy', () => {
       phase: 'publish_assets',
       valueSchema: z.object({ verifiedCount: z.number() }),
       operation: async () => { throw Object.assign(new Error('private'), { code: 'ECONNRESET' }); },
+      executionId: 'publication-run',
       attempt: 1,
       finalAttempt: false,
     }));

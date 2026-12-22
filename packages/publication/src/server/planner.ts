@@ -1,10 +1,8 @@
 import 'server-only';
 
-import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import {
-  buildPackageImageBlobPathname,
+  asServerOwnedPathname,
   buildReleaseArtifactBlobPathname,
-  buildReleaseImageBlobPathname,
 } from '@daoyuan/blob/workshop';
 
 import {
@@ -12,10 +10,12 @@ import {
 } from '@daoyuan/publication/domain/build-plan';
 import {
   type PublicationArtifactIdentityV1,
-  type PublicationObjectDescriptor,
+  type PublicationAssetObjectDescriptor,
 } from '@daoyuan/publication/domain';
+import { releaseAssetPathname } from '@daoyuan/publication/domain/shared';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import type {
+  PublicationPlannedAssetInput,
   PublicationPlannedObjectInput,
   PublicationPlanningRead,
 } from './persistence';
@@ -23,7 +23,7 @@ import type {
 export type PublicationIdGenerator = () => string;
 
 type PlannedPublicationBuildInput = Readonly<{
-  assets: readonly PublicationPlannedObjectInput[];
+  assets: readonly PublicationPlannedAssetInput[];
   artifact: Readonly<Omit<PublicationPlannedObjectInput, 'object'>>;
 }>;
 
@@ -61,11 +61,11 @@ export function planPublicationBuild(
 
     // The frozen profile decides where images are published: at their
     // package-shared pathname, or under the release for an earlier profile.
-    const sharedImages = publicationImagePathnameVersion(plan.buildProfile) === 2;
+    const imagePathnameVersion = publicationImagePathnameVersion(plan.buildProfile);
     const sources = new Map(input.assets.map((source) => [source.assetId, source]));
     const blobIds = new Set<string>();
     const hashes = new Set<string>();
-    const assets: PublicationPlannedObjectInput[] = [];
+    const assets: PublicationPlannedAssetInput[] = [];
     const sortedAssetIds = Object.keys(content.assets).sort();
     for (const [ordinal, assetId] of sortedAssetIds.entries()) {
       const asset = content.assets[assetId];
@@ -73,7 +73,7 @@ export function planPublicationBuild(
       if (asset === undefined || source === undefined) {
         throw new PublicationPlanningError();
       }
-      const metadata = normalizedPrivateImageMetadataSchemaV1.parse(source.metadata);
+      const { metadata } = source;
       if (
         asset.blobId !== metadata.blobId
         || asset.source.blobId !== metadata.blobId
@@ -85,7 +85,7 @@ export function planPublicationBuild(
       }
       blobIds.add(metadata.blobId);
       hashes.add(metadata.sha256);
-      const object: PublicationObjectDescriptor = {
+      const object: PublicationAssetObjectDescriptor = {
         kind: 'asset',
         assetId,
         ...metadata,
@@ -93,16 +93,12 @@ export function planPublicationBuild(
       assets.push(Object.freeze({
         objectId: generateId(),
         ordinal,
-        pathname: sharedImages
-          ? buildPackageImageBlobPathname({
-              packageRecordId: lineage.packageRecordId,
-              sha256: metadata.sha256,
-            })
-          : buildReleaseImageBlobPathname({
-              packageRecordId: lineage.packageRecordId,
-              version: lineage.version,
-              sha256: metadata.sha256,
-            }),
+        pathname: asServerOwnedPathname(releaseAssetPathname(
+          imagePathnameVersion,
+          lineage.packageRecordId,
+          lineage.version,
+          metadata.sha256,
+        )),
         object,
       }));
     }

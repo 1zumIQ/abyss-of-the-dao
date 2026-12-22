@@ -26,7 +26,6 @@ import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
 
 import {
-  REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupItemDataSchemaV1,
   packageReleaseCodec,
   packageReleasePrivateDataSchema,
@@ -53,6 +52,7 @@ import {
   type FrozenPublicationPlanV1,
 } from './build-plan';
 import {
+  REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   publicationFailureCodec,
   isReleaseAssetPathname,
   publicationObjectPathnameSchema,
@@ -646,6 +646,19 @@ describe('publication object ledger', () => {
     ['a planned artifact without content identity', () => ({
       ...artifactObject(), object: { kind: 'artifact', sha256: null, byteLength: null },
     })],
+    ['an image at another package\'s shared pathname', () => {
+      const verified = assetObject();
+      const otherPathname = releaseAssetPathname(2, ids.targetPackageRecord, version, verified.object.sha256);
+      return {
+        ...verified,
+        pathname: otherPathname,
+        destination: {
+          ...verified.destination,
+          url: publicationObjectUrl(origin, otherPathname),
+          downloadUrl: providerDownloadUrl(publicationObjectUrl(origin, otherPathname)),
+        },
+      };
+    }],
     ['an artifact in the public store', () => ({
       ...artifactObject(), store: 'public', storeIdentity: 'workshop-preview-blob-public',
     })],

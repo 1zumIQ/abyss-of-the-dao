@@ -1,8 +1,10 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import type { PreparedPatch } from './persistence';
 import { createHash } from 'node:crypto';
 
+import { workshopEntryId, workshopEntryUuid } from '@daoyuan/content/workshop-identity';
 import { WorkshopImageError } from '@daoyuan/domain/assets';
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
@@ -19,12 +21,12 @@ import {
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   ENTRY_RESOURCE_KIND,
   lockLiveEntryContentObject,
   entryKindOfStored,
-  entryUuid,
 } from './drizzle-entry-content-primitives';
 
 /**
@@ -39,7 +41,7 @@ type ReadTransaction = Pick<WorkshopDatabaseTransaction, 'select'>;
 
 type IntentOwner = Readonly<{
   ownerProfileId: string;
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
 }>;
 
 /** The idempotency key of one attaching command, stored on each intent it attaches. */
@@ -228,7 +230,7 @@ export const markEntryContentsAttached = Effect.fn('assets.mark-entry-contents-a
     const [attached] = yield* awaitPort(transaction.update(workshopImageUploadIntents).set({
       state: 'attached',
       attachmentFingerprint: record.attachmentFingerprint,
-      attachedEntryId: entryUuid(entryId),
+      attachedEntryId: workshopEntryUuid(entryId),
       attachedDraftRevision: record.draftRevision,
       attachedAt: record.attachedAt,
       updatedAt: record.attachedAt,
@@ -247,11 +249,9 @@ export const markEntryContentsAttached = Effect.fn('assets.mark-entry-contents-a
   const orderedAttachments = record.attachments
     .map(({ uploadIntentId, entryId }) => ({
       uploadIntentId: canonicalizeUuid(uploadIntentId),
-      entryUuid: entryUuid(entryId),
+      entryUuid: workshopEntryUuid(entryId),
     }))
-    .sort((left, right) => (
-      left.uploadIntentId < right.uploadIntentId ? -1 : left.uploadIntentId > right.uploadIntentId ? 1 : 0
-    ));
+    .sort((left, right) => compareUtf16CodeUnits(left.uploadIntentId, right.uploadIntentId));
   const values = orderedAttachments.map(
     ({ uploadIntentId, entryUuid: targetEntryUuid }) => sql`(${uploadIntentId}::uuid, ${targetEntryUuid}::uuid)`,
   );
@@ -339,7 +339,7 @@ export const readEntryContentAttachmentReplay = Effect.fn('assets.read-entry-con
     ) {
       return { kind: 'conflict' };
     }
-    entryIds.push(`entry_${row!.attachedEntryId}`);
+    entryIds.push(workshopEntryId(row!.attachedEntryId));
   }
   return { kind: 'replay', revision: revision!, entryIds };
 });
