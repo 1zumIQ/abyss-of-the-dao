@@ -1,6 +1,8 @@
 'use client';
 
-import type { WorkshopFailureUpload } from '@daoyuan/workshop-observability/support';
+import { readFailureFacts } from '@daoyuan/monitoring/failure-facts';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/browser-reporter';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import {
   localSnapshotDecodeErrorKindByCode,
   workshopPreviewFailureStageCodes,
@@ -33,12 +35,13 @@ import {
   WorkshopPreviewImportError,
   isReportableWorkshopPrivateArtifactFailure,
   isWorkshopPrivateArtifactResponseDetail,
+  projectWorkshopPrivateArtifactFailure,
   type WorkshopPrivateArtifactReadStage,
   type WorkshopPreviewBootstrapStage,
   type WorkshopPreviewWorkerRuntimeStage,
 } from '@daoyuan/previewer/workshop/client/errors';
 import type { LocalPreviewProfileViolationV1 } from '@daoyuan/previewer/view-model';
-import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure/contract';
+import type { SanitizedWorkshopError, WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure/contract';
 import {
   WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotFailureReason,
@@ -88,16 +91,14 @@ type WorkshopPreviewFailureStage =
   >['stage'];
 
 export type WorkshopPreviewUiError = Readonly<{
+  /** The stable UI presentation key; `details` carry the diagnostic one. */
   code: WorkshopPreviewUiErrorCode;
-  /** Audited diagnostic identity, separate from the stable UI presentation key. */
-  diagnosticCode?: string;
+  /** The ID the failure already has: its server response's or its Worker record's. */
   failureId?: string | null;
   status?: number | null;
   retryAfterMilliseconds?: number | null;
   resourceViolation?: LocalSnapshotResourceViolation;
   profileViolation?: LocalPreviewProfileViolationV1;
-  /** The owner's stable, locale-free reason, when it named one. */
-  reason?: string;
   /** Public package and entry IDs of the rejected content, when known. */
   packageId?: string;
   entryId?: string | null;
@@ -109,10 +110,8 @@ export type WorkshopPreviewUiError = Readonly<{
   message: WorkshopPreviewUiMessage;
   retryable: boolean;
   stage: WorkshopPreviewFailureStage | null;
-  /** When the session reported this failure, in epoch milliseconds. */
-  occurredAt?: number;
-  /** Sends the reported failure on request under `failureId`; absent for unreported ones. */
-  upload?: WorkshopFailureUpload | null;
+  /** The copyable facts of the failure, read from the record its event carries. */
+  details?: WorkshopFailureDetailsData;
 }>;
 
 type WorkshopPreviewFailureUiTarget = 'registry' | 'action';
@@ -125,15 +124,9 @@ export type WorkshopPreviewFailureUi = Readonly<{
 type WorkshopPreviewFailureDisposition = Readonly<{
   ui: WorkshopPreviewFailureUi | null;
   report: Readonly<{
+    /** The error the event is sent as: the failure itself, without a wrapper that only presents it. */
     error: Error;
-    projection: Readonly<{
-      kind: 'WorkshopPreviewFailure';
-      code: string;
-      reason?: string;
-      classification: WorkshopPreviewFailureCategory;
-      phase?: WorkshopPreviewFailureStage;
-      retryable: boolean;
-    }>;
+    projection: SanitizedWorkshopError;
     /** Set only when the failure itself establishes the Tavern state outcome. */
     outcome?: WorkshopFailureOutcome;
   }> | null;
@@ -240,6 +233,9 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   }),
 } satisfies Record<string, WorkshopPreviewUiError>);
 
+/** A failure no owner classified; its record keeps the exception's own grouping. */
+const UNEXPECTED_FAILURE_CODE = 'WORKSHOP_PREVIEW_UNEXPECTED';
+
 const unavailableSolverStages = new Set<WorkshopPreviewFailureStage>([
   'worker-construction',
   'worker-load',
@@ -259,8 +255,6 @@ function browserUnsupportedPresentation(
     message: text('browserUnsupported', { capabilities: missingCapabilities.join(', ') }),
     retryable: false,
     stage: 'browser-capabilities',
-    // A diagnostic label admits no spaces or commas.
-    reason: missingCapabilities.join(':'),
   });
 }
 
@@ -393,34 +387,33 @@ function verificationUnavailable(reason: CryptoFailureReason): WorkshopPreviewUi
   };
 }
 
+/**
+ * A failure that is reported as what its error states. `code`, `reason` and
+ * `stage` are given only where this policy knows more than the error.
+ */
 function reportableDisposition(
   error: Error,
   presentation: WorkshopPreviewUiError,
-  code: string,
   options: Readonly<{
     target?: WorkshopPreviewFailureUiTarget;
-    reason?: string | null;
+    code?: string | undefined;
+    reason?: string;
+    stage?: WorkshopPreviewFailureStage | null | undefined;
     outcome?: WorkshopFailureOutcome;
   }> = {},
 ): WorkshopPreviewFailureDisposition {
-  const projection = Object.freeze({
-    kind: 'WorkshopPreviewFailure',
-    code,
-    ...(options.reason === undefined || options.reason === null
-      ? {}
-      : { reason: options.reason }),
-    classification: presentation.category,
-    ...(presentation.stage === null ? {} : { phase: presentation.stage }),
-    retryable: presentation.retryable,
-  });
+  const phase = options.stage ?? readFailureFacts(error)?.stage ?? presentation.stage;
   return Object.freeze({
-    ui: Object.freeze({
-      target: options.target ?? 'action',
-      error: { ...presentation, diagnosticCode: code },
-    }),
+    ui: Object.freeze({ target: options.target ?? 'action', error: presentation }),
     report: Object.freeze({
       error,
-      projection,
+      projection: Object.freeze({
+        ...projectWorkshopError(error),
+        ...(options.code === undefined ? {} : { code: options.code }),
+        ...(options.reason === undefined ? {} : { reason: options.reason }),
+        classification: presentation.category,
+        ...(phase === null ? {} : { phase }),
+      }),
       ...(options.outcome === undefined ? {} : { outcome: options.outcome }),
     }),
   });
@@ -440,25 +433,20 @@ function dispositionForWorkerFailure(
   error: WorkshopPreviewWorkerActionError,
 ): WorkshopPreviewFailureDisposition {
   const failure = error.failure;
-  const diagnosticCode = failure.diagnostic?.code
-    ?? (failure.category === 'input' ? failure.reason ?? failure.code : failure.code);
-  const presentation = {
-    ...withFailure(failure.crypto ? verificationUnavailable(failure.crypto.reason) : presentationForWorkerFailure(failure), {
+  const presentation = withFailure(
+    failure.crypto ? verificationUnavailable(failure.crypto.reason) : presentationForWorkerFailure(failure),
+    {
       failureId: error.failureId,
       ...(failure.diagnostic ? { stage: failure.diagnostic.stage } : {}),
-    }),
-    diagnosticCode,
-  };
-  return error.failure.category === 'resolver'
-    || error.failure.category === 'internal'
+    },
+  );
+  return failure.category === 'resolver'
+    || failure.category === 'internal'
     || (failure.code === 'RELEASE_DOCUMENT_CLOSURE_INVALID'
       && failure.diagnostic?.stage === 'release-document-load'
       && error.cause !== undefined)
-    ? reportableDisposition(error, presentation, diagnosticCode, { reason: failure.crypto?.reason })
-    : uiOnlyDisposition(
-      presentation,
-      error.failure.category === 'registry' ? 'registry' : 'action',
-    );
+    ? reportableDisposition(error, presentation)
+    : uiOnlyDisposition(presentation, failure.category === 'registry' ? 'registry' : 'action');
 }
 
 export function classifyWorkshopPreviewFailure(
@@ -470,21 +458,23 @@ export function classifyWorkshopPreviewFailure(
     const workerDiagnostic = error.cause instanceof WorkshopPreviewWorkerActionError
       ? error.cause.failure.diagnostic : undefined;
     const stage = workerDiagnostic?.stage ?? error.stage;
-    const code = disposition.ui.error.diagnosticCode ?? disposition.ui.error.code;
-    const diagnosticCode = code === 'INTERNAL' || code === 'WORKSHOP_PREVIEW_UNEXPECTED'
-      ? workshopPreviewFailureStageCodes[stage] : code;
+    const projection = disposition.report?.projection;
     return {
-      ui: { ...disposition.ui, error: { ...disposition.ui.error, stage, diagnosticCode } },
-      report: disposition.report === null ? null : {
+      ui: { ...disposition.ui, error: { ...disposition.ui.error, stage } },
+      report: disposition.report === null || projection === undefined ? null : {
         ...disposition.report,
-        projection: { ...disposition.report.projection, code: diagnosticCode, phase: stage },
+        projection: {
+          ...projection,
+          phase: stage,
+          // The import step says more than a failure nothing else classified.
+          ...(projection.code === 'INTERNAL' || projection.code === UNEXPECTED_FAILURE_CODE
+            ? { code: workshopPreviewFailureStageCodes[stage] } : {}),
+        },
       },
     };
   }
   if (error instanceof CryptoOperationError) {
-    return reportableDisposition(
-      error, verificationUnavailable(error.reason), 'WORKSHOP_CRYPTO_FAILED', { reason: error.reason },
-    );
+    return reportableDisposition(error, verificationUnavailable(error.reason));
   }
   if (error instanceof WorkshopPreviewActionSupersededError) {
     return Object.freeze({ ui: null, report: null });
@@ -496,10 +486,7 @@ export function classifyWorkshopPreviewFailure(
     error instanceof WorkshopPreviewBootstrapError
     && error.stage === 'browser-capabilities'
   ) {
-    const presentation = browserUnsupportedPresentation(error.missingCapabilities);
-    return reportableDisposition(error, presentation, error.code, {
-      reason: presentation.reason,
-    });
+    return reportableDisposition(error, browserUnsupportedPresentation(error.missingCapabilities));
   }
   if (error instanceof WorkshopPreviewBootstrapError) {
     const registryFailure = error.stage === 'registry-load'
@@ -526,20 +513,18 @@ export function classifyWorkshopPreviewFailure(
     if (error.reportedByServer) {
       return uiOnlyDisposition(presentation, registryFailure ? 'registry' : 'action');
     }
-    return reportableDisposition(
-      // The Registry owner may already have captured this exact failure.
-      // Keep its delivery identity while retaining the bootstrap projection.
-      error.stage === 'registry-load' && error.cause instanceof WorkshopRegistrySnapshotUnavailableError
-        ? error.cause : error,
-      presentation,
-      registryFailure
-        ? error.workerFailure?.code ?? error.code
-        : error.code,
-      {
-        target: registryFailure ? 'registry' : 'action',
-        reason: error.registryFailureReason,
-      },
-    );
+    const target = registryFailure ? 'registry' : 'action';
+    // The Registry owner already reported this failure: it is the same event,
+    // with the facts the snapshot error states.
+    if (error.stage === 'registry-load' && error.cause instanceof WorkshopRegistrySnapshotUnavailableError) {
+      return reportableDisposition(error.cause, presentation, { target });
+    }
+    return reportableDisposition(error, presentation, {
+      target,
+      // The Worker's own diagnosis says more than that its bootstrap failed.
+      code: registryFailure ? error.workerFailure?.code : undefined,
+      stage: error.workerFailure?.stage,
+    });
   }
   if (error instanceof WorkshopPreviewWorkerRuntimeError) {
     const presentation = withFailure(
@@ -548,7 +533,7 @@ export function classifyWorkshopPreviewFailure(
         : WORKSHOP_PREVIEW_UI_ERRORS.checkEngineFailed,
       { stage: error.stage },
     );
-    return reportableDisposition(error, presentation, error.code);
+    return reportableDisposition(error, presentation);
   }
   if (error instanceof WorkshopTavernApplyPlanError) {
     if (error.workerCode !== 'plan-invalid') {
@@ -577,7 +562,6 @@ export function classifyWorkshopPreviewFailure(
       error,
       Object.freeze({
         ...presentation,
-        reason,
         // An unexpected Worker failure keeps the ID of the Worker's own record.
         ...(error.failureId === null ? {} : { failureId: error.failureId }),
         ...(error.subject === null
@@ -586,9 +570,8 @@ export function classifyWorkshopPreviewFailure(
         ...(error.evidence === null ? {} : { evidence: error.evidence }),
         ...(error.evidenceOmission === null ? {} : { evidenceOmission: error.evidenceOmission }),
       }),
-      workshopTavernApplyPlanErrorCodeV1(reason),
       // A rejected plan is never sent to Tavern.
-      { target: 'action', reason, outcome: 'not_submitted' },
+      { code: workshopTavernApplyPlanErrorCodeV1(reason), reason, outcome: 'not_submitted' },
     );
   }
   if (error instanceof WorkshopPrivateArtifactReadError) {
@@ -624,10 +607,9 @@ export function classifyWorkshopPreviewFailure(
       'verification-failed': WORKSHOP_PREVIEW_UI_ERRORS.artifactInvalid,
     } satisfies Record<typeof error.reason, WorkshopPreviewUiError>;
     const artifactPresentation = recoverable[error.reason];
-    const diagnosticCode = `WORKSHOP_PRIVATE_ARTIFACT_${error.stage.toUpperCase()}_${(error.detail ?? error.reason).toUpperCase().replaceAll('-', '_')}` as const;
     const presentation = withFailure({
       ...artifactPresentation,
-      ...(error.detail && error.detail !== 'http' ? { code: diagnosticCode } : {}),
+      ...(error.detail && error.detail !== 'http' ? { code: error.code } : {}),
       ...(error.reason === 'verification-failed' && isWorkshopPrivateArtifactResponseDetail(error.detail)
         ? { message: text(`artifact.verification.${error.detail}`) } : {}),
     }, {
@@ -639,19 +621,17 @@ export function classifyWorkshopPreviewFailure(
     if (error.reportedByServer || !isReportableWorkshopPrivateArtifactFailure(error)) {
       return uiOnlyDisposition(presentation);
     }
-    return reportableDisposition(
-      error,
-      presentation,
-      diagnosticCode,
-      { target: 'action' },
-    );
+    return {
+      ui: { target: 'action', error: presentation },
+      report: { error, projection: projectWorkshopPrivateArtifactFailure(error) },
+    };
   }
   if (error instanceof WorkshopPreviewWorkerProtocolError) {
     const presentation = withFailure(
       WORKSHOP_PREVIEW_UI_ERRORS.checkEngineFailed,
       { category: 'internal', stage: 'worker-communication' },
     );
-    return reportableDisposition(error, presentation, error.code);
+    return reportableDisposition(error, presentation);
   }
   if (
     error instanceof WorkshopPreviewSessionTerminatedError
@@ -664,8 +644,10 @@ export function classifyWorkshopPreviewFailure(
     { category: 'internal' },
   );
   return reportableDisposition(
-    new Error('Unexpected Workshop preview failure'),
+    // An unknown defect keeps its own exception, by which Sentry groups it.
+    error instanceof Error ? error : new Error('Unexpected Workshop preview failure', { cause: error }),
     presentation,
-    'WORKSHOP_PREVIEW_UNEXPECTED',
+    // An error that states its facts, such as a page part that did not load, is not unexpected.
+    { code: readFailureFacts(error) === undefined ? UNEXPECTED_FAILURE_CODE : undefined },
   );
 }

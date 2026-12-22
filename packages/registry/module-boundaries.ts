@@ -49,7 +49,7 @@ export default {
       'release-presentation.ui',
       'ui.badge',
     ],
-    'registry.action-slots': ['domain.registry', 'registry.domain'],
+    'registry.action-slots': ['domain.registry', 'registry.domain', 'workshop-observability.failure'],
     'registry.client.snapshot-bytes': ['registry.client'],
     'registry.client': [
       'effect-kit.dom',
@@ -61,6 +61,9 @@ export default {
       'domain.card-manifest',
       'domain.registry',
       'domain.registry-limits',
+      'monitoring.client-module',
+      'monitoring.failure-facts',
+      'monitoring.request-failure',
       'registry.domain',
       'schema.base64',
       'schema.versioned-envelope',
@@ -127,6 +130,7 @@ export default {
       'workshop-client.data',
       'workshop-client.navigation',
       'workshop-client.shell',
+      'workshop-observability.failure',
     ],
     'registry.domain': [
       'effect-kit.run',
@@ -165,6 +169,7 @@ export default {
       'registry.messages',
       'ui.toast',
       'workshop-client.shell',
+      'workshop-observability.failure',
     ],
     'registry.ui': [
       'domain.dymod',
@@ -203,7 +208,6 @@ export default {
       'domain.registry',
       'domain.registry-limits',
       'domain.resolution',
-      'monitoring.failure-phase',
       'publication.domain',
       'publication.server',
       'redis.server',

@@ -3,9 +3,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
-import { reportWorkshopClientFailure, setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import { reportWorkshopClientFailure, setWorkshopClientRemoteReporter, workshopClientFailureDetails } from '@daoyuan/workshop-observability/browser-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
-import { rememberSnapshotFailureUpload } from '@daoyuan/registry/client/snapshot-failure-upload';
+import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';
 import { translate } from '@daoyuan/i18n/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
@@ -104,42 +104,37 @@ describe('ConsumerMissingContent', () => {
       expect(screen.queryByRole('heading', { name: t('public_directory_temporarily_unavailable') })).not.toBeInTheDocument();
     });
 
-    it('copies the canonical report, with no send for a failure the session no longer knows', () => {
-      const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    it('copies and sends the failure the session recorded, with the facts its event carries', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      const serverFailureId = '6f1d2c3b-4a59-4e68-8d7c-1b2a3c4d5e6f';
+      // As the session records a snapshot failure.
+      const error = new WorkshopRegistrySnapshotUnavailableError('INDEX_TRANSFER_INTERRUPTED');
+      error.stage = 'index-read';
+      const context = { subsystem: 'registry', operation: 'load_consumer_snapshot', failureId: serverFailureId } as const;
+      reportWorkshopClientFailure(error, context, { logToConsole: false });
+      const failure = workshopClientFailureDetails(error, context);
       render(<DiagnosticsUploadAvailability available>
-        <ConsumerMissingContent failureId={failureId} failureReason="INDEX_SOURCE_UNAVAILABLE" unavailable onRetry={vi.fn()} />
+        <ConsumerMissingContent failure={failure} failureReason={error.reason} unavailable onRetry={vi.fn()} />
       </DiagnosticsUploadAvailability>);
-
       // The disclosure's words and the report's labels have no exported catalog; the labels are support's fixed format.
       fireEvent.click(screen.getByText('Diagnostics', { selector: 'summary' }));
 
       const report = screen.getByText(/Diagnostic ID:/u);
-      expect(report).toHaveTextContent(`Diagnostic ID: ${failureId}`);
-      expect(report).toHaveTextContent('Reason: INDEX_SOURCE_UNAVAILABLE');
-      expect(report).toHaveTextContent('Code: WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE');
-      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    });
-
-    it('sends the failure the session reported under the ID the report shows', async () => {
-      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
-      setWorkshopClientRemoteReporter(reporter);
-      const serverFailureId = '6f1d2c3b-4a59-4e68-8d7c-1b2a3c4d5e6f';
-      // As the session records a snapshot failure: report it, then keep its send for the panel.
-      const failure = new Error('snapshot unavailable');
-      const context = { subsystem: 'registry', operation: 'load_consumer_snapshot', failureId: serverFailureId } as const;
-      reportWorkshopClientFailure(failure, context, { logToConsole: false });
-      const failureId = rememberSnapshotFailureUpload(failure, context);
-      render(<DiagnosticsUploadAvailability available>
-        <ConsumerMissingContent failureId={failureId} failureReason="INDEX_SOURCE_UNAVAILABLE" unavailable onRetry={vi.fn()} />
-      </DiagnosticsUploadAvailability>);
-      fireEvent.click(screen.getByText('Diagnostics', { selector: 'summary' }));
+      for (const line of [
+        `Diagnostic ID: ${serverFailureId}`, 'Operation: load_consumer_snapshot', 'Stage: index-read',
+        'Reason: INDEX_TRANSFER_INTERRUPTED', 'Component: registry_snapshot',
+        'Code: WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE',
+      ]) expect(report).toHaveTextContent(line);
 
       await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Diagnostics' })); });
       await act(async () => { await Promise.resolve(); });
 
-      expect(failureId).toBe(serverFailureId);
       expect(reporter.reports).toHaveLength(1);
-      expect(reporter.reports[0]?.failure).toMatchObject({ failureId, operation: 'load_consumer_snapshot' });
+      expect(reporter.reports[0]?.failure).toMatchObject({
+        failureId: serverFailureId, operation: 'load_consumer_snapshot', stage: 'index-read',
+        fault: { component: 'registry_snapshot', reason: 'INDEX_TRANSFER_INTERRUPTED', stage: 'index-read' },
+      });
       cleanup();
       writeErrorReportingPreference(false);
     });

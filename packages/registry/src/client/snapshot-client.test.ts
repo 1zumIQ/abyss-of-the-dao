@@ -599,9 +599,13 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       .catch((error: unknown) => error);
     await vi.waitFor(() => expect(fetchRegistry).toHaveBeenCalledTimes(readingIndex ? 2 : 1));
     clock.advance(NETWORK_DEADLINE_MS);
+    const source = readingIndex ? 'INDEX' : 'DESCRIPTOR';
     expect(await outcome).toMatchObject({
+      reason: partialBody ? `${source}_TRANSFER_INTERRUPTED` : `${source}_SOURCE_UNAVAILABLE`,
+      stage: phase,
       diagnostic: {
-        phase, deadlineMs: NETWORK_DEADLINE_MS,
+        deadlineMs: NETWORK_DEADLINE_MS,
+        ...(partialBody ? { bytesRead: 1, declaredBytes } : {}),
         ...(readingIndex ? {
           descriptorBytes: chain.descriptorBytes.byteLength,
           expectedIndexBytes: chain.indexBytes.byteLength,
@@ -634,8 +638,35 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       reason: 'DESCRIPTOR_RESPONSE_INVALID',
       cause: { maximumBytes, ...(source === 'header'
         ? { declaredBytes: oversizedBytes }
-        : { bytesRead: oversizedBytes, cause: expect.any(RangeError) }) },
+        : { bytesRead: oversizedBytes }) },
     });
+  });
+
+  it.each(['drops', 'ends early'] as const)('names an Index transfer that %s after its 200 an interruption, not invalid content', async (how) => {
+    const chain = await createSignedChain();
+    const declaredBytes = chain.indexBytes.byteLength;
+    const received = chain.indexBytes.slice(0, 5);
+    const dropped = new TypeError('network error');
+    let pulls = 0;
+    const failure = await createClient(chain, {
+      storage: null,
+      fetch: async (input) => input.toString() === currentUrl
+        ? bodyResponse(chain.descriptorBytes)
+        : new Response(new ReadableStream<Uint8Array>({
+          pull(controller) {
+            pulls += 1;
+            if (pulls === 1) controller.enqueue(received);
+            else if (how === 'drops') controller.error(dropped);
+            else controller.close();
+          },
+        }), { headers: { 'Content-Length': String(declaredBytes) } }),
+    }).load().catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({
+      component: 'registry_snapshot', reason: 'INDEX_TRANSFER_INTERRUPTED', stage: 'index-read',
+      diagnostic: { httpStatus: 200, bytesRead: 5, declaredBytes, expectedIndexBytes: declaredBytes },
+    });
+    if (how === 'drops') expect(failure).toMatchObject({ cause: { cause: dropped } });
   });
 
   it('uses the verified LKG when current fetch, body, or a changed Index stalls past one deadline', async () => {

@@ -102,8 +102,8 @@ export function respondToTavernApplyRequest(
     const failureId = error instanceof WorkshopTavernApplyPlanFailure
       ? null
       : state.reportFailure(error, {
-          subsystem: 'tavern',
-          operation: 'worker apply planning',
+          subsystem: 'session',
+          operation: 'tavern_apply_plan',
         });
     return Object.freeze({
       response: workshopTavernApplyPlanErrorResponse(request, error, failureId),
@@ -190,8 +190,8 @@ export function preflightTavernApplyPlan(
   } catch (error) {
     if (!(error instanceof WorkshopTavernApplyPlanFailure)) {
       state.reportFailure(error, {
-        subsystem: 'tavern',
-        operation: 'worker apply plan preflight',
+        subsystem: 'session',
+        operation: 'tavern_apply_plan_preflight',
       });
     }
     return {

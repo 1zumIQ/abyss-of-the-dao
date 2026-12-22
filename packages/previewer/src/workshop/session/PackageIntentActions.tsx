@@ -17,6 +17,7 @@ import { useToast } from '@daoyuan/ui/toast';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Notice } from '@daoyuan/ui/notice';
 import { CopyErrorButton } from '@daoyuan/workshop-client/shell/CopyErrorButton';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 
 import {
@@ -38,7 +39,8 @@ export type PackageIntentItem = Readonly<{
 
 type PackageIntentRegistryStatusProps = Readonly<{
   failurePresentation: Readonly<{ title: string; description: string }>;
-  failureId?: string | null;
+  /** The copyable details of the Registry failure, as its session recorded it. */
+  failure?: WorkshopFailureDetailsData | null;
   interactive: boolean;
   onRetry(): void;
   status: 'loading' | 'ready' | 'failed' | 'not-found';
@@ -68,7 +70,7 @@ const REGISTRY_FAILED_TOAST_ID = 'workshop-registry-failed';
 
 export function PackageIntentRegistryStatus({
   failurePresentation,
-  failureId,
+  failure,
   interactive,
   onRetry,
   status,
@@ -80,7 +82,7 @@ export function PackageIntentRegistryStatus({
   const failed = status === 'failed';
   const hidden = status === 'not-found' || (status === 'ready' && interactive);
   const stale = !loading && !failed && !hidden;
-  const feedbackKey = failed ? `failed:${failureId ?? ''}` : loading ? 'loading' : stale ? 'stale' : null;
+  const feedbackKey = failed ? `failed:${failure?.failureId ?? ''}` : loading ? 'loading' : stale ? 'stale' : null;
   const [dismissedFeedback, setDismissedFeedback] = useState<string | null>(null);
   if (dismissedFeedback !== null && dismissedFeedback !== feedbackKey) setDismissedFeedback(null);
   const active = dismissedFeedback !== feedbackKey;
@@ -114,13 +116,13 @@ export function PackageIntentRegistryStatus({
         onDismiss: () => setDismissedFeedback(feedbackKey),
         actions: <>
           <RefreshActionButton label={t("retry_public_directory")} size="icon-sm" onClick={onRetry} />
-          <CopyErrorButton failure={{ failureId, code: 'WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE' }} />
+          {failure ? <CopyErrorButton failure={failure} /> : null}
         </>,
       });
     } else {
       closeToast(REGISTRY_FAILED_TOAST_ID);
     }
-  }, [failed, active, feedbackKey, failureTitle, failureDescription, failureId, t, onRetry, showToast, closeToast]);
+  }, [failed, active, feedbackKey, failureTitle, failureDescription, failure, t, onRetry, showToast, closeToast]);
 
   useEffect(() => () => {
     closeToast(REGISTRY_STATUS_TOAST_ID);

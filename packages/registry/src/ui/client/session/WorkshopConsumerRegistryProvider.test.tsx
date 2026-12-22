@@ -196,17 +196,17 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     const failed: WorkshopConsumerRegistrySessionSnapshot = {
       status: 'failed',
       failureReason: 'DESCRIPTOR_SOURCE_UNAVAILABLE',
-      failureId: firstId,
+      failure: { failureId: firstId },
       registrySnapshotSource: null,
       readOnly: true,
     };
     const factory = sessionFactory(failed);
     const view = renderRegistry({ createSession: factory.createSession });
-    expect(view.result.current.failureId).toBe(firstId);
+    expect(view.result.current.failure?.failureId).toBe(firstId);
 
-    factory.sessions[0]?.publish({ ...failed, failureId: nextId });
+    factory.sessions[0]?.publish({ ...failed, failure: { failureId: nextId } });
 
-    expect(view.result.current.failureId).toBe(nextId);
+    expect(view.result.current.failure?.failureId).toBe(nextId);
   });
 
   it('fails clearly outside the consumer Registry boundary', () => {

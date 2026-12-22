@@ -1,3 +1,4 @@
+import { readFailureFault } from '@daoyuan/monitoring/failure-facts';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
@@ -61,6 +62,15 @@ export const RELEASE_DOCUMENT_DEADLINE_MS = 30_000;
 
 class WorkshopConsumerReleaseDocumentDeadlineError extends Error {}
 class WorkshopConsumerReleaseDocumentSnapshotExpiryError extends Error {}
+
+/** Why a release document was not usable, as the step that failed knows it. */
+function documentFailureReason(error: unknown, stage: 'fetch' | 'verify' | 'project'): string {
+  if (error instanceof WorkshopConsumerReleaseDocumentDeadlineError) return 'RELEASE_DOCUMENT_DEADLINE_EXCEEDED';
+  if (stage === 'verify') return 'RELEASE_DOCUMENT_VERIFICATION_FAILED';
+  if (stage === 'project') return 'RELEASE_DOCUMENT_PROJECTION_FAILED';
+  // The shared read states whether the request, the transfer or the response failed.
+  return readFailureFault(error)?.reason ?? 'RELEASE_DOCUMENT_READ_FAILED';
+}
 
 type CachedReleaseDocument = Readonly<{
   document: Awaited<
@@ -355,9 +365,8 @@ implements WorkshopConsumerReleaseContentSessionPort {
     const { stage, packageId, version, release } = context;
     const failure = new WorkshopConsumerReleaseContentError(
       'RELEASE_DOCUMENT_INVALID',
-      { cause: error },
+      { cause: error, stage, reason: documentFailureReason(error, stage) },
       {
-        stage,
         packageId,
         version,
         documentBytes: release.releaseDocument.byteLength,
@@ -498,8 +507,10 @@ implements WorkshopConsumerReleaseContentSessionPort {
           { cause: error },
         );
       }
-      const failure = new WorkshopConsumerReleaseContentError('QUERY_INVALID', { cause: error }, {
-        stage: 'query', packageId, version, documentBytes: cached.byteLength,
+      const failure = new WorkshopConsumerReleaseContentError('QUERY_INVALID', {
+        cause: error, stage: 'query', reason: 'RELEASE_DOCUMENT_PROJECTION_FAILED',
+      }, {
+        packageId, version, documentBytes: cached.byteLength,
         viewKind: parsed.data.kind, offset: parsed.data.offset,
       });
       reportWorkshopClientFailure(failure, {

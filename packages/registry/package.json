@@ -10,7 +10,6 @@
     "./client/consumer-session": "./src/client/consumer-session.ts",
     "./client/selected-card-manifest": "./src/client/selected-card-manifest.ts",
     "./client/snapshot-bytes": "./src/client/snapshot-bytes/index.ts",
-    "./client/snapshot-failure-upload": "./src/client/snapshot-failure-upload.ts",
     "./domain": "./src/domain/index.ts",
     "./domain/contracts": "./src/domain/contracts.ts",
     "./domain/consumer-cache-invalidation": "./src/domain/consumer-cache-invalidation.ts",

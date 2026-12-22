@@ -178,8 +178,8 @@ export function respondToLocalPreviewDetailRequest(
     if (profileViolation !== null) return fail('CLIENT_PROFILE_LIMIT_EXCEEDED', error);
     // The page reports this failure under the Worker record's ID.
     const failureId = state.reportFailure(error, {
-      subsystem: 'local-preview',
-      operation: 'worker detail projection',
+      subsystem: 'session',
+      operation: 'preview_detail',
     });
     return fail('INTERNAL', error, failureId);
   }

@@ -23,6 +23,7 @@ import type {
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 export const workshopConsumerRegistryQuerySchemaV1 = z.discriminatedUnion(
   'kind',
@@ -78,6 +79,10 @@ export type WorkshopConsumerRegistryErrorCodeV1 =
   | 'QUERY_INVALID'
   | 'INTERNAL';
 
+/**
+ * Deliberately states no `_tag`: the only query failure that is reported,
+ * `INTERNAL`, is an unknown defect, and Sentry groups those by their exception.
+ */
 export class WorkshopConsumerRegistryQueryError extends Error {
   readonly code = 'WORKSHOP_CONSUMER_REGISTRY_QUERY_FAILED' as const;
 
@@ -130,14 +135,24 @@ export type WorkshopConsumerReleaseContentErrorCodeV1 =
   | 'CLIENT_PROFILE_LIMIT_EXCEEDED'
   | 'INTERNAL';
 
+/**
+ * `workerCode` is what the reader of a release may do next. `reason` is what
+ * failed: a document that did not arrive, did not verify or could not be
+ * projected are separate failures behind one `RELEASE_DOCUMENT_INVALID`.
+ */
 export class WorkshopConsumerReleaseContentError extends Error {
+  readonly _tag = 'WorkshopConsumerReleaseContentError' as const;
   readonly code = 'WORKSHOP_CONSUMER_RELEASE_CONTENT_FAILED' as const;
+  readonly reason: string;
+  declare readonly stage?: 'fetch' | 'verify' | 'project' | 'query';
 
   constructor(
     readonly workerCode: WorkshopConsumerReleaseContentErrorCodeV1,
-    options?: ErrorOptions,
+    options?: ErrorOptions & Readonly<{
+      reason?: string;
+      stage?: 'fetch' | 'verify' | 'project' | 'query';
+    }>,
     readonly diagnostic?: Readonly<{
-      stage: 'fetch' | 'verify' | 'project' | 'query';
       packageId: string;
       version: string;
       documentBytes: number;
@@ -159,6 +174,8 @@ export class WorkshopConsumerReleaseContentError extends Error {
   ) {
     super('Workshop release content could not be loaded', options);
     this.name = 'WorkshopConsumerReleaseContentError';
+    this.reason = options?.reason ?? workerCode;
+    if (options?.stage !== undefined) this.stage = options.stage;
   }
 }
 
@@ -205,7 +222,8 @@ export type WorkshopConsumerRegistrySessionStatus =
 export type WorkshopConsumerRegistrySessionSnapshot = Readonly<{
   status: WorkshopConsumerRegistrySessionStatus;
   failureReason: WorkshopRegistrySnapshotFailureReason | null;
-  failureId?: string | null;
+  /** The copyable details of the reported failure, the same facts its event carries. */
+  failure?: WorkshopFailureDetailsData | null;
   registrySnapshotSource: WorkshopConsumerRegistrySnapshotSourceV1 | null;
   readOnly: boolean;
 }>;

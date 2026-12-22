@@ -48,6 +48,7 @@
     "./view-model/package-update": "./src/view-model/package-update.ts",
     "./worker/detail-protocol": "./src/worker/detail-protocol.ts",
     "./worker/direct-wasm-resolver-kernel": "./src/worker/direct-wasm-resolver-kernel.ts",
+    "./worker/failure-reporter": "./src/worker/failure-reporter.ts",
     "./worker/protocol": "./src/worker/protocol.ts",
     "./worker/resolver.worker": "./src/worker/resolver.worker.ts",
     "./worker/runtime": "./src/worker/runtime.ts",

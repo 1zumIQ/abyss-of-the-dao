@@ -28,7 +28,7 @@ function respond(replacementOriginal: (item: LocalPreviewReplacementTarget) => u
         restores: new Set(),
         restorable: new Set(),
       },
-      reportFailure: vi.fn(() => null),
+      reportFailure: vi.fn(() => '01890d57-02d8-4cc1-98a1-123456789302'),
       replacementOriginal: replacementOriginal as never,
       restoreChanges: () => null,
       interactionNode: () => null,

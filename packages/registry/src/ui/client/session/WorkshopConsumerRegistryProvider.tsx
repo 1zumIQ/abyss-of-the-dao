@@ -45,7 +45,7 @@ type DeferredWorkshopConsumerRegistrySessionSnapshot =
 const INITIAL_SESSION_SNAPSHOT = Object.freeze({
   status: 'loading',
   failureReason: null,
-  failureId: null,
+  failure: null,
   registrySnapshotSource: null,
   readOnly: true,
   sessionRevision: 0,
@@ -222,7 +222,7 @@ implements WorkshopConsumerRegistrySessionPort {
     if (
       this.#snapshot.status === snapshot.status
       && this.#snapshot.failureReason === snapshot.failureReason
-      && this.#snapshot.failureId === snapshot.failureId
+      && this.#snapshot.failure === snapshot.failure
       && this.#snapshot.registrySnapshotSource
         === snapshot.registrySnapshotSource
       && this.#snapshot.readOnly === snapshot.readOnly
@@ -333,7 +333,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
     () => Object.freeze({
       status: snapshot.status,
       failureReason: snapshot.failureReason,
-      failureId: snapshot.failureId,
+      failure: snapshot.failure,
       registrySnapshotSource: snapshot.registrySnapshotSource,
       readOnly: snapshot.readOnly,
       consumerRegistry: session.consumerRegistry,

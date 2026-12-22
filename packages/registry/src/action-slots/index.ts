@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 
 import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/domain/registry/consumer-failure';
 import type { ConsumerDirectoryItemV1 } from '@daoyuan/registry/domain/public-index-query';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 type ConsumerRegistryProjectionStatus =
   | 'loading'
@@ -48,7 +49,8 @@ type ConsumerPackageLinksProps = Readonly<{
 export type ConsumerRegistryStatusProps = Readonly<{
   /** The reason, not only its category, so a status can give reason-specific guidance such as a clock correction. */
   failureReason: WorkshopRegistrySnapshotFailureReason | null;
-  failureId?: string | null;
+  /** The copyable details of the reported failure. */
+  failure?: WorkshopFailureDetailsData | null;
   interactive: boolean;
   onRetry(): void;
   status: ConsumerRegistryProjectionStatus;
