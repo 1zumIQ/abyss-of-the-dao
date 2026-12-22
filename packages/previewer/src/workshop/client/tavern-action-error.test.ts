@@ -116,6 +116,20 @@ describe('Tavern action failure presentation', () => {
     expect(message).not.toMatch(/third-party/);
   });
 
+  // #1406
+  it.each([
+    ['en', 'Settings › Migration › Repair'],
+    ['zh', '设置 › 迁移 › 修复'],
+  ] as const)('sends a damaged Workshop worldbook to the check that names it in %s', (locale, check) => {
+    const present = (stage: 'ownership-scan' | 'content-projection') => presentWorkshopTavernActionError('capture',
+      new WorkshopTavernBridgeActionError('host-incompatible', false, {
+        stage, field: 'worldbook-control-entry', reason: 'worldbook-response-invalid',
+      }), locale);
+
+    expect(present('ownership-scan')).toContain(check);
+    expect(present('content-projection')).not.toContain(check);
+  });
+
   it('distinguishes snapshot capacity from an individual text limit', () => {
     const message = presentWorkshopTavernActionError('capture', new WorkshopTavernBridgeActionError(
       'host-incompatible', false,

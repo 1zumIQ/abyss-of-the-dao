@@ -3,6 +3,7 @@
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
+  WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
   WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS,
   workshopTavernConnectionRequestCodec,
@@ -306,6 +307,14 @@ const UNAVAILABLE_STATE: WorkshopTavernBridgeState =
   Object.freeze({ status: 'unavailable' });
 const CONNECTING_STATE: WorkshopTavernBridgeState =
   Object.freeze({ status: 'connecting' });
+
+/** Every host version names its source, so an unsupported version still counts as the host's. */
+function namesWorkshopHost(message: unknown): boolean {
+  if (typeof message !== 'object' || message === null || !('data' in message)) return false;
+  const { data } = message;
+  return typeof data === 'object' && data !== null
+    && 'source' in data && data.source === WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE;
+}
 
 function randomBridgeId(prefix: 'action' | 'document'): string {
   const bytes = new Uint8Array(18);
@@ -1162,6 +1171,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       }
       return;
     }
+    // Other extensions share the Tavern page and may post to every frame, with
+    // ports of their own. Only a message that names the Workshop host is judged.
+    if (!namesWorkshopHost(event.data)) return;
     const decoded = workshopTavernHostMessageCodec.safeDecode(event.data);
     if (
       decoded.success
