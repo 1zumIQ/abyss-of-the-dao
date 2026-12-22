@@ -8,7 +8,12 @@ import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mob
 import { BookOpen, PencilLine, Settings, ShieldCheck } from 'lucide-react';
 
 import { createUnprovisionedAuthoringDashboard, type WorkshopAuthoringDashboardPackageV1 } from '@daoyuan/editor/authoring/domain';
-import { DEFAULT_AUTHORING_DASHBOARD_QUERY, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
+import {
+  AUTHORING_DASHBOARD_STAT_SELECTIONS,
+  DEFAULT_AUTHORING_DASHBOARD_QUERY,
+  type AuthoringDashboardStat,
+  type WorkshopAuthoringDashboardQueryV1,
+} from '@daoyuan/editor/authoring/domain/dashboard-page';
 // Isolated browser fixture exercises the list owner without authentication transport.
 import { AuthoringDashboard } from '@daoyuan/editor/authoring/ui/dashboard/AuthoringDashboard';
 import { DraftEditorShell } from '@daoyuan/editor/authoring/ui/editor/DraftEditorShell';
@@ -61,6 +66,13 @@ const largePackages = Array.from({ length: 120 }, (_, index): WorkshopAuthoringD
   lastChangedAt: new Date(Date.UTC(2026, 6, 20 - index, 1)).toISOString(),
 }));
 
+function inStat(item: WorkshopAuthoringDashboardPackageV1, stat: AuthoringDashboardStat): boolean {
+  const { type, stages } = AUTHORING_DASHBOARD_STAT_SELECTIONS[stat];
+  return (stat !== 'published' || item.latestRelease !== null)
+    && (type === undefined || item.packageType === type)
+    && (stages === undefined || stages.includes(item.stage));
+}
+
 function filterDashboardPackages(
   packages: readonly WorkshopAuthoringDashboardPackageV1[],
   query: WorkshopAuthoringDashboardQueryV1,
@@ -69,12 +81,7 @@ function filterDashboardPackages(
   const filtered = packages.filter((item) => (
     (query.type === 'all' || item.packageType === query.type)
     && (query.stage === 'all' || item.stage === query.stage)
-    && (query.stat === 'all'
-      || query.stat === 'owned' && item.packageType === 'mod'
-      || query.stat === 'dlc' && item.packageType === 'dlc'
-      || query.stat === 'drafts' && (item.stage === 'draft' || item.stage === 'validating')
-      || query.stat === 'review' && item.stage === 'awaiting_review'
-      || query.stat === 'published' && item.latestRelease !== null)
+    && (query.stat === 'all' || inStat(item, query.stat))
     && (!normalizedQuery || [item.displayName, item.packageId, item.slug]
       .some((value) => value.toLowerCase().includes(normalizedQuery)))
   ));
@@ -111,10 +118,10 @@ function App() {
     packages: matchingPackages.slice(query.offset, query.offset + query.limit),
     counts: admin ? {
       ownedModCount: query.ownership === 'mine' ? allPackages.filter((item) => item.packageType === 'mod').length : 0,
-      manageableDlcCount: allPackages.filter((item) => item.packageType === 'dlc').length,
-      mutableDraftCount: allPackages.filter((item) => item.stage === 'draft' || item.stage === 'validating').length,
-      pendingReviewCount: allPackages.filter((item) => item.stage === 'awaiting_review').length,
-      publishedPackageCount: allPackages.filter((item) => item.latestRelease !== null).length,
+      manageableDlcCount: allPackages.filter((item) => inStat(item, 'dlc')).length,
+      mutableDraftCount: allPackages.filter((item) => inStat(item, 'drafts')).length,
+      pendingReviewCount: allPackages.filter((item) => inStat(item, 'review')).length,
+      publishedPackageCount: allPackages.filter((item) => inStat(item, 'published')).length,
     } : { ...baseDashboard.counts, ownedModCount: baseDashboard.packages.filter((item) => item.packageType === 'mod').length },
   };
   const renderDashboard = () => <AuthoringDashboard

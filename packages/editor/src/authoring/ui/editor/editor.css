@@ -298,7 +298,7 @@
 }
 
 .c-ed-copy:hover {
-  border-color: var(--button-border, var(--line-strong));
+  border-color: var(--button-border);
   color: var(--text);
   background: var(--panel-raised);
 }
@@ -613,14 +613,7 @@
     display: none;
   }
 
-  .c-ed-heading__id {
-    align-items: flex-start;
-  }
-
   .c-ed-heading__id > code.c-truncate {
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
     overflow-wrap: anywhere;
   }
 

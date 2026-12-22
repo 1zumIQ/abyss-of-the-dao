@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import { workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2, workshopDymodManifestSchemaV3, workshopReleaseDocumentSchemaV3 } from '@daoyuan/domain/dymod/contracts';
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
@@ -46,7 +46,7 @@ describe('inline opening preset publication', () => {
     const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScriptOrder, ...oldOrdering } = ordering;
     void ignored; void ignoredOrder; void ignoredScriptOrder;
     const old = authoringDraftEnvelopeSchemaV1.parse({ schemaVersion: 1, data: { ...data, ordering: oldOrdering } });
-    const bytes = Buffer.from(requireCanonicalJson(old));
+    const bytes = Buffer.from(canonicalizeJson(old));
     const identity = { contentHash: createHash('sha256').update(bytes).digest('hex'), payloadBytes: bytes.byteLength };
     expect(decodeAuthoringDraftFromStorage(old, identity).data.openingPresets).toEqual({});
     expect(() => decodeAuthoringDraftFromStorage({ ...old, data: { ...old.data, displayName: '篡改' } }, identity)).toThrow();

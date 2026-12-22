@@ -54,7 +54,7 @@ import {
   encodeValidationSnapshot,
 } from '@daoyuan/validation/server/canonical';
 import {
-  encodeValidatedSnapshotSubmissionCandidate,
+  encodeSubmissionCandidate,
 } from '@daoyuan/validation/server/submission-projection';
 import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 import {
@@ -1489,17 +1489,8 @@ describe('Workshop authoring private read models', () => {
 
     /** A passed report from the previous ruleset with its submission candidate. */
     async function storePassedOldRulesetReport() {
-      const submissionCandidate = encodeValidatedSnapshotSubmissionCandidate({
-        validationRunId: ids.validationRun,
-        snapshotId: ids.snapshot,
-        snapshotHash: encodedSnapshot.snapshotHash,
-        rulesetVersion: passedReportData.rulesetVersion,
-        snapshot,
-        report: passedReportData,
-      });
-      if (!submissionCandidate.success) {
-        throw new Error(`Expected a valid submission candidate: ${submissionCandidate.reason}`);
-      }
+      const submissionCandidate = encodeSubmissionCandidate(snapshot);
+      if (submissionCandidate === null) throw new Error('Expected a valid submission candidate');
       await storeReport(encodeValidationExecutionReport(passedReportData), {
         errorCount: 0,
         warningCount: 0,

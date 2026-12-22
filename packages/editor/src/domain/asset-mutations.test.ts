@@ -4,11 +4,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   deleteDraftAsset,
-  deleteDraftAssetCommandSchemaV1,
+  deleteDraftAssetBodySchemaV1,
   deleteDraftCover,
-  deleteDraftCoverCommandSchemaV1,
+  deleteDraftCoverBodySchemaV1,
   deletedDraftAssetSchemaV1,
-  renameDraftAssetCommandSchemaV1,
+  renameDraftAssetBodySchemaV1,
   renameDraftAsset,
   renamedDraftAssetSchemaV1,
 } from './asset-mutations';
@@ -47,23 +47,21 @@ describe('Workshop Draft asset mutation contracts', () => {
     const command = {
       schemaVersion: 1,
       data: {
-        draftId,
-        assetId,
         expectedRevision: 3,
         path: 'assets/portraits/snow.webp',
       },
     };
 
-    expect(renameDraftAssetCommandSchemaV1.parse(command)).toEqual(command);
-    expect(renameDraftAssetCommandSchemaV1.safeParse({
+    expect(renameDraftAssetBodySchemaV1.parse(command)).toEqual(command);
+    expect(renameDraftAssetBodySchemaV1.safeParse({
       ...command,
       data: { ...command.data, path: '../snow.webp' },
     }).success).toBe(false);
-    expect(renameDraftAssetCommandSchemaV1.parse({
+    expect(renameDraftAssetBodySchemaV1.parse({
       ...command,
       data: { ...command.data, privatePathname: 'private/secret.webp' },
     })).toEqual(command);
-    expect(renameDraftAssetCommandSchemaV1.safeParse({
+    expect(renameDraftAssetBodySchemaV1.safeParse({
       ...command,
       schemaVersion: 2,
     }).success).toBe(false);
@@ -72,11 +70,14 @@ describe('Workshop Draft asset mutation contracts', () => {
   it('keeps delete commands and mutation results versioned at input', () => {
     const command = {
       schemaVersion: 1,
-      data: { draftId, assetId, expectedRevision: 4 },
+      data: { expectedRevision: 4 },
     };
-    expect(deleteDraftAssetCommandSchemaV1.parse(command)).toEqual(command);
-    expect(deleteDraftCoverCommandSchemaV1.parse(command)).toEqual(command);
-    expect(deleteDraftAssetCommandSchemaV1.parse({
+    expect(deleteDraftAssetBodySchemaV1.parse(command)).toEqual(command);
+    // The cover has no asset route, so its body names the asset it removes.
+    const cover = { ...command, data: { ...command.data, assetId } };
+    expect(deleteDraftCoverBodySchemaV1.parse(cover)).toEqual(cover);
+    expect(deleteDraftCoverBodySchemaV1.safeParse(command).success).toBe(false);
+    expect(deleteDraftAssetBodySchemaV1.parse({
       ...command,
       data: { ...command.data, force: true },
     })).toEqual(command);

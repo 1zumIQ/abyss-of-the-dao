@@ -1,6 +1,8 @@
-import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import 'server-only';
 
+import type {
+  ReplacementOriginal, ReplacementOriginalUnavailableReason, ReplacementTargetEntry,
+} from '@daoyuan/domain/submission/content';
 import {
   workshopReplacementTargetListSchemaV1,
   type WorkshopReplacementOriginalQueryV1,
@@ -9,32 +11,21 @@ import {
   type WorkshopReplacementTargetsQueryV1,
 } from '@daoyuan/editor/authoring/domain';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
-import type { DraftReplacementOriginal } from '@daoyuan/editor/domain/entry-replacements';
-import type { WorkshopEntryPatchJson, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
+import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import { requireWorkshopCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-/** Why an exact original cannot be read. */
-export type WorkshopReplacementOriginalUnavailableReason =
-  /** The owner has no available release or card version of that exact version. */
-  | 'owner-version-unavailable'
-  /** The owner version has no entry of that ID. */
-  | 'target-missing'
-  /** The entry is itself a replacement of another owner's entry, which no replacement may target. */
-  | 'target-is-replacement'
-  | 'content-invalid';
-
 export type WorkshopReplacementOriginalRead =
-  | Readonly<{ status: 'available'; kind: WorkshopEntryKind; content: WorkshopEntryPatchJson }>
-  | Readonly<{ status: 'unavailable'; reason: WorkshopReplacementOriginalUnavailableReason }>;
+  | Readonly<{ status: 'available' }> & Omit<ReplacementOriginal, 'ownerVersion'>
+  | Readonly<{ status: 'unavailable'; reason: ReplacementOriginalUnavailableReason }>;
 
 export type WorkshopReplacementTargetsRead =
   | Readonly<{
     status: 'available';
     /** The additions of the owner version, in the owner's order. */
-    entries: readonly Readonly<{ entryId: string; kind: WorkshopEntryKind; label: string }>[];
+    entries: readonly ReplacementTargetEntry[];
   }>
   | Readonly<{ status: 'unavailable'; reason: 'owner-version-unavailable' }>;
 
@@ -80,7 +71,7 @@ export function readReplacementOriginal(
   reader: WorkshopReplacementOriginalReader,
   target: WorkshopEntryPatchTarget,
   ownerVersion: string,
-): Promise<WorkshopReplacementOriginalV1 & DraftReplacementOriginal> {
+): Promise<WorkshopReplacementOriginalV1 & ReplacementOriginal> {
   return runPromise(Effect.gen(function* () {
     const read = yield* awaitPort(reader.read({ target, ownerVersion }));
     if (read.status === 'unavailable') return unavailable(read.reason, target, ownerVersion);

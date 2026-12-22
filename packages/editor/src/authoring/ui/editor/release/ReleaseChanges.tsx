@@ -90,7 +90,7 @@ export function ReleaseChanges({
     [diff, entryLabels, locale],
   );
   const category = categories?.[current] ?? null;
-  const number = (value: number) => value.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US');
+  const number = (value: number) => value.toLocaleString(locale);
   const comparedLabel = baseVersion
     ? translateCopy('releasechanges.latestRelease', { value1: baseVersion })
     : translateCopy('versionsubmissionworkspace.firstPublication');

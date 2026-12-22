@@ -10,7 +10,7 @@ import type { RegistryTarget } from '@daoyuan/registry/domain/contracts';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { messages } from './messages';
-import type { EntryListItem } from './EntryOrderGroup';
+import type { EntryListItem } from './entry-collection';
 import { ReplacementPickerDialog } from './ReplacementPickerDialog';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => translate(messages, 'en', key, parameters);

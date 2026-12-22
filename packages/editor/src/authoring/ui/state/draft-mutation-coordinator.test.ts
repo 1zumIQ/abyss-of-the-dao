@@ -11,6 +11,7 @@ import {
   DraftStructuralReloadError,
   type DraftSectionAdapter,
 } from './draft-mutation-coordinator';
+import { draftNavigationBlockReason } from './navigation-guard';
 
 type SectionValue = Readonly<{ title: string }>;
 
@@ -128,11 +129,11 @@ describe('DraftMutationCoordinator', () => {
       state: 'error', value: { title: '尚未保存的标题' },
       code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED', failureId,
     });
-    expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
+    expect(draftNavigationBlockReason(coordinator.getSnapshot())).not.toBeNull();
     expect(load).not.toHaveBeenCalled();
     await coordinator.flush('basic');
     expect(coordinator.read('basic')).toMatchObject({ state: 'clean', code: null, failureId: null });
-    expect(coordinator.shouldWarnBeforeUnload()).toBe(false);
+    expect(draftNavigationBlockReason(coordinator.getSnapshot())).toBeNull();
   });
 
   it('publishes only the section whose observable snapshot changed', () => {
@@ -622,7 +623,7 @@ describe('DraftMutationCoordinator', () => {
 
     expect(coordinator.read<SectionValue>('basic')).toMatchObject({ state: 'clean' });
     expect(coordinator.read('basic').operation).toBeUndefined();
-    expect(coordinator.shouldWarnBeforeUnload()).toBe(false);
+    expect(draftNavigationBlockReason(coordinator.getSnapshot())).toBeNull();
   });
 
   it('stops the global queue on revision conflict while retaining local input', async () => {
@@ -641,7 +642,7 @@ describe('DraftMutationCoordinator', () => {
       value: { title: '我的未保存输入' },
       state: 'conflict',
     });
-    expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
+    expect(draftNavigationBlockReason(coordinator.getSnapshot())).not.toBeNull();
     await expect(coordinator.flush('basic')).rejects.toThrow(DraftRevisionConflictError);
   });
 
@@ -665,7 +666,7 @@ describe('DraftMutationCoordinator', () => {
       savedGeneration: 0,
       state: 'conflict',
     });
-    expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
+    expect(draftNavigationBlockReason(coordinator.getSnapshot())).not.toBeNull();
   });
 
   it('accepts semantically equal JSON after a response loss changes object key order', async () => {

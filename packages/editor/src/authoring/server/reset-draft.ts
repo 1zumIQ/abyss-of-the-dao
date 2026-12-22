@@ -1,15 +1,15 @@
 import 'server-only';
 
+import { workshopAssetUuid } from '@daoyuan/content/workshop-identity';
 import type { ResetDraftCommandV1 } from '@daoyuan/editor/authoring/domain';
 import { readAuthoringDraftSlice, type AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import {
   workshopDraftPrivateImageReferences, workshopPackages, workshopPackageVersionWorkflows,
   workshopPrivateImageObjects, workshopPackageReleases,
 } from '@daoyuan/database/workshop/schema';
-import { transitionDisposablePrivateImageToPendingDelete } from '@daoyuan/assets/server/private-image-gc-transition';
+import { enqueueDisposablePrivateObjectGc } from '@daoyuan/assets/server/private-image-gc-transition';
 import { requireWorkshopCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { v7 as uuidV7 } from 'uuid';
@@ -81,7 +81,7 @@ export function resetWorkshopDraftToRelease(
           .orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update'));
       }
       const privateAssets = new Map(Object.entries(lockedDraft.draft.assets).flatMap(([assetId, asset]) => (
-        asset.source.kind === 'draft_private' ? [[assetId.slice('asset_'.length), asset.source.privateObjectId] as const] : []
+        asset.source.kind === 'draft_private' ? [[workshopAssetUuid(assetId), asset.source.privateObjectId] as const] : []
       )));
       if (references.length !== privateAssets.size
         || references.some(ref => privateAssets.get(ref.assetId) !== ref.privateObjectId)) {
@@ -98,8 +98,9 @@ export function resetWorkshopDraftToRelease(
         ...[...new Set([...Object.keys(current.styles), ...Object.keys(restored.styles)])]
           .map(itemKey => ({ kind: 'style' as const, itemKey })),
       ];
-      const changedSlices = slices.filter(address => requireCanonicalJson(readAuthoringDraftSlice(current, address))
-        !== requireCanonicalJson(readAuthoringDraftSlice(restored, address)));
+      const changedSlices = slices.filter(address => !canonicalJsonEquals(
+        readAuthoringDraftSlice(current, address), readAuthoringDraftSlice(restored, address),
+      ));
       return {
         draft: restored, changedSlices, restoringPublishedSnapshot: true,
         identityDelta: {
@@ -117,10 +118,10 @@ export function resetWorkshopDraftToRelease(
           )));
           // Reference triggers retain objects shared with frozen owners. Existing GC releases private quota after deletion.
           for (const privateObjectId of objectIds) {
-            const pending = yield* transitionDisposablePrivateImageToPendingDelete(writeTransaction, privateObjectId, new Date());
-            if (!pending) continue;
-            const scheduled = yield* awaitPort(scheduleAssetGcCleanup(writeTransaction, { ...pending, availableAt: pending.pendingDeleteAt, outboxId: uuidV7() }));
-            if (scheduled.created) cleanupOutboxIds.push(scheduled.outboxId);
+            const scheduled = yield* enqueueDisposablePrivateObjectGc(writeTransaction, {
+              privateObjectId, transitionedAt: new Date(), outboxId: uuidV7(),
+            });
+            if (scheduled?.created) cleanupOutboxIds.push(scheduled.outboxId);
           }
         }),
       };

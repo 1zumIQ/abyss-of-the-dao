@@ -61,7 +61,6 @@ function renderFields(overrides: Partial<ResourceEntryFieldsProps> = {}) {
     entryId,
     idPrefix: 'resource-test',
     editable: true,
-    scriptEditingEnabled: false,
     update: vi.fn(),
     replace: vi.fn(async () => 'attached' as const),
     ...overrides,

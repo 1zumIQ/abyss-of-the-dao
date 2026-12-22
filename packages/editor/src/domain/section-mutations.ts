@@ -2,24 +2,28 @@ import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
-  draftStylePathSchemaV1,
+  authoringDraftBasicSliceValueSchemaV1,
+  authoringDraftDataSchema,
   authoringDraftOpeningPresetsSliceValueSchemaV2,
+  authoringDraftRelationsSliceValueSchemaV1,
+  type AuthoringDraftBasicValue,
+  type AuthoringDraftRelationsValue,
   type ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content/draft';
-import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { isExactWorkshopOrder } from '@daoyuan/domain/entry-content';
 
 import {
   WorkshopAuthoringCommandSchemaVersion,
   WorkshopAuthoringError,
   draftMutationBodySchemaV1,
-  draftMutationAddressSchemaV1,
-  workshopDraftLocatorSchema,
+  type OnDraft,
+  type workshopDraftStyleLocatorSchema,
 } from './contracts';
-import { workshopAuthoringBasicValueSchemaV1 } from './basic-value';
 
 const updateDraftBasicBodyDataSchemaV1 = z.object({
-  ...workshopAuthoringBasicValueSchemaV1.shape,
+  ...authoringDraftBasicSliceValueSchemaV1.shape,
   ...draftMutationBodySchemaV1.shape,
 });
 
@@ -28,14 +32,8 @@ export const updateDraftBasicBodySchemaV1 = createEnvelopeSchema(
   updateDraftBasicBodyDataSchemaV1,
 );
 
-export const updateDraftBasicCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  updateDraftBasicBodyDataSchemaV1.extend(workshopDraftLocatorSchema.shape),
-);
-
 const updateDraftRelationsBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
-  dependencies: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
-  conflicts: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
+  ...authoringDraftRelationsSliceValueSchemaV1.shape,
 });
 
 export const updateDraftRelationsBodySchemaV1 = createEnvelopeSchema(
@@ -43,13 +41,8 @@ export const updateDraftRelationsBodySchemaV1 = createEnvelopeSchema(
   updateDraftRelationsBodyDataSchemaV1,
 );
 
-export const updateDraftRelationsCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  updateDraftRelationsBodyDataSchemaV1.extend(workshopDraftLocatorSchema.shape),
-);
-
 const updateDraftReadmeBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
-  readme: normalizedTextSchema.nullable(),
+  readme: authoringDraftDataSchema.shape.readme,
 });
 
 export const updateDraftReadmeBodySchemaV1 = createEnvelopeSchema(
@@ -57,28 +50,14 @@ export const updateDraftReadmeBodySchemaV1 = createEnvelopeSchema(
   updateDraftReadmeBodyDataSchemaV1,
 );
 
-export const updateDraftReadmeCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  updateDraftReadmeBodyDataSchemaV1.extend(workshopDraftLocatorSchema.shape),
-);
-
-const draftStyleMutationAddressSchemaV1 = draftMutationAddressSchemaV1.extend({
-  path: draftStylePathSchemaV1,
-});
-
 const createDraftStyleBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
-  path: draftStylePathSchemaV1,
+  path: stylePathSchemaV1,
   content: normalizedTextSchema,
 });
 
 export const createDraftStyleBodySchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   createDraftStyleBodyDataSchemaV1,
-);
-
-export const createDraftStyleCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  createDraftStyleBodyDataSchemaV1.extend(workshopDraftLocatorSchema.shape),
 );
 
 const updateDraftStyleBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
@@ -90,23 +69,13 @@ export const updateDraftStyleBodySchemaV1 = createEnvelopeSchema(
   updateDraftStyleBodyDataSchemaV1,
 );
 
-export const updateDraftStyleCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  draftStyleMutationAddressSchemaV1.extend({ content: normalizedTextSchema }),
-);
-
 export const deleteDraftStyleBodySchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   draftMutationBodySchemaV1,
 );
 
-export const deleteDraftStyleCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  draftStyleMutationAddressSchemaV1,
-);
-
 const reorderDraftStylesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
-  styleOrder: z.array(draftStylePathSchemaV1),
+  styleOrder: z.array(stylePathSchemaV1),
 });
 
 export const reorderDraftStylesBodySchemaV1 = createEnvelopeSchema(
@@ -114,27 +83,18 @@ export const reorderDraftStylesBodySchemaV1 = createEnvelopeSchema(
   reorderDraftStylesBodyDataSchemaV1,
 );
 
-export const reorderDraftStylesCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  reorderDraftStylesBodyDataSchemaV1.extend(workshopDraftLocatorSchema.shape),
-);
-
-export type UpdateDraftBasicCommandV1 = z.infer<typeof updateDraftBasicCommandSchemaV1>;
-export type UpdateDraftRelationsCommandV1 = z.infer<
-  typeof updateDraftRelationsCommandSchemaV1
->;
-export type UpdateDraftReadmeCommandV1 = z.infer<typeof updateDraftReadmeCommandSchemaV1>;
-export type CreateDraftStyleCommandV1 = z.infer<typeof createDraftStyleCommandSchemaV1>;
-export type UpdateDraftStyleCommandV1 = z.infer<typeof updateDraftStyleCommandSchemaV1>;
-export type DeleteDraftStyleCommandV1 = z.infer<typeof deleteDraftStyleCommandSchemaV1>;
-export type ReorderDraftStylesCommandV1 = z.infer<typeof reorderDraftStylesCommandSchemaV1>;
+type StyleLocator = z.infer<typeof workshopDraftStyleLocatorSchema>;
+export type UpdateDraftBasicCommandV1 = OnDraft<typeof updateDraftBasicBodySchemaV1>;
+export type UpdateDraftRelationsCommandV1 = OnDraft<typeof updateDraftRelationsBodySchemaV1>;
+export type UpdateDraftReadmeCommandV1 = OnDraft<typeof updateDraftReadmeBodySchemaV1>;
+export type CreateDraftStyleCommandV1 = OnDraft<typeof createDraftStyleBodySchemaV1>;
+export type UpdateDraftStyleCommandV1 = OnDraft<typeof updateDraftStyleBodySchemaV1, StyleLocator>;
+export type DeleteDraftStyleCommandV1 = OnDraft<typeof deleteDraftStyleBodySchemaV1, StyleLocator>;
+export type ReorderDraftStylesCommandV1 = OnDraft<typeof reorderDraftStylesBodySchemaV1>;
 
 export function updateDraftBasic(
   current: ReadonlyAuthoringDraftData,
-  basic: Pick<
-    ReadonlyAuthoringDraftData,
-    'version' | 'displayName' | 'summary' | 'tags'
-  >,
+  basic: AuthoringDraftBasicValue,
 ): ReadonlyAuthoringDraftData {
   return {
     ...current,
@@ -147,10 +107,7 @@ export function updateDraftBasic(
 
 export function updateDraftRelations(
   current: ReadonlyAuthoringDraftData,
-  relations: Readonly<{
-    dependencies: Readonly<Record<string, string>>;
-    conflicts: Readonly<Record<string, string>>;
-  }>,
+  relations: AuthoringDraftRelationsValue,
 ): ReadonlyAuthoringDraftData {
   return {
     ...current,
@@ -220,21 +177,11 @@ export function deleteDraftStyle(
   };
 }
 
-function isExactOrdering(
-  proposed: readonly string[],
-  expected: readonly string[],
-): boolean {
-  if (proposed.length !== expected.length) return false;
-  const proposedSet = new Set(proposed);
-  return proposedSet.size === proposed.length
-    && expected.every((value) => proposedSet.has(value));
-}
-
 export function reorderDraftStyles(
   current: ReadonlyAuthoringDraftData,
   styleOrder: readonly string[],
 ): ReadonlyAuthoringDraftData {
-  if (!isExactOrdering(styleOrder, Object.keys(current.styles))) {
+  if (!isExactWorkshopOrder(styleOrder, Object.keys(current.styles))) {
     throw new WorkshopAuthoringError(
       'STYLE_ORDER_INVALID',
       'Draft style ordering must exactly cover the current styles',
@@ -251,8 +198,7 @@ const updateDraftOpeningPresetsDataSchemaV2 =
     draftMutationBodySchemaV1.shape,
   );
 export const updateDraftOpeningPresetsBodySchemaV2 = createEnvelopeSchema(2, updateDraftOpeningPresetsDataSchemaV2);
-export const updateDraftOpeningPresetsCommandSchemaV2 = createEnvelopeSchema(2, updateDraftOpeningPresetsDataSchemaV2.safeExtend(workshopDraftLocatorSchema.shape));
-export type UpdateDraftOpeningPresetsCommandV2 = z.infer<typeof updateDraftOpeningPresetsCommandSchemaV2>;
+export type UpdateDraftOpeningPresetsCommandV2 = OnDraft<typeof updateDraftOpeningPresetsBodySchemaV2>;
 export function updateDraftOpeningPresets(
   draft: ReadonlyAuthoringDraftData,
   value: z.infer<typeof updateDraftOpeningPresetsDataSchemaV2>,

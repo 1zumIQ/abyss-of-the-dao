@@ -1,11 +1,8 @@
 import 'server-only';
 
-import {
-  projectVisiblePublicationState,
-  type VisiblePublicationStateFacts,
-} from '@daoyuan/publication/domain/visible-state';
+import type { VisiblePublicationStateFacts } from '@daoyuan/publication/domain/visible-state';
 import type { ReleasePublicationStatus } from '@daoyuan/publication/domain/release-publication';
-import { decodePersistedPublicationFailure } from '@daoyuan/publication/server/canonical';
+import { projectLatestAttemptOutcome } from '@daoyuan/publication/server/publication-evidence';
 
 type AuthorPublicationProjectionInput = Readonly<{
   releasePublicationId: string;
@@ -40,29 +37,13 @@ export function projectAuthorPublicationStage(
 export function projectAuthorPublication(
   input: AuthorPublicationProjectionInput,
 ) {
-  const hasFailure = input.failureEnvelope !== null || input.failureHash !== null;
-  if ((input.failureEnvelope === null) !== (input.failureHash === null)) {
-    throw new TypeError('Workshop publication failure identity is incomplete');
-  }
-  const failure = hasFailure
-    ? decodePersistedPublicationFailure(
-        input.failureEnvelope,
-        input.failureHash!,
-      ).data
-    : null;
-  const visible = projectVisiblePublicationState({
-    ...input.visibleState,
-    latestAttemptFailureRetryable: failure?.retryable ?? null,
-  });
-  if (visible.status !== 'failed' && failure !== null) {
-    throw new TypeError('Active Workshop publication exposes a stale failure');
-  }
+  const outcome = projectLatestAttemptOutcome(input.visibleState, input);
   return Object.freeze({
     releasePublicationId: input.releasePublicationId,
     version: input.version,
-    status: visible.status,
-    failure: visible.status === 'failed' ? failure : null,
+    status: outcome.status,
+    failure: outcome.failure,
     createdAt: input.createdAt,
-    updatedAt: visible.updatedAt,
+    updatedAt: outcome.updatedAt,
   });
 }

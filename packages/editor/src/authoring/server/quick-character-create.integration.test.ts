@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { updateDraftEntryCommandSchema } from '@daoyuan/editor/domain/entry-mutations';
+import { updateDraftEntryBodySchema } from '@daoyuan/editor/domain/entry-mutations';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -124,15 +124,18 @@ describe('quick character creation persistence', () => {
     expect(source?.draft.dependencies).toEqual({});
     const [entryId, entry] = Object.entries(source!.draft.entries)[0]!;
     if (entry.type !== 'character' || entry.operation !== 'add') throw new Error('Expected character addition');
-    await transaction((tx) => updateWorkshopDraftEntry(actor, tx, updateDraftEntryCommandSchema.parse({
+    const edit = updateDraftEntryBodySchema.parse({
       schemaVersion: 3,
       data: {
-        draftId: created.draftId, entryId, expectedRevision: 0, contentVersion: 4,
+        expectedRevision: 0, contentVersion: 4,
         entry: { ...entry, content: {
           ...entry.content, injection: { beautyRankings: false }, worldbook: { ...entry.content.worldbook, content: '已编辑的角色正文' },
         } },
       },
-    })));
+    });
+    await transaction((tx) => updateWorkshopDraftEntry(actor, tx, {
+      ...edit, data: { ...edit.data, draftId: created.draftId, entryId },
+    }));
     const usageBefore = await transaction((tx) => tx.select().from(workshopProfileUsage));
     await expect(create()).resolves.toEqual(created);
     const reread = await transaction((tx) => runPromise(readCurrentDraftSource(tx, created.draftId)));

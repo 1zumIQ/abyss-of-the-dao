@@ -9,7 +9,7 @@ import {
   workshopPackageReleases,
 } from '@daoyuan/database/workshop/schema';
 import { workshopSubmissions } from '@daoyuan/database/workshop/schema';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { releaseVersionOrder, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { eq, sql, type SQL } from 'drizzle-orm';
 
 export function authoringPackageAccessCondition(actor: WorkshopActor): SQL {
@@ -56,10 +56,7 @@ export function latestAuthoringReleaseSubquery(
     publishedAt: workshopPackageReleases.publishedAt,
     semverRank: sql<number>`row_number() over (
       partition by ${workshopPackageReleases.packageRecordId}
-      order by
-        split_part(${workshopPackageReleases.version}, '.', 1)::numeric desc,
-        split_part(${workshopPackageReleases.version}, '.', 2)::numeric desc,
-        split_part(${workshopPackageReleases.version}, '.', 3)::numeric desc
+      order by ${releaseVersionOrder(workshopPackageReleases.version)} desc
     )`.as('semver_rank'),
   }).from(workshopPackageReleases).where(condition).as('authoring_latest_releases');
 }

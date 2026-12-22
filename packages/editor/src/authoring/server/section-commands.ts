@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { isResourceReplacement, type patchResourceSchema } from '@daoyuan/domain/entry-content/resource';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { requireReplacementEvaluation } from '@daoyuan/editor/domain/entry-replacements';
 import type { preparePatchUpload } from '@daoyuan/assets/server/entry-content-operations';
 import type { z } from 'zod';
@@ -14,27 +14,20 @@ import {
   workshopDraftEntryLocatorSchema,
   workshopDraftLocatorSchema,
   workshopDraftStyleLocatorSchema,
+  type AuthoringCommandOf,
+  type AuthoringMutationBody,
 } from '@daoyuan/editor/domain/contracts';
 import {
   convertDraftEntryBodySchemaV1,
-  convertDraftEntryCommandSchemaV1,
   createDraftEntryBodySchema,
-  createDraftEntryCommandSchema,
   createdDraftEntrySchemaV1,
   deleteDraftEntriesBodySchemaV1,
-  deleteDraftEntriesCommandSchemaV1,
   deleteDraftEntryBodySchemaV1,
-  deleteDraftEntryCommandSchemaV1,
   disableEntryRecursionBodySchemaV1,
-  disableEntryRecursionCommandSchemaV1,
   importDraftEntriesBodySchema,
-  importDraftEntriesCommandSchema,
   reorderDraftEntriesBodySchema,
-  reorderDraftEntriesCommandSchema,
   updateDraftEntryBodySchema,
-  updateDraftEntryCommandSchema,
   updateDraftEntryMetadataBodySchemaV3,
-  updateDraftEntryMetadataCommandSchemaV3,
   type CreateDraftEntryCommand,
   type UpdateDraftEntryCommand,
   type ImportDraftEntriesCommand,
@@ -42,19 +35,12 @@ import {
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
   createDraftStyleBodySchemaV1,
-  createDraftStyleCommandSchemaV1,
   deleteDraftStyleBodySchemaV1,
-  deleteDraftStyleCommandSchemaV1,
   reorderDraftStylesBodySchemaV1,
-  reorderDraftStylesCommandSchemaV1,
   updateDraftBasicBodySchemaV1,
-  updateDraftBasicCommandSchemaV1,
   updateDraftOpeningPresetsBodySchemaV2,
-  updateDraftOpeningPresetsCommandSchemaV2,
   updateDraftReadmeBodySchemaV1,
-  updateDraftReadmeCommandSchemaV1,
   updateDraftStyleBodySchemaV1,
-  updateDraftStyleCommandSchemaV1,
 } from '@daoyuan/editor/domain/section-mutations';
 import {
   requireWorkshopAuthoringEntrySize,
@@ -102,19 +88,18 @@ type CheckDraftAccess = (check: DraftAccessCheck) => Promise<WorkshopActor>;
 
 /**
  * One authoring command as an HTTP route delivers it: the request body, the
- * route parameters (its locator), the command assembled from both, the
- * operation name failures report, the command's JSON byte budget, the
- * committed result and the operation that runs it.
+ * route parameters (its locator), the operation name failures report, the
+ * command's JSON byte budget, the committed result and the operation that runs
+ * the command assembled from body and locator.
  */
 export type WorkshopAuthoringCommand<
-  Body = unknown,
-  Locator = unknown,
-  Command = unknown,
+  Body extends AuthoringMutationBody = AuthoringMutationBody,
+  Locator extends object = object,
   Result = unknown,
+  Command = AuthoringCommandOf<Body, Locator>,
 > = Readonly<{
   bodySchema: z.ZodType<Body>;
   parametersSchema: z.ZodType<Locator>;
-  commandSchema: z.ZodType<Command>;
   operation: string;
   maxBytes: number;
   resultSchema: z.ZodType<Result>;
@@ -192,7 +177,7 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
         if (!upload) throw new Error('Replacement resource storage is unavailable');
         const patchResource = yield* awaitPort(upload({
           actor: editor, draftId, resourceKind: resource.type, contentVersion: resource.contentVersion,
-          canonicalBytes: new TextEncoder().encode(requireCanonicalJson(resource)),
+          canonicalBytes: new TextEncoder().encode(canonicalizeJson(resource)),
         })).pipe(Effect.catchDefect(Effect.fail), Effect.mapError(asAuthoringAttachmentFailure));
         return (actor: WorkshopActor, transaction: WorkshopDatabaseTransaction) =>
           save(actor, transaction, command, { patchResource: { ...patchResource, scriptAuthoringEnabled } });
@@ -207,7 +192,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     updateBasic: {
       bodySchema: updateDraftBasicBodySchemaV1,
       parametersSchema: workshopDraftLocatorSchema,
-      commandSchema: updateDraftBasicCommandSchemaV1,
       operation: 'updateBasic',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
@@ -216,7 +200,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     updateReadme: {
       bodySchema: updateDraftReadmeBodySchemaV1,
       parametersSchema: workshopDraftLocatorSchema,
-      commandSchema: updateDraftReadmeCommandSchemaV1,
       operation: 'updateReadme',
       maxBytes: README_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
@@ -225,7 +208,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     updateOpeningPresets: {
       bodySchema: updateDraftOpeningPresetsBodySchemaV2,
       parametersSchema: workshopDraftLocatorSchema,
-      commandSchema: updateDraftOpeningPresetsCommandSchemaV2,
       operation: 'updateOpeningPresets',
       maxBytes: OPENING_PRESETS_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
@@ -234,7 +216,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     createStyle: {
       bodySchema: createDraftStyleBodySchemaV1,
       parametersSchema: workshopDraftLocatorSchema,
-      commandSchema: createDraftStyleCommandSchemaV1,
       operation: 'createStyle',
       maxBytes: STYLE_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
@@ -243,7 +224,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     updateStyle: {
       bodySchema: updateDraftStyleBodySchemaV1,
       parametersSchema: workshopDraftStyleLocatorSchema,
-      commandSchema: updateDraftStyleCommandSchemaV1,
       operation: 'updateStyle',
       maxBytes: STYLE_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
@@ -252,7 +232,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     deleteStyle: {
       bodySchema: deleteDraftStyleBodySchemaV1,
       parametersSchema: workshopDraftStyleLocatorSchema,
-      commandSchema: deleteDraftStyleCommandSchemaV1,
       operation: 'deleteStyle',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
@@ -261,7 +240,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     reorderStyles: {
       bodySchema: reorderDraftStylesBodySchemaV1,
       parametersSchema: workshopDraftLocatorSchema,
-      commandSchema: reorderDraftStylesCommandSchemaV1,
       operation: 'reorderStyles',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
@@ -270,7 +248,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     createEntry: {
       bodySchema: createDraftEntryBodySchema,
       parametersSchema: workshopDraftLocatorSchema,
-      commandSchema: createDraftEntryCommandSchema,
       operation: 'create_entry',
       prepare: prepareEntry(createWorkshopDraftEntry),
       maxBytes: ENTRY_COMMAND_MAX_BYTES,
@@ -280,7 +257,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     importEntries: {
       bodySchema: importDraftEntriesBodySchema,
       parametersSchema: workshopDraftLocatorSchema,
-      commandSchema: importDraftEntriesCommandSchema,
       operation: 'importEntries',
       maxBytes: TAVERN_IMPORT_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
@@ -302,7 +278,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     updateEntry: {
       bodySchema: updateDraftEntryBodySchema,
       parametersSchema: workshopDraftEntryLocatorSchema,
-      commandSchema: updateDraftEntryCommandSchema,
       operation: 'updateEntry',
       prepare: prepareEntry(updateWorkshopDraftEntry),
       maxBytes: ENTRY_COMMAND_MAX_BYTES,
@@ -312,7 +287,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     updateEntryMetadata: {
       bodySchema: updateDraftEntryMetadataBodySchemaV3,
       parametersSchema: workshopDraftEntryLocatorSchema,
-      commandSchema: updateDraftEntryMetadataCommandSchemaV3,
       operation: 'updateEntryMetadata',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
@@ -327,7 +301,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     convertEntry: {
       bodySchema: convertDraftEntryBodySchemaV1,
       parametersSchema: workshopDraftEntryLocatorSchema,
-      commandSchema: convertDraftEntryCommandSchemaV1,
       operation: 'convertEntry',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
@@ -336,7 +309,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     deleteEntry: {
       bodySchema: deleteDraftEntryBodySchemaV1,
       parametersSchema: workshopDraftEntryLocatorSchema,
-      commandSchema: deleteDraftEntryCommandSchemaV1,
       operation: 'deleteEntry',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
@@ -345,7 +317,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     deleteEntries: {
       bodySchema: deleteDraftEntriesBodySchemaV1,
       parametersSchema: workshopDraftLocatorSchema,
-      commandSchema: deleteDraftEntriesCommandSchemaV1,
       operation: 'deleteEntries',
       maxBytes: ENTRY_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
@@ -354,7 +325,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     disableEntryRecursion: {
       bodySchema: disableEntryRecursionBodySchemaV1,
       parametersSchema: workshopDraftLocatorSchema,
-      commandSchema: disableEntryRecursionCommandSchemaV1,
       operation: 'disableEntryRecursion',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
@@ -363,7 +333,6 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
     reorderEntries: {
       bodySchema: reorderDraftEntriesBodySchema,
       parametersSchema: workshopDraftLocatorSchema,
-      commandSchema: reorderDraftEntriesCommandSchema,
       operation: 'reorderEntries',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,

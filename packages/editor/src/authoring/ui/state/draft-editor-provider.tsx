@@ -3,6 +3,7 @@ import { translate } from '@daoyuan/i18n/core';
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { useToast } from '@daoyuan/ui/toast';
+import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 import { messages } from '../messages';
 
 
@@ -499,7 +500,7 @@ export function DraftEditorProvider({
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (discardOnUnmount.current) return;
-      if (!coordinator.shouldWarnBeforeUnload()) return;
+      if (draftNavigationBlockReason(coordinator.getSnapshot()) === null) return;
       event.preventDefault();
       event.returnValue = '';
     };
@@ -728,14 +729,7 @@ export function DraftEditorProvider({
     };
 
     const guardInternalNavigation = (event: MouseEvent) => {
-      if (
-        event.defaultPrevented
-        || event.button !== 0
-        || event.metaKey
-        || event.ctrlKey
-        || event.shiftKey
-        || event.altKey
-      ) return;
+      if (!isPlainPrimaryClick(event)) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
       const anchor = target.closest('a[href]');

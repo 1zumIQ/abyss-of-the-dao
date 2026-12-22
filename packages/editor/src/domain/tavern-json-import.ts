@@ -13,6 +13,7 @@ import {
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import {
   TAVERN_HELPER_SCRIPT_EXPORT_FIELDS_V1,
+  TAVERN_HELPER_SCRIPT_EXPORT_NESTED_FIELDS_V1,
   parseTavernHelperScriptExportV1,
 } from '@daoyuan/domain/tavern/helper-script';
 import { tavernJsonImportEntryRuleset } from '@daoyuan/rules/entry';
@@ -22,7 +23,12 @@ import {
   requireWorkshopAuthoringEntrySize,
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
 } from './section-size';
-import type { WorkshopDraftAddedEntry, WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  type WorkshopDraftAddedEntry,
+  type WorkshopDraftEntry,
+} from '@daoyuan/domain/entry-content';
+import { regexPlacementSchemaV1, worldbookCardPosition } from '@daoyuan/domain/entry-content/kind-content';
 import {
   isWorkshopEntryResourceKind,
   regexLocalIdSchema,
@@ -30,9 +36,8 @@ import {
 import {
   deriveTavernWorldbookImportDisplayName,
   editorEntryKind,
-  regexImportCandidateSchemaV1,
-  scriptImportCandidateSchemaV1,
-  worldbookImportCandidateSchemaV1,
+  editorImportCandidateSchemaAt,
+  type EditorImportCandidate,
 } from '@daoyuan/editor/domain/kinds';
 
 // The source and its entry count use Domain's local Tavern JSON budget
@@ -47,20 +52,8 @@ export const WORKSHOP_TAVERN_JSON_IMPORT_MAX_ISSUE_SAMPLES_PER_SEVERITY = 100;
 export const tavernJsonImportModeSchemaV1 = z.enum(['append', 'replace']);
 export type TavernJsonImportModeV1 = z.infer<typeof tavernJsonImportModeSchemaV1>;
 
-export const tavernJsonImportEntryCandidateSchemaV1 = z.discriminatedUnion('type', [
-  worldbookImportCandidateSchemaV1,
-  regexImportCandidateSchemaV1,
-]);
-
-/** V2 adds one native Tavern Helper script. */
-const tavernJsonImportEntryCandidateSchemaV2 = z.discriminatedUnion('type', [
-  ...tavernJsonImportEntryCandidateSchemaV1.options,
-  scriptImportCandidateSchemaV1,
-]);
-
-export type TavernJsonImportEntryCandidateV2 = z.infer<
-  typeof tavernJsonImportEntryCandidateSchemaV2
->;
+/** Candidates of every kind current Tavern JSON yields. */
+const tavernJsonImportEntryCandidateSchema = editorImportCandidateSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
 
 type TavernJsonImportFormat = 'worldbook' | 'regex-single' | 'regex-batch' | 'script-single';
 type TavernJsonImportIssueCode =
@@ -98,7 +91,7 @@ export type TavernJsonImportExistingEntry = Readonly<{
 
 export type TavernJsonImportPreview = Readonly<{
   format: TavernJsonImportFormat | null;
-  entries: readonly TavernJsonImportEntryCandidateV2[];
+  entries: readonly EditorImportCandidate[];
   /**
    * The JSON pointer of every source object, in file order, whether or not it
    * converted; `entries` aligns with it whenever it is not empty. An issue
@@ -178,72 +171,18 @@ const tavernRegexSchema = z.looseObject({
   maxDepth: nullableIntegerSchema.default(null),
 });
 
-const WORLD_ENTRY_FIELDS = new Set([
-  'uid',
-  'displayIndex',
-  'comment',
-  'content',
-  'key',
-  'keysecondary',
-  'constant',
-  'vectorized',
-  'selective',
-  'selectiveLogic',
-  'addMemo',
-  'order',
-  'position',
-  'disable',
-  'ignoreBudget',
-  'excludeRecursion',
-  'preventRecursion',
-  'matchPersonaDescription',
-  'matchCharacterDescription',
-  'matchCharacterPersonality',
-  'matchCharacterDepthPrompt',
-  'matchScenario',
-  'matchCreatorNotes',
-  'delayUntilRecursion',
-  'probability',
-  'useProbability',
-  'depth',
-  'outletName',
-  'group',
-  'groupOverride',
-  'groupWeight',
-  'scanDepth',
-  'caseSensitive',
-  'matchWholeWords',
-  'useGroupScoring',
-  'automationId',
-  'role',
-  'sticky',
-  'cooldown',
-  'delay',
-  'triggers',
+// Fields the importer reads or reports on its own, so they are not reported as unknown.
+const WORLD_ENTRY_FIELDS: ReadonlySet<string> = new Set([
+  ...Object.keys(tavernWorldbookEntrySchema.shape),
   'characterFilter',
   'extra',
   'characterFilterNames',
   'characterFilterTags',
   'characterFilterExclude',
 ]);
+const REGEX_FIELDS: ReadonlySet<string> = new Set(Object.keys(tavernRegexSchema.shape));
 
-const REGEX_FIELDS = new Set([
-  'id',
-  'scriptName',
-  'findRegex',
-  'replaceString',
-  'trimStrings',
-  'placement',
-  'disabled',
-  'markdownOnly',
-  'promptOnly',
-  'runOnEdit',
-  'substituteRegex',
-  'minDepth',
-  'maxDepth',
-]);
-
-const REGEX_PLACEMENTS = new Set([1, 2, 3, 5, 6]);
+const REGEX_PLACEMENTS: readonly number[] = regexPlacementSchemaV1.options.map(({ value }) => value);
 const utf8Encoder = new TextEncoder();
 
 /** A byte budget in diagnostic text. */
@@ -258,7 +197,7 @@ function formatCount(value: number): string {
 
 type LocatedCandidate = Readonly<{
   path: string;
-  candidate: TavernJsonImportEntryCandidateV2;
+  candidate: EditorImportCandidate;
 }>;
 
 function pointer(path: string, ...segments: readonly (string | number)[]): string {
@@ -463,7 +402,8 @@ function appendWorldbookUnsupportedFields(
   }
 }
 
-function importedDraftEntry(candidate: TavernJsonImportEntryCandidateV2): WorkshopDraftAddedEntry {
+/** The Draft entry a candidate becomes, with its source identity. */
+export function importedDraftEntry(candidate: EditorImportCandidate): WorkshopDraftAddedEntry {
   return editorEntryKind(candidate.type).importedEntry!(candidate);
 }
 
@@ -471,8 +411,8 @@ function appendCandidateIssues(
   candidate: unknown,
   basePath: string,
   issues: TavernJsonImportIssueCollector,
-): TavernJsonImportEntryCandidateV2 | null {
-  const parsed = tavernJsonImportEntryCandidateSchemaV2.safeParse(candidate);
+): EditorImportCandidate | null {
+  const parsed = tavernJsonImportEntryCandidateSchema.safeParse(candidate);
   if (!parsed.success) {
     appendZodIssues(parsed.error, basePath, issues);
     return null;
@@ -504,7 +444,7 @@ function appendCandidateIssues(
 }
 
 function appendEntryPublishIssues(
-  candidate: TavernJsonImportEntryCandidateV2,
+  candidate: EditorImportCandidate,
   basePath: string,
   issues: TavernJsonImportIssueCollector,
 ): void {
@@ -652,7 +592,7 @@ function parseWorldbookEntry(
         selective: raw.selective,
         insertion_order: raw.order,
         enabled: !raw.disable,
-        position: raw.position === 0 ? 'before_char' : 'after_char',
+        position: worldbookCardPosition(raw.position),
         use_regex: true,
         extensions: {
           position: raw.position,
@@ -748,7 +688,7 @@ function normalizeRegexPlacement(
   let promptOnly = false;
   if (placement.includes(0)) {
     placement = placement.length === 1
-      ? [1, 2, 3, 5, 6]
+      ? [...REGEX_PLACEMENTS]
       : placement.filter((value) => value !== 0);
     markdownOnly = true;
     promptOnly = true;
@@ -770,7 +710,7 @@ function normalizeRegexPlacement(
       'Legacy placement 4 will be migrated to slash-command behavior according to SillyTavern rules.',
     ));
   }
-  const invalidIndex = placement.findIndex((value) => !REGEX_PLACEMENTS.has(value));
+  const invalidIndex = placement.findIndex((value) => !REGEX_PLACEMENTS.includes(value));
   if (invalidIndex !== -1) {
     issues.add(issue(
       'error',
@@ -855,10 +795,6 @@ function parseRegexEntry(
  * before import. NFC normalization could change string literals and
  * identifiers, so non-NFC code is rejected instead of rewritten.
  */
-const SCRIPT_BUTTON_SETTINGS_FIELDS: ReadonlySet<string> = new Set(['enabled', 'buttons']);
-const SCRIPT_BUTTON_FIELDS: ReadonlySet<string> = new Set(['name', 'visible']);
-const SCRIPT_EXPORT_WITH_FIELDS: ReadonlySet<string> = new Set(['data', 'button']);
-
 function normalizeScriptCode(
   value: string,
   path: string,
@@ -944,15 +880,15 @@ function parseScriptEntry(
     }
   };
   reportUnknownFields(root, TAVERN_HELPER_SCRIPT_EXPORT_FIELDS_V1, '');
-  reportUnknownFields(root.button, SCRIPT_BUTTON_SETTINGS_FIELDS, pointer('', 'button'));
+  reportUnknownFields(root.button, TAVERN_HELPER_SCRIPT_EXPORT_NESTED_FIELDS_V1.button, pointer('', 'button'));
   if (isRecord(root.button) && Array.isArray(root.button.buttons)) {
     root.button.buttons.forEach((button, index) => reportUnknownFields(
       button,
-      SCRIPT_BUTTON_FIELDS,
+      TAVERN_HELPER_SCRIPT_EXPORT_NESTED_FIELDS_V1.buttons,
       pointer('', 'button', 'buttons', index),
     ));
   }
-  reportUnknownFields(root.export_with, SCRIPT_EXPORT_WITH_FIELDS, pointer('', 'export_with'));
+  reportUnknownFields(root.export_with, TAVERN_HELPER_SCRIPT_EXPORT_NESTED_FIELDS_V1.export_with, pointer('', 'export_with'));
   const candidate = appendCandidateIssues({
     type: 'script',
     content: {
@@ -1130,7 +1066,7 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
  * server's command budget still bounds the attachment metadata.
  */
 function exceedsSerializedCandidateBudget(
-  candidates: readonly TavernJsonImportEntryCandidateV2[],
+  candidates: readonly EditorImportCandidate[],
 ): boolean {
   let bytes = 2; // JSON array brackets.
   const inline = candidates.filter(({ type }) => !isWorkshopEntryResourceKind(type));
@@ -1300,18 +1236,18 @@ export type TavernJsonImportedEntry = Readonly<{
  * Parses exactly one native Regex or script object with the same importer,
  * normalization and publication checks as the import preview. A resource
  * upload checks the resulting kind without parsing a second time. A collection
- * is allowed only for in-place editing of one entry, never for an uploaded resource.
+ * is never one entry, even with a single item.
  */
 export function parseTavernJsonImportEntry(
   text: string,
-  options: Readonly<{ scriptEditingEnabled: boolean; allowSingleItemCollection?: boolean }>,
+  options: Readonly<{ scriptEditingEnabled: boolean }>,
 ): TavernJsonImportedEntry | 'too-large' | null {
   const preview = parseTavernJsonImport(text, {
     mode: 'append',
     existingEntries: [],
     scriptEditingEnabled: options.scriptEditingEnabled,
   });
-  if (!options.allowSingleItemCollection && preview.format !== 'regex-single' && preview.format !== 'script-single') return null;
+  if (preview.format !== 'regex-single' && preview.format !== 'script-single') return null;
   if (preview.issues.some(({ code }) => code === 'entry-too-large')) return 'too-large';
   const [candidate] = preview.entries;
   if (!preview.canImport || preview.entries.length !== 1 || !candidate) {

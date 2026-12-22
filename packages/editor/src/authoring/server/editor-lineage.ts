@@ -1,37 +1,26 @@
-import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import 'server-only';
 
-import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
 import type { PublicationEvidenceRow } from '@daoyuan/publication/server/publication-evidence';
 
 import {
   authoringReadIntegrityFailure as integrityFailure,
   type AuthoringDraftContextRow,
 } from './draft-read-context';
+import type { EditorEvidenceRow } from './editor-evidence-query';
 import { projectAuthoringPublication } from './publication-read-evidence';
 import { projectAuthorPublicationStage } from './publication-projection';
-import { decodeAuthoringRejection } from './rejection-read-evidence';
-import { WorkshopAuthoringReadModelError } from './read-model';
-
-type DecisionOutcome = 'approved' | 'rejected';
+import { decodeAuthoringDecision, decodeAuthoringRejection } from './rejection-read-evidence';
 
 /** The workflow, review and publication evidence the editor reads for one Draft. */
 export type EditorLineageRow = Pick<
   AuthoringDraftContextRow,
   'workflowStatus' | 'submissionId' | 'revisedFromSubmissionId'
-> & Readonly<{
-  decisionId: string | null;
-  decisionOutcome: DecisionOutcome | null;
-  decisionDetailsEnvelope: unknown;
-  decisionDetailsHash: string | null;
-  decidedAt: Date | null;
-  revisedSubmissionId: string | null;
-  revisedDecisionId: string | null;
-  revisedDecisionOutcome: DecisionOutcome | null;
-  revisedDecisionDetailsEnvelope: unknown;
-  revisedDecisionDetailsHash: string | null;
-  revisedDecidedAt: Date | null;
-}> & PublicationEvidenceRow;
+> & Pick<
+  EditorEvidenceRow,
+  | 'decisionId' | 'decisionOutcome' | 'decisionDetailsEnvelope' | 'decisionDetailsHash' | 'decidedAt'
+  | 'revisedSubmissionId' | 'revisedDecisionId' | 'revisedDecisionOutcome' | 'revisedDecisionDetailsEnvelope'
+  | 'revisedDecisionDetailsHash' | 'revisedDecidedAt'
+> & PublicationEvidenceRow;
 
 type AuthoringRejection = ReturnType<typeof projectEditorRejection>;
 
@@ -74,40 +63,18 @@ export function projectEditorRejection(row: EditorLineageRow) {
   }
   if (row.decisionId === null && row.decisionOutcome === null) return null;
   if (row.decisionOutcome !== 'rejected') return null;
-  return decodeRejection({
+  return decodeRejection(ownDecision(row));
+}
+
+function ownDecision(row: EditorLineageRow): Parameters<typeof decodeAuthoringDecision>[0] {
+  return {
     submissionId: row.submissionId,
     decisionId: row.decisionId,
     outcome: row.decisionOutcome,
     detailsEnvelope: row.decisionDetailsEnvelope,
     detailsHash: row.decisionDetailsHash,
     decidedAt: row.decidedAt,
-  });
-}
-
-function assertApprovedDecision(row: EditorLineageRow): void {
-  if (
-    !row.submissionId
-    || !row.decisionId
-    || row.decisionOutcome !== 'approved'
-    || row.decisionDetailsEnvelope === null
-    || !row.decisionDetailsHash
-    || !row.decidedAt
-  ) {
-    return integrityFailure('Approved Workshop decision lineage is incomplete');
-  }
-  try {
-    if (
-      canonicalJsonSha256(row.decisionDetailsEnvelope)
-      !== row.decisionDetailsHash
-      || reviewDecisionDetailsCodec.decode(row.decisionDetailsEnvelope).data.outcome
-        !== 'approved'
-    ) {
-      return integrityFailure('Approved Workshop decision details do not match');
-    }
-  } catch (error) {
-    if (error instanceof WorkshopAuthoringReadModelError) throw error;
-    return integrityFailure('Approved Workshop decision is not current-readable', { cause: error });
-  }
+  };
 }
 
 /**
@@ -149,7 +116,7 @@ export function verifyEditorLineage(row: EditorLineageRow): VerifiedEditorLineag
     return { stage: 'rejected', rejection: projectEditorRejection(row), publication: null };
   }
 
-  assertApprovedDecision(row);
+  decodeAuthoringDecision(ownDecision(row), 'approved');
   const publication = projectAuthoringPublication(row);
   if (!hasPublication || !publication) {
     return integrityFailure('Approved Workshop publication state is inconsistent', {

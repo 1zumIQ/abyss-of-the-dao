@@ -24,6 +24,7 @@ import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/id
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
+import { byOrdering, entryCollectionValue, importExistingEntries } from '../editor/entries/entry-collection';
 import {
   currentBindingFor,
   editorPath,
@@ -166,10 +167,7 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
       const entries = yield* readEntries(runtime, signal);
       const preview = parseTavernJsonImport(input.tavernJson, {
         mode: input.mode,
-        // Local IDs belong to additions; a replacement's target keeps its own.
-        existingEntries: entries.entries.flatMap((entry) => (entry.operation === 'add'
-          ? [{ type: entry.type, localId: entry.localId }]
-          : [])),
+        existingEntries: importExistingEntries(entries.entries),
         scriptEditingEnabled: runtime.scriptEditingEnabled,
       });
       if (preview.entries.some((candidate) => isWorkshopEntryResourceKind(candidate.type))) {
@@ -272,15 +270,10 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
       // Orderings the input omits (scripts without script editing) keep
       // their current order.
       const given: Partial<Record<WorkshopEntryOrderingKey, readonly string[]>> = input;
-      const current = WORKSHOP_ENTRY_ORDERING_KEYS.every((key) => given[key] !== undefined)
+      const current = entryCollectionValue(WORKSHOP_ENTRY_ORDERING_KEYS.every((key) => given[key] !== undefined)
         ? []
-        : (yield* readEntries(runtime, signal)).entries;
-      const ordering = Object.fromEntries(WORKSHOP_ENTRY_ORDERING_KEYS.map((key) => [
-        key,
-        given[key] ?? current
-          .filter((entry) => entry.operation === 'add' && workshopEntryOrderingKey(entry.type) === key)
-          .map((entry) => entry.entryId),
-      ])) as Record<WorkshopEntryOrderingKey, readonly string[]>;
+        : (yield* readEntries(runtime, signal)).entries);
+      const ordering = byOrdering((key) => given[key] ?? current[key]);
       const result = yield* awaitPort(structural(
         runtime,
         'reorder_draft_entries',

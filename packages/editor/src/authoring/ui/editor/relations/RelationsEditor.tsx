@@ -1,4 +1,5 @@
 'use client';
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -21,12 +22,15 @@ import {
 import type {
   WorkshopAuthoringEditorRelationsV1,
 } from '@daoyuan/editor/authoring/domain';
+import type { AuthoringDraftRelationsValue } from '@daoyuan/domain/mod-content/draft';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   getRelationsSection,
+  relationsSectionValue,
   saveRelationsSection,
   type AuthoringRelationTarget,
 } from '../../api/relations';
@@ -48,7 +52,6 @@ import { focusEditorElement, relationRegionIdForPointer } from '../navigation';
 import {
   CommonRelationShortcuts,
   initialRelationRange,
-  type RelationKind,
   relationTargetName,
   targetLabel,
   useRelationTarget,
@@ -59,17 +62,14 @@ import {
   declaredRelationKind,
   isRetiredComponentRelation,
   retiredComponentRelationFix,
+  type RelationKind,
   type RetiredComponentRelationFix,
 } from './retired-component-relations';
 import { retryRead } from '../data/retry-read';
 
-export type RelationsValue = Pick<
-  WorkshopAuthoringEditorRelationsV1,
-  'dependencies' | 'conflicts'
->;
 type RangeType = 'fixed' | 'compatible' | 'custom' | 'all';
 type RelationLocator = Readonly<{
-  kind: 'dependency' | 'conflict';
+  kind: WorkshopRelationKind;
   targetId: string;
 }>;
 
@@ -87,7 +87,7 @@ const RANGE_TYPE_LABELS = {
 const FALLBACK_VERSION = '1.0.0';
 
 function isValidRelationRange(range: string): boolean {
-  return range.length > 0 && semver.validRange(range) !== null;
+  return semverRangeSchema.safeParse(range).success;
 }
 
 /** The version type a stored range reads as; anything else is a custom range. */
@@ -399,16 +399,16 @@ export function RelationsEditor({
       const loaded = yield* awaitPort(getRelationsSection(initial.draftId));
       return {
         revision: loaded.revision,
-        value: { dependencies: loaded.dependencies, conflicts: loaded.conflicts },
+        value: relationsSectionValue(loaded),
       };
     })),
-    save: (value: RelationsValue, expectedRevision: number) => (
+    save: (value: AuthoringDraftRelationsValue, expectedRevision: number) => (
       saveRelationsSection(initial.draftId, expectedRevision, value)
     ),
   }), [initial.draftId]);
-  const controller = useDraftSection<RelationsValue>('relations', {
+  const controller = useDraftSection<AuthoringDraftRelationsValue>('relations', {
     revision: initial.revision,
-    value: { dependencies: initial.dependencies, conflicts: initial.conflicts },
+    value: relationsSectionValue(initial),
   }, adapter);
   useAutosave(controller);
   useDraftWebMcpSectionPort({

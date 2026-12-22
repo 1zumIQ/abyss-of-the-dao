@@ -33,15 +33,6 @@ function entriesWithReference(reference: string) {
   };
 }
 
-const invalidStyleOrders: Array<{
-  styles: Record<string, string>;
-  styleOrder: string[];
-}> = [
-  { styles: { 'assets/theme.css': '' }, styleOrder: [] },
-  { styles: {}, styleOrder: ['assets/theme.css'] },
-  { styles: { 'assets/theme.css': '' }, styleOrder: ['assets/theme.css', 'assets/theme.css'] },
-];
-
 describe('Draft resource references', () => {
   it('rewrites package-root Markdown entry content, README and every CSS file', () => {
     const result = rewriteDraftResourceReferences({
@@ -51,7 +42,6 @@ describe('Draft resource references', () => {
         'assets/theme.css': '.hero { background: url(./snow.webp); }',
         'assets/themes/night.css': '.hero { background: url(../snow.webp); }',
       },
-      styleOrder: ['assets/theme.css', 'assets/themes/night.css'],
     }, {
       fromPath: 'assets/snow.webp',
       toPath: 'assets/portraits/snow.webp',
@@ -70,7 +60,6 @@ describe('Draft resource references', () => {
       entries: {},
       readme: null,
       styles,
-      styleOrder: ['assets/theme.css'],
     }, {
       fromPath: 'assets/snow.webp',
       toPath: null,
@@ -81,25 +70,4 @@ describe('Draft resource references', () => {
       changed: false,
     });
   });
-
-  it.each(invalidStyleOrders)(
-    'rejects a style order that is not an exact permutation',
-    ({ styles, styleOrder }) => {
-      let error: unknown;
-      try {
-        rewriteDraftResourceReferences({
-          entries: {},
-          readme: null,
-          styles,
-          styleOrder,
-        }, {
-          fromPath: 'assets/snow.webp',
-          toPath: null,
-        });
-      } catch (caught) {
-        error = caught;
-      }
-      expect(error).toMatchObject({ code: 'STYLE_ORDER_INVALID' });
-    },
-  );
 });

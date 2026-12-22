@@ -146,22 +146,28 @@ export type DraftCoordinatorSnapshot = Readonly<{
   sections: Readonly<Record<string, DraftSectionSnapshot>>;
 }>;
 
-type MutableSection = {
+type MutableSection = { -readonly [Field in keyof DraftSectionSnapshot]: DraftSectionSnapshot[Field] } & {
   adapter: DraftSectionAdapter<unknown>;
-  value: unknown;
   /** The last value this tab read or saved; unsaved local edits are measured from it. */
   acknowledgedValue: unknown;
-  generation: number;
-  savedGeneration: number;
-  state: DraftSaveState;
-  message: DraftSaveMessage | null;
-  code?: string | null;
-  failureId?: string | null;
-  operation?: DraftDiagnosticOperation | null;
-  failure?: unknown;
-  committed?: true;
-  dirtyOrigin?: DraftDirtyOrigin;
 };
+
+/** What subscribers see of a section: every field but the coordinator's own two, without unset ones. */
+function sectionSnapshot({ adapter: _adapter, acknowledgedValue: _acknowledged, ...fields }: MutableSection): DraftSectionSnapshot {
+  const { operation, failure, committed, dirtyOrigin, ...always } = fields;
+  return Object.freeze({
+    ...always,
+    ...(operation == null ? {} : { operation }),
+    ...(failure === undefined ? {} : { failure }),
+    ...(committed === undefined ? {} : { committed }),
+    ...(dirtyOrigin === undefined ? {} : { dirtyOrigin }),
+  });
+}
+
+function sameSnapshot(left: DraftSectionSnapshot, right: DraftSectionSnapshot): boolean {
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]) as Set<keyof DraftSectionSnapshot>;
+  return [...keys].every((key) => Object.is(left[key], right[key]));
+}
 
 /** Clears the visible failure diagnostics, optionally naming the operation in flight. */
 function resetDiagnostics(
@@ -477,15 +483,6 @@ export class DraftMutationCoordinator {
       if (execution.reloadFailed) return yield* Effect.fail(new DraftStructuralReloadError());
       return execution.result;
     }))));
-  }
-
-  shouldWarnBeforeUnload(): boolean {
-    if (this.#blocked) return true;
-    return [...this.#sections.values()].some((section) => (
-      section.generation !== section.savedGeneration
-      || section.state === 'saving'
-      || section.state === 'reconciling'
-    ));
   }
 
   #flushNow(sectionId: string): Effect.Effect<void, unknown> {
@@ -827,39 +824,8 @@ export class DraftMutationCoordinator {
       sections: Object.freeze(Object.fromEntries(
         [...this.#sections].map(([sectionId, section]) => {
           const previous = previousSections?.[sectionId];
-          if (
-            previous
-            && Object.is(previous.value, section.value)
-            && previous.generation === section.generation
-            && previous.savedGeneration === section.savedGeneration
-            && previous.state === section.state
-            && previous.message === section.message
-            && previous.code === section.code
-            && previous.failureId === section.failureId
-            && previous.operation === section.operation
-            && previous.failure === section.failure
-            && previous.committed === section.committed
-            && previous.dirtyOrigin === section.dirtyOrigin
-          ) {
-            return [sectionId, previous];
-          }
-          return [sectionId, Object.freeze({
-            value: section.value,
-            generation: section.generation,
-            savedGeneration: section.savedGeneration,
-            state: section.state,
-            message: section.message,
-            code: section.code,
-            failureId: section.failureId,
-            ...(section.operation == null
-              ? {}
-              : { operation: section.operation }),
-            ...(section.failure === undefined ? {} : { failure: section.failure }),
-            ...(section.committed === undefined ? {} : { committed: section.committed }),
-            ...(section.dirtyOrigin === undefined
-              ? {}
-              : { dirtyOrigin: section.dirtyOrigin }),
-          })];
+          const next = sectionSnapshot(section);
+          return [sectionId, previous && sameSnapshot(previous, next) ? previous : next];
         }),
       )),
     });

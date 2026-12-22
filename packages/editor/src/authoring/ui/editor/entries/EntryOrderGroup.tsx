@@ -7,21 +7,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import { BookOpen, Braces, GripVertical, Regex, User } from 'lucide-react';
 import { useCallback, useMemo, type KeyboardEvent, type ReactNode } from 'react';
 
-import type { WorkshopAuthoringEntryList } from '@daoyuan/editor/authoring/domain';
-
 import { AccessibleSortableItem, AccessibleSortableList } from '@daoyuan/editor/ui/components/sortable-list';
 import { useDraftSectionSnapshot } from '../../state';
 import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
-import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
+import type { EntryListItem } from './entry-collection';
 import { entryTypeLabel } from './kinds';
+import type { EditorEntityEntry } from './kinds/behavior';
 import { useReplacementTargetName } from './useReplacementOwner';
 import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
   isWorkshopEntryResourceReference,
   type WorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
-
-export type EntryListItem = WorkshopAuthoringEntryList['entries'][number];
 
 /**
  * The name a list shows for an entry: an addition's own name, or the stable
@@ -135,7 +132,7 @@ export function EntryRows({
     return { entry, className, lead, main, issues, index, label };
   });
 
-  if (selection !== null || reorderDisabled) {
+  if (reorderDisabled) {
     return (
       <ol className="c-list">
         {rows.map(({ entry, className, lead, main, issues }) => (
@@ -162,7 +159,7 @@ export function EntryRows({
     >
       <ol className="c-list">
         {rows.map(({ entry, className, lead, main, issues, label }) => (
-          <AccessibleSortableItem key={entry.entryId} id={entry.entryId} className={className} disabled={reorderDisabled}>
+          <AccessibleSortableItem key={entry.entryId} id={entry.entryId} className={className} disabled={false}>
             {({ attributes, listeners, setActivatorNodeRef }) => (
               <>
                 <span className="c-row__lead">{lead}</span>
@@ -275,7 +272,7 @@ function SelectedEntryIssueCount({ entryId, issueCount }: Readonly<{ entryId: st
   const { locale } = useLocale();
   // Only an addition's section holds the entry itself; a replacement's holds
   // its patch and owner version, and its edited form is checked by its editor.
-  const entry = useDraftSectionSnapshot<WorkshopDraftAddedEntry | WorkshopEntryResourceReference>(`entry:${entryId}`)?.value;
+  const entry = useDraftSectionSnapshot<EditorEntityEntry | WorkshopEntryResourceReference>(`entry:${entryId}`)?.value;
   // A Regex/script reference has no inline body to check; its content is
   // validated on upload.
   const localIssueCount = useMemo(() => (

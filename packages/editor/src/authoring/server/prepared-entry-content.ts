@@ -32,7 +32,7 @@ import { drizzleDraftAdmission } from './drizzle-draft-admission';
 import { updateDraft, type DraftUpdateProfileRecorder } from './drizzle-draft-write';
 import type { AuthoringDraftMutation } from './persistence';
 
-type PreparedUploadUpdate = Parameters<typeof updateDraft>[1] & Readonly<{
+type PreparedUploadUpdate = Omit<Parameters<typeof updateDraft>[1], 'attachesPrivateResources'> & Readonly<{
   environment: AttachEntryContentRecord['environment'];
   uploadIntentIds: readonly string[];
   attachmentFingerprint: string;
@@ -55,7 +55,7 @@ export const applyPreparedEntryContentUploads = Effect.fn('editor.apply-prepared
   const replay = yield* readReplay(false);
   if (replay !== null) return { kind: 'replay', value: replay } as const;
 
-  const mutation = yield* updateDraft<Result>(transaction, record, ({
+  const mutation = yield* updateDraft<Result>(transaction, { ...record, attachesPrivateResources: true }, ({
     transaction: readTransaction,
     lockedDraft,
   }) => Effect.gen(function* () {
@@ -109,7 +109,6 @@ export function attachWorkshopDraftEntryContent(
       ...record,
       uploadIntentIds,
       attachmentFingerprint,
-      requiredPrivateUsageProfileIds: scope?.packageType === 'dlc' ? [record.actor.profileId] : [],
     }, (afterFailedWrite): Effect.Effect<SingleAttachmentResult | null, unknown> => Effect.gen(function* () {
       const replayScope = afterFailedWrite
         ? (yield* readAuthorizedDraftPackageScope(transaction, drizzleDraftAdmission, record.actor, record.draftId))

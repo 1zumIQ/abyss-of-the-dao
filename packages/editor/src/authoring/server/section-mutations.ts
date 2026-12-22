@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
+import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import {
   convertDraftEntry,
   createDraftEntry,
@@ -20,11 +22,8 @@ import {
   type UpdateDraftEntryCommand,
   type UpdateDraftEntryMetadataCommandV3,
 } from '@daoyuan/editor/domain/entry-mutations';
-import {
-  createDraftReplacement,
-  updateDraftReplacement,
-  type DraftReplacementOriginal,
-} from '@daoyuan/editor/domain/entry-replacements';
+import { createDraftReplacement, updateDraftReplacement } from '@daoyuan/editor/domain/entry-replacements';
+import type { ReplacementOriginal } from '@daoyuan/domain/submission/content';
 import {
   updateDraftOpeningPresets,
   type UpdateDraftOpeningPresetsCommandV2,
@@ -71,6 +70,7 @@ import {
   entryContentAttachmentFingerprint,
   readEntryContentAttachmentReplay,
 } from '@daoyuan/assets/server/drizzle-entry-content-attachment';
+import { effectivePrivateResourceOwner } from '@daoyuan/assets/server/drizzle-persistence-primitives';
 import { attachCreatedResourceEntries } from '@daoyuan/editor/domain/entry-resource-mutations';
 import type { DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 import { eq } from 'drizzle-orm';
@@ -252,13 +252,13 @@ export const reorderWorkshopDraftStyles = Effect.fn('editor.reorder-workshop-dra
 
 function entryIdentities(options: WorkshopSectionMutationOptions) {
   return Object.freeze({
-    entryId: () => `entry_${(options.generateEntryId ?? uuidV7)()}`,
+    entryId: () => workshopEntryId((options.generateEntryId ?? uuidV7)()),
     regexId: options.generateRegexId ?? uuidV4,
   });
 }
 
 type EntryMutationOptions = WorkshopSectionMutationOptions & Readonly<{
-  original?: DraftReplacementOriginal;
+  original?: ReplacementOriginal;
   patchResource?: PreparedPatch & { scriptAuthoringEnabled: boolean };
 }>;
 
@@ -278,7 +278,6 @@ const savePatchResource = Effect.fn('editor.save-patch-resource')(function* (
     attachmentFingerprint: entryContentAttachmentFingerprint({ draftId, expectedRevision, uploadIntentId }),
     attachedAt: new Date(),
     scriptAuthoringEnabled: patchResource.scriptAuthoringEnabled,
-    requiredPrivateUsageProfileIds: [actor.profileId],
   }, () => Effect.succeed(null), (current, [upload]) => {
     if (!upload || upload.type !== entry.type) throw new WorkshopAuthoringError('UPLOAD_INTENT_STATE_CONFLICT', 'Patch kind mismatch');
     const reference = { type: upload.type, operation: entry.operation, target: entry.target, source: upload.source };
@@ -296,7 +295,7 @@ const savePatchResource = Effect.fn('editor.save-patch-resource')(function* (
   return unwrapWorkshopAuthoringPersistenceResult(outcome.value);
 });
 
-function requireOriginal(options: EntryMutationOptions): DraftReplacementOriginal {
+function requireOriginal(options: EntryMutationOptions): ReplacementOriginal {
   if (options.original === undefined) {
     throw new WorkshopAuthoringError('REPLACEMENT_ORIGINAL_UNAVAILABLE', 'A replacement requires its exact original');
   }
@@ -362,7 +361,7 @@ function reduceDraftImport(
 
 /** The entry-content scope an import attaching uploads runs in. */
 export type WorkshopDraftImportEntryContent = Readonly<{
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   /** The Editor script availability; attaching a script upload requires it. */
   scriptAuthoringEnabled: boolean;
   now?: () => Date;
@@ -427,12 +426,9 @@ export function importWorkshopDraftEntries(
     const attachedAt = (entryContent.now ?? (() => new Date()))();
     const context = yield* loadAuthoringDraftContext(transaction, actor, draftId);
     if (!context) throw new WorkshopAuthoringError('DRAFT_NOT_FOUND', 'The Workshop Draft does not exist');
-    const owner = {
-      ownerProfileId: context.row.ownerProfileId ?? actor.profileId,
-      environment: entryContent.environment,
-    } as const;
     const replayRecord = {
-      ...owner,
+      ownerProfileId: effectivePrivateResourceOwner(actor, context.row),
+      environment: entryContent.environment,
       draftId,
       uploadIntentIds: attachments.map((attachment) => attachment.uploadIntentId),
       attachmentFingerprint: entryContentAttachmentFingerprint(command.data),
@@ -441,7 +437,6 @@ export function importWorkshopDraftEntries(
       ...replayRecord,
       actor,
       expectedRevision,
-      requiredPrivateUsageProfileIds: [owner.ownerProfileId],
       attachedAt,
       scriptAuthoringEnabled: entryContent.scriptAuthoringEnabled,
     }, () => readImportReplay(transaction, replayRecord), (currentDraft, uploads) => {

@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { uiMessages } from '@daoyuan/ui/messages';
 
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
@@ -162,7 +164,7 @@ beforeEach(() => {
 
 async function settled() {
   await clock.advance(1_000);
-  await waitFor(() => expect(screen.getByRole('textbox', { name: t('entryeditor.characterName') })).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole('textbox', { name: t('fields.name') })).toBeInTheDocument());
 }
 
 describe('a replacement in the entry editor', () => {
@@ -171,10 +173,10 @@ describe('a replacement in the entry editor', () => {
     await settled();
 
     expect(api.getReplacementOriginal).toHaveBeenCalledWith(target, '5.6.0');
-    expect(screen.getByRole('textbox', { name: t('entryeditor.characterName') })).toHaveValue('白雪');
-    expect(screen.getByRole('textbox', { name: t('entryeditor.characterName') })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: t('fields.name') })).toHaveValue('白雪');
+    expect(screen.getByRole('textbox', { name: t('fields.name') })).toBeDisabled();
     expect(screen.getByText(t('fields.fromTheOriginal'))).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: t('worldbookfields.entryNameNote') })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: t('fields.nameNote') })).toBeDisabled();
     expect(screen.getByText(t('replacemententry.retainedImages', { value1: 1 }))).toBeVisible();
     const changes = screen.getByRole('region', { name: t('diff.title') });
     expect(within(changes).getByText(t('diff.noChanges'))).toBeInTheDocument();
@@ -189,18 +191,18 @@ describe('a replacement in the entry editor', () => {
     renderReplacement();
     await clock.advance(1_000);
     const retry = await screen.findByRole('button', { name: t('replacemententry.retry') });
-    expect(screen.queryByRole('textbox', { name: t('entryeditor.characterName') })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: t('fields.name') })).toBeNull();
     api.getReplacementOriginal.mockImplementation(async (_target: unknown, ownerVersion: string) => original(ownerVersion));
     await userEvent.setup().click(retry);
     await settled();
-    expect(screen.getByRole('textbox', { name: t('entryeditor.characterName') })).toHaveValue('白雪');
+    expect(screen.getByRole('textbox', { name: t('fields.name') })).toHaveValue('白雪');
   });
 
   it('keeps the form mounted while clearing an order and saves the completed number', async () => {
     const user = userEvent.setup();
     renderReplacement();
     await settled();
-    const order = screen.getByRole('textbox', { name: t('worldbookfields.insertionOrder') });
+    const order = screen.getByRole('textbox', { name: t('fields.order') });
     await user.clear(order);
     expect(order).toHaveFocus();
     await user.type(order, '42');
@@ -211,13 +213,64 @@ describe('a replacement in the entry editor', () => {
     });
   });
 
+  it('saves a recursion level of 10 without passing through any level or no delay', async () => {
+    const user = userEvent.setup();
+    renderReplacement();
+    await settled();
+    await user.click(screen.getByText(t('fields.advanced')));
+    await user.click(screen.getByRole('checkbox', { name: t('fields.delayRecursion') }));
+    await user.type(screen.getByRole('textbox', { name: t('fields.recursionLevel') }), '10');
+    expect(screen.getByRole('textbox', { name: t('fields.recursionLevel') })).toHaveValue('10');
+    await user.click(screen.getByRole('button', { name: 'Save replacement' }));
+    await clock.advance(1_000);
+    expect(api.updateEntry.mock.calls.at(-1)?.[0].entry.patch).toContainEqual({
+      op: 'replace', path: '/worldbook/extensions/delay_until_recursion', value: 10,
+    });
+  });
+
+  it('says why a Regex file cannot replace the content, and takes a one-item export', async () => {
+    const user = userEvent.setup();
+    const regex = createTestReplacementRegex();
+    api.getReplacementOriginal.mockImplementation(async (_target: unknown, ownerVersion: string) => ({
+      target: regex.target, ownerVersion, kind: 'regex', content: regex.regexContent,
+    }));
+    renderReplacement({
+      ...readModel(), entry: { type: 'regex', operation: 'replace', target: regex.target, patch: [] },
+    } as WorkshopAuthoringEntryReadModel);
+    await clock.advance(1_000);
+    const input = await screen.findByLabelText(t('resourceentry.replaceResource'), { selector: 'input' });
+    const file = (bytes: Uint8Array<ArrayBuffer>) => {
+      const chosen = new File([bytes], 'export.json', { type: 'application/json' });
+      Object.defineProperty(chosen, 'arrayBuffer', { value: async () => bytes.buffer });
+      return chosen;
+    };
+
+    await user.upload(input, file(new Uint8Array([0xff])));
+    await user.click(await screen.findByRole('button', {
+      name: translate(uiMessages, 'en', 'viewFeedback', { label: t('resourceentry.replaceResource'), tone: translate(uiMessages, 'en', 'error') }),
+    }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(t('resourceentry.replaceFileUnreadable'));
+    await user.keyboard('{Escape}');
+
+    await user.upload(input, file(new TextEncoder().encode(JSON.stringify([
+      { scriptName: 'Exported', findRegex: '/rain/g', placement: [2] },
+    ]))));
+    expect(await screen.findByText(t('replacemententry.contentChanged'))).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save replacement' }));
+    await clock.advance(1_000);
+    const { patch } = api.updateEntry.mock.calls.at(-1)![0].entry;
+    expect(patch).toContainEqual({ op: 'replace', path: '/findRegex', value: '/rain/g' });
+    // The original keeps its name and ID.
+    expect(patch.map(({ path }: { path: string }) => path)).not.toEqual(expect.arrayContaining(['/scriptName']));
+  });
+
   it('saves the patch generated from the author’s edits against the exact original', async () => {
     const user = userEvent.setup();
     renderReplacement();
     await settled();
 
     await user.type(screen.getByRole('textbox', { name: t('fields.addPrimaryKeyword') }), '雪{Enter}');
-    const version = screen.getByRole('combobox', { name: t('replacemententry.originalVersion') });
+    const version = screen.getByRole('combobox', { name: t('head.originalVersion') });
     expect(version).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Save replacement' }));
     await clock.advance(1_000);
@@ -333,7 +386,7 @@ describe('a replacement in the entry editor', () => {
     await user.type(screen.getByRole('textbox', { name: t('fields.addPrimaryKeyword') }), '雪{Enter}');
     await user.click(screen.getByRole('button', { name: 'Save replacement' }));
     await clock.advance(1_000);
-    await waitFor(() => expect(screen.getByRole('combobox', { name: t('replacemententry.originalVersion') })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('combobox', { name: t('head.originalVersion') })).toBeEnabled());
   });
 
   it('notifies the workspace once after a confirmed deletion', async () => {
@@ -356,10 +409,10 @@ describe('a replacement in the entry editor', () => {
     await clock.advance(1_000);
 
     expect(await screen.findByText(t('replacemententry.patchFailedTitle'))).toBeVisible();
-    expect(screen.queryByRole('textbox', { name: t('entryeditor.characterName') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: t('fields.name') })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: t('replacemententry.recreate') }));
-    expect(await screen.findByRole('textbox', { name: t('entryeditor.characterName') })).toHaveValue('白雪');
+    expect(await screen.findByRole('textbox', { name: t('fields.name') })).toHaveValue('白雪');
     await user.click(screen.getByRole('button', { name: 'Save replacement' }));
     await clock.advance(1_000);
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({ entry: expect.objectContaining({ target, patch: [] }) })));

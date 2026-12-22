@@ -1,24 +1,23 @@
 'use client';
+import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import { openingPresetContentSchema, OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/domain/opening/contracts';
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
-import { workshopAuthoringOpeningPresetsReadModelSchemaV1 } from '@daoyuan/editor/authoring/domain';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { isExactWorkshopOrder } from '@daoyuan/domain/entry-content';
 
+import { openingPresetsSectionValue, openingPresetsValueSchema, type OpeningPresetsValue } from '../api/opening-presets';
 import {
   abortableRead, editorPath, expectedDraftRevisionSchema, executeSignal,
   mutationToolAnnotations, requireCurrentDraftRevision, safely, structural,
   throwIfAborted, WorkshopWebMcpError, type DraftToolRuntime,
 } from './draft-tool-runtime';
 
-const collectionSchema = workshopAuthoringOpeningPresetsReadModelSchemaV1.pick({
-  openingPresets: true, openingPresetOrder: true,
-});
 const presetIdSchema = entryIdSchema.describe("Preset ID, available from inspect_draft (view=opening_presets).");
 const valueSchema = openingPresetContentSchema.describe("Complete preset content, including name, complete/partial scope, and character, technique, fortune, companion, and opening fields. Updating replaces only the specified preset.");
 const inputSchema = z.discriminatedUnion('action', [
@@ -39,17 +38,17 @@ export const readOpeningPresets = Effect.fn('editor.webmcp.read-opening-presets'
   if (local) return {
     source: 'mounted' as const,
     revision: runtime.coordinator.getSnapshot().revision,
-    ...collectionSchema.parse(local.value),
+    ...openingPresetsValueSchema.parse(local.value),
   };
   const loaded = yield* abortableRead(runtime.api.getOpeningPresets(runtime.draftId), signal);
   return {
     source: 'server' as const,
     revision: requireCurrentDraftRevision(runtime, loaded.revision),
-    ...collectionSchema.parse(loaded),
+    ...openingPresetsSectionValue(loaded),
   };
 });
 
-export function requireOpeningPreset(presets: z.infer<typeof collectionSchema>['openingPresets'], entryId: string) {
+export function requireOpeningPreset(presets: OpeningPresetsValue['openingPresets'], entryId: string) {
   if (!Object.hasOwn(presets, entryId)) throw new WorkshopWebMcpError(
     'OPENING_PRESET_NOT_FOUND', "This opening preset is not in the current draft. Reload the preset list.",
   );
@@ -72,19 +71,19 @@ export function createOpeningPresetsTool(runtime: DraftToolRuntime): WebMcpTool 
         // existing collection. Other presets and their order remain intact.
         const loaded = yield* abortableRead(runtime.api.getOpeningPresets(runtime.draftId), signal);
         requireCurrentDraftRevision(runtime, loaded.revision);
-        const value = collectionSchema.parse(loaded);
+        // The parse copies the collection, which is edited in place below.
+        const value = openingPresetsValueSchema.parse(loaded);
         let entryId: string | undefined;
         if (input.action === 'create') {
           if (value.openingPresetOrder.length >= OPENING_PRESETS_PER_PACKAGE) throw new WorkshopWebMcpError(
             'OPENING_PRESET_LIMIT', "The opening preset limit for this work has been reached.",
           );
-          entryId = `entry_${uuidV7()}`;
+          entryId = workshopEntryId(uuidV7());
           value.openingPresets[entryId] = input.value;
           value.openingPresetOrder.push(entryId);
         } else if (input.action === 'reorder') {
           const order = input.openingPresetOrder;
-          if (order.length !== value.openingPresetOrder.length || new Set(order).size !== order.length
-            || order.some(id => !Object.hasOwn(value.openingPresets, id))) throw new WorkshopWebMcpError(
+          if (!isExactWorkshopOrder(order, value.openingPresetOrder)) throw new WorkshopWebMcpError(
             'INVALID_PRESET_ORDER', "List all existing preset IDs exactly once, without duplicates or omissions.",
           );
           value.openingPresetOrder = order;

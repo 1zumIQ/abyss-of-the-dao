@@ -48,7 +48,6 @@ import {
   reorderStyles,
   updateStyle,
 } from '../../api/assets';
-import { uploadAndAttachImage } from '../../api/image-upload';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { PromptDialog } from '../../components/PromptDialog';
 import {
@@ -84,6 +83,7 @@ import {
   formatBytes,
   pickImageFile,
   styleNameError,
+  stylePathForName,
 } from './asset-files';
 import { uploadTarget } from './image-library';
 import { ImageLibrary } from './ImageLibrary';
@@ -423,37 +423,13 @@ export function AssetStylesWorkspace({
     }));
   }
 
-  /** Upload images one at a time; each new one gets a free path in the chosen folder. A failure stops the rest. */
-  function uploadImages(files: readonly File[], folder: string) {
+  /** Runs one upload action with its pending, progress and outcome state. */
+  function runUpload(upload: Effect.Effect<void, unknown>, uploaded: keyof typeof messages.en) {
     return runPromise(Effect.gen(function* () {
-      const images = files.filter((file) => pickImageFile([file]) !== null);
-      if (images.length === 0 || pendingAction) return;
       setPendingAction('upload');
       setUploadOutcome(null);
-      yield* Effect.gen(function* () {
-        for (const [index, file] of images.entries()) {
-          setUploadProgress({ index, total: images.length, percent: 0 });
-          const target = uploadTarget(
-            file.name,
-            folder,
-            assetController.readSnapshot().value.map((asset) => asset.path),
-          );
-          yield* awaitPort(assetController.structural('attach_image', (expectedRevision) => runPromise(Effect.gen(function* () {
-            const outcome = yield* awaitPort(uploadAndAttachImage({
-              file,
-              draftId: assets.draftId,
-              expectedRevision,
-              operation: { kind: 'create', label: target.label, path: target.path },
-              onProgress: (percent) => setUploadProgress({ index, total: images.length, percent }),
-            }));
-            return { revision: outcome.attached.revision };
-          }))));
-        }
-        setUploadOutcome({
-          kind: 'ok',
-          text: { messageKey: images.length === 1 ? "assetstylesworkspace.imageUploaded" : "assetstylesworkspace.imagesUploaded" },
-        });
-      }).pipe(
+      yield* upload.pipe(
+        Effect.andThen(Effect.sync(() => { setUploadOutcome({ kind: 'ok', text: { messageKey: uploaded } }); })),
         Effect.catchDefect(Effect.fail),
         Effect.catch((error) => Effect.sync(() => {
           setUploadOutcome({
@@ -469,38 +445,38 @@ export function AssetStylesWorkspace({
     }));
   }
 
+  /** Upload images one at a time; each new one gets a free path in the chosen folder. A failure stops the rest. */
+  function uploadImages(files: readonly File[], folder: string) {
+    const images = files.filter((file) => pickImageFile([file]) !== null);
+    if (images.length === 0 || pendingAction) return;
+    const total = images.length;
+    return runUpload(Effect.gen(function* () {
+      for (const [index, file] of images.entries()) {
+        setUploadProgress({ index, total, percent: 0 });
+        const target = uploadTarget(
+          file.name,
+          folder,
+          assetController.readSnapshot().value.map((asset) => asset.path),
+        );
+        yield* awaitPort(assetController.attachImage({
+          file,
+          operation: { kind: 'create', label: target.label, path: target.path },
+          onProgress: (percent) => setUploadProgress({ index, total, percent }),
+        }));
+      }
+    }), total === 1 ? "assetstylesworkspace.imageUploaded" : "assetstylesworkspace.imagesUploaded");
+  }
+
   function replaceImage(asset: Asset, file: File) {
-    return runPromise(Effect.gen(function* () {
-      if (pendingAction || pickImageFile([file]) === null) return;
-      setPendingAction('upload');
-      setUploadOutcome(null);
+    if (pendingAction || pickImageFile([file]) === null) return;
+    return runUpload(Effect.gen(function* () {
       setUploadProgress({ index: 0, total: 1, percent: 0 });
-      yield* Effect.gen(function* () {
-        yield* awaitPort(assetController.structural('attach_image', (expectedRevision) => runPromise(Effect.gen(function* () {
-          const outcome = yield* awaitPort(uploadAndAttachImage({
-            file,
-            draftId: assets.draftId,
-            expectedRevision,
-            operation: { kind: 'replace', assetId: asset.assetId },
-            onProgress: (percent) => setUploadProgress({ index: 0, total: 1, percent }),
-          }));
-          return { revision: outcome.attached.revision };
-        }))));
-        setUploadOutcome({ kind: 'ok', text: { messageKey: "assetstylesworkspace.imageReplaced" } });
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.catch((error) => Effect.sync(() => {
-          setUploadOutcome({
-            kind: 'error',
-            text: { error, fallbackKey: "assetstylesworkspace.imageProcessingFailed" },
-          });
-        })),
-        Effect.ensuring(Effect.sync(() => {
-          setUploadProgress(null);
-          setPendingAction(null);
-        })),
-      );
-    }));
+      yield* awaitPort(assetController.attachImage({
+        file,
+        operation: { kind: 'replace', assetId: asset.assetId },
+        onProgress: (percent) => setUploadProgress({ index: 0, total: 1, percent }),
+      }));
+    }), "assetstylesworkspace.imageReplaced");
   }
 
   function closeAssetDialog() {
@@ -519,7 +495,7 @@ export function AssetStylesWorkspace({
       setAssetDialogError(null);
       yield* Effect.gen(function* () {
         yield* awaitPort(flushLoadedStyle());
-        yield* awaitPort(assetController.structural(
+        yield* awaitPort(assetController.changeImage(
           'rename_draft_asset',
           (expectedRevision) => renameAsset({
             draftId: assets.draftId,
@@ -527,7 +503,6 @@ export function AssetStylesWorkspace({
             expectedRevision,
             path: nextPath,
           }),
-          ['assets', ...(loadedStyle ? [`style:${loadedStyle.path}`] : [])],
         ));
         setRenameTarget(null);
       }).pipe(
@@ -553,14 +528,13 @@ export function AssetStylesWorkspace({
       yield* Effect.gen(function* () {
         yield* awaitPort(flushLoadedStyle());
         for (const [index, target] of targets.entries()) {
-          yield* awaitPort(assetController.structural(
+          yield* awaitPort(assetController.changeImage(
             'delete_draft_asset',
             (expectedRevision) => deleteAsset({
               draftId: assets.draftId,
               assetId: target.assetId,
               expectedRevision,
             }),
-            ['assets', ...(loadedStyle ? [`style:${loadedStyle.path}`] : [])],
           ));
           setDeleteTargets(targets.slice(index + 1));
         }
@@ -583,7 +557,7 @@ export function AssetStylesWorkspace({
       setWorkspaceMessage(null);
       yield* Effect.gen(function* () {
         yield* awaitPort(flushLoadedStyle());
-        const canonicalPath = `assets/${name}.css`;
+        const canonicalPath = stylePathForName(name);
         yield* awaitPort(styleListController.structural(
           'create_draft_style',
           (expectedRevision) => createStyle({ draftId: styles.draftId, expectedRevision, path: canonicalPath, content: '' }),
@@ -833,7 +807,7 @@ export function AssetStylesWorkspace({
           validate={(value) => {
             const name = value.trim().toLowerCase();
             return styleNameError(name, locale)
-              ?? (styleItems.some((style) => style.path === `assets/${name}.css`)
+              ?? (styleItems.some((style) => style.path === stylePathForName(name))
                 ? translateCopy("assetstylesworkspace.cssFileExists")
                 : null);
           }}

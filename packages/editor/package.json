@@ -60,7 +60,6 @@
     "./authoring/ui/state/draft-editor-provider": "./src/authoring/ui/state/draft-editor-provider.tsx",
     "./authoring/ui/state/draft-mutation-coordinator": "./src/authoring/ui/state/draft-mutation-coordinator.ts",
     "./domain/asset-mutations": "./src/domain/asset-mutations.ts",
-    "./domain/basic-value": "./src/domain/basic-value.ts",
     "./domain/blank-draft": "./src/domain/blank-draft.ts",
     "./domain/contracts": "./src/domain/contracts.ts",
     "./domain/entry-content-resource": "./src/domain/entry-content-resource.ts",

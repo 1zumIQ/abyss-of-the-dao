@@ -6,7 +6,6 @@ import {
 } from '@daoyuan/editor/domain/contracts';
 import {
   updateDraftRelationsBodySchemaV1,
-  updateDraftRelationsCommandSchemaV1,
 } from '@daoyuan/editor/domain/section-mutations';
 import { WORKSHOP_AUTHORING_COMMAND_MAX_BYTES } from '@daoyuan/editor/domain/section-size';
 
@@ -20,7 +19,6 @@ import type { WorkshopAuthoringCommand } from './section-commands';
 export const workshopDraftRelationsCommand = {
   bodySchema: updateDraftRelationsBodySchemaV1,
   parametersSchema: workshopDraftLocatorSchema,
-  commandSchema: updateDraftRelationsCommandSchemaV1,
   operation: 'updateRelations',
   maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
   resultSchema: savedAuthoringDraftSchemaV1,

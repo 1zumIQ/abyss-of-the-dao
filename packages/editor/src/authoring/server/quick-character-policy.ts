@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { quickCharacterEntry } from '@daoyuan/editor/domain/kinds';
@@ -41,5 +41,5 @@ export function permitsQuickCharacterUpdate(
   if (Object.values(proposed.assets).some(({ path }) => path === WORKSHOP_DYMOD_COVER_ASSET_PATH)) return false;
   const before = fixedCharacterFields(current, allowRelations);
   const after = fixedCharacterFields(proposed, allowRelations);
-  return before !== null && after !== null && requireCanonicalJson(before) === requireCanonicalJson(after);
+  return before !== null && after !== null && canonicalJsonEquals(before, after);
 }

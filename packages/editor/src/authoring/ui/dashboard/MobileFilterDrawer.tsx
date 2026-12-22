@@ -20,8 +20,9 @@ import {
   type DashboardFilterMenuProps,
   type DashboardStageFilter,
 } from './FilterMenu';
-import { DASHBOARD_STAGE_OPTIONS, getDashboardStageCopy } from './StatusProgress';
-import { AUTHORING_DASHBOARD_TYPE_FILTERS } from '@daoyuan/editor/authoring/domain/dashboard-page';
+import { getDashboardStageCopy } from './StatusProgress';
+import { workshopAuthoringDashboardStageSchemaV1 } from '@daoyuan/editor/authoring/domain';
+import { AUTHORING_DASHBOARD_SORTS, AUTHORING_DASHBOARD_TYPE_FILTERS } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import { messages } from './messages';
 
 interface MobileFilterDrawerProps extends DashboardFilterMenuProps {
@@ -96,7 +97,7 @@ export function MobileFilterDrawer({
           <SelectContent position="popper" align="start" collisionPadding={16} className="c-dashboard-filter-sheet__statuses">
             <SelectGroup>
               <SelectItem value="all">{t('dashboardfiltermenu.allStatuses')}</SelectItem>
-              {DASHBOARD_STAGE_OPTIONS.map((value) => (
+              {workshopAuthoringDashboardStageSchemaV1.options.map((value) => (
                 <SelectItem key={value} value={value}>{getDashboardStageCopy(locale)[value]}</SelectItem>
               ))}
             </SelectGroup>
@@ -105,7 +106,7 @@ export function MobileFilterDrawer({
       </div>
       <FilterSheetSection label={t('dashboardfiltermenu.sortBy')} icon={<ArrowDownWideNarrow aria-hidden="true" />}>
         <div className="c-segmented c-segmented--fill">
-          {(['updated', 'name'] as const).map((value) => (
+          {AUTHORING_DASHBOARD_SORTS.map((value) => (
             <button
               key={value}
               type="button"

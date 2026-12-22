@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createQuickCharacterDraft } from '@daoyuan/editor/domain/quick-character';
-import type { AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
+import { authoringDraftDataSchema, type AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 
 import { permitsQuickCharacterUpdate } from './quick-character-policy';
 
@@ -16,9 +16,9 @@ const asset = {
   },
 };
 function draft() {
-  return createQuickCharacterDraft('白雪', {
+  return authoringDraftDataSchema.parse(createQuickCharacterDraft('白雪', {
     entryId: () => entryId, regexId: () => { throw new Error('No regex identity needed'); },
-  });
+  }));
 }
 function character(value: AuthoringDraftData) {
   const entry = value.entries[entryId]!;
