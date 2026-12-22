@@ -6,6 +6,7 @@
   "exports": {
     "./loader": "./src/entrypoint/loader-core.ts",
     "./loader/preview-diagnostics": "./src/entrypoint/preview-diagnostics/controller.ts",
+    "./loader/preview-diagnostics/marker": "./src/entrypoint/preview-diagnostics/marker.ts",
     "./loader/runtime-url": "./src/entrypoint/runtime-url.ts",
     "./scan-rules": "./src/highlighting/scan-rules.ts",
     "./widget": "./src/index.ts"
@@ -23,6 +24,7 @@
     "@daoyuan/embed": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
     "@daoyuan/tavern-runtime": "workspace:*",
     "@daoyuan/term-popover": "workspace:*",
     "@daoyuan/ui": "workspace:*",

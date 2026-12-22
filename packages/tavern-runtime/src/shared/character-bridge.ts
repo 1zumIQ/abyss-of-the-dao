@@ -1,3 +1,4 @@
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { z } from 'zod';
@@ -37,8 +38,8 @@ export type CharacterScriptCapture = ReadonlyData<z.output<typeof scriptCapture>
 
 /** A card's Regex switch as the owner bridge reads it from the stored card. */
 export const characterRegexSwitchSchema = z.strictObject({
-  id: z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name),
-  scriptName: z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name),
+  id: z.string().max(WORKSHOP_CONTENT_LIMITS.name),
+  scriptName: z.string().max(WORKSHOP_CONTENT_LIMITS.name),
   enabled: z.boolean(),
 });
 export type CharacterRegexSwitch = ReadonlyData<z.output<typeof characterRegexSwitchSchema>>;

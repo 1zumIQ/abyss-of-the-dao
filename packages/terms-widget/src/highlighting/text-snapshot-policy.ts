@@ -1,3 +1,5 @@
+import { TERM_TAG } from './dom-attributes';
+
 /**
  * Boundary policy for normalized text snapshots.
  * Transparent boundaries may merge into one matchable run; semantic/forced-break split runs.
@@ -5,105 +7,21 @@
 
 export type SnapshotBoundaryKind = 'transparent' | 'semantic' | 'forced-break';
 
-const TRANSPARENT_INLINE_TAGS = new Set([
-  'span',
-]);
-
-const TRANSPARENT_CLASS_TOKENS = new Set([
-  'text_segment',
-]);
-
-const FORCED_BREAK_TAGS = new Set([
-  'br',
-]);
-
-const BLOCK_LIKE_TAGS = new Set([
-  'address',
-  'article',
-  'aside',
-  'blockquote',
-  'dd',
-  'div',
-  'dl',
-  'dt',
-  'fieldset',
-  'figcaption',
-  'figure',
-  'footer',
-  'form',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'header',
-  'hr',
-  'li',
-  'main',
-  'nav',
-  'ol',
-  'p',
-  'pre',
-  'section',
-  'table',
-  'tbody',
-  'td',
-  'tfoot',
-  'th',
-  'thead',
-  'tr',
-  'ul',
-]);
-
-/** Own term hosts are transparent so re-snapshot keeps coordinates after apply. */
-const WIDGET_TRANSPARENT_TAGS = new Set([
-  'dao-term',
-]);
-
-function isTransparentHostElement(element: Element): boolean {
-  const tagName = element.tagName.toLowerCase();
-  if (WIDGET_TRANSPARENT_TAGS.has(tagName)) {
-    return true;
-  }
-
-  if (!TRANSPARENT_INLINE_TAGS.has(tagName)) {
-    return false;
-  }
-
-  for (const token of element.classList) {
-    if (TRANSPARENT_CLASS_TOKENS.has(token)) {
-      return true;
-    }
-  }
-
-  // Bare spans are not automatically transparent; only stream-fade wrappers are.
-  return false;
-}
-
-function isForcedBreakElement(element: Element): boolean {
-  return FORCED_BREAK_TAGS.has(element.tagName.toLowerCase());
-}
-
-function isBlockLikeElement(element: Element): boolean {
-  return BLOCK_LIKE_TAGS.has(element.tagName.toLowerCase());
+/** SillyTavern's stream-fade wrapper of one text segment. A bare span is not one. */
+export function isStreamTextSegment(element: Element): boolean {
+  return element.tagName.toLowerCase() === 'span' && element.classList.contains('text_segment');
 }
 
 /**
  * Classify the boundary introduced by entering/leaving an element relative to surrounding text.
- * Returns undefined when the element is a transparent pass-through that does not introduce a boundary.
+ * Returns undefined when the element is a transparent pass-through that does not introduce a boundary:
+ * a stream wrapper, or a term host, so a re-snapshot keeps its coordinates after an apply.
  */
 export function classifyElementBoundary(element: Element): SnapshotBoundaryKind | undefined {
-  if (isForcedBreakElement(element)) {
-    return 'forced-break';
-  }
-  if (isTransparentHostElement(element)) {
-    return undefined;
-  }
-  if (isBlockLikeElement(element)) {
-    return 'semantic';
-  }
-  // Unknown inline hosts (em, strong, a, code, …) are semantic: do not match across them.
+  const tagName = element.tagName.toLowerCase();
+  if (tagName === 'br') return 'forced-break';
+  if (tagName === TERM_TAG || isStreamTextSegment(element)) return undefined;
+  // Every other host, inline ones (em, strong, a, code, …) included: do not match across them.
   return 'semantic';
 }
 

@@ -1,9 +1,9 @@
 import {
   mapCharacterPoolSlots,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-  workshopCharacterPoolReplaceString,
-  workshopCharacterPoolSupersededReplaceStrings,
+  workshopCharacterPoolLegacyReplaceStrings,
 } from '@daoyuan/domain/tavern/character-regex-contract';
+import { workshopTavernRegexEnabledFromDisabled } from '@daoyuan/domain/tavern';
 import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
@@ -64,7 +64,7 @@ const generationStateSchema = z.object({
 
 const tavernRegexSchema = z.object({
   replaceString: z.string(),
-  disabled: z.boolean().optional(),
+  disabled: z.unknown().optional(),
   promptOnly: z.boolean().optional(),
   placement: z.array(z.number()),
 });
@@ -93,10 +93,10 @@ function confirmedSelection(
 // Cards that installed an earlier template keep its bytes, so those count too.
 const slotByReplaceString = new Map(
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions.flatMap((coreVersion) => (
-    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.flatMap((_, slotIndex) => [
-      workshopCharacterPoolReplaceString(coreVersion, slotIndex),
-      ...workshopCharacterPoolSupersededReplaceStrings(coreVersion, slotIndex),
-    ].map((replaceString) => [replaceString, { coreVersion, slotIndex }] as const))
+    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.flatMap((_, slotIndex) => (
+      workshopCharacterPoolLegacyReplaceStrings(coreVersion, slotIndex)
+        .map((replaceString) => [replaceString, { coreVersion, slotIndex }] as const)
+    ))
   )),
 );
 
@@ -116,7 +116,7 @@ export function effectiveCharacterPoolSlots(
     const regex = tavernRegexSchema.safeParse(value);
     if (
       !regex.success
-      || regex.data.disabled === true
+      || !workshopTavernRegexEnabledFromDisabled(regex.data.disabled)
       || regex.data.promptOnly !== true
       || !regex.data.placement.includes(WORLD_INFO_PLACEMENT)
     ) {

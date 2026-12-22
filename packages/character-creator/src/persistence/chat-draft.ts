@@ -12,6 +12,11 @@ export class OpeningStorageError extends CreatorError {
     super(key, undefined, undefined, options); this.name = 'OpeningStorageError';
   }
 }
+/** Matched by name: the error can come from another realm, and older Firefox names it NS_ERROR_DOM_QUOTA_REACHED. */
+export function isStorageQuotaError(error: unknown): boolean {
+  const parsed = z.object({ name: z.string() }).safeParse(error);
+  return parsed.success && /quota/i.test(parsed.data.name);
+}
 export function openingDraftKey(target: Pick<OpeningTarget, 'avatar' | 'chatId'>): string {
   return `daoyuan.opening.draft.v1:${encodeURIComponent(target.avatar)}:${encodeURIComponent(target.chatId)}`;
 }
@@ -65,8 +70,7 @@ export function createOpeningDraftStore(storage: Storage, target: Pick<OpeningTa
       if (current !== observed) throw new OpeningStorageError('conflict', 'Another window changed this draft. Preserve your edits and reload.');
       try { storage.setItem(key, next); }
       catch (error) {
-        const parsed = z.object({ name: z.string() }).safeParse(error);
-        const quota = parsed.success && /quota/i.test(parsed.data.name);
+        const quota = isStorageQuotaError(error);
         throw new OpeningStorageError(quota ? 'quota' : 'unavailable', quota
           ? 'Browser storage is full. Export the draft before retrying.' : 'The draft was not saved in this browser. Export a backup before retrying.', { cause: error });
       }

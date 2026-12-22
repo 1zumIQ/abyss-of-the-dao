@@ -1,3 +1,4 @@
+import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import {
   decodeLegacyOpeningPresets,
   openingPresetDataSchema,
@@ -31,13 +32,18 @@ export function decodeOpeningPresetImport(raw: string): OpeningPresetData[] {
     throw new CreatorError(key, undefined, `${key} Received schemaVersion: ${JSON.stringify(input.schemaVersion)}.`, { cause: future ? undefined : collection.error });
   }
   return decodeLegacyOpeningPresets(input).map((preset) => openingPresetDataSchema.parse({
-    ...preset, entryId: `entry_${uuidv7()}`,
+    ...preset, entryId: workshopEntryId(uuidv7()),
   }));
+}
+
+/** The original card's own save, as stored. */
+export function readRawLegacyOpeningPresets(storage: Storage): string | null {
+  return storage.getItem('daoyuanCharacterPresets');
 }
 
 export function readLegacyOpeningPresets(storage: Storage): { presets: OpeningPresetData[]; warning: CreatorMessageKey | null } {
   try {
-    const raw = storage.getItem('daoyuanCharacterPresets');
+    const raw = readRawLegacyOpeningPresets(storage);
     if (!raw || raw === '{}') return { presets: [], warning: null };
     return { presets: decodeOpeningPresetImport(raw), warning: null };
   } catch (error) {

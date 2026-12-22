@@ -1,6 +1,6 @@
 import { openingFortunes } from '../opening-fortunes';
 import { z } from 'zod';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { getOpeningEffectiveSpiritRoot } from '@daoyuan/rules/opening';
 import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { readAbortReason } from '@daoyuan/tavern-runtime/host-operations';
@@ -11,7 +11,6 @@ type JsonObject = z.infer<typeof jsonObjectSchema>;
 type JsonValue = z.infer<ReturnType<typeof z.json>>;
 export type OpeningMvuCommand = { type: 'set'; full_match: string; args: [string, string]; reason: string };
 export type ValidateOpeningMvu = (variables: JsonObject, commands: OpeningMvuCommand[]) => Promise<void>;
-const equal = (a: JsonValue, b: JsonValue) => canonicalizeJson(a) === canonicalizeJson(b);
 // The variables were decoded as JSON once; reading them needs only a record check.
 const object = (value: unknown): JsonObject | undefined => (
   value !== null && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : undefined
@@ -43,7 +42,7 @@ export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, val
     const nullableCounter = old === null && key === '剩余次数' && value === 1;
     if (old !== undefined && !nullableCounter && (typeof old !== typeof value || Array.isArray(old) !== Array.isArray(value)
       || (old === null) !== (value === null))) { skip(path, 'The current field type does not match'); return; }
-    if (old !== undefined && equal(old, value)) return;
+    if (old !== undefined && canonicalJsonEquals(old, value)) return;
     // Native validation mutates its candidate, so each field gets an isolated
     // copy. The tree was decoded as JSON once; copying it needs no new decode.
     const candidate: JsonObject = structuredClone({ ...variables, stat_data: statData });
@@ -57,7 +56,7 @@ export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, val
     if (commands.length || result === undefined) { skip(path, 'The current MVU schema rejected this value'); return; }
     if (newEntry) {
       if (!object(result)) { skip(path, 'The current MVU schema rejected this type'); return; }
-    } else if (!equal(result, value)) {
+    } else if (!canonicalJsonEquals(result, value)) {
       // Zod catch/coercion must not silently replace the user's requested value.
       skip(path, 'The current MVU schema rejected this value'); return;
     }

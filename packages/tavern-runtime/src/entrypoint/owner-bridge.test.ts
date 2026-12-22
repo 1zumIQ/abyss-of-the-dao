@@ -1,7 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { runInNewContext } from 'node:vm';
 import { workshopCharacterPoolReplaceString } from '@daoyuan/domain/tavern/character-regex-contract';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -681,9 +681,9 @@ describe('Workshop apply Worldbook submissions', () => {
   it.each([
     ['invalid JSON', '{', 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED'],
     ['invalid book shape', '[]', 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
-    ['missing UID', requireCanonicalJson({ entries: {} }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
-    ['duplicate UID', requireCanonicalJson({ entries: { a: { uid: 7 }, b: { uid: 7 } } }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
-    ['stale switch', requireCanonicalJson({ entries: { a: { uid: 7, disable: true } } }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
+    ['missing UID', canonicalizeJson({ entries: {} }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
+    ['duplicate UID', canonicalizeJson({ entries: { a: { uid: 7 }, b: { uid: 7 } } }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
+    ['stale switch', canonicalizeJson({ entries: { a: { uid: 7, disable: true } } }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
   ])('rejects primary preflight raw with %s before submission', async (_label, raw, code) => {
     const host = ownerHost();
     const writers = writersOf(host, 'apply');
@@ -913,7 +913,7 @@ describe('Workshop apply Worldbook submissions', () => {
     host.page.listedWorldbooks = [];
     const writer = writersOf(host, 'apply');
     await expect(writer.createOrReplaceWorldbook!(
-      'Managed', [projectedWorldbookEntry({ content: 'new' })], { render: 'debounced' }, requireCanonicalJson(before),
+      'Managed', [projectedWorldbookEntry({ content: 'new' })], { render: 'debounced' }, canonicalizeJson(before),
     )).resolves.toBe(false);
     expect(host.requestPaths()).toEqual(['/api/worldinfo/edit']);
     const saved = host.server.worldbooks.get('Managed');
@@ -953,7 +953,7 @@ describe('Workshop apply Worldbook submissions', () => {
     view(shown.entries[1]!);
 
     await expect(settle(writersOf(host, 'apply').createOrReplaceWorldbook!(
-      'Managed', [projectedWorldbookEntry({ content: 'new' })], { render: 'debounced' }, requireCanonicalJson(before),
+      'Managed', [projectedWorldbookEntry({ content: 'new' })], { render: 'debounced' }, canonicalizeJson(before),
     ))).resolves.toMatchObject(settled);
     expect(host.server.worldbooks.get('Managed')).toMatchObject({ entries: { 1: { content: persisted } } });
     expect(host.worldInfoCache.get('Managed')).toMatchObject({ entries: { 1: { content: cached } } });
@@ -963,7 +963,7 @@ describe('Workshop apply Worldbook submissions', () => {
     const before = { entries: { 1: persistedWorldbookEntry({ content: 'old', triggers: ['swipe', 'normal'] }) } };
     const host = worldbookHost('Managed', before);
     const writers = writersOf(host, 'apply');
-    const fingerprint = requireCanonicalJson(before);
+    const fingerprint = canonicalizeJson(before);
 
     // Cold cache passes without writing.
     await expect(writers.checkWorldbookCache!('Managed', fingerprint)).resolves.toBeUndefined();
@@ -1001,7 +1001,7 @@ describe('Workshop apply Worldbook submissions', () => {
       ...await host.loadWorldInfoModule(), flushWorldInfoSaves,
     }));
     const writers = operations(bridge.applyWorldbookWrites);
-    const raw = requireCanonicalJson(before);
+    const raw = canonicalizeJson(before);
     const target = await operations(bridge).getWorldbook!('Managed');
     host.worldInfoCache.set('Managed', queued);
     const conflict = {
@@ -1103,7 +1103,7 @@ describe('Workshop apply Worldbook submissions', () => {
     await writers.createOrReplaceWorldbook!('Managed', [projectedWorldbookEntry()], {}, JSON.stringify(before));
     host.worldInfoCache.set('Managed', before);
 
-    const fingerprint = requireCanonicalJson(host.server.worldbooks.get('Managed'));
+    const fingerprint = canonicalizeJson(host.server.worldbooks.get('Managed'));
     expect(await settle(writers.checkWorldbookCache!('Managed', JSON.stringify(fingerprint)))).toMatchObject({
       error: { conflict: 'cache-diverged', cacheConflict: { differences: [{ scope: 'book', change: 'shape-mismatch' }] } },
     });
@@ -1113,7 +1113,7 @@ describe('Workshop apply Worldbook submissions', () => {
     const before = { entries: { 1: { uid: 1, disable: false } } };
     const host = worldbookHost('Primary', before);
     const writers = writersOf(host, 'apply');
-    const replaced = requireCanonicalJson(before);
+    const replaced = canonicalizeJson(before);
     await writers.setWorkshopWorldbookEntriesEnabled!('Primary', [{ uid: 1, expectedEnabled: true, enabled: false }], replaced);
     const written = host.server.worldbooks.get('Primary') as typeof before;
     // Canonicalizing a host object with an undefined member would parse its persisted JSON.
@@ -1249,13 +1249,13 @@ describe('Workshop apply Worldbook submissions', () => {
     const writers = writersOf(host, 'apply');
     await writers.createOrReplaceWorldbook!('Managed',
       Array.from({ length: added + 1 }, (_, index) => projectedWorldbookEntry({ uid: index + 1 })),
-      {}, requireCanonicalJson(before));
+      {}, canonicalizeJson(before));
     const written = host.server.worldbooks.get('Managed');
     const shown = await finishRead();
     for (let i = 0; i < edits; i++) shown.entries[1]![`local${i}`] = true;
 
     const result = await settle(writers.createOrReplaceWorldbook!(
-      'Managed', [projectedWorldbookEntry()], {}, requireCanonicalJson(written),
+      'Managed', [projectedWorldbookEntry()], {}, canonicalizeJson(written),
     ));
     expect(result).toMatchObject({ error: {
       ...MUTATION_CONFLICT,
@@ -4014,6 +4014,37 @@ describe('Workshop character-pool generation bridge', () => {
     start.stop();
     end.stop();
     activation.stop();
+    expect(host.events.subscribed()).toEqual([]);
+  });
+
+  it('reads the generating mark from the Tavern page, not from the script frame it runs in', async () => {
+    const host = ownerHost();
+    host.globals.indexedDB ??= new IDBFactory();
+    const frame = { ...(host.window as unknown as Record<string, unknown>),
+      document: document.implementation.createHTMLDocument(), parent: host.window };
+    const bridge = operations(createWorkshopTavernOwnerBridge(
+      frame as unknown as Window, undefined, host.loadWorldInfoModule, { timers: clock.port },
+    ));
+    const seen: unknown[] = [];
+    const start = bridge.onGenerationStart!((_type: string, _dryRun: boolean, generating: boolean) => { seen.push(generating); }) as { stop(): void };
+    await host.events.emit('GENERATION_AFTER_COMMANDS', 'normal', {}, true);
+    document.body.dataset.generating = 'true';
+    try { await host.events.emit('GENERATION_AFTER_COMMANDS', 'normal', {}, true); }
+    finally { delete document.body.dataset.generating; }
+    expect(seen).toEqual([false, true]);
+    start.stop();
+  });
+
+  it('leaves no listener behind when one of its generation events cannot be registered', () => {
+    const host = ownerHost();
+    const page = host.window as unknown as { eventOn: (event: string, listener: unknown) => unknown };
+    const { eventOn } = page;
+    page.eventOn = (event, listener) => {
+      if (event === 'generation_stopped') throw new Error('Event is unavailable');
+      return eventOn(event, listener);
+    };
+    const bridge = ownerBridge(host);
+    expect(() => bridge.onGenerationEnd!(() => undefined)).toThrow('Event is unavailable');
     expect(host.events.subscribed()).toEqual([]);
   });
 

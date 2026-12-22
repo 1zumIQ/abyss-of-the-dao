@@ -3,10 +3,11 @@ import { test, expect, type Page, type Frame, type APIRequestContext, type TestI
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { loadFixtureManifest, type FixtureManifest } from './fixture';
+import type { OpeningFixtureManifest } from '../src/opening-fixture-testing';
+import { loadFixtureManifest } from './fixture';
 
 const object = z.record(z.string(), z.json());
-let fixture: FixtureManifest;
+let fixture: OpeningFixtureManifest;
 async function writeEvidence(info: TestInfo, name: string, value: unknown): Promise<void> {
   const destination = info.outputPath(name);
   await mkdir(path.dirname(destination), { recursive: true });

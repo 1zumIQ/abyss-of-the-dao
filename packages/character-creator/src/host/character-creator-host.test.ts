@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createOpeningDraft, openingDraftSchema } from '@daoyuan/domain/opening/draft';
 import { OPENING_TEXT_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
+import { switchOpeningMode } from '@daoyuan/rules/opening';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { createHostOperationScope, type HostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
 import { createCharacterCreatorSession } from './character-creator-host';
@@ -22,6 +23,7 @@ import { creatorFailureOf } from '../diagnostics';
 import { ccText, CreatorError, type CreatorMessageKey } from '../i18n';
 import rawPendingV52 from '../persistence/fixtures/chat-draft-v1-pending-5.2.0.json';
 import rawPendingV53 from '../persistence/fixtures/chat-draft-v1-pending-5.3.0.json';
+import { shippedHardDraw } from '../persistence/fixtures/shipped-hard-draw';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 /** A creator failure is identified by its catalog key (typed, so a removed key fails typechecking), not its English copy. */
@@ -526,6 +528,28 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.books.has(pending.worldbookName)).toBe(false);
     expect(f.server()).toHaveLength(3);
     expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it.each([['5.7.1', true], ['5.7.0', false]] as const)('judges a stored ten-candidate hard-mode checkpoint on %s by the rules it was made under', async (version, resumes) => {
+    const f = await hostFixture(version);
+    Object.assign(f.draft, switchOpeningMode(f.draft, 'hard').draft);
+    Object.assign(f.draft.random, { spiritRootRolls: 3, spiritRootResult: shippedHardDraw(version).spiritRootResult });
+    const { target } = await leaveAwaitingGeneration(f);
+    const store = createOpeningRecoveryStore(window, openingDraftKey(target));
+    const record = (await store.load())!;
+    record.pending.values.random = shippedHardDraw(version);
+    await store.save(record);
+    f.host.dispose();
+    const saved = f.server();
+    const resumed = await createCharacterCreatorSession(f.adapter, window); sessions.push(resumed);
+    if (resumes) {
+      await resumed.resume();
+      expect(resumed.pending()).toBeNull();
+      expect(f.server()).toHaveLength(3);
+    } else {
+      await expect(resumed.resume()).rejects.toMatchObject(creatorFailure('The pending opening could not be verified. Preserve its original content and update the creator.'));
+      expect(resumed.pending()).toEqual(record.pending);
+      expect(f.server()).toEqual(saved);
+    }
   });
   it('invalidates a session that started without a target once the chat changes', async () => {
     const f = await hostFixture();

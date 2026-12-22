@@ -1,9 +1,9 @@
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { FakeAdapter, sameFixtureJson } from './__fixtures__/fake-adapter';
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import {
   decodeWorkshopTavernSnapshotBytes,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernHostMessageCodec,
   workshopTavernHostMessageDataSchemaV8,
   type WorkshopTavernApplyPlan,
@@ -1379,9 +1379,12 @@ describe('Workshop Tavern controller', () => {
     expect(reportedOperations()).toContain('snapshot capture');
   });
 
-  it('keeps Regex execution unknown when the environment capture fails', async () => {
+  it('keeps Regex execution unknown when the host cannot state it', async () => {
     const adapter = new FakeAdapter();
-    adapter.failEnvironment = true;
+    adapter.state = { ...adapter.state,
+      environment: { runtime: null, extensions: [], regexExecution: null, scriptExecution: null },
+      coverage: { ...adapter.state.coverage, runtime: false, extensions: false, regexExecution: false, scriptExecution: false },
+    };
     const snapshot = await capture(createHarness(adapter));
 
     expect(snapshot.coverage).toMatchObject({
@@ -1694,7 +1697,7 @@ describe('Workshop Tavern controller', () => {
     const incompatibleWorldbook = {
       ...baselineWorldbook,
       keys: Array.from(
-        { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 },
+        { length: WORKSHOP_CONTENT_LIMITS.keywords + 1 },
         (_, index) => `key-${index}`,
       ),
     };
@@ -3142,7 +3145,7 @@ describe('Workshop Tavern controller', () => {
     const expected = await runPromise(readWorkshopTavernRuntimeContent(harness.adapter));
     expect(expected.entities).toMatchObject([{ entryId, images: [{ url: imageUrl }] }]);
     if (condition === 'unreadable') {
-      harness.adapter.readCharacterRegexes = () => fromAsync(async () => { throw new Error('Regex unavailable'); });
+      harness.adapter.captureCharacterRegexes = () => fromAsync(async () => { throw new Error('Regex unavailable'); });
     } else {
       harness.adapter.state = { ...harness.adapter.state,
         regexes: condition === 'missing' ? [] : harness.adapter.state.regexes.map(regex => ({ ...regex, scriptName: 'My readable filter' })),

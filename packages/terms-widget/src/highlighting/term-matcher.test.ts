@@ -74,7 +74,6 @@ describe('createTermMatcher', () => {
     expect(matcher.capabilities).toEqual({
       maxTermLength: 5,
       unstableSuffixLength: 4,
-      matchingMode: 'longest-non-overlap',
     });
   });
 
@@ -87,7 +86,6 @@ describe('createTermMatcher', () => {
     expect(matcher.capabilities).toEqual({
       maxTermLength: 0,
       unstableSuffixLength: 0,
-      matchingMode: 'longest-non-overlap',
     });
   });
 

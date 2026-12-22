@@ -23,6 +23,12 @@ export function isEligibleScanRoot(
   return isDomEligibleTavernMessage(messageElement);
 }
 
+/** A message ID as Tavern passes it: a finite number, or a string read in base 10. */
+export function readHostMessageId(value: unknown): number | undefined {
+  const messageId = typeof value === 'string' ? Number.parseInt(value, 10) : value;
+  return typeof messageId === 'number' && Number.isFinite(messageId) ? messageId : undefined;
+}
+
 export function findTavernMessageElement(element: Element): Element | undefined {
   return element.closest('.mes') ?? undefined;
 }

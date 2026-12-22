@@ -1,19 +1,18 @@
 import { openingDraftSchema, createOpeningDraft } from '@daoyuan/domain/opening/draft';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { jsonObjectSchema, OPENING_OWNERSHIP_KEY, openingOwnershipCodec } from '../persistence/contracts';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { LEGACY_OPENING_SETTING_PREFIX, jsonObjectSchema, OPENING_OWNERSHIP_KEY, openingOwnershipCodec } from '../persistence/contracts';
 import { createOpeningSettingEntries } from './opening-setting';
 import { worldbookSchema, type OpeningWorldbook } from './tavern-adapter';
 
-const prefix = '本聊天开局设定（人物事实）：\n';
 const legacyFactsSchema = openingDraftSchema.pick({ protagonist: true, companions: true });
 
 export function convertLegacyOpeningSetting(content: string) {
-  if (!content.startsWith(prefix)) return null;
+  if (!content.startsWith(LEGACY_OPENING_SETTING_PREFIX)) return null;
   let raw: unknown;
-  try { raw = JSON.parse(content.slice(prefix.length)); } catch { return null; }
+  try { raw = JSON.parse(content.slice(LEGACY_OPENING_SETTING_PREFIX.length)); } catch { return null; }
   const decoded = legacyFactsSchema.safeParse(raw);
   // Leave unfamiliar or user-extended JSON intact rather than dropping fields.
-  if (!decoded.success || canonicalizeJson(decoded.data) !== canonicalizeJson(raw)) return null;
+  if (!decoded.success || !canonicalJsonEquals(decoded.data, raw)) return null;
   return createOpeningSettingEntries({ ...createOpeningDraft('simple'), ...decoded.data });
 }
 
@@ -25,7 +24,7 @@ export function convertLegacyOpeningWorldbook(input: unknown): { worldbook: Open
   let nextUid = 0;
   let converted = 0;
   for (const [key, entry] of Object.entries(source.entries)) {
-    if (typeof entry.content !== 'string' || !entry.content.startsWith(prefix)) continue;
+    if (typeof entry.content !== 'string' || !entry.content.startsWith(LEGACY_OPENING_SETTING_PREFIX)) continue;
     const extra = jsonObjectSchema.safeParse(entry.extra);
     const ownership = openingOwnershipCodec.safeDecode(extra.success ? extra.data[OPENING_OWNERSHIP_KEY] : undefined);
     if (!ownership.success) continue;

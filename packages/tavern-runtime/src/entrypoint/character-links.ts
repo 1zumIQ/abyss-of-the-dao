@@ -1,3 +1,4 @@
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import { cardBuiltinRegexes } from '@daoyuan/content/workshop-identity';
 /** Other cards' saved Workshop links for installation maintenance. */
@@ -6,9 +7,9 @@ import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 import {
   WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
+  workshopTavernRegexEnabledFromDisabled,
   type WorkshopTavernFailureDiagnostic,
 } from '@daoyuan/domain/tavern';
-import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 
 import { WorkshopTavernHostError } from '../host-operations/errors';
 import type { CharacterRegexSwitch } from '../shared/character-bridge';
@@ -16,14 +17,15 @@ import type { TavernFrame } from '../host-operations/tavern-frame';
 import {
   workshopTavernCharacterIdSchema,
   workshopTavernWorldbookNameSchema,
-  WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
+  isWorkshopWorldbookName,
   workshopTavernCharacterLinkKey,
 } from '../domain';
-import { projectPersistedCharacterLinks, readPersistedCharacter, type PersistedSettingsReader } from './owner-host';
+import { projectPersistedCharacterLinks, type PersistedSettingsReader } from './owner-host';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
+import type { WorkshopTavernCharacterLinks } from '../shared/read-bridge';
 import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
 
-const cardNameSchema = z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name);
+const cardNameSchema = z.string().max(WORKSHOP_CONTENT_LIMITS.name);
 
 // The Tavern host decodes the request again at its own trust boundary.
 const characterLinksRequestSchema = z.object({
@@ -48,9 +50,9 @@ export function describeWorkshopCharacterLinks(
   frame: TavernFrame,
   input: unknown,
   readSettings: PersistedSettingsReader,
-  readCharacter = (avatar: string) => hostCall((signal) => readPersistedCharacter(frame, avatar, signal)),
+  readCharacter = (avatar: string) => hostCall((signal) => frame.fetchCharacter(avatar, { signal })),
   readRoster = () => hostCall((signal) => frame.fetchCharacters({ signal })),
-): Effect.Effect<unknown, unknown> {
+): Effect.Effect<WorkshopTavernCharacterLinks, unknown> {
   return Effect.suspend(() => {
     const { characterIds, signal, migration } = characterLinksRequestSchema.parse(input);
     // The caller bounds the read and aborts it through `signal`. A read scope
@@ -66,7 +68,7 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   readCharacter: (avatar: string) => Effect.Effect<unknown, unknown>,
   readRoster: () => Effect.Effect<unknown, unknown>,
   migration?: boolean,
-) {
+): Effect.fn.Return<WorkshopTavernCharacterLinks, unknown> {
   let diagnostic: WorkshopTavernFailureDiagnostic | undefined;
   const describeFailure = (error: unknown): WorkshopTavernFailureDiagnostic => ({
     stage: 'ownership-scan',
@@ -83,7 +85,7 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   const loaded = new Map<string, Readonly<{ characterId: string; displayName: string | null }>>();
   const linkedNames = new Map<string, string[]>();
   const link = (characterKey: string, worldbookName: string) => {
-    if (!worldbookName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) return;
+    if (!isWorkshopWorldbookName(worldbookName)) return;
     linkedNames.set(characterKey, [...linkedNames.get(characterKey) ?? [], worldbookName]);
   };
   for (const { characterKey, worldbookNames } of records) {
@@ -175,7 +177,7 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   // released before it never send `migration`, and earlier bridges ignore it.
   const migrationCards = migration ? [...candidates].flatMap(([characterId, { displayName, primary, regexes }]) => {
     const source = displayName === null ? undefined : registeredCardByName(displayName);
-    if (!source || !primary || primary.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) return [];
+    if (!source || !primary || isWorkshopWorldbookName(primary)) return [];
     // Only the card's own built-in DLC Regexes, still under their reviewed names, carry switches to migrate.
     const builtin = new Map(cardBuiltinRegexes(source.coreVersion).values());
     const switches = regexes?.filter(({ id, scriptName }) => builtin.get(id) === scriptName) ?? [];
@@ -198,7 +200,7 @@ function readCharacterRegexes(character: unknown): readonly CharacterRegexSwitch
   const scripts = isRecord(extensions) ? extensions.regex_scripts : undefined;
   if (!Array.isArray(scripts)) return undefined;
   return scripts.flatMap(script => isRecord(script) && typeof script.id === 'string' && typeof script.scriptName === 'string'
-    ? [{ id: script.id, scriptName: script.scriptName, enabled: script.disabled !== true }] : []);
+    ? [{ id: script.id, scriptName: script.scriptName, enabled: workshopTavernRegexEnabledFromDisabled(script.disabled) }] : []);
 }
 
 /**

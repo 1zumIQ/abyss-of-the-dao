@@ -22,6 +22,8 @@ import {
   isWorkshopTavernApplyPhaseDismissible,
   WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  isWorkshopTavernMutationTerminal,
+  type WorkshopTavernMutationTerminal,
   WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS,
   workshopTavernConnectionRequestCodec,
   workshopTavernStartupFailureCodec,
@@ -106,7 +108,6 @@ import {
 import { notifyWorkshopEntryIndexStateChanged } from './entry-index-state';
 import {
   DaoyuanWorkshopApiError,
-  createDaoyuanWorkshopPublicApi,
 } from './public-api';
 import {
   copyWorkshopTavernFailureReport,
@@ -189,21 +190,11 @@ type SessionRecovery = Readonly<{
   reloadLabel: string;
 }>;
 
-/** A mutation's terminal: an apply result, a maintenance result, or a failure. */
-type ApplyTerminal = Extract<
-  WorkshopTavernHostMessage,
-  { type: 'result' | 'maintenance-result' | 'failure' }
->;
-
-function isApplyTerminal(message: WorkshopTavernHostMessage): message is ApplyTerminal {
-  return message.type === 'result' || message.type === 'maintenance-result' || message.type === 'failure';
-}
-
 type MutationLatch = Readonly<{
   session: ActiveSession;
   bridge: unknown;
   actionId: string;
-  terminal: (() => ApplyTerminal) | null;
+  terminal: (() => WorkshopTavernMutationTerminal) | null;
   acknowledged: boolean;
   contentSeeded: boolean;
 }>;
@@ -994,7 +985,7 @@ function importCompletion(port: MessagePort) {
   };
 }
 
-function preserveApplyTerminal(message: ApplyTerminal, controller: WorkshopTavernController): () => ApplyTerminal {
+function preserveApplyTerminal(message: WorkshopTavernMutationTerminal, controller: WorkshopTavernController): () => WorkshopTavernMutationTerminal {
   if (message.type !== 'result') return () => message;
   const encodeSnapshot = controller.resultWriter(message.actionId);
   const { snapshotBytes: _bytes, ...metadata } = message;
@@ -1470,7 +1461,7 @@ function updateApplyState(
           : tavernText("Checking local state");
     }
     setDismissible(state, dismissible);
-  } else if (isApplyTerminal(message)) {
+  } else if (isWorkshopTavernMutationTerminal(message)) {
     const mutation = state.mutation;
     if (mutation !== null && (
       mutation.session !== session
@@ -2022,7 +2013,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       if (
         mutation?.session !== session
         || mutation.actionId !== message.actionId
-        || (message.type !== 'apply-state' && !isApplyTerminal(message))
+        || (message.type !== 'apply-state' && !isWorkshopTavernMutationTerminal(message))
       ) {
         return;
       }
@@ -2197,15 +2188,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     actionId: attemptId,
     releaseId: state.registration.releaseId,
     generation: state.generation,
-    capabilities: {
-      captureSnapshot: true,
-      prepareApply: true,
-      applyPrepared: true,
-      transferableArtifacts: true,
-      transferableSnapshots: true,
-      pageOwnedChrome: true,
-      installationMaintenance: controller.installationMaintenance,
-    },
+    capabilities: controller.capabilities,
   });
   try {
     session.iframe.contentWindow.postMessage(
@@ -2409,11 +2392,7 @@ function createRuntime(
         : Effect.succeed(retained);
     })),
   });
-  const publicApi = createDaoyuanWorkshopPublicApi({
-    open,
-    getEntry,
-    getImages,
-  });
+  const publicApi: DaoyuanWorkshopPublicApi = Object.freeze({ open, getEntry, getImages });
   const state: HostState = {
     runner,
     timers: runnerTimers(runner),

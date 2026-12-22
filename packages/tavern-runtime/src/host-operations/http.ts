@@ -1,3 +1,4 @@
+import { isLoopbackHostname } from '@daoyuan/schema/origin';
 import { WorkshopTavernHostError, readAbortReason } from './errors';
 import { isHostRecord as isRecord } from './values';
 
@@ -299,7 +300,7 @@ export async function postTavern(
   // document (RFC 9110 §14.2). Keep compression for remote hosts.
   const { protocol, hostname } = sourceWindow.location ?? {};
   const localRead = (protocol === 'http:' || protocol === 'https:')
-    && (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]')
+    && hostname !== undefined && isLoopbackHostname(hostname)
     && (pathname === '/api/characters/get' || pathname === '/api/settings/get' || pathname === '/api/worldinfo/get');
   if (localRead) headers.Range = 'bytes=0-';
   const request: RequestInit = {

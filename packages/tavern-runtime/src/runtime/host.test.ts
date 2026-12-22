@@ -8,8 +8,9 @@ import {
 } from '@daoyuan/auth/contracts';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import {
-  DEFAULT_REGIONAL_PROBE_TIMEOUT_MS, invalidateRegionalAvailability, readCachedRegionalAvailability, REGIONAL_AVAILABILITY_HEADER,
+  DEFAULT_REGIONAL_PROBE_TIMEOUT_MS, invalidateRegionalAvailability, readCachedRegionalAvailability,
 } from '@daoyuan/embed/host/regional-availability';
+import { REGIONAL_AVAILABILITY_HEADER } from '@daoyuan/embed/protocol/regional-availability';
 import * as regionalAvailability from '@daoyuan/embed/host/regional-availability';
 import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
 import {
@@ -1172,6 +1173,10 @@ describe('Workshop Tavern parent host', () => {
     expect((window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBeUndefined();
+    expect(Object.isFrozen(publicApi)).toBe(true);
+    expect(Object.entries(publicApi).map(([name, member]) => [name, typeof member]).sort()).toEqual([
+      ['getEntry', 'function'], ['getImages', 'function'], ['open', 'function'],
+    ]);
     const { open } = publicApi;
     open();
 

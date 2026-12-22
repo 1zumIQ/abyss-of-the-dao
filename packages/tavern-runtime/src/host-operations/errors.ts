@@ -27,11 +27,10 @@ const OPERATION_ENDED_CODE = 'DAOYUAN_TAVERN_OPERATION_ENDED';
  * admitted against, `target-exists` when a target to create already exists,
  * and `target-changed` when the stored target is no longer the admitted one.
  */
-export type MutationConflict = 'cache-diverged' | 'target-exists' | 'target-changed';
+export type MutationConflict = typeof MUTATION_CONFLICTS[number];
 
-const mutationConflicts: ReadonlySet<string> = new Set<MutationConflict>([
-  'cache-diverged', 'target-exists', 'target-changed',
-]);
+const MUTATION_CONFLICTS = ['cache-diverged', 'target-exists', 'target-changed'] as const;
+const mutationConflicts: ReadonlySet<string> = new Set(MUTATION_CONFLICTS);
 
 /** The bridge and its adapter may belong to different bundles. */
 export function isMutationConflict(error: unknown): boolean {
@@ -108,16 +107,10 @@ export class WorkshopTavernHostError extends TypeError {
  * Why an operation stopped without failing. An ended operation is expected
  * work that became obsolete, so it is never reported as a failure.
  */
-export type HostOperationEnding =
-  | 'completed'
-  | 'cancelled'
-  | 'superseded'
-  | 'session-invalid'
-  | 'disposed';
+export type HostOperationEnding = typeof OPERATION_ENDINGS[number];
 
-const endings: ReadonlySet<string> = new Set<HostOperationEnding>([
-  'completed', 'cancelled', 'superseded', 'session-invalid', 'disposed',
-]);
+const OPERATION_ENDINGS = ['completed', 'cancelled', 'superseded', 'session-invalid', 'disposed'] as const;
+const endings: ReadonlySet<string> = new Set(OPERATION_ENDINGS);
 
 /** The abort reason of a scope that ended; it rejects work the scope still owned. */
 export class HostOperationEndedError extends Error {

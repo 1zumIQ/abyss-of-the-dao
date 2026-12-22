@@ -6,6 +6,7 @@ import {
 } from './scan-rules';
 import {
   classifyElementBoundary,
+  isStreamTextSegment,
   strongerBoundary,
   type SnapshotBoundaryKind,
 } from './text-snapshot-policy';
@@ -36,7 +37,6 @@ export type NormalizedTextSnapshot = {
   aggregateText: string;
   segments: NormalizedTextSegment[];
   matchableRuns: MatchableTextRun[];
-  versionToken: string;
 };
 
 export type HighlightSafetyBudget = {
@@ -162,7 +162,6 @@ export function extractNormalizedTextSnapshot(
 
   const aggregateText = segments.map((segment) => segment.text).join('');
   const matchableRuns = buildMatchableRuns(segments);
-  const versionToken = buildVersionToken(aggregateText, segments, matchableRuns);
 
   return {
     status: 'ok',
@@ -170,7 +169,6 @@ export function extractNormalizedTextSnapshot(
       aggregateText,
       segments,
       matchableRuns,
-      versionToken,
     },
   };
 }
@@ -278,8 +276,7 @@ function resolveStreamTextSegmentLeaf(
   enabled: boolean,
 ): StreamTextSegmentLeaf | undefined {
   if (!enabled
-    || element.tagName !== 'SPAN'
-    || !element.classList.contains('text_segment')
+    || !isStreamTextSegment(element)
     || element.childNodes.length !== 1
     || element.firstChild?.nodeType !== Node.TEXT_NODE) {
     return undefined;
@@ -412,30 +409,6 @@ function buildMatchableRuns(segments: readonly NormalizedTextSegment[]): Matchab
 
   flush();
   return runs;
-}
-
-function buildVersionToken(
-  aggregateText: string,
-  _segments: readonly NormalizedTextSegment[],
-  matchableRuns: readonly MatchableTextRun[],
-): string {
-  // Token must be stable across transparent host splits (own dao-term, text_segment)
-  // so snapshot-first re-extract after apply matches the pre-apply token (Issue 5).
-  // Matchable runs already encode forced/semantic boundaries; segment micro-structure
-  // is intentionally excluded so bare / with-terms / after-unwrap agree.
-  const runShape = matchableRuns
-    .map((run) => `${run.start}:${run.end}:${run.text}`)
-    .join('|');
-  return `${aggregateText.length}:${hashString(`${aggregateText}\n${runShape}`)}`;
-}
-
-function hashString(value: string): string {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
 }
 
 function isOwnWidgetTerm(element: Element, widgetId?: string): boolean {

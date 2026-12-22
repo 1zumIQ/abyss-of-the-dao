@@ -1,8 +1,7 @@
 import { readTavernStreamingMessageId } from '@daoyuan/tavern-runtime/host-operations';
 import {
   findTavernMessageElement,
-  messageIdForElement,
-} from './scan-eligibility';
+  messageIdForElement, readHostMessageId } from './scan-eligibility';
 import type { ScanRootResolver } from './scan-root-resolver';
 
 export type MessageBindingResolver = {
@@ -36,17 +35,8 @@ export function createMessageBindingResolver(
 
 function defaultStreamingProcessorMessageId(): number | undefined {
   try {
-    const messageId = readTavernStreamingMessageId(globalThis as typeof globalThis & Window);
-    if (typeof messageId === 'number' && Number.isFinite(messageId)) {
-      return messageId;
-    }
-    if (typeof messageId === 'string') {
-      const parsed = Number.parseInt(messageId, 10);
-      return Number.isFinite(parsed) ? parsed : undefined;
-    }
+    return readHostMessageId(readTavernStreamingMessageId(globalThis as typeof globalThis & Window));
   } catch {
     return undefined;
   }
-
-  return undefined;
 }

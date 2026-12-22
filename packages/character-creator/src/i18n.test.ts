@@ -38,6 +38,11 @@ describe('character creator failure messages', () => {
     expect(message).toContain(locale === 'en' ? 'character card' : '角色卡');
   });
 
+  it.each(['en', 'zh'] as const)('states the enforced opening text limit in %s', (locale) => {
+    creatorLocale.value = locale;
+    expect(render(new OpeningRuleError('openingTextTooLong'))).toContain('65,536');
+  });
+
   it.each(['en', 'zh'] as const)('localizes opening rule codes and hides unexpected errors in %s', (locale) => {
     creatorLocale.value = locale;
     expect(render(new OpeningRuleError('fortuneRollsExhausted'))).toContain(locale === 'en' ? 'No fortune rolls' : '气运抽取次数');

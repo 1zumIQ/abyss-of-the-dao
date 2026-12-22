@@ -36,6 +36,12 @@ const PROMPT_ROLES = { system: 0, user: 1 } as const;
 const PROMPT_KEY = 'daoyuan_native_reply_';
 const CHAT_COMPLETION_PATH = '/api/backends/chat-completions/generate';
 
+/**
+ * SillyTavern and Tavern Helper mark the Tavern page's own body from the point
+ * a request passes its preflight checks until it ends; a request that exits
+ * during preflight (offline, failed ping) never marks it. A script frame's
+ * body is another document and never carries the mark.
+ */
 export function isTavernGenerating(owner: Window): boolean {
   return owner.document.body.dataset.generating === 'true';
 }

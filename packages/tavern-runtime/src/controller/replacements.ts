@@ -50,8 +50,8 @@ export type WorkshopTavernCoreCardSource = Readonly<{
   /** Without a card name, the manifest alone names a historical card version. */
   resolve(input: Readonly<{
     cardName?: string;
-    /** The entries whose published originals to load; `all` loads every built-in entry's. */
-    targetIds: ReadonlySet<string> | 'all';
+    /** The entries whose published originals to load. */
+    targetIds: ReadonlySet<string>;
     cardManifest: PublishedCardManifest | undefined;
   }>): Effect.Effect<WorkshopTavernPinnedCard | null, unknown>;
 }>;

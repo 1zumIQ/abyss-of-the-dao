@@ -4,6 +4,7 @@ import { ref } from 'vue';
 import type { Companion, Fortune, Mode, Technique } from '@daoyuan/domain/opening/contracts';
 import type { AtomicField } from '@daoyuan/domain/opening/directory';
 import type { OpeningDraft } from '@daoyuan/domain/opening/draft';
+import { openingModeRules } from '@daoyuan/rules/opening';
 import CcIcon from './CcIcon.vue';
 import ItemEditorDialog from './ItemEditorDialog.vue';
 import { companionFields, modeLabels } from './fields';
@@ -15,7 +16,7 @@ const editing = ref(false);
 /** A card opens from its name line to every filled profile field, so a companion can be read without the editor.
     Opening, editing or browsing presets for a card makes it the companion field presets apply to. */
 const openCard = ref<number | null>(null);
-const PROFILE = companionFields.filter((field) => 'multiline' in field);
+const PROFILE = companionFields.filter((field) => field.multiline);
 function profile(item: Companion) { return PROFILE.map((field) => ({ key: field.key, label: field.label, value: item[field.key as keyof Companion]?.trim() ?? '' })).filter((field) => field.value); }
 function save(item: Companion | Technique | Fortune) { if (adding.value) emit('add', item); else emit('update', item); adding.value = false; editing.value = false; }
 function meta(item: Companion) { return [item.gender, item.race, item.realm, item.age].filter((value) => value?.trim()).join(' · '); }
@@ -27,7 +28,7 @@ function profilePresets(index: number) { emit('select', index); emit('field', 'c
 </script>
 
 <template>
-  <template v-if="draft.mode === 'simple'">
+  <template v-if="openingModeRules(draft.mode).companions">
     <div
       class="cc-companions"
       role="group"

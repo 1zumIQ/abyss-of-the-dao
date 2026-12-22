@@ -181,17 +181,15 @@ export function createStreamingHighlightController(
   const budget: HighlightSafetyBudget = {
     ...DEFAULT_HIGHLIGHT_SAFETY_BUDGET,
     ...options.budget,
-    maxMatchesPerMessage: normalizeMaxMatches(
-      options.maxMatchesPerRoot ?? options.budget?.maxMatchesPerMessage,
-      DEFAULT_HIGHLIGHT_SAFETY_BUDGET.maxMatchesPerMessage,
-    ),
+    maxMatchesPerMessage: options.maxMatchesPerRoot ?? options.budget?.maxMatchesPerMessage
+      ?? DEFAULT_HIGHLIGHT_SAFETY_BUDGET.maxMatchesPerMessage,
   };
 
   const hostWithDomWrite = options.withDomWrite ?? (<T>(write: () => T) => write());
   const applySpans = options.applySpans ?? applyCommittedSpans;
 
   // Late-bound after scheduler exists.
-  let recoverActiveStreamAfterDomWrite = (_reason: string): void => {};
+  let recoverActiveStreamAfterDomWrite = (): void => {};
 
   /**
    * Host write boundary + controller-owned stream recovery when, during the
@@ -236,7 +234,7 @@ export function createStreamingHighlightController(
           && textBefore !== null
           && textAfter === textBefore;
         if (textDiverged || termsDroppedStableText) {
-          recoverActiveStreamAfterDomWrite('after-dom-write');
+          recoverActiveStreamAfterDomWrite();
         }
       }
     }
@@ -301,7 +299,6 @@ export function createStreamingHighlightController(
     messageId: number,
     root: Element,
     mode: HighlightAdvanceMode,
-    _reason: string,
   ): void => {
     if (disposed) {
       return;
@@ -327,7 +324,7 @@ export function createStreamingHighlightController(
       widgetId: options.widgetId,
     });
 
-    // Phase A failure — diagnostic-only state updates (I2).
+    // Phase A failure — the previous state stays (I2).
     if (extraction.status === 'skipped') {
       options.streamPainter?.clear(messageId);
       clearMessageRoot(messageId, root);
@@ -336,14 +333,6 @@ export function createStreamingHighlightController(
 
     if (extraction.status === 'budget-exceeded') {
       options.streamPainter?.clear(messageId);
-      const previous = states.get(messageId);
-      if (previous) {
-        states.set(messageId, {
-          ...previous,
-          lastSkipReason: extraction.reason,
-          lastFallbackReason: extraction.reason,
-        });
-      }
       if (options.debug) {
         console.warn('DaoYuanTermWidget snapshot budget exceeded', extraction.reason);
       }
@@ -426,7 +415,7 @@ export function createStreamingHighlightController(
 
     // I5 / absorbed Issue 8: one-shot reconcile retry only.
     if (mode !== 'reconcile') {
-      processMessage(messageId, root, 'reconcile', applyResult.reason);
+      processMessage(messageId, root, 'reconcile');
       return;
     }
 
@@ -449,9 +438,6 @@ export function createStreamingHighlightController(
       ...advanced.state,
       streamingActive: streamStillActive,
       committedSpans: [],
-      pendingTail: advanced.state.pendingTail,
-      lastFallbackReason: applyResult.reason,
-      lastSkipReason: applyResult.reason,
     });
     if (options.debug) {
       console.warn('DaoYuanTermWidget apply fallback failed', applyResult.reason);
@@ -495,19 +481,19 @@ export function createStreamingHighlightController(
     return id;
   };
 
-  const processRoot = (root: Element, mode: HighlightAdvanceMode, reason: string): void => {
+  const processRoot = (root: Element, mode: HighlightAdvanceMode): void => {
     const messageId = resolveMessageIdForRoot(root);
     if (mode === 'streaming') {
       // Explicit stream start re-opens the message after a prior generation end.
       reopenGeneration(messageId);
       activeStreamingMessageId = messageId;
     }
-    processMessage(messageId, root, mode, reason);
+    processMessage(messageId, root, mode);
     pruneMessageRetention();
   };
 
   const scheduler: SnapshotScheduler = createHighlightSnapshotScheduler({
-    onAfterDomCommit(messageId, reason) {
+    onAfterDomCommit(messageId) {
       const root = resolveRootForMessageId(messageId)
         ?? (activeStreamingMessageId === messageId ? binding.latestEligibleRoot() : undefined);
       if (!root) {
@@ -517,15 +503,15 @@ export function createStreamingHighlightController(
       const mode: HighlightAdvanceMode = states.get(messageId)?.streamingActive || activeStreamingMessageId === messageId
         ? 'streaming'
         : 'reconcile';
-      processMessage(messageId, root, mode, reason);
+      processMessage(messageId, root, mode);
       pruneMessageRetention();
     },
-    onReconcile(messageId, reason) {
+    onReconcile(messageId) {
       const root = resolveRootForMessageId(messageId);
       if (!root) {
         return;
       }
-      processMessage(messageId, root, 'reconcile', reason);
+      processMessage(messageId, root, 'reconcile');
       pruneMessageRetention();
     },
     onFinalFlush(messageId) {
@@ -538,22 +524,22 @@ export function createStreamingHighlightController(
         forgetCachedMessage(messageId);
         return;
       }
-      processMessage(messageId, root, 'final-flush', 'generation-ended');
+      processMessage(messageId, root, 'final-flush');
       // Canonical final-flush always ends streaming, even if process re-set flags.
       endStreamingBookkeeping(messageId);
       markGenerationEnded(messageId);
       pruneMessageRetention();
     },
-    onRootReconcile(root, reason) {
-      processRoot(root, 'reconcile', reason);
+    onRootReconcile(root) {
+      processRoot(root, 'reconcile');
     },
   });
 
-  recoverActiveStreamAfterDomWrite = (reason: string): void => {
+  recoverActiveStreamAfterDomWrite = (): void => {
     if (disposed || activeStreamingMessageId === undefined) {
       return;
     }
-    scheduler.requestAfterDomCommit(activeStreamingMessageId, reason);
+    scheduler.requestAfterDomCommit(activeStreamingMessageId);
   };
   const stopToken = options.eventBridge.onToken(() => {
     const fromProcessor = binding.activeStreamingMessageId();
@@ -638,7 +624,7 @@ export function createStreamingHighlightController(
       // End stream first so best-effort reconcile cannot stick streamingActive.
       endStreamingBookkeeping(messageId);
       // Best-effort reconcile — not the canonical final commit signal.
-      scheduler.requestReconcile(messageId, 'generation-stopped');
+      scheduler.requestReconcile(messageId);
     } else {
       activeStreamingMessageId = undefined;
     }
@@ -646,7 +632,7 @@ export function createStreamingHighlightController(
 
   const stopInvalidated = options.eventBridge.onMessageInvalidated((messageId) => {
     for (const row of scanRoots.invalidateMessage(messageId)) sweepTerms(row, true);
-    scheduler.requestReconcile(messageId, 'message-invalidated');
+    scheduler.requestReconcile(messageId);
   });
 
   const stopChatChanged = options.eventBridge.onChatChanged(() => {
@@ -658,40 +644,40 @@ export function createStreamingHighlightController(
     rootsByMessageId.clear();
     reopenGeneration();
     scanRoots.invalidate();
-    reconcileAll('chat-changed');
+    reconcileAll();
   });
 
   const stopMore = options.eventBridge.onMoreMessagesLoaded(() => {
     scanRoots.invalidate();
     sweepTerms(options.root, true);
     for (const root of scanRoots.all()) {
-      scheduler.requestRootReconcile(root, 'more-messages-loaded');
+      scheduler.requestRootReconcile(root);
     }
   });
 
-  const reconcileAll = (reason: string): void => {
+  const reconcileAll = (checkEligibility = false): void => {
     pruneMessageRetention();
-    sweepTerms(options.root, reason === 'refresh');
+    sweepTerms(options.root, checkEligibility);
     for (const root of scanRoots.all()) {
-      processRoot(root, 'reconcile', reason);
+      processRoot(root, 'reconcile');
     }
   };
 
   return {
     refreshAll() {
       scanRoots.invalidate();
-      reconcileAll('refresh');
+      reconcileAll(true);
     },
     replaceMatcher(next) {
       if (disposed || next === matcher) {
         return;
       }
       matcher = next;
-      reconcileAll('matcher-replaced');
+      reconcileAll();
     },
     processRoots(roots, mode = 'reconcile') {
       for (const root of roots) {
-        processRoot(root, mode, 'process-roots');
+        processRoot(root, mode);
       }
     },
     handleMutations(mutationRecords) {
@@ -710,13 +696,13 @@ export function createStreamingHighlightController(
           const streaming = states.get(messageId)?.streamingActive
             || activeStreamingMessageId === messageId;
           if (streaming) {
-            scheduler.requestAfterDomCommit(messageId, 'mutation');
+            scheduler.requestAfterDomCommit(messageId);
             continue;
           }
-          scheduler.requestReconcile(messageId, 'mutation');
+          scheduler.requestReconcile(messageId);
           continue;
         }
-        scheduler.requestRootReconcile(root, 'mutation');
+        scheduler.requestRootReconcile(root);
       }
     },
     dispose() {
@@ -739,14 +725,4 @@ export function createStreamingHighlightController(
       });
     },
   };
-}
-
-function normalizeMaxMatches(value: number | undefined, fallback: number): number {
-  if (value === undefined) {
-    return fallback;
-  }
-  if (!Number.isFinite(value)) {
-    return value > 0 ? Number.POSITIVE_INFINITY : 0;
-  }
-  return Math.max(0, Math.trunc(value));
 }

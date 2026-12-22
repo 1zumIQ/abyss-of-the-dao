@@ -22,9 +22,9 @@ import {
   invalidateRegionalAvailability,
   probeRegionalAvailability,
   recordRegionalAvailability,
-  REGIONAL_AVAILABILITY_HEADER,
   REGIONAL_AVAILABILITY_PATH,
 } from '@daoyuan/embed/host/regional-availability';
+import { REGIONAL_AVAILABILITY_HEADER } from '@daoyuan/embed/protocol/regional-availability';
 import { resolveEmbedFrameCopy } from '@daoyuan/embed/host/frame-copy';
 import { termWidgetText } from '../messages';
 
@@ -671,6 +671,15 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelector('#assistant dao-term')?.textContent).toBe('林雪');
     expect(document.querySelector('#user dao-term')).toBeNull();
     expect(document.querySelector('#system dao-term')).toBeNull();
+  });
+
+  it('auto-installs the data version the page asks for', async () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    await widgetApi().autoInstall({ root: document.body, origin: 'http://127.0.0.1:3000', version: 'v52' });
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:3000/scripts/prod/latest/term-index/v52.json',
+      expect.objectContaining({ signal: expect.anything() }),
+    );
   });
 
   it('auto-install is idempotent across repeated one-line imports', async () => {

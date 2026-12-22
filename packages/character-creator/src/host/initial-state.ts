@@ -2,6 +2,7 @@ import { openingFortunes } from '../opening-fortunes';
 import { z } from 'zod';
 import {
   getOpeningEffectiveSpiritRoot,
+  hasExpandedOpening,
 } from '@daoyuan/rules/opening';
 import {
   type OpeningDraft,
@@ -18,7 +19,7 @@ export function createUnstartedStatData(coreVersion?: string) {
       境界: '凡人（DC:0）', 宗门: '无', 宗门贡献: 0, 所在界: '玄天界',
       生命: 100, 精血: 100, 灵力: 100, 修为: 0, 神识: 100, 道心: 50,
       神念: '无', 气运: {}, 灵根: '未知', 状态: '无异常',
-      ...(coreVersion === '5.7.0'
+      ...(hasExpandedOpening(coreVersion)
         ? { 灵石: { 下品灵石: 0, 中品灵石: 0, 上品灵石: 0, 极品灵石: 0, 仙灵石: 0 } }
         : { 炼丹: craft(), 炼器: craft() }),
       储物袋: {}, 功法: {}, 器物: {},

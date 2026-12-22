@@ -10,6 +10,9 @@ import {
   type WorkshopTavernSnapshot,
   type WorkshopTavernSnapshotKnownNoticeV1,
   type WorkshopTavernOwnershipEvidence,
+  WORKSHOP_TAVERN_NOTICE_ITEM_LIMIT,
+  workshopMarkerArtifactPrefix,
+  workshopTavernLocatorName,
 } from '@daoyuan/domain/tavern';
 
 import { indexWorkshopTavernMarkers } from '@daoyuan/rules/tavern-apply';
@@ -39,6 +42,7 @@ import { thrownAsFailure } from '../shared/host-effect';
 import {
   isControlEntry,
   entryKey,
+  planIdentity,
   type PlanEntryIdentity,
   type LocatedLedgerEntry,
 } from './support';
@@ -139,7 +143,6 @@ export function inspectManagedWorldbook(
   managed: ManagedWorldbook | null;
   diagnostics: readonly WorkshopTavernSnapshotKnownNoticeV1[];
   ownershipBlocked: boolean;
-  writeBlocked: boolean;
 }> {
   const diagnostics: WorkshopTavernSnapshotKnownNoticeV1[] = [];
   const ownershipCandidates: ManagedWorldbook[] = [];
@@ -155,7 +158,7 @@ export function inspectManagedWorldbook(
       diagnostics.push(diagnostic);
     }
     const evidence = diagnostic.ownership!;
-    if (evidence.candidates.length < 16) evidence.candidates.push(candidate);
+    if (evidence.candidates.length < WORKSHOP_TAVERN_NOTICE_ITEM_LIMIT) evidence.candidates.push(candidate);
     else evidence.omittedCandidateCount += 1;
   };
 
@@ -204,7 +207,6 @@ export function inspectManagedWorldbook(
     managed: ownershipCandidates.length === 1 ? ownershipCandidates[0] : null,
     diagnostics,
     ownershipBlocked,
-    writeBlocked: ownershipBlocked,
   };
 }
 
@@ -321,14 +323,7 @@ function managedIdentityForScript(
 ): (PlanEntryIdentity & Readonly<{ kind: 'script'; scriptId: string }>) | null {
   const inventory = ledgerScriptEntry(index.scriptsById.get(script.id));
   if (!inventory || idCounts.get(script.id) !== 1) return null;
-  return {
-    packageId: inventory.packageId,
-    version: inventory.version,
-    artifactSha256: inventory.artifactSha256,
-    entryId: inventory.entryId,
-    kind: 'script',
-    scriptId: script.id,
-  };
+  return { ...planIdentity(inventory, inventory), kind: 'script', scriptId: script.id };
 }
 
 type WorldbookIdentity = PlanEntryIdentity & Readonly<{ kind: WorkshopEntityEntryKind }>;
@@ -361,17 +356,11 @@ function worldbookIdentity(
     !release
     || !inventory
     || marker.version !== release.version
-    || marker.artifactSha256Prefix !== release.artifactSha256.slice(0, 16)
+    || marker.artifactSha256Prefix !== workshopMarkerArtifactPrefix(release.artifactSha256)
   ) {
     return null;
   }
-  return {
-    packageId: marker.packageId,
-    version: release.version,
-    artifactSha256: release.artifactSha256,
-    entryId: marker.entryId,
-    kind: inventory.kind,
-  };
+  return { ...planIdentity({ ...release, packageId: marker.packageId }, inventory), kind: inventory.kind };
 }
 
 function regexIdentity(
@@ -385,15 +374,8 @@ function regexIdentity(
   // marker is still conflicting evidence, never a reason to reassign ownership.
   if (marker && (marker.packageId !== inventory.packageId || marker.entryId !== inventory.entryId
     || marker.version !== inventory.version
-    || marker.artifactSha256Prefix !== inventory.artifactSha256.slice(0, 16))) return null;
-  return {
-    packageId: inventory.packageId,
-    version: inventory.version,
-    artifactSha256: inventory.artifactSha256,
-    entryId: inventory.entryId,
-    kind: 'regex',
-    regexId: regex.id,
-  };
+    || marker.artifactSha256Prefix !== workshopMarkerArtifactPrefix(inventory.artifactSha256))) return null;
+  return { ...planIdentity(inventory, inventory), kind: 'regex', regexId: regex.id };
 }
 
 /** A prospective snapshot has no preceding capture scan. */
@@ -431,10 +413,9 @@ function inspectWorldbookInventory(
       recoverable = false;
       if (metadata.status === 'missing') {
         unclaimed++;
-        if (names.length < 16) names.push({
+        if (names.length < WORKSHOP_TAVERN_NOTICE_ITEM_LIMIT) names.push({
           uid: entry.uid,
-          name: Array.from(workshopWorldbookTitle(entry.name)).slice(0, 80).join('')
-            .replace(/[\p{Cc}\p{Cs}]/gu, ' '),
+          name: workshopTavernLocatorName(workshopWorldbookTitle(entry.name)) ?? '',
         });
       }
       continue;

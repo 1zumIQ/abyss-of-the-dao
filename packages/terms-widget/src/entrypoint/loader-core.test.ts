@@ -2,6 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createVirtualTimers, type VirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
+import { findTavernPageWindow } from '@daoyuan/embed/host/parent-window';
 import { WindowModuleLoadError } from '@daoyuan/embed/host/window-module';
 import type { TavernBridge } from '../adapters/silly-tavern/tavern-window-bridge';
 import {
@@ -127,9 +128,9 @@ describe('loadTermWidget', () => {
       eventOn: vi.fn(),
       tavern_events: { CHARACTER_MESSAGE_RENDERED: 'character_message_rendered' },
     };
-    const sourceWindow = windowTarget();
     const parentWindow = windowTarget();
-    const helperParent = windowTarget({ document: { defaultView: parentWindow } as Document });
+    const helperParent = windowTarget({ document: { defaultView: parentWindow, querySelector: () => ({}) } as unknown as Document });
+    const sourceWindow = windowTarget({ parent: helperParent });
     const installBridge = vi.fn();
     const injectRuntime: TermWidgetLoaderDependencies['injectRuntime'] = async (target) => {
       target.DaoYuanTermWidget = api;
@@ -140,7 +141,7 @@ describe('loadTermWidget', () => {
       sourceWindow,
       runtimeUrl,
       dependencies: dependencies({
-        findParentWindow: () => helperParent,
+        findParentWindow: findTavernPageWindow,
         createBridge: () => bridge,
         installBridge,
         injectRuntime,

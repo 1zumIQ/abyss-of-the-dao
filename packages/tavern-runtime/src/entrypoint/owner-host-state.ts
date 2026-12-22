@@ -1,5 +1,7 @@
 /** Host state the owner bridge reads for Regex execution and character-pool generation, and the scan input it sets. */
 import { isHostRecord as isRecord } from '../host-operations/values';
+import type { workshopTavernRegexExecutionSchemaV1 } from '@daoyuan/domain/tavern';
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { z } from 'zod';
 
 import type { TavernFrame } from '../host-operations/tavern-frame';
@@ -12,15 +14,7 @@ const EXTENSION_PROMPT_NONE = -1;
 const stringArraySchema = z.array(z.string());
 const unknownArraySchema = z.array(z.unknown());
 
-type RegexExecutionCapture = Readonly<{
-  extensionEnabled: boolean;
-  characterAllowed: boolean;
-  activePreset: Readonly<{
-    apiId: string;
-    name: string;
-    allowed: boolean;
-  }> | null;
-}>;
+type RegexExecutionCapture = ReadonlyData<z.output<typeof workshopTavernRegexExecutionSchemaV1>>;
 
 export function getExtensionSettings(
   frame: TavernFrame,
@@ -103,17 +97,6 @@ export function readCharacterPoolGeneration(frame: TavernFrame) {
     regexExecutionAllowed: execution.extensionEnabled && execution.characterAllowed,
     regexes: Object.freeze(cloneHostValue(frame.window, regexes)),
   });
-}
-
-/**
- * SillyTavern and Tavern Helper mark the body from the point a request passes
- * its preflight checks until it ends; a request that exits during preflight
- * (offline, failed ping) never marks it.
- */
-export function isHostGenerating(sourceWindow: Window): boolean {
-  const { document } = sourceWindow as Window & Record<string, unknown>;
-  const body = isRecord(document) ? document.body : undefined;
-  return isRecord(body) && isRecord(body.dataset) && body.dataset.generating === 'true';
 }
 
 /** Sets or removes the one extension prompt this feature owns. */

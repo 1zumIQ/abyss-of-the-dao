@@ -15,6 +15,7 @@ import type { WorkshopDymodVerifiedRegistryAuthority } from '@daoyuan/rules/tran
 import type {
   CapturedWorkshopTavernState,
   WorkshopTavernCharacterRegexMutation,
+  WorkshopTavernCharacterScriptCapture,
   WorkshopTavernCharacterScriptMutation,
   WorkshopTavernWorldbookEnabledChange,
 } from '../adapters';
@@ -23,7 +24,6 @@ import { admitWorkshopTavernSnapshotSize } from './snapshot-admission';
 import { assertWorldbookSourceCoverage, builtinMembership } from './plan-materialization';
 import {
   createWorkshopTavernControlEntry,
-  workshopTavernWorldbookName,
   type WorkshopTavernCharacterBindingV1,
   type WorkshopTavernHostWorldbookEntry,
   type WorkshopTavernInstallationLedger,
@@ -60,7 +60,6 @@ export type PreparedPlan = Readonly<{
 type ApplyReadbackScope = Readonly<{
   managedName: string;
   compareManagedRegexBodies: boolean;
-  managedOrderIds: readonly string[];
   cardScripts: ReadonlyMap<string, string>;
   cardRegexes: readonly Readonly<{
     sourceId: string;
@@ -287,7 +286,7 @@ export function createApplyReadbackScope(
   });
   const scripts = capture.locators.scripts;
   const cardScripts = new Map<string, string>();
-  for (const state of plan.source.cardScripts ?? []) {
+  for (const state of plan.source.cardScripts) {
     const ref = capture.sources.get(state.sourceId);
     const script = ref?.kind === 'script' && scripts.byId.get(ref.scriptId);
     if (!script || script.enabled !== state.enabled
@@ -331,9 +330,7 @@ export function createApplyReadbackScope(
     || regexOrderChanged(capture.state.regexes, target.regexIds);
   return Object.freeze({
     compareManagedRegexBodies,
-    managedOrderIds: Object.freeze([...target.regexIds]),
-    managedName: capture.managedWorldbook?.name
-      ?? workshopTavernWorldbookName(capture.installationId),
+    managedName: target.managedName,
     cardScripts,
     cardRegexes: Object.freeze(cardRegexes),
     primaryWorldbooks: Object.freeze(primaryWorldbooks),
@@ -453,7 +450,7 @@ export function buildTargetState(
     workshopScripts: Object.freeze(targetScriptOrder(prepared).map(
       omitTavernHelperScriptRuntimeStateV1,
     )),
-    cardScripts: Object.freeze((prepared.plan.target.cardScripts ?? []).map((state) => {
+    cardScripts: Object.freeze(prepared.plan.target.cardScripts.map((state) => {
       const source = sourceScripts.get(state.sourceId);
       if (!source || typeof source.script !== 'object' || source.script === null) throw new TypeError('Card script target has no source');
       const id = scope.cardScripts.get(state.sourceId);
@@ -640,7 +637,7 @@ function buildRegexMutation(
     capture: capture.characterRegexCapture,
     removals: Object.freeze(removals.map((expected) => ({ expected }))),
     updates: Object.freeze(updates),
-    managedOrderIds: prepared.scope.managedOrderIds,
+    managedOrderIds: Object.freeze([...prepared.target.regexIds]),
   });
 }
 
@@ -709,41 +706,50 @@ function buildScriptMutation(
     )]),
   });
   if (scriptMutationChangesState(mutation)) {
-    // Saving the scripts again would not help: Helper's next save could still
-    // reach the other card, so this refusal comes first.
-    if (scriptCapture.helperIdentifiesCharacter === false) {
-      targetMaterializationFailure('character-scripts', 'character-scripts-namesake',
-        'Tavern Helper keys character scripts by display name, which another character shares');
-    }
-    // The writer refuses this field too, but only after the character Regex
-    // write that precedes it; capture already saw the shape, so refuse here.
-    if (scriptCapture.containerWritable === false) {
-      targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
-        'Tavern Helper character settings are stored as an entry list that a script write would replace');
-    }
-    if (!scriptCapture.synchronized) {
-      const synchronization = scriptCapture.synchronization;
-      targetMaterializationFailure('character-scripts', 'character-scripts-unsynchronized',
-        synchronization === undefined || synchronization.loaded === 'compared'
-          ? 'Stored and loaded script state differ; native activation could overwrite an unsaved edit'
-          : 'Loaded script state is unreadable; native activation could overwrite an unsaved edit',
-        undefined,
-        synchronization === undefined ? undefined : { kind: 'script-synchronization', ...synchronization });
-    }
-    const occupied = new Set([...capture.state.scriptIds, ...scriptCapture.hostScriptIds]);
-    for (const update of mutation.updates) {
-      if (update.kind === 'content' && !update.existing
-        && (!scriptCapture.hostScriptIdsComplete || occupied.has(update.script.id))) {
-        targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
-          'The new script ID cannot be reserved against the complete host inventory');
-      }
-    }
-    if (!scriptCapture.activationSafe) {
-      targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
-        'Tavern Helper cannot activate the target while preserving an unparseable stored item');
-    }
+    assertScriptsWritable(scriptCapture, {
+      ids: mutation.updates.flatMap((update) => update.kind === 'content' && !update.existing ? [update.script.id] : []),
+      occupied: new Set([...capture.state.scriptIds, ...scriptCapture.hostScriptIds]),
+    });
   }
   return mutation;
+}
+
+/**
+ * Whether the captured script collection may be written, decided before any
+ * write of a plan: the owner's writer refuses these states too, but only once
+ * the writes that precede it have landed. `added` names new script IDs.
+ */
+export function assertScriptsWritable(
+  capture: WorkshopTavernCharacterScriptCapture,
+  added: Readonly<{ ids: readonly string[]; occupied: ReadonlySet<string> }> = { ids: [], occupied: new Set() },
+): void {
+  // Saving the scripts again would not help: Helper's next save could still
+  // reach the other card, so this refusal comes first.
+  if (capture.helperIdentifiesCharacter === false) {
+    targetMaterializationFailure('character-scripts', 'character-scripts-namesake',
+      'Tavern Helper keys character scripts by display name, which another character shares');
+  }
+  if (capture.containerWritable === false) {
+    targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
+      'Tavern Helper character settings are stored as an entry list that a script write would replace');
+  }
+  if (!capture.synchronized) {
+    const { synchronization } = capture;
+    targetMaterializationFailure('character-scripts', 'character-scripts-unsynchronized',
+      synchronization === undefined || synchronization.loaded === 'compared'
+        ? 'Stored and loaded script state differ; native activation could overwrite an unsaved edit'
+        : 'Loaded script state is unreadable; native activation could overwrite an unsaved edit',
+      undefined,
+      synchronization === undefined ? undefined : { kind: 'script-synchronization', ...synchronization });
+  }
+  if (added.ids.some((id) => !capture.hostScriptIdsComplete || added.occupied.has(id))) {
+    targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
+      'The new script ID cannot be reserved against the complete host inventory');
+  }
+  if (!capture.activationSafe) {
+    targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
+      'Tavern Helper cannot activate the target while preserving an unparseable stored item');
+  }
 }
 
 export function scriptMutationChangesState(

@@ -5,7 +5,11 @@ import {
   type TavernHelperHost,
 } from '@daoyuan/tavern-runtime/host-operations';
 
+import { readHostMessageId } from './scan-eligibility';
+
 type Stop = () => void;
+
+const MESSAGE_INVALIDATION_EVENTS = ['CHARACTER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED'] as const;
 
 export type GenerationEndedSignal = {
   /** Host-provided value only; controller-side root validation is required. */
@@ -67,7 +71,7 @@ export function createTavernEventBridge(
     },
     onEnded(listener) {
       return subscribe('GENERATION_ENDED', (messageId) => {
-        listener({ messageIdHint: normalizeMessageIdArg(messageId) });
+        listener({ messageIdHint: readHostMessageId(messageId) });
       }, 'first');
     },
     onStopped(listener) {
@@ -76,38 +80,11 @@ export function createTavernEventBridge(
       });
     },
     onMessageInvalidated(listener) {
-      const stopRendered = subscribe('CHARACTER_MESSAGE_RENDERED', (messageId) => {
-        const normalized = normalizeMessageIdArg(messageId);
-        if (normalized !== undefined) {
-          listener(normalized);
-        }
-      });
-      const stopUpdated = subscribe('MESSAGE_UPDATED', (messageId) => {
-        const normalized = normalizeMessageIdArg(messageId);
-        if (normalized !== undefined) {
-          listener(normalized);
-        }
-      });
-      const stopEdited = subscribe('MESSAGE_EDITED', (messageId) => {
-        const normalized = normalizeMessageIdArg(messageId);
-        if (normalized !== undefined) {
-          listener(normalized);
-        }
-      });
-      const stopSwiped = subscribe('MESSAGE_SWIPED', (messageId) => {
-        const normalized = normalizeMessageIdArg(messageId);
-        if (normalized !== undefined) {
-          listener(normalized);
-        }
-      });
-
-      const stop: Stop = () => {
-        stopRendered();
-        stopUpdated();
-        stopEdited();
-        stopSwiped();
-      };
-      return stop;
+      const stops = MESSAGE_INVALIDATION_EVENTS.map((event) => subscribe(event, (messageId) => {
+        const normalized = readHostMessageId(messageId);
+        if (normalized !== undefined) listener(normalized);
+      }));
+      return () => { for (const stop of stops) stop(); };
     },
     onChatChanged(listener) {
       return subscribe('CHAT_CHANGED', listener);
@@ -118,13 +95,4 @@ export function createTavernEventBridge(
       });
     },
   };
-}
-
-function normalizeMessageIdArg(value: unknown): number | undefined {
-  if (typeof value !== 'number' && typeof value !== 'string') {
-    return undefined;
-  }
-
-  const messageId = typeof value === 'number' ? value : Number.parseInt(value, 10);
-  return Number.isFinite(messageId) ? messageId : undefined;
 }

@@ -81,8 +81,8 @@ function snapshot(root: Element, budget?: Parameters<typeof extractNormalizedTex
 /** What a later scan of the message reads: its text, its runs and its version. */
 function reading(result: ReturnType<typeof snapshot>) {
   if (result.status !== 'ok') return result;
-  const { aggregateText, matchableRuns, versionToken } = result.snapshot;
-  return { aggregateText, runs: matchableRuns.map(({ start, end, text }) => [start, end, text]), versionToken };
+  const { aggregateText, matchableRuns } = result.snapshot;
+  return { aggregateText, runs: matchableRuns.map(({ start, end, text }) => [start, end, text]) };
 }
 
 describe('normalized text snapshots around applied terms', () => {

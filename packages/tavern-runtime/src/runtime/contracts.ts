@@ -1,4 +1,5 @@
 import type { WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
+import { parseHttpOrigin } from '@daoyuan/schema/origin';
 import { z } from 'zod';
 
 import { brandWorkshopTavernFailure } from '../host-operations/errors';
@@ -33,17 +34,7 @@ const REGISTRATION_SCHEMA = z.object({
   releaseId: registrationId,
   buildId: registrationId.optional(),
   channel: z.enum(['prod', 'preview']),
-  workshopOrigin: z.string().refine((value) => {
-    try {
-      const parsed = new URL(value);
-      return (parsed.protocol === 'https:' || parsed.protocol === 'http:')
-        && parsed.origin === value
-        && parsed.username === '' && parsed.password === ''
-        && parsed.pathname === '/' && parsed.search === '' && parsed.hash === '';
-    } catch {
-      return false;
-    }
-  }),
+  workshopOrigin: z.string().refine((value) => parseHttpOrigin(value) !== null),
 });
 const LIFECYCLE_STATE_SCHEMA = z.enum(['active', 'disposing', 'disposed']);
 const LEGACY_PUBLIC_API_OWNER = Symbol.for('daoyuan.workshop.runtime.public-api-owner');

@@ -1,26 +1,21 @@
 export type SnapshotScheduler = {
-  requestAfterDomCommit(messageId: number, reason: string): void;
-  requestReconcile(messageId: number, reason: string): void;
+  requestAfterDomCommit(messageId: number): void;
+  requestReconcile(messageId: number): void;
   requestFinalFlush(messageId: number): void;
   /** Compatibility path for roots without a durable message id. */
-  requestRootReconcile(root: Element, reason: string): void;
+  requestRootReconcile(root: Element): void;
   clear(): void;
   dispose(): void;
 };
 
 type SnapshotSchedulerHandlers = {
-  onAfterDomCommit(messageId: number, reason: string): void;
-  onReconcile(messageId: number, reason: string): void;
+  onAfterDomCommit(messageId: number): void;
+  onReconcile(messageId: number): void;
   onFinalFlush(messageId: number): void;
-  onRootReconcile(root: Element, reason: string): void;
+  onRootReconcile(root: Element): void;
 };
 
 type PendingKind = 'after-dom' | 'reconcile' | 'final-flush';
-
-type PendingMessageWork = {
-  kind: PendingKind;
-  reason: string;
-};
 
 /**
  * Batches after-DOM snapshot work per message id and de-duplicates ticks.
@@ -31,16 +26,14 @@ type PendingMessageWork = {
 export function createHighlightSnapshotScheduler(
   handlers: SnapshotSchedulerHandlers,
 ): SnapshotScheduler {
-  const pendingByMessageId = new Map<number, PendingMessageWork>();
+  const pendingByMessageId = new Map<number, PendingKind>();
   const pendingRoots = new Set<Element>();
-  let rootReasons = new Map<Element, string>();
   let scheduled = false;
   let disposed = false;
 
   const clear = (): void => {
     pendingByMessageId.clear();
     pendingRoots.clear();
-    rootReasons.clear();
   };
 
   const flush = (): void => {
@@ -52,24 +45,22 @@ export function createHighlightSnapshotScheduler(
     const messageWork = Array.from(pendingByMessageId.entries());
     pendingByMessageId.clear();
     const roots = Array.from(pendingRoots);
-    const reasons = rootReasons;
     pendingRoots.clear();
-    rootReasons = new Map();
 
-    for (const [messageId, work] of messageWork) {
-      if (work.kind === 'final-flush') {
+    for (const [messageId, kind] of messageWork) {
+      if (kind === 'final-flush') {
         handlers.onFinalFlush(messageId);
         continue;
       }
-      if (work.kind === 'reconcile') {
-        handlers.onReconcile(messageId, work.reason);
+      if (kind === 'reconcile') {
+        handlers.onReconcile(messageId);
         continue;
       }
-      handlers.onAfterDomCommit(messageId, work.reason);
+      handlers.onAfterDomCommit(messageId);
     }
 
     for (const root of roots) {
-      handlers.onRootReconcile(root, reasons.get(root) ?? 'root-reconcile');
+      handlers.onRootReconcile(root);
     }
   };
 
@@ -81,41 +72,40 @@ export function createHighlightSnapshotScheduler(
     queueMicrotask(flush);
   };
 
-  const enqueueMessage = (messageId: number, kind: PendingKind, reason: string): void => {
+  const enqueueMessage = (messageId: number, kind: PendingKind): void => {
     if (disposed) {
       return;
     }
     const existing = pendingByMessageId.get(messageId);
     if (!existing) {
-      pendingByMessageId.set(messageId, { kind, reason });
+      pendingByMessageId.set(messageId, kind);
       schedule();
       return;
     }
 
     // Priority: final-flush > reconcile > after-dom
     const rank = { 'after-dom': 0, reconcile: 1, 'final-flush': 2 } as const;
-    if (rank[kind] >= rank[existing.kind]) {
-      pendingByMessageId.set(messageId, { kind, reason });
+    if (rank[kind] >= rank[existing]) {
+      pendingByMessageId.set(messageId, kind);
     }
     schedule();
   };
 
   return {
-    requestAfterDomCommit(messageId, reason) {
-      enqueueMessage(messageId, 'after-dom', reason);
+    requestAfterDomCommit(messageId) {
+      enqueueMessage(messageId, 'after-dom');
     },
-    requestReconcile(messageId, reason) {
-      enqueueMessage(messageId, 'reconcile', reason);
+    requestReconcile(messageId) {
+      enqueueMessage(messageId, 'reconcile');
     },
     requestFinalFlush(messageId) {
-      enqueueMessage(messageId, 'final-flush', 'generation-ended');
+      enqueueMessage(messageId, 'final-flush');
     },
-    requestRootReconcile(root, reason) {
+    requestRootReconcile(root) {
       if (disposed) {
         return;
       }
       pendingRoots.add(root);
-      rootReasons.set(root, reason);
       schedule();
     },
     clear,
