@@ -46,6 +46,8 @@ type PublicationWorkflowOperationOptions<Value, Phase> = Readonly<{
   attempt: number;
   /** Provider execution identity, reported with failures of this attempt. */
   executionId?: string;
+  /** The release publication the step works on. */
+  workItemId?: string;
   /** The Workflow step will not retry this attempt. */
   finalAttempt: boolean;
 }>;
@@ -90,7 +92,9 @@ function operationFailureOutcome<Value, Phase extends PublicationWorkflowOperati
     subsystem: 'publication',
     operation,
     attempt: options.attempt,
+    terminal: level === 'error',
     ...(options.executionId === undefined ? {} : { executionId: options.executionId }),
+    ...(options.workItemId === undefined ? {} : { workItemId: options.workItemId }),
     ...(classified === undefined ? {} : {
       retryable: classified.failure.retryable,
       errorProjection: {
@@ -124,6 +128,7 @@ function operationFailureOutcome<Value, Phase extends PublicationWorkflowOperati
     return Object.freeze({
       status: 'retry' as const,
       failure: classified.failure,
+      cause: error,
       ...(classified.retryAfterMs === undefined
         ? {}
         : { retryAfterMs: classified.retryAfterMs }),

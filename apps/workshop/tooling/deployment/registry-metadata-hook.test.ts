@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { projectWorkshopCloudflareQueueApiFailure } from '@/platform/cloudflare-queue-api';
-
 import { prepareWorkshopRegistryDeploymentHook } from './registry-metadata-hook';
 
 const ACCOUNT_ID = 'a'.repeat(32);
@@ -85,8 +83,8 @@ describe('Workshop Registry deployment hook', () => {
       result: [],
       result_info: { page: 1, total_pages: 1 },
     }))).catch((error: unknown) => error);
-    expect(projectWorkshopCloudflareQueueApiFailure(missingQueue)).toMatchObject({
-      code: 'QUEUE_INVENTORY_UNAVAILABLE', phase: 'inventory',
+    expect(missingQueue).toMatchObject({
+      code: 'QUEUE_INVENTORY_UNAVAILABLE', stage: 'inventory',
     });
   });
 });

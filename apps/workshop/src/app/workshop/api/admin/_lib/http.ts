@@ -96,6 +96,9 @@ export function projectWorkshopPublisherAdminHttpError(
     const accessCode = workshopAdministrationAccessHttpErrorCode(error);
     if (accessCode) code = accessCode;
   }
-  const response = workshopPublisherAdminHttpError(code, undefined, error instanceof WorkshopMutationOutcomeUnknownError);
-  return Object.freeze({ response, code, status: response.status });
+  const outcomeUnknown = error instanceof WorkshopMutationOutcomeUnknownError;
+  const response = workshopPublisherAdminHttpError(code, undefined, outcomeUnknown);
+  return Object.freeze({
+    response, code, status: response.status, ...(outcomeUnknown ? { outcome: 'unknown' as const } : {}),
+  });
 }

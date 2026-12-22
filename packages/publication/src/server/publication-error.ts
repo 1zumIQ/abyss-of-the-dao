@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 
 import type {
@@ -50,9 +51,11 @@ type PublicationErrorOptions = ErrorOptions & Readonly<{
   phase?: 'read_status' | 'decode_status' | 'project_status';
 }>;
 
-const publicationErrorProjections = new WeakMap<object, SanitizedWorkshopError>();
-
 export class WorkshopPublicationError extends Error {
+  readonly _tag = 'WorkshopPublicationError';
+  readonly retryAfterMs: number | undefined;
+  readonly phase: PublicationErrorOptions['phase'];
+
   constructor(
     readonly code: WorkshopPublicationErrorCode,
     readonly failure: PublicationFailureV1,
@@ -61,23 +64,16 @@ export class WorkshopPublicationError extends Error {
     super(failure.safeMessage, options);
     this.name = 'WorkshopPublicationError';
     this.retryAfterMs = options?.retryAfterMs;
-    publicationErrorProjections.set(this, Object.freeze({
-      kind: 'WorkshopPublicationError',
-      code,
-      classification: failure.classification,
-      retryable: failure.retryable,
-      ...(options?.phase === undefined ? {} : { phase: options.phase }),
-    }));
+    this.phase = options?.phase;
   }
-
-  readonly retryAfterMs: number | undefined;
 }
 
-/** Only constructor-owned labels are logged; causes and source data stay private. */
+/** The error's own facts, with the classification its owner persists beside the code. */
 export function projectWorkshopPublicationError(error: unknown): SanitizedWorkshopError {
-  return typeof error === 'object' && error !== null
-    ? publicationErrorProjections.get(error) ?? { kind: 'UnknownFailure' }
-    : { kind: 'UnknownFailure' };
+  const projection = projectWorkshopError(error);
+  if (!(error instanceof WorkshopPublicationError)) return projection;
+  const { failure: { classification, retryable }, phase } = error;
+  return { ...projection, classification, retryable, ...(phase === undefined ? {} : { phase }) };
 }
 
 export function publicationError(

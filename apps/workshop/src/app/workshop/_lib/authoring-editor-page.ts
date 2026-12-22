@@ -9,7 +9,6 @@ import { workshopDraftEditorPath } from '@daoyuan/editor/authoring/domain';
 import { readAuthoringEditorPageBundle } from '@daoyuan/editor/authoring/server/editor-query';
 import { workshopValidationCatalog } from '@/platform/validation/catalog';
 import {
-  projectWorkshopAuthoringReadModelError,
   workshopAuthoringEditorPageRequest,
   type WorkshopAuthoringEditorPageBundle,
   type WorkshopAuthoringEditorPageSection,
@@ -57,10 +56,9 @@ const loadSelectedEditorPage = privateWorkshopPageLoader(
       reportWorkshopFailure(error, {
         boundary: 'next-request',
         subsystem: 'authoring',
-        operation: 'read_draft_editor_page',
+        operation: `read_draft_editor_${section.replaceAll('-', '_')}`,
         routeType: 'render',
         method: request.method,
-        errorProjection: projectWorkshopAuthoringReadModelError(error),
       }, request);
     })));
   }))),

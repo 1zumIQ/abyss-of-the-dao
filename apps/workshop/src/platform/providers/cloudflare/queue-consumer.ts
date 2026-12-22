@@ -3,6 +3,7 @@ import 'server-only';
 const MAX_QUEUE_DELAY_SECONDS = 24 * 60 * 60;
 
 export type WorkshopCloudflareQueueMessage = Readonly<{
+  id: string;
   body: unknown;
   attempts: number;
   ack: () => void;

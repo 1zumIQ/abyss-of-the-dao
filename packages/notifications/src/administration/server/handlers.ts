@@ -41,6 +41,7 @@ import type { z } from 'zod';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -92,7 +93,7 @@ export type NotificationAdministrationFailureReport = Readonly<{
   code: NotificationErrorCode;
   notificationId?: string;
   /** Only mutations carry one: a failed or unreadable RPC may still have written. */
-  outcome?: 'unknown' | 'not_submitted';
+  outcome?: FailureOutcome;
   errorProjection: NotificationFailureMetadata & Readonly<{ kind: string }>;
 }>;
 

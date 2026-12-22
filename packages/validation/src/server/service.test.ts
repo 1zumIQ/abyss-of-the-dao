@@ -524,7 +524,7 @@ describe('Workshop validation service execution fences', () => {
     });
 
     await expect(service.executeValidationAttempt(validationTestIds.validationRunId, executionId, 1, false))
-      .resolves.toEqual({ kind: 'retry' });
+      .resolves.toEqual({ kind: 'retry', cause: expect.any(EntryContentUnavailableError) });
     expect(finalizeRun).not.toHaveBeenCalled();
   });
 

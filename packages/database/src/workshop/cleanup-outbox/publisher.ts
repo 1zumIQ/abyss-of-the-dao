@@ -6,10 +6,7 @@ import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
-import type {
-  SanitizedWorkshopError,
-  WorkshopFailureReporter,
-} from '@daoyuan/workshop-observability/failure/contract';
+import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
 
 import {
   decodeWorkshopCleanupOutboxPayload,
@@ -17,7 +14,7 @@ import {
   readWorkshopCleanupOutbox,
   type WorkshopCleanupOutboxRow,
 } from './outbox';
-import type { WorkshopCleanupOutboxTopic } from './messages';
+import { WORKSHOP_CLEANUP_TOPIC_OWNERS, type WorkshopCleanupOutboxTopic } from './messages';
 
 export type WorkshopCleanupOutboxDelivery = Readonly<{
   withDatabase: WorkshopDatabaseExecutor;
@@ -26,7 +23,6 @@ export type WorkshopCleanupOutboxDelivery = Readonly<{
     payload: unknown,
     options: Readonly<{ delaySeconds?: number }>,
   ): Promise<void>;
-  projectFailure(error: unknown): SanitizedWorkshopError;
   reportFailure: WorkshopFailureReporter;
 }>;
 
@@ -108,24 +104,26 @@ export function createWorkshopCleanupOutboxPublisher(
     outboxId: string,
     environment?: Readonly<Record<string, string | undefined>>,
     now: Date = new Date(),
+    onRow?: (row: WorkshopCleanupOutboxRow) => void,
   ): Effect.Effect<WorkshopCleanupOutboxPublishResult, unknown> {
     return Effect.gen(function* () {
       const row = yield* readOutbox(delivery.withDatabase, outboxId, environment);
       if (!row) {
         return Object.freeze({ status: 'missing', outboxId });
       }
+      onRow?.(row);
       return yield* publishWorkshopCleanupOutboxRowEffect(delivery, row, environment, now);
     });
   }
 
-  function reportHandoffFailure(error: unknown, outboxId: string): void {
+  function reportHandoffFailure(error: unknown, outboxId: string, topic?: WorkshopCleanupOutboxTopic): void {
     delivery.reportFailure(error, {
       boundary: 'next-request',
-      subsystem: 'monitoring',
+      // Without its row, only the ID of the handoff is known, not whose cleanup it is.
+      subsystem: topic === undefined ? 'monitoring' : WORKSHOP_CLEANUP_TOPIC_OWNERS[topic],
       operation: 'publish_cleanup_outbox',
       workItemId: outboxId,
       retryable: true,
-      errorProjection: delivery.projectFailure(error),
     });
   }
 
@@ -139,10 +137,13 @@ export function createWorkshopCleanupOutboxPublisher(
     outboxId: string,
     environment?: Readonly<Record<string, string | undefined>>,
   ): void {
+    let topic: WorkshopCleanupOutboxTopic | undefined;
     try {
-      delivery.deferTask(() => runPromise(publishWorkshopCleanupOutbox(outboxId, environment).pipe(
+      delivery.deferTask(() => runPromise(publishWorkshopCleanupOutbox(outboxId, environment, undefined, (row) => {
+        topic = row.topic;
+      }).pipe(
         Effect.catchDefect(Effect.fail),
-        Effect.catch((error) => Effect.sync(() => reportHandoffFailure(error, outboxId))),
+        Effect.catch((error) => Effect.sync(() => reportHandoffFailure(error, outboxId, topic))),
         Effect.asVoid,
       )));
     } catch (error) {

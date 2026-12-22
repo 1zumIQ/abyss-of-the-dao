@@ -86,13 +86,13 @@ function createAuthFacade(): BrowserAuthFacade {
 
 function dataError(kind: string): Error {
   switch (kind) {
-    case 'network': return new WorkshopDataError('network', 'Fixture network failure', null, null, null, fixtureFailureId);
-    case 'rate-limited': return new WorkshopDataError('http', 'Fixture rate limit', 429, 'RATE_LIMITED', 1000, fixtureFailureId);
-    case 'contract': return new WorkshopDataError('decode', 'Fixture response decoding failure', 200, null, null, fixtureFailureId);
-    case 'unavailable': return new WorkshopDataError('http', 'Fixture unavailable service', 503, 'UNAVAILABLE', null, fixtureFailureId);
-    case 'not-found': return new WorkshopDataError('http', 'Fixture missing data', 404, 'NOT_FOUND', null, fixtureFailureId);
-    case 'forbidden': return new WorkshopDataError('http', 'Fixture permission failure', 403, 'FORBIDDEN', null, fixtureFailureId);
-    case 'authentication': return new WorkshopDataError('http', 'Fixture sign-in failure', 401, 'UNAUTHENTICATED', null, fixtureFailureId);
+    case 'network': return new WorkshopDataError('request-failed', 'Fixture network failure', null, null, null, fixtureFailureId);
+    case 'rate-limited': return new WorkshopDataError('http-status', 'Fixture rate limit', 429, 'RATE_LIMITED', 1000, fixtureFailureId);
+    case 'contract': return new WorkshopDataError('response-incompatible', 'Fixture response decoding failure', 200, null, null, fixtureFailureId);
+    case 'unavailable': return new WorkshopDataError('http-status', 'Fixture unavailable service', 503, 'UNAVAILABLE', null, fixtureFailureId);
+    case 'not-found': return new WorkshopDataError('http-status', 'Fixture missing data', 404, 'NOT_FOUND', null, fixtureFailureId);
+    case 'forbidden': return new WorkshopDataError('http-status', 'Fixture permission failure', 403, 'FORBIDDEN', null, fixtureFailureId);
+    case 'authentication': return new WorkshopDataError('http-status', 'Fixture sign-in failure', 401, 'UNAUTHENTICATED', null, fixtureFailureId);
     default: return new Error('Fixture unexpected data failure');
   }
 }
@@ -124,7 +124,10 @@ function SelectedError() {
       <section className="c-panel"><div className="c-panel__body"><label htmlFor="fixture-retained-input">{t('retainedInput')}</label><input className="c-input" id="fixture-retained-input" defaultValue="Fixture draft input" /><Button type="button">{t('save')}</Button></div></section>
     </StaleData></div>;
     default:
-      if (id.startsWith('registry-')) return <ConsumerMissingContent unavailable failureReason={registryReasons[id.slice(9)]} failureId={fixtureFailureId} onRetry={retry} />;
+      if (id.startsWith('registry-')) {
+        const reason = registryReasons[id.slice(9)];
+        return <ConsumerMissingContent unavailable failureReason={reason} failure={{ failureId: fixtureFailureId, operation: 'load_consumer_snapshot', reason }} onRetry={retry} />;
+      }
       return <ReviewDataFailure error={dataError(id.startsWith('auth-') ? 'authentication' : id.slice(5))} onRetry={retry} returnTo="/workshop/review" />;
   }
 }

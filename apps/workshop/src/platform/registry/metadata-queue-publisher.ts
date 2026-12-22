@@ -37,7 +37,7 @@ export function deferWorkshopRegistryMetadataRequest(requestId: string): void {
       boundary: 'next-request',
       subsystem: 'registry',
       operation: 'publish_registry_metadata_request',
-      requestId,
+      workItemId: requestId,
       retryable: true,
     });
   })))));

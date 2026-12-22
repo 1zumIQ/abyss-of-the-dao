@@ -18,6 +18,7 @@ const requestId = '019b1022-8a8e-7a86-96e8-3d458ac39d01';
 
 function message(data: RegistryMetadataQueueMessageDataV1) {
   return {
+    id: 'queue-message-1',
     body: registryMetadataQueueMessageCodec.encode(data),
     attempts: 1,
     ack: vi.fn<() => void>(),

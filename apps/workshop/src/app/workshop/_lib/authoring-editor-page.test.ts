@@ -10,6 +10,10 @@ import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/ser
 import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
+import { respondAuthoringRead } from '@/app/workshop/api/authoring/_lib/read-http';
+import { createWorkshopDatabaseExecutor } from '@daoyuan/database/workshop/server';
+import { workshopFailureFingerprint } from '@daoyuan/workshop-observability/failure';
+
 import { loadEditorPageBundle } from './authoring-editor-page';
 
 const operations = vi.hoisted(() => ({
@@ -64,7 +68,7 @@ describe('Workshop draft editor page failure reporting', () => {
 
     await expect(loadEditorPageBundle('draft-id', 'basic')).rejects.toBe(error);
     expect(reports).toMatchObject([{
-      boundary: 'next-request', subsystem: 'authoring', operation: 'read_draft_editor_page',
+      boundary: 'next-request', subsystem: 'authoring', operation: 'read_draft_editor_basic',
       routeType: 'render', method: 'GET',
       error: {
         kind: 'WorkshopAuthoringReadModelError', code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED',
@@ -102,6 +106,31 @@ describe('Workshop draft editor page failure reporting', () => {
     expect(reports[0]?.error).toMatchObject({
       phase: 'profile_prepare', classification: 'network_connection', code: 'ECONNRESET',
     });
+  });
+
+  it('groups a database outage on the page and on its API route as one failure of the database', async () => {
+    const lostSocket = () => new TypeError('This socket has been closed.');
+    const withDatabase = createWorkshopDatabaseExecutor(() => { throw lostSocket(); });
+    operations.identity.mockImplementation(() => withDatabase(async () => null as never));
+
+    await expect(loadEditorPageBundle('draft-id', 'shell')).rejects.toMatchObject({ cause: lostSocket() });
+    const response = await respondAuthoringRead(
+      'get_editor_shell',
+      new Request('https://example.test/workshop/api/drafts/draft-id/editor'),
+      () => withDatabase(async () => new Response()),
+    );
+
+    expect(response.status).toBe(503);
+    const outage = {
+      fault: { component: 'database', reason: 'connect-failed' },
+      error: { classification: 'database_connection', phase: 'database_connect', retryable: true, durationMs: expect.any(Number) },
+    };
+    expect(reports).toMatchObject([
+      { operation: 'read_draft_editor_shell', ...outage },
+      { operation: 'get_editor_shell', httpStatus: 503, ...outage },
+    ]);
+    const [page, route] = reports.map((report) => workshopFailureFingerprint(report));
+    expect(route).toEqual(page);
   });
 
   it.each([notFound, () => redirect('/workshop')])(

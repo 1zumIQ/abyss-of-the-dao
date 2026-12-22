@@ -44,6 +44,7 @@ type ReportedAttempt = Pick<
 > & Readonly<{ report: ScriptReviewReportDescriptor }>;
 
 export class ScriptReviewReportTooLargeError extends Error {
+  readonly _tag = 'ScriptReviewReportTooLargeError';
   readonly code = 'SCRIPT_REVIEW_REPORT_TOO_LARGE';
 
   constructor(readonly byteLength: number, options?: ErrorOptions) {

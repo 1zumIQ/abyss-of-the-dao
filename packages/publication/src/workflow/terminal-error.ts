@@ -6,18 +6,16 @@ import type {
 import type {
   PublicationWorkflowOperationPhase,
 } from '@daoyuan/publication/domain';
-import {
-  sanitizedWorkshopErrorSchema,
-  type SanitizedWorkshopError,
-} from '@daoyuan/workshop-observability/failure/contract';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 
-const terminalProjections = new WeakMap<object, SanitizedWorkshopError>();
 const runtimeProjection = Object.freeze({
   kind: 'PublicationWorkflowRuntimeError',
   code: 'PUBLICATION_WORKFLOW_RUNTIME_FAILED',
 });
 
 export class PublicationWorkflowTerminalError extends Error {
+  readonly _tag = 'PublicationWorkflowTerminalError';
   readonly code: string;
   readonly classification: string;
   readonly phase: string;
@@ -33,22 +31,17 @@ export class PublicationWorkflowTerminalError extends Error {
     this.classification = failure.classification;
     this.phase = phase;
     this.retryable = failure.retryable;
-    const projection = sanitizedWorkshopErrorSchema.safeParse({
-      kind: 'PublicationWorkflowTerminalError',
-      code: failure.code,
-      classification: failure.classification,
-      phase,
-      retryable: failure.retryable,
-    });
-    if (projection.success) terminalProjections.set(this, Object.freeze(projection.data));
   }
 }
 
+/** A failure no owner named ended the run in its own code or in the runtime. */
 export function projectPublicationWorkflowError(
   error: unknown,
 ): SanitizedWorkshopError {
-  if (typeof error !== 'object' || error === null) {
-    return runtimeProjection;
+  const projection = projectWorkshopError(error);
+  if (error instanceof PublicationWorkflowTerminalError) {
+    const { classification, phase, retryable } = error;
+    return { ...projection, classification, phase, retryable };
   }
-  return terminalProjections.get(error) ?? runtimeProjection;
+  return projection.kind === 'UnknownFailure' ? runtimeProjection : projection;
 }

@@ -4,7 +4,6 @@ import type { WorkshopCleanupOutboxTopic } from '@daoyuan/database/workshop/clea
 
 import { workshopCleanupQueueNames } from '../cleanup-queue-topology';
 import {
-  projectWorkshopCloudflareQueueApiFailure,
   sendWorkshopCloudflareQueueMessage,
   type WorkshopCloudflareQueueSendOptions,
 } from '@/platform/cloudflare-queue-api';
@@ -15,9 +14,6 @@ function configuration() {
     apiToken: process.env.DAOYUAN_WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN ?? '',
   };
 }
-
-export const projectWorkshopCleanupQueueFailure =
-  projectWorkshopCloudflareQueueApiFailure;
 
 export function sendWorkshopCleanupQueueMessage(
   topic: WorkshopCleanupOutboxTopic,

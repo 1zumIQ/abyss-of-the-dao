@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import type { AgentConversationStep } from '@daoyuan/agent-runtime/conversation';
 import type { AgentDuration } from '@daoyuan/agent-runtime/model-retry';
 import { agentModelId } from '@daoyuan/agent-runtime/settings';
+import { isLastStepAttempt } from '@daoyuan/monitoring/invocation';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-review/domain/agent-settings';
 import {
@@ -40,6 +41,7 @@ import {
   writeScriptReviewReport,
   type ScriptReviewReportStore,
 } from '@daoyuan/script-review/server/report-storage';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
@@ -91,7 +93,12 @@ export type ScriptReviewStepPolicy = Readonly<{
 
 /** The durable step surface the core sequences; the App adapts its Workflow step to it. */
 export type ScriptReviewWorkflowStep = Readonly<{
-  do<Result>(name: string, policy: ScriptReviewStepPolicy, callback: () => Promise<Result>): Promise<Result>;
+  do<Result>(
+    name: string,
+    policy: ScriptReviewStepPolicy,
+    /** The runtime tells each attempt its number. */
+    callback: (context?: Readonly<{ attempt: number }>) => Promise<Result>,
+  ): Promise<Result>;
   prompt<Schema extends z.ZodObject>(
     name: string,
     options: Readonly<{ prompt: string; output: Schema; timeout: AgentDuration }>,
@@ -120,6 +127,9 @@ function agentPromptTimeout(minutes: number): AgentDuration {
   const bounded = Math.min(Math.max(Math.trunc(minutes) || 1, 1), SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES);
   return bounded === 1 ? '1 minute' : `${bounded} minutes`;
 }
+
+/** The span a step runs in, and how a failure of the step is reported. */
+type StepFailureOwner = Readonly<{ span: string; phase: string; code?: string; level?: 'warning' }>;
 
 const STAGE_LABELS = {
   precheck: 'precheck',
@@ -330,19 +340,18 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       workflowRunId: run.workflowRunId,
     });
 
-    function failureContext(phase: string, extra: Readonly<{ code?: string; level?: 'warning' }> = {}) {
+    type FailureFacts = Readonly<{ code?: string; level?: 'warning'; attempt?: number; terminal?: boolean }>;
+
+    function failureContext(error: unknown, phase: string, { code, level, ...delivery }: FailureFacts = {}) {
       return {
-        level: extra.level ?? 'error',
+        level: delivery.terminal === false ? 'warning' : level ?? 'error',
+        ...delivery,
         boundary: 'workflow',
         subsystem: 'script_review',
         operation: 'run_script_review_analysis',
         actionId: analysisRun.attemptId,
         executionId: analysisRun.workflowRunId,
-        errorProjection: {
-          kind: 'ScriptReviewAnalysisError',
-          phase,
-          ...(extra.code === undefined ? {} : { code: extra.code }),
-        },
+        errorProjection: { ...projectWorkshopError(error), phase, ...(code === undefined ? {} : { code }) },
       } as const;
     }
 
@@ -352,8 +361,31 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       'daoyuan.action_id': analysisRun.attemptId,
       'daoyuan.execution_id': analysisRun.workflowRunId,
     };
-    function traced<Result>(span: string, callback: () => Promise<Result>): () => Promise<Result> {
-      return () => traceOperation(`script_review.${span}`, callback, spanAttributes);
+    /** Known once the attempt started. */
+    const subject: { workItemId?: string } = {};
+
+    function reportFailure(error: unknown, phase: string, facts?: FailureFacts): void {
+      reportWorkshopFailure(error, {
+        ...failureContext(error, phase, facts),
+        ...subject,
+      });
+    }
+
+    /**
+     * A step body that runs inside its span and records each failed attempt
+     * where it is thrown. The step then rejects with that recorded failure, so
+     * whoever settles it adds a record only when a replay lost the first one.
+     */
+    function attempted<Result>(
+      { span, phase, policy, ...facts }: StepFailureOwner & Readonly<{ policy: ScriptReviewStepPolicy }>,
+      callback: () => Promise<Result>,
+    ): (context?: Readonly<{ attempt: number }>) => Promise<Result> {
+      return (context) => runPromise(portStep(
+        () => traceOperation(`script_review.${span}`, callback, spanAttributes),
+      ).pipe(Effect.tapError((error) => Effect.sync(() => {
+        if (context === undefined) return;
+        reportFailure(error, phase, { ...facts, attempt: context.attempt, terminal: isLastStepAttempt(error, context, policy) !== false });
+      }))));
     }
 
     /**
@@ -363,18 +395,18 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
     function durable<Result>(
       name: string,
       policy: ScriptReviewStepPolicy,
-      span: string,
+      owner: StepFailureOwner,
       body: Effect.Effect<Result, unknown>,
     ): Effect.Effect<Result, unknown> {
-      return portStep((signal) => step.do(name, policy, traced(span, () => runPromise(body, { signal }))));
+      return portStep((signal) => step.do(name, policy, attempted({ ...owner, policy }, () => runPromise(body, { signal }))));
     }
 
     function persist<Value>(
       name: string,
-      span: string,
+      span: 'start' | 'settle',
       operation: (transaction: Transaction) => Promise<ScriptReviewPersistenceResult<Value>>,
     ): Effect.Effect<Persisted<Value>, unknown> {
-      return durable(name, POLICIES.persistence, span, Effect.map(portStep(() => runTransaction(operation)), withoutCause));
+      return durable(name, POLICIES.persistence, { span, phase: span }, Effect.map(portStep(() => runTransaction(operation)), withoutCause));
     }
 
     const started = yield* persist('start analysis', 'start', (transaction) => (
@@ -382,22 +414,14 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
     ));
     if (!started.ok) {
       // A replayed or competing run must not analyse or settle an attempt it does not own.
-      reportWorkshopFailure(
-        new Error('Script Review analysis attempt was not started'),
-        failureContext('start', { code: started.code, level: 'warning' }),
-      );
+      reportFailure(new Error('Script Review analysis attempt was not started'), 'start', {
+        code: started.code, level: 'warning',
+      });
       return Object.freeze({ attemptId: analysisRun.attemptId, status: 'rejected' as const });
     }
     const attempt = replayedAttempt(started.value);
+    subject.workItemId = attempt.submissionId;
     spanAttributes = { ...spanAttributes, 'daoyuan.work_item_id': attempt.submissionId };
-
-    function reportFailure(
-      error: unknown,
-      phase: string,
-      extra?: Readonly<{ code?: string; level?: 'warning' }>,
-    ): void {
-      reportWorkshopFailure(error, { ...failureContext(phase, extra), workItemId: attempt.submissionId });
-    }
 
     /**
      * Runs one stage to its final outcome, mapping accepted output; `accept`
@@ -460,7 +484,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       return durable(
         'snapshot agent settings',
         POLICIES.persistence,
-        'agent_settings',
+        { span: 'agent_settings', phase: 'agent_review' },
         portStep(() => stages.configureAgent(stageInput)),
       ).pipe(
         Effect.map((configuration): ScriptReviewAgentConfiguration => {
@@ -484,7 +508,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       const { scriptEntryIds } = stageInput;
       const deobfuscation = bypassed.has('deobfuscation') ? BYPASSED : yield* attemptStage(
         'deobfuscation',
-        durable('deobfuscate source', POLICIES.stage, 'deobfuscation', portStep(() => stages.deobfuscate(stageInput))),
+        durable('deobfuscate source', POLICIES.stage, { span: 'deobfuscation', phase: 'deobfuscation' }, portStep(() => stages.deobfuscate(stageInput))),
         (output) => scriptReviewDerivedViewsValid(output.derivedViews, scriptEntryIds) ? output : null,
       );
       if (deobfuscation.outcome !== 'succeeded') {
@@ -500,7 +524,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       const originalFindingKeys = baseline.outcome === 'succeeded' ? baseline.output.findingKeys : undefined;
       const derivedScan = yield* attemptStage(
         'derived_scan',
-        durable('scan derived source', POLICIES.stage, 'derived_scan', portStep(() => stages.derivedScan({
+        durable('scan derived source', POLICIES.stage, { span: 'derived_scan', phase: 'derived_scan' }, portStep(() => stages.derivedScan({
           ...stageInput,
           derivedViews,
           ...(originalFindingKeys === undefined ? {} : { originalFindingKeys }),
@@ -515,7 +539,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
     const analyse = Effect.gen(function* (): Effect.fn.Return<Analysis> {
       const precheck = yield* attemptStage(
         'precheck',
-        durable('precheck', POLICIES.persistence, 'precheck', precheckAttempt),
+        durable('precheck', POLICIES.persistence, { span: 'precheck', phase: 'precheck' }, precheckAttempt),
         (scriptEntryIds) => scriptEntryIds,
       );
       if (precheck.outcome !== 'succeeded') return precheckFailed(recordOf(precheck));
@@ -539,7 +563,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         ? Effect.succeed<StageAttempt<ScriptReviewOriginalScanOutput>>(BYPASSED)
         : attemptStage(
           'original_scan',
-          durable('scan original source', POLICIES.stage, 'original_scan', portStep(() => stages.originalScan(stageInput))),
+          durable('scan original source', POLICIES.stage, { span: 'original_scan', phase: 'original_scan' }, portStep(() => stages.originalScan(stageInput))),
           (output) => scriptReviewStageCommentsValid('original_scan', output.comments, {
             scriptEntryIds,
             derivedViews: [],
@@ -562,7 +586,9 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       };
 
       const classifyStep: Pick<AgentConversationStep, 'do'> = {
-        do: (name, callback) => step.do(`classify risk ${name}`, POLICIES.stage, traced('classification', callback)),
+        do: (name, callback) => step.do(`classify risk ${name}`, POLICIES.stage, attempted({
+          span: 'classification', phase: 'classification', policy: POLICIES.stage,
+        }, callback)),
       };
       const classified = yield* attemptStage(
         'classification',
@@ -604,7 +630,9 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       }
 
       const agentStep: AgentConversationStep = {
-        do: (name, callback) => step.do(`review with agent: ${name}`, POLICIES.stage, traced('agent_review', callback)),
+        do: (name, callback) => step.do(`review with agent: ${name}`, POLICIES.stage, attempted({
+          span: 'agent_review', phase: 'agent_review', policy: POLICIES.stage,
+        }, callback)),
         prompt: (name, { timeoutMinutes, ...prompt }) => step.prompt(`review with agent: ${name}`, {
           ...prompt,
           timeout: agentPromptTimeout(timeoutMinutes),
@@ -687,7 +715,9 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
           }),
         ),
       );
-      return yield* durable('save report', POLICIES.report, 'save_report', written).pipe(
+      return yield* durable('save report', POLICIES.report, {
+        span: 'save_report', phase: 'report', code: FAILURES.reportWriteFailed.code,
+      }, written).pipe(
         Effect.catchDefect(Effect.fail),
         Effect.catch((error) => Effect.sync((): SavedReport => {
           reportFailure(error, 'report', { code: FAILURES.reportWriteFailed.code });
@@ -706,7 +736,9 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
     const releaseAttemptAgent = Effect.suspend(() => {
       const { releaseAgent } = options;
       if (releaseAgent === undefined) return Effect.void;
-      return durable('release agent', POLICIES.persistence, 'release_agent', portStep(() => releaseAgent())).pipe(
+      return durable('release agent', POLICIES.persistence, {
+        span: 'release_agent', phase: 'release', level: 'warning',
+      }, portStep(() => releaseAgent())).pipe(
         Effect.catchDefect(Effect.fail),
         // The outcome is persisted; leftover Agent state only costs storage.
         Effect.catch((error) => Effect.sync(() => reportFailure(error, 'release', { level: 'warning' }))),
@@ -720,7 +752,9 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
      */
     function discardOrphanedReport(report: ScriptReviewReportDescriptor | null): Effect.Effect<void> {
       if (report === null) return Effect.void;
-      return durable('discard orphaned report', POLICIES.report, 'discard_report', deleteScriptReviewReport(options.reportStore, {
+      return durable('discard orphaned report', POLICIES.report, {
+        span: 'discard_report', phase: 'discard', level: 'warning',
+      }, deleteScriptReviewReport(options.reportStore, {
         packageRecordId: attempt.packageRecordId,
         attemptId: attempt.attemptId,
         submissionId: attempt.submissionId,

@@ -5,7 +5,6 @@ const mocks = vi.hoisted(() => ({
   readPage: vi.fn(),
   remove: vi.fn(),
   send: vi.fn(),
-  project: vi.fn(),
   defer: vi.fn(),
   report: vi.fn(),
 }));
@@ -35,7 +34,6 @@ const withDatabase: WorkshopDatabaseExecutor = async operation => operation(data
 const delivery = {
   withDatabase,
   sendMessage: mocks.send,
-  projectFailure: mocks.project,
   reportFailure: mocks.report,
 };
 const {
@@ -68,12 +66,6 @@ describe('Workshop cleanup Outbox publisher', () => {
     for (const mock of Object.values(mocks)) mock.mockReset();
     mocks.remove.mockResolvedValue(true);
     mocks.send.mockResolvedValue(undefined);
-    mocks.project.mockReturnValue({
-      kind: 'WorkshopDevelopmentCleanupQueueError',
-      code: 'QUEUE_PUSH_FORBIDDEN',
-      phase: 'push',
-      providerStatus: 403,
-    });
   });
 
   it('hands off the current payload before deleting the exact pending row', async () => {
@@ -117,7 +109,7 @@ describe('Workshop cleanup Outbox publisher', () => {
     expect(mocks.remove).not.toHaveBeenCalled();
   });
 
-  it('reports the provider-owned failure projection after a deferred handoff', async () => {
+  it('reports a failed deferred handoff under the owner of its topic', async () => {
     const queueError = new Error('Queue unavailable');
     let deferredTask: (() => Promise<void>) | undefined;
     mocks.read.mockResolvedValue(expiryRow());
@@ -129,15 +121,10 @@ describe('Workshop cleanup Outbox publisher', () => {
     deferWorkshopCleanupOutbox(outboxId, {});
     await deferredTask?.();
 
-    expect(mocks.project).toHaveBeenCalledWith(queueError);
     expect(mocks.report).toHaveBeenCalledWith(queueError, expect.objectContaining({
       operation: 'publish_cleanup_outbox',
-      errorProjection: {
-        kind: 'WorkshopDevelopmentCleanupQueueError',
-        code: 'QUEUE_PUSH_FORBIDDEN',
-        phase: 'push',
-        providerStatus: 403,
-      },
+      subsystem: 'assets',
+      workItemId: outboxId,
     }));
     expect(mocks.remove).not.toHaveBeenCalled();
   });
@@ -194,7 +181,7 @@ describe('Workshop cleanup Outbox publisher', () => {
     expect(mocks.remove).toHaveBeenCalledWith({}, outboxId);
   });
 
-  it('reports the provider-owned failure projection during reconciliation', async () => {
+  it('reports a failed reconciliation send under the owner of its topic', async () => {
     const queueError = new Error('Queue unavailable');
     mocks.readPage.mockResolvedValue([expiryRow()]);
     mocks.send.mockRejectedValue(queueError);
@@ -202,15 +189,10 @@ describe('Workshop cleanup Outbox publisher', () => {
     await expect(reconcileWorkshopCleanupOutbox('asset_expiry', {}, now))
       .resolves.toMatchObject({ failedCount: 1, sentCount: 0 });
 
-    expect(mocks.project).toHaveBeenCalledWith(queueError);
     expect(mocks.report).toHaveBeenCalledWith(queueError, expect.objectContaining({
       operation: 'reconcile_cleanup_outbox',
-      errorProjection: {
-        kind: 'WorkshopDevelopmentCleanupQueueError',
-        code: 'QUEUE_PUSH_FORBIDDEN',
-        phase: 'push',
-        providerStatus: 403,
-      },
+      subsystem: 'assets',
+      workItemId: outboxId,
     }));
     expect(mocks.remove).not.toHaveBeenCalled();
   });

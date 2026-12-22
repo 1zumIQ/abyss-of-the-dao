@@ -67,6 +67,11 @@ it('settles the validation run in a single execute step', async () => {
   expect(service.settleValidationRun).not.toHaveBeenCalled();
 });
 
+/** The step attempts recorded as warnings, which the Workflow then tried again. */
+function warnedAttempts(warn: Readonly<{ mock: Readonly<{ calls: readonly unknown[][] }> }>): unknown[] {
+  return warn.mock.calls.map(([line]) => (JSON.parse(String(line)) as Record<string, unknown>).attempt);
+}
+
 it('retries a retryable execution twice and lets the final attempt settle it', async () => {
   const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const { events, environment } = recordWorkflowSentryEvents();
@@ -80,7 +85,7 @@ it('retries a retryable execution twice and lets the final attempt settle it', a
     order.push('execute');
     return finalAttempt
       ? { kind: 'settled' as const, run: validationWorkflowTestTerminalRun }
-      : { kind: 'retry' as const };
+      : { kind: 'retry' as const, cause: new Error('Entry content is unavailable') };
   });
   const harness = createRecordingWorkflowStep();
   const context = createWorkflowEntrypointTestContext();
@@ -118,19 +123,21 @@ it('retries a retryable execution twice and lets the final attempt settle it', a
       event: 'workshop.failure',
       level: 'warning',
       subsystem: 'validation',
-      operation: 'retry_execute_validation',
+      operation: 'run_validation_workflow',
       executionId: instanceId,
       workItemId: validationWorkflowTestRunId,
       attempt,
-      retryable: true,
+      terminal: false,
+      error: expect.objectContaining({ kind: 'ValidationWorkflowRetryError' }),
     })));
 });
 
 it('captures a terminal execute failure once and settles the run', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const { events, environment } = recordWorkflowSentryEvents();
   const { service, order } = installValidationWorkflowTestContext();
-  service.executeValidationAttempt.mockRejectedValue(new Error('Database is unavailable'));
+  service.executeValidationAttempt.mockImplementation(async () => { throw new Error('Database is unavailable'); });
   const harness = createRecordingWorkflowStep();
   const context = createWorkflowEntrypointTestContext();
   const waitUntil = vi.spyOn(context, 'waitUntil');
@@ -166,7 +173,9 @@ it('captures a terminal execute failure once and settles the run', async () => {
     executionId: instanceId,
     workItemId: validationWorkflowTestRunId,
     attempt: 3,
+    terminal: true,
   });
+  expect(warnedAttempts(consoleWarn)).toEqual([1, 2]);
   expect(events).toHaveLength(1);
   expect(events[0]).toMatchObject({
     environment: 'preview',
@@ -187,8 +196,8 @@ it('reports each terminal step failure once and adds no run-level record', async
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const { events, environment } = recordWorkflowSentryEvents();
   const { service } = installValidationWorkflowTestContext();
-  service.executeValidationAttempt.mockRejectedValue(new Error('Database is unavailable'));
-  service.settleValidationRun.mockRejectedValue(new Error('Database is unavailable'));
+  service.executeValidationAttempt.mockImplementation(async () => { throw new Error('Database is unavailable'); });
+  service.settleValidationRun.mockImplementation(async () => { throw new Error('Database is unavailable'); });
   const harness = createRecordingWorkflowStep();
   // The runtime hands run() a copy of the step's final error, not the object.
   const serializingStep = new Proxy(harness.step, {
@@ -230,7 +239,7 @@ it('reports each terminal step failure once and adds no run-level record', async
       workItemId: validationWorkflowTestRunId,
       attempt: 3,
     })));
-  expect(consoleWarn).not.toHaveBeenCalled();
+  expect(warnedAttempts(consoleWarn)).toEqual([1, 2, 1, 2]);
 });
 
 it('rejects an instance ID that belongs to a different run before touching persistence', async () => {

@@ -12,6 +12,11 @@ const DEADLINE_CODES = [
   'WORKSHOP_BLOB_BODY_TIMEOUT',
 ] as const;
 
+const CODE_CLASSES: ReadonlyMap<string, string> = new Map([
+  ...DEADLINE_CODES.map((code) => [code, 'network_timeout'] as const),
+  ['ECONNRESET', 'network_connection'],
+]);
+
 type Link =
   | Readonly<{ kind: 'error'; name: string; code: string | undefined; codeAsGetter: boolean }>
   | Readonly<{ kind: 'zod' }>
@@ -54,7 +59,7 @@ function build(link: Link, cause: unknown): object {
 }
 
 describe('artifact download step classification', () => {
-  it('classifies a step as timed out exactly when its cause chain, up to any unreadable link, carries an owned deadline', () => {
+  it('classifies any cause chain by its nearest known code, then its platform error names', () => {
     fc.assert(
       fc.property(
         fc.constantFrom('limiter', 'file-check', 'signing', 'counting'),
@@ -67,13 +72,19 @@ describe('artifact download step classification', () => {
           // A Zod error ends the chain; a hostile link ends it before itself.
           const end = links.findIndex(({ kind }) => kind !== 'error');
           const readable = end === -1 ? links : links.slice(0, links[end]!.kind === 'zod' ? end + 1 : end);
-          const timedOut = readable.some((link) => link.kind === 'error' && (
-            (link.code !== undefined && !link.codeAsGetter && (DEADLINE_CODES as readonly string[]).includes(link.code))
-            || ((phase === 'limiter' || phase === 'counting') && link.name === 'TimeoutError')
+          const first = readable.find((link) => link.kind === 'zod' || (
+            link.kind === 'error' && !link.codeAsGetter && link.code !== undefined && CODE_CLASSES.has(link.code)
           ));
-          const expected = timedOut ? 'timeout' : links[0]!.kind === 'zod' ? 'invalid-data' : 'operation-failed';
-          expect(error.projection).toEqual({
-            kind: 'ArtifactDownloadStepError', phase, classification: expected, durationMs: 12,
+          const names = readable.flatMap((link) => (link.kind === 'error' ? [link.name] : []));
+          const hostile = end !== -1 && links[end]!.kind === 'hostile';
+          const classification = first?.kind === 'zod' ? 'schema_validation'
+            : first?.kind === 'error' ? CODE_CLASSES.get(first.code!)
+            : hostile ? 'unknown'
+            : names.at(-1) === 'AbortError' ? 'cancelled'
+            : names.includes('TimeoutError') ? 'network_timeout' : 'unknown';
+          expect(error.projection).toMatchObject({
+            kind: 'ArtifactDownloadStepError', phase, durationMs: 12, classification,
+            ...(first?.kind === 'error' ? { code: first.code } : {}),
           });
         },
       ),
