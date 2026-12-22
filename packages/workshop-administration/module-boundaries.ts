@@ -52,6 +52,7 @@ export default {
       'workshop-client.navigation',
       'workshop-client.shell',
       'workshop-client.static-ui',
+      'workshop-observability.failure',
       'workshop-governance.identity.domain',
       'workshop-governance.moderation.domain',
     ],

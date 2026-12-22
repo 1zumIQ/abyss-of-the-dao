@@ -13,7 +13,7 @@ import {
   DraftStructuralReloadError,
   DraftRevisionConflictError,
   DraftMutationRequestError,
-  getWorkshopAuthoringFailureDetails,
+  isAuthoringRequestFailure,
   type DraftSaveMessage,
 } from '../failures';
 
@@ -104,12 +104,10 @@ export type DraftSectionSnapshot<Value = unknown> = Readonly<{
   code?: string | null;
   failureId?: string | null;
   operation?: DraftDiagnosticOperation | null;
-  /** Where the failed request stopped, its HTTP status and known state outcome. */
-  stage?: string | null;
-  httpStatus?: number | null;
-  outcome?: string | null;
-  /** The failed request these diagnostics describe; a surface can send it on request. */
+  /** The failure behind the message, whose client filed it; its details come from there. */
   failure?: unknown;
+  /** The failure is the refresh after an action the server committed. */
+  committed?: true;
   dirtyOrigin?: DraftDirtyOrigin;
 }>;
 
@@ -160,11 +158,8 @@ type MutableSection = {
   code?: string | null;
   failureId?: string | null;
   operation?: DraftDiagnosticOperation | null;
-  /** Where the failed request stopped, its HTTP status and known state outcome. */
-  stage?: string | null;
-  httpStatus?: number | null;
-  outcome?: string | null;
   failure?: unknown;
+  committed?: true;
   dirtyOrigin?: DraftDirtyOrigin;
 };
 
@@ -176,10 +171,8 @@ function resetDiagnostics(
   section.message = null;
   section.code = null;
   section.failureId = null;
-  section.stage = null;
-  section.httpStatus = null;
-  section.outcome = null;
   delete section.failure;
+  delete section.committed;
   section.operation = operation;
 }
 
@@ -227,7 +220,9 @@ const afterCallerTask = Effect.callback<void>((resume) => {
 function callerReceivesFailure(): void {}
 
 function recordFailure(section: MutableSection, error: unknown): void {
-  Object.assign(section, getWorkshopAuthoringFailureDetails(error));
+  const failed = isAuthoringRequestFailure(error) ? error : null;
+  section.code = failed?.code ?? null;
+  section.failureId = failed?.failureId ?? null;
   section.failure = error;
 }
 
@@ -701,7 +696,7 @@ export class DraftMutationCoordinator {
               recordFailure(reloadSection, reloadError);
               reloadSection.operation = operation;
               // The mutation committed; only its refresh failed.
-              reloadSection.outcome = 'committed';
+              reloadSection.committed = true;
               // The mutation revision has already been accepted. Even an invalid
               // refresh revision cannot undo that acknowledgement.
               this.#block(reloadId, 'failure.reloadAfterCommit');
@@ -759,7 +754,10 @@ export class DraftMutationCoordinator {
   #conflict(sectionId: string, messageKey: DraftMessageKey): Effect.Effect<never, DraftRevisionConflictError> {
     return Effect.suspend(() => {
       this.#block(sectionId, messageKey);
-      return Effect.fail(shown(new DraftRevisionConflictError(translate(messages, 'en', messageKey), this.#requireSection(sectionId).failureId)));
+      const { failure, failureId } = this.#requireSection(sectionId);
+      return Effect.fail(shown(new DraftRevisionConflictError(
+        translate(messages, 'en', messageKey), failureId, failure === undefined ? undefined : { cause: failure },
+      )));
     });
   }
 
@@ -839,10 +837,8 @@ export class DraftMutationCoordinator {
             && previous.code === section.code
             && previous.failureId === section.failureId
             && previous.operation === section.operation
-            && (previous.stage ?? null) === (section.stage ?? null)
-            && (previous.httpStatus ?? null) === (section.httpStatus ?? null)
-            && (previous.outcome ?? null) === (section.outcome ?? null)
             && previous.failure === section.failure
+            && previous.committed === section.committed
             && previous.dirtyOrigin === section.dirtyOrigin
           ) {
             return [sectionId, previous];
@@ -858,10 +854,8 @@ export class DraftMutationCoordinator {
             ...(section.operation == null
               ? {}
               : { operation: section.operation }),
-            ...(section.stage == null ? {} : { stage: section.stage }),
-            ...(section.httpStatus == null ? {} : { httpStatus: section.httpStatus }),
-            ...(section.outcome == null ? {} : { outcome: section.outcome }),
             ...(section.failure === undefined ? {} : { failure: section.failure }),
+            ...(section.committed === undefined ? {} : { committed: section.committed }),
             ...(section.dirtyOrigin === undefined
               ? {}
               : { dirtyOrigin: section.dirtyOrigin }),

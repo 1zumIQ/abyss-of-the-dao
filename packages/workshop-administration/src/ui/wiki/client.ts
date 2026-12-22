@@ -5,6 +5,7 @@ import { wikiQueueParameters, wikiRunsParameters } from '@daoyuan/workshop-admin
 import {
   requestWorkshopData,
   type WorkshopDataError,
+  type WorkshopRequestReport,
 } from '@daoyuan/workshop-client/data';
 import { sendWorkshopMutation } from '@daoyuan/workshop-client/shell/client-http';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -74,6 +75,7 @@ function readWikiQueue(query: WikiQueueQuery): Promise<WikiQueueView> {
   return envelopeData(requestWorkshopData(
     withQuery(`${API_ROOT}/queue`, wikiQueueParameters(query)),
     wikiQueueResponseSchema,
+    { subsystem: 'administration', operation: 'list_wiki_queue' },
   ));
 }
 
@@ -95,6 +97,7 @@ export function useWikiRuns(query: WikiRunsQuery) {
     () => envelopeData(requestWorkshopData(
       withQuery(`${API_ROOT}/runs`, wikiRunsParameters(query)),
       wikiRunsResponseSchema,
+      { subsystem: 'administration', operation: 'list_wiki_generation_runs' },
     )),
     { keepPreviousData: true },
   );
@@ -104,14 +107,20 @@ export function useWikiRuns(query: WikiRunsQuery) {
 export function useWikiRun(runId: string | null) {
   return useSWR<WikiRunDetailView, WorkshopDataError>(
     runId === null ? null : wikiAdministrationDataKeys.run(runId),
-    () => envelopeData(requestWorkshopData(`${API_ROOT}/runs/${runId}`, wikiRunResponseSchema)),
+    () => envelopeData(requestWorkshopData(
+      `${API_ROOT}/runs/${runId}`,
+      wikiRunResponseSchema,
+      { subsystem: 'administration', operation: 'get_wiki_generation_run' },
+    )),
     { refreshInterval: (detail) => detail?.run.status === 'running' ? 5_000 : 0 },
   );
 }
 
+export const WIKI_BULK_ACTION_REPORT: WorkshopRequestReport = { subsystem: 'administration', operation: 'apply_wiki_bulk_action' };
+
 export function sendWikiBulkAction(command: WikiBulkCommand['data']): Promise<WikiBulkResult> {
   return envelopeData(sendWorkshopMutation({
-    report: { subsystem: 'administration', operation: 'wiki_queue_bulk' },
+    report: WIKI_BULK_ACTION_REPORT,
     pathname: `${API_ROOT}/queue/bulk`,
     body: { schemaVersion: 1, data: command } satisfies WikiBulkCommand,
     responseSchema: wikiBulkResponseSchema,
@@ -133,7 +142,7 @@ export function requestWikiGeneration(command: WikiGenerationCommand['data'], op
 
 export function retryWikiRun(runId: string, operationId: string): Promise<WikiGenerationView> {
   return envelopeData(sendWorkshopMutation({
-    report: { subsystem: 'administration', operation: 'retry_wiki_generation' },
+    report: { subsystem: 'administration', operation: 'retry_wiki_generation_run' },
     pathname: `${API_ROOT}/runs/${runId}/retry`,
     body: {},
     idempotencyKey: operationId,
@@ -149,6 +158,7 @@ export function useWikiPackageEntries(packageRecordId: string) {
     () => envelopeData(requestWorkshopData(
       `${API_ROOT}/packages/${encodeURIComponent(packageRecordId)}/entries`,
       wikiPackageEntriesResponseSchema,
+      { subsystem: 'administration', operation: 'list_wiki_package_entries' },
     )),
   );
 }
@@ -159,6 +169,7 @@ export function useWikiEntryEditor(entryId: string) {
     () => envelopeData(requestWorkshopData(
       `${API_ROOT}/entries/${entryId}`,
       wikiEntryEditorResponseSchema,
+      { subsystem: 'administration', operation: 'get_wiki_entry' },
     )),
   );
 }
@@ -170,12 +181,15 @@ export function getWikiEntryRevision(
   return envelopeData(requestWorkshopData(
     `${API_ROOT}/entries/${entryId}/revisions/${revisionId}`,
     wikiEntryRevisionResponseSchema,
+    { subsystem: 'administration', operation: 'get_wiki_entry_revision' },
   ));
 }
 
+export const WIKI_ENTRY_REVISION_REPORT: WorkshopRequestReport = { subsystem: 'administration', operation: 'select_wiki_entry_revision' };
+
 export function selectWikiEntryRevision(entryId: string, command: WikiEntryRevisionCommand['data']) {
   return envelopeData(sendWorkshopMutation({
-    report: { subsystem: 'administration', operation: 'revise_wiki_entry' },
+    report: WIKI_ENTRY_REVISION_REPORT,
     pathname: `${API_ROOT}/entries/${entryId}/revisions`,
     body: { schemaVersion: 1, data: command } satisfies WikiEntryRevisionCommand,
     responseSchema: wikiEntryRevisionMutationResponseSchema,

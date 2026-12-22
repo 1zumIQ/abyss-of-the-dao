@@ -1,4 +1,6 @@
+import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import type { FailureReportInput } from '@daoyuan/monitoring/failure-report';
+import { requestFailureStage, type RequestFailureReason, type RequestFailureStage } from '@daoyuan/monitoring/request-failure';
 import type { NotificationErrorCode } from '@daoyuan/notifications/contracts';
 import type { DiagnosticsUpload } from '@daoyuan/ui/diagnostics-upload';
 
@@ -12,15 +14,19 @@ export type NotificationRequestOperation =
   | 'restore';
 
 /**
- * `transport`: no response arrived; `response`: a response arrived but could
- * not be decoded; `rejected`: the server returned a decoded error code.
+ * How a channel request failed, in the shared request words. Socket frames
+ * arrive whole or not at all, so no answer is ever interrupted or not JSON.
  */
-export type NotificationRequestStage = 'transport' | 'response' | 'rejected';
+export type NotificationRequestFailureReason = Extract<RequestFailureReason,
+  'request-failed' | 'response-incompatible' | 'http-status'
+>;
 
 const WRITE_OPERATIONS: ReadonlySet<NotificationRequestOperation> = new Set(['vote', 'acknowledge', 'dismiss', 'restore']);
 
 export class NotificationRequestError extends Error {
-  readonly stage: NotificationRequestStage;
+  readonly _tag = 'NotificationRequestError';
+  readonly reason: NotificationRequestFailureReason;
+  readonly stage: RequestFailureStage;
   readonly operation: NotificationRequestOperation;
   /** The server record's failure ID, when the response named one. */
   readonly failureId: string | null;
@@ -36,21 +42,22 @@ export class NotificationRequestError extends Error {
     readonly code: NotificationErrorCode,
     readonly status: number | null,
     options: ErrorOptions & Readonly<{
-      stage: NotificationRequestStage;
+      reason: NotificationRequestFailureReason;
       operation: NotificationRequestOperation;
       failureId?: string | null;
     }>,
   ) {
     super(code, options.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'NotificationRequestError';
-    this.stage = options.stage;
+    this.reason = options.reason;
+    this.stage = requestFailureStage(options.reason);
     this.operation = options.operation;
     this.failureId = options.failureId ?? null;
     this.diagnosticId = this.failureId;
   }
 
-  /** For a write, whether it is known not to have been applied; `null` for a read. */
-  get writeOutcome(): 'not_applied' | 'unconfirmed' | null {
+  /** A write's state effect in the words every failure record and copied report uses; `null` for a read. */
+  get outcome(): FailureOutcome | null {
     return WRITE_OPERATIONS.has(this.operation) ? notificationWriteOutcome(this) : null;
   }
 }
@@ -59,13 +66,13 @@ export class NotificationRequestError extends Error {
  * Whether a failed write is known not to have been applied. A lost response,
  * an undecodable one or a server error does not prove that nothing changed.
  */
-export function notificationWriteOutcome(error: unknown): 'not_applied' | 'unconfirmed' {
+export function notificationWriteOutcome(error: unknown): Extract<FailureOutcome, 'rejected' | 'unknown'> {
   return error instanceof NotificationRequestError
-    && error.stage === 'rejected'
+    && error.reason === 'http-status'
     && error.status !== null
     && error.status < 500
-    ? 'not_applied'
-    : 'unconfirmed';
+    ? 'rejected'
+    : 'unknown';
 }
 
 /** Records unexpected failures; apps pass their consented browser reporter. */
@@ -88,7 +95,9 @@ export type NotificationFailureHandle = Readonly<{
 }>;
 
 /** The copied report's facts; the app adds its own identity, runtime and release. */
-export type NotificationFailureReportInput = Omit<FailureReportInput, 'app' | 'runtime' | 'release'>;
+export type NotificationFailureReportInput = Omit<FailureReportInput, 'app' | 'runtime' | 'release'> & Readonly<{
+  error: NotificationRequestError;
+}>;
 
 /**
  * The app's browser reporting for notification failures. The center records
@@ -112,8 +121,8 @@ export function isBrowserReportedNotificationFailure(error: NotificationRequestE
 }
 
 function isUnexpectedNotificationFailure(error: NotificationRequestError): boolean {
-  if (error.stage === 'response') return true;
+  if (error.reason === 'response-incompatible') return true;
   if (error.status !== null && error.status >= 500) return true;
   // A read that cannot reach the server is ordinary offline state; a write is not.
-  return error.stage === 'transport' && WRITE_OPERATIONS.has(error.operation);
+  return error.reason === 'request-failed' && WRITE_OPERATIONS.has(error.operation);
 }

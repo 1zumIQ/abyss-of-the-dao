@@ -1,4 +1,5 @@
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import type { WorkshopRequestReport } from '@daoyuan/workshop-client/data';
 import { presentWorkshopMutationFailure, WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 
 import { messages } from './messages';
@@ -9,6 +10,9 @@ const reviewFailureKeys: Readonly<Record<string, keyof typeof messages.en>> = {
   REVIEW_FEEDBACK_LOCATOR_INVALID: 'presentreviewdecisionfailure.theFeedbackTargetOrLocationIsInvalidSoThe',
   PUBLICATION_NOT_RETRYABLE: 'publicationretry.theCurrentStatusDoesNotAllowRetries',
 };
+
+/** Resuming a retryable publication and recovering a terminal one are the same request. */
+export const RETRY_PUBLICATION: WorkshopRequestReport = { subsystem: 'publication', operation: 'retry_publication' };
 
 /** Review and publication actions share transport safety and capability-owned code copy. */
 export function presentReviewMutationFailure(

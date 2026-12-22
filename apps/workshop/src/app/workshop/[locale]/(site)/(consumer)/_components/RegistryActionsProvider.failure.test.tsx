@@ -123,7 +123,7 @@ it.each([
   const { log, session, writeText } = renderUnavailableDirectory({ content, serverReported });
 
   const alert = await screen.findByRole('alert');
-  const displayedId = serverReported ? failureId : session.getSnapshot().failureId;
+  const displayedId = serverReported ? failureId : session.getSnapshot().failure?.failureId;
   expect(displayedId).toEqual(expect.any(String));
   // The shared diagnostics catalog is private to @daoyuan/ui.
   const detailsScope = content === 'server'

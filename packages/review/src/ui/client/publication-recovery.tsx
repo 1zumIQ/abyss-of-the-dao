@@ -34,7 +34,7 @@ import { reviewDataInvalidations } from '@daoyuan/review/ui/data/keys';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
-import { presentReviewMutationFailure } from './failure-presentation';
+import { presentReviewMutationFailure, RETRY_PUBLICATION } from './failure-presentation';
 
 type PublicationRecoveryProps = Readonly<{
   disabled?: boolean;
@@ -73,7 +73,7 @@ export function PublicationRecovery({
   function recover(): Promise<void> {
     return runPromise(Effect.gen(function* () {
       const outcome = yield* awaitPort(command.submit('recover', () => sendWorkshopMutation({
-        report: { subsystem: 'publication', operation: 'recover_publication' },
+        report: RETRY_PUBLICATION,
         pathname: `/workshop/api/review/publications/${releasePublicationId}/attempts`,
         body: retryWorkshopPublicationCommandSchemaV1.parse({
           schemaVersion: 1,
@@ -106,7 +106,7 @@ export function PublicationRecovery({
   }
 
   const message = presentMessage();
-  const failure = state.status === 'failed' ? workshopMutationFailureDetails(state.error, 'publication_retry') : null;
+  const failure = state.status === 'failed' ? workshopMutationFailureDetails(state.error, RETRY_PUBLICATION) : null;
   return (
     <>
       <p className="c-feedback-text">{translateCopy('publicationrecovery.thisFailureWontClearOnItsOwn')}</p>

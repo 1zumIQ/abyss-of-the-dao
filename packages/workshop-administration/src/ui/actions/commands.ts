@@ -13,6 +13,7 @@ import {
   softDeleteWorkshopPackageCommandCodec,
   yankWorkshopPackageReleaseCommandCodec,
 } from '@daoyuan/workshop-governance/moderation/domain';
+import type { WorkshopRequestReport } from '@daoyuan/workshop-client/data';
 
 const publisherAdministrationOperationSchema = z.enum([
   'status:ban',
@@ -26,6 +27,15 @@ const publisherAdministrationOperationSchema = z.enum([
 export type PublisherAdministrationOperation = z.infer<
   typeof publisherAdministrationOperationSchema
 >;
+
+/** The server handler that answers a publisher operation, which its failure report names. */
+export function publisherAdministrationReport(operation: PublisherAdministrationOperation): WorkshopRequestReport {
+  return {
+    subsystem: 'administration',
+    operation: operation.startsWith('status:') ? 'set_publisher_status'
+      : operation.startsWith('role:grant:') ? 'grant_publisher_role' : 'revoke_publisher_role',
+  };
+}
 
 export function canonicalizeAdministrationReason(value: string): string {
   return value.replaceAll('\r\n', '\n').replaceAll('\r', '\n').normalize('NFC').trim();
@@ -92,18 +102,18 @@ export function buildPublisherAdministrationMutation(input: Readonly<{
   });
 }
 
-/** The only moderation transition a package allows from its visible availability. */
+/** The only moderation transition a package allows from its visible availability, and the handler that runs it. */
 export function packageModerationTransition(availability: 'available' | 'withdrawn') {
   return availability === 'available'
-    ? { action: 'soft-delete', nextAvailability: 'withdrawn' } as const
-    : { action: 'restore', nextAvailability: 'available' } as const;
+    ? { action: 'soft-delete', nextAvailability: 'withdrawn', report: { subsystem: 'moderation', operation: 'soft_delete_package' } } as const
+    : { action: 'restore', nextAvailability: 'available', report: { subsystem: 'moderation', operation: 'restore_package' } } as const;
 }
 
 /** The only moderation transition a release allows from its visible availability. */
 export function releaseModerationTransition(availability: 'available' | 'yanked') {
   return availability === 'available'
-    ? { action: 'yank', nextAvailability: 'yanked' } as const
-    : { action: 'restore', nextAvailability: 'available' } as const;
+    ? { action: 'yank', nextAvailability: 'yanked', report: { subsystem: 'moderation', operation: 'yank_release' } } as const
+    : { action: 'restore', nextAvailability: 'available', report: { subsystem: 'moderation', operation: 'restore_release' } } as const;
 }
 
 export function buildPackageModerationMutation(input: Readonly<{

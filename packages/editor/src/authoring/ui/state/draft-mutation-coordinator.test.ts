@@ -541,7 +541,7 @@ describe('DraftMutationCoordinator', () => {
     expect(presentDraftSaveMessage(coordinator.read('basic').message, 'en')).toContain('Changes applied');
   });
 
-  it.each(['http', 'network', 'decode', 'unknown'] as const)('keeps acknowledged structural results and attributes %s reload diagnostics to the failing section', async (kind) => {
+  it.each(['http-status', 'request-failed', 'response-incompatible', 'unknown'] as const)('keeps acknowledged structural results and attributes %s reload diagnostics to the failing section', async (reason) => {
     const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
     const coordinator = coordinatorWith({
       load: async () => ({ revision: 4, value: { title: '已更新' } }),
@@ -549,8 +549,8 @@ describe('DraftMutationCoordinator', () => {
     });
     coordinator.register('readme', { revision: 3, value: { title: '保留说明' } }, {
       load: async () => {
-        if (kind === 'unknown') throw new Error('private read detail');
-        throw new WorkshopDataError(kind, 'private read detail', kind === 'http' ? 503 : null, 'SERVICE_UNAVAILABLE', undefined, failureId);
+        if (reason === 'unknown') throw new Error('private read detail');
+        throw new WorkshopDataError(reason, 'private read detail', reason === 'http-status' ? 503 : null, 'SERVICE_UNAVAILABLE', undefined, failureId);
       },
       save: async (_value, revision) => ({ revision, changed: false }),
     });
@@ -569,8 +569,8 @@ describe('DraftMutationCoordinator', () => {
     expect(coordinator.read('readme')).toMatchObject({
       value: { title: "保留说明" },
       state: 'conflict',
-      code: kind === 'unknown' ? null : 'SERVICE_UNAVAILABLE',
-      failureId: kind === 'unknown' ? null : failureId,
+      code: reason === 'unknown' ? null : 'SERVICE_UNAVAILABLE',
+      failureId: reason === 'unknown' ? null : failureId,
       operation: 'validate_draft',
     });
     const message = presentDraftSaveMessage(coordinator.read('readme').message, 'en');

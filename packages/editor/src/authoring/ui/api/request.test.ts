@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import { isRetryableWorkshopDataError } from '@daoyuan/workshop-client/data';
+
 import {
+  authoring,
   presentWorkshopAuthoringFailure,
   requestData,
   WorkshopAuthoringApiError,
@@ -11,15 +14,38 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('interrupted response bodies', () => {
+  const interrupted = () => new Response(new ReadableStream({
+    start(controller) { controller.error(new TypeError('connection lost')); },
+  }), { status: 200 });
+
+  it('lets a read whose body stopped early be tried again, as the shared client does', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(interrupted());
+
+    const error = await requestData('/workshop/api/drafts/draft/editor', z.unknown(), authoring('get_editor_shell'))
+      .catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ name: 'WorkshopDataError', reason: 'response-interrupted', stage: 'response', status: 200 });
+    expect(isRetryableWorkshopDataError(error)).toBe(true);
+  });
+
+  it('keeps the outcome of a write whose answer stopped early unknown', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(interrupted());
+
+    await expect(requestData('/workshop/api/drafts/draft/basic', z.unknown(), authoring('updateBasic'), { method: 'PUT' }))
+      .rejects.toMatchObject({ name: 'DraftMutationRequestError', reason: 'response-interrupted', uncertain: true });
+  });
+});
+
 describe('Workshop validation admission guidance', () => {
   it.each([
-    { method: 'GET', status: 200, name: 'WorkshopDataError', kind: 'decode' },
-    { method: 'GET', status: 503, name: 'WorkshopDataError', kind: 'http' },
+    { method: 'GET', status: 200, name: 'WorkshopDataError', reason: 'response-not-json' },
+    { method: 'GET', status: 503, name: 'WorkshopDataError', reason: 'http-status' },
     { method: 'POST', status: 503, name: 'DraftMutationRequestError', uncertain: true },
   ])('preserves the JSON cause for $method HTTP $status', async ({ method, status, ...failure }) => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('upstream unavailable', { status }));
 
-    await expect(requestData('/workshop/api/drafts/draft', z.unknown(), { method }))
+    await expect(requestData('/workshop/api/drafts/draft', z.unknown(), authoring('get_editor_shell'), { method }))
       .rejects.toMatchObject({ ...failure, cause: expect.any(SyntaxError) });
   });
 
@@ -43,6 +69,7 @@ describe('Workshop validation admission guidance', () => {
     const error = await requestData(
       '/workshop/api/drafts/draft/validate',
       z.unknown(),
+      { subsystem: 'validation', operation: 'validate_draft' },
       { method: 'POST' },
     ).catch((caught: unknown) => caught);
 

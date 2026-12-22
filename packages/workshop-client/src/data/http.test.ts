@@ -4,11 +4,13 @@ import { z } from 'zod';
 import {
   workshopDataFailureKind,
   isRetryableWorkshopDataError,
-  parseRetryAfterMilliseconds,
   requestWorkshopData,
   shouldWithdrawWorkshopData,
   WorkshopDataError,
 } from './http';
+import { parseRetryAfterMilliseconds } from './request-exchange';
+
+const report = { subsystem: 'review', operation: 'list_queue' } as const;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -20,7 +22,7 @@ describe('Workshop client data HTTP policy', () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({
       schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' },
     }), { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } }));
-    await expect(requestWorkshopData('/workshop/api/example', z.unknown()))
+    await expect(requestWorkshopData('/workshop/api/example', z.unknown(), report))
       .rejects.toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE', failureId });
   });
   it('reads the shared failure header and keeps the response Ray ID with the query-free path', async () => {
@@ -29,7 +31,7 @@ describe('Workshop client data HTTP policy', () => {
       status: 502,
       headers: { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': '8f3a1b2c3d4e5f60-NRT' },
     }));
-    await expect(requestWorkshopData('/workshop/api/drafts/example?revision=4', z.unknown()))
+    await expect(requestWorkshopData('/workshop/api/drafts/example?revision=4', z.unknown(), report))
       .rejects.toMatchObject({
         status: 502,
         failureId,
@@ -53,10 +55,11 @@ describe('Workshop client data HTTP policy', () => {
       const failure = await requestWorkshopData(
         '/workshop/api/registry/downloads/counts?packageId=dlc%3Adaoyuan.alpha',
         z.unknown(),
+        report,
       ).catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(WorkshopDataError);
       expect(failure).toMatchObject({
-        kind: 'network',
+        reason: 'request-failed',
         cause: rejection,
         request: { endpoint: '/workshop/api/registry/downloads/counts', elapsedMs: expect.any(Number), pageHidden },
       });
@@ -70,6 +73,7 @@ describe('Workshop client data HTTP policy', () => {
     await expect(requestWorkshopData(
       '/workshop/api/test',
       z.object({ value: z.number() }),
+      report,
     )).resolves.toEqual({ value: 4 });
     expect(fetch).toHaveBeenCalledWith('/workshop/api/test', {
       cache: 'no-store',
@@ -79,13 +83,13 @@ describe('Workshop client data HTTP policy', () => {
   });
 
   it.each([
-    [new WorkshopDataError('http', 'private server detail', 401), 'authentication'],
-    [new WorkshopDataError('http', 'private server detail', 403), 'forbidden'],
-    [new WorkshopDataError('http', 'private server detail', 404), 'not_found'],
-    [new WorkshopDataError('http', 'private server detail', 429), 'rate_limited'],
-    [new WorkshopDataError('http', 'private server detail', 503), 'unavailable'],
-    [new WorkshopDataError('network', 'private server detail'), 'network'],
-    [new WorkshopDataError('decode', 'private server detail', 200), 'contract'],
+    [new WorkshopDataError('http-status', 'private server detail', 401), 'authentication'],
+    [new WorkshopDataError('http-status', 'private server detail', 403), 'forbidden'],
+    [new WorkshopDataError('http-status', 'private server detail', 404), 'not_found'],
+    [new WorkshopDataError('http-status', 'private server detail', 429), 'rate_limited'],
+    [new WorkshopDataError('http-status', 'private server detail', 503), 'unavailable'],
+    [new WorkshopDataError('request-failed', 'private server detail'), 'network'],
+    [new WorkshopDataError('response-incompatible', 'private server detail', 200), 'contract'],
     [new Error('private detail'), 'unexpected'],
   ])('classifies %o as %s without reading its message', (error, kind) => {
     expect(workshopDataFailureKind(error)).toBe(kind);
@@ -102,37 +106,40 @@ describe('Workshop client data HTTP policy', () => {
 
   it('retries only network failures and 503 responses', () => {
     expect(isRetryableWorkshopDataError(
-      new WorkshopDataError('network', 'offline'),
+      new WorkshopDataError('request-failed', 'offline'),
     )).toBe(true);
     expect(isRetryableWorkshopDataError(
-      new WorkshopDataError('http', 'unavailable', 503),
+      new WorkshopDataError('http-status', 'unavailable', 503),
     )).toBe(true);
     for (const status of [400, 401, 403, 404, 409, 422, 429]) {
       expect(isRetryableWorkshopDataError(
-        new WorkshopDataError('http', 'terminal', status),
+        new WorkshopDataError('http-status', 'terminal', status),
       )).toBe(false);
     }
     expect(isRetryableWorkshopDataError(
-      new WorkshopDataError('decode', 'invalid', 200),
+      new WorkshopDataError('response-incompatible', 'invalid', 200),
     )).toBe(false);
   });
 
   it('withdraws cached private data for access failures only', () => {
     for (const status of [401, 403, 404]) {
       expect(shouldWithdrawWorkshopData(
-        new WorkshopDataError('http', 'denied', status),
+        new WorkshopDataError('http-status', 'denied', status),
       )).toBe(true);
     }
     expect(shouldWithdrawWorkshopData(
-      new WorkshopDataError('http', 'conflict', 409),
+      new WorkshopDataError('http-status', 'conflict', 409),
     )).toBe(false);
     expect(shouldWithdrawWorkshopData(
-      new WorkshopDataError('network', 'offline'),
+      new WorkshopDataError('request-failed', 'offline'),
     )).toBe(false);
   });
 
-  it.each([JSON.stringify({ value: 'wrong' }), '{'])(
-    'treats invalid successful response data as a terminal decode error: %s', async (source) => {
+  it.each([
+    [JSON.stringify({ value: 'wrong' }), 'response-incompatible', 'result'],
+    ['{', 'response-not-json', 'response'],
+  ])(
+    'treats invalid successful response data as terminal: %s', async (source, reason, stage) => {
       vi.stubGlobal('fetch', vi.fn(async () => new Response(
         source,
         { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -141,8 +148,9 @@ describe('Workshop client data HTTP policy', () => {
       const error = await requestWorkshopData(
         '/workshop/api/test',
         z.object({ value: z.number() }),
+        report,
       ).catch((failure: unknown) => failure);
-      expect(error).toMatchObject({ kind: 'decode', status: 200 });
+      expect(error).toMatchObject({ reason, stage, status: 200 });
       expect(isRetryableWorkshopDataError(error)).toBe(false);
     },
   );
@@ -154,10 +162,10 @@ describe('Workshop client data HTTP policy', () => {
       start(controller) { controller.error(cause); },
     }), { status: 200, headers: { 'X-Workshop-Failure-Id': failureId } }));
 
-    const error: unknown = await requestWorkshopData('/workshop/api/test', z.unknown())
+    const error: unknown = await requestWorkshopData('/workshop/api/test', z.unknown(), report)
       .catch((failure: unknown) => failure);
 
-    expect(error).toMatchObject({ kind: 'network', status: 200, failureId, cause });
+    expect(error).toMatchObject({ reason: 'response-interrupted', status: 200, failureId, cause });
     expect(isRetryableWorkshopDataError(error)).toBe(true);
   });
 
@@ -170,8 +178,9 @@ describe('Workshop client data HTTP policy', () => {
     await expect(requestWorkshopData(
       '/workshop/api/test',
       z.object({ value: z.number() }),
+      report,
     )).rejects.toMatchObject({
-      kind: 'http',
+      reason: 'http-status',
       status: 503,
       retryAfterMilliseconds: 4_000,
       cause: expect.any(SyntaxError),
@@ -190,8 +199,9 @@ describe('Workshop client data HTTP policy', () => {
     await expect(requestWorkshopData(
       '/workshop/api/test',
       z.object({ value: z.number() }),
+      report,
     )).rejects.toMatchObject({
-      kind: 'http',
+      reason: 'http-status',
       status: 409,
       code: 'PACKAGE_STATE_CONFLICT',
     });
@@ -209,9 +219,10 @@ describe('Workshop client data HTTP policy', () => {
     const error: unknown = await requestWorkshopData(
       '/workshop/api/test',
       z.object({ value: z.number() }),
+      report,
     ).catch((caught: unknown) => caught);
 
-    expect(error).toMatchObject({ kind: 'http', status: 409, code: null });
+    expect(error).toMatchObject({ reason: 'http-status', status: 409, code: null });
     expect(error).not.toMatchObject({ message: body.data.message });
   });
 });

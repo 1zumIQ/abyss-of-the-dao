@@ -114,6 +114,7 @@ export function getAdministrationPublishers(
   return envelopeData(requestWorkshopData(
     publisherListPath(query),
     workshopPublisherListResponseSchemaV1,
+    { subsystem: 'administration', operation: 'list_publishers' },
   ));
 }
 
@@ -124,14 +125,16 @@ export function getAdministrationPublisherDetail(
   const base = `/workshop/api/admin/publishers/${encodeURIComponent(publisherId)}`;
   return runPromise(Effect.gen(function* () {
     const [publisher, punishments, works, roleHistory] = yield* Effect.all([
-      awaitPort(requestWorkshopData(base, workshopPublisherDetailResponseSchemaV1)),
+      awaitPort(requestWorkshopData(base, workshopPublisherDetailResponseSchemaV1, { subsystem: 'administration', operation: 'get_publisher' })),
       awaitPort(requestWorkshopData(
         historyPath(`${base}/punishments`, queries.punishments),
         workshopPublisherPunishmentHistoryResponseSchemaV1,
+        { subsystem: 'administration', operation: 'list_punishments' },
       )),
       awaitPort(requestWorkshopData(
         worksPath(`${base}/works`, queries.works),
         workshopPublisherWorksResponseSchemaV1,
+        { subsystem: 'administration', operation: 'list_publisher_works' },
       )),
       awaitPort(requestWorkshopData(
         historyPath(
@@ -139,6 +142,7 @@ export function getAdministrationPublisherDetail(
           queries.roles,
         ),
         workshopPublisherRoleHistoryResponseSchemaV1,
+        { subsystem: 'administration', operation: 'list_role_history' },
       )),
     ], { concurrency: 'unbounded' });
     return {
@@ -171,6 +175,7 @@ export function getAdministrationPackages(
   return envelopeData(requestWorkshopData(
     packageGovernancePath(query),
     workshopPackageGovernanceResponseCodec.decodedSchema,
+    { subsystem: 'moderation', operation: 'list_published_packages' },
   ));
 }
 
@@ -199,6 +204,7 @@ export function getAdministrationPackageReleases(
   return envelopeData(requestWorkshopData(
     packageReleasePath(packageRecordId, query),
     workshopPackageReleaseGovernanceResponseCodec.decodedSchema,
+    { subsystem: 'moderation', operation: 'read_package_releases' },
   ));
 }
 
@@ -210,6 +216,7 @@ export function getAdministrationCardManifest(
   return envelopeData(requestWorkshopData(
     withSearch('/workshop/api/admin/card-manifests', search),
     cardManifestAdministrationResponseCodec.decodedSchema,
+    { subsystem: 'administration', operation: 'get_card_manifest' },
   ));
 }
 
@@ -265,6 +272,7 @@ export function getAdministrationUploadCleanup(
   return envelopeData(requestWorkshopData(
     uploadCleanupPath(query),
     workshopUploadCleanupListResponseCodec.decodedSchema,
+    { subsystem: 'administration', operation: 'list_upload_cleanup' },
   ));
 }
 
@@ -274,6 +282,7 @@ export function getAdministrationPrivateObjectCleanup(
   return envelopeData(requestWorkshopData(
     privateObjectCleanupPath(query),
     workshopPrivateObjectCleanupListResponseCodec.decodedSchema,
+    { subsystem: 'administration', operation: 'list_private_object_cleanup' },
   ));
 }
 
@@ -283,6 +292,7 @@ export function getAdministrationPublicationCleanup(
   return envelopeData(requestWorkshopData(
     publicationCleanupPath(query),
     workshopPublicationCleanupListResponseCodec.decodedSchema,
+    { subsystem: 'administration', operation: 'list_publication_cleanup' },
   ));
 }
 
@@ -292,6 +302,7 @@ export function getAdministrationScriptReviewReportCleanup(
   return envelopeData(requestWorkshopData(
     scriptReviewReportCleanupPath(query),
     workshopScriptReviewReportCleanupListResponseCodec.decodedSchema,
+    { subsystem: 'administration', operation: 'list_script_review_report_cleanup' },
   ));
 }
 
@@ -300,5 +311,6 @@ export function getAdministrationNavigation(): Promise<WorkshopAdministrationNav
   return envelopeData(requestWorkshopData(
     '/workshop/api/admin/navigation',
     workshopAdministrationNavigationResponseCodec.decodedSchema,
+    { subsystem: 'administration', operation: 'get_navigation' },
   ));
 }

@@ -161,7 +161,7 @@ describe('Workshop failure details', () => {
     });
 
     it('says how old the paused content is and what the failed refresh pauses', () => {
-      const error = new WorkshopDataError('http', 'Unavailable', 503, 'SERVICE_UNAVAILABLE', null, failureId);
+      const error = new WorkshopDataError('http-status', 'Unavailable', 503, 'SERVICE_UNAVAILABLE', null, failureId);
       const content = <button>Unlist</button>;
       const description = 'Refreshing failed, so unlisting is paused until it works.';
       const view = render(<StaleData error={undefined} onRetry={() => undefined} subject="list">{content}</StaleData>);

@@ -51,6 +51,7 @@ function cancelUploadIntent(uploadIntentId: string): Effect.Effect<void, unknown
   return requestWithin(UPLOAD_CANCELLATION_DEADLINE, (signal) => requestEnvelope(
     `/workshop/api/assets/upload-intents/${encoded(uploadIntentId)}/cancel`,
     cancelledImageUploadSchemaV1,
+    { subsystem: 'assets', operation: 'cancel_upload' },
     {
       ...jsonRequest('POST', { schemaVersion: 1, data: {} }),
       keepalive: true,
@@ -113,6 +114,7 @@ const uploadEntryContent = Effect.fn('authoring.upload-entry-content')(function*
   const begun = yield* portStep(() => requestEnvelope(
     '/workshop/api/assets/entry-content/upload-intents',
     begunEntryContentUploadSchemaV1,
+    { subsystem: 'assets', operation: 'begin_entry_content_upload' },
     jsonRequest('POST', {
       schemaVersion: 1,
       data: {
@@ -127,6 +129,7 @@ const uploadEntryContent = Effect.fn('authoring.upload-entry-content')(function*
   const uploaded = yield* portStep(() => requestEnvelope(
       `/workshop/api/assets/entry-content/upload-intents/${encoded(uploadIntentId)}/content`,
       uploadedEntryContentSchemaV1,
+      { subsystem: 'assets', operation: 'upload_entry_content' },
       {
         method: 'PUT',
         credentials: 'same-origin',
@@ -150,6 +153,7 @@ export function attachEntryContent(input: Readonly<{
   return runRequest(portStep(() => requestEnvelope(
       `/workshop/api/assets/entry-content/upload-intents/${encoded(input.prepared.uploadIntentId)}/attach`,
       attachedEntryContentSchemaV1,
+      { subsystem: 'assets', operation: 'attach_entry_content' },
       jsonRequest('POST', {
         schemaVersion: 1,
         data: {

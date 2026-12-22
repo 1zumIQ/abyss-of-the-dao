@@ -54,7 +54,7 @@ export function CharacterCreateForm() {
         Effect.catchDefect(Effect.fail),
         Effect.catch((error) => Effect.sync(() => {
           setMessage({ error, fallbackKey: "charactercreateform.aCharacterDraftCouldNotBeCreatedTryAgain" });
-          setFailure(workshopAuthoringFailureDetails(error, 'authoring_create_character'));
+          setFailure(workshopAuthoringFailureDetails(error, 'create_mod'));
         })),
         Effect.ensuring(Effect.sync(() => {
           setPending(false);

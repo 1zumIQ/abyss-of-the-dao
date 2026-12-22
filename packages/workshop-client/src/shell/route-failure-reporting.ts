@@ -7,7 +7,6 @@ import { useMemo } from 'react';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-import { reportCaughtWorkshopBrowserFailure } from '@daoyuan/workshop-observability/failure';
 import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
 import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
 
@@ -29,12 +28,17 @@ export function useWorkshopRouteFailureReporting(
     const loadReporter = () => import('@daoyuan/workshop-observability/browser-reporter');
     return {
       initialDiagnostics: formatWorkshopFailureDetails({ operation }),
-      report: (error) => runPromise(portStep(loadReporter).pipe(
-        Effect.flatMap(({ reportWorkshopClientFailure }) => portStep(() => reportWorkshopClientFailure(error, context))),
-        // The reporter that could not load or report is replaced by the caught-failure report, which still names a reference.
-        Effect.catch(() => portStep(() => reportCaughtWorkshopBrowserFailure(error, context))),
-        Effect.map((failureId) => formatWorkshopFailureDetails({ failureId, operation, occurredAt: Date.now(), error })),
-      )),
+      report: (error) => runPromise(portStep(loadReporter).pipe(Effect.match({
+        onSuccess: ({ reportWorkshopClientFailure, workshopClientFailureDetails }) => {
+          reportWorkshopClientFailure(error, context);
+          return formatWorkshopFailureDetails(workshopClientFailureDetails(error, context));
+        },
+        // After a deployment the reporter's chunk can be gone too; the route's own failure still shows.
+        onFailure: () => {
+          console.error(`[DaoYuan Workshop] ${subsystem}.${operation} failed`, error);
+          return formatWorkshopFailureDetails({ operation, occurredAt: Date.now(), error });
+        },
+      }))),
       ...(reportingAvailable ? {
         upload: (error: Error) => runPromise(portStep(loadReporter).pipe(
           Effect.flatMap(({ sendWorkshopClientFailure }) => portStep(() => sendWorkshopClientFailure(error, context))),

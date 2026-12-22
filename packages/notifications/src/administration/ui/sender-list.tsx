@@ -105,8 +105,8 @@ export function SenderList({ busy, renderTabs, onAccessFailure, onShowSender }: 
     }));
   }
 
-  const toggleDetails = client.failureDetails(toggleError, 'pause_sender');
-  const retractDetails = client.failureDetails(retractError, 'retract_notifications');
+  const toggleDetails = client.failureDetails(toggleError);
+  const retractDetails = client.failureDetails(retractError);
   return <ListState
     state={state}
     onAccessFailure={onAccessFailure}

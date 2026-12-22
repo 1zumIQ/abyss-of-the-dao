@@ -4,12 +4,13 @@ import { translate } from '@daoyuan/i18n/core';
 import useSWR from 'swr';
 
 import type { WorkshopAuthoringEditorRelationsV1 } from '@daoyuan/editor/authoring/domain';
-import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { workshopDataMismatch } from '@daoyuan/workshop-client/data';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { getRelationsSection } from '../../api/relations';
+import { authoring } from '../../api/request';
 import { useDraftCoordinatorSelector, useDraftSectionSnapshot } from '../../state';
 import { authoringDataKeys } from '../../data-keys';
 import { messages } from './messages';
@@ -24,7 +25,7 @@ export function useDraftRelations(draftId: string) {
     () => runPromise(Effect.gen(function* () {
       const relations = yield* awaitPort(getRelationsSection(draftId));
       if (relations.revision !== revision) {
-        throw new WorkshopDataError('decode', translate(messages, 'en', "replacemententry.theDraftVersionForDependencySettingsHasChanged"), 200);
+        throw workshopDataMismatch(translate(messages, 'en', "replacemententry.theDraftVersionForDependencySettingsHasChanged"), authoring('get_editor_relations'));
       }
       return relations;
     })),

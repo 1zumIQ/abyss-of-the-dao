@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
-import { jsonRequest, requestData } from './request';
+import { authoring, jsonRequest, requestData } from './request';
 import { sendWithin } from './request-deadline';
 
 /** A server that answers each request only when the test says so; an aborted request rejects as `fetch` does. */
@@ -21,6 +21,7 @@ function heldServer() {
 const save = (signal: AbortSignal) => requestData(
   '/workshop/api/authoring/characters',
   z.object({ saved: z.boolean() }),
+  authoring('create_mod'),
   { ...jsonRequest('POST', { schemaVersion: 1, data: {} }), signal },
 );
 

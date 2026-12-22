@@ -138,7 +138,7 @@ export class NotificationStore {
       },
       onUnavailable: () => {
         if (this.feedReady && this.userReady) return;
-        this.listError = new NotificationRequestError('UNAVAILABLE', null, { stage: 'transport', operation: 'read_list' });
+        this.listError = new NotificationRequestError('UNAVAILABLE', null, { reason: 'request-failed', operation: 'read_list' });
         this.publish();
       },
     };
@@ -246,7 +246,7 @@ export class NotificationStore {
         this.history = this.history.filter((row) => row.id !== frame.id);
         this.details.delete(frame.id);
         if (frame.id === this.detailId) {
-          this.detailError = new NotificationRequestError('NOT_FOUND', 404, { stage: 'rejected', operation: 'read_detail' });
+          this.detailError = new NotificationRequestError('NOT_FOUND', 404, { reason: 'http-status', operation: 'read_detail' });
         }
         break;
       case 'voted': {
@@ -549,7 +549,7 @@ export class NotificationStore {
       }),
       Effect.catch((error) => Effect.gen({ self: this }, function* () {
         const failure = this.reported(error);
-        if (notificationWriteOutcome(failure) === 'unconfirmed') {
+        if (notificationWriteOutcome(failure) === 'unknown') {
           failure.voteRecovery = (yield* this.reread(id)) ? 'reread' : 'failed';
         } else if (failure.code === 'CONTENT_REVISION_CONFLICT' || failure.code === 'POLL_CLOSED') {
           yield* this.reread(id);
