@@ -510,7 +510,7 @@ describe('Cloudflare Wiki image optimization', () => {
       expect(response?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
       // The whole record: which part differed, and nothing the request said.
       expect(JSON.parse(String(warnings.mock.lastCall?.[0]))).toEqual({
-        event: 'wiki_image_rejected', operation: 'optimize_image', reason,
+        app: 'wiki', event: 'wiki_image_rejected', failureId: expect.any(String), operation: 'optimize_image', reason,
       });
     }
     warnings.mockRestore();
