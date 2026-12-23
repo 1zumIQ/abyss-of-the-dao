@@ -53,7 +53,7 @@ function runStep(
       attempt: context.attempt,
       finalAttempt,
     })).pipe(
-      Effect.flatMap((dispatched) => Effect.try({ try: () => decodePublicationStepResult(dispatched), catch: (error) => error })),
+      Effect.flatMap((dispatched) => Effect.try({ try: () => decodePublicationStepResult(dispatched, finalAttempt), catch: (error) => error })),
       // No step attempt observed this failure: its invocation failed, for
       // example by exceeding its CPU limit, or it returned an invalid result.
       Effect.tapError((error) => Effect.sync(() => {

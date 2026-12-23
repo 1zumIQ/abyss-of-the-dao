@@ -24,6 +24,7 @@ import {
   WorkshopBlobBodyTimeoutError,
   WorkshopBlobOperationTimeoutError,
   WorkshopBlobProtocolError,
+  type WorkshopBlobProtocolReason,
 } from '@daoyuan/blob/workshop/server/errors';
 import { createWorkshopR2Presigner } from '@daoyuan/blob/workshop/server/r2-presigner';
 import type { WorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
@@ -73,26 +74,26 @@ function publicObjectUrl(config: WorkshopR2RuntimeConfig, pathname: string): str
   return new URL(`/${pathname}`, `${config.publicOrigin}/`).toString();
 }
 
-export function mapWorkshopR2Metadata<Access extends WorkshopBlobAccess>(
+function metadataFault(
+  object: R2Object,
+  expectedPathname: ServerOwnedBlobPathname,
+): WorkshopBlobProtocolReason['provider'] | null {
+  if (object.key !== expectedPathname) return 'key_mismatch';
+  if (!object.httpMetadata?.contentType) return 'content_type_missing';
+  if (!Number.isSafeInteger(object.size) || object.size < 0) return 'size_invalid';
+  if (!object.etag) return 'etag_missing';
+  if (!(object.uploaded instanceof Date) || !Number.isFinite(object.uploaded.getTime())) return 'upload_time_invalid';
+  return null;
+}
+
+export const mapWorkshopR2Metadata = Effect.fnUntraced(function* <Access extends WorkshopBlobAccess>(
   object: R2Object,
   access: Access,
   config: WorkshopR2RuntimeConfig,
   expectedPathname: ServerOwnedBlobPathname,
-): WorkshopBlobMetadata<Access> {
-  const contentType = object.httpMetadata?.contentType;
-  if (
-    object.key !== expectedPathname
-    || typeof contentType !== 'string'
-    || contentType.length === 0
-    || !Number.isSafeInteger(object.size)
-    || object.size < 0
-    || typeof object.etag !== 'string'
-    || object.etag.length === 0
-    || !(object.uploaded instanceof Date)
-    || !Number.isFinite(object.uploaded.getTime())
-  ) {
-    throw new WorkshopBlobProtocolError('provider');
-  }
+) {
+  const fault = metadataFault(object, expectedPathname);
+  if (fault !== null) return yield* Effect.fail(new WorkshopBlobProtocolError('provider', fault));
   const presigner = createWorkshopR2Presigner(config);
   const url = access === 'public'
     ? publicObjectUrl(config, expectedPathname)
@@ -100,7 +101,7 @@ export function mapWorkshopR2Metadata<Access extends WorkshopBlobAccess>(
   const common = Object.freeze({
     pathname: expectedPathname,
     url,
-    contentType,
+    contentType: object.httpMetadata!.contentType!,
     contentDisposition: object.httpMetadata?.contentDisposition ?? 'inline',
     cacheControl: object.httpMetadata?.cacheControl ?? cacheControl(access, 0),
     etag: object.etag,
@@ -110,7 +111,7 @@ export function mapWorkshopR2Metadata<Access extends WorkshopBlobAccess>(
   return (access === 'public'
     ? Object.freeze({ ...common, downloadUrl: workshopPublicDownloadUrl(url) })
     : common) as unknown as WorkshopBlobMetadata<Access>;
-}
+});
 
 function monitorBody(
   source: ReadableStream<Uint8Array>,
@@ -176,7 +177,7 @@ function monitorBody(
         if (next.done) {
           settle();
           if (bytes !== expectedBytes) {
-            controller.error(Object.assign(new WorkshopBlobProtocolError('provider'), {
+            controller.error(Object.assign(new WorkshopBlobProtocolError('provider', 'body_length_mismatch'), {
               declaredSizeInBytes: expectedBytes,
               bytesRead: bytes,
             }));
@@ -188,7 +189,7 @@ function monitorBody(
         }
         bytes += next.value.byteLength;
         if (bytes > expectedBytes) {
-          const error = Object.assign(new WorkshopBlobProtocolError('provider'), {
+          const error = Object.assign(new WorkshopBlobProtocolError('provider', 'body_length_mismatch'), {
             declaredSizeInBytes: expectedBytes,
             bytesRead: bytes,
           });
@@ -225,25 +226,23 @@ export function createWorkshopR2ReadStore<Access extends WorkshopBlobAccess>(
     access,
     head(pathname, options) {
       return runPromise(untilCallerAborts(options?.signal, r2Bounded(() => bucket.head(pathname))).pipe(
-        Effect.map((object) => (object === null
-          ? null
+        Effect.flatMap((object) => (object === null
+          ? Effect.succeed(null)
           : mapWorkshopR2Metadata(object, access, config, pathname))),
       ), { runner });
     },
     get(pathname, options) {
       return runPromise(untilCallerAborts(options?.signal, r2Bounded(() => bucket.get(pathname))).pipe(
-        Effect.map((object) => readObject(object, pathname, options)),
+        Effect.flatMap((object) => (object === null ? Effect.succeed(null) : readObject(object, pathname, options))),
       ), { runner });
     },
   });
   function readObject(
-    object: R2ObjectBody | null,
+    object: R2ObjectBody,
     pathname: ServerOwnedBlobPathname,
     options: WorkshopBlobReadOptions | undefined,
-  ): WorkshopBlobRead<Access> | null {
-    if (object === null) return null;
-    const metadata = mapWorkshopR2Metadata(object, access, config, pathname);
-    return Object.freeze({
+  ) {
+    return mapWorkshopR2Metadata(object, access, config, pathname).pipe(Effect.map((metadata) => Object.freeze({
       metadata,
       stream: monitorBody(
         object.body as ReadableStream<Uint8Array>,
@@ -252,7 +251,7 @@ export function createWorkshopR2ReadStore<Access extends WorkshopBlobAccess>(
         options?.bodyTimeoutMs,
         runner,
       ),
-    }) as WorkshopBlobRead<Access>;
+    }) as WorkshopBlobRead<Access>));
   }
 }
 

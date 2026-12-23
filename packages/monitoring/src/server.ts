@@ -31,6 +31,11 @@ export type MonitoringRouteOptions = Readonly<{
 
 export type ProductionReadinessRouteOptions = MonitoringRouteOptions & Readonly<{
   probe: (environment: MonitoringEnvironment) => Promise<void>;
+  /**
+   * Called for every request an enabled route answers 404 because its
+   * configuration is unusable. The answer never says so.
+   */
+  onConfigurationInvalid?: (reason: 'environment_invalid' | 'secret_missing' | 'secret_malformed', request: Request) => void;
   onProbeFailure?: (error: unknown, request: Request) => void;
 }>;
 
@@ -110,26 +115,12 @@ function hasCanonicalRequestShape(request: Request): boolean {
   }
 }
 
-function readEnabledEnvironment(
-  options: ResolvedMonitoringRouteOptions,
-): MonitoringEnvironment | null {
-  try {
-    const environment = options.environment();
-    return options.isEnabled(environment) ? environment : null;
-  } catch {
-    return null;
-  }
-}
-
 export function createHealthzHandler(
   rawOptions: MonitoringRouteOptions,
 ): () => Response {
   const options = resolveOptions(rawOptions);
   return function healthz(): Response {
-    if (readEnabledEnvironment(options) === null) {
-      return emptyResponse(404, options);
-    }
-    return emptyResponse(204, options);
+    return emptyResponse(options.isEnabled(options.environment()) ? 204 : 404, options);
   };
 }
 
@@ -143,14 +134,18 @@ export function createProductionReadinessHandler(
   };
 
   function respond(request: Request): Effect.Effect<Response> {
-    const environment = readEnabledEnvironment(options);
-    const secret = environment
-      && resolveRuntimeEnvironment(environment).environment === 'production'
-      ? productionReadinessSecretSchema.safeParse(
-        environment[PRODUCTION_READINESS_SECRET_VARIABLE],
-      )
-      : null;
-    if (!environment || !secret?.success) {
+    const environment = options.environment();
+    const runtime = resolveRuntimeEnvironment(environment).environment;
+    if (!options.isEnabled(environment) || (runtime !== null && runtime !== 'production')) {
+      return Effect.succeed(emptyResponse(404, options));
+    }
+    const configured = environment[PRODUCTION_READINESS_SECRET_VARIABLE];
+    const secret = productionReadinessSecretSchema.safeParse(configured);
+    if (runtime === null || !secret.success) {
+      rawOptions.onConfigurationInvalid?.(
+        runtime === null ? 'environment_invalid' : configured ? 'secret_malformed' : 'secret_missing',
+        request,
+      );
       return Effect.succeed(emptyResponse(404, options));
     }
     if (!hasValidBearerSecret(request, secret.data)) {

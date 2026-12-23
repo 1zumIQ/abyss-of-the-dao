@@ -27,7 +27,7 @@ import { failureCauses } from '@daoyuan/monitoring/failure-facts';
 import { claimFailureRecord, isFailureRecorded, recordedFailureId } from '@daoyuan/monitoring/recorded-failures';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
-import { nonRetryableFailure } from './workflow-rejection';
+import { nonRetryableFailure, workflowRejection } from './workflow-rejection';
 
 const publicationStepOperations = createPublicationWorkflowOperations({
   publication: getWorkshopPublicationWorkflowStepService,
@@ -143,12 +143,15 @@ function executePublicationStep(
  */
 export function decodePublicationStepResult(
   persisted: unknown,
+  finalAttempt: boolean,
 ): Readonly<{ output: PublicationOperationResult } | { error: Error }> {
   const decoded = publicationStepResultSchema.safeParse(persisted);
   if (!decoded.success) {
-    throw Object.assign(
-      new NonRetryableError('Publication Workflow step result is invalid'),
-      { cause: decoded.error },
+    throw workflowRejection(
+      'PublicationWorkflowRejected',
+      'step_output_invalid',
+      'Publication Workflow step result is invalid',
+      decoded.error,
     );
   }
   const result = decoded.data;
@@ -166,8 +169,9 @@ export function decodePublicationStepResult(
     error = Object.assign(new Error(result.message), { name: result.name });
   }
   if (result.failureId !== undefined) {
-    // A later failure of the run still supersedes the record of an attempt that was repeated.
-    claimFailureRecord(error, result.failureId, result.disposition === 'retry' ? 'warning' : 'error');
+    // The level its step recorded it at: a later failure of the run still
+    // supersedes the warning of an attempt that was repeated.
+    claimFailureRecord(error, result.failureId, result.disposition === 'non_retryable' || finalAttempt ? 'error' : 'warning');
   }
   return { error };
 }

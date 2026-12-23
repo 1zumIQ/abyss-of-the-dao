@@ -5,6 +5,7 @@ import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import { agentCredentialAvailable } from '@daoyuan/agent-runtime/model-access';
 import { readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
@@ -107,7 +108,7 @@ export function startWikiWorkAfterSourceEvent(event: WikiSourceEvent): Promise<v
     workItemId: event.requestId,
   });
   const recover = <A>(work: Effect.Effect<A, unknown>) => work.pipe(
-    Effect.catchDefect(Effect.fail),
+    failWithRecordedDefects,
     Effect.catch((error) => Effect.sync(() => {
       report(error);
       return null;

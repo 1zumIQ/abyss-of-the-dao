@@ -1,28 +1,11 @@
-import { createProductionReadinessHandler } from '@daoyuan/monitoring/server';
-import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
-
-import {
-  createWorkshopProviderCacheHeaders,
-} from '#workshop/provider/cache-headers';
-import {
-  probeWorkshopAuthoringReadiness,
-} from '@/platform/monitoring/readiness';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { probeWorkshopAuthoringReadiness } from '@/platform/monitoring/readiness';
+import { createWorkshopReadinessRoute } from '@/platform/monitoring/readiness-route';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export const GET = createProductionReadinessHandler({
-  environment: () => process.env,
+export const GET = createWorkshopReadinessRoute({
   component: 'workshop-authoring',
-  zone: 'workshop',
-  cdnHeaders: createWorkshopProviderCacheHeaders('no-store'),
-  isEnabled: isWorkshopZoneEnabled,
+  operation: 'probe_authoring',
   probe: probeWorkshopAuthoringReadiness,
-  onProbeFailure: (error, request) => reportWorkshopFailure(error, {
-    boundary: 'readiness',
-    subsystem: 'monitoring',
-    operation: 'probe_authoring',
-    httpStatus: 503,
-  }, request),
 });

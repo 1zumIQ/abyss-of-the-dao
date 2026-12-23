@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   authorizeWorkshopMaintenanceRequest,
@@ -39,9 +41,14 @@ function request(
 }
 
 describe('Workshop maintenance transport', () => {
-  it('fails closed on invalid environment or overlapping secret scopes', () => {
+  afterEach(() => installWorkshopFailureReporter(() => undefined));
+
+  it('fails closed on invalid environment or overlapping secret scopes, and reports why', () => {
+    const reporter = vi.fn();
+    installWorkshopFailureReporter(reporter);
     for (const environment of [
       productionEnvironment({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' }),
+      productionEnvironment({ DAOYUAN_ENVIRONMENT: 'development', CRON_SECRET: undefined }),
       productionEnvironment({ DAOYUAN_ENVIRONMENT: 'staging' }),
       productionEnvironment({ CRON_SECRET: 'too-short' }),
       productionEnvironment({ DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: cronSecret }),
@@ -57,6 +64,8 @@ describe('Workshop maintenance transport', () => {
         environment,
       )).toEqual({ ok: false, code: 'NOT_FOUND', status: 404 });
     }
+    // A disabled zone and local development are silent, and one reason is reported once a minute.
+    expect(reporter.mock.calls.map(([error]) => (error as { reason: string }).reason)).toEqual(['environment_invalid', 'secret_unavailable', 'secret_shared']);
   });
 
   it('classifies Bearer and request-shape failures in stable order', () => {

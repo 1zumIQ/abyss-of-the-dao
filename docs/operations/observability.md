@@ -585,10 +585,26 @@ time, and by notification ID on an edit or delete.
 
 Workflow start uses the committed business execution ID. A lost start response
 is uncertain until the existing instance is read; maintenance redrives the
-same ID for a pending execution. Validation and Publication Workflow input
+same ID for a pending execution. When that recovery follows a status lookup that
+failed, the failure is a `read_workflow_status` warning. Validation and Publication Workflow input
 decode failures retain the Zod issues as the error cause without copying the
 persisted value. Cleanup reports its operation and original failure; Queue
 owns redelivery and dead letters.
+
+A Workshop state that every request meets until someone changes it is a warning
+once a minute per isolate, operation, subject and reason; `error.field` names the
+subject. These are a feature flag Flagship could not evaluate, which reads as off
+(`evaluate_feature_flag`, with the flag key and Flagship's error code), and an
+enabled route that answers its opaque `404` because its environment or secret is
+missing, malformed or shared (`authorize_maintenance_request`,
+`authorize_operator_request`, `authorize_readiness_request`). A disabled zone and
+an operator credential with neither variable set are intended and stay silent.
+
+Refused stored bytes state one `reason`: `WorkshopBlobProtocolError` for an R2
+answer or write, `PublicationObjectStorageError` for a published object,
+`PublicationImageVerificationError` for a frozen image, `PrivateArtifactFactError`
+for an artifact's private record, `WorkshopDymodVerificationError` with its
+`ruleId` for a `.dymod`, and `ScriptReviewStageIncident` for a Script Review stage.
 
 Caught browser network and response-decoding errors use the existing consented
 reporters, including their transport Error or Zod validation issues. Expected

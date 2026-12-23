@@ -16,7 +16,6 @@ import {
   createWorkshopBlobPlatform,
 } from '#workshop/provider/blob';
 import { createWorkshopTransactionRunner } from '@/platform/database';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
 
 import {
@@ -35,5 +34,4 @@ export const workshopAssetNormalizeUploadHandler =
       runStage: (stage, operation) => withFailurePhase(operation, stage),
     }),
     environment: process.env,
-    reportFailure: reportWorkshopFailure,
   });

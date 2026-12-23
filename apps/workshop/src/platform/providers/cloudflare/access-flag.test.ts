@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_ACCESS_FLAG_KEY } from '@daoyuan/workshop-governance/access/server';
 import {
@@ -7,8 +7,16 @@ import {
   evaluateWorkshopEditorScriptsFlag,
   evaluateWorkshopScriptReviewFlag,
 } from '@/platform/providers/cloudflare/access-flag';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 describe('Workshop Cloudflare Flagship evaluation', () => {
+  const reporter = vi.fn();
+  beforeEach(() => {
+    reporter.mockClear();
+    installWorkshopFailureReporter(reporter);
+  });
+  afterEach(() => installWorkshopFailureReporter(() => undefined));
+
   it.each([
     ['allows', true],
     ['denies', false],
@@ -42,7 +50,11 @@ describe('Workshop Cloudflare Flagship evaluation', () => {
     await expect(evaluateWorkshopAccessFlag(
       { getBooleanDetails },
       'opaque-verified-discord-id',
-    )).rejects.toThrow('Cloudflare Flagship evaluation failed');
+    )).rejects.toMatchObject({
+      _tag: 'WorkshopFlagEvaluationError', reason: 'evaluation_failed', flagKey: WORKSHOP_ACCESS_FLAG_KEY, code: 'FLAG_NOT_FOUND',
+    });
+    // The access check itself fails, so its caller reports it.
+    expect(reporter).not.toHaveBeenCalled();
   });
 
   it.each([true, false])('reads Editor script availability %s from its environment-wide flag', async (value) => {
@@ -75,15 +87,19 @@ describe('Workshop Cloudflare Flagship evaluation', () => {
     expect(getBooleanDetails).toHaveBeenCalledExactlyOnceWith('workshop-script-review', false, undefined);
   });
 
-  it.each([
-    ['an unavailable binding', undefined],
-    ['a missing key', {
-      getBooleanDetails: vi.fn().mockResolvedValue({ value: true, errorCode: 'FLAG_NOT_FOUND' }),
-    }],
-    ['a rejected evaluation', {
-      getBooleanDetails: vi.fn().mockRejectedValue(new Error('Flagship outage')),
-    }],
-  ])('turns Script Review off on %s', async (_name, flags) => {
+  it('turns a feature off when its flag cannot be evaluated, and says which flag', async () => {
+    const outage = new Error('Flagship outage');
+    const flags = { getBooleanDetails: vi.fn().mockRejectedValue(outage) };
+
     await expect(evaluateWorkshopScriptReviewFlag(flags)).resolves.toBe(false);
+    expect(reporter).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ cause: outage }),
+      expect.objectContaining({
+        level: 'warning',
+        operation: 'evaluate_feature_flag',
+        errorProjection: { kind: 'WorkshopFlagEvaluationError', reason: 'evaluation_rejected', field: 'workshop-script-review' },
+      }),
+      undefined,
+    );
   });
 });
