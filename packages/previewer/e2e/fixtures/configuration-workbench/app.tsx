@@ -146,7 +146,7 @@ const loadRestoreChanges: WorkshopPreviewContextValue['localDetails']['loadResto
     changes: [{ fieldId: 'worldbook.content', before: directory.filter((_, line) => line !== 2).join('\n'), after: directory.join('\n') }],
   };
 };
-const entryContent = { loadEntryContent: pending, loadReplacementBody, loadRestoreChanges };
+const entryContent = { loadEntryContent: pending, loadReplacementBody, loadRestoreChanges, reportFailure: () => null };
 
 const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => ({
   state: 'conflict',

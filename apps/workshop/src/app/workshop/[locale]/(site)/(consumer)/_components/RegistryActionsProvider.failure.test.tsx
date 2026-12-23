@@ -71,7 +71,8 @@ function renderUnavailableDirectory({ content, serverReported, notYetValid = fal
   render(
     <NuqsTestingAdapter>
       <WorkshopConsumerRegistrySessionBoundary createSession={() => session}>
-        <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={presentWorkshopRegistryFailure} createSession={() => {
+        <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={presentWorkshopRegistryFailure}
+      artifactAuthorization={{ require: vi.fn(), fetchCapability: vi.fn() }} createSession={() => {
           throw new Error('Reading registry failures must not activate a preview worker');
         }}>
           <RegistryActionsProvider><ConsumerDirectoryPage

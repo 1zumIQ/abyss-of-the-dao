@@ -8,6 +8,7 @@ import type {
 
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { isSameBridgeSession } from '@daoyuan/previewer/workshop/client/bridge-session';
@@ -109,7 +110,8 @@ function runBridgeCall<A>(
   return runPromise(Effect.try({ try: call, catch: (error) => error }).pipe(
     Effect.flatMap(awaitPort),
     Effect.flatMap((value) => Effect.sync(() => onSuccess(value))),
-    Effect.catchDefect(Effect.fail),
+    // The store reports the failure it shows.
+    failWithRecordedDefects,
     Effect.catch((error) => Effect.sync(() => onFailure(error))),
     Effect.ensuring(Effect.sync(onSettled)),
   ));

@@ -1,7 +1,10 @@
 'use client';
 
 import { WorkshopPreviewImportError } from '@daoyuan/previewer/workshop/client/errors';
-import type { WorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
+import {
+  formatWorkshopLocalPreviewFailureDetails,
+  type WorkshopLocalPreviewFailureDetails,
+} from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 import {
   reportWorkshopClientFailure,
   workshopClientFailureDetails,
@@ -56,4 +59,16 @@ export function workshopPreviewUiFailureDetails(
     ...(error.evidence === undefined ? {} : { evidence: error.evidence }),
     ...(error.evidenceOmission === undefined ? {} : { evidenceOmission: error.evidenceOmission }),
   };
+}
+
+/**
+ * Reports a failed detail read, wherever it failed, and returns what its panel
+ * copies; null when a newer read replaced it. A failure the session already
+ * reported keeps that one record.
+ */
+export function reportWorkshopPreviewDetailFailure(error: unknown): string | null {
+  const failure = reportWorkshopPreviewFailure(error, 'detail');
+  return failure === null
+    ? null
+    : formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(failure.error)]);
 }

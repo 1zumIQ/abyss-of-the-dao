@@ -4,7 +4,7 @@ import { createContext } from 'react';
 import type { WorkshopTavernApplyStateV1, WorkshopTavernBridgeState, WorkshopTavernPreparedApplyV1 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import type { WorkshopTavernBridgeOperation } from '@daoyuan/previewer/workshop/client/errors';
 import type { WorkshopPreviewCardFile, WorkshopPreviewSession } from '@daoyuan/previewer/workshop/client/session';
-import type { WorkshopPreviewWorkerViewState } from '@daoyuan/previewer/worker/protocol';
+import type { WorkshopPreviewSkippedIntent, WorkshopPreviewWorkerViewState } from '@daoyuan/previewer/worker/protocol';
 import type { WorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 import type { WorkshopPreviewUiError } from './failure-policy';
 import type { Locale } from '@daoyuan/i18n/core';
@@ -80,6 +80,8 @@ export type WorkshopLocalPreviewDetailsClient = Readonly<{
   loadEntryContent: WorkshopPreviewSession['loadLocalPreviewEntryContent'];
   loadReplacementBody: WorkshopPreviewSession['loadLocalPreviewReplacementBody'];
   loadRestoreChanges: WorkshopPreviewSession['loadLocalPreviewRestoreChanges'];
+  /** Reports a failed read and returns its copyable report; null when a newer read replaced it. */
+  reportFailure(error: unknown): string | null;
 }>;
 
 export type WorkshopPreviewContextValue = Readonly<{
@@ -120,7 +122,8 @@ type WorkshopPreviewPackageStore = Readonly<{
 /**
  * A copy migration's result in Local Preview. `blocked` changed nothing:
  * the Tavern session changed since the handoff, the current card could not
- * be read, or its card is unsupported.
+ * be read, or its card is unsupported. A Tavern bridge that did not start
+ * rejects instead.
  */
 export type WorkshopPreviewMigrationOutcome =
   | Readonly<{
@@ -128,7 +131,8 @@ export type WorkshopPreviewMigrationOutcome =
       added: readonly string[];
       switchPreview?: boolean;
       dependencyConflict?: boolean;
-      failed: readonly string[];
+      /** The packages left out, with why when the Worker refused that one. */
+      failed: readonly Readonly<{ displayName: string; reason?: WorkshopPreviewSkippedIntent['reason'] }>[];
       failure?: WorkshopPreviewUiError;
     }>
   | Readonly<{
@@ -136,6 +140,7 @@ export type WorkshopPreviewMigrationOutcome =
       reason: 'session-changed' | 'read-failed' | 'card-unsupported';
       /** Capture already presented its Tavern or Registry failure. */
       feedbackReported?: boolean;
+      failure?: WorkshopPreviewUiError;
     }>;
 
 export type WorkshopPreviewMigration = Readonly<{

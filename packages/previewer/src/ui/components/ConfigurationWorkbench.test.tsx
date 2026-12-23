@@ -68,6 +68,7 @@ function itemCard(name: string, status?: string): RegExp | string {
 const pendingRead = () => new Promise<never>(() => undefined);
 const entryContent: ConfigurationWorkbenchProps['entryContent'] = {
   loadEntryContent: pendingRead,
+  reportFailure: () => null,
   loadReplacementBody: pendingRead,
   loadRestoreChanges: pendingRead,
 };
@@ -1423,7 +1424,7 @@ describe('ConfigurationWorkbench item details', () => {
         reject: () => reject(new Error('Fixture detail unavailable')),
       });
     });
-    renderWorkbench({ loadNodeDetail });
+    renderWorkbench({ loadNodeDetail, entryContent: { ...entryContent, reportFailure: () => 'Failure ID: fixture' } });
     return loads;
   }
 
@@ -1445,10 +1446,11 @@ describe('ConfigurationWorkbench item details', () => {
     expect(detailTitle(LEIJIE)).toBeInTheDocument();
   });
 
-  it('says when a load fails', async () => {
+  it('says when a load fails and offers its report to copy', async () => {
     const loads = deferredDetails();
     select(QINGYUN);
     await act(async () => loads[0]!.reject());
     expect(screen.getByRole('alert')).toHaveTextContent(graphT('details_temporarily_unavailable'));
+    expect(screen.getByRole('button', { name: 'Copy error' })).toBeInTheDocument();
   });
 });
