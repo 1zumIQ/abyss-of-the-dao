@@ -673,6 +673,22 @@ function ResetView({
   );
 }
 
+/** The books a prepared reset leaves in place, named inside its confirmation. */
+function KeptWorldbooks({
+  records,
+  t,
+}: Readonly<{ records: readonly WorkshopTavernInstallationRecordV1[]; t: Translate }>) {
+  const label = useId();
+  return (
+    <>
+      <p className={styles.intro} id={label}>{t('reset.kept', { count: records.length })}</p>
+      <ul aria-labelledby={label} className={styles.keptNames}>
+        {records.map((record) => <li key={record.handle}>{recordMeta(record, t)}</li>)}
+      </ul>
+    </>
+  );
+}
+
 function GlobalResetView({
   busy,
   onReset,
@@ -784,6 +800,8 @@ export function TavernMigrationSection({
   const activeView = visibleViews.includes(view) ? view : 'installations';
   const progress = phaseText(state, t);
   const reset = inspection === null ? null : presentWorkshopReset(inspection, null);
+  const keptByReset = inspection !== null && pending !== null && 'worldbookNames' in pending.prepared.summary
+    ? presentWorkshopReset(inspection, pending.prepared.summary).kept : [];
   const counts: Readonly<Record<View, number | null>> = {
     installations: inspection?.records.length ?? null,
     doctor: inspection === null || doctor === null ? null : problemCount(inspection, doctor),
@@ -938,7 +956,9 @@ export function TavernMigrationSection({
           consequence: t('reset.consequence', { summary: pending === null ? '' : formatPreparedSummary(pending.prepared.summary, t) }),
           irreversibility: t('reset.irreversible'),
         }}
-      />
+      >
+        {keptByReset.length === 0 ? null : <KeptWorldbooks records={keptByReset} t={t} />}
+      </HighRiskConfirmDialog>
       <HighRiskConfirmDialog
         busy={operation.status === 'applying'}
         onConfirm={() => void store.apply()}
