@@ -14,12 +14,17 @@ import {
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
-import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
+import {
+  presentAuthoringFailureNotice,
+  authoringNoticeDetails,
+  type AuthoringFailureNotice,
+  settleAuthoringFailures,
+} from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
-import { pickImageFile } from '../assets/asset-files';
+import { selectedImageFile, selectedImageFiles } from '../assets/asset-files';
 import { ImageLibraryPicker } from '../assets/ImageLibraryPicker';
 import type { EntryImageUpload } from './kinds/behavior';
 import { Tip, TipText } from './kinds/field-ui';
@@ -62,12 +67,6 @@ export interface EntryImagePickerProps<Slot = never> {
   variant?: EntryImagePickerVariant;
 }
 
-/** Every file of a list that may be a supported image. */
-function pickImageFiles(files: ArrayLike<File> | null | undefined): File[] {
-  if (!files) return [];
-  return Array.from(files).filter((file) => pickImageFile([file]) === file);
-}
-
 export function EntryImagePicker<Slot = never>({
   ariaLabel,
   assets,
@@ -101,12 +100,8 @@ export function EntryImagePicker<Slot = never>({
   const [dropPending, setDropPending] = useState(false);
   const [dropProgress, setDropProgress] = useState<number | null>(null);
   const [dropError, setDropError] = useState<FailureMessage | null>(null);
-  const dropErrorDetails = dropError !== null && 'error' in dropError
-    ? workshopAuthoringFailureDetails(dropError.error, 'attach_image')
-    : null;
-  const uploadErrorDetails = uploadError !== null && 'error' in uploadError
-    ? workshopAuthoringFailureDetails(uploadError.error, 'attach_image')
-    : null;
+  const dropErrorDetails = authoringNoticeDetails(dropError, 'attach_image');
+  const uploadErrorDetails = authoringNoticeDetails(uploadError, 'attach_image');
   const renderedDropError = presentAuthoringFailureNotice(dropError, messages, locale);
   const renderedUploadError = presentAuthoringFailureNotice(uploadError, messages, locale);
   const uploadPendingRef = useRef(false);
@@ -161,7 +156,7 @@ export function EntryImagePicker<Slot = never>({
           uploaded.push(assetId);
         }
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           if (mountedRef.current) setUploadError({ error, fallbackKey: 'fields.pickerUploadFailed' });
         })),
@@ -194,7 +189,7 @@ export function EntryImagePicker<Slot = never>({
         onChangeRef.current(assetId, droppedOn);
         yield* awaitPort(onDirectUploadChangeRef.current?.());
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           if (!mountedRef.current) return;
           setDropError({ error, fallbackKey: 'entryimagepicker.imageUploadFailed' });
@@ -225,7 +220,7 @@ export function EntryImagePicker<Slot = never>({
     dropDepth.current = 0;
     setDropActive(false);
     if (!onQuickUpload || disabled || dropPending) return;
-    const picked = pickImageFile(event.dataTransfer.files);
+    const picked = selectedImageFile(event.dataTransfer.files);
     if (!picked) return;
     void uploadDropped(picked);
   }
@@ -356,7 +351,7 @@ export function EntryImagePicker<Slot = never>({
             {uploadErrorDetails ? <FailureDetails {...uploadErrorDetails} compact /> : null}
           </div>
         ) : null}
-        onUpload={onQuickUpload ? (files, folder) => void uploadFiles(pickImageFiles(files), folder) : undefined}
+        onUpload={onQuickUpload ? (files, folder) => void uploadFiles(selectedImageFiles(files), folder) : undefined}
         onConfirm={confirm}
         onCloseAutoFocus={(event) => {
           event.preventDefault();

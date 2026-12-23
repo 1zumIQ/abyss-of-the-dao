@@ -81,13 +81,19 @@ import { useDraftAssets } from '../use-draft-assets';
 import {
   assetPathError,
   formatBytes,
-  pickImageFile,
+  selectedImageFiles,
   styleNameError,
   stylePathForName,
 } from './asset-files';
 import { uploadTarget } from './image-library';
 import { ImageLibrary } from './ImageLibrary';
-import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
+import {
+  authoringNoticeDetails,
+  presentAuthoringFailureNotice,
+  settleAuthoringFailures,
+  workshopAuthoringFailureDetails,
+  type AuthoringFailureNotice,
+} from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
@@ -332,9 +338,7 @@ export function AssetStylesWorkspace({
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
   const [uploadOutcome, setUploadOutcome] = useState<Readonly<{ kind: 'ok' | 'error'; text: FailureMessage }> | null>(null);
   const uploadMessage = presentAuthoringFailureNotice(uploadOutcome?.text ?? null, messages, locale);
-  const uploadFailureDetails = uploadOutcome?.kind === 'error' && 'error' in uploadOutcome.text
-    ? workshopAuthoringFailureDetails(uploadOutcome.text.error, 'attach_image')
-    : null;
+  const uploadFailureDetails = authoringNoticeDetails(uploadOutcome?.text ?? null, 'attach_image');
   const [createStyleOpen, setCreateStyleOpen] = useState(false);
   const [selectedStylePath, setSelectedStylePath] = useState(selectedStyle?.path ?? '');
   const [loadedStyle, setLoadedStyle] = useState(selectedStyle);
@@ -345,6 +349,9 @@ export function AssetStylesWorkspace({
   const presentMessage = (failure: FailureMessage | null) => presentAuthoringFailureNotice(failure, messages, locale);
   const renderedWorkspaceMessage = presentMessage(workspaceMessage);
   const renderedAssetDialogError = presentMessage(assetDialogError);
+  const workspaceDetails = authoringNoticeDetails(workspaceMessage, 'get_style');
+  const assetDialogDetails = authoringNoticeDetails(assetDialogError, 'rename_draft_asset');
+  const assetDialogReport = assetDialogDetails ? <FailureDetails {...assetDialogDetails} /> : null;
   const [pendingAction, setPendingAction] = useState<'upload' | 'asset' | 'style' | null>(null);
   const [renameTarget, setRenameTarget] = useState<Asset | null>(null);
   const [deleteTargets, setDeleteTargets] = useState<readonly Asset[]>([]);
@@ -392,10 +399,10 @@ export function AssetStylesWorkspace({
     if (!styleOrderPending) return Effect.void;
     return Effect.sleep(WORKSHOP_AUTOSAVE_DEBOUNCE_MS).pipe(Effect.andThen(Effect.sync(() => {
       // The save outlives this wait: the saving state it publishes must not cancel it.
-      fork(portStep(() => styleListController.flush()).pipe(Effect.catch(() => Effect.sync(() => {
+      fork(portStep(() => styleListController.flush()).pipe(Effect.catch((error) => Effect.sync(() => {
         // The failure is handled here: the list returns to the order the server
-        // keeps and the workspace says so. The coordinator has already shown the
-        // failed save in the save status.
+        // keeps, which clears the failed save from the save status, so the
+        // workspace's message carries its report.
         const byPath = new Map(styleItems.map((style) => [style.path, style]));
         const savedOrder = savedStyleOrderRef.current;
         const currentPaths = styleItems.map((style) => style.path);
@@ -407,7 +414,10 @@ export function AssetStylesWorkspace({
         if (differs && restored.length === byPath.size) {
           styleListController.update(restored);
         }
-        setWorkspaceMessage({ messageKey: "assetstylesworkspace.cssOrderCouldNotBeSavedTheLastSaved" });
+        setWorkspaceMessage({
+          messageKey: "assetstylesworkspace.cssOrderCouldNotBeSavedTheLastSaved",
+          details: workshopAuthoringFailureDetails(error, 'reorderStyles'),
+        });
       }))), { runner });
     })));
   }, [runner, styleListController, styleListController.snapshot.generation, styleOrderPending, styleItems]);
@@ -430,7 +440,7 @@ export function AssetStylesWorkspace({
       setUploadOutcome(null);
       yield* upload.pipe(
         Effect.andThen(Effect.sync(() => { setUploadOutcome({ kind: 'ok', text: { messageKey: uploaded } }); })),
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setUploadOutcome({
             kind: 'error',
@@ -447,7 +457,7 @@ export function AssetStylesWorkspace({
 
   /** Upload images one at a time; each new one gets a free path in the chosen folder. A failure stops the rest. */
   function uploadImages(files: readonly File[], folder: string) {
-    const images = files.filter((file) => pickImageFile([file]) !== null);
+    const images = selectedImageFiles(files);
     if (images.length === 0 || pendingAction) return;
     const total = images.length;
     return runUpload(Effect.gen(function* () {
@@ -468,7 +478,7 @@ export function AssetStylesWorkspace({
   }
 
   function replaceImage(asset: Asset, file: File) {
-    if (pendingAction || pickImageFile([file]) === null) return;
+    if (pendingAction) return;
     return runUpload(Effect.gen(function* () {
       setUploadProgress({ index: 0, total: 1, percent: 0 });
       yield* awaitPort(assetController.attachImage({
@@ -506,9 +516,9 @@ export function AssetStylesWorkspace({
         ));
         setRenameTarget(null);
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
-          setAssetDialogError({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeRenamed" });
+          setAssetDialogError({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeRenamed", operation: 'rename_draft_asset' });
         })),
         Effect.ensuring(Effect.sync(() => {
           setPendingAction(null);
@@ -539,9 +549,9 @@ export function AssetStylesWorkspace({
           setDeleteTargets(targets.slice(index + 1));
         }
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
-          setAssetDialogError({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeDeleted" });
+          setAssetDialogError({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeDeleted", operation: 'delete_draft_asset' });
         })),
         Effect.ensuring(Effect.sync(() => {
           setPendingAction(null);
@@ -565,9 +575,9 @@ export function AssetStylesWorkspace({
         setCreateStyleOpen(false);
         yield* awaitPort(selectStyle(canonicalPath, false));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
-          setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.cssCouldNotBeCreated" });
+          setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.cssCouldNotBeCreated", operation: 'createStyle' });
         })),
         Effect.ensuring(Effect.sync(() => {
           setPendingAction(null);
@@ -595,8 +605,10 @@ export function AssetStylesWorkspace({
           setSelectedStylePath(stylePath);
         }
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
+          // A later choice owns the message.
+          if (requestSequence !== styleRequestSequence.current) return;
           setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.cssCouldNotBeLoaded" });
         })),
         Effect.ensuring(Effect.sync(() => {
@@ -682,7 +694,9 @@ export function AssetStylesWorkspace({
                 </FeedbackHint>
               ) : null}
               {renderedWorkspaceMessage ? (
-                <FeedbackHint label={translateCopy("assetstylesworkspace.imagesAndStyles")} message={renderedWorkspaceMessage} />
+                <FeedbackHint label={translateCopy("assetstylesworkspace.imagesAndStyles")} message={renderedWorkspaceMessage}>
+                  {workspaceDetails ? <FailureDetails {...workspaceDetails} /> : null}
+                </FeedbackHint>
               ) : null}
               <div className="c-segmented" role="group" aria-label={translateCopy("assetstylesworkspace.show")}>
                 <button type="button" className="c-segmented__item" aria-pressed={tab === 'images'} onClick={() => showTab('images')}>
@@ -826,6 +840,7 @@ export function AssetStylesWorkspace({
           confirmLabel={translateCopy("assetcardcontent.changePath")}
           busy={pendingAction === 'asset'}
           error={renderedAssetDialogError}
+          errorDetails={assetDialogReport}
           validate={(value) => {
             const trimmed = value.trim();
             if (trimmed === renameTarget?.path) return translateCopy("assetstylesworkspace.thePathHasNotChanged");
@@ -846,6 +861,7 @@ export function AssetStylesWorkspace({
           destructive
           busy={pendingAction === 'asset'}
           error={renderedAssetDialogError}
+          errorDetails={assetDialogReport}
           onConfirm={() => void confirmDelete()}
         />
       </section>

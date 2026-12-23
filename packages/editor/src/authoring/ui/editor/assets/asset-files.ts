@@ -51,6 +51,22 @@ export function pickImageFile(files: ArrayLike<File> | null | undefined): File |
   return unlabelled;
 }
 
+/**
+ * The files of an author's selection to upload: those that may be images, or
+ * the first file when none may be, so the upload reads it and says why it is
+ * refused. Choosing nothing stays nothing.
+ */
+export function selectedImageFiles(files: ArrayLike<File> | null | undefined): File[] {
+  const selected = Array.from(files ?? []);
+  const images = selected.filter((file) => pickImageFile([file]) !== null);
+  return images.length > 0 ? images : selected.slice(0, 1);
+}
+
+/** {@link selectedImageFiles} for a surface that takes one image. */
+export function selectedImageFile(files: ArrayLike<File> | null | undefined): File | null {
+  return pickImageFile(files) ?? files?.[0] ?? null;
+}
+
 export function formatBytes(value: number): string {
   if (value < 1024) return `${value} B`;
   if (value < 1024 ** 2) return `${(value / 1024).toFixed(1)} KiB`;
