@@ -915,9 +915,8 @@ export function syncImageAssetsWithSummary({
     const processEntry = (entry: UniqueSourceEntry): Effect.Effect<void> => {
       const displayName = `${IMAGE_NAMESPACE}/${entry.representativeName}`;
       return syncEntry(entry, displayName).pipe(
-        // Every way one source fails, a thrown one included, is that source's
-        // reported failure; the others still sync, and the run reports it.
-        Effect.catchDefect(Effect.fail),
+        // One source's failure is reported with the summary while the others
+        // still sync. A bug stops the run with its own stack.
         Effect.catch((error) => Effect.sync(() => {
           failures.push(
             `${entry.representativeName}: ${error instanceof Error ? error.message : String(error)}`,

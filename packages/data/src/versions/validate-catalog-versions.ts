@@ -359,6 +359,7 @@ function isInsideGitWorkTree(projectRoot: string): boolean {
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
     ).trim() === 'true';
   } catch {
+    // Git exits with an error outside a work tree.
     return false;
   }
 }
@@ -372,6 +373,7 @@ function isGitTracked(projectRoot: string, pathname: string): boolean {
     );
     return true;
   } catch {
+    // Git exits with an error for an untracked file.
     return false;
   }
 }
