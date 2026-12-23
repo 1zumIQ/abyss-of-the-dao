@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./messages": "./src/messages.ts",
     "./loader": "./src/entrypoint/loader-core.ts",
     "./loader/preview-diagnostics": "./src/entrypoint/preview-diagnostics/controller.ts",
     "./loader/preview-diagnostics/marker": "./src/entrypoint/preview-diagnostics/marker.ts",

@@ -12,7 +12,7 @@ import {
 import { StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { diagnosticsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
@@ -38,8 +38,7 @@ const changeImageDialog = t('fields.changeImage');
 const dropZone = new RegExp(tAssets('imagepicker.dropImage'), 'u');
 const useImage = tAssets('imagepicker.useThisImage');
 const close = translate(uiMessages, 'en', 'close');
-// @daoyuan/ui keeps the diagnostics catalog private to its CopyErrorButton.
-const copyError = 'Copy error';
+const copyError = diagnosticsMessages.en.copyDiagnostics;
 
 const draftId = '018f0000-0000-7000-8000-000000000001';
 const alphaId = 'asset_018f0000-0000-7000-8000-000000000002';

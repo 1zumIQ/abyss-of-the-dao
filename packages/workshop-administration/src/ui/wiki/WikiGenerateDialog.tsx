@@ -352,7 +352,7 @@ export function WikiGenerateDialog({
                   <ul className="c-wiki-generate__notes">
                     {skippedParts.length > 0 ? <li>{t('generate.skippedBecause', { reasons: skippedParts.join(' · ') })}</li> : null}
                     {plan.unavailableWorks.length > 0 ? (
-                      <li>{t('generate.someUnavailable', { works: plan.unavailableWorks.join(', ') })}</li>
+                      <li>{t('generate.someUnavailable', { works: plan.unavailableWorks.join(locale === 'zh' ? '、' : ', ') })}</li>
                     ) : null}
                     <li>{plan.entries === 0 ? t('generate.nothing') : t(scope === 'missing' ? 'generate.follow' : 'generate.followReview')}</li>
                   </ul>
@@ -372,7 +372,7 @@ export function WikiGenerateDialog({
             <Button disabled={starting || plan === null || plan.entries === 0 || plan.overflow} type="submit">
               {starting
                 ? t('generate.starting')
-                : t('generate.confirm', { count: number(plan?.entries ?? 0) })}
+                : t(plan?.entries === 1 ? 'generate.confirmOne' : 'generate.confirm', { count: number(plan?.entries ?? 0) })}
             </Button>
           </WorkshopOverlayFooter>
         </form>

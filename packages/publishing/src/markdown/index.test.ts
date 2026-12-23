@@ -383,7 +383,7 @@ describe('Workshop entry Markdown', () => {
       '',
       `- [Lin](https://dao.example.com/vws/characters/${uuid}): [Markdown](https://dao.example.com/md/vws/characters/${uuid})`,
     ].join('\n'));
-    expect(markdown).toContain('## Workshop Lore\n\n- [Workshop Lore](https://dao.example.com/vws/lore)');
+    expect(markdown).toContain('## Workshop lore\n\n- [Workshop lore](https://dao.example.com/vws/lore)');
     expect(markdown).toContain('- [Package Lore](https://dao.example.com/vws/lore?package=dlc%3Adaoyuan.template_character)');
     expect(markdown).toContain('#### Factions\n\n- [Sky Sect](https://dao.example.com/vws/lore/0198c0de-0000-7000-8000-000000000002)');
     expect(markdown).not.toContain('/packages/');

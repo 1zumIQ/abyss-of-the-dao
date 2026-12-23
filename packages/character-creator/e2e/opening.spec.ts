@@ -1,3 +1,4 @@
+import { creatorMessages } from '../src/i18n';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { test, expect, type Page, type Frame, type APIRequestContext, type TestInfo } from '@playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -37,7 +38,10 @@ async function creatorFrame(page: Page): Promise<Frame> {
   let result: Frame | undefined;
   await expect.poll(async () => {
     for (const frame of page.frames()) {
-      if (await frame.getByRole('link', { name: /Reshape Your Fate, return to character and mode|重塑仙缘，返回人物与模式/u }).isVisible().catch(() => false)) { result = frame; return true; }
+      const key = 'Reshape Your Fate, return to character and mode';
+      const title = frame.getByRole('link', { name: creatorMessages.en[key] })
+        .or(frame.getByRole('link', { name: creatorMessages.zh[key] }));
+      if (await title.isVisible().catch(() => false)) { result = frame; return true; }
     }
     return false;
   }).toBe(true);
@@ -161,7 +165,7 @@ test('real creator selects uninstalled directory sources and reuses one director
   await creator.getByRole('searchbox', { name: '搜索预设', exact: true }).fill('青丘');
   // Keyboard activation also covers the gallery after its filtered iframe height changes.
   await creator.getByRole('article').filter({ has: creator.getByRole('heading', { name: '青丘来客', exact: true }) })
-    .getByRole('button', { name: '载入开局', exact: true }).press('Enter');
+    .getByRole('button', { name: creatorMessages.zh['Load opening'], exact: true }).press('Enter');
   await expect(creator.getByRole('textbox', { name: /姓名/u }).first()).toHaveValue('林青');
   await expect(creator.getByRole('button', { name: '普通', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await creator.getByRole('button', { name: '简单', exact: true }).press('Enter');

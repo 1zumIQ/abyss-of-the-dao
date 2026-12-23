@@ -1,3 +1,4 @@
+import { tavernText } from '../messages';
 import { IDBFactory } from 'fake-indexeddb';
 import { runInNewContext } from 'node:vm';
 import { workshopCharacterPoolReplaceString } from '@daoyuan/domain/tavern/character-regex-contract';
@@ -1401,7 +1402,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       await host.events.emit('chat_id_changed', page.chatId);
       expect(changes).toEqual(['chat-1']);
       expect(toasts).toEqual([{
-        message: expect.stringContaining('Click here to refresh'),
+        message: expect.stringContaining(tavernText('Changes saved, but the chat was not refreshed. Click here to refresh it so earlier messages use the new Regex rules.')),
         options: expect.objectContaining({ timeOut: 0, onclick: expect.any(Function) }),
       }]);
 

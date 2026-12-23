@@ -121,7 +121,7 @@ describe('ReviewDiffCompact', () => {
     render(<ReviewDiffCompact diff={baseDiff()} />);
 
     const packageTab = screen.getByRole('tab', { name: tabName('diffTabs.workInformation') });
-    const relationsTab = screen.getByRole('tab', { name: tabName('relationchangerow.dependency') });
+    const relationsTab = screen.getByRole('tab', { name: tabName('arealabels.dependenciesAndConflicts') });
     const textTab = screen.getByRole('tab', { name: tabName('diffTabs.text') });
     expect(packageTab).toHaveAttribute('tabindex', '0');
     expect(relationsTab).toHaveAttribute('tabindex', '-1');
@@ -131,7 +131,7 @@ describe('ReviewDiffCompact', () => {
     expect(relationsTab).toHaveFocus();
     expect(relationsTab).toHaveAttribute('aria-selected', 'true');
     expect(packageTab).toHaveAttribute('tabindex', '-1');
-    expect(screen.getByRole('tabpanel')).toHaveAccessibleName(tabName('relationchangerow.dependency'));
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName(tabName('arealabels.dependenciesAndConflicts'));
     expect(screen.getByText('daoyuan.core')).toBeInTheDocument();
 
     fireEvent.keyDown(relationsTab, { key: 'End' });

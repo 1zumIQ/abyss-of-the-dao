@@ -177,7 +177,7 @@ describe('a replacement in the entry editor', () => {
     expect(screen.getByRole('textbox', { name: t('fields.name') })).toBeDisabled();
     expect(screen.getByText(t('fields.fromTheOriginal'))).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: t('fields.nameNote') })).toBeDisabled();
-    expect(screen.getByText(t('replacemententry.retainedImages', { value1: 1 }))).toBeVisible();
+    expect(screen.getByText(t('replacemententry.retainedImagesOne'))).toBeVisible();
     const changes = screen.getByRole('region', { name: t('diff.title') });
     expect(within(changes).getByText(t('diff.noChanges'))).toBeInTheDocument();
     expect(within(changes).getByText(t('diff.empty'))).toBeInTheDocument();

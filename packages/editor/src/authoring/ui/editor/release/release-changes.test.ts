@@ -121,7 +121,7 @@ describe('releaseChangeCategories', () => {
 
   it('lists images by label and README by its size', () => {
     expect(byId('images').rows[0]).toMatchObject({ label: 'Cover', path: '/assets/cover.webp', value: 'assets/cover.webp' });
-    expect(byId('readme').rows[0]).toMatchObject({ label: 'README', path: '/README.md', value: '1,234 bytes' });
+    expect(byId('readme').rows[0]).toMatchObject({ label: 'README', path: '/README.md', value: '1.2 KiB' });
   });
 
   it('reads values as Review does: one line, with escapes and null visible', () => {

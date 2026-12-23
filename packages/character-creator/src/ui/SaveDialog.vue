@@ -270,6 +270,13 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         <button
           type="button"
           class="cc-button"
+          @click="resetRequested = false"
+        >
+          {{ ccText('Keep draft') }}
+        </button>
+        <button
+          type="button"
+          class="cc-button"
           :disabled="disabled"
           @click="emit('reset'); resetRequested = false; emit('close')"
         >

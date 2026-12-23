@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import {
   readErrorReportingPreference,
   writeErrorReportingPreference,
@@ -30,8 +31,8 @@ function describedBy(element: HTMLElement): string {
 
 function renderSwitch(upload: () => Promise<DiagnosticsUploadOutcome>) {
   render(<DiagnosticsDisclosure report={report}><DiagnosticsUploadSwitch upload={upload} /></DiagnosticsDisclosure>);
-  fireEvent.click(screen.getByText('Diagnostics', { selector: 'summary' }));
-  return screen.getByRole('switch', { name: 'Diagnostics' });
+  fireEvent.click(screen.getByText(diagnosticsMessages.en.diagnostics, { selector: 'summary' }));
+  return screen.getByRole('switch', { name: diagnosticsUploadMessages.en.sendAutomatically });
 }
 
 beforeEach(() => {
@@ -53,16 +54,16 @@ describe('diagnostics upload switch', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     expect(describedBy(toggle)).toMatch(/Sends this error now.*may be private/u);
     expect(upload).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toBeTruthy();
 
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     expect(readErrorReportingPreference().enabled).toBe(true);
-    expect(screen.getByText('Sending…')).toBeTruthy();
+    expect(screen.getByText(diagnosticsUploadMessages.en.sending)).toBeTruthy();
 
     await act(async () => { pending.resolve('sent'); });
     expect(upload).toHaveBeenCalledOnce();
-    expect(screen.getByText(/^sent\./iu)).toBeTruthy();
+    expect(screen.getByText(diagnosticsUploadMessages.en.sent)).toBeTruthy();
   });
 
   it('sends on arrival when reporting is already on', async () => {
@@ -71,7 +72,7 @@ describe('diagnostics upload switch', () => {
     const toggle = renderSwitch(upload);
 
     expect(toggle.getAttribute('aria-checked')).toBe('true');
-    expect(await screen.findByText(/already recorded/iu)).toBeTruthy();
+    expect(await screen.findByText(diagnosticsUploadMessages.en.recorded)).toBeTruthy();
     expect(upload).toHaveBeenCalledOnce();
   });
 
@@ -83,7 +84,7 @@ describe('diagnostics upload switch', () => {
     const toggle = renderSwitch(upload);
 
     fireEvent.click(toggle);
-    expect(await screen.findByText(/couldn’t send.*copy the diagnostics/iu)).toBeTruthy();
+    expect(await screen.findByText(diagnosticsUploadMessages.en.failed)).toBeTruthy();
     expect(document.body.textContent).not.toContain('private reporter failure');
     expect(warned).toHaveBeenCalledOnce();
     expect(JSON.stringify(warned.mock.calls)).not.toContain('private reporter failure');
@@ -92,7 +93,7 @@ describe('diagnostics upload switch', () => {
     expect(readErrorReportingPreference().enabled).toBe(false);
     expect(screen.queryByText(/couldn’t send/iu)).toBeNull();
     fireEvent.click(toggle);
-    expect(await screen.findByText(/^sent\./iu)).toBeTruthy();
+    expect(await screen.findByText(diagnosticsUploadMessages.en.sent)).toBeTruthy();
     expect(upload).toHaveBeenCalledTimes(2);
   });
 
@@ -105,7 +106,7 @@ describe('diagnostics upload switch', () => {
     await act(async () => { pending.resolve('sent'); });
 
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(screen.queryByText(/^sent\./iu)).toBeNull();
+    expect(screen.queryByText(diagnosticsUploadMessages.en.sent)).toBeNull();
   });
 
   it('keeps reporting off and explains why when the setting cannot be saved', () => {
@@ -115,7 +116,7 @@ describe('diagnostics upload switch', () => {
 
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByText(/couldn’t save/iu)).toBeTruthy();
+    expect(screen.getByText(diagnosticsUploadMessages.en.notSaved)).toBeTruthy();
     expect(upload).not.toHaveBeenCalled();
   });
 });
@@ -132,7 +133,7 @@ describe('failure upload switch', () => {
   it('offers the switch and sends the failure in view when the deployment can send', async () => {
     const upload = vi.fn(async (): Promise<DiagnosticsUploadOutcome> => 'sent');
     render(<DiagnosticsUploadAvailability available><FailureUploadSwitch upload={upload} /></DiagnosticsUploadAvailability>);
-    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Diagnostics' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: diagnosticsUploadMessages.en.sendAutomatically })); });
     expect(upload).toHaveBeenCalledOnce();
     expect(readErrorReportingPreference().enabled).toBe(true);
   });

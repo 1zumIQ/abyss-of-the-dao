@@ -94,7 +94,7 @@ export function RetractedNotice({ retracted }: Pick<RetractionState, 'retracted'
   const copy = useTranslations(messages);
   const number = useAdministrationNumberFormat();
   return retracted === null ? null
-    : <p className="c-workshop-notice" data-tone="success" role="status">{copy('retracted', { count: number(retracted) })}</p>;
+    : <p className="c-workshop-notice" data-tone="success" role="status">{retracted === 1 ? copy('retractedOne') : copy('retracted', { count: number(retracted) })}</p>;
 }
 
 /** Confirms a retraction; an unconfirmed failure says so, because some messages may be gone. */

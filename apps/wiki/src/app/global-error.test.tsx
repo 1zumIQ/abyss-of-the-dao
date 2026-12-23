@@ -1,3 +1,4 @@
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { act, fireEvent, waitFor, within } from '@testing-library/react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -51,7 +52,7 @@ it('reports the root failure and offers retry and diagnostics in the saved local
       expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('render_root failed'), error);
     });
     fireEvent.click(await page.findByText('诊断信息'));
-    expect(page.getByRole('button', { name: '复制诊断信息' })).toBeEnabled();
+    expect(page.getByRole('button', { name: diagnosticsMessages.zh.copyDiagnostics })).toBeEnabled();
     expect(page.queryByRole('switch')).not.toBeInTheDocument();
   } finally {
     await act(() => root.unmount());
@@ -70,8 +71,8 @@ it('sends the root failure from its diagnostics when the user turns on reporting
     });
 
     const page = within(document.body);
-    fireEvent.click(await page.findByText('Diagnostics', { selector: 'summary' }));
-    const toggle = page.getByRole('switch', { name: 'Diagnostics' });
+    fireEvent.click(await page.findByText(diagnosticsMessages.en.diagnostics, { selector: 'summary' }));
+    const toggle = page.getByRole('switch', { name: diagnosticsUploadMessages.en.sendAutomatically });
     expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
     expect(toggle).toBeChecked();
@@ -94,7 +95,7 @@ it('shows the render digest of a server-rendered root failure instead of a brows
     });
 
     const page = within(document.body);
-    fireEvent.click(await page.findByText('Diagnostics', { selector: 'summary' }));
+    fireEvent.click(await page.findByText(diagnosticsMessages.en.diagnostics, { selector: 'summary' }));
     expect(page.getByText(new RegExp(`Render digest: ${renderDigest}`, 'u'))).toBeVisible();
     expect(page.queryByText(/Diagnostic ID/u)).not.toBeInTheDocument();
   } finally {

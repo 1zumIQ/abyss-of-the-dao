@@ -150,7 +150,7 @@ describe('Workshop Tavern bootstrap URL', () => {
     }
   });
 
-  it('reports one rejection once and shows its ID on every path that meets it', async () => {
+  it('reports one rejection once and copies its ID from each recovery notice', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     let open!: () => void;
     vi.mocked(registerWorkshopOpenButtonEvent).mockImplementationOnce((_source, listener) => {
@@ -158,7 +158,10 @@ describe('Workshop Tavern bootstrap URL', () => {
       return () => undefined;
     });
     const toastError = vi.fn();
-    Reflect.set(window, 'toastr', { error: toastError });
+    const writeText = vi.fn(async (_report: string) => {});
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    Reflect.set(window, 'toastr', { error: toastError, success: vi.fn() });
 
     try {
       runWorkshopTavernBootstrap({
@@ -175,8 +178,16 @@ describe('Workshop Tavern bootstrap URL', () => {
       const bootstrapLines = consoleError.mock.calls.filter(([line]) => String(line).includes('bootstrap'));
       expect(bootstrapLines).toHaveLength(1);
       const failureId = /[0-9a-f]{32}/.exec(String(bootstrapLines[0]![0]))?.[0];
-      for (const [message] of toastError.mock.calls) expect(String(message)).toContain(failureId);
+      expect(failureId).toBeDefined();
+      for (const [message, , options] of toastError.mock.calls) {
+        expect(String(message)).not.toContain(failureId);
+        options.onclick();
+      }
+      expect(writeText).toHaveBeenCalledTimes(3);
+      for (const [report] of writeText.mock.calls) expect(report).toContain(failureId);
     } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
       Reflect.deleteProperty(window, 'toastr');
       consoleError.mockRestore();
     }

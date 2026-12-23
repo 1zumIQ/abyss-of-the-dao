@@ -1,6 +1,6 @@
 'use client';
 
-import { defineMessages } from '@daoyuan/i18n/core';
+import { diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 import type { BrowserFailureUpload } from '@daoyuan/monitoring/browser-failure-channel';
 import {
@@ -36,33 +36,6 @@ export function DiagnosticsUploadAvailability({ available, children }: Readonly<
 }>) {
   return <DiagnosticsUploadAvailableContext.Provider value={available}>{children}</DiagnosticsUploadAvailableContext.Provider>;
 }
-
-const diagnosticsUploadMessages = defineMessages({
-  en: {
-    sendAutomatically: 'Diagnostics',
-    sendsThisError: 'Sends this error now, then future errors from this browser.',
-    reportContents: 'Reports include error details, stack traces, browser and Tavern versions, and related settings or content excerpts, which may be private.',
-    sending: 'Sending…',
-    sent: 'Sent. Mention the diagnostic ID when reporting.',
-    recorded: 'Already recorded. Future errors from this browser will be sent.',
-    failed: 'Couldn’t send. Copy the diagnostics instead.',
-    unavailable: 'Reporting can’t start in this browser. Copy the diagnostics instead.',
-    unconfirmed: 'Couldn’t confirm sending. Copy the diagnostics when reporting.',
-    notSaved: 'Couldn’t save setting. Reporting stays off on this page.',
-  },
-  zh: {
-    sendAutomatically: '诊断信息',
-    sendsThisError: '立即发送此错误，之后也发送此浏览器中的错误。',
-    reportContents: '报告包含错误详情、调用栈、浏览器和酒馆版本，以及相关设置或内容片段（可能含私人内容）。',
-    sending: '发送中…',
-    sent: '已发送。反馈时请提供诊断 ID。',
-    recorded: '服务器已记录。之后此浏览器中的错误将自动发送。',
-    failed: '发送失败，请改为复制诊断信息。',
-    unavailable: '此浏览器无法启动报告，请改为复制诊断信息。',
-    unconfirmed: '无法确认是否已发送。反馈时请附上诊断信息。',
-    notSaved: '无法保存设置，此页面不会发送报告。',
-  },
-});
 
 /**
  * Error-screen shortcut to the origin-wide diagnostics opt-in that the settings

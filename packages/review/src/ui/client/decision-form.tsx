@@ -347,7 +347,7 @@ export function ReviewDecisionForm({
                   ? translateCopy("reviewdecisionform.rejecting")
                   : committedAction === 'reject'
                     ? translateCopy("reviewdecisionform.rejectionDecisionSaved")
-                    : translateCopy("reviewdecisionform.confirmRejection")}
+                    : translateCopy("reviewdecisionform.rejectAndRequestRevisions")}
               </Button>
             </div>
           </form>

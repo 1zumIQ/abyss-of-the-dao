@@ -145,7 +145,7 @@ export function WikiQueue({
         select(new Set());
         setNotice(reloadedAdministrationNotice(
           yield* awaitPort(outcome.reloaded),
-          { tone: 'success', text: selectMessage(messages, 'queue.reviewed', { count: number(outcome.value) }) },
+          { tone: 'success', text: selectMessage(messages, outcome.value === 1 ? 'queue.reviewedOne' : 'queue.reviewed', { count: number(outcome.value) }) },
           { reloadFailed: selectMessage(messages, 'queue.reloadFailed'), report: WIKI_BULK_ACTION_REPORT },
         ));
       } else if (outcome.status !== 'ignored') {
@@ -212,7 +212,7 @@ export function WikiQueue({
           value={query.model ?? ''}
         />
         <span className="c-admin-toolbar__count" role="status">
-          {t('queue.total', { count: number(view.total) })}
+          {t(view.total === 1 ? 'queue.totalOne' : 'queue.total', { count: number(view.total) })}
         </span>
       </AdministrationToolbar>
 
@@ -398,7 +398,7 @@ export function WikiQueue({
           context: t('queue.hideTargetContext'),
           cover: { icon: <EyeOff aria-hidden="true" />, tone: 'ink' },
         }}
-        title={t('queue.hideTitle', { count: number(selectionCount) })}
+        title={t(selectionCount === 1 ? 'queue.hideTitleOne' : 'queue.hideTitle', { count: number(selectionCount) })}
       />
 
       <WikiGenerateDialog
@@ -410,7 +410,7 @@ export function WikiQueue({
         }}
         onStarted={(pages) => {
           select(new Set());
-          setNotice({ tone: 'success', text: selectMessage(messages, 'generate.started', { count: number(pages) }) });
+          setNotice({ tone: 'success', text: selectMessage(messages, pages === 1 ? 'generate.startedOne' : 'generate.started', { count: number(pages) }) });
           void onReadModelChanged?.();
         }}
         open={generateOpen || regenerating}

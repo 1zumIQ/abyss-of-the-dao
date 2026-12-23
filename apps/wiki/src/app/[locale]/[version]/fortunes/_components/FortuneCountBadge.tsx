@@ -8,5 +8,5 @@ import { Badge } from '@daoyuan/ui/badge';
 export function FortuneCountBadge() {
   const t = useTranslations(messages);
   const { data } = useFortunePage();
-  return <Badge variant="outline">{data.stats.fortuneCount} {t('fortunes')}</Badge>;
+  return <Badge variant="outline">{data.stats.fortuneCount} {t(data.stats.fortuneCount === 1 ? 'fortuneOne' : 'fortunes')}</Badge>;
 }

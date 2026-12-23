@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
 import { createRscRequestUrl } from 'vinext/internal/server/app-rsc-cache-busting';
+import { wikiGallery } from './fixtures/app-copy';
 import { waitForSettledPage } from './fixtures/settle';
 
 type RscRequest = {
@@ -217,7 +218,7 @@ test.describe('production Wiki prefetch budget', { tag: '@production-artifact' }
     const beforeGalleryWeekId = getPreviousBeijingWeekId(new Date());
     await page.goto('/v53');
     const afterGalleryWeekId = getPreviousBeijingWeekId(new Date());
-    await expect(page.getByRole('heading', { name: "Daoyuan character catalog" })).toBeVisible();
+    await expect(page.getByRole('heading', { name: wikiGallery('daoyuanCharacterCatalog') })).toBeVisible();
     const rankingsHref = await page.getByRole('link', { name: "Rankings" }).getAttribute('href');
     expect([
       `/applause/rankings/weekly/${beforeGalleryWeekId}`,

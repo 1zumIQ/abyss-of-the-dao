@@ -75,7 +75,9 @@ describe('ShareButton', () => {
 
     await user.click(screen.getByRole('button', { name: t('share') }));
     await user.type(screen.getByPlaceholderText(t('optionalShareMessage')), '秘密内容');
-    await user.click(screen.getByRole('button', { name: t('shareToDiscord') }));
+    const copyButton = screen.getByRole('button', { name: t('shareToDiscord') });
+    expect(copyButton).toHaveAttribute('title', t('shareToDiscord'));
+    await user.click(copyButton);
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('[苏媚 - Daoyuan WIKI](https://example.test/share/abc123xyz)'));
     expect(screen.getByText(t('shareLinkCopied'))).toBeInTheDocument();

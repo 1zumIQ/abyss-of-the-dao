@@ -183,7 +183,10 @@ function Details({ body }: BodyProps) {
         {body.classification === null ? null : (
           <Fact label={t('details.questionSet')}><code className="c-mono">{body.classification.questionSetId}</code></Fact>
         )}
-        <Fact label={t('details.threshold')}>{formatScore(configuration.agentBypassThreshold)}</Fact>
+        <Fact label={t('details.threshold')}>
+          {formatScore(configuration.agentBypassThreshold)}
+          <small className="c-hint">{t('flow.scoreHelp')}</small>
+        </Fact>
         <Fact label={t('details.tools')}>
           {list(configuration.tools.map(({ name, version }) => ({ label: name, value: version })))}
         </Fact>

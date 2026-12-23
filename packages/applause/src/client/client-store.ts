@@ -11,9 +11,6 @@ import * as Fiber from 'effect/Fiber';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
-import { messages } from './messages';
-import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
-
 import {
   APPLAUSE_API_PATHS,
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
@@ -1119,15 +1116,16 @@ export class ApplauseStore implements ApplauseStorePort {
   private emitNotice(
     messageKey: ApplauseNotice['messageKey'],
     writes?: readonly ApplauseWriteRef[],
+    waitSeconds?: number,
   ): void {
     if (writes !== undefined && isActionFailureKey(messageKey)) {
-      this.reportActionFailure(messageKey, writes);
+      this.reportActionFailure(messageKey, writes, waitSeconds);
     }
     const now = this.env.monoNow();
     if (this.lastNotice?.messageKey === messageKey && now - this.lastNotice.atMono < NOTICE_DEDUPE_MS) return;
     this.lastNotice = { messageKey, atMono: now };
     this.noticeSequence += 1;
-    this.notice = { id: this.noticeSequence, messageKey };
+    this.notice = { id: this.noticeSequence, messageKey, ...(waitSeconds ? { retryAfterSeconds: waitSeconds } : {}) };
     this.notifyGlobal();
   }
 
@@ -1210,12 +1208,13 @@ export class ApplauseStore implements ApplauseStorePort {
   private reportActionFailure(
     messageKey: ApplauseActionFailureKey,
     writes: readonly ApplauseWriteRef[],
+    waitSeconds?: number,
   ): void {
     if (writes.length === 0) return;
     const unique = new Map(writes.map((write) => [`${write.characterId}:${write.sequence}`, write]));
     const failure: ApplauseActionFailure = {
       messageKey,
-      message: translate(messages, DEFAULT_LOCALE, messageKey),
+      ...(waitSeconds ? { retryAfterSeconds: waitSeconds } : {}),
       writes: [...unique.values()],
     };
     for (const listener of [...this.actionFailureListeners]) {
@@ -2779,13 +2778,9 @@ export class ApplauseStore implements ApplauseStorePort {
         }
         const unsent = this.unsentWrites();
         this.clearAllOptimistic(false);
-        this.setWriteCooldown(retryAfterSeconds(
-          response,
-          DEFAULT_RATE_COOLDOWN_SECONDS,
-          this.env.wallNow(),
-          APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
-        ));
-        this.emitNotice('applauseTooFast', [...batchWrites(batch), ...unsent]);
+        const waitSeconds = retryAfterSeconds(response, 0, this.env.wallNow(), APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS);
+        this.setWriteCooldown(waitSeconds || DEFAULT_RATE_COOLDOWN_SECONDS);
+        this.emitNotice('applauseTooFast', [...batchWrites(batch), ...unsent], waitSeconds);
       } else if (isServiceStatus(response.status)) {
         // A 5xx does not prove that the script did not commit the batch.
         this.enterServiceCooldown(

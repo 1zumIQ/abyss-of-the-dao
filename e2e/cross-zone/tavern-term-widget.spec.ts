@@ -5,11 +5,14 @@ import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { resolveEmbedFrameCopy } from '@daoyuan/embed/host/frame-copy';
-import { termWidget as widget, workshopAccess as access } from '../fixtures/app-copy';
+import { termWidgetMessages } from '@daoyuan/terms-widget/messages';
+import { messages as accessMessages } from '@daoyuan/workshop-client/access-gate/messages';
 import { copy } from '../fixtures/copy';
 
 // The widget's copy is read in English, the language `serveEnglishTavernHost`
 // gives the fixture host.
+const widget = copy(termWidgetMessages);
+const access = copy(accessMessages);
 const frameCopy = resolveEmbedFrameCopy(null);
 const modal = copy(modalMessages);
 

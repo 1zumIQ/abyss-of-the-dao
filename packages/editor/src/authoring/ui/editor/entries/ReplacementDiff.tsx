@@ -136,7 +136,7 @@ function tokensFor(
   }
   if (field.kind === 'bool') return [plain(value ? t('diff.on') : t('diff.off'), same ? '' : changedClass)];
   if (field.kind === 'images' && Array.isArray(value)) {
-    return [plain(t('diff.imagesCount', { value1: String(value.length) }), same ? '' : changedClass)];
+    return [plain(value.length === 1 ? t('diff.imagesCountOne') : t('diff.imagesCount', { value1: String(value.length) }), same ? '' : changedClass)];
   }
   if (field.kind === 'position') {
     return [plain(positionLabels[Number(value)] ?? asText(value), same ? '' : changedClass)];

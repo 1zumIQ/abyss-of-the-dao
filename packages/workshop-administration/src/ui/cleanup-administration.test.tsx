@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { workshopDataMismatch } from '@daoyuan/workshop-client/data';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -38,10 +39,10 @@ const RETRY = t('cleanupreprocessaction.reprocess');
 const CONFIRM_RETRY = t('cleanupreprocessaction.confirmReprocessing');
 const SCHEDULED = t('cleanupreprocessaction.registered');
 const REPORT_LANE = t('scriptreviewreportcleanupsection.scriptAnalysisReportCleanup');
-/** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
 const diagnosticsCopy = {
-  summary: 'Diagnostics',
-  copy: { en: 'Copy diagnostics', zh: '复制诊断信息' },
+  summary: diagnosticsMessages.en.diagnostics,
+  sendAutomatically: diagnosticsUploadMessages.en.sendAutomatically,
+  copy: { en: diagnosticsMessages.en.copyDiagnostics, zh: diagnosticsMessages.zh.copyDiagnostics },
 } as const;
 
 const fetchMutation = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
@@ -237,7 +238,7 @@ describe('ScriptReviewReportCleanupSection', () => {
       fireEvent.click(await screen.findByText(diagnosticsCopy.summary, { selector: 'summary' }));
       expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.summary }));
+      fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.sendAutomatically }));
 
       await waitFor(() => expect(reporter.reports).toHaveLength(1));
       expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'reprocess_script_review_report_cleanup' });

@@ -1,3 +1,8 @@
+import { translate } from '@daoyuan/i18n/core';
+import { WIKI_SITE_NAME } from '@/platform/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { messages as galleryCopy } from '@/features/gallery/gallery-client-messages';
+import { sharePageMessages } from '../share-page';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/cache', () => import('vinext/shims/cache'));
 import { provider } from '@/tooling/testing/render-with-providers';
@@ -81,8 +86,8 @@ describe('/share/[id] page', () => {
   });
 
   it.each([
-    ['en', '林若悠 lore excerpt - Daoyuan WIKI', '/share/frag123xyz', 'en_US', 'zh_CN'],
-    ['zh', '林若悠 设定片段 - Daoyuan WIKI', '/zh/share/frag123xyz', 'zh_CN', 'en_US'],
+    ['en', formatWikiTitle(translate(sharePageMessages, 'en', 'characterLoreExcerpt', { name: '林若悠' })), '/share/frag123xyz', 'en_US', 'zh_CN'],
+    ['zh', formatWikiTitle(translate(sharePageMessages, 'zh', 'characterLoreExcerpt', { name: '林若悠' })), '/zh/share/frag123xyz', 'zh_CN', 'en_US'],
   ])('generates %s short-share metadata without exposing stored message or fragment text', async (
     locale,
     title,
@@ -113,7 +118,7 @@ describe('/share/[id] page', () => {
         url: pageUrl,
         locale: ogLocale,
         alternateLocale: [alternateOgLocale],
-        siteName: "Daoyuan WIKI",
+        siteName: WIKI_SITE_NAME,
         title,
         description: readyResult.description,
         images: [
@@ -146,7 +151,7 @@ describe('/share/[id] page', () => {
       params: Promise.resolve({ locale: 'en', id: 'frag123xyz' }),
     }));
 
-    await screen.findByText("Daoyuan character catalog");
+    await screen.findByText(galleryCopy.en.daoyuanCharacterCatalog);
     expect(pushMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.pathname).toBe('/share/frag123xyz');

@@ -382,7 +382,7 @@ async function startSelection(user: ReturnType<typeof userEvent.setup>, labels: 
 async function confirmBatchDeletion(user: ReturnType<typeof userEvent.setup>, count: number) {
   await user.click(screen.getByRole('button', { name: t('browser.deleteSelected') }));
   await user.click(within(screen.getByRole('dialog')).getByRole('button', {
-    name: t('entryworkspace.deleteEntries', { value1: count }),
+    name: t(count === 1 ? 'entryworkspace.deleteEntriesOne' : 'entryworkspace.deleteEntries', { value1: count }),
   }));
 }
 
@@ -400,7 +400,7 @@ const importedLore = { entries: { 7: { uid: 7, comment: 'Imported lore', content
 /** Chooses `value` as a file in the open import session, reviews it and appends its one entry. */
 async function appendTavernImport(user: ReturnType<typeof userEvent.setup>, value: unknown) {
   await chooseTavernJson(value);
-  await user.click(screen.getByRole('button', { name: t('tavernimport.confirmAppend', { value1: 1 }) }));
+  await user.click(screen.getByRole('button', { name: t('tavernimport.confirmAppendOne') }));
 }
 
 /** Opens the entry header's more menu (Radix menus open on pointer down) and returns its items. */
@@ -563,7 +563,7 @@ describe('EntryWorkspace bulk deletion', () => {
     await startSelection(user, ['A']);
     await confirmBatchDeletion(user, 1);
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByRole('button', { name: t('entryworkspace.deleteEntries', { value1: 1 }) })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: t('entryworkspace.deleteEntriesOne') })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: t('entryworkspace.selectAllCurrentResults'), hidden: true })).toBeDisabled();
     expect(screen.getByRole('button', { name: t('browser.done'), hidden: true })).toBeDisabled();
     await user.keyboard('{Escape}');
@@ -1363,7 +1363,7 @@ describe('EntryWorkspace ordering coordination', () => {
     openTavernImport();
     await chooseTavernJson(importedLore);
     fireEvent.click(screen.getByRole('button', { name: t('tavernjsonimportsession.replace') }));
-    fireEvent.click(screen.getByRole('button', { name: t('tavernimport.confirmReplace', { value1: 1 }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('tavernimport.confirmReplaceOne') }));
 
     await waitFor(() => expect(api.importEntries).toHaveBeenCalledWith({
       draftId,
@@ -1408,7 +1408,7 @@ describe('EntryWorkspace ordering coordination', () => {
 
     openTavernImport();
     await chooseTavernJson(importedLore);
-    fireEvent.click(screen.getByRole('button', { name: t('tavernimport.confirmAppend', { value1: 1 }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('tavernimport.confirmAppendOne') }));
 
     await waitFor(() => expect(screen.getByRole('alert', { name: t('entryworkspace.importResults') }))
       .toHaveTextContent(t('entryworkspace.theImportWasSubmittedButTheEntryListCould')));

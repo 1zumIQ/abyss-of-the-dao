@@ -8,7 +8,7 @@ import { usePackageInstallationState } from './usePackageInstallationState';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { workshopTavernImportSettledCodec } from '@daoyuan/domain/tavern';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { diagnosticsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { WorkshopTavernApplyController } from './tavern-apply-controller';
@@ -198,7 +198,7 @@ const installText = (key: keyof typeof packageInstallMessages.en, parameters?: M
  * The Tavern apply toast's copy label. Its catalog lives in the panel area, which is no public entry
  * for session code, so the label is spelled out here.
  */
-const COPY_FAILURE_DETAILS = 'Copy failure details';
+const COPY_FAILURE_DETAILS = diagnosticsMessages.en.copyDiagnostics;
 const uiText = (key: keyof typeof uiMessages.en) => translate(uiMessages, 'en', key);
 
 const READY_STATE = workshopPreviewWorkerViewStateSchema.parse({
@@ -2295,10 +2295,7 @@ describe('Workshop preview package migration', () => {
     });
     const toast = await screen.findByRole('alertdialog', { hidden: true });
     for (const text of identifying) expect(toast).toHaveTextContent(text);
-    // Tavern's apply toast words its copy action as the boards do; the migration notices keep the
-    // shared diagnostics label, whose catalog @daoyuan/ui keeps private.
-    const copyLabel = failureStage === 'Tavern capture' ? COPY_FAILURE_DETAILS : 'Copy error';
-    expect(within(toast).getByRole('button', { name: copyLabel, hidden: true })).toBeInTheDocument();
+    expect(within(toast).getByRole('button', { name: COPY_FAILURE_DETAILS, hidden: true })).toBeInTheDocument();
     await act(async () => fireEvent.click(within(toast).getByLabelText(uiText('close'))));
     expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument();

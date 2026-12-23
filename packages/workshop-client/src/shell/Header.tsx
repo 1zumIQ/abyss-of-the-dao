@@ -125,7 +125,7 @@ export function Header({
               onClick={(event) => openAccountSettings(event.currentTarget)}>
               <Settings aria-hidden="true" />
             </button>
-            {embedMode === 'independent' ? <DocumentLink href="/" className="c-topbar__exit" aria-label={translateCopy("workshopheader.returnToDaoyuanWiki")}><BookOpen aria-hidden="true" /><span>WIKI</span><ArrowUpRight aria-hidden="true" /></DocumentLink> : null}
+            {embedMode === 'independent' ? <DocumentLink href="/" className="c-topbar__exit" aria-label={translateCopy("workshopheader.returnToDaoyuanWiki")}><BookOpen aria-hidden="true" /><span>{translateCopy("workshopheader.wiki")}</span><ArrowUpRight aria-hidden="true" /></DocumentLink> : null}
             {brandAccessory ? <div ref={setHeaderActionsTarget} className="c-workshop-header__actions" /> : null}
           </div>
 

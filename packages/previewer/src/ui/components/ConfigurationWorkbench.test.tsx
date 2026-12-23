@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { diagnosticsMessages } from '@daoyuan/ui/messages';
 import { injectionId } from '@daoyuan/content/workshop-identity';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, cleanup as cleanupRender, fireEvent, render, screen, within } from '@testing-library/react';
@@ -1451,6 +1452,6 @@ describe('ConfigurationWorkbench item details', () => {
     select(QINGYUN);
     await act(async () => loads[0]!.reject());
     expect(screen.getByRole('alert')).toHaveTextContent(graphT('details_temporarily_unavailable'));
-    expect(screen.getByRole('button', { name: 'Copy error' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toBeInTheDocument();
   });
 });

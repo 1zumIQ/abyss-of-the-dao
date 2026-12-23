@@ -1,3 +1,8 @@
+import { translate } from '@daoyuan/i18n/core';
+import { WIKI_SITE_NAME } from '@/platform/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { messages as galleryCopy } from '@/features/gallery/gallery-client-messages';
+import { sharePageMessages } from './share-page';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/cache', () => import('vinext/shims/cache'));
 import { provider } from '@/tooling/testing/render-with-providers';
@@ -80,8 +85,8 @@ describe('/share page', () => {
   });
 
   it.each([
-    ['en', '林若悠 lore excerpt - Daoyuan WIKI', ''],
-    ['zh', '林若悠 设定片段 - Daoyuan WIKI', '/zh'],
+    ['en', formatWikiTitle(translate(sharePageMessages, 'en', 'characterLoreExcerpt', { name: '林若悠' })), ''],
+    ['zh', formatWikiTitle(translate(sharePageMessages, 'zh', 'characterLoreExcerpt', { name: '林若悠' })), '/zh'],
   ])('generates %s direct-share metadata while preserving authored content', async (locale, title, prefix) => {
     const pageUrl = `${prefix}/share?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB`;
     const ogImageUrl = `${readyResult.ogImagePath}&lang=${locale}`;
@@ -101,7 +106,7 @@ describe('/share page', () => {
       openGraph: {
         type: 'website',
         url: pageUrl,
-        siteName: "Daoyuan WIKI",
+        siteName: WIKI_SITE_NAME,
         title,
         description: readyResult.description,
         images: [
@@ -134,7 +139,7 @@ describe('/share page', () => {
       searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2', message: 'A+B' }),
     }));
 
-    await screen.findByText("Daoyuan character catalog");
+    await screen.findByText(galleryCopy.en.daoyuanCharacterCatalog);
     expect(pushMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.pathname).toBe('/share');

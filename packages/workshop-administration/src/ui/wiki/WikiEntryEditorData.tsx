@@ -241,6 +241,7 @@ function WikiEntryEditor({
   view,
   reload,
 }: Readonly<{ view: WikiEntryEditorView; reload: () => Promise<unknown> }>) {
+  const { locale } = useLocale();
   const t = useTranslations(messages);
   const [form, setForm] = useState<WikiEntryForm>(() => initialWikiEntryForm(view));
   /** The head this form was loaded from; every command names it as its base. */
@@ -429,12 +430,12 @@ function WikiEntryEditor({
               rows={24}
             />
             {view.head === null ? null : (
-              <FieldDescription>{t('form.images', { count: view.head.images.length })}</FieldDescription>
+              <FieldDescription>{t(view.head.images.length === 1 ? 'form.imagesOne' : 'form.images', { count: view.head.images.length })}</FieldDescription>
             )}
           </Field>
           <div className="c-toolbar">
             <Button disabled={pending || stale} type="submit">
-              {pending ? t('form.saving') : t('form.save')}
+              {pending ? t('form.saving') : t(view.head?.revision.visibility === 'hidden' ? 'form.saveHidden' : 'form.save')}
             </Button>
             {view.head === null ? null : (
               <Button
@@ -461,7 +462,7 @@ function WikiEntryEditor({
           <p className="c-rowlist__id">{view.source.name}</p>
           {view.source.keys.length === 0
             ? null
-            : <p className="c-rowlist__id">{t('source.keys', { keys: view.source.keys.join(', ') })}</p>}
+            : <p className="c-rowlist__id">{t('source.keys', { keys: view.source.keys.join(locale === 'zh' ? '、' : ', ') })}</p>}
           <pre className="c-admin-wiki-source">{view.source.text}</pre>
         </details>
       )}

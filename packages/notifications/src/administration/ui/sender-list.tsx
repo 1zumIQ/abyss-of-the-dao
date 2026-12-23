@@ -79,7 +79,7 @@ export function SenderList({ busy, renderTabs, onAccessFailure, onShowSender }: 
   function askRetractLatest(row: SenderRow, batch: NonNullable<SenderRow['lastBatch']>) {
     retraction.ask({
       target: { type: 'batch', batchId: batch.batchId },
-      heading: copy('retractHeading', { count: number(batch.count) }),
+      heading: batch.count === 1 ? copy('retractHeadingOne') : copy('retractHeading', { count: number(batch.count) }),
       description: copy('retractLastSendDescription', { name: row.sender.name, date: date(batch.sentAt) }),
     });
   }

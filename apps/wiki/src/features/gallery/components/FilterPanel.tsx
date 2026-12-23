@@ -130,7 +130,7 @@ export function FilterPanel(props: FilterPanelProps) {
               </Badge>
               {activeFilterCount > 0 ? (
                 <Badge variant="outline" className="c-filter-panel__active-count">
-                  {activeFilterCount} {t('activeFilters')}</Badge>
+                  {activeFilterCount} {t(activeFilterCount === 1 ? 'activeFilter' : 'activeFilters')}</Badge>
               ) : null}
             </div>
 

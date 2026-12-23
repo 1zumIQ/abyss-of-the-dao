@@ -1,3 +1,4 @@
+import { applauseNoticeText } from '@daoyuan/applause/client/provider';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { translate } from '@daoyuan/i18n/core';
@@ -316,7 +317,7 @@ describe('ApplauseEmbedClient', () => {
           ...owner(1),
           payload: {
             code: 'applause-unconfirmed',
-            message: 'Applause unconfirmed; it may not have counted',
+            message: applauseNoticeText({ messageKey: 'applauseUnconfirmed' }).en,
             retryable: false,
           },
         }),

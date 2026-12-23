@@ -60,11 +60,11 @@ export function isWikiDatasetUnavailableError(error: unknown): boolean {
 const messages = defineMessages({
   en: {
     title: 'Temporarily unavailable',
-    body: 'The Wiki is updating. Try again in a minute.',
+    body: 'The WIKI is updating. Try again in a minute.',
   },
   zh: {
     title: '暂时无法访问',
-    body: '百科正在更新，请稍后重试。',
+    body: '道渊 WIKI 正在更新，请一分钟后重试。',
   },
 });
 

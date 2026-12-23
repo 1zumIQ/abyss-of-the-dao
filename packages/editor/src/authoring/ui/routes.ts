@@ -37,13 +37,13 @@ export type DraftEditorSectionGroup = Readonly<{
 
 /** Canonical editor sections in sidebar order, grouped for navigation. */
 export const EDITOR_SECTIONS: readonly DraftEditorSectionDescriptor[] = [
-  { id: 'basic', label: "Basic information", group: 'content' },
-  { id: 'entries', label: "Content entries", group: 'content' },
-  { id: 'opening-presets', label: "Opening presets", group: 'content' },
-  { id: 'readme', label: 'README', group: 'content' },
-  { id: 'assets', label: "Images and styles", group: 'assets' },
-  { id: 'relations', label: "Dependencies and conflicts", group: 'publish' },
-  { id: 'release', label: "Versions and submission", group: 'publish' },
+  { id: 'basic', label: translate(messages, DEFAULT_LOCALE, 'route.basic'), group: 'content' },
+  { id: 'entries', label: translate(messages, DEFAULT_LOCALE, 'route.entries'), group: 'content' },
+  { id: 'opening-presets', label: translate(messages, DEFAULT_LOCALE, 'route.opening-presets'), group: 'content' },
+  { id: 'readme', label: translate(messages, DEFAULT_LOCALE, 'route.readme'), group: 'content' },
+  { id: 'assets', label: translate(messages, DEFAULT_LOCALE, 'route.assets'), group: 'assets' },
+  { id: 'relations', label: translate(messages, DEFAULT_LOCALE, 'route.relations'), group: 'publish' },
+  { id: 'release', label: translate(messages, DEFAULT_LOCALE, 'route.release'), group: 'publish' },
 ];
 
 export function getEditorSections(locale: Locale = DEFAULT_LOCALE): readonly DraftEditorSectionDescriptor[] {

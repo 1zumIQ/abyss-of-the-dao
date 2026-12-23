@@ -13,6 +13,7 @@ import {
 } from '@daoyuan/applause/client/auth-events';
 import {
   useApplauseCharacterConsumer,
+  useApplauseFailureText,
   useApplauseStore,
   useApplauseStoreReady,
 } from '@daoyuan/applause/client/provider';
@@ -118,6 +119,7 @@ export function ApplauseEmbedClient({
     () => readChannelId() ?? '',
     () => '',
   );
+  const failureText = useApplauseFailureText();
   const { dismissPrompt } = useAuth();
   const parentOriginRef = useRef<string | undefined>(undefined);
   /** The interaction that last applauded each character, for results that settle later. */
@@ -337,9 +339,9 @@ export function ApplauseEmbedClient({
         channelId,
         ownerId: owner.ownerId,
         revision: owner.revision,
-      }, { type: 'error', payload: { ...ACTION_ERRORS[failure.messageKey], message: failure.message } }));
+      }, { type: 'error', payload: { ...ACTION_ERRORS[failure.messageKey], message: failureText(failure) } }));
     }
-  }), [channelId, post, store]);
+  }), [channelId, failureText, post, store]);
 
   const renderTrigger = useCallback(({
     disabled,

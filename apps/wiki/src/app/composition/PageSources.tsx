@@ -22,12 +22,12 @@ import { WorkshopBrowsingGate } from './WorkshopBrowsingGate';
 const messages = defineMessages({
   en: {
     label: 'Sources and formats',
-    viewMarkdown: 'View Markdown', browseSource: 'Browse this source in Markdown',
+    viewMarkdown: 'View Markdown', browseSource: 'Browse Markdown directory',
     versions: 'Game versions', community: 'Community',
   },
   zh: {
     label: '来源与格式',
-    viewMarkdown: '查看 Markdown', browseSource: '以 Markdown 浏览此来源',
+    viewMarkdown: '查看 Markdown', browseSource: '浏览 Markdown 目录',
     versions: '游戏版本', community: '社区',
   },
 });

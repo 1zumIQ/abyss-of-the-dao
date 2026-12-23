@@ -33,13 +33,11 @@ describe('adjustment words', () => {
     expect(versionTransition(versionChange, translator('en'))).toBe('v1.0.0 → v2.0.0');
   });
 
-  it.each([
-    ['en', 'Not installed → v2.0.0', 'Will uninstall v1.0.0'],
-    ['zh', '未安装 → v2.0.0', '将卸载 v1.0.0'],
-  ] as const)('words an installation and an uninstallation, never an activation, in %s', (locale, installing, uninstalling) => {
+  it.each(['en', 'zh'] as const)('words an installation and an uninstallation in %s', (locale) => {
+    const t = translator(locale);
     const added = { ...versionChange, groupId: 'added' as const, beforeVersion: null };
     const removed = { ...versionChange, groupId: 'removed' as const, afterVersion: null };
-    expect(versionTransition(added, translator(locale))).toBe(installing);
-    expect(versionTransition(removed, translator(locale))).toBe(uninstalling);
+    expect(versionTransition(added, translator(locale))).toBe(`${t('not_installed')} → v2.0.0`);
+    expect(versionTransition(removed, translator(locale))).toBe(t('diff.status.uninstallVersion', { version: '1.0.0' }));
   });
 });

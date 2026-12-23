@@ -1,4 +1,5 @@
 import { PUBLISHED_VERSION_KEYS, VERSION_LABELS } from '@daoyuan/content/versioning';
+import { uiMessages } from '@daoyuan/ui/messages';
 import { expect, test } from '@playwright/test';
 import { startMobileControlsFixture } from './fixtures/mobile-controls-server';
 
@@ -67,7 +68,7 @@ for (const app of ['workshop', 'wiki']) {
   test(`${app} mobile navigation and menu controls share the 40px size`, async ({ page }) => {
     await page.goto(app === 'wiki' ? fixture.wikiOrigin : fixture.origin);
     const search = page.getByRole('button', { name: 'Search', exact: true });
-    const trigger = page.getByRole('button', { name: 'Open filters and settings', exact: true });
+    const trigger = page.getByRole('button', { name: uiMessages.en.openSettings, exact: true });
     for (const action of [search, trigger]) {
       await expect(action).toBeVisible();
       expect(await action.boundingBox()).toMatchObject({ width: 40, height: 40 });
@@ -160,7 +161,7 @@ test('mobile version group matches menu rows and folds history without closing t
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`${fixture.wikiOrigin}/?locale=zh`);
   await page.addStyleTag({ content: 'html { font-size: 20px; }' });
-  await page.getByRole('button', { name: '打开筛选与设置菜单', exact: true }).click();
+  await page.getByRole('button', { name: uiMessages.zh.openSettings, exact: true }).click();
   const version = page.getByRole('menuitem', { name: /版本/ });
   const settings = page.getByRole('menuitem', { name: '设置', exact: true });
   const rowGeometry = async (row: typeof version, label: string) => {

@@ -209,7 +209,7 @@ describe('the Wiki queues', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: t('queue.selectEntry', { title: '青云宗' }) }));
     fireEvent.click(screen.getByRole('button', { name: t('queue.hide') }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('heading', { name: t('queue.hideTitle', { count: '1' }) })).toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: t('queue.hideTitleOne', { count: '1' }) })).toBeInTheDocument();
     expect(within(dialog).getByText(
       translate(sharedMessages, 'en', 'moderationreasondialog.count', { count: 0, max: WIKI_HIDE_REASON_MAX_CHARS }),
     )).toBeInTheDocument();
@@ -330,9 +330,9 @@ describe('the Wiki queues', () => {
         },
       });
 
-      fireEvent.click(await screen.findByRole('button', { name: t('generate.confirm', { count: '1' }) }));
+      fireEvent.click(await screen.findByRole('button', { name: t('generate.confirmOne', { count: '1' }) }));
 
-      expect(await screen.findByText(t('generate.started', { count: '1' }))).toBeInTheDocument();
+      expect(await screen.findByText(t('generate.startedOne', { count: '1' }))).toBeInTheDocument();
       const checked = (second: string) => ({
         type: 'entries',
         entries: [{ entryId: entries[0], revisionId: heads[0] }, { entryId: entries[1], revisionId: second }],

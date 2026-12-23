@@ -275,7 +275,7 @@ export function WikiRuns({
           ? { tone: 'error', text: selectMessage(messages, 'runs.retryUnavailable') }
           : reloadedAdministrationNotice(reloaded, {
             tone: 'success',
-            text: selectMessage(messages, 'runs.retried', { count: String(started) }),
+            text: selectMessage(messages, started === 1 ? 'runs.retriedOne' : 'runs.retried', { count: String(started) }),
           }, { reloadFailed: selectMessage(messages, 'queue.reloadFailed'), report: WIKI_RUN_RETRY_REPORT }));
       } else if (outcome.status !== 'ignored') {
         setNotice({ tone: 'error', text: selectMessage(messages, 'runs.retryFailed'), error: outcome.error });
@@ -324,7 +324,7 @@ export function WikiRuns({
           ]}
           value={query.startedBy}
         />
-        <span className="c-admin-toolbar__count" role="status">{t('runs.total', { count: number(view.total) })}</span>
+        <span className="c-admin-toolbar__count" role="status">{t(view.total === 1 ? 'runs.totalOne' : 'runs.total', { count: number(view.total) })}</span>
       </AdministrationToolbar>
 
       {view.items.length === 0 ? (

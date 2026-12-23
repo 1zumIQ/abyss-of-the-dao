@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
@@ -19,8 +20,7 @@ const shell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageP
   translate(workshopShellMessages, 'en', key, parameters)
 );
 
-/** Copy owned by @daoyuan/ui's diagnostics disclosure and switch, whose catalogs aren't exported. */
-const diagnosticsCopy = { summary: 'Diagnostics', copy: 'Copy diagnostics', send: 'Diagnostics' } as const;
+const diagnosticsCopy = { summary: diagnosticsMessages.en.diagnostics, copy: diagnosticsMessages.en.copyDiagnostics, send: diagnosticsUploadMessages.en.sendAutomatically } as const;
 
 const auth = vi.hoisted(() => ({ snapshot: { status: 'authenticated', session: { sessionKey: 'admin-session' } as { sessionKey: string } | null } }));
 vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({ useWorkshopBrowserAuth: () => auth }));

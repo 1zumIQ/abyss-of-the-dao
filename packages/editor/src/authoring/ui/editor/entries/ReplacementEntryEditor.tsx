@@ -495,7 +495,7 @@ function ReplacementEntityFields({
   return (
     <>
       {retained.length > 0 ? (
-        <p className="c-entries-editor__note">{translateCopy('replacemententry.retainedImages', { value1: retained.length })}</p>
+        <p className="c-entries-editor__note">{translateCopy(retained.length === 1 ? 'replacemententry.retainedImagesOne' : 'replacemententry.retainedImages', { value1: retained.length })}</p>
       ) : null}
       <Form.Fields
         entry={formEntry}
