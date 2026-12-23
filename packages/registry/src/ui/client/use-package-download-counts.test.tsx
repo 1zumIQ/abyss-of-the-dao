@@ -146,6 +146,7 @@ describe('package download count hooks', () => {
       expect(await nextRetry()).toBe(4_000);
       await clock.advance(3_999);
       expect(view.result.current.failed).toBe(true);
+      expect(view.result.current.failure).toMatchObject({ operation: 'get_package_counts', httpStatus: 503 });
       expect(endpoint.requests).toHaveLength(1);
       await clock.advance(1);
       await waitFor(() => expect(endpoint.requests).toHaveLength(2));

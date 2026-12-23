@@ -9,6 +9,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import useSWR from 'swr';
 
 import { LIVE_STATS_FRESHNESS_MS } from '@daoyuan/cache/live-stats';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
 import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
@@ -23,6 +24,9 @@ import {
   isRetryableWorkshopDataError,
   requestWorkshopData,
 } from '@daoyuan/workshop-client/data';
+import { workshopDataFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
+import { reportUnfiledWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -31,19 +35,23 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 // A null value means a successful read omitted the package: the current Registry
 // no longer lists it, so this page's pinned generation has no count to rank.
 type Count = Readonly<{ value: number | null; expiresAt: number }>;
-const emptyCounts: ReadonlyMap<string, Count | null> = new Map();
+/** The last read of this package failed: its count is unknown, not zero. */
+type FailedCount = Readonly<{ error: unknown }>;
+const emptyCounts: ReadonlyMap<string, Count | FailedCount> = new Map();
+
+const COUNTS_REPORT = { subsystem: 'registry', operation: 'get_package_counts' } as const;
 
 let nextCacheId = 0;
 
 /**
  * A batch read is shared by every revalidation that needs its packages, which
- * receive its failure; the failure is also published as a null count.
+ * receive its failure; the failure is also published for each of its packages.
  */
 function failureReachesRevalidations(): void {}
 
 class DownloadCountCache {
   readonly id = nextCacheId++;
-  // A missing entry has not been read; null means the last read failed.
+  // A missing entry has not been read.
   #counts = emptyCounts;
   readonly #flights = new Map<string, Fiber.Fiber<void, unknown>>();
   readonly #listeners = new Set<() => void>();
@@ -68,7 +76,10 @@ class DownloadCountCache {
       for (const id of packageIds) {
         const flight = this.#flights.get(id);
         if (flight) pending.add(flight);
-        else if ((this.#counts.get(id)?.expiresAt ?? 0) <= checkedAt) missing.push(id);
+        else {
+          const count = this.#counts.get(id);
+          if (count === undefined || 'error' in count || count.expiresAt <= checkedAt) missing.push(id);
+        }
       }
       for (let offset = 0; offset < missing.length; offset += PackageDownloadCountsMaxItems) {
         const batch = missing.slice(offset, offset + PackageDownloadCountsMaxItems);
@@ -98,7 +109,7 @@ class DownloadCountCache {
     return portStep(() => requestWorkshopData(
       registryPackageDownloadCountsApiUrl(packageIds),
       packageDownloadCountsEnvelopeSchemaV1,
-      { subsystem: 'registry', operation: 'get_package_counts' },
+      COUNTS_REPORT,
       { cache: 'default', credentials: 'omit' },
     )).pipe(
       Effect.flatMap(({ data: { items, asOf } }) => Effect.sync(() => {
@@ -106,12 +117,16 @@ class DownloadCountCache {
         const expiresAt = Math.min(Date.parse(asOf), now()) + LIVE_STATS_FRESHNESS_MS;
         this.#publish(packageIds, (id) => ({ value: values.get(id) ?? null, expiresAt }));
       })),
-      Effect.catchDefect(Effect.fail),
-      Effect.tapError(() => Effect.sync(() => this.#publish(packageIds, () => null))),
+      failWithRecordedDefects,
+      // The request files its own failure; a bug in publishing its answer is reported here.
+      Effect.tapError((error) => Effect.sync(() => {
+        reportUnfiledWorkshopClientFailure(error, COUNTS_REPORT);
+        this.#publish(packageIds, () => ({ error }));
+      })),
     );
   }
 
-  #publish(packageIds: readonly string[], readCount: (id: string) => Count | null) {
+  #publish(packageIds: readonly string[], readCount: (id: string) => Count | FailedCount) {
     const counts = new Map(this.#counts);
     for (const id of packageIds) counts.set(id, readCount(id));
     this.#counts = counts;
@@ -152,6 +167,8 @@ export function usePackageDownloadCounts(packageIds: readonly string[]): Readonl
   counts: ReadonlyMap<string, number> | null;
   /** A count request failed; retry reads the failed packages again. */
   failed: boolean;
+  /** The first failed count request; null while the Registry itself is what failed. */
+  failure: WorkshopFailureDetailsData | null;
   /**
    * Every package has been read, and a successful read omitted at least one: the current Registry no longer lists
    * it. Reading the same pinned selection again cannot recover; only a fresh Registry generation can.
@@ -178,24 +195,29 @@ export function usePackageDownloadCounts(packageIds: readonly string[]): Readonl
     () => cache?.revalidate(ids, now, runner),
     { ...retryConfiguration, dedupingInterval: 0 },
   );
-  const { counts, failed, unlisted } = useMemo(() => {
+  const { counts, failure, unlisted } = useMemo(() => {
     const known = new Map<string, number>();
-    let failed = false;
+    let failed: FailedCount | null = null;
     let omitted = false;
     let unread = false;
     for (const id of ids) {
       const count = snapshot.get(id);
       if (count === undefined) unread = true;
-      else if (count === null) failed = true;
+      else if ('error' in count) failed ??= count;
       else if (count.value === null) omitted = true;
       else known.set(id, count.value);
     }
-    return { counts: known.size > 0 ? known : null, failed, unlisted: omitted && !unread };
+    return {
+      counts: known.size > 0 ? known : null,
+      failure: failed && workshopDataFailureDetails(failed.error),
+      unlisted: omitted && !unread,
+    };
   }, [ids, snapshot]);
 
   return {
     counts,
-    failed: failed || (cache === null && registry.status === 'failed'),
+    failure,
+    failed: failure !== null || (cache === null && registry.status === 'failed'),
     unlisted,
     retry: () => {
       fork(

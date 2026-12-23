@@ -1,6 +1,10 @@
 import type { ConsumerReleaseContentViewV1 } from '@daoyuan/registry/domain/release-document-presentation';
 import { importClientModule } from '@daoyuan/monitoring/client-module';
-import { reportWorkshopClientFailure, workshopClientFailureDetails } from '@daoyuan/workshop-observability/browser-reporter';
+import {
+  noteWorkshopClientFailure,
+  reportWorkshopClientFailure,
+  workshopClientFailureDetails,
+} from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
   consumerDirectoryPageCodec,
@@ -15,6 +19,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { createLifetime, type Lifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
 import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
@@ -23,6 +28,7 @@ import {
   type ConsumerSessionTimeOptions,
 } from './session-runner';
 
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import {
   WorkshopConsumerRegistryQueryError,
@@ -58,11 +64,13 @@ import { selectedRegistryCardManifest } from '@daoyuan/domain/registry/card-mani
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 const MAXIMUM_EXPIRY_TIMER_DELAY_MILLISECONDS = 2_147_483_647;
+const QUERY_REPORT = { subsystem: 'registry', operation: 'query_consumer_registry' } as const;
 
 export const INITIAL_CONSUMER_REGISTRY_SNAPSHOT = Object.freeze({
   status: 'loading',
   failureReason: null,
   failure: null,
+  refreshFailure: null,
   registrySnapshotSource: null,
 }) satisfies WorkshopConsumerRegistrySessionSnapshot;
 
@@ -102,6 +110,7 @@ implements WorkshopConsumerRegistrySessionPort {
   readonly #listeners = new Set<() => void>();
   #snapshotClient: WorkshopRegistrySnapshotClient | null = null;
   #acceptance: WorkshopRegistrySnapshotAcceptance | null = null;
+  #refreshFailure: WorkshopFailureDetailsData | null = null;
   #query: PublicIndexQuery | null = null;
   /** The one snapshot load in flight; callers join it instead of starting another. */
   #loadFiber: Fiber.Fiber<
@@ -223,18 +232,18 @@ implements WorkshopConsumerRegistrySessionPort {
   ): Promise<WorkshopConsumerRegistryQueryResultV1> {
     const parsed = workshopConsumerRegistryQuerySchemaV1.safeParse(queryInput);
     if (!parsed.success) {
-      return this.#run(Effect.fail(new WorkshopConsumerRegistryQueryError('QUERY_INVALID')));
+      return this.#run(this.#refuseQuery(new WorkshopConsumerRegistryQueryError('QUERY_INVALID', { cause: parsed.error })));
     }
     const request = parsed.data;
     return this.#run(this.#ensureLoaded().pipe(
       Effect.flatMap(() => {
         const query = this.#query;
-        if (!query) {
-          return Effect.fail(new WorkshopConsumerRegistryQueryError('REGISTRY_NOT_READY'));
-        }
-        return this.#projectQuery(query, request);
+        return query
+          ? this.#projectQuery(query, request)
+          : Effect.fail(new WorkshopRegistrySnapshotUnavailableError());
       }),
-      Effect.catchDefect(Effect.fail),
+      // A bug in the query is classified and reported as INTERNAL below.
+      failWithRecordedDefects,
       Effect.catch((error) => this.#queryFailure(request, error)),
     ));
   }
@@ -291,9 +300,8 @@ implements WorkshopConsumerRegistrySessionPort {
     return Effect.suspend(() => {
       const notFound = this.#notFoundResult(request, error);
       if (notFound) return Effect.succeed(notFound);
-      if (error instanceof WorkshopConsumerRegistryQueryError) return Effect.fail(error);
       if (error instanceof WorkshopRegistrySnapshotUnavailableError) {
-        return Effect.fail(new WorkshopConsumerRegistryQueryError('REGISTRY_NOT_READY', { cause: error }));
+        return this.#refuseQuery(new WorkshopConsumerRegistryQueryError('REGISTRY_NOT_READY', { cause: error }));
       }
       const handle = this.#acceptance?.handle;
       const failure = new WorkshopConsumerRegistryQueryError(
@@ -308,13 +316,16 @@ implements WorkshopConsumerRegistrySessionPort {
           }),
         },
       );
-      if (failure.workerCode === 'INTERNAL') {
-        reportWorkshopClientFailure(failure, {
-          subsystem: 'registry', operation: 'query_consumer_registry',
-        });
-      }
+      if (failure.workerCode !== 'INTERNAL') return this.#refuseQuery(failure);
+      reportWorkshopClientFailure(failure, QUERY_REPORT);
       return Effect.fail(failure);
     });
+  }
+
+  /** Names a query failure that needs no report of its own: the load reported why, or the request was not valid. */
+  #refuseQuery(failure: WorkshopConsumerRegistryQueryError): Effect.Effect<never, WorkshopConsumerRegistryQueryError> {
+    noteWorkshopClientFailure(failure, QUERY_REPORT);
+    return Effect.fail(failure);
   }
 
   #notFoundResult(
@@ -454,12 +465,16 @@ implements WorkshopConsumerRegistrySessionPort {
             }
             this.#acceptance = acceptance;
             this.#query = query;
+            if (acceptance.source === 'last-known-good') {
+              this.#refreshFailure = this.#reportSnapshotFailure(acceptance.refreshFailure);
+            }
             this.#refreshFreshnessState();
             return acceptance;
           },
           catch: (cause) => cause,
         })),
-        Effect.catchDefect(Effect.fail),
+        // Every failure of the load, a bug included, is recorded and reported once here.
+        failWithRecordedDefects,
         Effect.mapError((error) => this.#recordSnapshotFailure(error)),
       );
       const fiber = fork(load, { runner: this.#runner, onFailure: failureReachesJoiners });
@@ -474,6 +489,18 @@ implements WorkshopConsumerRegistrySessionPort {
   #recordSnapshotFailure(error: unknown): WorkshopRegistrySnapshotUnavailableError {
     const failure = asWorkshopRegistrySnapshotUnavailableError(error, 'UNKNOWN');
     if (this.#disposed || failure.reason === 'SNAPSHOT_ABORTED') return failure;
+    this.#setSnapshot(Object.freeze({
+      status: 'failed',
+      failureReason: failure.reason,
+      failure: this.#reportSnapshotFailure(failure),
+      refreshFailure: null,
+      registrySnapshotSource: null,
+    }));
+    return failure;
+  }
+
+  /** Reports a failed check of the current directory and returns its copyable details. */
+  #reportSnapshotFailure(failure: WorkshopRegistrySnapshotUnavailableError): WorkshopFailureDetailsData {
     if (this.#previewReaders > 0) {
       failure.previewConsumer = { operation: 'local_preview_start', stage: 'registry-load' };
     }
@@ -485,13 +512,7 @@ implements WorkshopConsumerRegistrySessionPort {
     // A failure the server recorded keeps that ID, and is still reported here under it.
     const failureId = reportWorkshopClientFailure(failure, report);
     failure.failureId ??= failureId;
-    this.#setSnapshot(Object.freeze({
-      status: 'failed',
-      failureReason: failure.reason,
-      failure: workshopClientFailureDetails(failure, report),
-      registrySnapshotSource: null,
-    }));
-    return failure;
+    return workshopClientFailureDetails(failure, report);
   }
 
   #refreshFreshnessState(): void {
@@ -502,6 +523,7 @@ implements WorkshopConsumerRegistrySessionPort {
       status: fresh ? 'ready' : 'expired',
       failureReason: null,
       failure: null,
+      refreshFailure: this.#refreshFailure,
       registrySnapshotSource: acceptance.source,
     }));
     if (fresh) this.#scheduleExpiry();
@@ -528,6 +550,7 @@ implements WorkshopConsumerRegistrySessionPort {
       this.#snapshot.status === snapshot.status
       && this.#snapshot.failureReason === snapshot.failureReason
       && this.#snapshot.failure === snapshot.failure
+      && this.#snapshot.refreshFailure === snapshot.refreshFailure
       && this.#snapshot.registrySnapshotSource
         === snapshot.registrySnapshotSource
     ) return;
@@ -560,6 +583,10 @@ export function createBrowserWorkshopConsumerRegistrySession():
   return createWorkshopConsumerRegistrySession({
     createSnapshotClient: () => createWorkshopRegistrySnapshotClient({
       currentUrl: new URL(REGISTRY_DISCOVERY_PATH_V1, globalThis.location.origin).toString(),
+      onCacheFailure: (failure) => {
+        if (failure.refusedByBrowser) return;
+        reportWorkshopClientFailure(failure, { subsystem: 'registry', operation: 'cache_consumer_snapshot' });
+      },
     }),
   });
 }

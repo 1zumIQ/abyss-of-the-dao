@@ -24,6 +24,7 @@ import {
   createBrowserWorkshopConsumerRegistrySession,
   INITIAL_CONSUMER_REGISTRY_SNAPSHOT,
 } from '@daoyuan/registry/client/consumer-session';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { useToast } from '@daoyuan/ui/toast';
 import { createLifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
@@ -313,6 +314,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
   }, [autoConnect, createSession, retainMilliseconds, session]);
 
   const stale = snapshot.registrySnapshotSource === 'last-known-good';
+  const refreshFailure = snapshot.refreshFailure ?? null;
   const [staleDismissed, setStaleDismissed] = useState(false);
   if (!stale && staleDismissed) setStaleDismissed(false);
   useEffect(() => {
@@ -321,6 +323,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
         id: 'workshop-registry-stale',
         message: t("using_the_last_successfully_loaded_content"),
         description: t("directory_updates_cannot_be_checked_right_now_the_last_successfully_lo"),
+        actions: refreshFailure === null ? undefined : <FailureDetails {...refreshFailure} compact />,
         tone: 'warning',
         persistent: true,
         onDismiss: () => setStaleDismissed(true),
@@ -328,7 +331,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
     } else {
       closeToast('workshop-registry-stale');
     }
-  }, [stale, staleDismissed, t, showToast, closeToast]);
+  }, [stale, staleDismissed, refreshFailure, t, showToast, closeToast]);
   useEffect(() => () => closeToast('workshop-registry-stale'), [closeToast]);
 
   const value = useMemo<WorkshopConsumerRegistryContextValue>(

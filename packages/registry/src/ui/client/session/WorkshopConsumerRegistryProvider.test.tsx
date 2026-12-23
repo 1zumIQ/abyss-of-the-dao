@@ -156,6 +156,17 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     expect(alert).toHaveTextContent(t('directory_updates_cannot_be_checked_right_now_the_last_successfully_lo'));
   });
 
+  it('offers the failed check to copy beside the last-known-good warning', () => {
+    const factory = sessionFactory(CURRENT);
+    renderRegistry({ createSession: factory.createSession });
+
+    factory.sessions[0]?.publish({
+      ...LAST_KNOWN_GOOD, refreshFailure: { failureId: '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10', reason: 'DESCRIPTOR_SOURCE_UNAVAILABLE' },
+    });
+
+    expect(within(staleWarning()!).getByRole('button', { name: /cop(y|ied)/iu, hidden: true })).toBeInTheDocument();
+  });
+
   it('keeps a dismissed stale warning closed when the locale changes', () => {
     const factory = sessionFactory(LAST_KNOWN_GOOD);
     renderRegistry({ createSession: factory.createSession });

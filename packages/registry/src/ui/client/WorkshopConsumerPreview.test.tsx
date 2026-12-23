@@ -155,6 +155,16 @@ describe('consumer preview login and request lifecycle', () => {
     expect(entryHeading()).not.toBeInTheDocument();
   });
 
+  it('offers the server failure ID of a failed read beside its retry', async () => {
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    reply(new Response(null, { status: 503, headers: { 'X-DaoYuan-Failure-Id': failureId } }));
+
+    render(<WorkshopConsumerPreview entry={entry} />);
+
+    expect(await screen.findByRole('button', { name: t('try_again') })).toBeVisible();
+    expect(await screen.findByText(new RegExp(failureId, 'u'))).toHaveTextContent('read_entry_preview');
+  });
+
   it('hides the prior entry immediately when the requested route changes', async () => {
     reply(Response.json(asset()));
     const view = render(<WorkshopConsumerPreview entry={entry} />);
@@ -192,7 +202,7 @@ describe('consumer preview login and request lifecycle', () => {
   it('cancels the request when the iframe unmounts while the body is still being read', async () => {
     const bodyRead = deferred<void>();
     // Headers arrived; the JSON body never finishes.
-    reply({ ok: true, status: 200, json: () => { bodyRead.resolve(); return new Promise(() => undefined); } } as unknown as Response);
+    reply(new Response(new ReadableStream({ pull: () => { bodyRead.resolve(); return new Promise(() => undefined); } }, { highWaterMark: 0 })));
     const view = render(<WorkshopConsumerPreview entry={entry} />);
     await act(async () => bodyRead.promise);
     expect(auth.state.requests[0]?.init?.signal?.aborted).toBe(false);

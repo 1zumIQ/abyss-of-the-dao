@@ -25,13 +25,13 @@ import {
   useWorkshopConsumerRegistry,
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
+import { releaseContentFailureDetails } from './release-content-failure';
 
 type ReleaseDocumentLoadState =
-  | Readonly<{
-    status: 'idle' | 'loading' | 'error' | 'expired';
-    overview: null;
-  }>
+  | Readonly<{ status: 'idle' | 'loading'; overview: null }>
+  | Readonly<{ status: 'error' | 'expired'; overview: null; failure: WorkshopFailureDetailsData }>
   | Readonly<{ status: 'ready'; overview: ConsumerReleaseContentV1 }>;
 
 type ReleaseContentViewKind = ReleaseContentView['kind'];
@@ -138,7 +138,7 @@ export function useReleaseDocumentController(
   const [pendingViews, setPendingViews] = useState<ReadonlySet<
     ReleaseContentViewKind
   >>(() => new Set());
-  const [viewError, setViewError] = useState(false);
+  const [viewFailure, setViewFailure] = useState<WorkshopFailureDetailsData | null>(null);
   useEffect(() => () => {
     requestEpoch.current += 1;
     // Closing the load interrupts it and every view read nested in it.
@@ -166,7 +166,7 @@ export function useReleaseDocumentController(
     loadLifetime.current?.close();
     const lifetime = createLifetime(runner);
     loadLifetime.current = lifetime;
-    setViewError(false);
+    setViewFailure(null);
     setLoadState({ status: 'loading', overview: null });
     lifetime.await(portStep((signal) => releaseContent.open(packageId, version, { signal })), (outcome) => {
       if (epoch !== requestEpoch.current) return;
@@ -179,6 +179,7 @@ export function useReleaseDocumentController(
             ? 'expired'
             : 'error',
           overview: null,
+          failure: releaseContentFailureDetails(error, 'load_release_document', packageId),
         });
         return;
       }
@@ -213,7 +214,7 @@ export function useReleaseDocumentController(
     viewLifetimes.current[expected]?.close();
     const read = lifecycle.child();
     viewLifetimes.current[expected] = read;
-    setViewError(false);
+    setViewFailure(null);
     setPendingViews((current) => new Set(current).add(expected));
     const finish = Effect.sync(() => {
       if (viewLifetimes.current[expected] === read) {
@@ -239,7 +240,7 @@ export function useReleaseDocumentController(
           !(outcome.error instanceof WorkshopConsumerReleaseContentCancelledError)
           && viewEpochs.current[expected] === epoch
         ) {
-          setViewError(true);
+          setViewFailure(releaseContentFailureDetails(outcome.error, 'query_release_document', packageId));
         }
         return;
       }
@@ -412,7 +413,7 @@ export function useReleaseDocumentController(
   return {
     loadState,
     overview,
-    viewError,
+    viewFailure,
     entryPage,
     stylePage,
     assetSlots,

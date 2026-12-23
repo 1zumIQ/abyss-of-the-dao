@@ -26,6 +26,8 @@ import type {
 } from '@daoyuan/domain/registry/consumer-failure';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
+import type { WorkshopRegistrySnapshotAcceptance } from './snapshot-client';
+
 export const workshopConsumerRegistryQuerySchemaV1 = z.discriminatedUnion(
   'kind',
   [
@@ -203,9 +205,7 @@ export type WorkshopConsumerReleaseContentClient = Readonly<{
   ): Promise<WorkshopConsumerReleaseContentViewResultV1>;
 }>;
 
-export type WorkshopConsumerRegistrySnapshotSourceV1 =
-  | 'current'
-  | 'last-known-good';
+export type WorkshopConsumerRegistrySnapshotSourceV1 = WorkshopRegistrySnapshotAcceptance['source'];
 
 export type WorkshopConsumerRegistryPinnedBytesV1 = Readonly<{
   descriptorBytes: Uint8Array;
@@ -223,6 +223,8 @@ export type WorkshopConsumerRegistrySessionSnapshot = Readonly<{
   failureReason: WorkshopRegistrySnapshotFailureReason | null;
   /** The copyable details of the reported failure, the same facts its event carries. */
   failure?: WorkshopFailureDetailsData | null;
+  /** Why the current directory could not be checked while the last known good one is shown. */
+  refreshFailure?: WorkshopFailureDetailsData | null;
   registrySnapshotSource: WorkshopConsumerRegistrySnapshotSourceV1 | null;
 }>;
 

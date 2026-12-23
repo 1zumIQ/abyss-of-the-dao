@@ -21,6 +21,7 @@ import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/regist
 import {
   workshopRegistryLkgPointerCodec,
   type WorkshopRegistryCache,
+  type WorkshopRegistryCacheError,
   type WorkshopRegistryCacheStorage,
 } from './lkg-cache';
 import {
@@ -214,6 +215,7 @@ function createClient(
     root?: BuildTrustFixture;
     now?: () => number;
     clock?: VirtualTimers;
+    onCacheFailure?: (failure: WorkshopRegistryCacheError) => void;
   }> = {},
 ) {
   installBuildTrustRoot(options.root ?? trustRoot(chain));
@@ -221,6 +223,7 @@ function createClient(
     currentUrl,
     fetch: options.fetch ?? chainFetch(chain),
     cacheStorage: options.storage,
+    ...(options.onCacheFailure === undefined ? {} : { onCacheFailure: options.onCacheFailure }),
     now: options.now ?? (() => observedAt),
     ...(options.clock === undefined ? {} : { timers: options.clock.port }),
   });
@@ -472,7 +475,10 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       storage,
     }).load();
 
-    expect(acceptance.source).toBe('last-known-good');
+    expect(acceptance).toMatchObject({
+      source: 'last-known-good',
+      refreshFailure: { reason: 'DESCRIPTOR_SOURCE_UNAVAILABLE', stage: 'descriptor-fetch', cause: { message: 'offline' } },
+    });
     expect(acceptance.handle.identity.generation).toBe('42');
     expect(unavailableFetch).toHaveBeenCalledTimes(1);
   });
@@ -537,9 +543,14 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       throw new TypeError('offline');
     });
 
-    await expect(createClient(chain, { fetch: fetchRegistry, storage }).load())
+    const onCacheFailure = vi.fn();
+
+    await expect(createClient(chain, { fetch: fetchRegistry, storage, onCacheFailure }).load())
       .rejects.toBeInstanceOf(WorkshopRegistrySnapshotUnavailableError);
     expect(fetchRegistry).toHaveBeenCalledTimes(1);
+    expect(onCacheFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      reason: 'cache-unverified', cause: expect.objectContaining({ reason: 'DESCRIPTOR_SIGNATURE_INVALID' }),
+    }));
   });
 
   it('degrades to verified network reads when Cache Storage is unavailable', async () => {
@@ -550,8 +561,29 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       },
     };
 
-    await expect(createClient(chain, { storage: unavailableStorage }).load())
+    const onCacheFailure = vi.fn();
+
+    await expect(createClient(chain, { storage: unavailableStorage, onCacheFailure }).load())
       .resolves.toMatchObject({ source: 'current' });
+    // The browser refused its storage for the read and for the write; neither is a fault to report.
+    await vi.waitFor(() => expect(onCacheFailure).toHaveBeenCalledTimes(2));
+    expect(onCacheFailure.mock.calls.map(([failure]) => failure.refusedByBrowser)).toEqual([true, true]);
+  });
+
+  it('says that a cached copy was corrupt or could not be written', async () => {
+    const chain = await createSignedChain();
+    const storage = new MemoryRegistryCacheStorage();
+    await createClient(chain, { storage }).load();
+    await awaitLkgPersisted(storage);
+    const cache = storage.onlyCache();
+    cache.replaceBody([...cache.entries.keys()].find((url) => url.endsWith('/current.json'))!, utf8Encoder.encode('{'));
+    vi.spyOn(cache, 'put').mockRejectedValue(new TypeError('put failed'));
+    const onCacheFailure = vi.fn();
+
+    await expect(createClient(chain, { storage, onCacheFailure }).load()).resolves.toMatchObject({ source: 'current' });
+
+    await vi.waitFor(() => expect(onCacheFailure).toHaveBeenCalledTimes(2));
+    expect(onCacheFailure.mock.calls.map(([failure]) => failure.reason)).toEqual(['cache-corrupt', 'cache-write-failed']);
   });
 
   it('returns a fresh verified snapshot without awaiting best-effort LKG persistence', async () => {
