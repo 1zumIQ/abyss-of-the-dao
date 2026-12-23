@@ -7,6 +7,7 @@ import { wikiCatalog } from '@/platform/catalog';
 
 describe('OG route', () => {
   it.each(['latest', 'bad'])('rejects direct OG version %s', async (version) => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const rendered: unknown[] = [];
     const handler = createTestHandler(rendered);
 
@@ -17,15 +18,29 @@ describe('OG route', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
     expect(rendered).toHaveLength(0);
+    expect(warnings.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)).toEqual([
+      { event: 'share_og_rejected', operation: 'render_share_og', reason: 'invalid_version' },
+    ]);
+    warnings.mockRestore();
   });
 
-  it('rejects direct OG requests without a version', async () => {
+  it.each([
+    ['name=林若悠', 'missing_version', 'Version is required'],
+    // What a client that copies the page's markup without decoding it asks for.
+    ['name=林若悠&amp;version=v51', 'missing_version', 'Version is required'],
+    ['version=v51', 'missing_name', 'Name is required'],
+  ])('rejects the incomplete direct OG request %s and records only what it lacks', async (query, reason, body) => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const handler = createTestHandler();
 
-    const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠'));
+    const response = await handler.GET(new Request(`https://example.test/api/og?${query}`));
 
     expect(response.status).toBe(400);
-    expect(await response.text()).toBe('Version is required');
+    expect(await response.text()).toBe(body);
+    expect(warnings.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)).toEqual([
+      { event: 'share_og_rejected', operation: 'render_share_og', reason },
+    ]);
+    warnings.mockRestore();
   });
 
   it('renders direct concrete OG requests from the generated dataset', async () => {

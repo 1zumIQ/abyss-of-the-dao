@@ -108,6 +108,7 @@ describe('OG image language', () => {
       loadFonts: async () => [],
       findCharacter: (version, name) => findCharacterByName(generatedCatalogSource, version, name),
       resolveOrigin: () => 'https://example.test',
+      reportRejection: () => {},
       siteName,
       siteAvatarUrl: 'data:image/png;base64,test',
       responseHeaders: { success: {}, error: {} },
