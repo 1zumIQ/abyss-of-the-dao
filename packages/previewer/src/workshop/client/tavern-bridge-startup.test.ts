@@ -63,9 +63,12 @@ describe('Workshop Tavern bridge startup', () => {
     expect(activate).not.toHaveBeenCalled();
   });
 
-  it('tells the Tavern host when the loaded bridge cannot start', async () => {
+  it('tells the Tavern host when the loaded bridge cannot start and raises why', async () => {
+    const failure = new TypeError('Listener registration failed');
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
     activate.mockImplementation(() => {
-      throw new TypeError('Listener registration failed');
+      throw failure;
     });
     const startup = await loadStartup(loadedBridge);
     startup.startWorkshopTavernBridgeForDocument(false);
@@ -73,6 +76,7 @@ describe('Workshop Tavern bridge startup', () => {
     await vi.waitFor(() => expect(reportedFailures(postMessage)).toEqual([
       { reason: 'bridge-activation-failed', targetOrigin: '*' },
     ]));
+    await vi.waitFor(() => expect(reportError).toHaveBeenCalledExactlyOnceWith(failure));
   });
 
   it('sends nothing from a top-level page', async () => {

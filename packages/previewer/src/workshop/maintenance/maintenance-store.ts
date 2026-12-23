@@ -9,7 +9,7 @@ import type {
 import * as Effect from 'effect/Effect';
 
 import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { isSameBridgeSession } from '@daoyuan/previewer/workshop/client/bridge-session';
 import type { WorkshopTavernMaintenanceOperation } from '@daoyuan/previewer/workshop/client/errors';
@@ -24,6 +24,7 @@ import {
 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import {
   reportWorkshopTavernActionFailure,
+  reportWorkshopTavernClientFailure,
   type WorkshopLocalPreviewFailureDetails,
 } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 
@@ -81,7 +82,8 @@ export type WorkshopMaintenanceStore = Readonly<{
     intent: WorkshopMaintenanceIntent,
     repairs: readonly WorkshopTavernMaintenanceRepairV1[],
   ): Promise<void>;
-  prepareReset(manifest?: unknown): Promise<void>;
+  /** Without a manifest, or when its read fails, the prepared reset restores no card core. */
+  prepareReset(readManifest?: () => Promise<unknown>): Promise<void>;
   prepareGlobalReset(): Promise<void>;
   apply(): Promise<void>;
   /** Forgets a prepared repair locally; the host replaces it on the next action. */
@@ -231,12 +233,20 @@ export function createWorkshopTavernMaintenanceStore(
         bridge.prepareMaintenance(inspection.inspectionId, repairs)
       ));
     },
-    prepareReset(manifest?: unknown): Promise<void> {
+    prepareReset(readManifest): Promise<void> {
       const { inspection } = state;
       if (inspection === null) return Promise.resolve();
-      return startPreparation({ kind: 'reset' }, 'prepare-reset', () => (
-        bridge.prepareReset(inspection.inspectionId, manifest)
-      ));
+      return startPreparation({ kind: 'reset' }, 'prepare-reset', () => runPromise(Effect.gen(function* () {
+        const manifest = readManifest === undefined ? undefined : yield* portStep(readManifest).pipe(
+          failWithRecordedDefects,
+          // Removing Workshop content needs no manifest; the prepared reset names the core it cannot restore.
+          Effect.catch((error) => Effect.sync(() => {
+            reportWorkshopTavernClientFailure(error, 'card_manifest_read');
+            return undefined;
+          })),
+        );
+        return yield* awaitPort(bridge.prepareReset(inspection.inspectionId, manifest));
+      })));
     },
     prepareGlobalReset: () => startPreparation(
       { kind: 'global-reset' },
