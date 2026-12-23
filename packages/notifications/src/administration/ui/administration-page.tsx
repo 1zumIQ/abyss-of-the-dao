@@ -10,11 +10,11 @@ import { MobileShellDock, MobileShellDockAction } from '@daoyuan/ui/mobile-shell
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
 import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { failWithRaisedDefects, runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { AdministrationTabs, useAdministrationNumberFormat } from './administration-list';
 import { AnnouncementList } from './announcement-list';
-import { NotificationAdministrationClientError } from './client';
+import { NotificationAdministrationClientError, declareClientFailure } from './client';
 import { useNotificationAdministration } from './host';
 import { accessFailureError, accessFailureOf, NOTIFICATION_LIST_PARAMETERS, type AccessFailure, type NotificationListTabs } from './list-state';
 import { MessageList } from './message-list';
@@ -117,11 +117,11 @@ function NotificationManagement() {
       setOpeningError(null);
       setNotice(null);
       yield* Effect.gen(function* () {
-        const notification = yield* awaitPort(loadNotification(id));
+        const notification = yield* portStep(() => loadNotification(id), declareClientFailure);
         if (action === 'edit') openEditor(notification);
         else { setDeleting(notification); setDeleteError(null); }
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        failWithRaisedDefects,
         Effect.catch((error) => Effect.sync(() => { setOpeningError(error); })),
         Effect.ensuring(Effect.sync(() => { setOpening(false); })),
       );
@@ -134,13 +134,14 @@ function NotificationManagement() {
       setDeleteBusy(true);
       setDeleteError(null);
       yield* Effect.gen(function* () {
-        yield* awaitPort(deleteNotification(deleting.id, deleteNotificationCommandCodec.encode({ expectedContentRevision: deleting.contentRevision })));
+        const command = deleteNotificationCommandCodec.encode({ expectedContentRevision: deleting.contentRevision });
+        yield* portStep(() => deleteNotification(deleting.id, command), declareClientFailure);
         setDeleting(null);
         setNotice('deleted');
         void refreshLists();
         returnToList();
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        failWithRaisedDefects,
         Effect.catch((error) => Effect.sync(() => { setDeleteError(error); })),
         Effect.ensuring(Effect.sync(() => { setDeleteBusy(false); })),
       );

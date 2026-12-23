@@ -10,22 +10,24 @@ import {
   type NotificationResponseFrame,
 } from '@daoyuan/notifications/contracts';
 
-import { logNotificationFailure } from './diagnostics';
+import { logNotificationFailure, type NotificationSocketChannel } from './diagnostics';
 import { NotificationDomainError } from './rules';
 
 export const CONNECT_ACCOUNT_HEADER = 'X-Notification-Account';
 export const CONNECT_EXPIRES_HEADER = 'X-Notification-Expires';
 export const CONNECT_PROTOCOL_HEADER = 'X-Notification-Protocol';
+export const CONNECT_RAY_HEADER = 'X-Notification-Ray';
 
 /** Every valid request fits well within this; the object is shared, so refuse the rest unread. */
 const MAX_FRAME_LENGTH = 4_096;
 const MAX_SOCKETS_PER_ACCOUNT = 16;
 
-export type NotificationConnection = Readonly<{ account: string; expiresAt: number }>;
-
-function respond(socket: WebSocket, frame: NotificationResponseFrame): void {
-  socket.send(JSON.stringify(frame));
-}
+export type NotificationConnection = Readonly<{
+  account: string;
+  expiresAt: number;
+  /** Ray ID of the upgrade. Frames carry no request headers, so it joins their failures to that request. */
+  rayId?: string;
+}>;
 
 /**
  * A hibernating socket endpoint. The gateway authenticates before it forwards an
@@ -33,9 +35,10 @@ function respond(socket: WebSocket, frame: NotificationResponseFrame): void {
  */
 export abstract class NotificationSocketObject<
   Env,
-  Request_ extends Readonly<{ id: number }>,
+  Request_ extends Readonly<{ id: number; op: string }>,
   Frame extends Readonly<{ type: string }>,
 > extends DurableObject<Env> {
+  protected abstract readonly channel: NotificationSocketChannel;
   protected abstract readonly requestSchema: z.ZodType<Request_>;
   protected abstract hello(connection: NotificationConnection): Extract<Frame, { type: 'hello' }>;
   protected abstract handle(request: Request_, connection: NotificationConnection): unknown;
@@ -53,6 +56,7 @@ export abstract class NotificationSocketObject<
     const connection: NotificationConnection = {
       account: request.headers.get(CONNECT_ACCOUNT_HEADER)!,
       expiresAt: Number(request.headers.get(CONNECT_EXPIRES_HEADER)),
+      rayId: request.headers.get(CONNECT_RAY_HEADER) ?? undefined,
     };
     const tags = this.tags(connection);
     // Tags scope this to one account in the feed; a user object holds only its own sockets.
@@ -95,45 +99,58 @@ export abstract class NotificationSocketObject<
       return;
     }
     const request = this.requestSchema.safeParse(raw);
-    if (!request.success) {
-      respond(socket, { type: 'res', id: requestId, ok: false, code: 'INVALID_REQUEST' });
-      return;
-    }
-    let data: unknown;
-    try {
-      data = this.handle(request.data, connection);
-    } catch (error) {
-      if (error instanceof NotificationDomainError) {
-        respond(socket, { type: 'res', id: requestId, ok: false, code: error.code });
-        return;
-      }
-      const failureId = logNotificationFailure('socket_request', error, { account: connection.account });
-      respond(socket, { type: 'res', id: requestId, ok: false, code: 'UNAVAILABLE', failureId });
-      return;
-    }
-    respond(socket, { type: 'res', id: requestId, ok: true, data });
+    const response = request.success
+      ? this.answer(request.data, connection)
+      : { type: 'res', id: requestId, ok: false, code: 'INVALID_REQUEST' } as const;
+    this.deliver(socket, JSON.stringify(response), connection);
   }
 
-  /** Encodes a frame once and sends it; a dead or expired socket never blocks the rest. */
+  private answer(request: Request_, connection: NotificationConnection): NotificationResponseFrame {
+    const { id, op } = request;
+    try {
+      return { type: 'res', id, ok: true, data: this.handle(request, connection) };
+    } catch (error) {
+      if (error instanceof NotificationDomainError) return { type: 'res', id, ok: false, code: error.code };
+      const failureId = logNotificationFailure('socket_request', error, { ...this.origin(connection), op });
+      return { type: 'res', id, ok: false, code: 'UNAVAILABLE', failureId };
+    }
+  }
+
+  /** Encodes a frame once and sends it to every live socket. */
   protected broadcast(frame: Frame, tag?: string): void {
     const encoded = JSON.stringify(frame);
     for (const socket of this.ctx.getWebSockets(tag)) {
-      if (!this.liveConnection(socket)) continue;
-      try {
-        socket.send(encoded);
-      } catch {
-        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- workerd throws when closing a socket the peer already closed; a dead socket must not block the broadcast to the rest.
-        try { socket.close(1011, 'Connection unavailable'); } catch { /* Already closed. */ }
-      }
+      const connection = this.liveConnection(socket);
+      if (connection) this.deliver(socket, encoded, connection);
     }
+  }
+
+  /**
+   * Sends one frame. A socket whose close has started misses it, whoever began
+   * the close. A send that fails on an open socket is recorded and ends that
+   * socket alone, so its client reconnects and the other recipients still get theirs.
+   */
+  private deliver(socket: WebSocket, encoded: string, connection: NotificationConnection): void {
+    if (socket.readyState !== WebSocket.OPEN) return;
+    try {
+      socket.send(encoded);
+    } catch (error) {
+      logNotificationFailure('socket_send', error, this.origin(connection));
+      socket.close(1011, 'Connection unavailable');
+    }
+  }
+
+  /** Whose socket a failure record is about, without the session's expiry. */
+  private origin({ account, rayId }: NotificationConnection) {
+    return { channel: this.channel, account, rayId };
   }
 
   private liveConnection(socket: WebSocket): NotificationConnection | null {
     // This object wrote the attachment at accept, and a deployment drops every socket.
     const connection = socket.deserializeAttachment() as NotificationConnection;
     if (connection.expiresAt > Date.now()) return connection;
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- workerd throws when closing a socket the peer already closed, which is the outcome an expired connection needs.
-    try { socket.close(NOTIFICATION_AUTH_CLOSE_CODE, 'Authentication expired'); } catch { /* Already closed. */ }
+    // Closing a socket that is already closed does nothing.
+    socket.close(NOTIFICATION_AUTH_CLOSE_CODE, 'Authentication expired');
     return null;
   }
 }

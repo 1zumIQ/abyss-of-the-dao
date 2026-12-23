@@ -9,7 +9,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { CauseReport } from '@daoyuan/effect-kit/failure';
 import { readFailureKind, readFailureSpans, readRelatedFailures } from '@daoyuan/effect-kit/failure-run';
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
-import { fork, liveRunner, raiseDefects, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { failWithRaisedDefects, fork, liveRunner, raiseDefects, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 
 class OfferRejected extends Data.TaggedError('OfferRejected')<{ readonly code: string; readonly cause?: unknown }> {}
@@ -115,6 +115,21 @@ describe('fork', () => {
     await new Promise<void>((resolve) => { fiber.addObserver(() => { resolve(); }); });
 
     expect(reports).toEqual([]);
+  });
+});
+
+describe('failWithRaisedDefects', () => {
+  it('raises a defect and still lets the step handle it, and raises no declared failure', async () => {
+    const raised = captureUncaught();
+    const defect = new TypeError('no such field');
+    const declared = new OfferRejected({ code: 'port-closed' });
+    const shown = (step: Effect.Effect<never, unknown>) => runPromise(Effect.flip(failWithRaisedDefects(step)));
+
+    expect(await shown(Effect.die(defect))).toBe(defect);
+    expect(await shown(Effect.fail(declared))).toBe(declared);
+
+    expect(raised).toEqual([defect]);
+    expect(readFailureKind(defect)).toBe('defect');
   });
 });
 

@@ -25,6 +25,7 @@ import {
 
 import { NotificationRequestError, type NotificationFailureRecorder } from './notification-request-error';
 import { NotificationStore } from './notification-store';
+import { notificationFailureDiagnostics } from './request-failure';
 
 const CONNECT_DELAY_MS = 3_000;
 const ARRIVAL_FLUSH_MS = 200;
@@ -1060,6 +1061,105 @@ describe('authentication', () => {
 });
 
 describe('requests', () => {
+  /** An acknowledgement the server receives and never answers. */
+  async function unansweredRead(reporting?: NotificationFailureRecorder) {
+    server.seed(notice(1));
+    const store = await openStore('login-a', reporting);
+    server.onRequest('read', () => fakeReply.silence());
+    const acknowledging = failure(store.acknowledge(notificationIdFixture(1), 1));
+    await server.flush();
+    return { store, acknowledging };
+  }
+
+  it.each([
+    [1006, 'closed-abnormally'],
+    [1011, 'server-error'],
+    [4999, 'closed-otherwise'],
+  ])('keeps the close code of a socket that drops with a request in flight (%i)', async (code, reason) => {
+    const { acknowledging } = await unansweredRead();
+    server.closeAll(code, 'user');
+    await server.flush();
+    expect(await acknowledging).toMatchObject({
+      reason: 'connection-lost', cause: { _tag: 'NotificationConnectionLost', reason, code },
+    });
+  });
+
+  it('carries the server record of a refused ticket into the shown error, a waiting request and the copied report', async () => {
+    const report = vi.fn(() => 'browser-report-id');
+    const rayId = '9f2b3c4d5e6f7a8b-HKG';
+    server.handshakes.feed = 'fail';
+    server.handshakes.user = 'fail';
+    server.ticketReply = 503;
+    server.ticketHeaders = { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': rayId };
+    const store = await openStore('login-a', { report });
+    const shown = store.getView().error;
+    expect(shown).toMatchObject({ reason: 'socket-not-open', status: 503, failureId, rayId });
+
+    const voting = failure(store.vote(id, ballot));
+    await advance(8_000);
+    // The recovery read of an unconfirmed vote waits as long.
+    await advance(8_000);
+    expect(await voting).toMatchObject({ reason: 'open-timeout', status: 503, failureId, rayId, diagnosticId: failureId });
+    expect(report).not.toHaveBeenCalled();
+
+    const copied = notificationFailureDiagnostics(shown, null).report;
+    expect(copied).toContain(failureId);
+    expect(copied).toContain(rayId);
+  });
+
+  it('settles a request at once when its answer does not match the contract', async () => {
+    const report = vi.fn(() => 'browser-report-id');
+    const { acknowledging } = await unansweredRead({ report });
+    const [request] = server.requestsOf('read');
+    server.pushRaw('user', JSON.stringify({ type: 'res', id: request.id, ok: false, code: 'CODE_OF_A_NEWER_WORKER' }));
+    await server.flush();
+    expect(await acknowledging).toMatchObject({ reason: 'response-incompatible', stage: 'result', operation: 'acknowledge' });
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(server.connected('user')).toHaveLength(1);
+  });
+
+  it.each([
+    ['the page closes the channel', (store: NotificationStore) => { store.stop(); }, { reason: 'channel-stopped' }],
+    ['the session ends', () => { server.closeAll(4401); }, { code: 'UNAUTHENTICATED', status: 401 }],
+  ])('reports nothing for a request in flight when %s', async (_case, end, expected) => {
+    const report = vi.fn(() => 'browser-report-id');
+    const { store, acknowledging } = await unansweredRead({ report });
+    end(store);
+    await server.flush();
+    expect(await acknowledging).toMatchObject(expected);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('shows a defect while applying a refresh and raises it to the page', async () => {
+    const report = vi.fn(() => 'browser-report-id');
+    const store = await openStore('login-a', { report });
+    const raised: unknown[] = [];
+    vi.stubGlobal('reportError', (error: unknown) => { raised.push(error); });
+    const defect = new TypeError('broken listener');
+    store.subscribe(vi.fn().mockImplementationOnce(() => { throw defect; }));
+    // The other read would clear the error when it lands.
+    server.onRequest('snapshot', (request) => request.path === 'user' ? fakeReply.silence() : undefined);
+
+    await settle(store.refresh());
+
+    expect(raised).toEqual([defect]);
+    expect(store.getView().error).toBe(defect);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('raises a defect of an operation whose caller only shows what it rejects with', async () => {
+    server.seed(notice(1));
+    const store = await openStore();
+    const raised: unknown[] = [];
+    vi.stubGlobal('reportError', (error: unknown) => { raised.push(error); });
+    const defect = new TypeError('broken listener');
+    store.subscribe(vi.fn().mockImplementationOnce(() => { throw defect; }));
+    server.onRequest('read', () => fakeReply.data({ id: notificationIdFixture(1), readStage: 1, dismissed: false }));
+
+    expect(await failure(settle(store.acknowledge(notificationIdFixture(1), 1)))).toBe(defect);
+    expect(raised).toEqual([defect]);
+  });
+
   it('rejects pending requests as transport failures when the socket closes', async () => {
     server.seed(notice(1));
     const store = await openStore();
@@ -1089,7 +1189,7 @@ describe('requests', () => {
     server.onRequest('read', () => fakeReply.silence());
     const acknowledging = failure(store.acknowledge(notificationIdFixture(1), 1));
     await advance(10_000);
-    expect(await settle(acknowledging)).toMatchObject({ stage: 'transport', operation: 'acknowledge' });
+    expect(await settle(acknowledging)).toMatchObject({ reason: 'response-timeout', stage: 'transport', operation: 'acknowledge' });
   });
 
   it('never sends a queued vote after the account scope closes', async () => {
@@ -1101,9 +1201,9 @@ describe('requests', () => {
     const voting = failure(store.vote(id, ballot));
     await server.flush();
     store.stop();
-    // The recovery read after a lost vote times out instead of reconnecting a stopped store.
-    await advance(10_000);
-    expect(await settle(voting)).toMatchObject({ operation: 'vote', stage: 'transport', voteRecovery: 'failed' });
+    // Neither the vote nor its recovery read waits for a socket a stopped store will not open.
+    await server.flush();
+    expect(await voting).toMatchObject({ operation: 'vote', reason: 'channel-stopped', stage: 'transport', voteRecovery: 'failed' });
     expect(server.requests).toEqual([]);
     expect(server.connections('feed').every((socket) => !socket.live)).toBe(true);
   });

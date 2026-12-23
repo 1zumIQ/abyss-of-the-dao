@@ -167,6 +167,9 @@ the outcome as unknown instead of abandoning it silently.
   the defect becomes a failure of the same value, and `readFailureKind` from
   `@daoyuan/effect-kit/failure-run` still says it was a defect. A step that
   returns a Promise leaves through `runPromise`, which records the same.
+  A UI step that shows its failure and rejects nothing uses
+  `failWithRaisedDefects` from `@daoyuan/effect-kit/run`, which also raises the
+  defect to the page's uncaught-error reporter.
 - **Never drop a failure quietly.** `Effect.ignore`, an empty `catch` and
   `.catch(() => undefined)` need a comment that says why losing this failure
   is correct. Prefer logging it at the level it deserves.

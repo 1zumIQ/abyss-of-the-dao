@@ -21,7 +21,7 @@ import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Markdown } from '@daoyuan/ui/markdown';
 import { useToast } from '@daoyuan/ui/toast';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { NotificationRequestError, notificationWriteOutcome } from './notification-request-error';
 import type { NotificationsClient } from './use-notifications';
@@ -387,10 +387,7 @@ function Poll({
       event.preventDefault();
       if (closed || pending || selected.length === 0) return;
       setPending(true);
-      yield* Effect.gen(function* () {
-        yield* awaitPort(onVote({ pollId: poll.id, selectedOptionIds: selected, contentRevision }));
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
+      yield* portStep(() => onVote({ pollId: poll.id, selectedOptionIds: selected, contentRevision })).pipe(
         // onVote has already reported the failure through the store and shown it with its
         // diagnostics above the polls; the form only ends its pending state.
         Effect.ignore,
@@ -509,10 +506,8 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
       if (!item.unread || document.visibilityState === 'hidden' || attempted.current.has(key)) return;
       attempted.current.add(key);
       setReadFailed(false);
-      yield* Effect.gen(function* () {
-        yield* awaitPort(client.acknowledge(item.id, item.currentStage));
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
+      yield* portStep(() => client.acknowledge(item.id, item.currentStage)).pipe(
+        // The store has reported the failure.
         Effect.catch(() => Effect.sync(() => {
           setReadFailed(true);
         })),
@@ -531,10 +526,7 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
   function vote(command: VoteNotificationCommand) {
     return runPromise(Effect.gen(function* () {
       setVoteFailure(undefined);
-      yield* Effect.gen(function* () {
-        yield* awaitPort(client.vote(item.id, command));
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
+      yield* portStep(() => client.vote(item.id, command)).pipe(
         Effect.tapError((error) => Effect.sync(() => {
           const reread = error instanceof NotificationRequestError && error.voteRecovery === 'reread';
           setVoteFailure({ error, reread });

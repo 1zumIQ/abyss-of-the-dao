@@ -1313,13 +1313,32 @@ Workflow failure and 503 records, their fields and filters.
 
 The `daoyuan-notifications` Worker writes one `notification_failure` JSON console
 record per unexpected failure, with `failureId`, `operation` (`connect`, `ticket`,
-`socket_request` or `admin_<op>`), the opaque `account` key when known, and runtime
-facts. It is the shared server failure record of `@daoyuan/monitoring/failure-record`
+`socket_request`, `socket_send`, `mark_forward` or `admin_<op>`), the opaque `account`
+key when known, and runtime facts. Gateway and socket records add `channel` (`feed` or
+`user`) and `rayId`; a socket request adds its validated `op`. `stage` names the failed
+gateway step: `notification_configuration_read`, `notification_session_read`,
+`notification_ticket_verify`, `notification_ticket_issue` or `notification_socket_accept`,
+which are also trace spans. An invalid configuration names its variables, never a value. It is the shared server failure record of `@daoyuan/monitoring/failure-record`
 (`app: "notifications"`), the one Wiki and Check IP write, so it carries the same
 `exception`, `invocation` and Effect `stage` fields. It runs no Sentry SDK, to keep its bundle thin, so these records stay in
-Workers Logs and Issues. Expected domain rejections write nothing. A failed upgrade or
+Workers Logs and Issues. Expected domain rejections, invalid or expired tickets, expired sessions and
+peers that have closed write nothing. A failed upgrade or
 ticket response carries the ID in `X-DaoYuan-Failure-Id`, and a failed socket request
-carries it as `failureId` in its response frame.
+carries it as `failureId` in its response frame. `socket_send` is a send that failed on an
+open socket: it ends that socket and the broadcast goes on.
+
+Correlation differs by transport. Browsers send no trace context (`tracePropagationTargets`
+is empty), so a ticket request joins its Worker trace by `cf-ray`, and its failure record by
+the failure ID; the notification center keeps both on the request error and in the copied
+report. Socket frames have no headers and a hibernated object no request, so a frame's
+failure joins the browser only by `failureId`, and joins its upgrade by the `rayId` the
+socket kept from it.
+
+The notification center states why a request got no answer as `reason`: `open-timeout`,
+`socket-not-open`, `response-timeout`, `connection-lost` or `send-failed`, with the failed
+ticket, handshake or connection as the cause. A lost connection's cause holds the close code
+and a fixed reason for it, never the peer's text. A request the page itself ended
+(`channel-stopped`) or whose session ended (401) is not reported.
 
 Wiki owner reports preserve default exception grouping and add app/runtime,
 event, operation and stage. Identical transport messages from rendering,

@@ -13,13 +13,32 @@ export type NotificationRequestOperation =
   | 'dismiss'
   | 'restore';
 
+/** Why a request got no answer. To every shared classification each is a `request-failed`. */
+export type NotificationTransportFailureReason =
+  /** No socket opened within the wait. */
+  | 'open-timeout'
+  /** The channel gave up connecting, or its socket closed before the request was sent. */
+  | 'socket-not-open'
+  /** The socket stayed open without answering in time. */
+  | 'response-timeout'
+  /** The socket closed or stopped responding while the request was in flight. */
+  | 'connection-lost'
+  | 'send-failed'
+  /** This page closed the channel, as on sign-out; not a failure to report. */
+  | 'channel-stopped';
+
 /**
- * How a channel request failed, in the shared request words. Socket frames
- * arrive whole or not at all, so no answer is ever interrupted or not JSON.
+ * How a channel request failed. Socket frames arrive whole or not at all, so
+ * no answer is ever interrupted or not JSON.
  */
-export type NotificationRequestFailureReason = Extract<RequestFailureReason,
-  'request-failed' | 'response-incompatible' | 'http-status'
->;
+export type NotificationRequestFailureReason =
+  | Extract<RequestFailureReason, 'response-incompatible' | 'http-status'>
+  | NotificationTransportFailureReason;
+
+/** The reason in the words every DaoYuan client shares, which decide the stage and outcome. */
+function sharedReason(reason: NotificationRequestFailureReason): RequestFailureReason {
+  return reason === 'response-incompatible' || reason === 'http-status' ? reason : 'request-failed';
+}
 
 const WRITE_OPERATIONS: ReadonlySet<NotificationRequestOperation> = new Set(['vote', 'acknowledge', 'dismiss', 'restore']);
 
@@ -30,6 +49,8 @@ export class NotificationRequestError extends Error {
   readonly operation: NotificationRequestOperation;
   /** The server record's failure ID, when the response named one. */
   readonly failureId: string | null;
+  /** Ray ID of the HTTP response that failed. A socket frame has none. */
+  readonly rayId: string | null;
   /** The ID shown to the user: the server's, or the browser report's once reported. */
   diagnosticId: string | null;
   /**
@@ -45,14 +66,16 @@ export class NotificationRequestError extends Error {
       reason: NotificationRequestFailureReason;
       operation: NotificationRequestOperation;
       failureId?: string | null;
+      rayId?: string | null;
     }>,
   ) {
     super(code, options.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'NotificationRequestError';
     this.reason = options.reason;
-    this.stage = requestFailureStage(options.reason);
+    this.stage = requestFailureStage(sharedReason(options.reason));
     this.operation = options.operation;
     this.failureId = options.failureId ?? null;
+    this.rayId = options.rayId ?? null;
     this.diagnosticId = this.failureId;
   }
 
@@ -69,7 +92,7 @@ export class NotificationRequestError extends Error {
 
 /** Whether a failed write is known not to have been applied; an error of another kind proves nothing. */
 export function notificationWriteOutcome(error: unknown): Extract<FailureOutcome, 'rejected' | 'unknown'> {
-  return error instanceof NotificationRequestError ? requestFailureOutcome(error.reason, error.status) : 'unknown';
+  return error instanceof NotificationRequestError ? requestFailureOutcome(sharedReason(error.reason), error.status) : 'unknown';
 }
 
 /** Records unexpected failures; apps pass their consented browser reporter. */
@@ -118,8 +141,9 @@ export function isBrowserReportedNotificationFailure(error: NotificationRequestE
 }
 
 function isUnexpectedNotificationFailure(error: NotificationRequestError): boolean {
+  if (error.reason === 'channel-stopped') return false;
   if (error.reason === 'response-incompatible') return true;
   if (error.status !== null && error.status >= 500) return true;
   // A read that cannot reach the server is ordinary offline state; a write is not.
-  return error.reason === 'request-failed' && WRITE_OPERATIONS.has(error.operation);
+  return error.stage === 'transport' && WRITE_OPERATIONS.has(error.operation);
 }
