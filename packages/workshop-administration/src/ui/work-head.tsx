@@ -125,6 +125,7 @@ function WorkHead({
   onReadModelChanged?: () => void | Promise<unknown>;
   pkg: WorkHeadPackage;
 }>) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const sharedCopy = useTranslations(sharedMessages);
   return (
@@ -157,7 +158,7 @@ function WorkHead({
                 </Button>
               ) : null}
               <Button
-                aria-label={`${moderation.label} ${pkg.title}`}
+                aria-label={locale === 'zh' ? `${moderation.label}「${pkg.title}」` : `${moderation.label} ${pkg.title}`}
                 className="c-admin-entity__action"
                 disabled={moderation.disabled}
                 onClick={moderation.open}
@@ -229,6 +230,7 @@ function WorkPhoneChrome({
   }>;
   pkg: WorkHeadPackage;
 }>) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const sharedCopy = useTranslations(sharedMessages);
   const router = useRouter();
@@ -269,9 +271,9 @@ function WorkPhoneChrome({
         label: unlisting
           ? translateCopy("packagegovernance.unlist")
           : translateCopy("packagegovernance.restore"),
-        ariaLabel: `${unlisting
-          ? translateCopy("packagegovernance.unlist")
-          : translateCopy("packagegovernance.restore")} ${title}`,
+        ariaLabel: locale === 'zh'
+          ? `${translateCopy(unlisting ? "packagemoderationaction.unlist" : "packagemoderationaction.restore")}「${title}」`
+          : `${translateCopy(unlisting ? "packagemoderationaction.unlist" : "packagemoderationaction.restore")} ${title}`,
         icon: unlisting ? EyeOff : RotateCcw,
         // Unlisting takes the danger tone, as the board draws it; restoring reads as an ordinary item.
         tone: unlisting ? 'danger' : undefined,
@@ -279,7 +281,7 @@ function WorkPhoneChrome({
         onSelect: () => openModeration.current(),
       },
     ],
-  }), [available, copyPackageId, disabled, packageId, router, title, translateCopy, unlisting]);
+  }), [available, copyPackageId, disabled, locale, packageId, router, title, translateCopy, unlisting]);
 
   return (
     <>

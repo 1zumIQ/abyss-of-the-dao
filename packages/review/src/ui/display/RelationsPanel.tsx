@@ -32,7 +32,7 @@ export function RelationsPanel({
     <ReviewSection
       actions={(
         <span className="c-panel__meta">
-          {depCount} {translateCopy("relationspanel.dependencies")}{conflictCount} {translateCopy("relationspanel.conflicts")}
+          {depCount} {translateCopy(depCount === 1 ? "relationspanel.dependenciesOne" : "relationspanel.dependencies")}{conflictCount} {translateCopy(conflictCount === 1 ? "relationspanel.conflictsOne" : "relationspanel.conflicts")}
         </span>
       )}
       anchorId="review-section-relations"

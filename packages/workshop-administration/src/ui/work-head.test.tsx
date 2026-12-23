@@ -110,8 +110,8 @@ describe('A work on a phone', () => {
     renderWork();
     const menu = await openPhoneMenu();
 
-    // The item names its target: "Unlist… 青云宗扩展".
-    fireEvent.click(within(menu).getByRole('menuitem', { name: `${t('packagegovernance.unlist')} 青云宗扩展` }));
+    // The item names its target without an ellipsis: "Unlist 青云宗扩展".
+    fireEvent.click(within(menu).getByRole('menuitem', { name: `${t('packagemoderationaction.unlist')} 青云宗扩展` }));
 
     expect(await screen.findByRole('textbox', { name: t('packagemoderationaction.unlistingReason') })).toBeInTheDocument();
   });

@@ -26,7 +26,7 @@ export function LocatorLink({ locator, onContentNavigate, onRelationsNavigate, p
 
   return (
     <a className="c-review-locator-link" href={`#${targetId}`} onClick={navigate}>
-      {prefix ? `${prefix}：` : ''}{reviewLocatorLabel(locator, locale)}
+      {prefix ? `${prefix}${locale === 'zh' ? '：' : ': '}` : ''}{reviewLocatorLabel(locator, locale)}
     </a>
   );
 }

@@ -75,7 +75,9 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
         <div className="c-review-subsection">
           <div className="c-review-subsection__head">
             <h3>{translateCopy("publicationstatus.attemptHistory")}</h3>
-            <Badge variant="outline">{publication.attemptCount} {translateCopy("publicationstatus.attempts")}</Badge>
+            <Badge variant="outline">
+              {publication.attemptCount} {translateCopy(publication.attemptCount === 1 ? "publicationstatus.attemptsOne" : "publicationstatus.attempts")}
+            </Badge>
           </div>
           {publication.attempts.length === 0 ? (
             <p className="c-empty-note">{translateCopy("publicationstatus.noPublicationAttemptsRegistered")}</p>

@@ -195,7 +195,7 @@ function useManagementNavigationGroups(): readonly ManagementNavigationGroup[] {
       ),
       wiki: navigationCount(
         navigation.counts.failedWikiRuns,
-        (count) => translate(messages, locale, "managementNavigationCounts.failedRuns", { count }),
+        (count) => translate(messages, locale, navigation.counts.failedWikiRuns === 1 ? "managementNavigationCounts.failedRunsOne" : "managementNavigationCounts.failedRuns", { count }),
         locale,
       ),
       cleanup: navigationCount(

@@ -153,7 +153,9 @@ function WorldbookEntryContent({
         <div className="c-review-subsection">
           <div className="c-review-subsection__head">
             <h3>{translateCopy("worldbookentrycontent.image")}</h3>
-            <Badge variant="outline">{entity.images.length} {translateCopy("worldbookentrycontent.images")}</Badge>
+            <Badge variant="outline">
+              {entity.images.length} {translateCopy(entity.images.length === 1 ? "worldbookentrycontent.imagesOne" : "worldbookentrycontent.images")}
+            </Badge>
           </div>
           <ul className="c-review-list">
             {entity.images.map((image, index) => ('assetId' in image ? (
@@ -209,6 +211,7 @@ function EntrySummaryBadges({ entity }: Readonly<{ entity: WorldbookEntityV1 }>)
 }
 
 function EntrySettings({ entity }: Readonly<{ entity: WorldbookEntityV1 }>) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(modalMessages);
   const { worldbook } = entity;
   return (
@@ -218,7 +221,7 @@ function EntrySettings({ entity }: Readonly<{ entity: WorldbookEntityV1 }>) {
         {worldbook.secondary_keys.length > 0 ? (
           <div className="c-facts__row">
             <dt>{translateCopy("entrysettings.secondaryKeywords")}</dt>
-            <dd>{worldbook.secondary_keys.join('、')}</dd>
+            <dd>{worldbook.secondary_keys.join(locale === 'zh' ? '、' : ', ')}</dd>
           </div>
         ) : null}
         {worldbook.comment === '' ? null : (
