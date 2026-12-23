@@ -114,7 +114,7 @@ export function createStreamingHighlightController(
   let disposed = false;
   let matcher = options.matcher;
   const scanRoots = createScanRootResolver(options);
-  const binding = createMessageBindingResolver(scanRoots);
+  const binding = createMessageBindingResolver(scanRoots, options.reportFailure);
 
   const rememberRoot = (messageId: number, root: Element): void => {
     // Refresh insertion order so bounded retention behaves like a small LRU.
@@ -378,7 +378,7 @@ export function createStreamingHighlightController(
         options.stampTerms?.(root, []);
       } catch (error) {
         // Enrichment must not block state commit.
-        if (options.debug) console.warn('DaoYuanTermWidget term stamping failed', error);
+        options.reportFailure?.('terms-not-stamped', error);
       }
       commitPresentation(messageId, advanced.state, mode);
       return;
@@ -401,7 +401,7 @@ export function createStreamingHighlightController(
           options.stampTerms?.(root, result.createdTerms);
         } catch (error) {
           // Enrichment must not undo a successful apply; state still commits below.
-          if (options.debug) console.warn('DaoYuanTermWidget term stamping failed', error);
+          options.reportFailure?.('terms-not-stamped', error);
         }
       }
       return result;
@@ -439,8 +439,11 @@ export function createStreamingHighlightController(
       streamingActive: streamStillActive,
       committedSpans: [],
     });
-    if (options.debug) {
-      console.warn('DaoYuanTermWidget apply fallback failed', applyResult.reason);
+    // A message over the budget stays plain by design; any other end is a failure.
+    if (applyResult.reason !== 'apply-budget-exceeded') {
+      options.reportFailure?.('highlight-not-applied', new Error(applyResult.reason, { cause: applyResult.cause }));
+    } else if (options.debug) {
+      console.warn('DaoYuanTermWidget apply budget exceeded');
     }
   };
 

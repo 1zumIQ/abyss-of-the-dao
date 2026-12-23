@@ -18,6 +18,7 @@ import { isAdmissibleDeclaredOrigin } from '../embed-origin-policy';
 import {
   applyLoaderEvent,
   beginPreviewDiagnosticsRun,
+  clearPreviewDiagnosticErrors,
   createPreviewDiagnosticsState,
   describePreviewDiagnosticError,
   readPreviewDiagnosticsEnvironment,
@@ -148,6 +149,7 @@ async function createPreviewTermWidgetDiagnostics({
         return;
       }
       instance.refresh();
+      clearPreviewDiagnosticErrors(state, 'refresh-highlights');
       render();
       displayTimers.setTimeout(render, 300);
     } catch (error) {

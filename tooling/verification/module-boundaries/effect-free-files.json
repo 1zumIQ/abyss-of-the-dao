@@ -460,6 +460,7 @@
     "packages/terms-widget/src/index.ts",
     "packages/terms-widget/src/installation/auto-install-surface.ts",
     "packages/terms-widget/src/installation/term-index-load.ts",
+    "packages/terms-widget/src/installation/widget-failures.ts",
     "packages/terms-widget/src/messages.ts",
     "packages/ui/src/clipboard.ts",
     "packages/ui/src/lib/code-point-limit.ts",

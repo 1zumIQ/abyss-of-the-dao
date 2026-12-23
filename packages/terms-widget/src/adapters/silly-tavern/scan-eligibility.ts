@@ -1,5 +1,6 @@
 import type { TavernChatMessagesQuery, TavernHelperHost } from '@daoyuan/tavern-runtime/host-operations';
 import type { ScanRootEligibility } from '../../highlighting/scan-rules';
+import type { ReportTermWidgetFailure } from '../../installation/widget-failures';
 
 export function isEligibleScanRoot(
   element: Element,
@@ -33,9 +34,15 @@ export function findTavernMessageElement(element: Element): Element | undefined 
   return element.closest('.mes') ?? undefined;
 }
 
+/**
+ * What Tavern says about the message, or `undefined` when it has no answer and
+ * the DOM decides. A Helper that lacks a read has no answer; one that throws
+ * is reported too.
+ */
 export function getMetadataMessageEligibility(
   messageElement: Element,
   tavernHelper: TavernHelperHost | undefined,
+  reportFailure?: ReportTermWidgetFailure,
 ): boolean | undefined {
   const messageId = messageIdForElement(messageElement);
   if (messageId === undefined || tavernHelper === undefined) {
@@ -46,22 +53,22 @@ export function getMetadataMessageEligibility(
     const summary = tavernHelper.readChatMessageSummary?.(messageId);
     if (summary) return summary.role === 'assistant' && !summary.isHidden;
 
-    const strictMessages = readTavernMessages(tavernHelper, messageId, {
-      role: 'assistant',
-      hide_state: 'unhidden',
-    });
+    const readMessages = (query?: TavernChatMessagesQuery) => (
+      readTavernMessages(tavernHelper, messageId, query, reportFailure)
+    );
+    const strictMessages = readMessages({ role: 'assistant', hide_state: 'unhidden' });
     const strictEligibility = getBridgeMessagesEligibility(strictMessages, messageId);
     if (strictEligibility !== undefined) {
       return strictEligibility;
     }
 
-    const broadMessages = readTavernMessages(tavernHelper, messageId, { role: 'all' });
+    const broadMessages = readMessages({ role: 'all' });
     const broadEligibility = getBridgeMessagesEligibility(broadMessages, messageId);
     if (broadEligibility !== undefined) {
       return broadEligibility;
     }
 
-    const unfilteredMessages = readTavernMessages(tavernHelper, messageId);
+    const unfilteredMessages = readMessages();
     const unfilteredEligibility = getBridgeMessagesEligibility(unfilteredMessages, messageId);
     if (unfilteredEligibility !== undefined) {
       return unfilteredEligibility;
@@ -70,7 +77,8 @@ export function getMetadataMessageEligibility(
     return Array.isArray(strictMessages) || Array.isArray(broadMessages) || Array.isArray(unfilteredMessages)
       ? false
       : undefined;
-  } catch {
+  } catch (error) {
+    reportFailure?.('tavern-message-unreadable', error);
     return undefined;
   }
 }
@@ -100,12 +108,14 @@ export function messageIdForElement(element: Element): number | undefined {
 function readTavernMessages(
   tavernHelper: TavernHelperHost,
   messageId: number,
-  query?: TavernChatMessagesQuery,
+  query: TavernChatMessagesQuery | undefined,
+  reportFailure: ReportTermWidgetFailure | undefined,
 ): unknown[] | undefined {
   try {
     const messages = tavernHelper.readChatMessages(messageId, query);
     return Array.isArray(messages) ? messages : undefined;
-  } catch {
+  } catch (error) {
+    reportFailure?.('tavern-message-unreadable', error);
     return undefined;
   }
 }
