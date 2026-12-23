@@ -14,7 +14,7 @@ import { diagnosticTypeName, hostValueType, readOpeningMemoryJsonDiagnostic } fr
 import { characterCreatorBuildIdentity } from './build-identity';
 
 export type CreatorOperation =
-  | 'load-draft' | 'save-draft' | 'reload-draft' | 'reset-draft' | 'edit-draft'
+  | 'load-draft' | 'restore-chat' | 'save-draft' | 'reload-draft' | 'reset-draft' | 'edit-draft'
   | 'start-opening' | 'resume-opening' | 'retry-opening' | 'file' | 'load-directory';
 /** What is known about chat and draft state after a failed operation. */
 export type CreatorFailureOutcome =
