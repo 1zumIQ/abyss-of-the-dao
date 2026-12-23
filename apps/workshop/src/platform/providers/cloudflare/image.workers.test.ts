@@ -847,33 +847,33 @@ describe('Cloudflare publication image verification', () => {
   const corrupt = Buffer.from('not a webp');
   const { blurDataURL: _blurDataURL, ...withoutLqip } = publicationMetadata;
 
-  it.each<[string, Buffer, unknown]>([
-    ['bytes of another hash', squareWebp, { ...publicationMetadata, byteLength: squareWebp.byteLength }],
-    ['drifted dimensions', normalizedWebp, { ...publicationMetadata, width: 9 }],
-    ['corrupt bytes whose metadata agrees with itself', corrupt, identityOf(corrupt)],
-    ['an animated image', Buffer.from(animatedWebp()), identityOf(Buffer.from(animatedWebp()))],
-    ['metadata without an LQIP', normalizedWebp, withoutLqip],
-    ['a metadata field outside the contract', normalizedWebp, { ...publicationMetadata, legacyField: true }],
-  ])('rejects %s before the provider sees it', async (_label, bytes, metadata) => {
+  it.each<[string, Buffer, unknown, string]>([
+    ['bytes of another hash', squareWebp, { ...publicationMetadata, byteLength: squareWebp.byteLength }, 'digest_mismatch'],
+    ['drifted dimensions', normalizedWebp, { ...publicationMetadata, width: 9 }, 'dimensions_mismatch'],
+    ['corrupt bytes whose metadata agrees with itself', corrupt, identityOf(corrupt), 'image_malformed'],
+    ['an animated image', Buffer.from(animatedWebp()), identityOf(Buffer.from(animatedWebp())), 'image_malformed'],
+    ['metadata without an LQIP', normalizedWebp, withoutLqip, 'metadata_invalid'],
+    ['a metadata field outside the contract', normalizedWebp, { ...publicationMetadata, legacyField: true }, 'metadata_invalid'],
+  ])('rejects %s before the provider sees it', async (_label, bytes, metadata, reason) => {
     const provider = imagesBinding([normalizedWebp, normalizedWebp]);
     Object.assign(env, { IMAGES: provider.binding });
 
     await expect(verifyNormalizedPublicationImage(bytes, metadata as NormalizedPrivateImageMetadataV1))
-      .rejects.toMatchObject({ code: 'PUBLICATION_IMAGE_INTEGRITY_FAILED' });
+      .rejects.toMatchObject({ code: 'PUBLICATION_IMAGE_INTEGRITY_FAILED', reason });
     expect(provider.info).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['corrupt', 'data:image/webp;base64,AAAA'],
-    ['larger than its edge limit', `data:image/webp;base64,${losslessWebpFixture(11, 10).toString('base64')}`],
-  ])('rejects an LQIP that is %s', async (_label, blurDataURL) => {
+    ['corrupt', 'data:image/webp;base64,AAAA', 'lqip_malformed'],
+    ['larger than its edge limit', `data:image/webp;base64,${losslessWebpFixture(11, 10).toString('base64')}`, 'lqip_dimensions_invalid'],
+  ])('rejects an LQIP that is %s', async (_label, blurDataURL, reason) => {
     const provider = imagesBinding([normalizedWebp], {
       format: 'image/webp', fileSize: normalizedWebp.byteLength, width: 8, height: 10,
     });
     Object.assign(env, { IMAGES: provider.binding });
 
     await expect(verifyNormalizedPublicationImage(normalizedWebp, { ...publicationMetadata, blurDataURL }))
-      .rejects.toMatchObject({ code: 'PUBLICATION_IMAGE_INTEGRITY_FAILED' });
+      .rejects.toMatchObject({ code: 'PUBLICATION_IMAGE_INTEGRITY_FAILED', reason });
     expect(provider.info).toHaveBeenCalledOnce();
   });
 

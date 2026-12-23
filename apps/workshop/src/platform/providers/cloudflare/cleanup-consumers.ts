@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import { sendWorkshopCleanupQueueMessage } from '#workshop/provider/cleanup-queues';
 import {
@@ -286,7 +287,7 @@ function consumeCleanupBatch<Service, Data>(
       message.ack();
     }).pipe(
       // A delivery that throws is retried and reported like one that fails.
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => {
         reportWorkshopFailure(error, {
           ...failureContext(error),

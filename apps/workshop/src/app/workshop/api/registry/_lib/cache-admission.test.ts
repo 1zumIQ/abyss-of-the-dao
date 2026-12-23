@@ -235,11 +235,11 @@ it.each(['api', 'page'])('awaits %s tag purge before maintenance succeeds, then 
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
     const failure = await refresh();
-    expect(failure.status).toBe(500);
+    // The route answers its own purge; the framework purges the pages after the route returned.
+    expect(failure.status).toBe(rejectedCache === 'api' ? 503 : 500);
     expect(failure.headers.get('cache-control')).toContain('no-store');
-    expect(failures).toHaveLength(1);
-    expect(failures[0].message).toContain('Cloudflare cache purge failed');
-    expect(logged).toHaveBeenCalledOnce();
+    expect(failures).toHaveLength(rejectedCache === 'api' ? 0 : 1);
+    expect(logged).toHaveBeenCalledTimes(rejectedCache === 'api' ? 0 : 1);
     if (rejectedCache === 'api') {
       expect(cached.has(queryPaths[0])).toBe(true);
       expect(cached.has(queryPaths[1])).toBe(true);

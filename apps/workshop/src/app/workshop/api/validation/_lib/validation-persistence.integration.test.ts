@@ -1530,6 +1530,7 @@ describe('Drizzle Workshop validation persistence', () => {
     expect(loaded).toEqual({
       ok: false,
       code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+      cause: expect.any(Error),
     });
   });
 

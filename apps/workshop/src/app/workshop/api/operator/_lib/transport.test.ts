@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { authorizeWorkshopOperatorRequest } from './transport';
 
@@ -24,6 +26,8 @@ function request(authorization = `Bearer ${operatorToken}`, init: RequestInit = 
 }
 
 describe('Workshop operator authentication', () => {
+  afterEach(() => installWorkshopFailureReporter(() => undefined));
+
   it('admits only the exact Bearer token of a fully configured, separately keyed operator', () => {
     expect(authorizeWorkshopOperatorRequest(request(), previewEnvironment(), 'GET')).toEqual({
       ok: true,
@@ -40,17 +44,24 @@ describe('Workshop operator authentication', () => {
       expect(authorizeWorkshopOperatorRequest(unauthorized, previewEnvironment(), 'GET'))
         .toEqual({ ok: false, code: 'UNAUTHORIZED', status: 401 });
     }
-    for (const disabled of [
-      previewEnvironment({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' }),
-      previewEnvironment({ DAOYUAN_ENVIRONMENT: 'staging' }),
-      previewEnvironment({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'c2hvcnQ' }),
-      previewEnvironment({ DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: undefined }),
-      previewEnvironment({ CRON_SECRET: operatorToken }),
-    ]) {
-      expect(authorizeWorkshopOperatorRequest(request(), disabled, 'GET'))
-        .toEqual({ ok: false, code: 'NOT_FOUND', status: 404 });
-    }
     expect(authorizeWorkshopOperatorRequest(request(undefined, { method: 'POST', body: '{}' }), previewEnvironment(), 'GET'))
       .toEqual({ ok: false, code: 'INVALID_REQUEST', status: 400 });
+  });
+
+  it('stays invisible without a usable configuration, and reports one that is present but unusable', () => {
+    const reporter = vi.fn();
+    installWorkshopFailureReporter(reporter);
+    for (const environment of [
+      previewEnvironment({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' }),
+      previewEnvironment({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: undefined, DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: undefined }),
+      previewEnvironment({ DAOYUAN_ENVIRONMENT: 'staging' }),
+      previewEnvironment({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'c2hvcnQ' }),
+      previewEnvironment({ CRON_SECRET: operatorToken }),
+    ]) {
+      expect(authorizeWorkshopOperatorRequest(request(), environment, 'GET'))
+        .toEqual({ ok: false, code: 'NOT_FOUND', status: 404 });
+    }
+    // A disabled zone or credential is silent, and one reason is reported once a minute.
+    expect(reporter.mock.calls.map(([error]) => (error as { reason: string }).reason)).toEqual(['environment_invalid', 'credential_malformed', 'secret_shared']);
   });
 });

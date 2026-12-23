@@ -57,27 +57,29 @@ describe('Workshop operator credential', () => {
     }
   });
 
-  it('is disabled outside an enabled zone or with an invalid or reused configuration', () => {
-    for (const environment of [
-      configured({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' }),
-      configured({ DAOYUAN_WORKSHOP_ZONE_ENABLED: undefined }),
-      configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'c2hvcnQ' }),
-      configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: `${operatorToken}+/` }),
+  it('is off outside an enabled zone or with an invalid or reused configuration, and says which', () => {
+    const invalid = (reason: string) => ({ kind: 'invalid', reason });
+    for (const [environment, state] of [
+      [configured({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' }), { kind: 'disabled' }],
+      [configured({ DAOYUAN_WORKSHOP_ZONE_ENABLED: undefined }), { kind: 'disabled' }],
+      [configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: undefined, DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: undefined }), { kind: 'disabled' }],
+      [configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'c2hvcnQ' }), invalid('credential_malformed')],
+      [configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: `${operatorToken}+/` }), invalid('credential_malformed')],
       // The same 37 bytes with nonzero unused bits in the final character.
-      configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: `${operatorToken.slice(0, -1)}R` }),
+      [configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: `${operatorToken.slice(0, -1)}R` }), invalid('credential_malformed')],
       // Canonical, but 31 bytes, one short of the minimum.
-      configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: Buffer.alloc(31, 1).toString('base64url') }),
-      configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: undefined }),
-      configured({ DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: 'not-a-profile' }),
-      configured({ CRON_SECRET: operatorToken }),
-      configured({ DAOYUAN_PRODUCTION_READINESS_SECRET: operatorToken }),
-      configured({ DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: operatorToken }),
-    ]) {
-      expect(readWorkshopOperatorCredentialConfig(environment)).toBeNull();
+      [configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: Buffer.alloc(31, 1).toString('base64url') }), invalid('credential_malformed')],
+      [configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: undefined }), invalid('credential_incomplete')],
+      [configured({ DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: 'not-a-profile' }), invalid('credential_malformed')],
+      [configured({ CRON_SECRET: operatorToken }), invalid('secret_shared')],
+      [configured({ DAOYUAN_PRODUCTION_READINESS_SECRET: operatorToken }), invalid('secret_shared')],
+      [configured({ DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: operatorToken }), invalid('secret_shared')],
+    ] as const) {
+      expect(readWorkshopOperatorCredentialConfig(environment)).toEqual(state);
       expect(verifyWorkshopOperatorBearer(request(`Bearer ${operatorToken}`), environment))
         .toEqual({ kind: 'absent' });
     }
     expect(readWorkshopOperatorCredentialConfig(configured({ CRON_SECRET: 'unrelated' })))
-      .toEqual({ token: operatorToken, profileId });
+      .toEqual({ kind: 'configured', token: operatorToken, profileId });
   });
 });

@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import { openingDirectoryHttpErrorCodec, type OpeningDirectoryErrorCode } from '@daoyuan/domain/opening/bridge';
 
@@ -77,7 +78,7 @@ export function createWorkshopOpeningDirectoryHttpHandler(dependencies: Readonly
         : privateHeaders() });
     }).pipe(
       // Any failure of the read, thrown or raised, is reported and answers 503.
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => {
         const code = error instanceof MaterializedOpeningDirectoryReadError ? error.code : 'unavailable';
         return mapAndReportWorkshopHttpFailure(error, 'registry', 'read_opening_directory', () => ({

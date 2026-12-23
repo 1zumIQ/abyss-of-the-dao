@@ -12,7 +12,10 @@ export default {
       id: 'workshop.monitoring',
       entryFile: 'apps/workshop/src/platform/monitoring/readiness.ts',
       runtimeKind: 'server',
-      additionalEntryFiles: ['apps/workshop/src/platform/monitoring/registry-readiness.ts'],
+      additionalEntryFiles: [
+        'apps/workshop/src/platform/monitoring/readiness-route.ts',
+        'apps/workshop/src/platform/monitoring/registry-readiness.ts',
+      ],
     },
     {
       id: 'workshop.dymod-keys.server',
@@ -25,6 +28,7 @@ export default {
     },
     { id: 'workshop.image.client', entryFile: 'apps/workshop/src/platform/image/client/provider.tsx', runtimeKind: 'client' },
     { id: 'workshop.observability.environment', entryFile: 'apps/workshop/src/platform/observability/environment.ts', runtimeKind: 'browser-safe', singleFile: true },
+    { id: 'workshop.observability.standing-failure', entryFile: 'apps/workshop/src/platform/observability/standing-failure.ts', runtimeKind: 'server', singleFile: true },
     { id: 'workshop.observability.client', entryFile: 'apps/workshop/src/platform/observability/client/loader.ts', runtimeKind: 'client' },
     {
       id: 'workshop.cloudflare-queue-api',

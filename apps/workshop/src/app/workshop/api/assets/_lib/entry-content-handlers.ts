@@ -14,7 +14,6 @@ import { evaluateWorkshopEditorScriptsAvailability } from '#workshop/provider/pr
 import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import { createWorkshopTransactionRunner } from '@/platform/database';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { createWorkshopEntryContentHttpHandlers } from './handlers';
 
@@ -30,5 +29,4 @@ export const workshopEntryContentHttpHandlers = createWorkshopEntryContentHttpHa
     deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
   }),
   environment: process.env,
-  reportFailure: reportWorkshopFailure,
 });

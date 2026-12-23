@@ -264,6 +264,7 @@ export function parseWorkshopJson<Value>(
     const body = yield* readBoundedUtf8Body(request, maxBytes);
     if (body === 'too-large') return { ok: false, code: 'PAYLOAD_TOO_LARGE' };
     if (body === null || body === 'malformed') return { ok: false, code: 'INVALID_REQUEST' };
+    // The client sent bytes that are not JSON; the answer is its INVALID_REQUEST.
     const json = yield* Effect.result(Effect.try({ try: (): unknown => JSON.parse(body), catch: (cause) => cause }));
     if (Result.isFailure(json)) return { ok: false, code: 'INVALID_REQUEST' };
     const parsed = schema.safeParse(json.success);

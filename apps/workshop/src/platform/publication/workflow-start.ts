@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import type { PublicationWorkflowStartTarget } from '@daoyuan/publication/domain/attempt';
 import { readPendingPublicationAttempt } from '@daoyuan/publication/server/workflow-attempt';
@@ -36,7 +37,7 @@ export function startCommittedPublicationWorkflow(
     yield* portStep(() => startWorkshopWorkflow({ kind: 'publication', ...pending }, bindings));
   }).pipe(
     // Any failure, thrown or raised, leaves the committed start's outcome unknown.
-    Effect.catchDefect(Effect.fail),
+    failWithRecordedDefects,
     Effect.mapError((error) => new WorkshopMutationOutcomeUnknownError(error)),
   ));
 }

@@ -20,10 +20,15 @@ const workshopOperatorConfigSchema = z.object({
   DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: workshopProfileIdSchema,
 });
 
-export type WorkshopOperatorCredentialConfig = Readonly<{
-  token: string;
-  profileId: string;
-}>;
+/**
+ * The operator credential is `disabled` while the Workshop zone is off or both
+ * of its variables are unset. Any other configuration that is not usable is
+ * `invalid`: it keeps the credential off, and `reason` says what to fix.
+ */
+export type WorkshopOperatorCredentialConfig =
+  | Readonly<{ kind: 'disabled' }>
+  | Readonly<{ kind: 'invalid'; reason: 'credential_incomplete' | 'credential_malformed' | 'secret_shared' }>
+  | Readonly<{ kind: 'configured'; token: string; profileId: string }>;
 
 // Machine secrets of other routes. An operator token equal to one of them
 // would let that route's caller act as the operator.
@@ -33,22 +38,20 @@ const OTHER_MACHINE_SECRET_VARIABLES = Object.freeze([
   'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET',
 ] as const);
 
-/**
- * The operator credential configuration, or null when the operator credential
- * is disabled: the Workshop zone is off, or the token or Profile id is missing,
- * malformed or reuses another machine secret.
- */
 export function readWorkshopOperatorCredentialConfig(
   environment: WorkshopOperatorEnvironment,
-): WorkshopOperatorCredentialConfig | null {
-  if (!isWorkshopZoneEnabled(environment)) return null;
+): WorkshopOperatorCredentialConfig {
+  const variables = [environment.DAOYUAN_WORKSHOP_OPERATOR_TOKEN, environment.DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID];
+  if (!isWorkshopZoneEnabled(environment) || !variables.some(Boolean)) return { kind: 'disabled' };
+  if (!variables.every(Boolean)) return { kind: 'invalid', reason: 'credential_incomplete' };
   const parsed = workshopOperatorConfigSchema.safeParse(environment);
-  if (!parsed.success) return null;
+  if (!parsed.success) return { kind: 'invalid', reason: 'credential_malformed' };
   const token = parsed.data.DAOYUAN_WORKSHOP_OPERATOR_TOKEN;
   if (OTHER_MACHINE_SECRET_VARIABLES.some((name) => environment[name] === token)) {
-    return null;
+    return { kind: 'invalid', reason: 'secret_shared' };
   }
   return Object.freeze({
+    kind: 'configured',
     token,
     profileId: parsed.data.DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID,
   });
@@ -57,7 +60,7 @@ export function readWorkshopOperatorCredentialConfig(
 /**
  * How a request relates to the operator credential:
  * - `absent`: it presents no Bearer credential (no Authorization header, or
- *   another scheme such as DPoP), or the operator credential is disabled;
+ *   another scheme such as DPoP), or the operator credential is not configured;
  * - `rejected`: it presents a Bearer credential that is not the operator token;
  * - `verified`: it presents exactly the operator token. The token then acts as
  *   the configured Profile, whose current status and roles each consumer must
@@ -88,7 +91,7 @@ export function verifyWorkshopOperatorBearer(
   const authorization = request.headers.get('authorization');
   if (authorization === null || !BEARER_SCHEME.test(authorization)) return ABSENT;
   const config = readWorkshopOperatorCredentialConfig(environment);
-  if (config === null) return ABSENT;
+  if (config.kind !== 'configured') return ABSENT;
   if (!hasBearerSecret(request, config.token, WORKSHOP_OPERATOR_TOKEN_MAX_LENGTH)) {
     return REJECTED;
   }

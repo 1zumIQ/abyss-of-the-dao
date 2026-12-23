@@ -1653,7 +1653,7 @@ function createObservableStepService(options: StepServiceOptions) {
     verifyImage: async (bytes, metadata) => {
       const { byteLength, sha256 } = normalizedPrivateImageMetadataSchemaV1.parse(metadata);
       if (bytes.byteLength !== byteLength || createHash('sha256').update(bytes).digest('hex') !== sha256) {
-        throw new PublicationImageVerificationError();
+        throw new PublicationImageVerificationError('digest_mismatch');
       }
     },
     generateId: () => {

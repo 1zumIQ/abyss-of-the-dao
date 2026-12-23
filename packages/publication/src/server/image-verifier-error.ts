@@ -9,11 +9,21 @@ export type PublicationImageProviderReason = WorkshopImageProviderFailureReason
   | 'provider_output_mismatch'
   | 'provider_output_limit';
 
+export type PublicationImageVerificationReason =
+  | 'metadata_invalid'
+  | 'byte_length_mismatch'
+  | 'digest_mismatch'
+  | 'image_malformed'
+  | 'dimensions_mismatch'
+  | 'lqip_size_invalid'
+  | 'lqip_malformed'
+  | 'lqip_dimensions_invalid';
+
 export class PublicationImageVerificationError extends Error {
   readonly _tag = 'PublicationImageVerificationError';
   readonly code = 'PUBLICATION_IMAGE_INTEGRITY_FAILED';
 
-  constructor(options?: ErrorOptions) {
+  constructor(readonly reason: PublicationImageVerificationReason, options?: ErrorOptions) {
     super('Publication image bytes do not match their frozen normalized identity', options);
     this.name = 'PublicationImageVerificationError';
   }

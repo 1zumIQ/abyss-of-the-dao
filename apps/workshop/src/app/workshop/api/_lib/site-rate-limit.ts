@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 import { parseConsumerSubjectRuntimeConfigSchema } from '@daoyuan/auth/consumer-subject/config';
 import { derivePseudonymousConsumerSubject } from '@daoyuan/auth/server/dpop-consumer';
 import type { WorkshopRequestAdmission } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
@@ -41,7 +42,7 @@ const admitVerifiedIdentity = Effect.fn('workshop.site-rate-limit.admit-identity
     const subject = derivePseudonymousConsumerSubject(identity, config);
     return yield* portStep(() => admitWorkshopSiteRequest(subject, environment));
   }).pipe(
-    Effect.catchDefect(Effect.fail),
+    failWithRecordedDefects,
     Effect.mapError((error) => new WorkshopHttpRejection(mapAndReportWorkshopHttpFailure(
       error, 'identity', 'admit_site_request',
       () => ({

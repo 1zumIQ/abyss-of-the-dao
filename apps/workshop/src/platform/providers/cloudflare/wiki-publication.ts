@@ -141,8 +141,16 @@ export function requestWikiPublication(
  */
 export function requestWikiEditorPublication(entryIds: readonly string[]): Promise<WikiPublicationStart> {
   return runPromise(portStep(() => withWorkshopDb((database) => readWikiPackagesOfEntries(database, entryIds))).pipe(
-    // The run then reads every package, which includes these entries'.
-    Effect.orElseSucceed(() => undefined),
+    Effect.catch((error) => Effect.sync(() => {
+      // The run then reads every package, which includes these entries'.
+      reportWorkshopFailure(error, {
+        level: 'warning',
+        boundary: 'http',
+        subsystem: 'publication',
+        operation: 'read_wiki_publication_packages',
+      });
+      return undefined;
+    })),
     Effect.flatMap((packageIds) => portStep(() => requestWikiPublication('editor', {}, packageIds))),
   ));
 }

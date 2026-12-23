@@ -1,11 +1,14 @@
 import 'server-only';
 
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { WORKSHOP_ACCESS_FLAG_KEY } from '@daoyuan/workshop-governance/access/server';
+
+import { reportStandingFailure } from '@/platform/observability/standing-failure';
 
 /**
  * Editor script entry availability. It lives beside the access flag in each
@@ -39,42 +42,59 @@ type WorkshopFlagshipBinding = Readonly<{
   }>>;
 }>;
 
-function evaluateWorkshopBooleanFlag(
+/** `code` is Flagship's own error code, present when it answered with one. */
+class WorkshopFlagEvaluationError extends Data.TaggedError('WorkshopFlagEvaluationError')<{
+  readonly reason: 'binding_missing' | 'evaluation_rejected' | 'evaluation_failed';
+  readonly flagKey: string;
+  readonly code?: string;
+  readonly cause?: unknown;
+}> {
+  override readonly message = `Flagship could not evaluate ${this.flagKey}: ${this.reason}`;
+}
+
+const evaluateFlag = Effect.fn('workshop.access-flag.evaluate')(function* (
   flags: WorkshopFlagshipBinding | undefined,
   flagKey: string,
   context?: Readonly<Record<string, string>>,
-): Effect.Effect<boolean, unknown> {
-  return Effect.gen(function* () {
-    if (!flags) return yield* Effect.fail(new Error('Cloudflare Flagship binding is unavailable'));
-    const details = yield* portStep(() => flags.getBooleanDetails(flagKey, false, context));
-    if (details.errorCode !== undefined) {
-      return yield* Effect.fail(new Error('Cloudflare Flagship evaluation failed'));
-    }
-    return details.value;
-  });
-}
+) {
+  if (!flags) return yield* Effect.fail(new WorkshopFlagEvaluationError({ reason: 'binding_missing', flagKey }));
+  const details = yield* portStep(() => flags.getBooleanDetails(flagKey, false, context)).pipe(
+    Effect.mapError((cause) => new WorkshopFlagEvaluationError({ reason: 'evaluation_rejected', flagKey, cause })),
+  );
+  if (details.errorCode !== undefined) {
+    return yield* Effect.fail(new WorkshopFlagEvaluationError({
+      reason: 'evaluation_failed', flagKey, code: details.errorCode,
+    }));
+  }
+  return details.value;
+});
 
 export function evaluateWorkshopAccessFlag(
   flags: WorkshopFlagshipBinding | undefined,
   verifiedDiscordId: string | undefined,
 ): Promise<boolean> {
-  return runPromise(evaluateWorkshopBooleanFlag(
+  return runPromise(evaluateFlag(
     flags,
     WORKSHOP_ACCESS_FLAG_KEY,
     verifiedDiscordId === undefined ? undefined : { userId: verifiedDiscordId },
   ));
 }
 
-/** A feature flag that an unavailable binding or failed evaluation turns off. */
+/** A feature flag that an unavailable binding or failed evaluation turns off, with a warning that names the flag. */
 function evaluateWorkshopFeatureFlag(
   flags: WorkshopFlagshipBinding | undefined,
   flagKey: string,
   context?: Readonly<Record<string, string>>,
 ): Promise<boolean> {
-  return runPromise(evaluateWorkshopBooleanFlag(flags, flagKey, context).pipe(
-    // An unavailable binding or a failed evaluation turns the feature off.
-    Effect.orElseSucceed(() => false),
-  ));
+  return runPromise(evaluateFlag(flags, flagKey, context).pipe(Effect.catch((error) => Effect.sync(() => {
+    reportStandingFailure(error, {
+      boundary: 'http',
+      subsystem: 'identity',
+      operation: 'evaluate_feature_flag',
+      subject: flagKey,
+    });
+    return false;
+  }))));
 }
 
 /** An unavailable binding or failed evaluation closes only the script entrypoints. */
