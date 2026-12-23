@@ -121,7 +121,7 @@ describe('selective persisted Draft reads', () => {
     await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
       update workshop_authoring_drafts set content_envelope = content_envelope #- '{data,readme}' where draft_id = $1
     `, [draftId]));
-    await expect(read({ fixed: ['readme'] })).rejects.toThrow(TypeError);
+    await expect(read({ fixed: ['readme'] })).rejects.toMatchObject({ code: 'PROJECTION_VALUE_INVALID', cause: expect.any(TypeError) });
   });
 
   it('retains the selected slice hash and revision checks', async () => {

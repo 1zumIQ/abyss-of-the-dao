@@ -193,6 +193,7 @@ export default {
       'schema.json-pointer',
     ],
     'editor.authoring.server': [
+      'effect-kit.failure',
       'effect-kit.ports',
       'effect-kit.run',
       'monitoring.effect',

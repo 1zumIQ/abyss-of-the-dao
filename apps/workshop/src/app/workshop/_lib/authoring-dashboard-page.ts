@@ -13,6 +13,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
+import { dashboardCardUnreadableReporter } from './degraded-authoring-read';
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from './private-page-request';
 
@@ -26,6 +27,7 @@ export const loadAuthoringDashboardInitialState = privateWorkshopPageLoader(
           transaction,
           actor,
           DEFAULT_AUTHORING_DASHBOARD_QUERY,
+          { reportUnreadableCard: dashboardCardUnreadableReporter(request, 'render') },
         ),
       )), portStep(() => readWorkshopSessionKey(request))], { concurrency: 'unbounded' });
     if (sessionKey === null) {

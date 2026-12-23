@@ -23,6 +23,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import {
   rejectedRevisionReadModelSchemaV1,
   type CreateAuthorRejectedRevisionRequestCommandV1,
+  type WorkshopReviewErrorCode,
 } from '@daoyuan/review/domain';
 import {
   createDrizzleWorkshopReviewReadPersistence,
@@ -68,6 +69,7 @@ import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import { readPackageIdentitiesRegistered } from './drizzle-draft-write';
 import { initialDraftRow } from './drizzle-initial-draft';
 import { lockWorkshopProfileUsage } from './drizzle-package-usage-lock';
+import { authoringPersistenceError } from './persistence';
 
 type RejectedRevisionFailureCode =
   | 'SUBMISSION_NOT_FOUND'
@@ -143,6 +145,35 @@ const failure = (
   code: RejectedRevisionFailureCode,
   cause?: unknown,
 ): CreateDraftFromRejectedSubmissionResult => ({ ok: false, code, ...(cause === undefined ? {} : { cause }) });
+
+type SubmissionIntegrityReason =
+  | 'content_identity_mismatch'
+  | 'content_undecodable'
+  | 'draft_projection_failed'
+  | 'identity_not_registered'
+  | 'inherited_release_mismatch'
+  | 'package_identity_mismatch'
+  | 'private_image_mismatch'
+  | 'private_image_missing'
+  | 'publisher_mismatch'
+  | 'quota_allocation_mismatch'
+  | 'quota_usage_negative';
+
+/** The stored fact that keeps a rejected submission from becoming a Draft again. */
+class RejectedSubmissionIntegrityError extends Error {
+  readonly _tag = 'RejectedSubmissionIntegrityError';
+
+  constructor(readonly reason: SubmissionIntegrityReason, options?: ErrorOptions) {
+    super('A rejected Workshop submission failed an integrity check', options);
+    this.name = 'RejectedSubmissionIntegrityError';
+  }
+}
+
+function invalidSubmission(reason: SubmissionIntegrityReason, cause?: unknown): CreateDraftFromRejectedSubmissionResult {
+  return failure('SUBMISSION_DATA_INVALID', new RejectedSubmissionIntegrityError(
+    reason, cause === undefined ? undefined : { cause },
+  ));
+}
 
 function exactPrivateSource(
   source: PrivateSubmissionSource,
@@ -237,7 +268,7 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
     || allocation.contentOwnerProfileId
       !== unpublishedContentCharge(lockedPackage, allocation.contentBytes).contentOwnerProfileId
   ) {
-    return failure('SUBMISSION_DATA_INVALID');
+    return invalidSubmission('quota_allocation_mismatch');
   }
 
   const [lockedSubmission] = yield* awaitPort(transaction.select({
@@ -281,10 +312,10 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
     canonicalJsonIdentity(submission.contentEnvelope),
     { sha256: submission.contentHash, payloadBytes: submission.payloadBytes },
   )) {
-    return failure('SUBMISSION_DATA_INVALID');
+    return invalidSubmission('content_identity_mismatch');
   }
   const decodedContent = submissionContentCodec.safeDecode(submission.contentEnvelope);
-  if (!decodedContent.success) return failure('SUBMISSION_DATA_INVALID');
+  if (!decodedContent.success) return invalidSubmission('content_undecodable', decodedContent.error);
   const content = decodedContent.data.data;
   const submittedPackage = content.package;
   if (
@@ -293,7 +324,7 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
     || submittedPackage.type !== lockedPackage.packageType
     || lockedPackage.packageId !== submission.packageId
   ) {
-    return failure('SUBMISSION_DATA_INVALID');
+    return invalidSubmission('package_identity_mismatch');
   }
   if (
     lockedPackage.packageType === 'mod'
@@ -302,7 +333,7 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
       || submittedPackage.publisherId !== lockedPackage.publisherId
     )
   ) {
-    return failure('SUBMISSION_DATA_INVALID');
+    return invalidSubmission('publisher_mismatch');
   }
 
   const inheritedSources = Object.values(content.assets)
@@ -312,7 +343,7 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
     inheritedSources.some(({ releaseId }) => releaseId !== sourceWorkflow.baseReleaseId)
     || (inheritedSources.length > 0 && sourceWorkflow.baseReleaseId === null)
   ) {
-    return failure('SUBMISSION_DATA_INVALID');
+    return invalidSubmission('inherited_release_mismatch');
   }
 
   let projectedDraft;
@@ -320,7 +351,7 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
     projectedDraft = projectSubmissionContentDataToAuthoringDraft(content);
     requireWorkshopAuthoringDraftSectionSizes(projectedDraft);
   } catch (cause) {
-    return failure('SUBMISSION_DATA_INVALID', cause);
+    return invalidSubmission('draft_projection_failed', cause);
   }
   const encodedDraft = encodeAuthoringDraftForStorage(projectedDraft);
 
@@ -328,7 +359,7 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
     entryIds: Object.keys(projectedDraft.entries),
     assetIds: Object.keys(projectedDraft.assets),
   }))) {
-    return failure('SUBMISSION_DATA_INVALID');
+    return invalidSubmission('identity_not_registered');
   }
 
   const [existingRevision] = yield* awaitPort(transaction.select({
@@ -385,7 +416,7 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
   // Only the replacement allocation is charged, and replays above cost nothing.
   if (lockedPackage.packageType === 'mod' && usage) {
     const remaining = usage.unpublishedContentBytes - allocation.contentBytes;
-    if (remaining < 0) return failure('SUBMISSION_DATA_INVALID');
+    if (remaining < 0) return invalidSubmission('quota_usage_negative');
     if (remaining + encodedDraft.payloadBytes > WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES) {
       return failure('MUTABLE_DRAFT_QUOTA_EXCEEDED');
     }
@@ -431,7 +462,7 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
     asc(workshopSubmissionPrivateImageReferences.assetId),
   ).for('update', { of: workshopPrivateImageObjects }));
   if (privateSources.length !== privateAssets.length) {
-    return failure('SUBMISSION_DATA_INVALID');
+    return invalidSubmission('private_image_missing');
   }
   const sourceByAssetId = new Map(
     privateSources.map((source) => [workshopAssetId(source.assetId), source]),
@@ -450,7 +481,7 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
         && source.ownerProfileId !== lockedPackage.ownerProfileId
       )
     ) {
-      return failure('SUBMISSION_DATA_INVALID');
+      return invalidSubmission('private_image_mismatch');
     }
   }
   const [createdWorkflow] = yield* awaitPort(transaction.insert(
@@ -543,6 +574,21 @@ export const createDraftFromRejectedSubmission: CreateDraftFromRejectedSubmissio
   Effect.catch((cause) => Effect.succeed(failure('REJECTED_REVISION_INFRASTRUCTURE_FAILED', cause))),
 ));
 
+/** The Review code that answers each refusal but the quota, which Authoring explains with its own. */
+const REVIEW_FAILURES: Readonly<Record<
+  Exclude<RejectedRevisionFailureCode, 'MUTABLE_DRAFT_QUOTA_EXCEEDED'>,
+  WorkshopReviewErrorCode
+>> = {
+  SUBMISSION_NOT_FOUND: 'SUBMISSION_NOT_FOUND',
+  REJECTED_REVISION_FORBIDDEN: 'SUBMISSION_NOT_FOUND',
+  SUBMISSION_SNAPSHOT_CONFLICT: 'SUBMISSION_SNAPSHOT_CONFLICT',
+  SUBMISSION_NOT_REJECTED: 'REVIEW_REVISION_CONFLICT',
+  REJECTED_REVISION_CONFLICT: 'REVIEW_REVISION_CONFLICT',
+  SUBMISSION_DATA_INVALID: 'REVIEW_DATA_INTEGRITY_FAILED',
+  PROFILE_USAGE_NOT_FOUND: 'REVIEW_INFRASTRUCTURE_FAILED',
+  REJECTED_REVISION_INFRASTRUCTURE_FAILED: 'REVIEW_INFRASTRUCTURE_FAILED',
+};
+
 const reviewReadPersistence = createDrizzleWorkshopReviewReadPersistence();
 
 /**
@@ -563,10 +609,10 @@ export function createAuthorRejectedRevision(
       command.submissionId,
     );
     if (!authorRejectionCasTokenMatches(rejection, command.revisionCasToken)) {
-      throw reviewFailure(
+      return yield* Effect.fail(reviewFailure(
         'REVIEW_REVISION_CONFLICT',
         'The author rejection CAS token is stale',
-      );
+      ));
     }
     const created = yield* awaitPort(createDraftFromRejectedSubmission(transaction, {
       actor,
@@ -576,29 +622,13 @@ export function createAuthorRejectedRevision(
       draftId: generateId(),
     }));
     if (!created.ok) {
-      const code = created.code;
-      if (code === 'SUBMISSION_NOT_FOUND') {
-        throw reviewFailure('SUBMISSION_NOT_FOUND');
+      if (created.code === 'MUTABLE_DRAFT_QUOTA_EXCEEDED') {
+        return yield* Effect.fail(authoringPersistenceError({ code: created.code, cause: created.cause }));
       }
-      if (code === 'SUBMISSION_SNAPSHOT_CONFLICT') {
-        throw reviewFailure('SUBMISSION_SNAPSHOT_CONFLICT');
-      }
-      if (code === 'REJECTED_REVISION_FORBIDDEN') {
-        throw reviewFailure('SUBMISSION_NOT_FOUND');
-      }
-      if (
-        code === 'SUBMISSION_NOT_REJECTED'
-        || code === 'REJECTED_REVISION_CONFLICT'
-        || code === 'MUTABLE_DRAFT_QUOTA_EXCEEDED'
-      ) {
-        throw reviewFailure('REVIEW_REVISION_CONFLICT');
-      }
-      throw reviewFailure(
-        code === 'SUBMISSION_DATA_INVALID'
-          ? 'REVIEW_DATA_INTEGRITY_FAILED'
-          : 'REVIEW_INFRASTRUCTURE_FAILED',
-        undefined, { cause: created.cause },
-      );
+      return yield* Effect.fail(reviewFailure(REVIEW_FAILURES[created.code], undefined, {
+        // The Review code hides which check refused, so an unexplained refusal names its own.
+        cause: created.cause ?? new Error(created.code),
+      }));
     }
     return Object.freeze({
       value: projectAuthorRejectedRevisionTransport(

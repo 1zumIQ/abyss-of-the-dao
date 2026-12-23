@@ -1,11 +1,5 @@
 {
   "daoyuan-errors/no-defect-as-failure": {
-    "src/authoring/server/asset-mutations.ts": 1,
-    "src/authoring/server/dashboard-query.ts": 1,
-    "src/authoring/server/draft-read-context.ts": 1,
-    "src/authoring/server/editor-query.ts": 2,
-    "src/authoring/server/section-commands.ts": 1,
-    "src/authoring/server/section-mutations.ts": 2,
     "src/authoring/ui/create/CharacterCreateForm.tsx": 1,
     "src/authoring/ui/create/PackageCreateForm.tsx": 1,
     "src/authoring/ui/dashboard/PackageActions.tsx": 3,
@@ -22,9 +16,6 @@
     "src/authoring/ui/webmcp/draft-tool-runtime.ts": 1
   },
   "daoyuan-errors/no-silent-swallow": {
-    "src/authoring/server/dashboard-query.ts": 1,
-    "src/authoring/server/release-draft.ts": 1,
-    "src/authoring/ui/state/draft-mutation-coordinator.ts": 2,
-    "src/drafts/draft-read-projection.ts": 1
+    "src/authoring/ui/state/draft-mutation-coordinator.ts": 2
   }
 }

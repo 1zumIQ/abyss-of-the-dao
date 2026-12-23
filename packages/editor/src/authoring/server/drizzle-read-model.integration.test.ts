@@ -4,7 +4,7 @@ import { isAddedEntityEntry } from '@daoyuan/editor/domain/entry-operations';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   seedWorkshopPackage,
@@ -966,9 +966,16 @@ describe('Workshop authoring private read models', () => {
       });
 
       const queries: QueryLogEntry[] = [];
+      const reportUnreadableCard = vi.fn();
       const page = await inLoggedTransaction(database, queries, (transaction) => (
-        readAuthoringDashboardPage(transaction, owner, { ...DEFAULT_AUTHORING_DASHBOARD_QUERY, sort: 'name' })
+        readAuthoringDashboardPage(
+          transaction, owner, { ...DEFAULT_AUTHORING_DASHBOARD_QUERY, sort: 'name' }, { reportUnreadableCard },
+        )
       ));
+      expect(reportUnreadableCard).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED',
+        cause: expect.objectContaining({ code: 'SLICE_REVISION_INVALID' }),
+      }));
       // The bad section costs no extra reads: the cards keep their one bulk projection.
       expect(queries).toHaveLength(healthyQueries.length);
       expect(page.packages).toEqual([

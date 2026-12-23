@@ -61,11 +61,12 @@ export function resetWorkshopDraftToRelease(
         reason: 'published_release_changed', expected: { releaseId: expectedReleaseId },
         observed: { releaseId: published?.releaseId ?? null },
       } };
-      const restored = yield* readPackageReleaseDraft(readTransaction, {
+      const released = yield* readPackageReleaseDraft(readTransaction, {
         packageRecordId, packageId: lineage.packageId, packageType: lockedDraft.packageType,
         baseReleaseId: expectedReleaseId,
       });
-      if (!restored) return { ok: false, code: 'PACKAGE_RELEASE_DATA_INVALID' };
+      if (!released.ok) return released;
+      const restored = released.value;
 
       const references = yield* awaitPort(readTransaction.select({
         assetId: workshopDraftPrivateImageReferences.assetId,
