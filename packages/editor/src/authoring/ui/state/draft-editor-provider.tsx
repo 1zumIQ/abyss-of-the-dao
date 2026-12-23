@@ -255,12 +255,12 @@ class DraftEditorLifecycleStore {
             { code: 'DRAFT_IDENTITY_MISMATCH' },
           ),
         ),
-        Effect.tap(() => Effect.sync(() => { this.#setReadFailure(null); })),
+        Effect.tap(() => Effect.sync(() => { this.#settleRead(generation, null); })),
       ), {
         runner: this.#runner,
         // Every caller of this read joins it and receives its failure too.
         onFailure: ({ primary }) => {
-          this.#setReadFailure({
+          this.#settleRead(generation, {
             error: primary?.error,
             consecutive: (this.#readFailure?.consecutive ?? 0) + 1,
           });
@@ -280,8 +280,9 @@ class DraftEditorLifecycleStore {
     }))), { runner: this.#runner });
   }
 
-  #setReadFailure(failure: EditorReadFailure | null): void {
-    if (failure === this.#readFailure) return;
+  /** Records how a read ended, unless a newer read or edit superseded it. */
+  #settleRead(generation: number, failure: EditorReadFailure | null): void {
+    if (generation !== this.#refreshGeneration || failure === this.#readFailure) return;
     this.#readFailure = failure;
     this.#emit();
   }
