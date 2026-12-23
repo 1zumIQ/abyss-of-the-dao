@@ -65,7 +65,7 @@ function outgoingEvents(): ErrorEvent[] {
 
 // The Worker's exception arrives as bounded text rebuilt in this realm: its
 // name, message, stack and cause survive, its own subject field does not.
-// worker-failure-report.test.ts drives the same reply through the session.
+// preview-worker-failure-report.test.ts drives the same reply through the session.
 function workerRejection(): WorkshopTavernApplyPlanError {
   const exception = Object.assign(new Error('Workshop Tavern apply plan is invalid', {
     cause: new TypeError('Workshop Tavern preserved Regex ID does not match the Installation Ledger'),
