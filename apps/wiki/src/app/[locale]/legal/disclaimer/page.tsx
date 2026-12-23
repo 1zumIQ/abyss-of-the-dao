@@ -3,7 +3,7 @@ import { parseLocale, translate } from '@daoyuan/i18n/core';
 import { legalPageMessages } from '../_components/legal-messages';
 import { getDaoyuanWikiLegalDocument } from '@daoyuan/auth/contracts';
 import { DisclaimerContent } from '../_components/DisclaimerContent';
-import { localizedPageMetadata } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';

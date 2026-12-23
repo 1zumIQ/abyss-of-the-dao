@@ -87,7 +87,7 @@ const linkingEntry: CharacterEntry = {
   },
 };
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
-const packageListHref = `/characters/workshop?package=${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`;
+const packageListHref = `/vws/characters?package=${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`;
 const workshopPageHref = '/workshop/packages/dlc%3Adaoyuan.template_character';
 
 /** Renders inside the root layout's preferences, once stored preferences have been read. */
@@ -197,7 +197,7 @@ describe('the character Modal of a Workshop character', () => {
     });
 
     expect(screen.getByRole('link', { name: tc('filterGallery', { p0: world }) })).toHaveAttribute(
-      'href', `/characters/workshop?${new URLSearchParams({ world }).toString()}`,
+      'href', `/vws/characters?${new URLSearchParams({ world }).toString()}`,
     );
   });
 
@@ -211,7 +211,7 @@ describe('the character Modal of a Workshop character', () => {
     expect(lin.id).toBe(`workshop:${workshopEntryUuid(1)}`);
     expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY)!).data).toEqual([lin.id]);
     fireEvent.keyDown(dialog, { key: 'Escape' });
-    expect(router.replace).toHaveBeenCalledWith('/characters/workshop');
+    expect(router.replace).toHaveBeenCalledWith('/vws/characters');
   });
 
   it('switches between the releases of its package that have a document, in place', async () => {
@@ -268,9 +268,9 @@ describe('the character Modal of a Workshop character', () => {
     await renderModal('default', entry, [{ workshopEntryId: suId }, { workshopEntryId: lin.id }]);
 
     fireEvent.click(screen.getByRole('button', { name: tm('nextCharacterButton') }));
-    expect(router.replace).toHaveBeenLastCalledWith(`/modal/characters/workshop/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
+    expect(router.replace).toHaveBeenLastCalledWith(`/modal/vws/characters/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
     fireEvent.click(screen.getByRole('button', { name: tm('previousCharacterButton') }));
-    expect(router.replace).toHaveBeenLastCalledWith(`/modal/characters/workshop/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
+    expect(router.replace).toHaveBeenLastCalledWith(`/modal/vws/characters/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
   });
 
   it('leaves its steps disabled without a sequence, as a builtin character does', async () => {
@@ -285,21 +285,21 @@ describe('the character Modal of a Workshop character', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
     const su = within(dialog).getByRole('link', { name: 'Little Su' });
-    expect(su).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(4)}`);
+    expect(su).toHaveAttribute('href', `/vws/characters/${workshopEntryUuid(4)}`);
     expect(within(dialog).getByRole('link', { name: 'Sky Sect' }))
-      .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(5)}`);
+      .toHaveAttribute('href', `/vws/lore/${workshopEntryUuid(5)}`);
     // The character's own names link nothing.
     expect(within(dialog).queryByRole('link', { name: 'Lin' })).not.toBeInTheDocument();
 
     fireEvent.click(su);
-    expect(router.push).toHaveBeenLastCalledWith(`/modal/characters/workshop/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
+    expect(router.push).toHaveBeenLastCalledWith(`/modal/vws/characters/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
   });
 
   it('opens a linked Lore entry of its package as a linked Modal', async () => {
     await renderModal('default', linkingEntry);
 
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Lin' })).getByRole('link', { name: 'Sky Sect' }));
-    expect(router.push).toHaveBeenLastCalledWith(`/modal/lore/workshop/${workshopEntryUuid(5)}`, MODAL_NAVIGATION_OPTIONS);
+    expect(router.push).toHaveBeenLastCalledWith(`/modal/vws/lore/${workshopEntryUuid(5)}`, MODAL_NAVIGATION_OPTIONS);
   });
 
   it('links its Wiki page and opens Wiki and Workshop pages in a new tab from an embed', async () => {
@@ -307,7 +307,7 @@ describe('the character Modal of a Workshop character', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
     expect(within(dialog).getAllByRole('link', { name: tm('openInWiki') })[0])
-      .toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(1)}`);
+      .toHaveAttribute('href', `/vws/characters/${workshopEntryUuid(1)}`);
     expectProvenance(dialog, true);
   });
 });
@@ -340,7 +340,7 @@ describe('the character page of a Workshop character', () => {
   });
 
   it('steps to its neighbours in the Workshop character index', async () => {
-    const suPath = `/characters/workshop/${workshopEntryUuid(4)}`;
+    const suPath = `/vws/characters/${workshopEntryUuid(4)}`;
     await render(<StandaloneCharacterPage entry={entry} neighbours={{ previous: { name: 'Su', path: suPath }, next: null }} />);
 
     const navigation = screen.getByRole('navigation', { name: tp('characterNavigation') });
@@ -353,8 +353,8 @@ describe('the character page of a Workshop character', () => {
 
     const page = screen.getByRole('main', { name: tp('characterDetailPage', { p0: 'Lin' }) });
     expect(within(page).getByRole('link', { name: 'Little Su' }))
-      .toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(4)}`);
+      .toHaveAttribute('href', `/vws/characters/${workshopEntryUuid(4)}`);
     expect(within(page).getByRole('link', { name: 'Sky Sect' }))
-      .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(5)}`);
+      .toHaveAttribute('href', `/vws/lore/${workshopEntryUuid(5)}`);
   });
 });

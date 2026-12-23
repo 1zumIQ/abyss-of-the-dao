@@ -307,14 +307,14 @@ unconditional rule serves `on` (true) when enabled. The Worker checks before
 serving HTML, RSC, embeds, Markdown, search resources, release editions and
 the Lore directory.
 A closed or unavailable flag returns an uncached 404. The two public sitemaps
-then serve their builtin-only copies. Clients check
+and `/md` then serve their builtin-only copies. Clients check
 `HEAD /api/v1/workshop-wiki/visibility` before showing a Wiki entry point.
 A 204 reveals it. Workshop package pages otherwise use their raw entry previews.
 Generation and publication have their own controls.
 
 Both lists are the Wiki's own pages with another source, not separate
-pages: `/characters/workshop` renders the builtin gallery (topbar, filter
-panel, virtual grid, cards, search modes) and `/lore/workshop` the builtin
+pages: `/vws/characters` renders the builtin gallery (topbar, filter
+panel, virtual grid, cards, search modes) and `/vws/lore` the builtin
 Lore shell, directory, category and entry cards. A gallery or Lore source is
 a game version or Workshop, and one module per feature answers what differs:
 paths, search identity, and which version-only features apply. The Workshop
@@ -360,14 +360,14 @@ entry preview, rendered from the Workshop modal asset, is only the remainder:
   `/api/v1/workshop-entries/<kind>/<entryId>/releases/<version>` and shows it
   in place; the choice is the page's own state, so the route, its canonical
   URL and every link stay the entry's. The mobile chrome treats
-  `/characters/workshop` and `/lore/workshop` as the character and Lore
+  `/vws/characters` and `/vws/lore` as the character and Lore
   sections, with those two tabs staying in the Workshop source. A Workshop
   body links the other characters and Lore
   entries of its package, from its Dataset manifest's entries, as a builtin
   body links its version's.
 - **Workshop shows the Wiki's entry** wherever the entry has a public Wiki
   document: its package and release pages open the Wiki's embed of
-  `/characters/workshop/<entryId>` or `/lore/workshop/<entryId>` through the
+  `/vws/characters/<entryId>` or `/vws/lore/<entryId>` through the
   existing embed protocol, and no longer render that entry themselves.
 
 Workshop keeps a raw preview only where no public Wiki document can exist:
@@ -565,10 +565,11 @@ keys. See [KV consistency](https://developers.cloudflare.com/kv/concepts/how-kv-
 
 Public catalog pages, their embeds and Modal transport, builtin Markdown, and
 the Workshop entry edition API use a one-year revalidation interval
-(`revalidate = 31_536_000`). The Worker selects the sitemap for the current browsing flag before reading
-the Response Store. Both variants use the discovery policy internally.
-Public responses require a fresh flag check. A builtin catalog change
-refreshes both variants, and a Workshop change refreshes the full sitemaps. Fortune descriptions are immutable
+(`revalidate = 31_536_000`). The discovery documents are both sitemaps and the Markdown
+root `/md`. The Worker selects their variant for the current browsing flag
+before reading the Response Store. Public responses require a fresh flag
+check. A builtin catalog change refreshes both variants, and a Workshop
+change refreshes the full ones. Workshop Markdown is never stored. Fortune descriptions are immutable
 only when the URL's revision matches the current projection.
 The applause rankings pages use the same lifetime; the weekly cron refreshes
 them and the Gallery as before. Freshness comes from the pointer:
@@ -605,10 +606,10 @@ them and the Gallery as before. Freshness comes from the pointer:
 
 | A transition changes | Its refresh purges |
 | --- | --- |
-| A builtin Dataset (added, removed or a new manifest), or a catalog that is no longer stored | Every stored response, through the root layout's implicit tag. A rebuild that differs only in provenance (source commit and generation times) never reaches this row: `wiki publish` keeps the selected manifest ([runbook](../operations/wiki-datasets.md#publication)) |
-| A Workshop Dataset (added, removed or a new manifest) | Every entry page it had or has, since an entry page shows its Dataset's other entries and title, with their embed and Modal transport pages and edition API responses; both Workshop lists; both sitemaps |
-| The Workshop Lore index or Workshop search manifest | The Lore directory route (`/api/v1/workshop-lore/directory`), which every Workshop Lore entry page loads in the browser for its directory and search session; each Workshop Lore entry page whose neighbours in its category changed (their ID, package, category, title or aliases), but not its embed or Modal transport; both Workshop lists, which also pin the search; both sitemaps. A search-only change refreshes no entry page. A new search format or reprojection without a Dataset change takes this row |
-| The Workshop character index | Each Workshop character page whose neighbours changed, but not its embed or Modal transport; both Workshop lists; both sitemaps |
+| A builtin Dataset (added, removed or a new manifest), or a catalog that is no longer stored | Every stored response, through the root layout's implicit tag, builtin Markdown directories and documents included. A rebuild that differs only in provenance (source commit and generation times) never reaches this row: `wiki publish` keeps the selected manifest ([runbook](../operations/wiki-datasets.md#publication)) |
+| A Workshop Dataset (added, removed or a new manifest) | Every entry page it had or has, since an entry page shows its Dataset's other entries and title, with their embed and Modal transport pages and edition API responses; the Workshop home and both lists; the discovery documents |
+| The Workshop Lore index or Workshop search manifest | The Lore directory route (`/api/v1/workshop-lore/directory`), which every Workshop Lore entry page loads in the browser for its directory and search session; each Workshop Lore entry page whose neighbours in its category changed (their ID, package, category, title or aliases), but not its embed or Modal transport; the Workshop home; both Workshop lists, which also pin the search; the discovery documents. A search-only change refreshes no entry page. A new search format or reprojection without a Dataset change takes this row |
+| The Workshop character index | Each Workshop character page whose neighbours changed, but not its embed or Modal transport; the Workshop home and both lists; the discovery documents |
 | An entry's title or kind, or its presence | The entry pages and historical edition responses of unchanged Workshop Datasets that cite it, found in the new catalog's citation index; a catalog without one is a full refresh |
 | The catalog revision advances without a builtin or Workshop change | Nothing. No page carries the catalog revision: builtin character Modal and embed responses reference their character asset by digest, which only a builtin change alters ([runtime](./wiki-cloudflare-runtime.md)), and Workshop pages render from the Datasets, indexes and search the rows above compare |
 
@@ -734,20 +735,22 @@ Preserve existing builtin URLs, which address characters by name and Lore by
 
 | Page | Builtin | Workshop |
 | --- | --- | --- |
-| Gallery | `/{version}` | `/characters/workshop` |
-| Lore list | `/{version}/lore` | `/lore/workshop` |
+| Source home | `/{version}`, the gallery | `/vws` |
+| Gallery | `/{version}` | `/vws/characters` |
+| Lore list | `/{version}/lore` | `/vws/lore` |
 | Lore category | `/{version}/lore/<category>` | none; a category is a filter of the Lore list |
-| Character detail | `/{version}/characters/<name>` | `/characters/workshop/<entryId>` |
-| Lore detail | `/{version}/lore/<category>/<id-title>` | `/lore/workshop/<entryId>` |
+| Character detail | `/{version}/characters/<name>` | `/vws/characters/<entryId>` |
+| Lore detail | `/{version}/lore/<category>/<id-title>` | `/vws/lore/<entryId>` |
 
-A builtin list route's leading segment selects its Dataset. The two Workshop
-list routes select none: each lists every public Workshop entry of its kind
+A route's leading segment names its source: a game version, which selects its
+Dataset, or `vws`, the Workshop, which is never a version. The two Workshop
+list routes select no Dataset: each lists every public Workshop entry of its kind
 across packages and is the parent path of that kind's detail routes. There is
 no `/packages/<packageId>` route. Package, facets, Lore category, the search
 query and favorites-only are client state of the list. A link may preselect a
 package with `?package=<packageId>`, which the page reads in the browser: the
 stored response is the same for every query. Workshop's package page links to
-`/characters/workshop?package=<packageId>` while the catalog lists the
+`/vws/characters?package=<packageId>` while the catalog lists the
 package, and a Workshop entry page links to Workshop's
 `/workshop/packages/<packageId>` and back to its list. Workshop detail routes
 carry no Dataset segment because an entry ID is globally unique; the page

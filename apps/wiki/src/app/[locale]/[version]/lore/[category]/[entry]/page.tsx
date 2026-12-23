@@ -2,16 +2,12 @@ import { messages } from '@/app/composition/route-messages';
 import { parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
+import { PageSources } from '@/app/composition/PageSources';
 import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { LoreEntryPage } from '@/features/lore/LoreEntryPage';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
-import {
-  agentMarkdownAlternate,
-} from '@/platform/publishing/server/agent-markdown-paths';
-import {
-  loreMarkdownPath,
-} from '@daoyuan/publishing/paths';
-import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { wikiCatalog } from '@/platform/catalog';
 import { versionTermLinkSourcesInBody } from '@daoyuan/content/terms/markdown-text';
 import * as Effect from 'effect/Effect';
@@ -48,11 +44,7 @@ export function generateMetadata({ params }: { params: Promise<LoreEntryPagePara
     const data = yield* portStep(() => wikiCatalog.getLoreEntryData(version, rawCategory, rawEntry));
     if (!data) return {};
 
-    const page = localizedPageMetadata(
-      loreEntryPath(version, data.entry),
-      locale,
-      agentMarkdownAlternate(loreMarkdownPath(version, data.entry)),
-    );
+    const page = localizedPageMetadata(loreEntryPath(version, data.entry), locale);
     const description = (yield* portStep(() => wikiCatalog.findLoreSummary(version, data.entry)))
       ?? translate(messages, locale, 'loreEntryDescription', { p0: VERSION_LABELS[version], p1: data.entry.title, p2: data.entry.category });
 
@@ -69,9 +61,9 @@ export function generateMetadata({ params }: { params: Promise<LoreEntryPagePara
   }));
 }
 
-export default function LoreEntryRoutePage({ params }: { params: Promise<LoreEntryPageParams> }) {
+export default function LoreEntryRoutePage({ params }: { params: Promise<LoreEntryPageParams & { locale: string }> }) {
   return runPromise(Effect.gen(function* () {
-    const { version: rawVersion, category: rawCategory, entry: rawEntry } = yield* portStep(() => params);
+    const { locale, version: rawVersion, category: rawCategory, entry: rawEntry } = yield* portStep(() => params);
     const version = normalizeVersionKey(rawVersion);
     if (!version) notFound();
 
@@ -91,13 +83,16 @@ export default function LoreEntryRoutePage({ params }: { params: Promise<LoreEnt
     });
 
     return (
-      <LoreEntryPage
-        source={{ kind: 'builtin', version, entry: data.entry }}
-        entries={linkable.lore}
-        characterLinks={linkable.characters.map(({ name, aliases }) => ({ name, aliases }))}
-        previousEntry={data.previousEntry}
-        nextEntry={data.nextEntry}
-      />
+      <>
+        <LoreEntryPage
+          source={{ kind: 'builtin', version, entry: data.entry }}
+          entries={linkable.lore}
+          characterLinks={linkable.characters.map(({ name, aliases }) => ({ name, aliases }))}
+          previousEntry={data.previousEntry}
+          nextEntry={data.nextEntry}
+        />
+        <PageSources locale={locale} page={loreEntryPath(version, data.entry)} section="lore" version={version} />
+      </>
     );
   }));
 }

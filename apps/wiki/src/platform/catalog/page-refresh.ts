@@ -10,7 +10,9 @@ import {
   workshopEntryEmbedPath,
   workshopEntryPath,
   workshopListPath,
+  WORKSHOP_WIKI_PATH,
 } from '@daoyuan/content/wiki-dataset/routes';
+import { MARKDOWN_ROOT_PATH } from '@daoyuan/publishing/paths';
 import type { PinnedWikiCatalog, PinnedWikiDataset, WikiDatasetReader } from '@daoyuan/data/dataset-reader';
 
 import { workshopCharacterNeighbours, workshopLoreList, workshopLoreNeighbours } from '@/features/workshop-dataset/projection';
@@ -41,8 +43,8 @@ export type WikiPageRefreshPlan =
 
 const ALL: WikiPageRefreshPlan = Object.freeze({ kind: 'all' });
 
-/** Both sitemaps list every published Workshop package and entry. */
-const SITEMAP_ROUTES = ['/sitemap.xml', '/sitemap.md'] as const;
+/** Both sitemaps list every published Workshop entry, and the Markdown root counts them. */
+const DISCOVERY_ROUTES = ['/sitemap.xml', '/sitemap.md', MARKDOWN_ROOT_PATH] as const;
 
 type EntryRef = Readonly<{ kind: WikiEntryKind; id: string }>;
 type DatasetEntries = ReadonlyMap<string, WikiDatasetEntrySummary>;
@@ -129,9 +131,10 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
     !== (after.workshopSearch?.manifestRevision ?? null);
   if (changed.length === 0 && !charactersChanged && !loreDirectoryChanged && !searchChanged) return true;
 
-  // Both lists and both sitemaps show every published Workshop entry.
+  // The home, both lists and the discovery documents show every published Workshop entry.
+  pages.pages.add(WORKSHOP_WIKI_PATH);
   for (const kind of WIKI_ENTRY_KINDS) pages.pages.add(workshopListPath(kind));
-  for (const route of SITEMAP_ROUTES) pages.routes.add(route);
+  for (const route of DISCOVERY_ROUTES) pages.routes.add(route);
 
   // An entry page shows its Dataset's other entries and title, so every
   // entry a changed Dataset had or has is stale.

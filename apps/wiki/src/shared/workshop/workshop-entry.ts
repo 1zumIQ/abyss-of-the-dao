@@ -1,7 +1,7 @@
 import type { WikiDatasetEntrySummary, WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
-import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
+import { workshopEntryPath, type WikiCitedEntryLink } from '@daoyuan/content/wiki-dataset/routes';
 import { characterTermLink, loreTermLink, type CatalogTermLinks } from '@daoyuan/content/terms/domain';
 
 /** Another entry of the package that publishes an entry, as the entry's body links it. */
@@ -17,7 +17,7 @@ export type WorkshopEntryView<Kind extends WikiEntryKind = WikiEntryKind> = Read
   /** The package's other entries, whose titles and aliases the body links. */
   packageEntries: readonly WorkshopPackageEntry[];
   /** The entries the document cites as evidence, each linked as the Wiki shows it now; absent when it cites none. */
-  citations?: readonly WorkshopEntryCitationLink[];
+  citations?: readonly WikiCitedEntryLink[];
   /**
    * The versions of the package releases the Wiki has a document of this
    * entry from, newest first. The document's own source names the one shown.
@@ -36,13 +36,6 @@ export function workshopEntryRelease({ document }: Pick<WorkshopEntryView, 'docu
   const [source] = document.sources;
   return source?.kind === 'workshop' ? source.version : undefined;
 }
-
-export type WorkshopEntryCitationLink = Readonly<{
-  title: string;
-  path: string;
-  /** The game version of a builtin entry, which tells same-name entries of two versions apart. */
-  version?: string;
-}>;
 
 /** A Workshop body's links: the other characters and Lore entries of its package, each to its entry route. */
 export function workshopEntryTermLinks({ packageEntries }: WorkshopEntryView): CatalogTermLinks {

@@ -246,7 +246,7 @@ afterEach(() => {
 });
 
 describe('hidden locale rewrite response caching', () => {
-  it('accepts a rewritten modal source whose response Vary differs from the target', async () => {
+  it('accepts a rewritten modal source, whose RSC never varies by the Accept its page negotiates by', async () => {
     const { fetchPage } = fixture();
     const { response, body } = await fetchPage('rsc', {
       Cookie: 'daoyuan.locale=en',
@@ -255,7 +255,7 @@ describe('hidden locale rewrite response caching', () => {
 
     expect(response.status).toBe(200);
     expect(body).toBe('en:public');
-    expect(response.headers.get('Vary')).toMatch(/(?:^|,)\s*accept\s*(?:,|$)/iu);
+    expect(response.headers.get('Vary')).not.toMatch(/(?:^|,)\s*accept\s*(?:,|$)/iu);
   });
 
   it.each([undefined, 'invalid_locale'])('caches anonymous requests with language header %s', async language => {

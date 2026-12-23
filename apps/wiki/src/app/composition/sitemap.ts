@@ -7,10 +7,10 @@ import { characterPath } from '@daoyuan/content/character/routes';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { loreCategoryPath, loreEntryPath, loreIndexPath } from '@daoyuan/content/lore/routes';
 import { WIKI_ENTRY_KINDS, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import { workshopEntryPath, workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
+import { workshopEntryPath, workshopListPath, WORKSHOP_WIKI_PATH } from '@daoyuan/content/wiki-dataset/routes';
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from '@daoyuan/i18n/core';
 import { localeAlternates } from '@daoyuan/i18n/routing';
-import { fortuneIndexPath } from '@/shared/routing/catalog-list-path';
+import { fortuneIndexPath } from '@daoyuan/content/fortune/routes';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 import {
   loadPublishedVersionKeys,
@@ -135,7 +135,10 @@ export function wikiSitemap(includeWorkshop: boolean): Promise<MetadataRoute.Sit
     }
 
     if (includeWorkshop) {
-      for (const kind of WIKI_ENTRY_KINDS) entries.push(...(yield* workshopListEntries(baseUrl, kind)));
+      const workshop = (yield* Effect.forEach(WIKI_ENTRY_KINDS, (kind) => workshopListEntries(baseUrl, kind))).flat();
+      if (workshop.length > 0) {
+        entries.push(...localizedEntries(baseUrl, WORKSHOP_WIKI_PATH, { changeFrequency: 'daily', priority: 0.7 }), ...workshop);
+      }
     }
 
     return entries;

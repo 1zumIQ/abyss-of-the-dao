@@ -331,26 +331,35 @@ describe('WikiMobileShell', () => {
   });
 
   it.each([
-    ['/characters/workshop', 'Characters'],
-    ['/characters/workshop/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Characters'],
-    ['/modal/characters/workshop/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Characters'],
-    ['/lore/workshop', 'Lore'],
-    ['/lore/workshop/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Lore'],
+    ['/vws/characters', 'Characters'],
+    ['/vws/characters/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Characters'],
+    ['/modal/vws/characters/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Characters'],
+    ['/vws/lore', 'Lore'],
+    ['/vws/lore/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Lore'],
   ])('keeps the chrome and the Workshop source on %s', (pathname, tabName) => {
     mockUsePathname.mockReturnValue(pathname);
     render(<WikiMobileShell />);
 
     const tabBar = getTabBar();
     expect(within(tabBar).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
-    expect(within(tabBar).getByRole('link', { name: 'Characters' })).toHaveAttribute('href', '/characters/workshop');
-    expect(within(tabBar).getByRole('link', { name: /Lore/u })).toHaveAttribute('href', '/lore/workshop');
+    expect(within(tabBar).getByRole('link', { name: 'Characters' })).toHaveAttribute('href', '/vws/characters');
+    expect(within(tabBar).getByRole('link', { name: /Lore/u })).toHaveAttribute('href', '/vws/lore');
+  });
+
+  it('keeps the chrome on the Workshop home, which is in neither section', () => {
+    mockUsePathname.mockReturnValue('/vws');
+    render(<WikiMobileShell />);
+
+    const tabBar = getTabBar();
+    expect(within(tabBar).getByRole('link', { name: 'Characters' })).toHaveAttribute('href', '/vws/characters');
+    for (const link of within(tabBar).getAllByRole('link')) expect(link).not.toHaveAttribute('aria-current');
   });
 
   it.each([
     ['/changelog', '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', 'Changelog', '/v52'],
     ['/changelog', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', 'Changelog', '/v52'],
     ['/v53?q=%E6%A2%A6', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', 'Characters', '/v53'],
-    ['/en/lore/workshop', '/lore/workshop/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Lore', '/characters/workshop'],
+    ['/en/vws/lore', '/vws/lore/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Lore', '/vws/characters'],
   ])('names the page a route modal was opened over (%s) while the URL names its target', (background, pathname, tabName, charactersHref) => {
     mockUsePathname.mockReturnValue(pathname);
     mockRouteModalBackgroundPath.current = background;

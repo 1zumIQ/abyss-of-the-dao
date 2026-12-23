@@ -35,7 +35,7 @@ import { serveWorkshopWikiBrowsing } from '@/platform/providers/cloudflare/works
 import { checkWikiRegionalIngress } from '@/platform/providers/cloudflare/regional-ingress';
 import { checkApplauseIngress } from '@/platform/providers/cloudflare/applause-ingress';
 import { checkShareIngress } from '@/platform/providers/cloudflare/share-ingress';
-import { serveNegotiatedMarkdown } from '@/platform/providers/cloudflare/negotiated-markdown';
+import { serveMarkdownRepresentation } from '@/platform/providers/cloudflare/markdown-representation';
 import {
   dispatchWeeklyCronRevalidation,
 } from '@/platform/applause';
@@ -200,11 +200,9 @@ const serveWikiRequest = Effect.fn('wiki.worker.serve-request')(function* (
   // Each framework request pins one published catalog for its whole render,
   // and unusable published bytes answer an uncached, retryable 503.
   return yield* portStep(() => runObservedRequest(() => serveWorkshopWikiBrowsing(request, environment.WIKI_FLAGS, (admitted) =>
-    serveCatalogRequest(admitted, () => runPromise(Effect.gen(function* () {
-      const dispatch = (routed: Request) => handler.fetch(routed, environment, context);
-      return (yield* portStep(() => serveNegotiatedMarkdown(admitted, dispatch)))
-        ?? (yield* portStep(() => dispatch(normalizeModalRscRequest(admitted))));
-    }))),
+    serveCatalogRequest(admitted, () => serveMarkdownRepresentation(admitted, (routed) => (
+      handler.fetch(normalizeModalRscRequest(routed), environment, context)
+    ))),
   )));
 });
 

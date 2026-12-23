@@ -23,7 +23,7 @@ const EMBED_UNAVAILABLE_PATHS: ReadonlySet<string> = new Set([WIKI_EMBED_NOT_FOU
 const EMBED_READY_TIMEOUT_MS = 15_000;
 
 export type EmbedFrameHostProps = Readonly<{
-  /** A same-origin embed path, such as `/embed/characters/workshop/<uuid>`. */
+  /** A same-origin embed path, such as `/embed/vws/characters/<uuid>`. */
   src: string;
   /** The frame's accessible name. */
   title: string;

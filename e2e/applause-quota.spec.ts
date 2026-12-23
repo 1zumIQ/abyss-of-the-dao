@@ -44,6 +44,8 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
   await page.route('https://static.cloudflareinsights.com/**', (route) => route.fulfill({
     contentType: 'text/javascript', body: '',
   }));
+  // Whether Workshop browsing is on is outside this test too; the endpoint says no with a 404.
+  await page.route('**/api/v1/workshop-wiki/visibility', (route) => route.fulfill({ status: 204 }));
   page.on('pageerror', (error) => consoleErrors.push(error.message));
 
   await page.route('**/*', async (route) => {

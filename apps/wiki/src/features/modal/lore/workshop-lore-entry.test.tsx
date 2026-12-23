@@ -82,7 +82,7 @@ const linkingSource: LoreEntrySource = {
   },
 };
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
-const packageListHref = `/lore/workshop?package=${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`;
+const packageListHref = `/vws/lore?package=${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`;
 const workshopPageHref = '/workshop/packages/dlc%3Adaoyuan.template_character';
 
 async function render(element: ReactElement) {
@@ -179,7 +179,7 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
     await render(<LoreModalShell source={source} surface="default" />);
 
     fireEvent.keyDown(screen.getByRole('dialog', { name: 'Sky Sect' }), { key: 'Escape' });
-    expect(router.replace).toHaveBeenCalledWith('/lore/workshop');
+    expect(router.replace).toHaveBeenCalledWith('/vws/lore');
   });
 
   it('links its Wiki page and opens Wiki and Workshop pages in a new tab from an embed', async () => {
@@ -187,7 +187,7 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
     expect(within(dialog).getAllByRole('link', { name: translate(modalMessages, 'en', 'openInWiki') })[0])
-      .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(2)}`);
+      .toHaveAttribute('href', `/vws/lore/${workshopEntryUuid(2)}`);
     expectProvenance(dialog, true);
   });
 
@@ -196,11 +196,11 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
     fireEvent.click(within(dialog).getByRole('button', { name: readEntry }));
-    expect(within(dialog).getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(1)}`);
+    expect(within(dialog).getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/vws/characters/${workshopEntryUuid(1)}`);
     const cloudCity = within(dialog).getByRole('link', { name: 'Cloud City' });
-    expect(cloudCity).toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);
+    expect(cloudCity).toHaveAttribute('href', `/vws/lore/${workshopEntryUuid(3)}`);
     fireEvent.click(cloudCity);
-    expect(router.push).toHaveBeenLastCalledWith(`/lore/workshop/${workshopEntryUuid(3)}`, MODAL_NAVIGATION_OPTIONS);
+    expect(router.push).toHaveBeenLastCalledWith(`/vws/lore/${workshopEntryUuid(3)}`, MODAL_NAVIGATION_OPTIONS);
   });
 });
 
@@ -227,14 +227,14 @@ describe('the Lore entry page of a Workshop Lore entry', () => {
 
     const navigation = screen.getByRole('navigation', { name: loreEntryNavigation });
     expect(within(navigation).getByRole('link', { name: /Cloud City/u }))
-      .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);
+      .toHaveAttribute('href', `/vws/lore/${workshopEntryUuid(3)}`);
     expect(within(navigation).queryAllByRole('link')).toHaveLength(1);
   });
 
   it('links the names of its package\'s other entries to their pages', async () => {
     await render(<WorkshopLoreEntryPage workshop={linkingSource.workshop} />);
 
-    expect(screen.getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(1)}`);
-    expect(screen.getByRole('link', { name: 'Cloud City' })).toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);
+    expect(screen.getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/vws/characters/${workshopEntryUuid(1)}`);
+    expect(screen.getByRole('link', { name: 'Cloud City' })).toHaveAttribute('href', `/vws/lore/${workshopEntryUuid(3)}`);
   });
 });

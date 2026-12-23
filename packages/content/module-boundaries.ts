@@ -19,6 +19,7 @@ export default {
     'content.lore.domain': ['content.versioning', 'content.images'],
     'content.lore.routes': ['content.versioning', 'content.lore.domain'],
     'content.fortune.domain': ['content.versioning'],
+    'content.fortune.routes': ['content.versioning'],
     'content.terms.domain': [
       'content.versioning',
       'content.character.domain',
@@ -73,6 +74,7 @@ export default {
       'content.character.domain',
       'content.images',
       'content.lore.domain',
+      'content.versioning',
       'content.workshop-identity',
       'schema.text',
       'schema.versioned-envelope',

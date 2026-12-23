@@ -5,13 +5,13 @@ import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-rout
 import type { WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import type { WikiCharacterFacets } from '@daoyuan/content/wiki-dataset/character-facets';
 import { workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import type { WikiCitedEntryLink } from '@daoyuan/content/wiki-dataset/routes';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { MODAL_FRAME_ACTION_CLASS_NAME, ModalFrame } from '@daoyuan/modal/frame';
 import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/vertical-cover';
 import { CharacterDetailContent } from '@/features/modal/character/CharacterDetailContent';
 import type { CharacterEntry } from '@/features/modal/character/character-entry';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
-import type { WorkshopEntryCitationLink } from '@/shared/workshop/workshop-entry';
 
 /**
  * A Workshop character in the character Modal, with its Source information
@@ -24,7 +24,7 @@ type DetailFixture = Readonly<{
   aliases: readonly string[];
   facets: WikiCharacterFacets;
   packageTitle: string;
-  citations: readonly WorkshopEntryCitationLink[];
+  citations: readonly WikiCitedEntryLink[];
 }>;
 
 declare global {

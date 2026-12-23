@@ -36,7 +36,7 @@ describe('internal page refresh route', () => {
   it('purges each locale of the planned pages and the planned routes in one awaited call', async () => {
     mocks.plan.mockResolvedValue({
       kind: 'scoped',
-      pages: ['/lore/workshop'],
+      pages: ['/vws/lore'],
       routes: ['/sitemap.xml'],
     });
 
@@ -46,7 +46,7 @@ describe('internal page refresh route', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(mocks.plan).toHaveBeenCalledWith({}, { kind: 'transitions', transitions: [transition] }, expect.any(Function));
     expect(mocks.revalidateTag).toHaveBeenCalledTimes(1);
-    expect(mocks.revalidateTag.mock.calls[0]![0].sort()).toEqual(['/en/lore/workshop', '/sitemap.xml', '/zh/lore/workshop']);
+    expect(mocks.revalidateTag.mock.calls[0]![0].sort()).toEqual(['/en/vws/lore', '/sitemap.xml', '/zh/vws/lore']);
     expect(mocks.revalidateTag.mock.calls[0]![1]).toEqual({ expire: 0 });
   });
 

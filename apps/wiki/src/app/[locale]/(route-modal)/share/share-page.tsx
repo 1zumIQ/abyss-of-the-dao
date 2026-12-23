@@ -3,7 +3,8 @@ import { defineMessages, selectMessage, translate, type Locale } from '@daoyuan/
 import { SHARE_OG_IMAGE_SIZE } from '@daoyuan/sharing/domain';
 import { shareOgImagePathForLocale } from '@daoyuan/sharing/server/landing';
 import { VersionGallery } from '@/app/composition/VersionGallery';
-import { formatWikiTitle, localizedPageMetadata, WIKI_SITE_NAME } from '@/platform/publishing/metadata';
+import { formatWikiTitle, WIKI_SITE_NAME } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import type { ShareLandingResult } from '@/platform/sharing/landing';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';

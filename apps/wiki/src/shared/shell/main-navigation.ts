@@ -1,6 +1,7 @@
 import { BookOpen, History, Sparkles, Trophy, Users, type LucideIcon } from 'lucide-react';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import { catalogListPath, fortuneIndexPath } from '@/shared/routing/catalog-list-path';
+import { catalogListPath } from '@/shared/routing/catalog-list-path';
+import { fortuneIndexPath } from '@daoyuan/content/fortune/routes';
 
 export type WikiMainSection = 'character' | 'lore' | 'fortune' | 'rankings' | 'changelog';
 

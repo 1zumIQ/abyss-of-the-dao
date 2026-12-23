@@ -7,6 +7,8 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
 }));
 const loreIndexRouteContentMock = vi.hoisted(() => vi.fn());
 
+// An async server component, which the client renderer cannot resolve; PageSources.test.tsx covers it.
+vi.mock('@/app/composition/PageSources', () => ({ PageSources: () => null }));
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   notFound: () => notFoundMock(),
 }); });
@@ -33,7 +35,7 @@ describe('lore index route', () => {
 
 
   it('renders the lore index page with category links', async () => {
-    render(await LorePage({ params: Promise.resolve({ version: 'v51' }) }));
+    render(await LorePage({ params: Promise.resolve({ locale: 'en', version: 'v51' }) }));
 
     expect(screen.getByRole('heading', { name: "Lore", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '境界体系' })).toHaveAttribute(
@@ -48,14 +50,14 @@ describe('lore index route', () => {
     });
 
     render(await LorePage({
-      params: Promise.resolve({ version: 'v51' }),
+      params: Promise.resolve({ locale: 'en', version: 'v51' }),
     }));
 
     expect(screen.getByRole('status')).toHaveTextContent("Loading lore");
   });
 
   it('returns not found for invalid versions', async () => {
-    await expect(LorePage({ params: Promise.resolve({ version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(LorePage({ params: Promise.resolve({ locale: 'en', version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
   });
 
   it.each([
