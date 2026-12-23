@@ -5,6 +5,15 @@ import { parseHttpsOrigin } from '@daoyuan/schema/origin';
 
 import { messages } from '@/app/workshop/_lib/application-messages';
 
+/**
+ * The robots policy of every page outside the public catalog: a layout states
+ * it for its whole route group, whether the page answers with content or with a
+ * sign-in shell. Access control is separate and never depends on it.
+ */
+export const WORKSHOP_UNLISTED_METADATA = {
+  robots: { index: false, follow: false, noarchive: true },
+} as const satisfies Metadata;
+
 export interface WorkshopMetadataEnvironment {
   publicSiteOrigin?: string;
   runtimeEnvironment?: string;
@@ -35,9 +44,7 @@ export function createWorkshopRootMetadata(
     description: translate(messages, locale, 'metadata.workshopDescription'),
     applicationName: translate(messages, locale, 'metadata.workshopName'),
     openGraph: workshopOpenGraphSite(locale),
-    robots: indexable
-      ? { index: true, follow: true }
-      : { index: false, follow: false, noarchive: true },
+    ...(indexable ? { robots: { index: true, follow: true } } : WORKSHOP_UNLISTED_METADATA),
   };
 }
 

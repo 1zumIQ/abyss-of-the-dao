@@ -14,7 +14,7 @@ import type { PublicDirectorySort } from '@daoyuan/registry/domain/directory-sor
 
 import { DirectorySortControl } from './DirectorySortControl';
 import { DirectoryOrderReveal } from './DirectoryOrderReveal';
-import { useDirectoryOrderPending, useDirectorySortedItems } from './use-directory-sort';
+import { useDirectorySortedItems, useProvisionalDirectoryOrder } from './use-directory-sort';
 import { usePackageDownloadCounts } from '../use-package-download-counts';
 import { VirtualizedPackageMasonry } from './VirtualizedPackageMasonry';
 
@@ -103,7 +103,7 @@ export function ConsumerPackageDirectory<
 
   const countsComplete = items.every(({ packageId }) => downloadCounts?.has(packageId));
   const sortedItems = useDirectorySortedItems(items, sort, countsComplete ? downloadCounts : null);
-  const orderPending = useDirectoryOrderPending();
+  const provisional = useProvisionalDirectoryOrder();
   const collectionPending = collectionLoading || collectionFailed;
   const downloadsSortPending = !countsComplete || collectionPending;
   // Download ranking needs complete counts; missing counts cannot be ranked as zero.
@@ -118,13 +118,14 @@ export function ConsumerPackageDirectory<
   // may insert before visible cards until collection finishes. This shares the
   // pending-order reveal; count failures do not bypass it, since random sorting does not use counts.
   const insertionPending = sort === 'random' && collectionLoading;
-  const displayPending = orderPending || insertionPending
-    || (rankingPending && !countsFailed && !rankingUnavailable);
-  const countsAlert = !orderPending && rankingPending && countsFailed;
-  // The first screen is ready when the revealed grid or settled empty state can show. Visible count or
+  // The provisional order is the document's readable first page: no wait hides it.
+  const displayPending = !provisional && (insertionPending
+    || (rankingPending && !countsFailed && !rankingUnavailable));
+  const countsAlert = rankingPending && countsFailed;
+  // The first screen is ready when the arranged grid or settled empty state can show. Visible count or
   // collection failures release a pending site preloader so their retry controls stay reachable.
   useAppEntranceReadiness({
-    ready: items.length === 0 ? !emptyPending : !displayPending,
+    ready: items.length === 0 ? !emptyPending : !provisional && !displayPending,
     failed: collectionFailed || countsAlert,
   });
 
@@ -132,13 +133,12 @@ export function ConsumerPackageDirectory<
     <DirectoryOrderReveal
       orderPending={displayPending}
       itemCount={sortedItems.length}
-      // Hydration copy must match the ISR shell, which knows only the default order.
-      // Expose order-specific waiting reasons only after ordering is ready.
-      label={!orderPending && rankingPending
+      label={rankingPending
         ? (collectionPending ? t("preparing_the_full_directory_you_can_browse_with_another_sort_order") : t("loading_download_counts"))
         : undefined}
     >
       <VirtualizedPackageMasonry
+        deferCovers={provisional}
         downloadCounts={downloadCounts}
         items={sortedItems}
         renderAction={renderAction}
@@ -167,13 +167,11 @@ export function ConsumerPackageDirectory<
         ) : null}
       </section>
     )
-    // The initial seed-less hydration frame always follows the reveal branch,
-    // regardless of ordering. Failure content appears only after ordering is ready.
     : countsAlert
       ? <div role="alert" className="c-directory-load-status">
           {t("download_counts_failed_to_load")}<Button type="button" variant="outline" onClick={retryCounts}>{t("retry_download_counts")}</Button>
         </div>
-      : !orderPending && rankingUnavailable
+      : rankingUnavailable
         ? <>
             <p role="status" className="c-directory-load-status">{t("some_works_changed_after_this_page_loaded_refresh_to_sort_by_downloads")}</p>
             {grid}

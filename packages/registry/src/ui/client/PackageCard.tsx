@@ -38,6 +38,8 @@ interface PackageCardProps {
   action?: ReactNode;
   /** Installation status under the type badge on the cover; page composition supplies the shared state. */
   status?: ReactNode;
+  /** Shows the cover's art without loading its image. */
+  deferCover?: boolean;
   /**
  * Directory cards show publisher identity. Publisher pages already have that identity above, so false avoids
  * repeating it on every card.
@@ -50,6 +52,7 @@ export function PackageCard({
   action,
   downloadCount,
   status,
+  deferCover = false,
   showPublisher = true,
 }: PackageCardProps) {
   const t = useTranslations(registryMessages);
@@ -71,6 +74,7 @@ export function PackageCard({
   return (
     <article className="c-pub-card c-pub-card--gallery">
       <PackageCardMedia
+        deferImage={deferCover}
         packageId={item.packageId}
         sizes="(min-width: 100rem) 15vw, (min-width: 80rem) 18vw, (min-width: 64rem) 22vw, (min-width: 40rem) 45vw, calc(50vw - 1.5rem)"
         seal={seal}

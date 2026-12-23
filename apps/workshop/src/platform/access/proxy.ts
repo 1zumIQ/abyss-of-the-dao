@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
-import { WORKSHOP_DATABASE_COLUMNS_PATH, WORKSHOP_OPENING_PRESETS_EMBED_PATH } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_DATABASE_COLUMNS_PATH, WORKSHOP_OPENING_PRESETS_EMBED_PATH, WORKSHOP_SITEMAP_PATH } from '@daoyuan/content/workshop-identity';
 import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 import type { WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 import {
@@ -48,10 +48,11 @@ export const WORKSHOP_REGISTRY_PACKAGE_LIST_PATH =
 export const WORKSHOP_OPERATOR_ROOT_PATH = '/workshop/api/operator';
 
 const WORKSHOP_REGISTRY_KEYS_PATH = '/workshop/api/registry/dymod-keys';
-/** Markdown documents served as they are: public to read and never localized. */
+/** Documents served as they are: public to read and never localized. */
 export const PUBLIC_REFERENCE_PATHS: ReadonlySet<string> = new Set([
   '/workshop/authoring-guide.md',
   '/workshop/mvu-fields.md',
+  WORKSHOP_SITEMAP_PATH,
 ]);
 const RETRY_AFTER_SECONDS = '60';
 

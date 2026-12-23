@@ -58,6 +58,7 @@ const ITEM_ELEMENTS = '.c-directory-masonry__item';
 export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>({
   items,
   downloadCounts,
+  deferCovers,
   showPublisher,
   renderAction,
   renderStatus,
@@ -243,7 +244,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   const card = (item: Item) => (
     <MasonryPackageCard item={item}
       downloadCount={downloadCounts?.get(item.packageId) ?? null}
-      showPublisher={showPublisher}
+      deferCovers={deferCovers} showPublisher={showPublisher}
       renderAction={renderAction} renderStatus={renderStatus} />
   );
 

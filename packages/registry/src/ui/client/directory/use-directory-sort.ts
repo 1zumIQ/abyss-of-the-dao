@@ -27,11 +27,9 @@ export function useDirectorySortedItems<Item extends PublicPackageListItemV1>(
 }
 
 /**
- * Until the document seed is ready, render a loading state instead of an intermediate order. This decision must
- * be independent of sort choice so hydration matches the sort-neutral ISR shell.
+ * Server markup and its hydration show Registry order whatever sort the address names; the visit's own order
+ * replaces it right after.
  */
-export function useDirectoryOrderPending(): boolean {
-  const seed = useDocumentShuffleSeed();
-
-  return seed === null;
+export function useProvisionalDirectoryOrder(): boolean {
+  return useDocumentShuffleSeed() === null;
 }

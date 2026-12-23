@@ -1,5 +1,6 @@
 'use client';
 
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { workshopListPathOfPackage } from '@daoyuan/content/wiki-dataset/routes';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { ArrowUpRight, BookOpen } from 'lucide-react';
@@ -15,10 +16,10 @@ export function PackageWikiLink({ packageId }: Readonly<{ packageId: string }>) 
   if (!publication?.published) return null;
   // The Wiki owns every path outside `/workshop` on this host, so this is a document link.
   return (
-    <a className="c-pub-hero__site-link" href={workshopListPathOfPackage('character', packageId)}>
+    <DocumentLink className="c-pub-hero__site-link" href={workshopListPathOfPackage('character', packageId)}>
       <BookOpen aria-hidden="true" />
       <span>{translateCopy('packagewikilink.viewInWiki')}</span>
       <ArrowUpRight aria-hidden="true" />
-    </a>
+    </DocumentLink>
   );
 }

@@ -394,7 +394,17 @@ export type ConsumerExactReleasePageV1 = z.infer<
 
 type ConsumerPackageSummaryV1 = z.infer<typeof consumerPackageSummarySchemaV1>;
 
+/** One package of the public directory, as an inventory of its pages needs it. */
+export type DirectoryPackage = Readonly<{
+  packageId: string;
+  /** The publisher whose page lists the package; null for a built-in one. */
+  publisherId: string | null;
+  latestPublishedAt: string;
+}>;
+
 export type PublicIndexQuery = Readonly<{
+  /** Every package the directory lists, in its order and from this one generation. */
+  listDirectory: () => readonly DirectoryPackage[];
   listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV1>;
   getPublisher: (publisherId: string) => PublicPublisherDetailV1;
   listPublisherPackages: (
@@ -1028,6 +1038,12 @@ export function createPublicIndexQuery(
   });
 
   const query: PublicIndexQuery = Object.freeze({
+    listDirectory: () => getDirectoryCandidates().map(({ package: { packageId, publisher }, latestRelease }) => ({
+      packageId,
+      publisherId: publisher?.publisherId ?? null,
+      latestPublishedAt: latestRelease.publishedAt,
+    })),
+
     listPackages: (query) => runPromise(Effect.suspend(() => {
       const input = packageListQueryCodec.decode(query).data;
       return list({ ...input, publisherId: null });

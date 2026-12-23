@@ -113,6 +113,7 @@ export default {
       'schema.origin',
       'schema.text',
       'ui.code-point-limit',
+      'ui.document-link',
       'ui.filter-sheet',
       'ui.grid-geometry',
       'ui.grid-reflow',
