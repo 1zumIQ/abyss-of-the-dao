@@ -73,7 +73,7 @@ export function StatusProgress({ stage }: StatusProgressProps) {
             </span>
             <span className="c-dashboard-progress__label">
               {step.label}
-              <span className="sr-only">，{PROGRESS_STATE_COPY[state]}</span>
+              <span className="sr-only">{translateCopy("dashboardstatusprogress.stepState", { value1: PROGRESS_STATE_COPY[state] })}</span>
             </span>
           </li>
         );

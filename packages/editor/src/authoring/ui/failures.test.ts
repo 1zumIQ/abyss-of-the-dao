@@ -168,7 +168,7 @@ describe('authoring failure copy', () => {
   it.each([
     ['IMAGE_EMPTY', /is empty/u, /不能为空/u],
     ['IMAGE_TOO_LARGE', /10 MiB/u, /10 MiB/u],
-    ['IMAGE_CONTENT_UNSUPPORTED', /isn’t a JPEG, PNG, or WebP image/u, /实际内容不是 JPEG、PNG 或 WebP/u],
+    ['IMAGE_CONTENT_UNSUPPORTED', /isn’t a JPEG, PNG, or WebP image/u, /文件不是 JPEG、PNG 或 WebP/u],
     ['IMAGE_UNREADABLE', /Couldn’t read this file/u, /无法读取该文件/u],
   ] as const)('retains English diagnostics and localized guidance for %s', (code, en, zh) => {
     const error = new WorkshopAuthoringValidationError(code);
@@ -179,8 +179,8 @@ describe('authoring failure copy', () => {
 
   it.each([
     ['workflow_start_failed', /start/iu, /启动/u],
-    ['runner_input_invalid', /input/iu, /输入/u],
-    ['ruleset_integrity_failed', /rules/iu, /规则/u],
+    ['runner_input_invalid', /validate this draft version/iu, /校验当前草稿版本/u],
+    ['ruleset_integrity_failed', /couldn’t run right now/iu, /无法运行校验/u],
     ['rule_execution_failed', /complete/iu, /完成/u],
     ['rule_execution_timed_out', /timed out/iu, /超时/u],
   ] as const)('localizes validation execution code %s without concatenating diagnostics', (code, en, zh) => {
@@ -218,7 +218,7 @@ describe('authoring failure copy', () => {
   // A mismatch can now only come from a stale page or a hand-made request, so it says to reload, not "unsupported type".
   it.each([
     ['en', /didn’t match its contents.*Reload/u],
-    ['zh', /与实际内容不一致.*刷新/u],
+    ['zh', /与实际内容不一致.*重新加载/u],
   ] as const)('tells a signature mismatch apart from an unsupported type in %s', (locale, copy) => {
     const mismatch = presentWorkshopAuthoringFailure(new WorkshopAuthoringApiError(415, 'SOURCE_MEDIA_TYPE_MISMATCH', 'private'), 'fallback', locale);
     expect(mismatch).toMatch(copy);
