@@ -488,6 +488,18 @@ describe('incremental sync', () => {
     })).rejects.toThrow('Managed immutable asset hash mismatch');
   });
 
+  it('reports why a source failed, which fetch names only in its cause', async () => {
+    const { summary } = await syncImageAssetsWithSummary({
+      cdnBaseUrl: 'https://assets.daoyuan.invalid',
+      log: () => undefined,
+      entries: [sourceEntry()],
+      manifest: createImageAssetManifest(),
+      fetchImage: async () => { throw new TypeError('fetch failed', { cause: new Error('read ECONNRESET') }); },
+      uploadObject: async () => undefined,
+    });
+    expect(summary.failures).toEqual([expect.stringContaining('fetch failed: read ECONNRESET')]);
+  });
+
   it('fails the batch on a 10-character key collision', async () => {
     const bytes = await sourceImage();
     const outputs = await runPromise(transformImageVariants(bytes));

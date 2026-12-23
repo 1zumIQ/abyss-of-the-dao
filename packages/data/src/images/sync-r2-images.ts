@@ -1,5 +1,5 @@
 import { IMAGE_BLUR_DATA_URL_MAX_LENGTH } from '@daoyuan/content/images/limits';
-import { execFile } from 'node:child_process';
+import { execFile, type ExecFileException } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -345,6 +345,16 @@ function defaultFetchExistingObject(url: string): Promise<Buffer | undefined> {
   return runPromise(retrying(read, `Failed to inspect existing R2 object ${url}`));
 }
 
+/**
+ * Why Wrangler did not upload: how it ended and Cloudflare's error code. Its
+ * output and command line name local paths, so they stay out.
+ */
+function uploadFailure(key: string, { code, signal, stderr }: ExecFileException): Error {
+  const end = signal ? `terminated by ${signal}` : typeof code === 'number' ? `exit code ${code}` : code ?? 'unknown';
+  const provider = /\[code: \d+\]/u.exec(stderr ?? '')?.[0];
+  return new Error(`Wrangler could not upload ${key} (${end})${provider ? ` ${provider}` : ''}`);
+}
+
 const defaultUploadObject = Effect.fn('data.default-upload-object')(function* (
   upload: ImageAssetUpload,
   environment: Readonly<Record<string, string | undefined>>,
@@ -367,11 +377,22 @@ const defaultUploadObject = Effect.fn('data.default-upload-object')(function* (
       '--cache-control',
       upload.cacheControl,
       '--remote',
-    ], { cwd: catalogDataPackageRoot, env: { ...environment } as NodeJS.ProcessEnv })), `Failed to upload ${upload.key}`);
+    ], { cwd: catalogDataPackageRoot, env: { ...environment } as NodeJS.ProcessEnv }), (error) => uploadFailure(upload.key, error as ExecFileException)), `Failed to upload ${upload.key}`);
   }).pipe(Effect.ensuring(Effect.sync(() => {
     fs.rmSync(temporaryDirectory, { recursive: true, force: true });
   })));
 });
+
+/** A failure's message and those of its causes: a failed `fetch` names its reason only there. */
+function describeFailure(error: unknown): string {
+  const messages: string[] = [];
+  let current = error;
+  while (current instanceof Error && messages.length < 5) {
+    messages.push(current.message);
+    current = current.cause;
+  }
+  return messages.join(': ') || 'unknown failure';
+}
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B';
@@ -919,7 +940,7 @@ export function syncImageAssetsWithSummary({
         // still sync. A bug stops the run with its own stack.
         Effect.catch((error) => Effect.sync(() => {
           failures.push(
-            `${entry.representativeName}: ${error instanceof Error ? error.message : String(error)}`,
+            `${entry.representativeName}: ${describeFailure(error)}`,
           );
           log(pc.red(`✗ [Failed] ${displayName}`));
         })),
