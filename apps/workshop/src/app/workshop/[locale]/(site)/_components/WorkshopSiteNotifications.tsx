@@ -32,6 +32,7 @@ function notificationFailureContext(error: NotificationRequestFailure): Workshop
     operation: error.reportOperation,
     ...(error.failureId === null ? {} : { failureId: error.failureId }),
     ...(error.status === null ? {} : { httpStatus: error.status }),
+    ...(error.rayId === null ? {} : { requestId: error.rayId }),
     httpCode: error.code,
     ...(error.outcome === null ? {} : { outcome: error.outcome }),
   };

@@ -282,6 +282,8 @@ export class FakeNotificationServer {
   requireTicket = false;
   /** `stalled body`: a 200 whose body never finishes until the request is aborted. */
   ticketReply: number | 'network-error' | 'stalled body' = 200;
+  /** Headers of the ticket answer, such as a failed one's failure ID and Ray ID. */
+  ticketHeaders: Readonly<Record<string, string>> = {};
   issuedTicket = 'test-ticket';
   ticketRequests = 0;
   busy = 0;
@@ -316,12 +318,13 @@ export class FakeNotificationServer {
             resolve({
               status: 200,
               ok: true,
-              json: () => new Promise((_resolve, rejectBody) => {
+              headers: new Headers(this.ticketHeaders),
+              text: () => new Promise((_resolve, rejectBody) => {
                 const signal = init.signal;
                 signal?.addEventListener('abort', () => rejectBody(signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError')), { once: true });
               }),
             });
-          } else resolve({ status: reply, ok: reply >= 200 && reply < 300, json: async () => body });
+          } else resolve({ status: reply, ok: reply >= 200 && reply < 300, headers: new Headers(this.ticketHeaders), text: async () => JSON.stringify(body) });
         });
       });
     }));

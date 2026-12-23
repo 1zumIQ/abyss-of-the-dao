@@ -7,11 +7,11 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
 import type { RetractNotificationsCommand } from '@daoyuan/notifications/contracts';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { failWithRaisedDefects, runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { useAdministrationNumberFormat } from './administration-list';
-import { NotificationAdministrationClientError } from './client';
+import { NotificationAdministrationClientError, declareClientFailure } from './client';
 import { useNotificationAdministration } from './host';
 import { accessFailureOf, type AccessFailure } from './list-state';
 import { messages } from './messages';
@@ -62,7 +62,7 @@ export function useRetraction({ onAccessFailure, onRetracted }: Readonly<{
       let total = 0;
       yield* Effect.gen(function* () {
         for (let round = 0; round < RETRACT_ROUNDS; round += 1) {
-          const result = yield* portStep(() => client.retractNotifications({ target: asked.target }));
+          const result = yield* portStep(() => client.retractNotifications({ target: asked.target }), declareClientFailure);
           total += result.retracted;
           if (!result.remaining) break;
         }
@@ -71,6 +71,7 @@ export function useRetraction({ onAccessFailure, onRetracted }: Readonly<{
         setRetracted(total);
         void refreshLists();
       }).pipe(
+        failWithRaisedDefects,
         Effect.catch((failure) => Effect.sync(() => {
           const refused = accessFailureOf(failure);
           if (refused) onAccessFailure(refused);

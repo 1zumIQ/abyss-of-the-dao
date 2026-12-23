@@ -10,7 +10,7 @@ import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 const COMPATIBILITY_DATE = '2026-10-12';
 export const TEST_ORIGIN = 'https://notifications.test';
 const SESSION_SECRET = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
-const VARIABLES = {
+export const VARIABLES = {
   DAOYUAN_ENVIRONMENT: 'production',
   DAOYUAN_AUTH_ORIGIN: TEST_ORIGIN,
   DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
@@ -26,6 +26,13 @@ const WORKER_ENTRY = `
       for (const socket of this.ctx.getWebSockets()) {
         socket.serializeAttachment({ ...socket.deserializeAttachment(), expiresAt: Date.now() - 1 });
       }
+    }
+    failNextSend() {
+      const { send } = WebSocket.prototype;
+      WebSocket.prototype.send = () => {
+        WebSocket.prototype.send = send;
+        throw new TypeError('Injected send failure');
+      };
     }
   }
   export default { fetch: (request, environment) => handleNotificationRequest(request, environment) };
@@ -136,7 +143,10 @@ export class TestSocket {
 export class NotificationWorkerHarness {
   private constructor(private readonly miniflare: Miniflare) {}
 
-  static async start(handleStructuredLogs?: StructuredLogsHandler): Promise<NotificationWorkerHarness> {
+  static async start(
+    handleStructuredLogs?: StructuredLogsHandler,
+    variables: Readonly<Record<string, string>> = VARIABLES,
+  ): Promise<NotificationWorkerHarness> {
     const miniflare = new Miniflare({
       handleStructuredLogs,
       unsafeInspectDurableObjects: true,
@@ -155,7 +165,7 @@ export class NotificationWorkerHarness {
               NotificationUser: { type: 'durable-object', storage: 'sqlite' },
             },
             env: {
-              ...Object.fromEntries(Object.entries(VARIABLES).map(([name, value]) => [name, { type: 'text' as const, value }])),
+              ...Object.fromEntries(Object.entries(variables).map(([name, value]) => [name, { type: 'text' as const, value }])),
               NOTIFICATION_FEED: { type: 'durable-object', worker: 'notifications', exportName: 'NotificationFeed' },
               NOTIFICATION_USER: { type: 'durable-object', worker: 'notifications', exportName: 'NotificationUser' },
             },
@@ -211,10 +221,26 @@ export class NotificationWorkerHarness {
     );
   }
 
-  async expireSessions(discordId: string): Promise<void> {
+  /** Stores bytes no version of the poll codec can read. */
+  async corruptPolls(id: string): Promise<void> {
+    const feed = await this.miniflare.unsafeGetDurableObjectStorage('notifications', 'NotificationFeed', {
+      name: NOTIFICATION_SHARED_FEED_NAME,
+    });
+    await feed.exec("UPDATE notifications SET polls = '{}' WHERE id = ?1", id);
+  }
+
+  private async user(discordId: string) {
     const users = await this.miniflare.getDurableObjectNamespace('NOTIFICATION_USER');
-    const user = users.getByName(`discord:${discordId}`) as unknown as { expireSessions(): Promise<void> };
-    await user.expireSessions();
+    return users.getByName(`discord:${discordId}`) as unknown as { expireSessions(): Promise<void>; failNextSend(): Promise<void> };
+  }
+
+  async expireSessions(discordId: string): Promise<void> {
+    await (await this.user(discordId)).expireSessions();
+  }
+
+  /** The next frame the account's user object sends to any socket throws. */
+  async failNextUserSend(discordId: string): Promise<void> {
+    await (await this.user(discordId)).failNextSend();
   }
 
   async sessionCookie(discordId: string): Promise<string> {
@@ -237,8 +263,8 @@ export class NotificationWorkerHarness {
     }) as never;
   }
 
-  async connect(path: string, discordId: string): Promise<TestSocket> {
-    const response = await this.upgrade(path, { Cookie: await this.sessionCookie(discordId) });
+  async connect(path: string, discordId: string, headers: Record<string, string> = {}): Promise<TestSocket> {
+    const response = await this.upgrade(path, { Cookie: await this.sessionCookie(discordId), ...headers });
     if (response.status !== 101 || !response.webSocket) throw new Error(`Upgrade failed with ${response.status}`);
     return new TestSocket(response.webSocket);
   }

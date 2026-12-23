@@ -1,10 +1,10 @@
-import type * as Cause from 'effect/Cause';
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import type * as Fiber from 'effect/Fiber';
 
 import { reportDefect } from '@daoyuan/effect-kit/defect';
-import { causeReport, distinctFailures, recordReport, type CauseReport } from '@daoyuan/effect-kit/failure';
+import { causeReport, distinctFailures, failWithRecordedDefects, recordReport, type CauseReport } from '@daoyuan/effect-kit/failure';
 
 /**
  * What runs an Effect for an imperative owner: `Effect.run*` in production and
@@ -78,6 +78,17 @@ export function raiseDefects(report: CauseReport): void {
   for (const failure of distinctFailures(report)) {
     if (failure.kind === 'defect') reportDefect(failure.error);
   }
+}
+
+/**
+ * For a step that shows its failure instead of raising it, as a form does. A
+ * defect becomes a failure of the same value, so the step shows it too, and is
+ * raised as an uncaught error, because showing a bug reports it to nobody.
+ */
+export function failWithRaisedDefects<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, unknown, R> {
+  return failWithRecordedDefects(Effect.tapCauseIf(self, Cause.hasDies, (cause) => (
+    Effect.sync(() => { raiseDefects(causeReport(cause)); })
+  )));
 }
 
 /**

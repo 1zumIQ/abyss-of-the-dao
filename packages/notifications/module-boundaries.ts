@@ -26,7 +26,7 @@ export default {
     },
   ],
   allowedEdges: {
-    'notifications.administration-server': ['effect-kit.ports', 'effect-kit.run', 'monitoring.failure-facts', 'notifications.contracts', 'http.request-body'],
+    'notifications.administration-server': ['effect-kit.failure', 'effect-kit.ports', 'effect-kit.run', 'monitoring.failure-facts', 'notifications.contracts', 'http.request-body'],
     'notifications.administration-ui': [
       'effect-kit.ports',
       'effect-kit.react',
@@ -59,10 +59,12 @@ export default {
     'notifications.contracts': ['schema.text', 'schema.versioned-envelope'],
     'notifications.ui-notification-center': [
       'effect-kit.dom',
+      'effect-kit.failure',
       'effect-kit.ports',
       'effect-kit.react',
       'effect-kit.run',
       'monitoring.failure-facts',
+      'monitoring.failure-reference',
       'monitoring.failure-report',
       'monitoring.request-failure',
       'notifications.contracts',
@@ -83,6 +85,7 @@ export default {
     'notifications.worker': [
       'effect-kit.ports',
       'effect-kit.run',
+      'monitoring.effect',
       'monitoring.failure-record',
       'monitoring.failure-reference',
       'notifications.contracts',

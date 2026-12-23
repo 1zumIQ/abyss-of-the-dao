@@ -66,12 +66,8 @@ function deployReporting(available: boolean) {
   vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@sentry.example/42');
 }
 
-/** The signed-in Workshop's notification center, open on a notice whose detail read fails unexpectedly. */
-async function openFailedDetail() {
-  server.seed(notificationDetailsFixture({ title: 'Maintenance notice', polls: [], closesAt: null }));
-  server.onRequest('detail', () => fakeReply.error('UNAVAILABLE'));
-  // Workshop reports the unexpected failure locally before the center shows it.
-  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+/** The signed-in Workshop's notification center, open. */
+async function openCenter() {
   render(
     <WorkshopBrowserAuthProvider>
       <ToastProvider>
@@ -84,6 +80,15 @@ async function openFailedDetail() {
   );
   await screen.findByText('signed in');
   fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+}
+
+/** The center, open on a notice whose detail read fails unexpectedly. */
+async function openFailedDetail() {
+  server.seed(notificationDetailsFixture({ title: 'Maintenance notice', polls: [], closesAt: null }));
+  server.onRequest('detail', () => fakeReply.error('UNAVAILABLE'));
+  // Workshop reports the unexpected failure locally before the center shows it.
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  await openCenter();
   fireEvent.click(await screen.findByRole('button', { name: /^Maintenance notice/ }));
   const alert = await screen.findByRole('alert');
   expect(consoleError).toHaveBeenCalledWith(
@@ -108,5 +113,23 @@ describe('Workshop notification center diagnostics', () => {
     const alert = await openFailedDetail();
 
     expect(within(alert).queryByRole('switch')).toBeNull();
+  });
+
+  it('copies the server record and Ray ID of a refused notification ticket', async () => {
+    const failureId = '6f1d0c1e-8d2b-4f3a-9c1e-0a1b2c3d4e5f';
+    const rayId = '9f2b3c4d5e6f7a8b-HKG';
+    server.handshakes.feed = 'fail';
+    server.handshakes.user = 'fail';
+    server.ticketReply = 503;
+    server.ticketHeaders = { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': rayId };
+    const writeText = vi.fn(async (_text: string) => undefined);
+    vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
+
+    await openCenter();
+    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Copy diagnostics' }));
+
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    expect(writeText.mock.calls[0]?.[0]).toContain(failureId);
+    expect(writeText.mock.calls[0]?.[0]).toContain(rayId);
   });
 });

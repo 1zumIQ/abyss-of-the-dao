@@ -25,6 +25,9 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { declareTokenRejection } from '../../token-rejection';
 
+/** For other tokens encrypted with the session secret, such as the notification ticket. */
+export { declareTokenRejection };
+
 export const AUTH_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const AUTH_SESSION_SCHEMA_VERSION = 3 as const;
 export const AUTH_SESSION_AUDIENCE = 'daoyuan-browser-session';
