@@ -105,7 +105,7 @@ const projectSubmittedVersion = Effect.fn('validation.project-submitted-version'
   transaction: WorkshopDatabaseTransaction,
   row: SubmissionRow,
   changed: boolean,
-): Effect.fn.Return<SubmittedVersionV1 | null, unknown> {
+): Effect.fn.Return<ValidationPersistenceResult<SubmittedVersionV1>, unknown> {
   const [snapshot] = yield* awaitPort(transaction.select({
     ...validationSnapshotIdentitySelection,
     ...validationSnapshotLineageSelection,
@@ -115,10 +115,10 @@ const projectSubmittedVersion = Effect.fn('validation.project-submitted-version'
     workshopValidationSnapshots,
     eq(workshopValidationSnapshots.snapshotId, workshopValidationRuns.snapshotId),
   ).where(eq(workshopValidationRuns.validationRunId, row.validationRunId)));
-  if (!snapshot) return null;
+  if (!snapshot) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
   try {
     const identity = decodeValidationSnapshotIdentity(snapshot, snapshot);
-    return submittedVersionSchemaV1.parse({
+    return success(submittedVersionSchemaV1.parse({
       submissionId: row.submissionId,
       packageRecordId: row.packageRecordId,
       packageId: row.packageId,
@@ -135,9 +135,9 @@ const projectSubmittedVersion = Effect.fn('validation.project-submitted-version'
       workItemStatus: 'awaiting_review',
       submittedAt: row.submittedAt.toISOString(),
       changed,
-    });
-  } catch {
-    return null;
+    }));
+  } catch (cause) {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
   }
 });
 
@@ -179,16 +179,9 @@ export const beginSubmission = Effect.fn('validation.begin-submission')(function
     workshopSubmissions,
   ).where(eq(workshopSubmissions.workItemId, workflow.workItemId)));
   if (existingSubmission) {
-    const replay = yield* projectSubmittedVersion(
-      transaction,
-      existingSubmission,
-      false,
-    );
-    return workflow.status === 'awaiting_review'
-      && draft.frozen
-      && replay !== null
-      ? success({ kind: 'replay' as const, submission: replay })
-      : failure('SUBMISSION_CONFLICT');
+    if (workflow.status !== 'awaiting_review' || !draft.frozen) return failure('SUBMISSION_CONFLICT');
+    const replay = yield* projectSubmittedVersion(transaction, existingSubmission, false);
+    return replay.ok ? success({ kind: 'replay' as const, submission: replay.value }) : replay;
   }
   // A card owns its core and built-in DLC identities, including published
   // injection history. Every release passes here, so none can claim one.
@@ -363,14 +356,13 @@ function settleCandidate(
   }
   const projection = encodeSubmissionCandidate(snapshot);
   if (projection === null) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-  const content = verifySubmissionCandidateProjection({
+  const verified = verifySubmissionCandidateProjection({
     envelope: run.submissionCandidateEnvelope,
     contentHash: run.submissionContentHash,
     payloadBytes: run.submissionPayloadBytes,
   }, projection);
-  if (content === null) {
-    return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-  }
+  if (!verified.ok) return verified;
+  const content = verified.value;
   const value: ValidationSubmissionCandidate = Object.freeze({
     target: record.target,
     validationRunId: run.validationRunId,
@@ -695,10 +687,10 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
   if (!awaitingReview) return failure('SUBMISSION_CONFLICT');
 
   const projected = yield* projectSubmittedVersion(transaction, inserted, true);
-  return projected
+  return projected.ok
     ? success(Object.freeze({
-        submission: projected,
+        submission: projected.value,
         cleanupOutboxIds: Object.freeze(cleanupOutboxIds),
       }))
-    : failure('VALIDATION_INFRASTRUCTURE_FAILED');
+    : projected;
 });
