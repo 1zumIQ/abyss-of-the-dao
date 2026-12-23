@@ -85,13 +85,13 @@ export const retainWikiDatasets = Effect.fn('wiki-authoring.retain-wiki-datasets
   const reachable = new Set<string>(retainedCatalogs);
   const manifests = new Set<string>();
   yield* forEachStoreOperation(retainedCatalogs, (key) => Effect.gen(function* () {
-    const catalog = yield* requireStored(store, key, wikiCatalogCodec, 'retention');
+    const catalog = yield* requireStored(store, key, wikiCatalogCodec);
     for (const manifest of catalogManifestKeys(catalog)) manifests.add(manifest);
     for (const resource of workshopResourceKeys(catalog)) reachable.add(resource);
   }));
   yield* forEachStoreOperation(manifests, (key) => Effect.gen(function* () {
     reachable.add(key);
-    const manifest = yield* requireStored(store, key, wikiDatasetManifestCodec, 'retention');
+    const manifest = yield* requireStored(store, key, wikiDatasetManifestCodec);
     for (const referenced of manifestReferenceKeys(manifest)) reachable.add(referenced);
   }));
 

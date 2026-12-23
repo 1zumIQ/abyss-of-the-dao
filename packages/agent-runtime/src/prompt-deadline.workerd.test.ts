@@ -16,6 +16,7 @@ const PROBE_WORKER = `
 import { ThinkWorkflow } from '@cloudflare/think/workflows';
 import { z } from 'zod';
 
+import { readRelatedFailures } from '@daoyuan/effect-kit/failure-run';
 import { promptWithDeadline } from './prompt-deadline.ts';
 
 let clock = 0;
@@ -74,7 +75,7 @@ async function invoke(instance, { startAt, timeout = '1 minute' }, endWait) {
       }, { now }),
     };
   } catch (error) {
-    outcome = { error: { name: error.name, submissionId: error.submissionId ?? null, cause: error.cause?.name ?? null } };
+    outcome = { error: { name: error.name, submissionId: error.submissionId ?? null, cause: error.cause?.name ?? null, related: readRelatedFailures(error).map(({ name }) => name) } };
   }
   return { ...outcome, submissions: [...instance.submissions.values()].map(({ status }) => status) };
 }
@@ -135,14 +136,14 @@ export default {
 const invocationsSchema = z.array(z.union([
   z.object({ answer: z.object({ verdict: z.string() }), submissions: z.array(z.string()) }),
   z.object({
-    error: z.object({ name: z.string(), submissionId: z.string().nullable(), cause: z.string().nullable() }),
+    error: z.object({ name: z.string(), submissionId: z.string().nullable(), cause: z.string().nullable(), related: z.array(z.string()) }),
     submissions: z.array(z.string()),
   }),
 ]));
 
 /** Think's error for a wait that ended, with the wait's own error as its cause. */
-function promptWaitEnded(cause: string) {
-  return { name: 'ThinkPromptTimeoutError', submissionId: 'submission-1', cause };
+function promptWaitEnded(cause: string, related: readonly string[] = []) {
+  return { name: 'ThinkPromptTimeoutError', submissionId: 'submission-1', cause, related };
 }
 
 let miniflare: Miniflare;
@@ -205,10 +206,10 @@ it('measures a deadline given in seconds', async () => {
 }, SCENARIO_TIMEOUT_MS);
 
 it.each([
-  ['rejects', 'cancel-rejects'],
-  ['throws before it returns', 'cancel-throws'],
-])('still ends with Think\'s timeout when the cancellation %s', async (_how, scenario) => {
+  ['rejects', 'cancel-rejects', 'CancelRejected'],
+  ['throws before it returns', 'cancel-throws', 'CancelThrown'],
+])('ends with Think\'s timeout and the lost cancellation when it %s', async (_how, scenario, lost) => {
   await expect(run(scenario)).resolves.toEqual([
-    { error: promptWaitEnded('WaitTimedOut'), submissions: ['running'] },
+    { error: promptWaitEnded('WaitTimedOut', [lost]), submissions: ['running'] },
   ]);
 }, SCENARIO_TIMEOUT_MS);

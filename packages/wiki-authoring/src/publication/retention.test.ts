@@ -274,7 +274,7 @@ describe('retainWikiDatasets', () => {
     const size = store.values.size;
     store.values.set(wikiDatasetKeys.catalog(catalog), { value: 'corrupt', metadata: undefined });
 
-    await expect(runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(30) }))).rejects.toThrow('cannot read');
+    await expect(runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(30) }))).rejects.toMatchObject({ reason: 'undecodable' });
     expect(store.values.size).toBe(size);
   });
 });
