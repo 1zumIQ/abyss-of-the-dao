@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
@@ -118,7 +119,7 @@ describe('ConsumerMissingContent', () => {
         <ConsumerMissingContent failure={failure} failureReason={error.reason} unavailable onRetry={vi.fn()} />
       </DiagnosticsUploadAvailability>);
       // The disclosure's words and the report's labels have no exported catalog; the labels are support's fixed format.
-      fireEvent.click(screen.getByText('Diagnostics', { selector: 'summary' }));
+      fireEvent.click(screen.getByText(diagnosticsMessages.en.diagnostics, { selector: 'summary' }));
 
       const report = screen.getByText(/Diagnostic ID:/u);
       for (const line of [
@@ -127,7 +128,7 @@ describe('ConsumerMissingContent', () => {
         'Code: WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE',
       ]) expect(report).toHaveTextContent(line);
 
-      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Auto-send error reports' })); });
+      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: diagnosticsUploadMessages.en.sendAutomatically })); });
       await act(async () => { await Promise.resolve(); });
 
       expect(reporter.reports).toHaveLength(1);

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { act, fireEvent, within } from '@testing-library/react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -54,10 +55,9 @@ it('uses the saved locale for the error document and diagnostic controls without
       name: translate(messages, 'zh', 'workshopglobalerror.workshopIsTemporarilyUnavailable'),
     })).toBeInTheDocument();
     fireEvent.click(page.getByRole('button', { name: translate(messages, 'zh', 'workshopembedaccessgate.tryAgain') }));
-    // The shared diagnostics catalog is private to @daoyuan/ui.
     expect(reset).toHaveBeenCalledOnce();
     fireEvent.click(page.getByText('诊断信息'));
-    expect(page.getByRole('button', { name: '复制诊断信息' })).toBeEnabled();
+    expect(page.getByRole('button', { name: diagnosticsMessages.zh.copyDiagnostics })).toBeEnabled();
     expect(page.queryByRole('switch')).not.toBeInTheDocument();
   } finally {
     await act(() => root.unmount());
@@ -75,8 +75,8 @@ it('sends the root failure from its diagnostics when the user turns on reporting
     });
 
     const page = within(document.body);
-    fireEvent.click(page.getByText('Diagnostics', { selector: 'summary' }));
-    const toggle = page.getByRole('switch', { name: 'Auto-send error reports' });
+    fireEvent.click(page.getByText(diagnosticsMessages.en.diagnostics, { selector: 'summary' }));
+    const toggle = page.getByRole('switch', { name: diagnosticsUploadMessages.en.sendAutomatically });
     expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
     expect(toggle).toBeChecked();

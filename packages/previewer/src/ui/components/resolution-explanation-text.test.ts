@@ -85,14 +85,10 @@ describe('localPreviewResolutionExplanationText', () => {
       node: { nodeId: 'package:node', label: { kind: 'named', name: '角色扩展' } },
       version: '1.0.0',
     };
-    const english = explanationText(explanation, 'en');
-    const chinese = explanationText(explanation, 'zh');
-
-    expect(english).toContain('pinned to v1.0.0');
-    expect(chinese).toContain('已固定');
-    expect(chinese).toContain('v1.0.0');
-    expect(english).toContain('角色扩展');
-    expect(chinese).toContain('角色扩展');
-    expect(chinese).not.toContain('pinned to');
+    for (const locale of ['en', 'zh'] as const) {
+      expect(explanationText(explanation, locale)).toBe(translate(localPreviewGraphMessages, locale, 'explanation.locked', {
+        node: '角色扩展', version: 'v1.0.0',
+      }));
+    }
   });
 });

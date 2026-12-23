@@ -42,7 +42,9 @@ export function TavernApplyFeedback({ preview }: Readonly<{
   const failed = operation.status === 'failed';
   const diffSummary = preview.state.projection.diff.summary;
   const message = failed
-    ? 'error' in operation ? presentWorkshopTavernActionError(operation.action, operation.error, locale) : preview.presentMessage(operation.message, locale)
+    ? 'error' in operation
+      ? presentWorkshopTavernActionError(operation.action, operation.error, locale, operation.diagnostic ? 'notice' : 'full')
+      : preview.presentMessage(operation.message, locale)
     : operation.status === 'prepared'
       ? t("value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen", {
           value1: diffSummary.hasChanges
@@ -74,7 +76,6 @@ export function TavernApplyFeedback({ preview }: Readonly<{
       actions: operation.status === 'failed' && operation.diagnostic
         ? <>
           <LocalPreviewFailureUploadSwitch available={uploadAvailable} failure={operation.diagnostic} />
-          {/* The boards word it "Copy failure details", a plain outline button. */}
           <LocalPreviewCopyFailureButton failure={operation.diagnostic} idleIcon={false} label={t('copy_failure_details')} />
         </>
         : undefined,

@@ -1,3 +1,5 @@
+import { WIKI_SITE_NAME } from '@/platform/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { translate } from '@daoyuan/i18n/core';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -40,7 +42,7 @@ describe('character detail route', () => {
 
     const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'en', version: 'v51', name: '林若悠' }) });
 
-    expect(metadata.title).toBe('林若悠 - 5.1 - DaoYuan WIKI');
+    expect(metadata.title).toBe(formatWikiTitle('林若悠', '5.1'));
     expect(metadata.description).toBe('玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。');
     expect(metadata.alternates?.canonical).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     expect(metadata.alternates?.types).toEqual({
@@ -52,7 +54,7 @@ describe('character detail route', () => {
         url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51&lang=en',
         width: 1200,
         height: 630,
-        alt: '林若悠 - DaoYuan WIKI',
+        alt: formatWikiTitle('林若悠'),
       },
     ]);
     expect(metadata.openGraph?.description).toBe(metadata.description);
@@ -83,7 +85,7 @@ describe('character detail route', () => {
     expect(metadata.openGraph?.images).toEqual([
       expect.objectContaining({
         url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51&lang=en',
-        alt: '林若悠 - DaoYuan WIKI',
+        alt: formatWikiTitle('林若悠'),
       }),
     ]);
   });
@@ -104,7 +106,7 @@ describe('character detail route', () => {
     });
     expect(metadata.openGraph).toMatchObject({
       url: canonical,
-      siteName: 'DaoYuan WIKI',
+      siteName: WIKI_SITE_NAME,
       locale: ogLocale,
       alternateLocale: [ogAlternate],
     });

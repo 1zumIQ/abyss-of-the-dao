@@ -1,3 +1,4 @@
+import { localizeMigrationError } from '@/features/preferences/messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -148,7 +149,7 @@ describe('DomainMigrationBanner', () => {
     await user.click(await screen.findByRole('button', { name: /Migrate and visit/ }));
 
     expect(navigate).not.toHaveBeenCalled();
-    expect(await screen.findByRole('status')).toHaveTextContent(/50-favorite limit/);
+    expect(await screen.findByRole('status')).toHaveTextContent(localizeMigrationError('migration_favorite_limit_exceeded', 'en'));
   });
 
   it('uses downgraded reminder actions after migration was started', async () => {

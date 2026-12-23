@@ -5,7 +5,7 @@ import {
   type ScriptReviewAnalysisStage,
 } from '@daoyuan/script-review/domain/attempt';
 
-const messages = defineMessages({
+export const messages = defineMessages({
   en: {
     unknown: 'This step did not complete. See the failure code and retry status below.',
     source: 'Couldn’t read or verify the submitted scripts.',

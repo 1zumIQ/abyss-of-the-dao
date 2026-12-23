@@ -21,22 +21,22 @@ function activeTab(pathname: string) {
 describe('Workshop site navigation', () => {
   it('lists the four sections with their public routes', () => {
     expect(navigation('/workshop').items.map(({ href, label }) => [href, label])).toEqual([
-      ['/workshop', 'Public directory'],
-      ['/workshop/configurations', 'Local preview'],
-      ['/workshop/dashboard', 'Creation center'],
-      ['/workshop/admin/packages', 'Administration'],
+      ['/workshop', translateCopy('sitenavigation.publicDirectory')],
+      ['/workshop/configurations', translateCopy('sitenavigation.localPreview')],
+      ['/workshop/dashboard', translateCopy('sitenavigation.creationCenter')],
+      ['/workshop/admin/packages', translateCopy('sitenavigation.administration')],
     ]);
     expect(navigation('/workshop').home).toBe('/workshop');
   });
 
   it.each([
-    ['/workshop/packages/example', 'Public directory', 'Directory', 'Public directory'],
-    ['/workshop/configurations', 'Local preview', 'Preview', 'Local preview'],
-    ['/workshop/dashboard', 'Creation center', 'Create', 'Creation center'],
-    ['/workshop/create', 'Creation center', 'Create', 'Creation center'],
-    ['/workshop/drafts/draft-1/basic', 'Creation center', 'Create', 'Creation center'],
-    ['/workshop/admin/publishers', 'Administration', 'Admin', 'Administration'],
-    ['/workshop/review', 'Administration', 'Admin', 'Administration'],
+    ['/workshop/packages/example', translateCopy('sitenavigation.publicDirectory'), translateCopy('sitenavigation.directoryTab'), translateCopy('sitenavigation.publicDirectory')],
+    ['/workshop/configurations', translateCopy('sitenavigation.localPreview'), translateCopy('sitenavigation.configurationTab'), translateCopy('sitenavigation.configurationTitle')],
+    ['/workshop/dashboard', translateCopy('sitenavigation.creationCenter'), translateCopy('sitenavigation.createTab'), translateCopy('sitenavigation.creationCenter')],
+    ['/workshop/create', translateCopy('sitenavigation.creationCenter'), translateCopy('sitenavigation.createTab'), translateCopy('sitenavigation.creationCenter')],
+    ['/workshop/drafts/draft-1/basic', translateCopy('sitenavigation.creationCenter'), translateCopy('sitenavigation.createTab'), translateCopy('sitenavigation.creationCenter')],
+    ['/workshop/admin/publishers', translateCopy('sitenavigation.administration'), translateCopy('sitenavigation.adminTab'), translateCopy('sitenavigation.administration')],
+    ['/workshop/review', translateCopy('sitenavigation.administration'), translateCopy('sitenavigation.adminTab'), translateCopy('sitenavigation.administration')],
   ])('marks %s as %s with the %s tab and title %s', (pathname, item, tab, title) => {
     expect(activeItem(pathname)).toBe(item);
     expect(activeTab(pathname)).toBe(tab);
@@ -45,13 +45,13 @@ describe('Workshop site navigation', () => {
 
   it('offers the creation center shortcut outside its own section', () => {
     expect(navigation('/workshop/configurations').shortcut)
-      .toEqual({ href: '/workshop/dashboard', label: 'Creation center' });
+      .toEqual({ href: '/workshop/dashboard', label: translateCopy('sitenavigation.creationCenter') });
     expect(navigation('/workshop/dashboard').shortcut).toBeUndefined();
   });
 
   it('isolates administration and hides the Wiki destination inside Tavern', () => {
     const embedded = navigation('/workshop', 'embed');
-    expect(embedded.items.find((item) => item.label === 'Administration')?.isolatedWhenEmbedded)
+    expect(embedded.items.find((item) => item.label === translateCopy('sitenavigation.administration'))?.isolatedWhenEmbedded)
       .toBe(true);
     expect(embedded.tabs.find((tab) => tab.key === 'administration')).toMatchObject({
       ariaLabel: 'Admin (opens in a new window)',

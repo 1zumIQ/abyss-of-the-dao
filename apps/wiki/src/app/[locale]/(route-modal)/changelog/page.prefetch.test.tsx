@@ -1,3 +1,4 @@
+import { messages as galleryCopy } from '@/features/gallery/gallery-client-messages';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_VERSION_KEY, PUBLISHED_VERSION_KEYS, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { fireEvent, screen } from '@testing-library/react';
@@ -64,7 +65,7 @@ describe('Changelog route chrome', () => {
     expect(screen.getByRole('link', { name: "Characters" }))
       .not.toHaveAttribute('aria-current');
 
-    expect(screen.getByRole('link', { name: "DaoYuan Workshop" })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: galleryCopy.en.daoyuanWorkshop })).toHaveAttribute(
       'href',
       '/workshop',
     );

@@ -1,3 +1,7 @@
+import { translate } from '@daoyuan/i18n/core';
+import { messages as routeCopy } from '@/app/composition/route-messages';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { messages as fortuneCopy } from './_components/messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
@@ -65,7 +69,7 @@ describe('fortune route page', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
-    expect(await screen.findByText("Showing 1 / 1 fortunes")).toBeInTheDocument();
+    expect(await screen.findByText(translate(fortuneCopy, 'en', 'visibleFortuneCountOne', { p0: 1, p1: 1 }))).toBeInTheDocument();
   });
 
   it('returns not found for invalid versions', async () => {
@@ -75,7 +79,7 @@ describe('fortune route page', () => {
   it('generates metadata for the fortune gallery', async () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'en', version: 'v52' }) });
 
-    expect(metadata.title).toBe('Fortune library - 5.2 - DaoYuan WIKI');
+    expect(metadata.title).toBe(formatWikiTitle(routeCopy.en.fortuneLibrary, '5.2'));
     expect(metadata.alternates?.canonical).toBe('/v52/fortunes');
     expect(metadata.openGraph?.url).toBe('/v52/fortunes');
   });

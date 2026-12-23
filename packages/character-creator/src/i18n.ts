@@ -246,6 +246,8 @@ const messages = defineMessages({
     "Export draft backup": "Export draft backup",
     "Reset draft": "Reset draft",
     "Reset permanently deletes this chat’s saved draft. Confirm you have exported a backup.": "This permanently deletes this chat’s saved draft. Export a backup first.",
+    "Keep draft": "Keep draft",
+    "Draft unavailable": "Draft unavailable",
     "Confirm reset": "Permanently delete draft",
     "An item with this name exists. Choose another name or edit the existing item.": "This name is taken. Use another or edit the existing item.",
     "Techniques": "Techniques",
@@ -288,7 +290,7 @@ const messages = defineMessages({
     "Male": "Male",
     "The browser did not allow saving this chat draft. Export a backup first.": "The browser blocked saving this draft. Export a backup first.",
     "This chat draft is corrupt. Export its original content before explicitly resetting it.": "This draft is damaged. Export a backup before resetting it.",
-    "This draft is from a newer version. Update the creator. Its original content is preserved.": "Update the creator to open this newer draft.",
+    "This draft is from a newer version. Update the creator. Its original content is preserved.": "This draft needs a newer character creator. Update it and reopen the draft.",
     "The original draft cannot be read. Export it before explicitly resetting it.": "This draft could not be read. Export a backup before resetting it.",
     "Another window changed this draft. Preserve your edits and reload.": "Another window updated this draft. Export your edits before reloading to keep them.",
     "Browser storage is full. Export the draft before retrying.": "Browser storage is full. Export the draft before retrying.",
@@ -392,7 +394,7 @@ const messages = defineMessages({
     "Mode changed. You can undo this change.": "Mode changed.",
     "Cannot confirm that this chat has not started. Preserve the current save and create a new chat.": "This chat may already have started. Keep your save and create a new chat.",
     "The chat changed while preparing the opening. This opening was stopped.": "The chat changed. Check the current chat and try again.",
-    "The Quick Reply selection differs from the saved chat. Check the selection and try again.": "The Quick Reply selection differs from the saved chat. Check the selection and try again.",
+    "The Quick Reply selection differs from the saved chat. Check the selection and try again.": "Quick Reply differs from the saved chat. Check the current chat’s selection and wait for Tavern to save before retrying.",
     "The target chat message was changed externally. Preserve the current record and investigate.": "The opening message changed. Keep your save and check the chat before continuing.",
     "The saved result still needs confirmation.": "Could not confirm the saved result. Choose Continue opening to check it.",
     "The initial message cannot be replaced safely. The opening was stopped.": "The initial message changed. Check the chat before trying again.",
@@ -708,6 +710,8 @@ const messages = defineMessages({
     "Export draft backup": "导出备份：草稿",
     "Reset draft": "重置草稿",
     "Reset permanently deletes this chat’s saved draft. Confirm you have exported a backup.": "此操作将永久删除本聊天的草稿，无法恢复。请先导出备份。",
+    "Keep draft": "保留草稿",
+    "Draft unavailable": "草稿暂不可用",
     "Confirm reset": "永久删除草稿",
     "An item with this name exists. Choose another name or edit the existing item.": "已有同名条目，请换个名称或编辑原条目。",
     "Techniques": "功法",
@@ -750,7 +754,7 @@ const messages = defineMessages({
     "Male": "男",
     "The browser did not allow saving this chat draft. Export a backup first.": "浏览器禁止保存草稿，请先导出备份。",
     "This chat draft is corrupt. Export its original content before explicitly resetting it.": "草稿已损坏，请先导出备份再重置。",
-    "This draft is from a newer version. Update the creator. Its original content is preserved.": "请更新创建器后打开此草稿。",
+    "This draft is from a newer version. Update the creator. Its original content is preserved.": "此草稿需要新版角色创建器，请更新后重新打开。",
     "The original draft cannot be read. Export it before explicitly resetting it.": "无法读取此草稿，请先导出备份再重置。",
     "Another window changed this draft. Preserve your edits and reload.": "另一窗口更新了此草稿。如需保留当前编辑，请先导出再重新加载。",
     "Browser storage is full. Export the draft before retrying.": "浏览器存储空间不足，请导出草稿后重试。",
@@ -773,7 +777,7 @@ const messages = defineMessages({
     "Pending worldbook identity mismatch": "已保存的开局与当前世界书不符。",
     "Original worldbook snapshot is incomplete": "原世界书的备份不完整。",
     "Unrecognized preset file version.": "无法识别此预设文件版本。",
-    "This preset file is from a newer version. Update the creator to import it.": "请更新创建器后导入此新版预设文件。",
+    "This preset file is from a newer version. Update the creator to import it.": "此预设文件需要新版角色创建器，请更新后重新导入。",
     "This file is a chat draft backup, not a preset. It cannot be imported here; keep it to recover the draft.": "此文件是聊天草稿备份，不是预设，无法在此导入。请保留它以便恢复草稿。",
     "The legacy Jade Slip cannot be read. Its original content is preserved. Export the legacy storage value before repairing it.": "无法读取旧玉简存档，请先导出备份再修复。",
     "Sign in to Workshop to browse presets. Current content is preserved.": "登录工坊即可浏览预设。",
@@ -854,7 +858,7 @@ const messages = defineMessages({
     "Mode changed. You can undo this change.": "已切换模式。",
     "Cannot confirm that this chat has not started. Preserve the current save and create a new chat.": "此聊天可能已经开局，请保留存档并新建聊天。",
     "The chat changed while preparing the opening. This opening was stopped.": "聊天已发生变化，请检查当前聊天后重试。",
-    "The Quick Reply selection differs from the saved chat. Check the selection and try again.": "当前快捷回复选项与已保存的聊天不一致。请确认选项后重试。",
+    "The Quick Reply selection differs from the saved chat. Check the selection and try again.": "快捷回复与已保存的聊天不一致。请核对当前聊天的选项，等待酒馆保存后再试。",
     "The target chat message was changed externally. Preserve the current record and investigate.": "开场消息已被修改，请保留存档，检查聊天后再继续。",
     "The saved result still needs confirmation.": "尚未确认保存结果，请选择「继续开局」检查。",
     "The initial message cannot be replaced safely. The opening was stopped.": "初始消息已发生变化，请检查聊天后重试。",
@@ -933,6 +937,8 @@ const messages = defineMessages({
     "Opening (overview row)": "开场",
   },
 });
+
+export { messages as creatorMessages };
 
 export type CreatorMessageKey = keyof typeof messages.en;
 export type CreatorMessage = Readonly<{ key: CreatorMessageKey; params?: MessageParameters }>;

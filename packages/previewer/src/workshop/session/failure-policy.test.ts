@@ -27,6 +27,7 @@ import {
 
 
 import { translate, type Locale } from '@daoyuan/i18n/core';
+import { workshopPreviewFailureMessages } from './failure-messages';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
 import { classifyWorkshopPreviewFailure } from './failure-policy';
@@ -130,7 +131,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       target: 'action',
       error: { code: 'preset-only-package', category: 'action', retryable: false },
     });
-    expect(text(current)).toContain("opening creator");
+    expect(text(current)).toBe(workshopPreviewFailureMessages.en.presetOnlyPackage);
     expect(current.report).toBeNull();
   });
 
@@ -172,7 +173,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
     expect(classifyWorkshopPreviewFailure(new Error('unexpected')).report).not.toHaveProperty('outcome');
   });
 
-  it.each(['en', 'zh'] as const)('names the preflight reason, subject and outcome in the %s action notice', (locale) => {
+  it.each(['en', 'zh'] as const)('keeps identifiers in the copied report and the outcome in the %s notice', (locale) => {
     const result = classifyWorkshopPreviewFailure(new WorkshopTavernApplyPlanError(
       'plan-invalid',
       'preserved-regex-id-mismatch',
@@ -185,10 +186,15 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
 
     // The overlay renders the same keys for the same rejection.
     expect(notice).toContain(shared('diagnostic.detail.tavernApplyReason.preserved-regex-id-mismatch'));
-    expect(notice).toContain(shared('diagnostic.detail.tavernApplyEntry', {
-      package: 'dlc:daoyuan.notice', entryId: 'entry_notice',
-    }).trim());
-    expect(notice).toMatch(locale === 'en' ? /wasn’t modified/u : /未被修改/u);
+    const report = formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(result.ui!.error)]);
+    for (const id of ['dlc:daoyuan.notice', 'entry_notice']) {
+      expect(notice).not.toContain(id);
+      expect(report).toContain(id);
+    }
+    expect(notice).toBe(translate(workshopPreviewFailureMessages, locale, 'tavernPlanRejected', {
+      reason: shared('diagnostic.detail.tavernApplyReason.preserved-regex-id-mismatch'),
+      next: workshopPreviewFailureMessages[locale]['tavernPlanNext.reread'],
+    }));
     expect(result.ui?.error).toMatchObject({
       packageId: 'dlc:daoyuan.notice',
       entryId: 'entry_notice',

@@ -19,7 +19,7 @@ import {
   type WorkshopTavernBridgeOperation,
 } from './errors';
 
-const tavernActionMessages = defineMessages({
+export const tavernActionMessages = defineMessages({
   en: {
     'failed': '{action} failed: {message}',
     'sessionEnded': 'The Tavern session ended. Reopen Workshop.',
@@ -31,7 +31,7 @@ const tavernActionMessages = defineMessages({
     'finalVerificationUnconfirmedWrites': 'Save result unconfirmed ({confirmed} of {submitted} writes confirmed; whether the rest took effect is unknown). Reopen Workshop and read the character to verify before saving again.',
     'preflightUnfinished': 'Preflight did not finish; Tavern was not modified. Read the character again and retry.',
     'writeConfirmationTimedOut': 'Save confirmation timed out. Tavern may still finish the pending save; another save is blocked until it ends. Keep Tavern open, then read the character again to verify.',
-    'runtimeVerificationFailed': 'Security verification failed in Tavern. Nothing was saved; retry, and copy failure details if this persists.',
+    'runtimeVerificationFailed': 'Security verification failed in Tavern. Nothing was saved; retry, and copy diagnostics if this persists.',
     'partialChange': ' Local state may have changed partially.',
     'diagnostic': ' Diagnostic stage: {stage}{field}{reason}.',
     'diagnosticField': ', field: {field}',
@@ -55,12 +55,12 @@ const tavernActionMessages = defineMessages({
     'controller.host-incompatible': 'Can’t read Tavern data safely. Refresh Tavern and try again.',
     'hostReadInterrupted': 'Tavern did not finish reading. Make sure it has loaded and your connection is stable, then read again.',
     'characterChangedDuringRead': 'The character changed while reading. Read it again.',
-    'unexpectedReadFailure': 'An unexpected error stopped reading this character. Retry; if it fails again, copy failure details when reporting.',
+    'unexpectedReadFailure': 'An unexpected error stopped reading this character. Retry; if it fails again, copy diagnostics.',
     'contentDiffersFromRecord': 'Tavern content differs from the installation record (possibly edited outside Workshop), so nothing was saved. Read the character again and preview.',
     'thirdPartyContentInvalid': 'A faulty third-party entry in Tavern blocked reading. Check the script or plugin that added or edited it, then read the character again.',
     'workshopWorldbookInvalid': 'A Workshop worldbook is damaged or failed to load; nothing was changed. Refresh Tavern and retry. If this continues, check Settings › Migration › Repair.',
     'controller.input-invalid': 'Operation data incomplete or unsupported. Read the character again and retry.',
-    'controller.ownership-ambiguous': 'Can’t identify Workshop-managed content.',
+    'controller.ownership-ambiguous': 'Can’t identify Workshop-managed content. Check the installation records before making changes.',
     'controller.partial-apply': 'Writing failed partway through. Local state may have changed partially. {recovery}',
     'controller.replay': 'This operation expired. Read the character again and retry.',
     'controller.session-invalid': 'Tavern session expired. Reopen Workshop from Tavern.',
@@ -227,7 +227,7 @@ const tavernActionMessages = defineMessages({
     'finalVerificationUnconfirmedWrites': '保存结果未完全确认（{submitted} 次写入中已确认 {confirmed} 次，其余是否生效未知）。请重新打开工坊并读取角色核对后再保存。',
     'preflightUnfinished': '应用前检查未完成，酒馆未被修改。请重新读取当前角色后重试。',
     'writeConfirmationTimedOut': '保存超时，后续调整已停止，但酒馆仍可能完成当前操作，结束前已阻止再次保存。请保持酒馆开启，稍后重新读取角色确认结果。',
-    'runtimeVerificationFailed': '酒馆环境安全校验失败，未保存任何修改。请重试；仍失败请复制失败详情反馈。',
+    'runtimeVerificationFailed': '酒馆环境安全校验失败，未保存任何修改。请重试；仍失败请复制诊断信息。',
     'partialChange': ' 本地状态可能已部分改变。',
     'diagnostic': ' 诊断阶段：{stage}{field}{reason}。',
     'diagnosticField': '，字段：{field}',
@@ -251,12 +251,12 @@ const tavernActionMessages = defineMessages({
     'controller.host-incompatible': '无法安全读取酒馆数据，请刷新酒馆后重试。',
     'hostReadInterrupted': '酒馆未完成读取，请确认已加载完成且网络正常后重新读取。',
     'characterChangedDuringRead': '读取期间角色已切换，请重新读取。',
-    'unexpectedReadFailure': '读取角色时发生意外错误。请重试；仍失败请复制失败详情反馈。',
+    'unexpectedReadFailure': '读取角色时发生意外错误。请重试；仍失败请复制诊断信息。',
     'contentDiffersFromRecord': '酒馆内容与工坊安装记录不一致（可能在工坊外被修改），未保存。请重新读取角色并预览。',
     'thirdPartyContentInvalid': '此角色在酒馆中有异常的第三方条目，无法读取。请检查添加或修改它的脚本或插件，然后重新读取角色。',
     'workshopWorldbookInvalid': '有工坊世界书损坏或无法加载，未作改动。请刷新酒馆重试；仍失败请前往「设置 › 迁移 › 修复」查看。',
     'controller.input-invalid': '操作数据不完整或不受支持，请重新读取当前角色后重试。',
-    'controller.ownership-ambiguous': '无法确认哪些内容由工坊管理。',
+    'controller.ownership-ambiguous': '无法确认哪些内容由工坊管理，请先核对安装记录。',
     'controller.partial-apply': '写入中途停止，本地状态可能已部分改变。{recovery}',
     'controller.replay': '操作已失效，请重新读取角色后重试。',
     'controller.session-invalid': '酒馆会话已失效，请从酒馆重新打开工坊。',
@@ -574,10 +574,23 @@ export function presentWorkshopTavernActionError(
   action: WorkshopTavernBridgeOperation,
   error: unknown,
   locale: Locale = DEFAULT_LOCALE,
+  presentation: 'full' | 'notice' = 'full',
 ): string {
   const text = (key: TavernActionMessageKey, parameters?: Readonly<Record<string, string | number>>) => (
     translate(tavernActionMessages, locale, key, parameters)
   );
+  // A notice with a copy action keeps the recovery and any actionable size limit.
+  const details = (diagnostic: WorkshopTavernFailureDiagnostic | undefined) => {
+    if (presentation === 'full') return formatDiagnostic(diagnostic, text);
+    if (!diagnostic || diagnostic.reason === undefined || diagnostic.reason === 'unexpected-error') return '';
+    if (diagnostic.reason === 'size-limit-exceeded') {
+      return formatDiagnostic(diagnostic, text);
+    }
+    if (diagnostic.stage === 'target-materialization' || diagnostic.stage === 'plan-validation') {
+      return ' ' + text(`reason.${diagnostic.reason}`);
+    }
+    return '';
+  };
   const failed = (message: string) => text('failed', { action: text(`action.${action}`), message });
   if (error instanceof WorkshopTavernSessionTerminatedError) {
     // A pending apply may have written before the session ended; never imply it did not.
@@ -592,14 +605,14 @@ export function presentWorkshopTavernActionError(
   // A retry repeats the refusal until the user changes Tavern, so it names the change instead.
   if (!error.partial && isWorkshopTavernLocalStateRefusal(error.diagnostic)) {
     return failed(text(`refusal.${error.diagnostic.reason}`))
-      + formatDiagnostic({ ...error.diagnostic, reason: undefined }, text);
+      + details({ ...error.diagnostic, reason: undefined });
   }
   const persistence = workshopTavernApplyCompletion(error);
   if (error.partial && error.diagnostic?.stage === 'apply-write'
     && error.diagnostic.reason === 'host-operation-timeout' && persistence?.completion !== 'partial-confirmed'
     && error.evidence?.hostRead?.status !== 'timed-out'
     && !writeWasNotApplied(persistence?.writes.at(-1)?.outcome)) {
-    return failed(text('writeConfirmationTimedOut')) + formatDiagnostic(error.diagnostic, text);
+    return failed(text('writeConfirmationTimedOut')) + details(error.diagnostic);
   }
   if (
     error.controllerCode === 'partial-apply'
@@ -611,7 +624,7 @@ export function presentWorkshopTavernActionError(
       return failed(text('finalVerificationUnconfirmedWrites', {
         confirmed: persistence.confirmedWriteCount,
         submitted: persistence.writes.length + persistence.omittedWriteCount,
-      })) + formatDiagnostic(error.diagnostic, text);
+      })) + details(error.diagnostic);
     }
     // A mismatch proves the saved state is not the target, but not that a later
     // local change caused it; unreadable readback and session invalidation
@@ -623,7 +636,7 @@ export function presentWorkshopTavernActionError(
         || error.diagnostic.reason === 'readback-uncomparable'
         ? text('finalVerificationUnconfirmed')
         : text('finalVerificationUnfinished');
-    return failed(outcome) + formatDiagnostic(error.diagnostic, text);
+    return failed(outcome) + details(error.diagnostic);
   }
   const cacheDiverged = error.diagnostic?.reason === 'conflict-cache-diverged';
   // The binding admission refuses while a native settings save is pending or
@@ -643,23 +656,23 @@ export function presentWorkshopTavernActionError(
       : uncertain ? 'recovery.verify' : 'recovery.preview'));
   // A refusal while draining a submitted save's requests never reads as unwritten.
   if (afterSubmission) {
-    return failed(text('refusedAfterSubmission', { recovery })) + formatDiagnostic(error.diagnostic, text);
+    return failed(text('refusedAfterSubmission', { recovery })) + details(error.diagnostic);
   }
   if (cacheDiverged && !error.partial) {
     return failed(text('refusalNotWritten', { reason: text('reason.conflict-cache-diverged'), recovery }))
-      + formatDiagnostic({ ...error.diagnostic, reason: undefined }, text);
+      + details({ ...error.diagnostic, reason: undefined });
   }
   if (bindingRefused && !error.partial) {
-    return failed(text('bindingNotWritten', { recovery })) + formatDiagnostic(error.diagnostic, text);
+    return failed(text('bindingNotWritten', { recovery })) + details(error.diagnostic);
   }
   // A guard with its own recovery keeps it when nothing was written, as when
   // a repair's first write meets a settings save; re-previewing alone cannot
   // clear a save whose outcome is unknown.
   if (named !== null && !error.partial && error.diagnostic?.reason !== undefined) {
     return failed(text('refusalNotWritten', { reason: text(`reason.${error.diagnostic.reason}`), recovery }))
-      + formatDiagnostic({ ...error.diagnostic, reason: undefined }, text);
+      + details({ ...error.diagnostic, reason: undefined });
   }
-  const diagnostic = formatDiagnostic(error.diagnostic, text);
+  const diagnostic = details(error.diagnostic);
   const completion = formatApplyCompletion(persistence, recovery, text);
   if (completion !== null) return failed(completion) + diagnostic;
   if (cacheDiverged || error.controllerCode === 'partial-apply') {

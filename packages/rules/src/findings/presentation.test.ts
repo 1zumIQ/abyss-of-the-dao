@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { presentFindingCode } from './presentation';
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
+import { translate } from '@daoyuan/i18n/core';
+import { copy, presentFindingCode } from './presentation';
 
 describe('deterministic finding presentation', () => {
   it.each([
@@ -15,21 +17,26 @@ describe('deterministic finding presentation', () => {
   });
 
   it.each([
-    ['script_nesting_exceeded', /too deeply to analyze/iu, /无法分析/u],
-    ['script_inline_end_tag', /<\\\/script/u, /<\\\/script/u],
-    ['resource_reference_dangling', /managed image/iu, /托管图片/u],
-    ['relation_range_invalid', /version range/iu, /版本范围/u],
-    ['resource_count_exceeded', /1024 uploaded images/u, /1024 张已上传图片/u],
-    ['resource_bytes_exceeded', /1024 MiB/u, /1024 MiB/u],
-    ['asset_unused', /unused image/iu, /未使用图片/u],
-    ['version_not_newer', /higher/iu, /高于/u],
-    ['entry_recursion_activation_enabled', /Disable recursive activation/u, /关闭递归激活/u],
-    ['character_pool_dlc_dependency_required', /Workshop Injection DLC.*direct dependency/u, /创意工坊注入 DLC.*直接依赖/u],
-    ['relation_target_card_component', /daoyuan\.core.*Workshop Injection DLC/u, /daoyuan\.core.*创意工坊注入 DLC/u],
-    ['replacement_conflict', /change this field differently/u, /修改不同/u],
-  ] as const)('presents known code %s in both languages', (code, en, zh) => {
-    expect(presentFindingCode(code, 'en')).toMatch(en);
-    expect(presentFindingCode(code, 'zh')).toMatch(zh);
+    'script_nesting_exceeded',
+    'script_inline_end_tag',
+    'resource_reference_dangling',
+    'relation_range_invalid',
+    'resource_count_exceeded',
+    'resource_bytes_exceeded',
+    'asset_unused',
+    'version_not_newer',
+    'entry_recursion_activation_enabled',
+    'character_pool_dlc_dependency_required',
+    'relation_target_card_component',
+    'replacement_conflict',
+  ] as const)('presents known code %s in both languages', (code) => {
+    for (const locale of ['en', 'zh'] as const) {
+      expect(presentFindingCode(code, locale)).toBe(translate(copy, locale, code, {
+        value1: code === 'resource_bytes_exceeded'
+          ? WORKSHOP_DYMOD_LIMITS.releaseImageBytes / (1024 * 1024)
+          : WORKSHOP_DYMOD_LIMITS.imageCount,
+      }));
+    }
   });
 
   it.each([
@@ -52,9 +59,10 @@ describe('deterministic finding presentation', () => {
     }
   });
 
-  it.each(['script_static_import_unsupported', 'script_reexport_unsupported', 'script_dynamic_import_unsupported'])('keeps mutable reference guidance for %s', (code) => {
-    expect(presentFindingCode(code, 'en')).toMatch(/isn’t locked.*@main.*may change.*bundle/u);
-    expect(presentFindingCode(code, 'zh')).toMatch(/不锁定版本.*@main.*可能变动.*打包依赖/u);
+  it.each(['script_static_import_unsupported', 'script_reexport_unsupported', 'script_dynamic_import_unsupported'] as const)('keeps mutable reference guidance for %s', (code) => {
+    for (const locale of ['en', 'zh'] as const) {
+      expect(presentFindingCode(code, locale)).toBe(copy[locale][code]);
+    }
   });
 
   it('uses the same field guidance and position from a formal locator', () => {

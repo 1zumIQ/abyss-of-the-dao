@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { diagnosticsMessages } from '@daoyuan/ui/messages';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { workshopDataMismatch } from '@daoyuan/workshop-client/data';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -367,7 +368,7 @@ describe('PackageModerationAction outcomes', () => {
     // The server did not say whether it wrote anything before it failed.
     expect(report).toHaveTextContent('Outcome: unknown');
     expect(report).toHaveTextContent('HTTP status: 503');
-    expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
+    expect(screen.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toBeVisible();
   });
 
   it('marks a rejected reason as invalid input', async () => {

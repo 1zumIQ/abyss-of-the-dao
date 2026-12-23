@@ -1,10 +1,10 @@
+import { diagnosticsMessages } from '@daoyuan/ui/messages';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { startSharedToastFixture } from './shared-toast/server';
 import type { StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
 import { tokenLength } from '@daoyuan/config/testing/browser-geometry';
 
-const copyDiagnostics = { en: 'Copy diagnostics', zh: '复制诊断信息' };
 
 let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false });
@@ -34,7 +34,7 @@ test('existing toast content and actions follow language changes', async ({ page
   const failed = notification(page, '目录连接失败', '通知');
   await expect(failed).toBeVisible();
   await expect(failed).toContainText('请检查网络连接后重试。安装调整已暂停。');
-  await expect(failed.getByRole('button', { name: copyDiagnostics.zh, exact: true, includeHidden: true })).toBeVisible();
+  await expect(failed.getByRole('button', { name: diagnosticsMessages.zh.copyDiagnostics, exact: true, includeHidden: true })).toBeVisible();
   await expect(failed.getByRole('button', { name: '关闭', exact: true, includeHidden: true })).toBeVisible();
   await failed.getByRole('button', { name: '重试公共目录', exact: true, includeHidden: true }).click();
   await expect(notification(page, '目录连接已恢复。', '通知')).toBeVisible();
@@ -71,7 +71,7 @@ for (const viewport of [{ width: 1438, height: 853 }, { width: 390, height: 568 
     await description.focus();
     await page.keyboard.press('End');
     await expect(lastEntry).toBeInViewport({ ratio: 1 });
-    await expectReachable(toast.getByRole('button', { name: copyDiagnostics.en, exact: true, includeHidden: true }));
+    await expectReachable(toast.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics, exact: true, includeHidden: true }));
     await page.setViewportSize({ width: viewport.width, height: 360 });
     await expect(toast).toBeInViewport({ ratio: 1 });
     await close.click();
@@ -111,8 +111,8 @@ for (const { label, viewport, theme } of [
     await page.getByRole('button', { name: 'Show directory failure', exact: true }).click();
     const toast = notification(page, 'Directory connection failed');
     const retry = toast.getByRole('button', { name: 'Retry public directory', exact: true, includeHidden: true });
-    const copy = toast.getByRole('button', { name: copyDiagnostics.en, exact: true, includeHidden: true });
-    await expect(toast.getByText('Diagnostics', { exact: true })).toHaveCount(0);
+    const copy = toast.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics, exact: true, includeHidden: true });
+    await expect(toast.getByText(diagnosticsMessages.en.diagnostics, { exact: true })).toHaveCount(0);
     await expect(toast).not.toContainText('6bff2d41-52c7-4ef8-b604-ff6c8168d75d');
     await expectReachable(retry);
     await expectReachable(copy);
@@ -251,7 +251,7 @@ test.describe('toasts above modal layers', () => {
 
       // Not aria-hidden by the drawer: notification() finds the live region without includeHidden.
       const failed = notification(page, 'Directory connection failed');
-      await failed.getByRole('button', { name: copyDiagnostics.en, exact: true, includeHidden: true }).tap();
+      await failed.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics, exact: true, includeHidden: true }).tap();
       await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('DIRECTORY_UNAVAILABLE');
       await failed.getByRole('button', { name: 'Retry public directory', exact: true, includeHidden: true }).tap();
       const restored = notification(page, 'Directory connection restored.');

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { diagnosticsMessages, diagnosticsUploadMessages, uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
@@ -67,9 +67,8 @@ describe('Workshop preview failure feedback', () => {
     const writeText = vi.fn(async (_text: string) => undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     renderWithNotices(notices(unavailable, { ...actionError, failureId: actionFailureId }));
-    // The copy button's name belongs to @daoyuan/ui's diagnostics catalog, which the package keeps private.
     await act(async () => {
-      fireEvent.click(within(toast()!).getByRole('button', { name: 'Copy diagnostics', hidden: true }));
+      fireEvent.click(within(toast()!).getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics, hidden: true }));
     });
     expect(writeText).toHaveBeenCalledOnce();
     const copied = writeText.mock.calls[0]![0];
@@ -90,7 +89,7 @@ describe('Workshop preview failure feedback', () => {
         {notices(idle, { ...actionError, details: { failureId: actionFailureId, upload } })}
       </DiagnosticsUploadAvailability></ToastProvider>);
 
-      await act(async () => { fireEvent.click(within(toast()!).getByRole('switch', { name: 'Auto-send error reports', hidden: true })); });
+      await act(async () => { fireEvent.click(within(toast()!).getByRole('switch', { name: diagnosticsUploadMessages.en.sendAutomatically, hidden: true })); });
       await act(async () => { await Promise.resolve(); });
 
       expect(upload).toHaveBeenCalledOnce();
@@ -116,8 +115,7 @@ describe('Workshop preview failure feedback', () => {
 
       expect(registryUpload).toHaveBeenCalledOnce();
       expect(actionUpload).toHaveBeenCalledOnce();
-      // The switch's status names the delivery in @daoyuan/ui's private catalog.
-      expect(within(toast()!).getByText(/^Sent\./u)).toBeInTheDocument();
+      expect(within(toast()!).getByText(diagnosticsUploadMessages.en.sent)).toBeInTheDocument();
     });
 
     it('offers no switch when the deployment cannot report', () => {

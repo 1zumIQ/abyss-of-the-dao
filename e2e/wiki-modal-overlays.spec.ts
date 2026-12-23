@@ -1,7 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { getBeijingPeriods } from '@daoyuan/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
-import { applausePopularity as popularity } from './fixtures/app-copy';
+import { messages as popularityMessages } from '@daoyuan/applause/ui/messages';
+import { messages as shareMessages } from '@daoyuan/sharing/ui/messages';
+import { copy } from './fixtures/copy';
 import { termPopoverMarkdown } from './fixtures/term-popover-copy';
 import { startWikiModalOverlaysServer } from './fixtures/wiki-modal-overlays-server';
 import {
@@ -9,6 +11,9 @@ import {
   sharedLoreAlias,
   type AliasCategory,
 } from './fixtures/wiki-modal-overlays-terms';
+
+const popularity = copy(popularityMessages);
+const shareDialog = copy(shareMessages);
 
 let fixture: Awaited<ReturnType<typeof startWikiModalOverlaysServer>>;
 test.use({ isMobile: false, hasTouch: false });
@@ -243,12 +248,12 @@ test('the share link and close control stay reachable on a short screen', async 
   const modal = await openModal(page, { characterName: '苏琉璃'.repeat(66) });
   await modal.getByRole('button', { name: 'Share', exact: true }).click();
   const share = page.getByRole('dialog', { name: /苏琉璃/u });
-  await share.getByRole('button', { name: /Discord/u }).click();
-  const link = share.getByRole('textbox', { name: /link/iu });
+  await share.getByRole('button', { name: shareDialog('shareToDiscord'), exact: true }).click();
+  const link = share.getByRole('textbox', { name: shareDialog('shareLink'), exact: true });
   await link.click();
   await expect(share).toBeInViewport({ ratio: 1 });
   await expect(link).toBeFocused();
-  const close = share.getByRole('button', { name: 'Close', exact: true });
+  const close = share.getByRole('button', { name: shareDialog('closeShareDialog'), exact: true });
   await expect(close).toBeInViewport({ ratio: 1 });
   await close.click();
   await expect(share).toBeHidden();

@@ -23,7 +23,13 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
 } from '@daoyuan/domain/tavern';
-import { tavernSnapshot, workshopShell as shell } from '../fixtures/app-copy';
+import { application } from '@daoyuan/workshop/testing/messages';
+import { messages as shellMessages } from '@daoyuan/workshop-client/shell/messages';
+import { tavernSnapshotMessages } from '@daoyuan/previewer/workshop/panel/tavern-snapshot-messages';
+import { copy } from '../fixtures/copy';
+
+const shell = copy(shellMessages);
+const tavernSnapshot = copy(tavernSnapshotMessages);
 
 const packageId =
   'mod:pub_v1_0123456789abcdef0123456789abcdef.private_fetch';
@@ -914,7 +920,7 @@ test('the connected Workshop page recovers from runner reloads and character cha
   await expect(captureAction).toBeVisible();
   const configurationHeading = surface.getByRole('heading', {
     level: 1,
-    name: /Configuration/u,
+    name: application.en['localpreviewpageheader.configuration'],
   });
   await expect(configurationHeading).toHaveCount(1);
   await expect(configurationHeading).toBeVisible();

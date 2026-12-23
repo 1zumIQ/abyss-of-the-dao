@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./shell/messages": "./src/shell/messages.ts",
+    "./access-gate/messages": "./src/access-gate/messages.ts",
     "./access-gate": "./src/access-gate/index.ts",
     "./browser/history-entry-state": "./src/browser/history-entry-state.ts",
     "./browser/return-navigation": "./src/browser/return-navigation.ts",

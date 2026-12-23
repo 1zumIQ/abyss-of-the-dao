@@ -25,7 +25,7 @@ import {
   reviewMessages,
 } from '@daoyuan/review/testing/messages';
 import { scriptReviewMessages } from '@daoyuan/script-review/testing/messages';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { diagnosticsMessages, uiMessages } from '@daoyuan/ui/messages';
 
 let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false });
@@ -489,13 +489,12 @@ test('review failure diagnostics stay open without moving the close button', asy
   await page.getByRole('dialog', { name: client('reviewdecisionconfirmationpolicy.approveAndStartPublication'), exact: true })
     .getByRole('button', { name: client('reviewdecisionconfirmationpolicy.confirmApprovalAndPublication'), exact: true })
     .click();
-  // The shared diagnostics disclosure keeps its words in a catalog private to @daoyuan/ui/diagnostics.
-  const diagnostics = drawer.getByText('Diagnostics', { exact: true });
+  const diagnostics = drawer.getByText(diagnosticsMessages.en.diagnostics, { exact: true });
   await expect(diagnostics).toBeVisible();
   const close = closeWorkspace(drawer);
   const before = await box(close);
   await diagnostics.click();
-  await expect(drawer.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
+  await expect(drawer.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toBeVisible();
   const after = await box(close);
   expectAligned(after, before, 'left');
   expectAligned(after, before, 'top');
@@ -794,8 +793,8 @@ for (const width of [390, 1280]) {
     await open(page, width, '/review-feedback');
     const trigger = workspaceTrigger(page);
     const drawer = workspace(page);
-    const location = (label: string) => `${display('reviewdecision.location')}：${label}`;
-    const related = (label: string) => `${display('reviewdecision.related')}：${label}`;
+    const location = (label: string) => `${display('reviewdecision.location')}: ${label}`;
+    const related = (label: string) => `${display('reviewdecision.related')}: ${label}`;
 
     for (const { linkName, targetId, focusRole } of [
       {

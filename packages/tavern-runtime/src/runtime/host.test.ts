@@ -1,3 +1,4 @@
+import { resolveEmbedFrameCopy } from '@daoyuan/embed/host/frame-copy';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 
@@ -1968,7 +1969,7 @@ describe('Workshop Tavern parent host', () => {
     const statusFrame = modal.querySelector<HTMLIFrameElement>(
       'iframe[title="DaoYuan service status"]',
     );
-    const ipCheck = modal.querySelector<HTMLImageElement>('img[alt="Current IP address"]');
+    const ipCheck = modal.querySelector<HTMLImageElement>(`img[alt="${resolveEmbedFrameCopy(document.documentElement.lang).ipCheckAlt}"]`);
     expect(statusFrame?.src).toBe(
       'https://status.daoyuan.mayuworld.com/badge?theme=light',
     );
@@ -3708,7 +3709,7 @@ describe('Workshop Tavern parent host', () => {
     api.registerBridge(registration('release-1'));
     expect(modal?.hidden).toBe(false);
     expect(modal?.querySelector('iframe')).toBeNull();
-    expect(modal?.textContent).toContain('Workshop updated. Click Reload to continue.');
+    expect(modal?.textContent).toContain(tavernText('The controller reloaded. Reload this session to continue.'));
     const reload = screen.getByRole('button', { name: tavernText('Reload') });
     reload.click();
     const reloadedFrame = await findWorkshopFrame();

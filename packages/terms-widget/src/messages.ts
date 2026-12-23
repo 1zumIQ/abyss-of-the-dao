@@ -2,14 +2,14 @@ import { defineMessages, translate } from '@daoyuan/i18n/core';
 import { getHostLocale } from '@daoyuan/i18n/browser';
 
 /** Term Widget popovers, frames and Preview diagnostics. */
-const termWidgetMessages = defineMessages({
+export const termWidgetMessages = defineMessages({
   en: {
     "Workshop · Worldbook": "Workshop · Worldbook",
     "Workshop · Character": "Workshop · Character",
     "Explore lore": "Explore lore",
     "Character": "Character",
     "Setting": "Setting",
-    "Sign-out clears only the DaoYuan sign-in cookies visible to this Tavern partition. Drag the button or panel title to move them.": "Sign-out clears only DaoYuan cookies visible to this Tavern partition. Drag the button or title to move.",
+    "Sign-out clears only the DaoYuan sign-in cookies visible to this Tavern partition. Drag the button or panel title to move them.": "This signs you out of DaoYuan only in this Tavern environment. Drag the button or title to move.",
     "DaoYuan Term Widget Preview diagnostics": "DaoYuan Term Widget Preview diagnostics",
     "Open DaoYuan Preview diagnostics": "Open DaoYuan Preview diagnostics",
     "DaoYuan Preview diagnostics": "DaoYuan Preview diagnostics",
@@ -55,7 +55,7 @@ const termWidgetMessages = defineMessages({
     "Explore lore": "窥探天道",
     "Character": "角色",
     "Setting": "设定",
-    "Sign-out clears only the DaoYuan sign-in cookies visible to this Tavern partition. Drag the button or panel title to move them.": "退出仅清除此酒馆分区可见的道渊登录 Cookie。可拖动按钮或标题。",
+    "Sign-out clears only the DaoYuan sign-in cookies visible to this Tavern partition. Drag the button or panel title to move them.": "仅退出当前酒馆环境中的道渊账户。可拖动按钮或标题。",
     "DaoYuan Term Widget Preview diagnostics": "道渊词条组件 Preview 诊断",
     "Open DaoYuan Preview diagnostics": "打开道渊 Preview 诊断",
     "DaoYuan Preview diagnostics": "道渊 Preview 诊断",

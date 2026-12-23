@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./workshop/panel/tavern-snapshot-messages": "./src/workshop/panel/tavern-snapshot-messages.ts",
     "./domain": "./src/domain/index.ts",
     "./domain/actual-state": "./src/domain/actual-state.ts",
     "./domain/bounded-json": "./src/domain/bounded-json.ts",

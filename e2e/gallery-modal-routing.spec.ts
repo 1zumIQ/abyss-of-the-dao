@@ -346,7 +346,7 @@ test('embed linked history returns to the previous modal document', async ({ pag
 
   const [wikiPage] = await Promise.all([
     page.waitForEvent('popup'),
-    loreDialog.getByRole('link', { name: "Open in Daoyuan WIKI" }).click(),
+    loreDialog.getByRole('link', { name: wikiModal('openInWiki') }).click(),
   ]);
   await expect.poll(() => new URL(wikiPage.url()).pathname).toBe(V49_LORE_PATH);
   await wikiPage.close();

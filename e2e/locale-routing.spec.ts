@@ -5,7 +5,9 @@ import { DEFAULT_VERSION_KEY, VERSION_LABELS } from '@daoyuan/content/versioning
 import { translate } from '@daoyuan/i18n/core';
 import { localizedPathname, publicPathname, type LocaleBasePath } from '@daoyuan/i18n/routing';
 import { registryMessages } from '@daoyuan/registry/messages';
-import { wikiGallery, wikiRouteZh, workshopApplicationZh } from './fixtures/app-copy';
+import { gallery, route } from '@daoyuan/wiki/testing/messages';
+import { application } from '@daoyuan/workshop/testing/messages';
+import { copy } from './fixtures/copy';
 import { wikiOrigin } from './fixtures/wiki-origin';
 
 type Locale = 'en' | 'zh';
@@ -31,6 +33,10 @@ type Zone = {
   readyButton?: Record<Locale, RegExp>;
 };
 
+function localized<Key extends string>(messages: Record<Locale, Record<Key, string>>, key: Key): LocaleText {
+  return { en: messages.en[key], zh: messages.zh[key] };
+}
+
 const localeCookie = 'daoyuan.locale';
 // The development Workshop sends its client as several hundred unbundled
 // modules through the Wiki's proxy, and its pages render their content once
@@ -46,8 +52,8 @@ const zones: readonly [Zone, Zone] = [
     baseURL: process.env.WIKI_PLAYWRIGHT_BASE_URL ?? process.env.PLAYWRIGHT_BASE_URL ?? wikiOrigin,
     basePath: '',
     routes: [
-      { path: '/v54', heading: { en: wikiGallery('daoyuanCharacterCatalog'), zh: '《道渊》人物图鉴' } },
-      { path: '/changelog', heading: { en: 'Version changelog', zh: '版本更新日志' } },
+      { path: '/v54', heading: localized(gallery, 'daoyuanCharacterCatalog') },
+      { path: '/changelog', heading: localized(route, 'versionChangelog') },
     ],
     noJavaScript: { browserLocale: 'en-US', cookie: 'zh' },
     itemPath: '/v54/characters/',
@@ -55,25 +61,25 @@ const zones: readonly [Zone, Zone] = [
       name: { en: 'Main navigation', zh: '主导航' },
       target: { en: 'Changelog', zh: '更新日志' },
     },
-    search: { en: 'Search characters', zh: '搜索人物' },
-    chineseDescription: wikiRouteZh('galleryDescription', { p0: VERSION_LABELS.v54 }),
+    search: localized(gallery, 'searchCharacters'),
+    chineseDescription: copy(route, 'zh')('galleryDescription', { p0: VERSION_LABELS.v54 }),
   },
   {
     name: 'Workshop',
     baseURL: process.env.WORKSHOP_PLAYWRIGHT_BASE_URL ?? `http://127.0.0.1:${developmentPort('workshop', process.env)}`,
     basePath: '/workshop',
     routes: [
-      { path: '/workshop', heading: { en: 'Public directory', zh: '公开目录' }, hydrationTimeout: workshopDocumentHydration },
-      { path: '/workshop/configurations', heading: { en: 'Configuration', zh: '配置' } },
+      { path: '/workshop', heading: localized(application, 'metadata.publicDirectory'), hydrationTimeout: workshopDocumentHydration },
+      { path: '/workshop/configurations', heading: localized(application, 'localpreviewpageheader.configuration') },
     ],
     noJavaScript: { browserLocale: 'zh-CN', cookie: 'en' },
     itemPath: '/workshop/packages/',
     navigation: {
       name: { en: 'DaoYuan Workshop main navigation', zh: '道渊工坊主导航' },
-      target: { en: 'Local preview', zh: '本地预览' },
+      target: localized(registryMessages, 'local_preview'),
     },
-    search: { en: 'Search public content', zh: '搜索公开内容' },
-    chineseDescription: workshopApplicationZh('metadata.publicDirectoryDescription'),
+    search: localized(registryMessages, 'search_public_content'),
+    chineseDescription: application.zh['metadata.publicDirectoryDescription'],
     readyButton: { en: /^Notifications(?:, \d+ unread)?$/u, zh: /^通知(?:，\d+ 条未读)?$/u },
   },
 ];

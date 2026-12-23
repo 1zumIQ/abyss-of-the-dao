@@ -1,4 +1,5 @@
-import { defineMessages } from '@daoyuan/i18n/core';
+import type { ApplauseNotice } from './client-store-contract';
+import { defineMessages, selectMessage } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({
   en: {
@@ -8,6 +9,7 @@ export const messages = defineMessages({
     rankingsFailed: "Couldn’t load rankings. Try again later.",
     applauseFailed: "Applause failed. Try again.",
     applauseUnconfirmed: "Applause unconfirmed. Check the count before retrying.",
+    applauseWait: "Too many requests. Try again in {seconds} s.",
     applauseTooFast: "Too many requests. Wait a moment and try again.",
     weeklyApplauseTotal: "{p0} applause this week",
     applausePendingConfirmation: "{p0} applause this session; confirming weekly total",
@@ -25,7 +27,8 @@ export const messages = defineMessages({
     weeklyRankingsFailed: "周榜加载失败，请稍后再试。",
     rankingsFailed: "排行榜加载失败，请稍后再试。",
     applauseFailed: "点赞失败，请重试。",
-    applauseUnconfirmed: "点赞未确认，可能未计入；请核对赞数后再试。",
+    applauseUnconfirmed: "点赞结果尚未确认，请先核对赞数。",
+    applauseWait: "操作过快，请在 {seconds} 秒后重试。",
     applauseTooFast: "操作过快，请稍后再试。",
     weeklyApplauseTotal: "本周共 {p0} 次点赞",
     applausePendingConfirmation: "本次 {p0} 次，正在确认本周总数",
@@ -38,3 +41,9 @@ export const messages = defineMessages({
     loading: "加载中",
   },
 });
+
+export function applauseNoticeText({ messageKey, retryAfterSeconds }: Omit<ApplauseNotice, 'id'>) {
+  return messageKey === 'applauseTooFast' && retryAfterSeconds
+    ? selectMessage(messages, 'applauseWait', { seconds: retryAfterSeconds })
+    : selectMessage(messages, messageKey);
+}

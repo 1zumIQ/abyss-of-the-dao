@@ -28,6 +28,8 @@ import { ApplauseButton } from '@daoyuan/applause/ui';
 import {
   ApplauseProvider,
   useActivateApplauseStore,
+  useApplauseFailureText,
+  applauseNoticeText,
   useApplauseStore,
   useApplauseWeeklyConsumer,
   useApplauseWeeklyRanking,
@@ -138,6 +140,15 @@ function weeklyFetchCount(fetchMock: Mock): number {
 }
 
 describe('ApplauseProvider core boundary', () => {
+  it('uses the host locale and cooldown for a rate-limited applause reply', () => {
+    function Reply() {
+      const failureText = useApplauseFailureText();
+      return <p>{failureText({ messageKey: 'applauseTooFast', retryAfterSeconds: 17, writes: [] })}</p>;
+    }
+    render(<LocaleProvider initialLocale="zh"><Reply /></LocaleProvider>);
+    expect(screen.getByText(applauseNoticeText({ messageKey: 'applauseTooFast', retryAfterSeconds: 17 }).zh)).toBeInTheDocument();
+  });
+
   it('localizes a notice by its key', async () => {
     const snapshot: ApplauseGlobalSnapshot = {
       writeDisabled: false,

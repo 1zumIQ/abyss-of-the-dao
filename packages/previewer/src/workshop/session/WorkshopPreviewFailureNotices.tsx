@@ -36,7 +36,7 @@ const PREVIEW_FAILURE_TOAST_ID = 'workshop-preview-failure';
 /** Copies the same reason, subject and evidence the failure was decided on. */
 export function LocalPreviewCopyFailureButton({ failure, label, idleIcon }: Readonly<{
   failure: WorkshopLocalPreviewFailureDetails | readonly WorkshopLocalPreviewFailureDetails[];
-  /** The idle label, such as the apply toast's "Copy failure details"; "Copy error" when omitted. */
+  /** Override the shared diagnostics label when needed. */
   label?: string;
   idleIcon?: boolean;
 }>) {

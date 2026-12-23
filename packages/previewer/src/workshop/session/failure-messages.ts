@@ -16,7 +16,7 @@ import type { LocalPreviewProfileViolationV1 } from '@daoyuan/previewer/view-mod
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/domain/registry/consumer-failure';
 
-const workshopPreviewFailureMessages = defineMessages({
+export const workshopPreviewFailureMessages = defineMessages({
   en: {
     titled: '{title}. {description}',
     presetOnlyPackage: 'Select these presets in the opening creator; no installation is needed.',
@@ -28,9 +28,9 @@ const workshopPreviewFailureMessages = defineMessages({
     checkEngineUnavailable: 'Checks could not start. Retry or refresh.',
     checkEngineFailed: 'Checks failed; nothing was applied. Retry.',
     browserUnsupported: 'This browser lacks features preview needs: {capabilities}. Update it or switch browsers.',
-    tavernPlanRejected: 'Save plan rejected: {reason}.{subject} Tavern wasn’t modified. {next}',
+    tavernPlanRejected: 'Save plan rejected: {reason}. Tavern wasn’t modified. {next}',
     'tavernPlanNext.recheck': 'Check again to reload version info.',
-    'tavernPlanNext.reread': 'Read the character again; if this persists, copy failure details when reporting.',
+    'tavernPlanNext.reread': 'Read the character again; if this persists, copy diagnostics.',
     tavernPlanInvalid: 'Some entries couldn’t be identified. Read the character again and check for duplicate or changed entries.',
     tavernBaselineRefreshRequired: 'Saved, but the new state couldn’t be loaded. Read the character again.',
     'artifact.authorizationRequired': 'Session expired; nothing saved. Sign in again and retry.',
@@ -38,15 +38,15 @@ const workshopPreviewFailureMessages = defineMessages({
     'artifact.releaseUnavailable': 'Version unavailable; nothing saved. Refresh the directory and choose another.',
     'artifact.rateLimited': 'Too many downloads; nothing saved. Retry later.',
     'artifact.rateLimitedWait': 'Too many downloads; nothing saved. Retry in {seconds} seconds.',
-    'artifact.downloadExpired': 'Download link expired; nothing saved. Download again; copy failure details if this persists.',
+    'artifact.downloadExpired': 'Download link expired; nothing saved. Download again; copy diagnostics if this persists.',
     'artifact.unavailable': 'Installation content unavailable; nothing saved. Retry later.',
     'artifact.unavailableWait': 'Installation content unavailable; nothing saved. Retry in {seconds} seconds.',
     'artifact.invalid': 'Installation content failed verification; nothing saved. Reload and retry.',
     'artifact.verification.http': 'Download failed; nothing saved. Refresh the directory and retry.',
-    'artifact.verification.response-format': 'Download unreadable; nothing saved. Retry later, or copy failure details if this persists.',
-    'artifact.verification.response-decode': 'Download info couldn’t be read; nothing saved. Retry later, or copy failure details if this persists.',
+    'artifact.verification.response-format': 'Download unreadable; nothing saved. Retry later, or copy diagnostics if this persists.',
+    'artifact.verification.response-decode': 'Download info couldn’t be read; nothing saved. Retry later, or copy diagnostics if this persists.',
     'artifact.verification.byte-length': 'Download incomplete; nothing saved. Download again, or refresh the directory if this persists.',
-    'artifact.verification.digest': 'Download unverified; nothing saved. Download again, or copy failure details if this persists.',
+    'artifact.verification.digest': 'Download unverified; nothing saved. Download again, or copy diagnostics if this persists.',
     'artifact.verification.release-mismatch': 'Downloaded version doesn’t match your selection; nothing saved. Refresh the directory and retry.',
     'input.LOCAL_SNAPSHOT_FILE_INVALID': 'Unrecognized file. Select a card JSON exported from Tavern.',
     'input.LOCAL_SNAPSHOT_FILE_READ_FAILED': 'Could not read the file. Select it again.',
@@ -85,9 +85,9 @@ const workshopPreviewFailureMessages = defineMessages({
     checkEngineUnavailable: '检查无法启动，请重试或刷新页面。',
     checkEngineFailed: '检查失败，调整未应用，请重试。',
     browserUnsupported: '当前浏览器缺少预览所需功能：{capabilities}。请更新或换用其他浏览器。',
-    tavernPlanRejected: '保存方案未通过检查：{reason}。{subject}酒馆未被修改。{next}',
+    tavernPlanRejected: '保存方案未通过检查：{reason}。酒馆未被修改。{next}',
     'tavernPlanNext.recheck': '请重新检查以加载版本信息。',
-    'tavernPlanNext.reread': '请重新读取当前角色；仍未通过时，请复制失败详情反馈。',
+    'tavernPlanNext.reread': '请重新读取当前角色；仍未通过时，请复制诊断信息。',
     tavernPlanInvalid: '无法确认要修改的条目，请重新读取角色并检查重复或已变化的条目。',
     tavernBaselineRefreshRequired: '已保存，但未能加载新状态，请重新读取角色。',
     'artifact.authorizationRequired': '登录已失效，未保存；请重新登录后重试。',
@@ -95,15 +95,15 @@ const workshopPreviewFailureMessages = defineMessages({
     'artifact.releaseUnavailable': '所选版本已无法下载，未保存；请刷新目录并选择其他版本。',
     'artifact.rateLimited': '下载过于频繁，未保存；请稍后重试。',
     'artifact.rateLimitedWait': '下载过于频繁，未保存；请 {seconds} 秒后重试。',
-    'artifact.downloadExpired': '下载授权已失效，未保存；请重新下载，仍失败请复制失败详情反馈。',
+    'artifact.downloadExpired': '下载授权已失效，未保存；请重新下载，仍失败请复制诊断信息。',
     'artifact.unavailable': '安装内容暂时无法读取，未保存；请稍后重试。',
     'artifact.unavailableWait': '安装内容暂时无法读取，未保存；请 {seconds} 秒后重试。',
     'artifact.invalid': '安装内容校验未通过，未保存；请重新加载后重试。',
     'artifact.verification.http': '下载失败，未保存；请刷新目录后重试。',
-    'artifact.verification.response-format': '下载内容格式不正确，未保存；请稍后重试，仍失败请复制失败详情反馈。',
-    'artifact.verification.response-decode': '下载信息读取失败，未保存；请稍后重试，仍失败请复制失败详情反馈。',
+    'artifact.verification.response-format': '下载内容格式不正确，未保存；请稍后重试，仍失败请复制诊断信息。',
+    'artifact.verification.response-decode': '下载信息读取失败，未保存；请稍后重试，仍失败请复制诊断信息。',
     'artifact.verification.byte-length': '安装文件不完整，未保存；请重新下载，仍失败请刷新目录。',
-    'artifact.verification.digest': '安装内容校验不一致，未保存；请重新下载，仍失败请复制失败详情反馈。',
+    'artifact.verification.digest': '安装内容校验不一致，未保存；请重新下载，仍失败请复制诊断信息。',
     'artifact.verification.release-mismatch': '下载的版本与所选不一致，未保存；请刷新目录后重试。',
     'input.LOCAL_SNAPSHOT_FILE_INVALID': '无法识别文件，请选择从酒馆导出的角色卡 JSON。',
     'input.LOCAL_SNAPSHOT_FILE_READ_FAILED': '文件读取失败，请重新选择。',
@@ -152,8 +152,6 @@ export type WorkshopPreviewUiMessage =
   | Readonly<{
     kind: 'tavern-plan-rejection';
     reason: WorkshopTavernApplyPlanFailureReasonV1;
-    packageId: string | null;
-    entryId: string | null;
     next: 'recheck' | 'reread';
   }>;
 
@@ -208,21 +206,8 @@ export function presentWorkshopPreviewUiMessage(
       });
     }
     case 'tavern-plan-rejection': {
-      // The same reason and subject text the preflight overlay shows.
-      const shared = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => (
-        translate(localPreviewMessages, locale, key, params)
-      );
-      const subject = message.packageId === null
-        ? ''
-        : message.entryId === null
-          ? shared('diagnostic.detail.tavernApplyPackage', { package: message.packageId })
-          : shared('diagnostic.detail.tavernApplyEntry', {
-            package: message.packageId,
-            entryId: message.entryId,
-          });
       return t('tavernPlanRejected', {
-        reason: shared(`diagnostic.detail.tavernApplyReason.${message.reason}`),
-        subject,
+        reason: translate(localPreviewMessages, locale, `diagnostic.detail.tavernApplyReason.${message.reason}`),
         next: t(`tavernPlanNext.${message.next}`),
       });
     }

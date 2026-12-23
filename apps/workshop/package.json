@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./testing/messages": "./tooling/testing/messages.ts"
+  },
   "imports": {
     "#workshop/provider/*": "./src/platform/providers/cloudflare/*.ts",
     "#workshop/provider/cleanup-queues": {

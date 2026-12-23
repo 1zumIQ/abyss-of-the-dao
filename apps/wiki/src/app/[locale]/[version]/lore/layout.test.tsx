@@ -1,3 +1,4 @@
+import { chromeMessages } from '@/app/composition/chrome-messages';
 import { act, screen } from '@testing-library/react';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
@@ -21,7 +22,7 @@ describe('lore route layout', () => {
       params: Promise.resolve({ version: 'v52' }),
     })}</LocaleProvider>);
 
-    expect(screen.getByRole('link', { name: "DaoYuan WIKI" })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: chromeMessages.en.brand })).toBeInTheDocument();
     expect(screen.getByRole('main', { name: "Lore" })).toBeInTheDocument();
     expect(screen.getByText('Lore content')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();

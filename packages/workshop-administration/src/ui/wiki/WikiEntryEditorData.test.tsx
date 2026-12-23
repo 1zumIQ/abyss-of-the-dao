@@ -162,6 +162,19 @@ const publish = () => screen.getByRole('button', { name: t('form.save') });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Wiki entry editor', () => {
+  it('keeps saving a hidden revision separate from republishing it', async () => {
+    const current = view(headId);
+    const hidden = { ...current.head!.revision, visibility: 'hidden' as const };
+    const server = stubServer({ reads: [{
+      ...current, head: { ...current.head!, revision: hidden }, history: [hidden], public: false, published: 'absent',
+    }] });
+    renderEditor();
+    fireEvent.change(await screen.findByRole('textbox', { name: t('form.body') }), { target: { value: 'Corrected' } });
+    expect(screen.getByRole('button', { name: t('form.republish') })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: t('form.saveHidden') }));
+    await waitFor(() => expect(server.sent).toMatchObject([{ action: { type: 'save' } }]));
+  });
+
   it('saves the form against the head it was loaded from and reloads the entry', async () => {
     const server = stubServer({ reads: [view(headId)] });
     renderEditor();

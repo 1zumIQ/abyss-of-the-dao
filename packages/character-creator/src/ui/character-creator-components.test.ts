@@ -1,3 +1,4 @@
+import { openingIssueMessages } from '../opening-messages';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { ccText, changeCreatorLocale, CreatorError } from '../i18n';
 import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
@@ -65,7 +66,7 @@ describe('character creator accessible controls', () => {
     fireEvent.input(view.getByRole('searchbox', { name: '搜索预设' }), { target: { value: '林青' } }); await nextTick();
     expect(view.getByRole('heading', { name: '青丘来客' })).toBeTruthy();
     expect(view.getByRole('link', { name: '查看来源' }).getAttribute('href')).toBe(sourceUrl(directory.data.sources[0]!.packageId, '1.0.0'));
-    fireEvent.click(view.getByRole('button', { name: '加载开局' }));
+    fireEvent.click(view.getByRole('button', { name: ccText('Load opening') }));
     expect(select).toHaveBeenCalledWith(expect.objectContaining({ displayName: '青丘来客', scope: 'complete' }));
     expect(select.mock.calls[0]![0]).not.toHaveProperty('source');
     fireEvent.click(view.getByRole('button', { name: '局部组合' }));
@@ -469,16 +470,16 @@ describe('character creator secondary preset pages', () => {
   it('shows localized missing details and a complete mode label in the overview', async () => {
     const view = renderCreator(createOpeningDraft('normal'));
     const overview = within(view.getByRole('complementary', { name: '未填写姓名' }));
-    expect(overview.getByText(/请填写人物姓名/)).toBeTruthy();
+    expect(overview.getByText(openingIssueMessages.zh.protagonistNameRequired)).toBeTruthy();
     expect(overview.getByRole('button', { name: '开始游戏' })).toHaveProperty('disabled', true);
     expect(view.getByText(/请先抽取灵根/)).toBeTruthy();
-    await clickAndRender(view.getByRole('button', { name: '完善人物与模式', description: /请填写人物姓名/ }));
+    await clickAndRender(view.getByRole('button', { name: ccText('Complete {section}', { section: ccText('Character and mode') }), description: openingIssueMessages.zh.protagonistNameRequired }));
     expect(view.getByRole('textbox', { name: /^姓名/ })).toBe(document.activeElement);
     await clickAndRender(view.getByRole('button', { name: '更多选项' }));
     fireEvent.change(view.getByRole('combobox', { name: '语言' }), { target: { value: 'en' } });
     await nextTick();
     expect(view.getByText(/Normal mode/)).toBeTruthy();
-    expect(view.getByRole('button', { name: 'Fix Character and mode', description: /character’s name/ })).toBeTruthy();
+    expect(view.getByRole('button', { name: ccText('Complete {section}', { section: ccText('Character and mode') }), description: openingIssueMessages.en.protagonistNameRequired })).toBeTruthy();
   });
   it('opens training presets and restores focus when returning to the editor', async () => {
     changeCreatorLocale('en');
@@ -523,7 +524,7 @@ describe('character creator secondary preset pages', () => {
     await clickAndRender(view.getByRole('button', { name: '选择种族预设' }));
     fireEvent.input(view.getByRole('searchbox'), { target: { value: '狐族' } });
     await nextTick();
-    const trigger = view.getByRole('button', { name: '验证权限' });
+    const trigger = view.getByRole('button', { name: ccText('Verify access') });
     await clickAndRender(trigger);
     expect(view.queryByRole('searchbox')).toBeNull();
     expect(document.activeElement).toBe(view.getByRole('button', { name: '返回预设' }));
@@ -633,7 +634,7 @@ describe('character creator secondary preset pages', () => {
     await clickAndRender(view.getByRole('button', { name: '选择种族预设' }));
     notify({ type: 'storage-conflict', message: { key: 'Another window changed the draft. Reload to continue.' } });
     await nextTick();
-    await clickAndRender(view.getByRole('button', { name: '重新加载草稿' }));
+    await clickAndRender(view.getByRole('button', { name: ccText('Reload draft') }));
     expect(view.queryByRole('heading', { name: '种族预设' })).toBeNull();
     await waitFor(() => expect(view.getByRole('heading', { name: '人物与模式' })).toBe(document.activeElement));
     expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('重新载入的人物');
@@ -966,16 +967,17 @@ describe('character creator failure diagnostics', () => {
     cleanup.push(() => { Reflect.deleteProperty(navigator, 'clipboard'); });
     const failure = unreadable();
     const view = renderCreator(undefined, directory, { initialError: failure });
+    expect(view.getByTitle(ccText('Draft unavailable'))).toBeTruthy();
     expect(view.getByText('草稿已损坏，请先导出备份再重置。')).toBeTruthy();
     expect(view.getByText('草稿未被修改。')).toBeTruthy();
-    await clickAndRender(view.getByText('诊断详情'));
-    const details = view.getByLabelText('诊断详情');
+    await clickAndRender(view.getByText(ccText('Diagnostic details')));
+    const details = view.getByLabelText(ccText('Diagnostic details'));
     expect(details.textContent).toContain('Reason: storage.corrupt');
     expect(details.textContent).toContain('cause.1: SyntaxError: Unexpected token n in JSON');
-    await clickAndRender(view.getByRole('button', { name: '复制诊断信息' }));
+    await clickAndRender(view.getByRole('button', { name: ccText('Copy diagnostics') }));
     await Promise.resolve();
     expect(writeText).toHaveBeenCalledWith(failure.diagnostic);
-    expect(view.getByText('诊断信息已复制')).toBeTruthy();
+    expect(view.getByText(ccText('Diagnostics copied.'))).toBeTruthy();
   });
   it('shows a reported defect\'s failure ID without opening the details', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -1009,7 +1011,7 @@ describe('character creator failure diagnostics', () => {
     cleanup.push(() => { Reflect.deleteProperty(navigator, 'clipboard'); });
     const view = renderCreator(undefined, directory, { initialError: unreadable() });
     await clickAndRender(view.getByText('Diagnostic details'));
-    await clickAndRender(view.getByRole('button', { name: 'Copy diagnostics' }));
+    await clickAndRender(view.getByRole('button', { name: ccText('Copy diagnostics') }));
     await Promise.resolve(); await nextTick();
     expect(view.getByText('Can’t copy. Select the text instead.')).toBeTruthy();
     expect(view.getByLabelText('Diagnostic details').textContent).toContain('Creator action: load-draft');
@@ -1040,6 +1042,19 @@ describe('character creator fixed first turn corrections', () => {
     await clickAndRender(overview.getByRole('button', { name: ccText('Complete {section}', { section: ccText('Scene and opening') }) }));
     await nextTick();
     expect(document.activeElement).toBe(view.getByRole('textbox', { name: ccText('First turn text') }));
+  });
+
+  it('keeps the draft and the recovery dialog open when deletion is cancelled', async () => {
+    enableDialogs();
+    const host = { target: null, legacyPresets: () => ({ presets: [], warning: null }), rawDraft: () => null, rawLegacyPresets: () => null };
+    const reset = vi.fn();
+    const close = vi.fn();
+    const view = render(SaveDialog, { draft: pastedFirstTurn(), host, disabled: false, hasError: true, onReset: reset, onClose: close });
+    await clickAndRender(view.getByRole('button', { name: ccText('Reset draft') }));
+    await clickAndRender(view.getByRole('button', { name: ccText('Keep draft') }));
+    expect(view.queryByRole('button', { name: ccText('Confirm reset') })).toBeNull();
+    expect(reset).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
   });
 
   it('names the section and rule to correct when the current configuration cannot be exported', async () => {

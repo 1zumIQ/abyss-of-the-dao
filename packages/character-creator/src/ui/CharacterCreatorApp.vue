@@ -79,7 +79,8 @@ const version = host.target?.coreVersion ?? DEFAULT_OPENING_CORE_VERSION;
 const saveLabel = computed(() => {
   if (targetChanged.value) return ccText('Chat changed');
   if (externalChange.value) return ccText('Another window has changes');
-  if (globalError.value) return ccText('Draft could not be saved');
+  if (blockingError.value) return ccText('Draft unavailable');
+  if (saveError.value) return ccText('Draft could not be saved');
   if (pending.value) return ccText('Unfinished opening');
   if (!host.target) return ccText('Editing on this page only');
   if (saving.value) return ccText('Saving draft…');
