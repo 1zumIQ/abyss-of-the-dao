@@ -166,9 +166,16 @@ completely, because then it may be shared. Reset never deletes a shared
 worldbook. In every other respect it treats that book as removed from the
 current character: it unlinks the book and removes the current character's
 Regexes and Scripts that belong to it, exactly as when the book is deleted.
-The other character's links, Regexes and Scripts are not touched. The
-confirmation names the books that stay, and the final inspection still lists
-them.
+It also removes the book's Binding when that names the current character,
+because a claim on an unlinked book would block the character's next read. The
+Ledger and every other entry of the book stay as stored. The other character's
+links, Regexes and Scripts are not touched. The confirmation names the books
+that stay, and the final inspection still lists them.
+
+The host removes every Binding of a book at once. Reset leaves a book as stored
+when another character's Binding is in it too, or when the host cannot remove
+Bindings. It still completes the rest of the cleanup, and then reports that the
+recovery is incomplete.
 
 Reset removes the following.
 
@@ -178,6 +185,7 @@ Reset removes the following.
 - Scripts exclusively owned by those Ledgers
 - in-place replacement effects in the card core
 - the current character's Workshop bindings to removed and shared worldbooks
+- the current character's claim on shared worldbooks
 
 Reset preserves the following, unconditionally.
 
@@ -223,9 +231,10 @@ its containing Workshop object.
    when originals are available.
 3. Remove detected Workshop Regexes.
 4. Remove detected Workshop Scripts.
-5. Remove current-character Workshop worldbook bindings.
-6. Delete detected Workshop worldbooks.
-7. Durable final readback of the deletion boundary.
+5. Remove the current character's claim from each shared worldbook.
+6. Remove current-character Workshop worldbook bindings.
+7. Delete detected Workshop worldbooks.
+8. Durable final readback of the deletion boundary.
 
 The reset plan uses the same adapter mutation primitives as normal apply, but
 it is a separate plan type with a separate operation name and confirmation
@@ -244,6 +253,8 @@ The final read must prove all of the following.
 - Every Workshop worldbook in the deletion set is absent, and every shared one
   is still present.
 - Current-character Workshop links no longer name deleted or shared books.
+- Each shared worldbook whose claim was removed is otherwise stored as prepared.
+- No remaining Workshop worldbook claims the current character.
 - Chat history, chat messages, user variables and unrelated user storage remain
   untouched.
 - Non-Workshop objects captured outside the reset set remain present.
@@ -337,7 +348,11 @@ The implementation must include tests for these independent failure modes.
 - restores core Worldbook, Regex and Script bodies from Card Manifest originals
 - removes every current-character Workshop worldbook that is not shared
 - keeps a worldbook that another character links, or may link while links are
-  unknown, and still removes its links, Regexes and Scripts from this character
+  unknown, and still removes its links, Regexes, Scripts and claim from this
+  character, whose next runtime read succeeds
+- reports an incomplete recovery when a kept worldbook still claims this
+  character
+- applies an unchanged plan that keeps one worldbook and deletes another
 - removes exclusive managed Regexes and Scripts
 - preserves third-party Regexes and Scripts
 - preserves shared objects referenced by a retained installation

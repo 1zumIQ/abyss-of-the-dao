@@ -17,7 +17,7 @@ import { indexPrimaryEntries, indexScripts } from '../inventory';
 import { writtenCoreRecord } from '../kinds';
 import { domainHash, sha256Hex } from '../support';
 import {
-  admitScriptWrite, cleanupReferences, extensionRemovals, maintenanceFactsDigest,
+  admitScriptWrite, cleanupReferences, detachedFingerprints, extensionRemovals, maintenanceFactsDigest,
   type MaintenanceRead, type MaintenanceRepairPlan,
 } from './repair-plan';
 
@@ -36,7 +36,7 @@ export type ResetRead = Readonly<MaintenanceRead & {
 }>;
 
 export type ResetRepairPlan = Pick<MaintenanceRepairPlan,
-  'characterId' | 'bindings' | 'targetBindings' | 'deletes' | 'regexRemovals' | 'scriptRemovals' | 'factsDigest' | 'planHash'
+  'characterId' | 'bindings' | 'targetBindings' | 'detaches' | 'detachedFingerprints' | 'deletes' | 'regexRemovals' | 'scriptRemovals' | 'factsDigest' | 'planHash'
 > & Readonly<{
   /** This card's books that stay because another card links them, or may. */
   kept: readonly string[];
@@ -86,7 +86,8 @@ function resetFactsDigest(
 /**
  * The books this card owns or links. One no other card links is deleted. One
  * another card links, or may link while links are unknown, is kept, but it
- * leaves this card just the same: its links and its extensions here go.
+ * leaves this card just the same: its links, its extensions here and its claim
+ * on this card go.
  */
 function resetWorldbooks(read: ResetRead): Readonly<{ deletes: readonly string[]; kept: readonly string[] }> {
   const deletes: string[] = [];
@@ -104,6 +105,22 @@ function resetWorldbooks(read: ResetRead): Readonly<{ deletes: readonly string[]
   return { deletes, kept };
 }
 
+/**
+ * The kept books whose claim on this card can be removed. The host removes every
+ * Binding of a book at once, so a book another card also claims stays as it is;
+ * the final inspection then reports the reset as incomplete.
+ */
+function releasableClaims(read: ResetRead, kept: readonly string[]): readonly string[] {
+  const { scan, readControls, canDetachBindings } = read.view.observation;
+  if (!canDetachBindings) return [];
+  const names = new Set(kept);
+  return scan.books.flatMap((book) => {
+    if (book.status !== 'read' || !names.has(book.name)) return [];
+    const { claimsCharacter, bindings } = readControls(book);
+    return claimsCharacter && bindings.every(({ data }) => data.characterId === scan.characterId) ? [book.name] : [];
+  });
+}
+
 /** Builds the destructive current-card recovery plan without parsing Ledgers. */
 export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-reset')(function* (
   read: ResetRead,
@@ -112,6 +129,7 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
   rewritesWorldbookEntries: boolean,
 ): Effect.fn.Return<ResetRepairPlan, unknown> {
   const { deletes: deletedNames, kept } = resetWorldbooks(read);
+  const detaches = releasableClaims(read, kept);
   // What stops belonging to this card, whether or not the book itself is deleted.
   const released = new Set([...deletedNames, ...kept]);
   const linksToRemove = new Set(read.view.observation.scan.bindings.additional.filter((name) => (
@@ -182,6 +200,7 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
   const planHash = yield* domainHash(RESET_PLAN_HASH_DOMAIN, {
     characterId: read.view.observation.scan.characterId,
     targetBindings,
+    detaches,
     deletes: deletedNames,
     regexRemovals: regexRemovals.map(({ expected }) => expected.id),
     scriptRemovals,
@@ -205,6 +224,8 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
     characterId: read.view.observation.scan.characterId,
     bindings: read.view.observation.scan.bindings,
     targetBindings,
+    detaches: Object.freeze(detaches),
+    detachedFingerprints: detachedFingerprints(read, detaches),
     deletes: Object.freeze(deletedNames),
     kept: Object.freeze(kept),
     regexRemovals,

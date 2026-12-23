@@ -33,6 +33,7 @@ import { WorkshopTavernHostError } from '../../host-operations/errors';
 import { createWorkshopTavernOwnerBridge } from '../../entrypoint/owner-bridge';
 import { createOwnerHost, jsonResponse, type HostResponse } from '../../entrypoint/__fixtures__/owner-host';
 
+import { readWorkshopTavernRuntimeContent } from '../inventory';
 import { inspectCurrentCardOwnership } from './classify';
 import * as Effect from 'effect/Effect';
 import { fromAsync } from '../../shared/__fixtures__/from-async';
@@ -93,6 +94,15 @@ function rawFingerprint(entries: readonly WorkshopTavernHostWorldbookEntry[]): s
   });
 }
 
+function controlsOf(entries: readonly WorkshopTavernHostWorldbookEntry[]) {
+  return entries.flatMap((entry) => {
+    const kind = entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
+      ? 'binding' as const
+      : entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? 'ledger' as const : null;
+    return kind === null ? [] : [{ kind, status: 'valid' as const, entry: structuredClone(entry) }];
+  });
+}
+
 /** A Tavern host holding Workshop books, the current card's links and other cards' saved links. */
 class MaintenanceAdapter implements WorkshopTavernAdapter {
   characterId = 'alice.png';
@@ -148,7 +158,9 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
         cardName: 'Alice',
         bindings: structuredClone(this.bindings),
         worldbookNames: [...this.books.keys()],
-        ownershipWorldbooks: [],
+        ownershipWorldbooks: [...this.books]
+          .filter(([name]) => !this.unreadable.has(name))
+          .map(([name, entries]) => ({ name, controls: controlsOf(entries) })),
       };
     });
   }
@@ -173,12 +185,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
           : {
               name,
               status: 'read' as const,
-              controls: entries.flatMap((entry) => {
-                const kind = entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
-                  ? 'binding' as const
-                  : entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? 'ledger' as const : null;
-                return kind === null ? [] : [{ kind, status: 'valid' as const, entry: structuredClone(entry) }];
-              }),
+              controls: controlsOf(entries),
             })),
         omittedBookCount: 0,
       };
@@ -480,7 +487,83 @@ it.each([
   expect(adapter.books.has(names.a)).toBe(kept);
   expect(adapter.bindings).toEqual({ primary: null, additional: [] });
   expect(extensions()).toEqual({ regexes: [own.regex], scripts: [own.script] });
-  if (kept) expect(adapter.books.get(names.a)).toHaveLength(2);
+  // A kept book gives up only its claim: the Ledger stays, and the card's runtime reads again.
+  if (kept) expect(adapter.books.get(names.a)?.map(({ name }) => name)).toEqual([WORKSHOP_TAVERN_LEDGER_ENTRY_NAME]);
+  expect(result.inspection.currentCard).toMatchObject({ ownershipBlocked: false, managedHandle: null });
+  expect(await runPromise(readWorkshopTavernRuntimeContent(adapter))).toMatchObject({ entities: [], worldbookNames: [] });
+});
+
+async function resetCurrentCard(adapter: MaintenanceAdapter) {
+  const harness = await connect(adapter);
+  const current = await harness.inspect('action_mixed_reset_inspect');
+  const prepared = await harness.send({ type: 'prepare-reset', actionId: 'action_mixed_reset_prepare', inspectionId: current.inspectionId });
+  if (prepared.type !== 'reset-prepared') throw new TypeError(`Unexpected ${JSON.stringify(prepared)}`);
+  return { prepared, apply: () => harness.apply(prepared, 'action_mixed_reset_apply') };
+}
+
+/** Both books claim Alice; Bob alone links the first and Alice alone the second. */
+function sharedThenExclusive() {
+  const adapter = new MaintenanceAdapter();
+  adapter.books.set(names.a, [binding(ids.a, 'alice.png'), ledger(ids.a), userEntry(7, 'mine')]);
+  adapter.books.set(names.b, [binding(ids.b, 'alice.png'), ledger(ids.b)]);
+  adapter.bindings = { primary: null, additional: [names.b] };
+  adapter.cards.set('bob.png', { name: 'Bob', links: [names.a] });
+  return adapter;
+}
+
+it('applies an unchanged reset that keeps one book and deletes a later one', async () => {
+  const adapter = sharedThenExclusive();
+  const { prepared, apply } = await resetCurrentCard(adapter);
+  expect(prepared.summary.worldbookNames).toEqual([names.b]);
+
+  expect(await apply()).toMatchObject({ type: 'maintenance-result', inspection: { currentCard: { ownershipBlocked: false } } });
+  expect(adapter.calls).toEqual([`detach:${names.a}`, 'rebind', `delete:${names.b}`]);
+  expect(adapter.books.get(names.a)?.map(({ name }) => name)).toEqual([WORKSHOP_TAVERN_LEDGER_ENTRY_NAME, 'User entry 7']);
+  expect(adapter.cards.get('bob.png')?.links).toEqual([names.a]);
+  await expect(runPromise(readWorkshopTavernRuntimeContent(adapter))).resolves.toMatchObject({ entities: [] });
+});
+
+it.each([
+  ['its links', (adapter: MaintenanceAdapter) => { adapter.cards.set('bob.png', { name: 'Bob', links: [] }); }],
+  ['a kept book', (adapter: MaintenanceAdapter) => { adapter.books.get(names.a)!.push(userEntry(8, 'added since')); }],
+] as const)('refuses a prepared reset before writing when %s changed', async (_what, change) => {
+  const adapter = sharedThenExclusive();
+  const { apply } = await resetCurrentCard(adapter);
+  change(adapter);
+  expect(await apply()).toMatchObject({ type: 'failure', code: 'stale', partial: false });
+  expect(adapter.calls).toEqual([]);
+});
+
+it.each([
+  ['the host cannot rewrite it', (adapter: MaintenanceAdapter) => {
+    adapter.installationMaintenance = { ...adapter.installationMaintenance, detachWorldbookBinding: false };
+  }],
+  // The host removes every Binding of a book at once.
+  ['it also holds another card\'s claim', (adapter: MaintenanceAdapter) => {
+    adapter.books.get(names.a)!.push({ ...binding(ids.a, 'bob.png'), uid: 9 });
+  }],
+] as const)('reports a reset as incomplete when a kept book still claims the card because %s', async (_reason, arrange) => {
+  const errors = captureConsoleErrors();
+  const adapter = sharedThenExclusive();
+  arrange(adapter);
+  const before = structuredClone(adapter.books.get(names.a));
+  const { apply } = await resetCurrentCard(adapter);
+  expect(await apply()).toMatchObject({
+    type: 'failure', partial: true,
+    diagnostic: { stage: 'apply-final-verification', field: 'repair-target', reason: 'repair-postcondition' },
+  });
+  // Everything that could be cleaned up is, and the kept book is untouched.
+  expect(adapter.calls).toEqual(['rebind', `delete:${names.b}`]);
+  expect(adapter.books.get(names.a)).toEqual(before);
+  expect(errors).toHaveBeenCalled();
+});
+
+it('reports a reset as incomplete when detaching a kept book changes more than its claim', async () => {
+  captureConsoleErrors();
+  const adapter = sharedThenExclusive();
+  adapter.detachDropsLedger = true;
+  const { apply } = await resetCurrentCard(adapter);
+  expect(await apply()).toMatchObject({ type: 'failure', partial: true, diagnostic: { reason: 'repair-postcondition' } });
 });
 
 it('reports nothing written when the confirming read of a global reset fails or finds a change', async () => {
