@@ -46,12 +46,9 @@
 }
 
 .c-directory__main > .l-stack:not(:has(.c-pub-card)) > .c-directory-load-status {
-  display: flex;
   flex: 1;
-  align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: var(--space-3);
 }
 
 .c-directory-sidebar, .c-directory__banner {
@@ -152,6 +149,10 @@
 }
 
 .c-directory-load-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
   color: var(--text-muted);
   font-size: 0.8125rem;
   padding: 0.5rem;

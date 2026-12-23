@@ -209,8 +209,7 @@ describe('consumer package directory site preloader', () => {
     await settle();
 
     expect(entranceState()).toBe('dismissed');
-    // An incomplete collection still cannot claim to be ranked by download count.
-    expect(screen.getByText(cardTitle)).not.toBeVisible();
+    expect(screen.getByText(cardTitle)).toBeVisible();
   });
 });
 
@@ -301,9 +300,21 @@ describe('consumer package directory partial download ranking', () => {
     expect(cardTitles()).toEqual([withdrawn.latestRelease.displayName, cardTitle]);
   });
 
-  it('ranks the directory once a retry recovers a failed count request', async () => {
+  it('keeps a partly loaded directory in Registry order without claiming a ranking', async () => {
+    serveCounts('serve', { [items[0].packageId]: 5, [withdrawn.packageId]: 0 });
+
+    await renderDirectory('downloads', { failed: true }, [withdrawn, ...items]);
+
+    expect(screen.getByRole('status'))
+      .toHaveTextContent(t('some_works_failed_to_load_so_the_directory_keeps_its_default_order'));
+    expect(cardTitles()).toEqual([withdrawn.latestRelease.displayName, cardTitle]);
+  });
+
+  it('keeps the works in Registry order after a failed count request until a retry can rank them', async () => {
     serveCounts('fail');
     await renderDirectory('downloads', {}, [withdrawn, ...items]);
+    expect(screen.getByRole('alert')).toHaveTextContent(t('download_counts_failed_to_load'));
+    expect(cardTitles()).toEqual([withdrawn.latestRelease.displayName, cardTitle]);
     serveCounts('serve', { [items[0].packageId]: 5, [withdrawn.packageId]: 0 });
 
     fireEvent.click(screen.getByRole('button', { name: t('retry_download_counts') }));
