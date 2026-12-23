@@ -10,6 +10,7 @@ export type { DeploymentSource } from '@daoyuan/cache/response-store-source';
 
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
@@ -338,7 +339,8 @@ export const retireVersions = Effect.fn('response-store.retire-versions')(functi
         failures,
       });
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      // Whatever ended this version, the receipt of what was already deleted must leave with it.
+      failWithRecordedDefects,
       Effect.catch((error) => {
         receipts.push({
           versionId: versionId!,
