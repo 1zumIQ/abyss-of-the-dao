@@ -42,6 +42,7 @@ export default {
       'i18n.core',
     ],
     'publication.workflow': [
+      'effect-kit.failure-run',
       'effect-kit.ports',
       'effect-kit.run',
       'monitoring.tracing',

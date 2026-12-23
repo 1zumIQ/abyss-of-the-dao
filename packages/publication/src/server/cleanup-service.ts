@@ -16,13 +16,11 @@ import {
 import {
   asServerOwnedPathname,
   buildReleaseImageDerivedBlobPathnames,
+  type ServerOwnedBlobPathname,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
 } from '@daoyuan/blob/workshop';
-import {
-  isCanonicalWorkshopPrivateObjectUrl,
-  workshopPublicDownloadUrl,
-} from '@daoyuan/domain/assets/object-url';
+import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
 
 import { portStep, withDeadlineSignal } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
@@ -36,6 +34,7 @@ import {
   deleteVerifiedPublicationObject,
   PublicationObjectStorageError,
   readVerifiedPublicationSource,
+  storedObjectMismatch,
 } from './object-storage';
 
 const CLEANUP_ITEM_TIMEOUT_MS = 45 * 1_000;
@@ -207,36 +206,12 @@ function contentIdentity(item: BlobCleanupItemDataV1): Readonly<{
   });
 }
 
-function recoveredDestination(
-  item: BlobCleanupItemDataV1,
-  metadata: WorkshopBlobMetadata,
-): BlobCleanupObjectDestinationV1 {
-  const identity = contentIdentity(item);
-  const expectedPublicUrl = item.store === 'public'
-    ? blobCleanupObjectUrlV1(item.publicOrigin, item.pathname)
-    : null;
-  if (
-    metadata.pathname !== item.pathname
-    || metadata.size !== identity.byteLength
-    || metadata.contentType !== identity.contentType
-    || (
-      expectedPublicUrl === null
-        ? !isCanonicalWorkshopPrivateObjectUrl(metadata.url, item.pathname)
-        : (
-            metadata.url !== expectedPublicUrl
-            || metadata.downloadUrl !== workshopPublicDownloadUrl(expectedPublicUrl)
-          )
-    )
-  ) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
-  }
-  return blobCleanupObjectDestinationSchemaV1.parse({
-    store: item.store,
-    url: metadata.url,
-    ...(item.store === 'public' ? { downloadUrl: metadata.downloadUrl } : {}),
-    etag: metadata.etag,
-    contentType: metadata.contentType,
-  });
+/** The object an item was planned to write, before its destination was recorded. */
+function plannedObject(item: BlobCleanupItemDataV1, pathname: ServerOwnedBlobPathname) {
+  const planned = { pathname, ...contentIdentity(item) };
+  if (item.store !== 'public') return planned;
+  const url = blobCleanupObjectUrlV1(item.publicOrigin, item.pathname);
+  return { ...planned, url, downloadUrl: workshopPublicDownloadUrl(url) };
 }
 
 export function createWorkshopPublicationCleanupService<Transaction>(
@@ -297,11 +272,19 @@ export function createWorkshopPublicationCleanupService<Transaction>(
           }));
           return null;
         }
-        const recovered = recoveredDestination(item, metadata);
-        const source = { pathname, ...identity, etag: recovered.etag };
-        yield* readVerifiedPublicationSource(store, recovered.store === 'public'
-          ? { ...source, url: recovered.url, downloadUrl: recovered.downloadUrl }
-          : source, signal);
+        const planned = plannedObject(item, pathname);
+        const mismatch = storedObjectMismatch(metadata, planned);
+        if (mismatch !== null) {
+          return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT', { reason: mismatch }));
+        }
+        const recovered = blobCleanupObjectDestinationSchemaV1.parse({
+          store: item.store,
+          url: metadata.url,
+          ...(item.store === 'public' ? { downloadUrl: metadata.downloadUrl } : {}),
+          etag: metadata.etag,
+          contentType: metadata.contentType,
+        });
+        yield* readVerifiedPublicationSource(store, { ...planned, etag: recovered.etag }, signal);
         signal.throwIfAborted();
         const frozen = yield* settle(transaction => options.persistence.freezeItemDestination(
           transaction, { cleanupBatchId, cleanupItemId: item.cleanupItemId, destination: recovered, now: now() },
