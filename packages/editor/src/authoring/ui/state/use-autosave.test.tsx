@@ -14,6 +14,7 @@ import {
   useDraftSection,
   type DraftSectionController,
 } from './draft-editor-provider';
+import { WorkshopAuthoringApiError } from '../failures';
 import { useAutosave, WORKSHOP_AUTOSAVE_DEBOUNCE_MS } from './use-autosave';
 
 const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
@@ -81,7 +82,7 @@ describe('useAutosave', () => {
       // The page's failure reporter; jsdom has none.
       const reported = vi.fn();
       vi.stubGlobal('reportError', reported);
-      await renderAutosavedSection(new TypeError('Failed to fetch'));
+      await renderAutosavedSection(new WorkshopAuthoringApiError(503, 'SERVICE_UNAVAILABLE', 'unavailable'));
 
       await advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
 

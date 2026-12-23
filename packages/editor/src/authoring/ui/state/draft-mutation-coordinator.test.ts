@@ -1,7 +1,8 @@
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { WorkshopAuthoringApiError } from '../api/request';
 import { presentDraftSaveMessage } from '../failures';
-import { describe, expect, it, vi } from 'vitest';
+import { readRelatedFailures } from '@daoyuan/effect-kit/failure-run';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DraftMutationObservationError,
@@ -35,6 +36,23 @@ function coordinatorWith(adapter: DraftSectionAdapter<SectionValue>) {
 }
 
 describe('DraftMutationCoordinator', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('keeps the read that could not confirm a save beside the save it follows', async () => {
+    const lost = new DraftMutationRequestError('connection lost', true);
+    const unread = new WorkshopDataError('request-failed', 'offline');
+    const coordinator = coordinatorWith({
+      load: async () => { throw unread; },
+      save: async () => { throw lost; },
+    });
+    coordinator.update('basic', { title: '新标题' });
+
+    const conflict = await coordinator.flush('basic').catch((error: unknown) => error);
+
+    expect(conflict).toMatchObject({ code: 'DRAFT_REVISION_CONFLICT', cause: lost });
+    expect(readRelatedFailures(conflict)).toEqual([unread]);
+  });
+
   it('blocks an older section instead of saving its content with a newer shell revision', async () => {
     const save = vi.fn();
     const coordinator = new DraftMutationCoordinator({ draftId: 'draft-1', revision: 8 });
@@ -322,7 +340,7 @@ describe('DraftMutationCoordinator', () => {
   });
 
   it('fails closed before structural work while an Agent replacement is unsaved', async () => {
-    const saveFailure = new Error('请求已拒绝');
+    const saveFailure = new WorkshopAuthoringApiError(422, 'ENTRY_CONTENT_INVALID', '请求已拒绝');
     const save = vi.fn(async () => {
       throw saveFailure;
     });
@@ -542,17 +560,19 @@ describe('DraftMutationCoordinator', () => {
     expect(presentDraftSaveMessage(coordinator.read('basic').message, 'en')).toContain('Changes applied');
   });
 
-  it.each(['http-status', 'request-failed', 'response-incompatible', 'unknown'] as const)('keeps acknowledged structural results and attributes %s reload diagnostics to the failing section', async (reason) => {
+  it.each(['http-status', 'request-failed', 'response-incompatible', 'bug'] as const)('keeps acknowledged structural results and attributes %s reload diagnostics to the failing section', async (reason) => {
     const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    const raised = vi.fn();
+    vi.stubGlobal('reportError', raised);
+    const readFailure = reason === 'bug'
+      ? new TypeError('private read detail')
+      : new WorkshopDataError(reason, 'private read detail', reason === 'http-status' ? 503 : null, 'SERVICE_UNAVAILABLE', undefined, failureId);
     const coordinator = coordinatorWith({
       load: async () => ({ revision: 4, value: { title: '已更新' } }),
       save: async (_value, revision) => ({ revision, changed: false }),
     });
     coordinator.register('readme', { revision: 3, value: { title: '保留说明' } }, {
-      load: async () => {
-        if (reason === 'unknown') throw new Error('private read detail');
-        throw new WorkshopDataError(reason, 'private read detail', reason === 'http-status' ? 503 : null, 'SERVICE_UNAVAILABLE', undefined, failureId);
-      },
+      load: async () => { throw readFailure; },
       save: async (_value, revision) => ({ revision, changed: false }),
     });
 
@@ -562,16 +582,17 @@ describe('DraftMutationCoordinator', () => {
       expectedRevision: 3,
       mutate: async (revision) => ({ revision: revision + 1 }),
       reloadSectionIds: ['basic', 'readme'],
-    })).rejects.toMatchObject({ code: 'DRAFT_RELOAD_REQUIRED', committed: true });
+    })).rejects.toMatchObject({ code: 'DRAFT_RELOAD_REQUIRED', committed: true, cause: readFailure });
 
+    expect(raised.mock.calls).toEqual(reason === 'bug' ? [[readFailure]] : []);
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: true });
     expect(coordinator.read('basic')).toMatchObject({ code: null, failureId: null });
     expect(coordinator.read('basic').operation).toBeUndefined();
     expect(coordinator.read('readme')).toMatchObject({
       value: { title: "保留说明" },
       state: 'conflict',
-      code: reason === 'unknown' ? null : 'SERVICE_UNAVAILABLE',
-      failureId: reason === 'unknown' ? null : failureId,
+      code: reason === 'bug' ? null : 'SERVICE_UNAVAILABLE',
+      failureId: reason === 'bug' ? null : failureId,
       operation: 'validate_draft',
     });
     const message = presentDraftSaveMessage(coordinator.read('readme').message, 'en');
@@ -769,7 +790,7 @@ describe('DraftMutationCoordinator', () => {
   it('acknowledges a committed structural mutation but blocks when its refresh fails', async () => {
     const coordinator = coordinatorWith({
       load: async () => {
-        throw new Error("Couldn’t load");
+        throw new WorkshopDataError('request-failed', "Couldn’t load");
       },
       save: async (_value, revision) => ({ revision, changed: false }),
     });

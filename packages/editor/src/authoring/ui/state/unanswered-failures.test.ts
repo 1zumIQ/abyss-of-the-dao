@@ -9,6 +9,7 @@ import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 
 import { authoring, requestData } from '../api/request';
+import { WorkshopAuthoringApiError } from '../failures';
 import { DraftMutationCoordinator } from './draft-mutation-coordinator';
 import { reportDraftNavigationReplayFailure, settleDraftCommand } from './unanswered-failures';
 
@@ -54,7 +55,7 @@ describe('settleDraftCommand', () => {
     }), { status: 422 })));
 
     const shown = coordinator.structural('entries', 'convert_draft_entry', async () => {
-      throw new Error('conversion refused');
+      throw new WorkshopAuthoringApiError(422, 'ENTRY_CONVERSION_INVALID', 'conversion refused');
     });
     const rejected = requestData('/workshop/api/drafts/draft-1/entries/entry-1', z.unknown(), authoring('deleteEntry'), { method: 'DELETE' });
     settleDraftCommand(awaitPort(shown), 'convert_draft_entry');

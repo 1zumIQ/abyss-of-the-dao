@@ -1,10 +1,12 @@
 'use client';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
+import * as Result from 'effect/Result';
 
+import { readFailureKind, recordFailureRun } from '@daoyuan/effect-kit/failure-run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { translate } from '@daoyuan/i18n/core';
 import { messages } from '../messages';
 
@@ -14,6 +16,8 @@ import {
   DraftRevisionConflictError,
   DraftMutationRequestError,
   isAuthoringRequestFailure,
+  markFailureAnswered,
+  settleAuthoringFailures,
   type DraftSaveMessage,
 } from '../failures';
 
@@ -136,7 +140,8 @@ export type DraftAgentStructuralInput<Result extends DraftStructuralMutationResu
 
 type DraftStructuralExecution<Result extends DraftStructuralMutationResult> = Readonly<{
   result: Result;
-  reloadFailed: boolean;
+  /** The failed refresh of a section after the server committed the command. */
+  reloadError: DraftStructuralReloadError | null;
 }>;
 
 export type DraftCoordinatorSnapshot = Readonly<{
@@ -195,23 +200,11 @@ function acceptReload(section: MutableSection, value: unknown): void {
   resetDiagnostics(section);
 }
 
-/**
- * Rejections the coordinator published before raising them: a section error
- * or a blocked Draft, which the save status shows with its recovery. Marked
- * when published, so a later edit to the section cannot change the answer.
- */
-const shownSaveFailures = new WeakSet<object>();
-
-function shown<Failure>(error: Failure): Failure {
-  if (typeof error === 'object' && error !== null) shownSaveFailures.add(error);
-  return error;
-}
-
-/** Whether the coordinator showed this rejection, or the failure it wraps, as it raised it. */
-export function saveFailureShown(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-  return shownSaveFailures.has(error)
-    || (error instanceof Error && typeof error.cause === 'object' && error.cause !== null && shownSaveFailures.has(error.cause));
+/** Shows a bug in a section adapter or a command like a failed request, and raises it once for the page's reporter. */
+function settleDraftFailures<A>(step: Effect.Effect<A, unknown>): Effect.Effect<A, unknown> {
+  return settleAuthoringFailures(step).pipe(Effect.tapError((error) => Effect.sync(() => {
+    if (readFailureKind(error) === 'defect') markFailureAnswered(error);
+  })));
 }
 
 /**
@@ -233,12 +226,7 @@ function recordFailure(section: MutableSection, error: unknown): void {
 }
 
 function defaultEqual(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  try {
-    return canonicalJsonEquals(left, right);
-  } catch {
-    return false;
-  }
+  return Object.is(left, right) || safeCanonicalJsonEquals(left, right);
 }
 
 function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -391,13 +379,13 @@ export class DraftMutationCoordinator {
     return this.#run(Fiber.join(this.#enqueue(Effect.gen({ self: this }, function* () {
       const section = this.#sections.get(input.sectionId);
       if (
-        !this.#bindingIsCurrent(input.isBindingCurrent)
+        !input.isBindingCurrent()
         || !this.#mountedSectionIds.has(input.sectionId)
         || !section
       ) {
         return yield* Effect.fail(new DraftMutationObservationError('CURRENT_SECTION_CHANGED'));
       }
-      if (this.#blocked) return yield* Effect.fail(shown(new DraftRevisionConflictError()));
+      if (this.#blocked) return yield* Effect.fail(markFailureAnswered(new DraftRevisionConflictError()));
       if (this.#revision !== input.expectedRevision) {
         return yield* Effect.fail(new DraftMutationObservationError('DRAFT_REVISION_CHANGED'));
       }
@@ -454,7 +442,7 @@ export class DraftMutationCoordinator {
     input: DraftAgentStructuralInput<Result>,
   ): Promise<Result> {
     return this.#run(Fiber.join(this.#enqueue(Effect.gen({ self: this }, function* () {
-      if (this.#blocked) return yield* Effect.fail(shown(new DraftRevisionConflictError()));
+      if (this.#blocked) return yield* Effect.fail(markFailureAnswered(new DraftRevisionConflictError()));
       if (!this.#mountedSectionIds.has(input.sectionId)) {
         return yield* Effect.fail(new DraftMutationObservationError('CURRENT_SECTION_CHANGED'));
       }
@@ -480,7 +468,7 @@ export class DraftMutationCoordinator {
         input.reloadSectionIds,
         input.operation,
       );
-      if (execution.reloadFailed) return yield* Effect.fail(new DraftStructuralReloadError());
+      if (execution.reloadError !== null) return yield* Effect.fail(execution.reloadError);
       return execution.result;
     }))));
   }
@@ -488,7 +476,7 @@ export class DraftMutationCoordinator {
   #flushNow(sectionId: string): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       const section = this.#requireSection(sectionId);
-      if (this.#blocked) return yield* Effect.fail(shown(new DraftRevisionConflictError()));
+      if (this.#blocked) return yield* Effect.fail(markFailureAnswered(new DraftRevisionConflictError()));
 
       while (section.savedGeneration < section.generation) {
         const sentGeneration = section.generation;
@@ -505,7 +493,8 @@ export class DraftMutationCoordinator {
           section.acknowledgedValue = sentValue;
           if (section.generation === sentGeneration) delete section.dirtyOrigin;
         }).pipe(
-          Effect.catchDefect(Effect.fail),
+          Effect.withSpan('editor.draft.save'),
+          settleDraftFailures,
           Effect.catch((error) => Effect.gen({ self: this }, function* () {
             recordFailure(section, error);
             if (error instanceof DraftRevisionConflictError) {
@@ -518,7 +507,7 @@ export class DraftMutationCoordinator {
             section.state = 'error';
             section.message = { error };
             this.#publish();
-            return yield* Effect.fail(shown(error));
+            return yield* Effect.fail(markFailureAnswered(error));
           })),
           Effect.ensuring(Effect.sync(() => { this.#activeSection = null; })),
         );
@@ -559,8 +548,9 @@ export class DraftMutationCoordinator {
           },
           catch: (cause) => cause,
         })),
-        Effect.catchDefect(Effect.fail),
-        Effect.catch(() => this.#conflict(sectionId, 'draftsave.saveUnconfirmed')),
+        Effect.withSpan('editor.draft.confirm-save'),
+        settleDraftFailures,
+        Effect.catch((error) => this.#conflict(sectionId, 'draftsave.saveUnconfirmed', error)),
       );
       const { loaded } = comparison;
       if (loaded.revision < this.#revision) {
@@ -622,11 +612,16 @@ export class DraftMutationCoordinator {
         this.#publish();
         return committed;
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        Effect.withSpan('editor.draft.confirm-command'),
+        settleDraftFailures,
         // A conflict already blocked the Draft; any other outcome is unconfirmed.
         Effect.catchIf(
           (reconcileError) => !(reconcileError instanceof DraftRevisionConflictError),
-          () => this.#conflict(sectionId, 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState'),
+          (reconcileError) => this.#conflict(
+            sectionId,
+            'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState',
+            reconcileError,
+          ),
         ),
       );
     });
@@ -668,7 +663,7 @@ export class DraftMutationCoordinator {
     ) => Result | null,
   ): Effect.Effect<DraftStructuralExecution<Result>, unknown> {
     return Effect.gen({ self: this }, function* () {
-      if (this.#blocked) return yield* Effect.fail(shown(new DraftRevisionConflictError()));
+      if (this.#blocked) return yield* Effect.fail(markFailureAnswered(new DraftRevisionConflictError()));
       const section = this.#requireSection(sectionId);
       section.state = 'saving';
       resetDiagnostics(section, operation);
@@ -687,28 +682,30 @@ export class DraftMutationCoordinator {
           reloadSection.state = 'reconciling';
           this.#publish();
           const reloaded = yield* this.#reloadAfterCommit(reloadId, reloadSection).pipe(
-            Effect.as(true),
-            Effect.catchDefect(Effect.fail),
-            Effect.catch((reloadError) => Effect.sync(() => {
-              recordFailure(reloadSection, reloadError);
-              reloadSection.operation = operation;
-              // The mutation committed; only its refresh failed.
-              reloadSection.committed = true;
-              // The mutation revision has already been accepted. Even an invalid
-              // refresh revision cannot undo that acknowledgement.
-              this.#block(reloadId, 'failure.reloadAfterCommit');
-              return false;
-            })),
+            Effect.withSpan('editor.draft.reload-section'),
+            settleDraftFailures,
+            Effect.result,
           );
-          if (!reloaded) return { result, reloadFailed: true };
+          if (Result.isFailure(reloaded)) {
+            const reloadError = new DraftStructuralReloadError({ cause: reloaded.failure });
+            recordFailure(reloadSection, reloaded.failure);
+            reloadSection.operation = operation;
+            // The mutation committed; only its refresh failed.
+            reloadSection.committed = true;
+            // The mutation revision has already been accepted. Even an invalid
+            // refresh revision cannot undo that acknowledgement.
+            this.#block(reloadId, 'failure.reloadAfterCommit');
+            return { result, reloadError };
+          }
         }
         section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
         if (section.state === 'clean') delete section.dirtyOrigin;
         resetDiagnostics(section);
         this.#publish();
-        return { result, reloadFailed: false };
+        return { result, reloadError: null };
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        Effect.withSpan('editor.draft.command'),
+        settleDraftFailures,
         Effect.catch((error) => Effect.gen({ self: this }, function* () {
           recordFailure(section, error);
           if (error instanceof DraftRevisionConflictError) {
@@ -721,14 +718,14 @@ export class DraftMutationCoordinator {
               valueBeforeMutation,
               matchCommitted,
             );
-            if (committed !== null) return { result: committed, reloadFailed: false };
+            if (committed !== null) return { result: committed, reloadError: null };
           }
           section.state = section.generation === section.savedGeneration ? 'error' : 'dirty';
           if (section.state === 'error') delete section.dirtyOrigin;
           section.message = { error };
           this.#publish();
           // Unsaved edits keep the section dirty, which does not show the failure.
-          return yield* Effect.fail(section.state === 'error' ? shown(error) : error);
+          return yield* Effect.fail(section.state === 'error' ? markFailureAnswered(error) : error);
         })),
         Effect.ensuring(Effect.sync(() => {
           this.#activeSection = null;
@@ -747,14 +744,24 @@ export class DraftMutationCoordinator {
     });
   }
 
-  /** Blocks the Draft and fails with the conflict the save status shows. */
-  #conflict(sectionId: string, messageKey: DraftMessageKey): Effect.Effect<never, DraftRevisionConflictError> {
+  /**
+   * Blocks the Draft and fails with the conflict the save status shows. Its
+   * cause is the request that left the outcome open; `reconcileError`, the read
+   * that could not settle it, stays beside it.
+   */
+  #conflict(
+    sectionId: string,
+    messageKey: DraftMessageKey,
+    reconcileError?: unknown,
+  ): Effect.Effect<never, DraftRevisionConflictError> {
     return Effect.suspend(() => {
       this.#block(sectionId, messageKey);
       const { failure, failureId } = this.#requireSection(sectionId);
-      return Effect.fail(shown(new DraftRevisionConflictError(
+      const conflict = new DraftRevisionConflictError(
         translate(messages, 'en', messageKey), failureId, failure === undefined ? undefined : { cause: failure },
-      )));
+      );
+      if (reconcileError !== undefined) recordFailureRun(conflict, { kind: 'failure', related: [reconcileError] });
+      return Effect.fail(markFailureAnswered(conflict));
     });
   }
 
@@ -799,14 +806,6 @@ export class DraftMutationCoordinator {
 
   #run<Result>(effect: Effect.Effect<Result, unknown>): Promise<Result> {
     return runPromise(effect, { runner: this.#runner });
-  }
-
-  #bindingIsCurrent(check: () => boolean): boolean {
-    try {
-      return check();
-    } catch {
-      return false;
-    }
   }
 
   #requireSection(sectionId: string): MutableSection {
