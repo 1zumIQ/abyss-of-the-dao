@@ -6,7 +6,6 @@ import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import
 import type { Locale } from '@daoyuan/i18n/core';
 import { presentFindingCode, type FindingPresentation } from '@daoyuan/rules/findings/presentation';
 import * as Effect from 'effect/Effect';
-import * as Result from 'effect/Result';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type { EntryContentImportCandidate } from '../../api/entry-content-upload';
@@ -28,15 +27,12 @@ export const readTavernJsonFile = Effect.fn('editor.read-tavern-json-file')(func
   if (file.size > WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes) {
     return { ok: false, reason: 'too-large' } as const;
   }
-  const text = yield* Effect.result(portStep(() => file.arrayBuffer()).pipe(
-    Effect.flatMap((buffer) => Effect.try({
-      try: () => new TextDecoder('utf-8', { fatal: true }).decode(buffer),
-      catch: (cause) => cause,
-    })),
-  ));
-  return Result.isSuccess(text)
-    ? { ok: true, text: text.success } as const
-    : { ok: false, reason: 'unreadable' } as const;
+  return yield* portStep(() => file.arrayBuffer()).pipe(
+    Effect.andThen((buffer) => Effect.try(() => new TextDecoder('utf-8', { fatal: true }).decode(buffer))),
+    Effect.map((text) => ({ ok: true, text }) as const),
+    // The author chose this file: one the browser cannot read, or that is not UTF-8, is named to them and is no bug.
+    Effect.orElseSucceed(() => ({ ok: false, reason: 'unreadable' }) as const),
+  );
 });
 
 const refused = (message: EntryFileMessage) => ({ ok: false, message }) as const;

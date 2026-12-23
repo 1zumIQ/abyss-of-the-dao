@@ -14,7 +14,12 @@ import { quickCharacterNameSchema, quickCharacterTitle } from '@daoyuan/editor/d
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 
 import { createWorkshopCharacter } from '../api/create-character';
-import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../failures';
+import {
+  presentAuthoringFailureNotice,
+  workshopAuthoringFailureDetails,
+  type AuthoringFailureNotice,
+  settleAuthoringFailures,
+} from '../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -51,7 +56,7 @@ export function CharacterCreateForm() {
           (clientRequestId) => createWorkshopCharacter({ clientRequestId, characterName: result.data }),
         ));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setMessage({ error, fallbackKey: "charactercreateform.aCharacterDraftCouldNotBeCreatedTryAgain" });
           setFailure(workshopAuthoringFailureDetails(error, 'create_mod'));

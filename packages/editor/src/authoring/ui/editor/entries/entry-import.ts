@@ -6,7 +6,7 @@ import type {
 import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 import * as Effect from 'effect/Effect';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { importEntries } from '../../api/entries';
 import {
@@ -16,6 +16,7 @@ import {
   type EntryContentImportCandidate,
   type PreparedEntryContent,
 } from '../../api/entry-content-upload';
+import { settleAuthoringFailures } from '../../failures';
 import type { DraftStructuralMutationResult, DraftStructuralOperation } from '../../state/draft-mutation-coordinator';
 
 /** Concurrent resource uploads of one import. */
@@ -33,44 +34,25 @@ export function isResourceCandidate(candidate: EditorImportCandidate): candidate
   return isWorkshopEntryResourceKind(candidate.type);
 }
 
-function prepareAll(
+/** Uploads every resource, keeping the file's order. One that fails leaves the others going. */
+const prepareAll = Effect.fn('editor.prepare-import-resources')(function* (
   draftId: string,
   candidates: readonly EntryContentImportCandidate[],
   onPrepared: () => void,
-): Promise<Readonly<{ prepared: Prepared[]; failures: TavernImportFailure[] }>> {
-  return runPromise(Effect.gen(function* () {
-    const prepared: Prepared[] = [];
-    const failures: TavernImportFailure[] = [];
-    let next = 0;
-    function worker(): Promise<void> {
-      return runPromise(Effect.gen(function* () {
-        while (next < candidates.length) {
-          const candidate = candidates[next++]!;
-          yield* Effect.gen(function* () {
-            prepared.push({
-              candidate,
-              prepared: (yield* awaitPort(prepareEntryContent({
-                draftId,
-                resourceKind: candidate.type,
-                nativeJson: entryContentNativeJson(candidate),
-              }))),
-            });
-          }).pipe(
-            Effect.catchDefect(Effect.fail),
-            Effect.catch((error) => Effect.sync(() => {
-              failures.push({ candidate, error });
-            })),
-          );
-          onPrepared();
-        }
-      }));
-    }
-    yield* awaitPort(Promise.all(Array.from({ length: Math.min(RESOURCE_UPLOAD_CONCURRENCY, candidates.length) }, worker)));
-    // Uploads finish out of order; entries are created in the file's order.
-    prepared.sort((left, right) => candidates.indexOf(left.candidate) - candidates.indexOf(right.candidate));
-    return { prepared, failures };
-  }));
-}
+) {
+  const [prepared, failures] = yield* Effect.partition(candidates, (candidate) => settleAuthoringFailures(
+    portStep(() => prepareEntryContent({
+      draftId,
+      resourceKind: candidate.type,
+      nativeJson: entryContentNativeJson(candidate),
+    })),
+  ).pipe(
+    Effect.map((upload): Prepared => ({ candidate, prepared: upload })),
+    Effect.mapError((error): TavernImportFailure => ({ candidate, error })),
+    Effect.ensuring(Effect.sync(onPrepared)),
+  ), { concurrency: RESOURCE_UPLOAD_CONCURRENCY });
+  return { prepared, failures };
+});
 
 function cancelPrepared(prepared: readonly Prepared[]): void {
   for (const { prepared: upload } of prepared) {
@@ -105,14 +87,14 @@ export function importTavernEntries(input: Readonly<{
     const total = input.entries.length;
     let completed = 0;
     input.onProgress?.(completed, total);
-    const { prepared, failures } = yield* awaitPort(prepareAll(
+    const { prepared, failures } = yield* prepareAll(
       input.draftId,
       resources,
       () => input.onProgress?.(++completed, total),
-    ));
+    );
     if (input.mode === 'replace' && failures.length > 0) {
       cancelPrepared(prepared);
-      throw failures[0]!.error;
+      return yield* Effect.fail(failures[0]!.error);
     }
     if (inline.length === 0 && prepared.length === 0) return failures;
 
@@ -120,21 +102,13 @@ export function importTavernEntries(input: Readonly<{
       uploadIntentId: upload.uploadIntentId,
       ...upload.uploaded.seed,
     }));
-    yield* Effect.gen(function* () {
-      yield* awaitPort(input.structural('import_draft_entries', (expectedRevision) => importEntries({
-        draftId: input.draftId,
-        expectedRevision,
-        mode: input.mode,
-        entries: inline,
-        resourceAttachments,
-      })));
-    }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((error) => Effect.gen(function* () {
-        cancelPrepared(prepared);
-        return yield* Effect.fail(error);
-      })),
-    );
+    yield* portStep(() => input.structural('import_draft_entries', (expectedRevision) => importEntries({
+      draftId: input.draftId,
+      expectedRevision,
+      mode: input.mode,
+      entries: inline,
+      resourceAttachments,
+    }))).pipe(Effect.tapError(() => Effect.sync(() => { cancelPrepared(prepared); })));
     input.onProgress?.(total, total);
     return failures;
   }));

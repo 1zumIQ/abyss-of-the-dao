@@ -23,7 +23,12 @@ import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 
-import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
+import {
+  presentAuthoringFailureNotice,
+  authoringNoticeDetails,
+  type AuthoringFailureNotice,
+  settleAuthoringFailures,
+} from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -106,9 +111,7 @@ function TavernJsonImportSession({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<FailureMessage | null>(null);
   const renderedSubmitError = presentAuthoringFailureNotice(submitError, messages, locale);
-  const submitFailureDetails = submitError !== null && 'error' in submitError
-    ? workshopAuthoringFailureDetails(submitError.error, 'import_draft_entries')
-    : null;
+  const submitFailureDetails = authoringNoticeDetails(submitError, 'import_draft_entries');
   const fileReadSequence = useRef(0);
   const [progress, setProgress] = useState<Readonly<{ completed: number; total: number }> | null>(null);
   const [failures, setFailures] = useState<readonly TavernImportFailure[]>([]);
@@ -197,7 +200,7 @@ function TavernJsonImportSession({
           onProgress: (completed, total) => setProgress({ completed, total }),
         }))));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setSubmitError({ error, fallbackKey: "tavernjsonimportsession.tavernJsonCouldNotBeImported" });
         })),
@@ -389,7 +392,7 @@ function TavernJsonImportSession({
   );
 }
 
-type FailureDetailsProps = ReturnType<typeof workshopAuthoringFailureDetails>;
+type FailureDetailsProps = ReturnType<typeof authoringNoticeDetails>;
 
 function FooterFeedback({ message, details }: Readonly<{ message: string | null; details: FailureDetailsProps | null }>) {
   const translateCopy = useTranslations(messages);

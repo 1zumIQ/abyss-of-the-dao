@@ -20,12 +20,14 @@ import {
   type ComponentProps,
   type CSSProperties,
   type DragEvent,
+  type ReactNode,
 } from 'react';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import { useImageComponents } from '@daoyuan/ui/image/components';
 
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -33,9 +35,15 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   deleteCover,
 } from '../../api/assets';
-import { draftAssetPreviewPath } from '../../api/asset-preview';
-import { presentAuthoringFailureNotice, presentDraftSaveMessage, type AuthoringFailureNotice } from '../../failures';
-import { formatBytes, pickImageFile, WORKSHOP_IMAGE_ACCEPT } from '../assets/asset-files';
+import { draftAssetPreviewPath, readDraftImage } from '../../api/asset-preview';
+import {
+  authoringNoticeDetails,
+  presentAuthoringFailureNotice,
+  presentDraftSaveMessage,
+  settleAuthoringFailures,
+  type AuthoringFailureNotice,
+} from '../../failures';
+import { formatBytes, selectedImageFile, WORKSHOP_IMAGE_ACCEPT } from '../assets/asset-files';
 import { useDraftAssets } from '../use-draft-assets';
 
 type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
@@ -54,25 +62,6 @@ export function findCover(assets: WorkshopAuthoringAssetsReadModelV1['assets']):
 const IMAGE_FORMATS: Readonly<Record<CoverAsset['mimeType'], string>> = {
   'image/webp': 'WebP',
 };
-
-function fileName(path: string): string {
-  return path.split('/').at(-1) ?? path;
-}
-
-/** The bytes of a Draft image, read through its private preview, as a file the cover upload accepts. */
-function readDraftImage(asset: CoverAsset): Promise<File> {
-  return runPromise(Effect.gen(function* () {
-    const response = yield* awaitPort(fetch(draftAssetPreviewPath(asset.previewTarget), {
-      credentials: 'same-origin',
-      cache: 'no-store',
-    }));
-    if (!response.ok) {
-      return yield* Effect.fail(new Error(`The Draft image preview returned ${response.status}.`));
-    }
-    const blob = yield* awaitPort(response.blob());
-    return new File([blob], fileName(asset.path), { type: blob.type || asset.mimeType });
-  }));
-}
 
 /**
  * The cover of a Draft. An editable Draft shares the Draft's image state; a
@@ -111,6 +100,7 @@ function CoverPanel({
   cover,
   images,
   message,
+  report = null,
   tone,
   disabled,
   busyLabel,
@@ -122,6 +112,8 @@ function CoverPanel({
   /** Draft images that can become the cover. */
   images: readonly CoverAsset[];
   message: ComponentProps<typeof FeedbackStatus>['message'];
+  /** The copyable report of the failure `message` names. */
+  report?: ReactNode;
   tone: 'success' | 'error';
   disabled: boolean;
   /** Upload progress while a cover upload runs. */
@@ -143,7 +135,7 @@ function CoverPanel({
   }
 
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
-    const picked = pickImageFile(event.currentTarget.files);
+    const picked = selectedImageFile(event.currentTarget.files);
     event.currentTarget.value = '';
     if (picked && !blocked) onFile(picked);
   }
@@ -163,7 +155,7 @@ function CoverPanel({
     event.preventDefault();
     dragDepth.current = 0;
     setDragActive(false);
-    const picked = pickImageFile(event.dataTransfer.files);
+    const picked = selectedImageFile(event.dataTransfer.files);
     if (picked && !blocked) onFile(picked);
   }
 
@@ -198,7 +190,9 @@ function CoverPanel({
           label={translateCopy("packagecovercontrol.workCoverActions")}
           message={message}
           tone={tone}
-        />
+        >
+          {report}
+        </FeedbackStatus>
       </div>
       <TooltipProvider delayDuration={250}>
         <div className="c-basic-cover">
@@ -334,9 +328,9 @@ function EditablePackageCover({
     message.messageKey === 'packagecovercontrol.coverUpdatedRefreshFailed'
     || message.messageKey === 'packagecovercontrol.coverRemovedRefreshFailed'
   );
-  const statusMessage = committedRefreshFailed
-    ? renderedMessage
-    : saveMessage ?? renderedMessage;
+  const showsMessage = committedRefreshFailed || !saveMessage;
+  const messageDetails = showsMessage ? authoringNoticeDetails(message, 'attach_image') : null;
+  const removeDetails = authoringNoticeDetails(removeError, 'delete_draft_cover');
   const busyLabel = progress === null
     ? null
     : progress < 100
@@ -367,7 +361,7 @@ function EditablePackageCover({
           ? 'packagecovercontrol.coverUpdatedRefreshFailed'
           : 'packagecovercontrol.coverUpdated' });
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setMessageTone('error');
           setMessage({ error, fallbackKey: "packagecovercontrol.theCoverCouldNotBeUploaded" });
@@ -397,9 +391,9 @@ function EditablePackageCover({
           ? 'packagecovercontrol.coverRemovedRefreshFailed'
           : 'packagecovercontrol.coverRemoved' });
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
-          setRemoveError({ error, fallbackKey: "packagecovercontrol.theCoverCouldNotBeRemoved" });
+          setRemoveError({ error, fallbackKey: "packagecovercontrol.theCoverCouldNotBeRemoved", operation: 'delete_draft_cover' });
         })),
         Effect.ensuring(Effect.sync(() => {
           setRemoving(false);
@@ -413,7 +407,8 @@ function EditablePackageCover({
       <CoverPanel
         cover={cover}
         images={images}
-        message={statusMessage}
+        message={showsMessage ? renderedMessage : saveMessage}
+        report={messageDetails ? <FailureDetails {...messageDetails} /> : null}
         tone={saveMessage || committedRefreshFailed ? 'error' : messageTone}
         disabled={removing}
         busyLabel={busyLabel}
@@ -438,6 +433,7 @@ function EditablePackageCover({
         destructive
         busy={removing}
         error={presentMessage(removeError)}
+        errorDetails={removeDetails ? <FailureDetails {...removeDetails} /> : null}
         onConfirm={() => void removeCurrentCover()}
       />
     </>

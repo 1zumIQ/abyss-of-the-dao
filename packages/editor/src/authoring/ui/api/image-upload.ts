@@ -5,12 +5,14 @@ import { v7 as uuidV7 } from 'uuid';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
+  parseRetryAfterMilliseconds,
   recordWorkshopRequestFailure,
   workshopDataErrorEnvelopeSchema,
   workshopRequestFailureContext,
   type WorkshopRequestFailureFacts,
   type WorkshopRequestReport,
 } from '@daoyuan/workshop-client/data';
+import { readInterruption } from '@daoyuan/monitoring/failure-facts';
 import {
   FAILURE_ID_HEADER,
   LEGACY_WORKSHOP_FAILURE_ID_HEADER,
@@ -146,8 +148,17 @@ function normalizeImageUpload(
       const headers = new Headers([FAILURE_ID_HEADER, LEGACY_WORKSHOP_FAILURE_ID_HEADER, RAY_ID_HEADER]
         .map((name): [string, string] => [name, request.getResponseHeader(name) ?? '']));
       const failureId = readFailureIdHeader(headers);
+      const retryAfterMilliseconds = parseRetryAfterMilliseconds(request.getResponseHeader('Retry-After'));
       const answered = { status: request.status, failureId, requestId: readRayIdHeader(headers) };
       if (request.status >= 200 && request.status < 300) {
+        // `responseType` json answers null for a body that is not JSON.
+        if (request.response === null) {
+          reject(new DraftMutationRequestError(
+            "The server returned an unrecognized image response", true, failureId, null,
+            undefined, request.status, 'response-not-json',
+          ), answered);
+          return;
+        }
         const parsed = normalizedImageUploadSchemaV1.safeParse(request.response);
         if (!parsed.success) {
           reject(new DraftMutationRequestError(
@@ -160,20 +171,27 @@ function normalizeImageUpload(
         resolve(parsed.data);
         return;
       }
-      const rejection = workshopDataErrorEnvelopeSchema.safeParse(request.response).data?.data;
+      const decoded = workshopDataErrorEnvelopeSchema.safeParse(request.response);
+      const rejection = decoded.data?.data;
       reject(mutationFailureError(
         request.status,
         rejection?.code ?? 'SERVICE_UNAVAILABLE',
         rejection?.message ?? "The Workshop image service is temporarily unavailable",
         failureId,
+        retryAfterMilliseconds,
+        decoded.success ? undefined : { cause: decoded.error },
       ), { ...answered, code: rejection?.code });
     });
     request.send(file);
     return Effect.sync(() => { request.abort(); });
   }).pipe(Effect.catch(({ error, facts }) => Effect.suspend(() => {
-    recordWorkshopRequestFailure(error, NORMALIZE_UPLOAD, {
-      endpoint: pathname, ...facts, outcome: authoringMutationOutcome(error),
-    });
+    const known = { endpoint: pathname, ...facts, outcome: authoringMutationOutcome(error) };
+    // A page that closes aborts its upload: that is named for a surface still open, and is no incident.
+    if (readInterruption(error) === 'aborted') {
+      noteWorkshopClientFailure(error, workshopRequestFailureContext(error, NORMALIZE_UPLOAD, known));
+    } else {
+      recordWorkshopRequestFailure(error, NORMALIZE_UPLOAD, known);
+    }
     return Effect.fail(error);
   })));
 }
