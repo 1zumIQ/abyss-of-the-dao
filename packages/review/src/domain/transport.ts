@@ -70,6 +70,7 @@ import {
   submissionContentDataSchemaV1,
 } from '@daoyuan/domain/submission/content';
 import {
+  validationCheckStaleReasonSchemaV1,
   validationFindingSummarySchemaV1,
 } from '@daoyuan/validation/domain';
 
@@ -87,7 +88,6 @@ import {
   reviewQueueLaneCountsSchemaV1,
   reviewDecisionActionSchemaV1,
   reviewSubmissionIdSchema,
-  reviewValidationStaleReasonSchemaV1,
   WorkshopReviewProtocolSchemaVersion,
 } from './contracts';
 
@@ -346,7 +346,7 @@ export const reviewResolutionSummaryTransportSchemaV1 = z.object({
 
 const reviewValidationEvidenceTransportSchemaV1 = z.object({
   isStale: z.boolean(),
-  staleReasons: z.array(reviewValidationStaleReasonSchemaV1).max(2),
+  staleReasons: z.array(validationCheckStaleReasonSchemaV1).max(2),
 }).superRefine((evidence, context) => {
   if (
     evidence.isStale !== (evidence.staleReasons.length > 0)
