@@ -140,7 +140,9 @@
 .c-mobile-topbar__status {
   display: flex;
   max-inline-size: 100%;
-  overflow: hidden;
+  /* Clips long labels, with room for the inline command's focus ring. */
+  overflow: clip;
+  overflow-clip-margin: 0.25rem;
   align-items: center;
   justify-content: center;
   gap: 0.3125rem;
@@ -210,6 +212,12 @@
   block-size: var(--navigation-control-size-mobile);
   content: "";
   transform: translateY(-50%);
+}
+
+.c-mobile-topbar__status-action[aria-disabled="true"] {
+  color: var(--text-muted);
+  text-decoration-color: transparent;
+  cursor: progress;
 }
 
 .c-mobile-topbar__status-action:focus-visible {

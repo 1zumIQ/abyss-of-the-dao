@@ -12,7 +12,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
@@ -71,9 +71,7 @@ function SortMenuHarness() {
   </DirectorySortMenuProvider>;
 }
 
-/** The Registry session failed, so no download count can be read. */
-function BlockedRankingHarness({ retry }: Readonly<{ retry: () => Promise<boolean> }>) {
-  const session = useMemo(() => ({ ...registry, status: 'failed' as const, retry }), [retry]);
+function BlockedRankingHarness({ session }: Readonly<{ session: WorkshopConsumerRegistryContextValue }>) {
   return <WorkshopConsumerRegistryContext.Provider value={session}>
     <DirectorySortMenuProvider>
       <DirectoryMobileChrome />
@@ -163,13 +161,40 @@ describe('DirectoryMobileChrome menu', () => {
     stubInertResizeObserver();
     onTestFinished(() => { vi.unstubAllGlobals(); });
     const retry = vi.fn(async () => true);
-    renderInShell(<BlockedRankingHarness retry={retry} />);
+    // The Registry session failed, so no download count can be read.
+    renderInShell(<BlockedRankingHarness session={{ ...registry, status: 'failed', retry }} />);
     const topBar = within(screen.getByRole('banner'));
     expect(topBar.getByRole('status')).toHaveTextContent(t('download_counts_did_not_load'));
 
     fireEvent.click(topBar.getByRole('button', { name: t('retry_download_counts') }));
 
     await waitFor(() => expect(retry).toHaveBeenCalledOnce());
+  });
+
+  it('keeps keyboard focus on the recovery action through a retry that fails again', async () => {
+    stubInertResizeObserver();
+    const answers: Array<() => void> = [];
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => {
+      answers.push(() => resolve(new Response(null, { status: 404 })));
+    }));
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    renderInShell(<BlockedRankingHarness session={{ ...registry, status: 'ready', registrySnapshotSource: 'current' }} />);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    answers[0]();
+    const retry = await within(screen.getByRole('banner')).findByRole('button', { name: t('retry_download_counts') });
+    await waitFor(() => expect(retry).not.toHaveAttribute('aria-disabled'));
+
+    act(() => retry.focus());
+    fireEvent.click(retry);
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(retry).toHaveFocus();
+    // A second press while the first is still out asks for nothing.
+    fireEvent.click(retry);
+    answers[1]();
+
+    await waitFor(() => expect(retry).not.toHaveAttribute('aria-disabled'));
+    expect(retry).toHaveFocus();
+    expect(answers).toHaveLength(2);
   });
 
   it('offers the installed and favorited scopes and retains the choice when the menu reopens', async () => {
