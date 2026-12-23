@@ -976,9 +976,18 @@ describe('AuthProvider', () => {
       };
       const blockedOpen = vi.spyOn(globalThis.indexedDB, 'open').mockImplementation(storageUnavailable);
       const blockedDelete = vi.spyOn(globalThis.indexedDB, 'deleteDatabase').mockImplementation(storageUnavailable);
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
       await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
       expect(await screen.findByRole('alert')).toHaveTextContent(/may still be signed in/u);
+      // The sign-out needed the storage, so its failure is reported once.
+      expect(consoleError).toHaveBeenCalledOnce();
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining('auth failed'),
+        expect.objectContaining({ _tag: 'DpopStorageError', errorName: 'InvalidStateError' }),
+        expect.objectContaining({ stage: 'credential-storage', reason: 'storage-unavailable' }),
+      );
+      consoleError.mockRestore();
       expect(screen.queryByText('Connected')).not.toBeInTheDocument();
 
       blockedOpen.mockRestore();
