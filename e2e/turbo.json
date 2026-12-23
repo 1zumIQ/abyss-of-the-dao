@@ -226,6 +226,7 @@
         "@daoyuan/search#sources",
         "@daoyuan/sharing#sources",
         "@daoyuan/term-popover#sources",
+        "@daoyuan/world-map#sources",
         "@daoyuan/ui#sources",
         "@daoyuan/wiki#sources",
         "@daoyuan/wiki-observability#sources",

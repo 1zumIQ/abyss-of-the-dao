@@ -23,3 +23,21 @@ test('restores gallery sorting from a direct URL and keeps the switch in sync', 
   await expect(selectedSort).toBeChecked();
   await expect(otherSort).not.toBeChecked();
 });
+
+test('filters a version by a place picked on the world map', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/v57');
+  const opener = page.getByRole('button', { name: /^World map/u });
+  await opener.click();
+  const map = page.getByRole('dialog', { name: 'World map', exact: true });
+  // The whole world shows its small places too, not only its lands.
+  await expect(map.getByRole('button', { name: /^中央神州, /u })).toBeVisible();
+  await expect(map.getByRole('button', { name: /^太阳神宫, /u })).toBeVisible();
+
+  await map.getByRole('button', { name: /^蜀山剑门, /u }).click();
+  await map.getByRole('button', { name: /^Filter by this place/u }).click();
+  await expect(page).toHaveURL(/[?&]place=shushan(?:&|$)/u);
+  await map.getByRole('button', { name: /^Show characters \(\d+\)$/u }).click();
+  await expect(map).toHaveCount(0);
+  await expect(opener).toContainText('Places selected: 1');
+});

@@ -1,0 +1,101 @@
+# @daoyuan/world-map
+
+The world map: one painting of the mortal world and the immortal realm above it, zoomed
+without a break from the whole scroll to a single hall, and a location selector over it.
+The Wiki's version galleries open it to filter characters by land, sect or secret realm.
+It has no Workshop counterpart, because Workshop characters carry nothing that places them.
+
+| Entry | Holds |
+| --- | --- |
+| `./atlas` | Lands, places, recorded distances and `characterLocations`. No artwork, no React |
+| `./ui`, `./styles.css` | `WorldMap`, controlled by a set of location ids |
+
+## Where positions come from
+
+The atlas follows the latest game version's lore. Every scene and distance it shows is
+quoted verbatim, and `atlas.lore.test.ts` checks the quotes and measures the positions
+against them. When a new version changes an entry, that test names the place to revise.
+
+Coordinates are in 亿里 (a hundred million li) from the centre of 中央神州, a square
+3000 on a side. The four outer lands keep their recorded extents and borders. 神都洛阳
+lies on the world's middle meridian, because 须弥山 is 1920 to its west, which is the
+sum of 300 to the sand sea, its width of 120 and half of 中央神州. It lies 1800 south of
+星道宗, over the ice chasm. The other places follow from their distances and bearings.
+
+Some statements cannot all hold. The position follows the statement that more entries
+repeat, or that satisfies more of the others:
+
+| Statement | Lore | Map | Kept instead |
+| --- | --- | --- | --- |
+| 符韵门 to below 星道宗 (248) | 500 | 1200 | 600 from 神都, and 星道宗's own 1800 |
+| 桃花宗 to 万法宗, to the north (302) | 300 | 350, southeast | 850 from 神都 |
+| 万法宗 to 无尽山脉 (189) | 800 | 403 | 灵墟宗 400 from 万法宗 and 3 from the range (27, 246) |
+| 湮丹宗 to 烬骨荒原 (245) | 300 | 417 | 800 from 神都 |
+| 尸魔宗 beside 烬骨荒原 (35, 114) | adjacent | 190 | 幽林血沼 300 from it and still outside 中央神州 |
+
+The lore leaves these open, and the map says so where a reader opens them:
+
+- 蓬莱仙岛 and 陨圣乱墟 have no latitude, 广寒宫 and the places below it no longitude.
+  They stand on their land's middle line.
+- 万宝楼, 五行碎层, 无垠沙海镜像, 星辰塔 and 天渊起源地 have no position, only a
+  surrounding. They are painted inside it under a hollow mark: 万宝楼 in 中域腹地, 五行碎层 at its
+  recorded 1500 from 神都, 无垠沙海镜像 in 叹息沙海, 星辰塔 over 北冥雪原 and 天渊起源地 in the
+  wall of heaven that wraps the world. 天机阁 has no fixed place, so it drifts.
+- 仙界 records five directions and no distances. 云上瑶池 is its highest place.
+- 南梁古国 is both south of 神都 and in the southeast, so it stands between the two.
+- 柳蛇族 is level with the northernmost stretch of 无尽山脉, taken as its last tenth.
+- 建木 is only rumoured in 东极青木域. It is painted in haze at the land's heart and has no mark.
+- 上古妖族圣地 is placed at 万妖古界 and 先天仙族 at 先天仙灵域, which the lore describes
+  as those peoples' seats without repeating the names.
+
+Places that share one spot are drawn by height: 陨圣乱墟 above 蓬莱仙岛, and 黄泉冥河引,
+水晶龙宫 and 琉璃净月宫 below the places they lie under. `src/ui/art/sites.ts` holds those offsets.
+
+Characters are placed by faction. Guardians are placed by the secret realm that names
+them, and a few others by a home their own entry states.
+
+## How it was painted
+
+The map was never generated as one picture. It is stitched from 156 windows. The process
+borrows from
+[isometric-nyc](https://github.com/cannoneyed/isometric-nyc) and
+[isometriccity](https://github.com/Julian194/isometriccity) (each window sees its finished
+neighbours), and from [Generative Powers of Ten](https://powers-of-10.github.io) (levels that
+stay consistent through a zoom):
+
+1. A height field with eroded ranges, rivers and coasts was computed from the recorded extents,
+   borders and positions, and rendered obliquely without perspective, so the ground plan stays
+   true to scale and any two windows meet.
+2. One small overview per realm set colour and light. It only guides the windows, except for the
+   outermost clouds of the immortal realm, which are the overview itself.
+3. `gpt-image-2.6-sunburst` painted each window over that render, with the finished neighbours
+   in the same picture. Places were painted into their ground from their lore entry and, where
+   one exists, the lore's own painting.
+4. Each window was laid back onto its guide by optical flow, taken only from ground both pictures
+   share, matched in tone to its surroundings, cut along the least visible path through the
+   overlap and joined band by band.
+5. Every closer level was painted over the one above it. The coarser levels are the closest one
+   shrunk, so zooming never swaps the picture. From afar small contrasts fade, as distance does,
+   and places keep a little more colour.
+6. Small counts from the lore were checked and corrected by hand: 万宝楼's nine storeys, 血神宫's
+   twelve pillars, 大雷音寺's nine rings. Large ones, such as 太阳神宫's thirty-six chains, 昆仑's
+   thirty-six falls and 星辰塔's ninety-nine storeys, are suggested rather than exact.
+
+| Level | Pixels per 亿里 | Covers |
+| --- | --- | --- |
+| 0 to 3 | 0.08 to 0.64 | Everything |
+| 4 | 1.28 | Every land and domain |
+| 5 | 2.56 | 中央神州, and the surroundings of every other place |
+| 6, 7 | 5.12, 10.24 | Every place and immortal seat |
+
+The tiles present under `src/ui/art/tiles` decide how far each spot can be enlarged.
+`art.test.ts` checks that every place has its closest level and stands where the atlas puts it.
+
+## How it is drawn
+
+`painting.ts` draws the tiles with WebGL 2 and passes them through one scene shader.
+`effects.webp` says where water, fire and mist may move, and the paint's own colour picks the
+pixels. `atmosphere.ts` lists what moves at each place, beside the words of the lore that call
+for it. `labels.ts` finds room for every name, so the whole-world view shows the small places
+too. Without WebGL 2 the names, marks and index still work, on a dark ground. The artwork loads
+when a reader opens the map, tile by tile.

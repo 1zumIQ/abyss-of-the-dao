@@ -74,6 +74,7 @@
     "@daoyuan/term-popover": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/wiki-observability": "workspace:*",
+    "@daoyuan/world-map": "workspace:*",
     "@sentry/cloudflare": "catalog:",
     "@sentry/core": "catalog:",
     "@sentry/nextjs": "catalog:",

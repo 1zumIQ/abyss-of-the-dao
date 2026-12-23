@@ -13,6 +13,7 @@ import {
 } from '@daoyuan/content/character/domain/contracts';
 import { builtinWikiCharacterFacetValues } from '@daoyuan/content/wiki-dataset/character-facets';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import { characterLocations } from '@daoyuan/world-map/atlas';
 import type { GalleryCharacter } from '@/features/gallery/gallery';
 
 /**
@@ -119,6 +120,8 @@ export interface CharacterFilters {
   facets: FacetFilters;
   /** The packages a Workshop character must come from; null when the gallery filters no package. */
   packageIds: ReadonlySet<string> | null;
+  /** The world map locations a character must belong to one of; empty when the gallery filters by none. */
+  locationIds: ReadonlySet<string>;
   favoritesOnly: boolean;
   favoriteIds: ReadonlySet<WikiEntryId>;
 }
@@ -139,6 +142,12 @@ function facetMatcher(facet: GalleryFacet, filter: FacetFilter): (character: Gal
   };
 }
 
+/** Whether a character belongs to any of the selected world map locations. */
+function livesInOne(character: GalleryCharacter, locationIds: ReadonlySet<string>): boolean {
+  const locations = characterLocations({ name: character.name, affiliations: characterAffiliations(character) });
+  return [...locations].some((id) => locationIds.has(id));
+}
+
 export function filterCharacters(
   characters: readonly GalleryCharacter[],
   filters: CharacterFilters,
@@ -148,6 +157,7 @@ export function filterCharacters(
     if (!facetMatchers.every((matches) => matches(character))) return false;
     if (filters.packageIds && 'packageId' in character && !filters.packageIds.has(character.packageId)) return false;
     if (filters.favoritesOnly && !filters.favoriteIds.has(character.entryId)) return false;
+    if (filters.locationIds.size > 0 && !livesInOne(character, filters.locationIds)) return false;
     return true;
   });
 }

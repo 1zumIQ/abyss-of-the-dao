@@ -42,6 +42,7 @@ import { FilterPanel, GalleryFilterSheet, SortModeControl } from '@/features/gal
 import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
 import { GalleryResultsState } from '@/features/gallery/components/StateViews';
 import { VersionControl } from '@/features/gallery/components/VersionControl';
+import { WorldMapDialog, WorldMapEntry } from '@/features/gallery/components/WorldMapFilter';
 import { VersionMenuGroup } from '@/shared/shell/VersionSelect';
 import { VirtualizedCharacterGrid } from '@/features/gallery/components/VirtualizedCharacterGrid';
 import { ThemeToggle } from '@daoyuan/ui/theme';
@@ -188,6 +189,8 @@ function GalleryClientContent({
     searchMode,
     setSearchMode,
     filterGroups,
+    locationIds,
+    setLocationIds,
     favoritesOnly,
     setFavoritesOnly,
     orderMode,
@@ -276,6 +279,13 @@ function GalleryClientContent({
   }, [applauseStore, setOrderMode]);
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const mapEntry = version === null ? undefined : (
+    <WorldMapEntry selected={locationIds} onOpen={() => {
+      setFilterSheetOpen(false);
+      setMapOpen(true);
+    }} />
+  );
   const filterReturnFocusRef = useRef<(() => void) | null>(null);
   const [isFilterPanelCollapsed, setIsFilterPanelCollapsed] = useSidebarState(false);
   const changeSidebar = setIsFilterPanelCollapsed;
@@ -433,7 +443,12 @@ function GalleryClientContent({
         canReset={canResetFilters}
         onReset={resetFilters}
         groups={filterGroups}
+        mapEntry={mapEntry}
       />
+      {version === null ? null : (
+        <WorldMapDialog open={mapOpen} onOpenChange={setMapOpen} characters={data.characters}
+          selected={locationIds} onSelectedChange={setLocationIds} resultCount={candidates.length} />
+      )}
       <header className="c-gallery-topbar c-app-entrance__topbar">
         <Topbar className="c-app-entrance__cascade">
           <button type="button" className="c-topbar__icon" aria-label={isFilterPanelCollapsed ? t('expandCharacterFilters') : t('collapseCharacterFilters')}
@@ -476,6 +491,7 @@ function GalleryClientContent({
       <div className="l-content-layout">
         <FilterPanel
           groups={filterGroups}
+          mapEntry={mapEntry}
           favoritesOnly={favoritesOnly}
           onFavoritesOnlyChange={setFavoritesOnly}
           sortable={version !== null}

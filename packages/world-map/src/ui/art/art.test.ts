@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { DISTANCES, LANDS, PLACES } from '@daoyuan/world-map/atlas';
+import { FINEST_LEVEL, ORIGIN, SCROLL, TILE_UNITS, tileUrl } from './index';
+import { PLACE_MOTES } from '../atmosphere';
+import { SITES, wandererAt } from './sites';
+
+const [WEST, SOUTH, EAST, NORTH] = SCROLL;
+/** 天机阁 has no place of its own; the scene draws it wherever it drifts. */
+const placed = PLACES.filter(({ id }) => id !== 'tianji');
+const tileAt = (level: number, east: number, north: number) => {
+  const units = TILE_UNITS / 2 ** level;
+  return tileUrl(level, Math.floor((east - ORIGIN.west) / units), Math.floor((ORIGIN.north - north) / units));
+};
+
+describe('the painting', () => {
+  it('covers the whole scroll at its four coarse levels', () => {
+    for (const level of [0, 1, 2, 3]) {
+      const units = TILE_UNITS / 2 ** level;
+      for (let east = WEST + 1; east < EAST; east += units) {
+        for (let north = SOUTH + 1; north < NORTH; north += units) expect(tileAt(level, east, north), `${level} at ${east}, ${north}`).toBeDefined();
+      }
+    }
+  });
+
+  it.each(placed)('paints $name at the closest level, with every coarser one under it', ({ id }) => {
+    const [east, north] = SITES[id].view;
+    // The void in the wall of heaven has no form to look at more closely.
+    const finest = id === 'tianyuan' ? 4 : FINEST_LEVEL;
+    for (let level = 0; level <= finest; level += 1) expect(tileAt(level, east, north), `level ${level}`).toBeDefined();
+  });
+
+  it('shows every place and immortal domain', () => {
+    const immortal = LANDS.filter(({ plane }) => plane === 'immortal');
+    expect(new Set(Object.keys(SITES))).toEqual(new Set([...placed, ...immortal].map(({ id }) => id)));
+    expect(new Set(Object.keys(PLACE_MOTES))).toEqual(new Set(Object.keys(SITES)));
+  });
+
+  it('stands each place where the lore puts it, unless it is above, below or unrecorded', () => {
+    for (const { id, at, height } of placed) {
+      const { anchor, view: [east, north, half] } = SITES[id];
+      if (anchor) expect(at === null || height !== undefined, id).toBe(true);
+      const [x, y] = anchor ?? at ?? [NaN, NaN];
+      expect(Math.max(Math.abs(x - east), Math.abs(y - north)), `${id} is in its own view`).toBeLessThan(half);
+    }
+  });
+
+  it('draws 五行碎层 at its recorded distance, which has no bearing', () => {
+    const statement = DISTANCES.find(({ from }) => from === 'suiceng');
+    const [east, north] = SITES.suiceng.anchor ?? [0, 0];
+    const capital = PLACES.find(({ id }) => id === statement?.to)?.at ?? [0, 0];
+    expect(Math.hypot(east - capital[0], north - capital[1])).toBeCloseTo(statement?.distance ?? 0, 0);
+  });
+
+  it('keeps 天机阁 inside the wall of heaven', () => {
+    for (let seconds = 0; seconds < 9000; seconds += 30) {
+      const [east, north] = wandererAt(seconds);
+      expect(Math.hypot(east - 740, north + 122)).toBeLessThan(5100);
+    }
+  });
+});

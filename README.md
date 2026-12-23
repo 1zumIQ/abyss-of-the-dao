@@ -193,6 +193,7 @@ defines the boundaries. Expand a group to locate the implementation.
 | --- | --- |
 | `packages/tavern-runtime`<br>`packages/terms-widget`<br>`packages/character-creator` | Tavern host runtime, Term Widget and Vue character creator. Scripts binds and delivers them |
 | `packages/applause`<br>`packages/sharing`<br>`packages/publishing` | Applause (including its HTTP handlers and the Wiki embed client), share links, landing and OG images, and Markdown/agent publishing and knowledge search. Wiki composes them |
+| `packages/world-map` | World map location selector: the atlas of lands, places and distances taken from the latest lore, its artwork and the `WorldMap` UI. The Wiki's version galleries filter characters with it |
 | `packages/term-popover` | Term popover element, its host mounting and the term-linking Markdown section shared by the Wiki and the Term Widget. Content keeps the term models and matching |
 | `packages/notifications` | Notification contracts, Worker backend, notification center UI and notification management (HTTP adapter, page, form and client). Wiki and Workshop mount the center |
 | `packages/wiki-authoring` | Reads current selections, projects Datasets and the catalog into Workers KV and retains keys. See the [Wiki Datasets design](./docs/architecture/wiki-datasets-and-workshop-publishing.md) |

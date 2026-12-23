@@ -39,7 +39,8 @@ const filterSet = parseAsFilterSet();
 /**
  * Gallery filter search parameters, in the order a modal background search
  * lists them. The world and package filters select all options when absent,
- * including the ones a Workshop package adds.
+ * including the ones a Workshop package adds. The place filter names locations
+ * of the world map and, when absent, filters by none.
  */
 export const galleryFilterSearchParams = {
   q: parseAsString.withDefault(''),
@@ -49,6 +50,7 @@ export const galleryFilterSearchParams = {
   realm: filterSet.withDefault([...REALM_TIERS]),
   affiliation: filterSet.withDefault([...AFFILIATIONS]),
   [WORKSHOP_LIST_PACKAGE_PARAM]: commaSeparatedStrings,
+  place: commaSeparatedStrings,
   favorites: parseAsBoolean.withDefault(false),
   sort: parseAsStringLiteral(GALLERY_ORDER_MODES).withDefault('discovery'),
 };

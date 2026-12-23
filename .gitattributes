@@ -1,2 +1,4 @@
 # Unified-diff context markers may precede tab-indented upstream source.
 patches/*.patch whitespace=-space-before-tab,-trailing-space
+packages/world-map/src/ui/art/**/*.avif filter=lfs diff=lfs merge=lfs -text
+packages/world-map/src/ui/art/**/*.webp filter=lfs diff=lfs merge=lfs -text
