@@ -296,7 +296,8 @@ type ApplauseRequestAction =
 /**
  * Settles a request that did not finish as `settle` says. A lost request
  * leaves one local console line; a bug also reaches the page's error handler.
- * An interrupted request settles nothing and is not a failure.
+ * A request its owner aborted (a sign-out) says nothing, and an interrupted
+ * one settles nothing.
  */
 function settleRequest<A>(action: ApplauseRequestAction, settle: () => A) {
   return (request: Effect.Effect<A, unknown>): Effect.Effect<A> => request.pipe(
@@ -305,7 +306,8 @@ function settleRequest<A>(action: ApplauseRequestAction, settle: () => A) {
       return settle();
     })),
     Effect.catch((error) => Effect.sync(() => {
-      console.warn(`[applause] ${action} failed.`, { stage: 'request' }, error);
+      const aborted = error instanceof DOMException && error.name === 'AbortError';
+      if (!aborted) console.warn(`[applause] ${action} failed.`, { stage: 'request' }, error);
       return settle();
     })),
   );
