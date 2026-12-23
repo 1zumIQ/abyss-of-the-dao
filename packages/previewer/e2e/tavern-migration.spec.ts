@@ -57,3 +57,28 @@ for (const locale of ['en', 'zh'] as const) {
     });
   }
 }
+
+for (const width of [320, 1280]) {
+  test(`the reset confirmation shows every kept book whole at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.context().addCookies([{ name: 'daoyuan.locale', value: 'en', url: fixture.origin }]);
+    await page.goto(`${fixture.origin}/?scenario=shared`);
+    const settings = page.getByRole('dialog');
+    await settings.getByRole('navigation').getByRole('button', { name: 'Migration', exact: true }).click();
+    await settings.getByRole('group', { name: 'Management' }).getByRole('button', { name: /^Reset( |\(|$)/ }).click();
+    await settings.getByRole('button', { name: 'Prepare reset' }).click();
+
+    const confirmation = page.getByRole('dialog', { name: 'Reset Workshop installation' });
+    const names = confirmation.getByRole('list', { name: /^Not deleted: 24\./ }).getByRole('listitem');
+    await expect(names).toHaveCount(24);
+    await expect(confirmation).not.toContainText('current-0001');
+    await expect(confirmation.getByRole('button', { name: 'Reset permanently' })).toBeInViewport({ ratio: 1 });
+    // A long list scrolls inside the dialog (its last row may round by a fraction of a pixel), and no name is cut off sideways.
+    await names.last().scrollIntoViewIfNeeded();
+    await expect(names.last()).toBeInViewport({ ratio: 0.95 });
+    await expect(names.last()).toContainText('123e4567-e89b-42d3-a456-426614174023');
+    expect(await names.last().evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(confirmation.getByRole('button', { name: 'Reset permanently' })).toBeInViewport({ ratio: 1 });
+  });
+}

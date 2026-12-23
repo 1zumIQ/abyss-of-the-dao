@@ -173,6 +173,19 @@
   line-height: 1.6;
 }
 
+/* The confirmation must show every name whole, so long ones wrap instead of being cut. */
+.keptNames {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: 0 0 0 var(--space-4);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
 .groupEmpty {
   padding: var(--space-3) var(--space-4);
   border: 0.0625rem dashed var(--line);

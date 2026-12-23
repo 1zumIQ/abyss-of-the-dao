@@ -239,6 +239,36 @@ describe('Settings › Migration section', () => {
     expect(within(preview).getByText(current.worldbookName)).toBeInTheDocument();
   });
 
+  it('names every kept book inside the confirmation, and none it deletes', async () => {
+    const { owner } = record('x');
+    const deleted = record('alone_01234');
+    const kept = [
+      record('shared_0123', { owner: { ...owner, linkingCardCount: 2 } }),
+      record('claimed_0123', { status: 'orphan', owner: { ...owner, linkedByCurrentCard: false, linkingCardCount: 1 } }),
+    ];
+    const other = record('others_0123', { owner: { ...owner, relation: 'other', linkedByCurrentCard: false } });
+    const { store } = renderSection(inspection([deleted, ...kept, other], deleted.handle), READY, { resetWorldbookNames: [deleted.worldbookName] });
+    openView('view.reset');
+    fireEvent.click(await screen.findByRole('button', { name: t('reset.button') }));
+
+    const dialog = await screen.findByRole('dialog', { name: t('reset.confirmTitle') });
+    const list = within(dialog).getByRole('list', { name: t('reset.kept', { count: 2 }) });
+    const names = within(list).getAllByRole('listitem').map((item) => item.textContent);
+    expect(names).toEqual(kept.map(({ worldbookName }) => expect.stringContaining(worldbookName)));
+    expect(dialog).not.toHaveTextContent(deleted.worldbookName);
+    expect(dialog).not.toHaveTextContent(other.worldbookName);
+    act(() => { store.discardPrepared(); });
+  });
+
+  it('shows no kept list in the confirmation when the plan deletes every book', async () => {
+    const current = record('alone_01234');
+    renderSection(inspection([current], current.handle), READY, { resetWorldbookNames: [current.worldbookName] });
+    openView('view.reset');
+    fireEvent.click(await screen.findByRole('button', { name: t('reset.button') }));
+    const dialog = await screen.findByRole('dialog', { name: t('reset.confirmTitle') });
+    expect(within(dialog).queryByRole('list')).not.toBeInTheDocument();
+  });
+
   it('asks for a script update when the host cannot maintain installations', () => {
     const { fake } = renderSection(inspection([]), { ...READY, installationMaintenance: undefined });
     expect(screen.getByText(t('unsupportedTitle'))).toBeInTheDocument();
