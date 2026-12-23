@@ -1504,10 +1504,13 @@ describe('Workshop preview Worker runtime', () => {
     expect(checked.card?.originalsUnavailable).toEqual(reason === 'original-unreachable'
       ? { reason: 'timeout', failureId: outage?.failureId } : undefined);
     const target = { packageId: 'daoyuan.core', entryId: card.entries.find(item => item.sourceBinding.sourceId === 36)!.entryId };
-    expect(await harness.send({ kind: 'restore-replacement-targets', targets: [target] })).toContainEqual(expect.objectContaining({
-      kind: 'error',
-      failure: expect.objectContaining({ code: 'PACKAGE_SELECTION_INVALID', reason }),
-    }));
+    const refused = (await harness.send({ kind: 'restore-replacement-targets', targets: [target] }))
+      .find(message => message.kind === 'error');
+    expect(refused?.failure).toMatchObject({ code: 'PACKAGE_SELECTION_INVALID', reason });
+    // The card keeps its earlier outage, so only the reply can name this attempt's record.
+    const attempt = reportedFailures.filter(({ context }) => context.operation === 'preview_card_originals').at(-1);
+    expect(attempt !== outage).toBe(reason === 'original-unreachable');
+    expect(refused?.failure.failureId).toBe(attempt?.failureId);
     available = true;
     const restored = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: [target] }));
     expect(restored.undoDepth).toBe(checked.undoDepth + 1);

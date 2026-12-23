@@ -30,9 +30,16 @@ export class SnapshotReadOnlyError extends Error {}
 export class CardAnalysisError extends Error {}
 /** A selection, restore or document reply this session cannot take. */
 export class PackageSelectionError extends Error {
-  constructor(readonly reason: PackageSelectionFailureReason, options?: ErrorOptions) {
+  /** The record of the failed read that caused the refusal, when there was one. */
+  readonly failureId: string | undefined;
+
+  constructor(
+    readonly reason: PackageSelectionFailureReason,
+    options?: ErrorOptions & Readonly<{ failureId?: string }>,
+  ) {
     super(`Workshop preview selection was refused: ${reason}`, options);
     this.name = 'PackageSelectionError';
+    this.failureId = options?.failureId;
   }
 }
 export class UndoUnavailableError extends Error {}
@@ -143,6 +150,7 @@ function classifyWorkshopPreviewWorkerError(
       code: 'PACKAGE_SELECTION_INVALID',
       stage: null,
       reason: error.reason,
+      ...(error.failureId === undefined ? {} : { failureId: error.failureId }),
     };
   }
   if (error instanceof LocalPreviewProposalInvariantError) {
