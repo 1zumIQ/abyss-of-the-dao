@@ -5,7 +5,7 @@ import { DEFAULT_VERSION_KEY, VERSION_LABELS } from '@daoyuan/content/versioning
 import { translate } from '@daoyuan/i18n/core';
 import { localizedPathname, publicPathname, type LocaleBasePath } from '@daoyuan/i18n/routing';
 import { registryMessages } from '@daoyuan/registry/messages';
-import { wikiRouteZh, workshopApplicationZh } from './fixtures/app-copy';
+import { wikiGallery, wikiRouteZh, workshopApplicationZh } from './fixtures/app-copy';
 import { wikiOrigin } from './fixtures/wiki-origin';
 
 type Locale = 'en' | 'zh';
@@ -46,7 +46,7 @@ const zones: readonly [Zone, Zone] = [
     baseURL: process.env.WIKI_PLAYWRIGHT_BASE_URL ?? process.env.PLAYWRIGHT_BASE_URL ?? wikiOrigin,
     basePath: '',
     routes: [
-      { path: '/v54', heading: { en: 'Daoyuan character catalog', zh: '《道渊》人物小全' } },
+      { path: '/v54', heading: { en: wikiGallery('daoyuanCharacterCatalog'), zh: '《道渊》人物图鉴' } },
       { path: '/changelog', heading: { en: 'Version changelog', zh: '版本更新日志' } },
     ],
     noJavaScript: { browserLocale: 'en-US', cookie: 'zh' },

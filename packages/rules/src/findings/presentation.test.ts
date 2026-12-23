@@ -24,8 +24,8 @@ describe('deterministic finding presentation', () => {
     ['asset_unused', /unused image/iu, /未使用图片/u],
     ['version_not_newer', /higher/iu, /高于/u],
     ['entry_recursion_activation_enabled', /Disable recursive activation/u, /关闭递归激活/u],
-    ['character_pool_dlc_dependency_required', /Character Pool DLC.*direct dependency/u, /角色池 DLC.*直接依赖/u],
-    ['relation_target_card_component', /daoyuan\.core.*Character Pool DLC/u, /daoyuan\.core.*角色池 DLC/u],
+    ['character_pool_dlc_dependency_required', /Workshop Injection DLC.*direct dependency/u, /创意工坊注入 DLC.*直接依赖/u],
+    ['relation_target_card_component', /daoyuan\.core.*Workshop Injection DLC/u, /daoyuan\.core.*创意工坊注入 DLC/u],
     ['replacement_conflict', /change this field differently/u, /修改不同/u],
   ] as const)('presents known code %s in both languages', (code, en, zh) => {
     expect(presentFindingCode(code, 'en')).toMatch(en);

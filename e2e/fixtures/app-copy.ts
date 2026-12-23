@@ -13,6 +13,7 @@ export function catalog<const Messages extends Readonly<Record<string, string>>>
 
 /** apps/wiki/src/features/gallery/gallery-client-messages.ts */
 export const wikiGallery = catalog({
+  daoyuanCharacterCatalog: 'DaoYuan character catalog',
   characterCatalog: 'Character catalog',
   searchCharacters: 'Search characters',
   characterFilters: 'Character filters',

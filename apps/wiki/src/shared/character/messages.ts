@@ -21,7 +21,7 @@ export const messages = defineMessages({
     copyAliasHint: "Copy alias",
     aliasCopied: "Copied",
     showAllAliases: "Show all {p0} aliases",
-    filterGallery: "Filter the gallery by {p0}",
+    filterGallery: "Filter the character catalog by {p0}",
     filtered: "Filtered",
   },
   zh: {
@@ -44,7 +44,7 @@ export const messages = defineMessages({
     copyAliasHint: "复制别名",
     aliasCopied: "已复制",
     showAllAliases: "显示全部 {p0} 个别名",
-    filterGallery: "在人物小全中筛选 {p0}",
+    filterGallery: "在人物图鉴中筛选 {p0}",
     filtered: "已筛选",
   },
 });

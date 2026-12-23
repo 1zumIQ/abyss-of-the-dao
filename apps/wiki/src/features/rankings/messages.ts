@@ -47,7 +47,7 @@ export const messages = defineMessages({
     applauseUnit: "赞",
     loadingRankings: "榜单加载中",
     rankings: "排行榜",
-    returnToCharacterCatalog: "返回人物小全",
+    returnToCharacterCatalog: "返回人物图鉴",
     rankingsDataUnavailable: "榜单暂不可用，请稍后再试。",
     latestWeeklyRankings: "最新周榜",
     latestMonthlyRankings: "最新月榜",

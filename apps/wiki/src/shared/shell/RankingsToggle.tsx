@@ -9,7 +9,7 @@ import { WikiMainNavigationLink } from './WikiMainNavigationLink';
 
 const messages = defineMessages({
   en: { rankings: 'Rankings', viewRankings: 'View rankings', returnToCharacters: 'Back to characters' },
-  zh: { rankings: '排行榜', viewRankings: '查看排行榜', returnToCharacters: '返回人物小全' },
+  zh: { rankings: '排行榜', viewRankings: '查看排行榜', returnToCharacters: '返回人物图鉴' },
 });
 
 /**

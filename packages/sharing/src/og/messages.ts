@@ -20,7 +20,7 @@ export const ogMessages = defineMessages({
   zh: {
     sharedFrom: '分享自 {siteName}',
     shareExpired: '分享已过期',
-    expiredContinue: '访问 {siteName}，继续浏览人物小全。',
+    expiredContinue: '访问 {siteName}，继续浏览人物图鉴。',
     defaultShareMessage: DEFAULT_SHARE_MESSAGE.zh,
     noAliases: '暂无资料',
     unknownAffiliation: '未知',

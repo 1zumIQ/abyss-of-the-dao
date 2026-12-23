@@ -54,6 +54,7 @@ import {
   encodeExternalAuthAttemptResultResponse,
   encodeExternalAuthHostCapability,
   getDaoyuanWikiLegalDocument,
+  getDiscordLoginDisclosure,
 } from '@daoyuan/auth/contracts';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { uiMessages } from '@daoyuan/ui/messages';
@@ -493,9 +494,7 @@ describe('AuthProvider', () => {
     ).toHaveAttribute('aria-current', 'page');
     const login = await screen.findByRole('button', { name: signInWithDiscord });
     expect(login).toBeDisabled();
-    expect(screen.getByText(
-      /Discord display name and avatar/u,
-    )).toBeInTheDocument();
+    expect(screen.getByText(getDiscordLoginDisclosure('en'))).toBeInTheDocument();
     const consent = screen.getByRole('checkbox', { name: /I have read and agree to Terms and notices/u });
     const terms = screen.getByRole('link', { name: termsLabel });
     expect(terms).toHaveAttribute('href', '/legal/disclaimer');

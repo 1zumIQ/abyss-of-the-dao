@@ -52,7 +52,7 @@ export const messages = defineMessages({
     characterDetailsFailedDescription: "请检查网络后重试。",
     characterDetailsUnreadable: "详情无法读取，请稍后再试。",
     characterDetailsMissing: "未找到详情，请重新加载获取最新内容。",
-    characterDetailsMismatch: "详情与当前人物小全版本不一致，请重新加载。",
+    characterDetailsMismatch: "详情与当前人物图鉴版本不一致，请重新加载。",
     characterDetailsServerFailed: "服务器无法返回详情，请稍后再试。",
     reloadCharacterDetails: "重新加载",
     detailVersion: "详情版本",

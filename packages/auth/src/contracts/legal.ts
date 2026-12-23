@@ -13,12 +13,12 @@ const legalMessages = defineMessages({
   en: {
     title: 'Terms and notices',
     operatorName: 'DaoYuan WIKI',
-    discordDisclosure: 'Sign-in uses your Discord display name and avatar.',
+    discordDisclosure: 'Sign-in uses your Discord ID, username, display name and avatar.',
   },
   zh: {
     title: '协议与声明',
     operatorName: '道渊 WIKI',
-    discordDisclosure: '登录将使用 Discord 昵称和头像。',
+    discordDisclosure: '登录将使用 Discord ID、用户名、昵称和头像。',
   },
 });
 
