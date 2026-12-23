@@ -129,7 +129,7 @@ function NotificationChips({ item }: { item: NotificationSummary | NotificationD
           <span className={cn('c-notifications__chip', item.currentStage === 1 && 'c-notifications__chip--active')}>
             {t(item.currentStage === 1 ? 'active' : 'ended')}
           </span>
-          <span className="c-notifications__chip">{t('participation', { count: item.participatedPolls, total: pollCount })}</span>
+          <span className="c-notifications__chip">{t(pollCount === 1 ? 'participationOne' : 'participation', { count: item.participatedPolls, total: pollCount })}</span>
         </>
       ) : null}
     </span>
@@ -472,7 +472,7 @@ function Poll({
               <li key={option.id}>
                 <span className="c-notifications__rank">{t('rank', { rank: option.rank })}</span>
                 <span className="c-notifications__rank-label">{option.label}</span>
-                <strong className="c-notifications__rank-votes">{t('votes', { count: option.votes })}</strong>
+                <strong className="c-notifications__rank-votes">{t(option.votes === 1 ? 'voteOne' : 'votes', { count: option.votes })}</strong>
                 <span className="c-notifications__rank-bar" aria-hidden="true">
                   <span
                     className="c-notifications__rank-fill"

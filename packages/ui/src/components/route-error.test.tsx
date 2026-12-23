@@ -104,14 +104,14 @@ describe('route error screen', () => {
   });
 
   it.each<[DiagnosticsUploadOutcome, RegExp]>([
-    ['unavailable', /reporting can’t start/iu],
+    ['unavailable', /can’t send reports/iu],
     ['unconfirmed', /couldn’t confirm sending/iu],
   ])('sends the failure in view when the user turns reporting on (%s)', async (outcome, message) => {
     const upload = vi.fn(async (): Promise<DiagnosticsUploadOutcome> => outcome);
     const { error } = renderScreen({ report: async () => diagnostics, upload });
 
     await openDiagnostics();
-    const toggle = screen.getByRole('switch', { name: 'Diagnostics' });
+    const toggle = screen.getByRole('switch', { name: 'Auto-send error reports' });
     expect(upload).not.toHaveBeenCalled();
     fireEvent.click(toggle);
 

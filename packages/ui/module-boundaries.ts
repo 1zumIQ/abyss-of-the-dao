@@ -142,6 +142,7 @@ export default {
     'ui.document-link': ['i18n.react'],
     'ui.navigation-suspense': ['ui.use-hydrated'],
     'ui.page-link': ['i18n.react'],
+    'ui.breadcrumb': ['ui.messages'],
     'ui.dialog': ['ui.messages'],
     'ui.drawer': ['ui.messages'],
     'ui.feedback': ['ui.messages'],
@@ -176,6 +177,7 @@ export default {
     ],
     'i18n-react-entry-family': [
       'ui.account-settings-dialog',
+      'ui.breadcrumb',
       'ui.diagnostics',
       'ui.diagnostics-upload',
       'ui.dialog',

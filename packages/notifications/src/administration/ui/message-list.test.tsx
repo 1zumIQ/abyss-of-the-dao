@@ -278,7 +278,7 @@ describe('personal notifications', () => {
       name: t('selectMessage', { title: legacy.title, recipient: t('unknownRecipient') }),
     }));
     fireEvent.click(within(screen.getByRole('region', { name: t('selection') })).getByRole('button', { name: t('retractAction') }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: t('retractHeading', { count: '1' }) }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: t('retractHeadingOne') }))
       .getByRole('button', { name: t('retract') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const posts = calls.filter((call) => call.method === 'POST');

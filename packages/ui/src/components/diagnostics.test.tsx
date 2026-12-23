@@ -20,14 +20,14 @@ describe('copy diagnostics button', () => {
     vi.stubGlobal('navigator', { clipboard: { writeText: async (value: string) => { copied = value; } } });
     const view = render(<CopyDiagnosticsButton report={report} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
-    expect(await screen.findByRole('button', { name: 'Copied. Copy error again.' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
+    expect(await screen.findByRole('button', { name: 'Copied. Copy diagnostics again.' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('Copied. Include it when reporting.');
     expect(copied).toBe(report);
 
     view.rerender(<CopyDiagnosticsButton report={nextReport} />);
     expect(screen.getByRole('status').textContent).toBe('');
-    fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
     await screen.findByRole('button', { name: /^Copied/u });
     expect(copied).toBe(nextReport);
   });
@@ -40,8 +40,8 @@ describe('copy diagnostics button', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     render(<CopyDiagnosticsButton report={report} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
-    const retry = await screen.findByRole('button', { name: 'Copy failed. Try again.' });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
+    const retry = await screen.findByRole('button', { name: 'Copy failed. Retry' });
     expect(document.body.textContent).not.toContain('Private clipboard failure');
     fireEvent.click(retry);
 
@@ -55,7 +55,7 @@ describe('copy diagnostics button', () => {
     render(<CopyDiagnosticsButton report={report} />);
     expect(screen.queryByRole('textbox')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
     const manual = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Diagnostic report' });
 
     expect(manual.value).toBe(report);
@@ -69,7 +69,7 @@ describe('copy diagnostics button', () => {
     Object.defineProperty(document, 'execCommand', { configurable: true, value: () => true });
     render(<CopyDiagnosticsButton report={report} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
 
     expect(await screen.findByRole('button', { name: /^Copied/u })).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
@@ -82,11 +82,11 @@ describe('copy diagnostics button', () => {
     vi.stubGlobal('navigator', { clipboard: { writeText: () => pendingCopy } });
     const view = render(<CopyDiagnosticsButton report={report} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
     view.rerender(<CopyDiagnosticsButton report={nextReport} />);
     await act(async () => { finishCopy(); });
 
-    expect(screen.getByRole('button', { name: 'Copy error' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('');
   });
 
@@ -105,7 +105,7 @@ describe('diagnostics disclosure', () => {
     fireEvent.click(screen.getByText('Diagnostics'));
     expect(screen.getByText(/render_root/u).textContent).toBe(report);
     fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
-    await screen.findByRole('button', { name: 'Copy failed. Try again.' });
+    await screen.findByRole('button', { name: 'Copy failed. Retry' });
     expect(screen.getByRole('status').textContent).toContain('to copy it');
     expect(screen.queryByRole('textbox')).toBeNull();
   });

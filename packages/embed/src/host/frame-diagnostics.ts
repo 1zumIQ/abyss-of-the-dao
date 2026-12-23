@@ -86,7 +86,7 @@ export function createEmbedFrameDiagnostics(
   const ipCheck = document.createElement('img');
   ipCheck.className = 'c-dao-modal-frame__ip-check';
   ipCheck.src = EMBED_IP_CHECK_URL;
-  ipCheck.alt = 'ip-check';
+  ipCheck.alt = copy.ipCheckAlt;
   ipCheck.width = 259;
   ipCheck.height = 20;
   ipCheck.referrerPolicy = 'no-referrer';

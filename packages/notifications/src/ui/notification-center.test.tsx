@@ -282,7 +282,7 @@ describe('Notification center', () => {
     fireEvent.click(await screen.findByRole('button', { name: t('dismiss', { title: 'Authored notification' }) }));
     await screen.findByText(t('dismissed'));
     await switchLocale('zh');
-    expect(screen.getByText('已隐藏通知。')).toBeTruthy();
+    expect(screen.getByText('已隐藏通知')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '撤销' }));
     await waitFor(() => expect(restore.request).toBeDefined());
     expect(screen.getByText('恢复中…')).toBeTruthy();
@@ -290,9 +290,9 @@ describe('Notification center', () => {
     expect(screen.getByText(t('restoring'))).toBeTruthy();
     restore.release(failed ? fakeReply.error('UNAVAILABLE') : undefined);
     // A server error does not prove the Undo was not saved; the list decides.
-    expect(await screen.findByText(failed ? 'Couldn’t confirm restoring. The list shows the actual state.' : 'Restored.')).toBeTruthy();
+    expect(await screen.findByText(failed ? 'Couldn’t confirm restoring. The list shows the current state.' : 'Restored')).toBeTruthy();
     await switchLocale('zh');
-    expect(screen.getByText(failed ? '未能确认是否已恢复，列表显示实际状态。' : '已恢复通知。')).toBeTruthy();
+    expect(screen.getByText(failed ? '未能确认是否已恢复，列表显示当前状态。' : '已恢复通知')).toBeTruthy();
     expect(screen.queryByText(t('restoring'))).toBeNull();
   });
 
@@ -309,8 +309,8 @@ describe('Notification center', () => {
     await waitFor(() => expect(restore.request).toBeDefined());
     restore.release(failed ? fakeReply.error('UNAVAILABLE') : undefined);
     await screen.findByText(failed
-      ? 'Couldn’t confirm restoring. The list shows the actual state.'
-      : 'Restored.');
+      ? 'Couldn’t confirm restoring. The list shows the current state.'
+      : 'Restored');
     fireEvent.click(within(screen.getByRole(failed ? 'alertdialog' : 'dialog', { hidden: true })).getByLabelText(tUi('close')));
     dismissal.release(fakeReply.error('UNAVAILABLE'));
     await act(() => server.flush());
@@ -344,7 +344,7 @@ describe('Notification center', () => {
     await waitFor(() => expect(dismissal.request).toBeDefined());
     dismissal.release(fakeReply.error('UNAVAILABLE'));
     await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
-    expect((await screen.findAllByText(/Couldn’t confirm hiding/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Couldn’t confirm dismissing/)).length).toBeGreaterThan(0);
     await advance(500);
     expect(screen.queryByRole('button', { name: t('view') })).toBeNull();
     expect(screen.queryByText(item.title)).toBeNull();
@@ -727,7 +727,7 @@ describe('Notification center', () => {
 
     fireEvent.click(screen.getByRole('button', { name: t('submit') }));
 
-    expect(await screen.findByText(/Couldn’t confirm your vote\./u)).toBeTruthy();
+    expect(await screen.findByText(/Couldn’t confirm vote\./u)).toBeTruthy();
     // The reread returned the same saved choices (none); the unsaved draft is gone.
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', false));
   });
@@ -745,11 +745,11 @@ describe('Notification center', () => {
     fireEvent.click(screen.getByRole('button', { name: t('submit') }));
 
     expect(await screen.findByText(/or reload the poll/u)).toBeTruthy();
-    expect(screen.queryByText(/saved choices are shown/u)).toBeNull();
+    expect(screen.queryByText(/saved choices are shown/iu)).toBeNull();
     offline = false;
     fireEvent.click(screen.getByRole('button', { name: t('reloadPoll') }));
 
-    expect(await screen.findByText(/saved choices are shown/u)).toBeTruthy();
+    expect(await screen.findByText(/saved choices are shown/iu)).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', false));
   });
 
