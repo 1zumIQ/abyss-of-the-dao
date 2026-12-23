@@ -6,6 +6,7 @@ import * as Effect from 'effect/Effect';
 import { getPath } from 'sentry';
 import { z } from 'zod';
 
+import { awaitCommand } from '@daoyuan/cli/command';
 import { readOptionalEnvironmentFile, type Target } from '@daoyuan/cli/target';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
@@ -108,7 +109,7 @@ export const readSentryUploadConfiguration: (
   return configuration;
 }));
 
-/** The end of a failed command's captured output kept in its error. */
+/** The end of a captured command's output kept for its failure. */
 const CAPTURED_OUTPUT_CHARS = 4_000;
 
 /**
@@ -120,13 +121,14 @@ const CAPTURED_OUTPUT_CHARS = 4_000;
  * With a configuration, the CLI uses exactly that token, organization and
  * project: `SENTRY_FORCE_ENV_TOKEN` keeps a stored `sentry auth login` from
  * replacing the token. The CLI's usage telemetry and update check stay off.
- * `'inherit'` streams the CLI's output to this process; `'capture'` keeps it,
- * and a failure's error ends with what the command printed.
+ * `'inherit'` streams the CLI's output to this process. A function receives
+ * what a failed command printed, which stays out of the error: it can quote
+ * Sentry's answer.
  */
 const runSentryCli = Effect.fn('cli.sentry.run-cli')(function* (
   args: readonly string[],
   configuration: SentryUploadConfiguration | null,
-  output: 'inherit' | 'capture',
+  output: 'inherit' | ((printed: string) => void),
 ) {
   const override = process.env.SENTRY_BINARY_PATH;
   const [command, commandArgs] = override === undefined || override === ''
@@ -143,33 +145,19 @@ const runSentryCli = Effect.fn('cli.sentry.run-cli')(function* (
     SENTRY_CLI_NO_TELEMETRY: '1',
     SENTRY_CLI_NO_UPDATE_CHECK: '1',
   };
-  yield* Effect.callback<void, unknown>((resume) => {
-    const child = spawn(command, commandArgs, {
-      env: environment,
-      stdio: output === 'inherit' ? ['ignore', 'inherit', 'inherit'] : ['ignore', 'pipe', 'pipe'],
-    });
-    let printed = '';
-    const keep = (chunk: Buffer) => {
-      printed = `${printed}${chunk.toString('utf8')}`.slice(-CAPTURED_OUTPUT_CHARS);
-    };
-    child.stdout?.on('data', keep);
-    child.stderr?.on('data', keep);
-    child.once('error', (error) => {
-      resume(Effect.fail(error));
-    });
-    child.once('close', (code, signal) => {
-      if (code === 0) {
-        resume(Effect.void);
-        return;
-      }
-      const status = signal ?? `exit ${code}`;
-      resume(Effect.fail(new Error(`sentry ${args.slice(0, 2).join(' ')} failed (${status})${printed.trim() === '' ? '' : `: ${printed.trim()}`}`)));
-    });
-    // An interrupted publication stops the CLI instead of leaving it running.
-    return Effect.sync(() => {
-      child.kill();
-    });
+  const child = spawn(command, commandArgs, {
+    env: environment,
+    stdio: output === 'inherit' ? ['ignore', 'inherit', 'inherit'] : ['ignore', 'pipe', 'pipe'],
   });
+  let printed = '';
+  const keep = (chunk: Buffer) => {
+    printed = `${printed}${chunk.toString('utf8')}`.slice(-CAPTURED_OUTPUT_CHARS);
+  };
+  child.stdout?.on('data', keep);
+  child.stderr?.on('data', keep);
+  yield* awaitCommand(child, `sentry ${args.slice(0, 2).join(' ')}`).pipe(
+    Effect.tapError(() => Effect.sync(() => { if (output !== 'inherit') output(printed); })),
+  );
 });
 
 const javascriptFile = /\.(?:c|m)?js$/u;
@@ -200,7 +188,7 @@ export const prepareSentrySourceMaps: (
   if (!artifacts.some(file => file.name.endsWith('.map'))) {
     return yield* Effect.fail(new Error('Sentry source maps are missing from the selected build'));
   }
-  yield* runSentryCli(['sourcemap', 'inject', artifactDirectory], null, 'capture');
+  yield* runSentryCli(['sourcemap', 'inject', artifactDirectory], null, (printed) => { process.stderr.write(printed); });
   for (const file of artifacts) {
     if (!javascriptFile.test(file.name) && !(options.retainSourceMaps && file.name.endsWith('.map'))) continue;
     const source = join(file.parentPath, file.name);
@@ -239,14 +227,20 @@ export const recordSentryRelease: (
   const deployedAt = options.deployedAt?.toISOString();
   const release = `${configuration.org}/${version}`;
   const run = (args: readonly string[]) => runSentryCli(args, configuration, 'inherit');
+  let refusal = '';
   const keepCommits = options.keepExistingCommits === true && (yield* runSentryCli(
     ['release', 'view', release, '--json'],
     configuration,
-    'capture',
+    (printed) => { refusal = printed; },
   ).pipe(
     Effect.as(true),
-    // A release Sentry cannot show has no commits to keep, so they are set as for a new release.
-    Effect.orElseSucceed(() => false),
+    // The CLI exits alike for every HTTP status, so only its text tells a missing release, which has
+    // no commits to keep, from a refused or unavailable Sentry.
+    Effect.catch((error) => {
+      if (refusal.includes('404 Not Found')) return Effect.succeed(false);
+      process.stderr.write(refusal);
+      return Effect.fail(error);
+    }),
   ));
   yield* run(['release', 'create', release, '--project', configuration.project]);
   if (commit === null) {

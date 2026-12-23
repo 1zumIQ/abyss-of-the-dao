@@ -20,7 +20,8 @@ let invocations: string;
 
 /**
  * A stand-in `sentry` executable that records each invocation's arguments and
- * the environment it ran with. `release view` exits with `SENTRY_STUB_VIEW_EXIT`.
+ * the environment it ran with. `release view` fails with the
+ * status text in `SENTRY_STUB_VIEW_STATUS`, and like the CLI exits 30 for each of them.
  */
 beforeEach(async () => {
   const directory = await mkdtemp(join(tmpdir(), 'sentry-release-'));
@@ -31,7 +32,7 @@ beforeEach(async () => {
     '#!/bin/sh',
     `printf '%s\\n' "$*" >> '${invocations}'`,
     `printf '%s\\n' "$SENTRY_ORG/$SENTRY_PROJECT $SENTRY_AUTH_TOKEN force=$SENTRY_FORCE_ENV_TOKEN no-telemetry=$SENTRY_CLI_NO_TELEMETRY" > '${invocations}.environment'`,
-    'if [ "$1 $2" = "release view" ]; then exit "${SENTRY_STUB_VIEW_EXIT:-0}"; fi',
+    `if [ "$1 $2" = "release view" ] && [ -n "$SENTRY_STUB_VIEW_STATUS" ]; then echo "Error: Failed to get release: $SENTRY_STUB_VIEW_STATUS" >&2; exit 30; fi`,
   ].join('\n'));
   await chmod(binary, 0o755);
   vi.stubEnv('SENTRY_BINARY_PATH', binary);
@@ -65,9 +66,19 @@ describe('Sentry producer release attribution', () => {
     expect((await sentryInvocations()).at(-1)).toBe(`release deploy mayuworld/${RELEASE} preview`);
 
     await writeFile(invocations, '');
-    vi.stubEnv('SENTRY_STUB_VIEW_EXIT', '1');
+    vi.stubEnv('SENTRY_STUB_VIEW_STATUS', '404 Not Found');
     await recordSentryRelease(configuration, RELEASE, 'preview', { commit: COMMIT, keepExistingCommits: true });
     expect(await setCommits()).toHaveLength(1);
+  });
+
+  it('changes nothing when Sentry cannot say whether the release exists', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    vi.stubEnv('SENTRY_STUB_VIEW_STATUS', '403 Forbidden');
+    await expect(recordSentryRelease(configuration, RELEASE, 'preview', { commit: COMMIT, keepExistingCommits: true }))
+      .rejects.toMatchObject({ end: { reason: 'exited', exitCode: 30 } });
+    expect(await sentryInvocations()).toHaveLength(1);
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('403 Forbidden'));
+    stderr.mockRestore();
   });
 
   it('records a dirty publication without falsely associating HEAD as its source', async () => {
@@ -91,7 +102,7 @@ describe('Sentry producer release attribution', () => {
   it('stops on a failed command, naming it', async () => {
     await writeFile(join(invocations, '..', 'sentry'), '#!/bin/sh\nexit 3\n');
     await expect(recordSentryRelease(configuration, RELEASE, 'preview', { commit: COMMIT }))
-      .rejects.toThrow('sentry release create failed (exit 3)');
+      .rejects.toMatchObject({ command: 'sentry release create', end: { reason: 'exited', exitCode: 3 } });
   });
 
   it('rejects source metadata from another build before publication', async () => {
