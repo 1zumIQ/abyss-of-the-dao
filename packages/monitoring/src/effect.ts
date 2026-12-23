@@ -17,11 +17,12 @@ function recordPhase(cause: Cause.Cause<unknown>, phase: string, durationMs: num
   }
 }
 
-/** The attributes the work gave its phase's span with `Effect.annotateCurrentSpan`. */
-function spanAttributes({ attributes }: Tracer.Span): OperationAttributes {
-  return Object.fromEntries([...attributes].filter((entry): entry is [string, OperationAttributes[string]] => (
+/** The attributes the work gave its phase's span with `Effect.annotateCurrentSpan`, if any. */
+function spanAttributes({ attributes }: Tracer.Span): OperationAttributes | undefined {
+  const stated = [...attributes].filter((entry): entry is [string, OperationAttributes[string]] => (
     ['string', 'number', 'boolean'].includes(typeof entry[1])
-  )));
+  ));
+  return stated.length === 0 ? undefined : Object.fromEntries(stated);
 }
 
 /** The key Effect's fiber evaluates a primitive by, as `Tracer.EffectPrimitive` declares it. */
