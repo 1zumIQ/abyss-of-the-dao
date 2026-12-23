@@ -485,9 +485,9 @@ describe('Settings › Migration section', () => {
     // Met while draining the binding's own save, after its readback, the
     // binding may have taken effect, so the notice never says it was not written.
     it.each([
-      { origin: 'settings-save-pending', checkpoint: 'settings-admission', shown: /wait until Tavern finishes saving/iu, hidden: /reload Tavern/iu },
-      { origin: 'settings-save-indeterminate', checkpoint: 'settings-admission', shown: /reload Tavern/iu, hidden: /wait until Tavern finishes saving/iu },
-      { origin: 'settings-save-indeterminate', checkpoint: 'settings-receipt', shown: /whether it took effect is unknown.*reload Tavern/iu, hidden: /nothing was written/iu },
+      { origin: 'settings-save-pending', checkpoint: 'settings-admission', shown: /wait until Tavern finishes saving/iu, hidden: /refresh Tavern/iu },
+      { origin: 'settings-save-indeterminate', checkpoint: 'settings-admission', shown: /refresh Tavern/iu, hidden: /wait until Tavern finishes saving/iu },
+      { origin: 'settings-save-indeterminate', checkpoint: 'settings-receipt', shown: /whether it took effect is unknown.*refresh Tavern/iu, hidden: /nothing was written/iu },
     ] as const)('says how to clear a repair refused by a $origin settings save at $checkpoint', async ({
       origin, checkpoint, shown, hidden,
     }) => {

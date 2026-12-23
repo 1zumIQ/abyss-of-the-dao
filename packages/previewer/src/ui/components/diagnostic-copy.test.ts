@@ -221,7 +221,7 @@ describe('diagnostic finding copy from projected relations', () => {
     expect(relationsText(projection)).toContainEqual(expect.stringMatching(
       /Realm MOD v1\.0\.0 requires .*Core.*\^5\.4\.0.*card component daoyuan\.realm\.xuantian.*Core/u,
     ));
-    expect(relationsText(projection, 'zh')).toContainEqual(expect.stringMatching(/卡片组件 daoyuan\.realm\.xuantian/u));
+    expect(relationsText(projection, 'zh')).toContainEqual(expect.stringMatching(/角色卡组件 daoyuan\.realm\.xuantian/u));
   });
 
   it('names the signed injection component and the DLC it means before that DLC is selected', () => {
@@ -406,7 +406,7 @@ describe('diagnostic finding copy', () => {
     expect(english).toContain('Change versions, restore required items, or adjust the selection.');
     const chinese = findingsText(fixture, 'zh');
     expect(chinese).toContain('春日主题包 v1.0.0 需要夜间主题包满足 ^2.0.0，但夜间主题包已准备移除。');
-    expect(chinese).toContain('未识别的扩展在当前锁定、移除和版本要求下没有可选版本。');
+    expect(chinese).toContain('未识别的扩展在当前固定、移除和版本要求下没有可选版本。');
   });
 
   it('names each finding with its user-facing category and the content it affects', () => {
