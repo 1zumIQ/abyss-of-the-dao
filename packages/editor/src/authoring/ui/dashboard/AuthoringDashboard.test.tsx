@@ -44,23 +44,6 @@ vi.mock('@daoyuan/ui/window-virtualizer', () => ({
   }),
 }));
 
-// SWR's mutate resolves even when a revalidation fetch fails, so a failed list
-// refresh after a committed deletion cannot be produced through the network.
-// This lets one test reach that branch; every other test uses SWR unchanged.
-const projection = vi.hoisted(() => ({ refreshFails: false }));
-vi.mock('swr', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('swr')>();
-  return {
-    ...actual,
-    useSWRConfig: () => {
-      const config = actual.useSWRConfig();
-      return projection.refreshFails
-        ? { ...config, mutate: () => Promise.reject(new Error('offline')) }
-        : config;
-    },
-  };
-});
-
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
 const authoring = (key: keyof typeof authoringMessages.en) =>
@@ -266,7 +249,6 @@ let server: ReturnType<typeof createPackageServer>;
 beforeEach(() => {
   navigation.push.mockReset();
   navigation.refresh.mockReset();
-  projection.refreshFails = false;
   server = createPackageServer();
   vi.stubGlobal('fetch', server.fetch);
 });
@@ -689,10 +671,7 @@ describe('AuthoringDashboard package actions', () => {
     });
   });
 
-  it('reports a committed deletion whose list refresh failed as committed', async () => {
-    projection.refreshFails = true;
-    // The list read that failed is reported beside the committed deletion.
-    const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('says a row the list still has after its deletion is gone', async () => {
     render(<DashboardHarness dashboard={dashboardOf(dashboardPackage({}))} />);
     const dialog = await openDeleteDialog();
 
@@ -703,7 +682,6 @@ describe('AuthoringDashboard package actions', () => {
     const report = screen.getByText(/delete_unpublished_package/u);
     expect(report).toHaveTextContent('committed');
     expect(report).toHaveTextContent(packageId);
-    expect(reported).toHaveBeenCalledOnce();
   });
 
   describe.each([

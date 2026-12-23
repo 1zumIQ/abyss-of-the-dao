@@ -16,7 +16,6 @@ import type {
   WorkshopAuthoringDashboardPackageV1,
 } from '@daoyuan/editor/authoring/domain';
 import { packagePageRoute } from '@daoyuan/registry/domain/presentation';
-import { refreshWorkshopProjection } from '@daoyuan/workshop-client/shell/client-http';
 import {
   NavigationLink,
 } from '@daoyuan/workshop-client/shell/NavigationLink';
@@ -37,8 +36,7 @@ import {
   getSubmissionRejection,
 } from '../api/packages';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails } from '../failures';
-import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
+import { authoringNoticeDetails, presentAuthoringFailureNotice, settleAuthoringFailures, type AuthoringFailureNotice } from '../failures';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -52,8 +50,7 @@ import {
 import { formatAbsoluteTime, formatRelativeTime } from '@daoyuan/release-presentation/domain/format-time';
 import { authoringDataInvalidations } from '../data-keys';
 
-type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en; operation: string }>
-  | Readonly<{ messageKey: keyof typeof messages.en; details?: WorkshopFailureDetailsData }>;
+type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
 type PendingAction = 'next_version' | 'revise' | 'delete' | null;
 
@@ -109,11 +106,8 @@ export function PackageActions({ item, disabled = false, canDelete = true }: Pac
   }
   const [deleteError, setDeleteError] = useState<FailureMessage | null>(null);
   const renderedDeleteError = presentAuthoringFailureNotice(deleteError, messages, locale);
-  const failureDetails = (failure: FailureMessage | null) => failure === null ? null
-    : 'error' in failure ? workshopAuthoringFailureDetails(failure.error, failure.operation)
-      : failure.details ?? null;
-  const messageDetails = failureDetails(message);
-  const deleteDetails = failureDetails(deleteError);
+  const messageDetails = authoringNoticeDetails(message, 'create_next_version');
+  const deleteDetails = authoringNoticeDetails(deleteError, 'delete_unpublished_package');
   const [copied, setCopied] = useState(false);
   const [showProfileId, setShowProfileId] = useState(false);
 
@@ -140,9 +134,9 @@ export function PackageActions({ item, disabled = false, canDelete = true }: Pac
           (clientRequestId) => createNextVersionDraft(packageRecordId, clientRequestId),
         ));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
-          setMessage({ error, fallbackKey: "dashboardpackageactions.theEditorCouldNotBeOpened", operation: 'create_next_version' });
+          setMessage({ error, fallbackKey: "dashboardpackageactions.theEditorCouldNotBeOpened" });
         })),
         Effect.ensuring(Effect.sync(() => {
           setPending(null);
@@ -163,7 +157,7 @@ export function PackageActions({ item, disabled = false, canDelete = true }: Pac
           rejectionDetails.revisionCasToken,
         )));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setMessage({ error, fallbackKey: "dashboardpackageactions.aRevisionDraftCouldNotBeCreated", operation: 'create_rejected_revision' });
         })),
@@ -182,22 +176,19 @@ export function PackageActions({ item, disabled = false, canDelete = true }: Pac
       yield* Effect.gen(function* () {
         yield* awaitPort(deleteUnpublishedPackage(item.packageRecordId));
         setDeleteOpen(false);
-        const refreshed = yield* awaitPort(refreshWorkshopProjection(() => Promise.all(
-          authoringDataInvalidations.packageChanged()
-            .map((key) => mutate(key)),
-        )));
-        if (!refreshed.ok) {
-          // The deletion committed; only the list refresh failed.
-          setMessage({
-            messageKey: "dashboardpackageactions.theWorkWasDeletedButTheWorkListCould",
-            details: { operation: 'delete_unpublished_package', stage: 'refresh', outcome: 'committed' },
-          });
-        }
+        yield* awaitPort(Promise.all(authoringDataInvalidations.packageChanged().map((key) => mutate(key))));
+        // A list that could be read again no longer has this row. SWR answers a
+        // failed read too: the list then shows that failure and is outdated, and
+        // the row it kept says its work is gone.
+        setMessage({
+          messageKey: "dashboardpackageactions.theWorkWasDeletedButTheWorkListCould",
+          details: { operation: 'delete_unpublished_package', stage: 'refresh', outcome: 'committed' },
+        });
         setPending(null);
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
-          setDeleteError({ error, fallbackKey: "dashboardpackageactions.theWorkCouldNotBeDeleted", operation: 'delete_unpublished_package' });
+          setDeleteError({ error, fallbackKey: "dashboardpackageactions.theWorkCouldNotBeDeleted" });
           setPending(null);
         })),
       );
