@@ -59,10 +59,16 @@ describe('browser DPoP consumer adapter', () => {
     const unsupported = await port.createKey();
     expect(unsupported.kind === 'success' && 'privateKeySeed' in unsupported.value.key).toBe(true);
     generateKey.mockRejectedValueOnce(new DOMException('private device error', 'OperationError'));
-    await expect(port.createKey()).resolves.toEqual({
+    const failed = await port.createKey();
+    expect(failed).toMatchObject({
       kind: 'failure',
-      failure: { kind: 'terminal', stage: 'credential-establishment', reason: 'invalid-credential' },
+      failure: {
+        kind: 'terminal', stage: 'credential-establishment', reason: 'invalid-credential',
+        diagnostics: { error: { _tag: 'CryptoOperationError', operation: 'generate-key', reason: 'CRYPTO_OPERATION_FAILED' } },
+      },
     });
+    // The operation is evidence; the browser's own text is not ours to report.
+    expect(failed.kind === 'failure' && failed.failure.diagnostics?.error).not.toHaveProperty('cause');
   });
 
   it('does not sign with a native key where native signing is missing', async () => {

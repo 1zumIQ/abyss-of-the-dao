@@ -11,6 +11,7 @@ import {
   verifyDpopGrant,
   verifyDpopGrantExchangeProof,
   type DpopConsumerReplayPort,
+  type DpopServiceUnavailable,
   type DpopTokenKeyConfig,
 } from '@daoyuan/auth/server/dpop-consumer';
 import type { AuthOriginRuntimeConfig } from '@daoyuan/auth/session/config';
@@ -40,16 +41,13 @@ export const exchangeDpopConsumerToken = Effect.fn('auth.exchange-dpop-consumer-
     admitSiteRequest: SiteRequestLimiter;
   }>,
   now: Date = new Date(),
-): Effect.fn.Return<DpopTokenExchangeResult, unknown> {
+): Effect.fn.Return<DpopTokenExchangeResult, DpopServiceUnavailable> {
   const proof = readDpopProofHeader(request);
   if (!proof) return { kind: 'error', error: 'invalid-dpop-proof' };
 
-  const grant = yield* verifyDpopGrant(
-    input.grant,
-    config,
-    { now: () => now },
-  );
-  if (!grant) return { kind: 'error', error: 'reauth-required' };
+  const grantVerification = yield* verifyDpopGrant(input.grant, config, { now: () => now });
+  if (grantVerification.kind === 'rejected') return { kind: 'error', error: 'reauth-required' };
+  const { grant } = grantVerification;
 
   const policy = getDpopConsumerPolicy(input.consumerPolicyId);
 
@@ -62,10 +60,7 @@ export const exchangeDpopConsumerToken = Effect.fn('auth.exchange-dpop-consumer-
     replay,
     clock: { now: () => now },
   });
-  if (proofVerification.kind === 'unavailable') {
-    return { kind: 'error', error: 'service-unavailable', cause: proofVerification.cause };
-  }
-  if (proofVerification.kind === 'invalid') {
+  if (proofVerification.kind === 'rejected') {
     return { kind: 'error', error: 'invalid-dpop-proof' };
   }
   if (!grant.consumerPolicyIds.includes(input.consumerPolicyId)) {
@@ -101,4 +96,6 @@ export const exchangeDpopConsumerToken = Effect.fn('auth.exchange-dpop-consumer-
       ...token,
     },
   };
-});
+}, Effect.catch((cause) => Effect.succeed<DpopTokenExchangeResult>({
+  kind: 'error', error: 'service-unavailable', cause,
+})));

@@ -4,6 +4,8 @@ import * as FiberHandle from 'effect/FiberHandle';
 import * as Scope from 'effect/Scope';
 
 import { reportDefect } from '@daoyuan/effect-kit/defect';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
+import { readFailureKind } from '@daoyuan/effect-kit/failure-run';
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import type { AuthMessageKey } from './messages';
@@ -45,6 +47,7 @@ import type {
   AuthDpopPersistentCredential,
   AuthDpopPersistentState,
   AuthDpopKeyHandle,
+  AuthDpopStorageFailure,
   AuthHttpResult,
   AuthPopupHandle,
   BrowserAuthPorts,
@@ -222,6 +225,17 @@ function unexpectedFailure(
   };
 }
 
+/** What a credential store that could not answer means for auth; a bug in its code never reads as an unavailable store. */
+function storageFailure({ cause }: Partial<AuthDpopStorageFailure> = {}): AuthAdapterFailure {
+  if (readFailureKind(cause) === 'defect') return unexpectedFailure('credential-storage', cause);
+  return {
+    kind: 'terminal',
+    stage: 'credential-storage',
+    reason: 'storage-unavailable',
+    ...(cause === undefined ? {} : { diagnostics: { error: cause } }),
+  };
+}
+
 function sessionFailure(outcome: Exclude<SessionLoadOutcome, { kind: 'authenticated' }>) {
   switch (outcome.kind) {
     case 'failure':
@@ -292,6 +306,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     (session: AuthenticatedSession | undefined) => void
   >();
   readonly #onFailure: BrowserAuthFacadeOptions['onFailure'];
+  /** Failures already given to the reporter: a login can end with one a session read reported. */
+  readonly #notifiedFailures = new WeakSet<AuthAdapterFailure>();
   /** A broken reporter throws on every failure, so the facade reports it once. */
   #reporterDefectReported = false;
   readonly #loginResultListeners = new Set<(result: BrowserAuthLoginResult) => void>();
@@ -635,7 +651,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         const persistent = yield* portStep(() => this.#refreshPersistentDpopState());
         const interrupted = this.#consumerRequirementInterruption(requirement);
         if (interrupted) return interrupted;
-        if ('kind' in persistent) return this.#consumerFailure(persistent);
+        if ('kind' in persistent) {
+          this.#notifyFailure(persistent);
+          return this.#consumerFailure(persistent);
+        }
         const authorization = this.#persistentConsumerAuthorization(consumerPolicyId);
         if (authorization) {
           return { kind: 'authorized', authorization };
@@ -726,9 +745,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         void this.#runLoginPreflight(flow, attempt, meta, consumerPolicyId, null, storage.granted);
       }
     });
-    fork(awaitPort(requested).pipe(Effect.catch(() => Effect.sync(() => {
+    fork(awaitPort(requested).pipe(Effect.catch((error) => Effect.sync(() => {
       if (flow.isActive()) flow.fail({
-        kind: 'terminal', stage: 'capability-probe', reason: 'storage-unavailable',
+        kind: 'terminal', stage: 'capability-probe', reason: 'storage-unavailable', diagnostics: { error },
       });
     }))), { runner: this.#runner });
   }
@@ -871,7 +890,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           if (!isCurrent()) return superseded();
           if (cleared.kind === 'failure') {
             if (rejectedGeneration) this.#rejectPersistentDpopGeneration(rejectedGeneration);
-            return failed(this.#storageFailure());
+            return failed(storageFailure(cleared));
           }
           this.#adoptPersistentDpopState(cleared.state);
           // Other tabs adopt the cleared DPoP state now, but still read a valid
@@ -898,7 +917,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         this.#ports.sessionBroadcast.broadcast();
         return { kind: 'success' } as const;
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        failWithRecordedDefects,
         Effect.catch((error) => Effect.gen({ self: this }, function* () {
           return isCurrent() ? failed(unexpectedFailure('session-confirmation', error)) : superseded();
         })),
@@ -976,6 +995,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     requirement: ConsumerRequirement,
   ): Promise<Extract<BrowserAuthConsumerResult, { kind: 'failure' | 'superseded' }>> {
     return runPromise(Effect.gen({ self: this }, function* () {
+      // The wait fails only when the requirement ends first, which supersedes its deadline.
       const waited = yield* Effect.result(portStep(() => this.#delay(
         AUTH_PREFLIGHT_TIMEOUT_MS,
         requirement.controller.signal,
@@ -1106,11 +1126,12 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       let boundAttempt: BoundDpopAttemptEnvelope;
       try {
         boundAttempt = encodeBoundDpopAttempt(binding);
-      } catch {
+      } catch (error) {
         flow.fail({
           kind: 'terminal',
           stage: 'attempt-create',
           reason: 'invalid-request',
+          diagnostics: { error },
         });
         return;
       }
@@ -1173,13 +1194,14 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           if (restored.kind !== 'failure') {
             this.#adoptPersistentDpopState(restored.state);
           } else {
+            this.#notifyFailure(storageFailure(restored));
             this.#dropDpopMemory();
           }
         }
         return;
       }
       if (installed.kind === 'failure') {
-        flow.fail(this.#storageFailure());
+        flow.fail(storageFailure(installed));
         return;
       }
       if (installed.kind === 'superseded') {
@@ -1209,7 +1231,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         authorization,
       });
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => {
         if (!flow.isActive() || flow.signal.aborted || isAbortError(error)) return;
         flow.fail(unexpectedFailure('result-poll', error));
@@ -1329,8 +1351,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   #waitForLoginGesture(attempt: RelayAttempt, navigate: () => boolean): Effect.Effect<boolean> {
     const { flow } = attempt;
     return Effect.callback<boolean>((resume) => {
-      const resolve = (navigated: boolean) => resume(Effect.succeed(navigated));
-      const cancelled = () => resolve(false);
+      const cancelled = () => resume(Effect.succeed(false));
       flow.signal.addEventListener('abort', cancelled, { once: true });
       attempt.authorize = () => {
         attempt.authorize = undefined;
@@ -1338,11 +1359,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         // Invoke navigation on the continuation click, before resolving the
         // promise that resumes bound-attempt polling.
         flow.transition('authorizing');
-        try {
-          resolve(navigate());
-        } catch {
-          resolve(false);
-        }
+        // A refused navigation returns false; one that throws is a bug, which fails the flow with it.
+        resume(this.#runner.runSync(Effect.exit(Effect.sync(navigate))));
       };
       this.#setFlow({
         generation: flow.generation,
@@ -1427,8 +1445,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         });
       }
     });
-    fork(awaitPort(attempt.storageAccess).pipe(Effect.catch(() => Effect.sync(() => {
-      if (flow.isActive()) this.#setFlow({
+    fork(awaitPort(attempt.storageAccess).pipe(Effect.catch((error) => Effect.sync(() => {
+      if (!flow.isActive()) return;
+      this.#notifyFailure(unexpectedFailure('capability-probe', error));
+      this.#setFlow({
         generation: flow.generation,
         phase: 'authorizing',
         continuation: 'authorize',
@@ -1524,8 +1544,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         { embedSessionReady: attempt.meta.protocolSurface === 'embed' },
       ));
     }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch(() => Effect.sync(() => {
+      failWithRecordedDefects,
+      Effect.catch((error) => Effect.sync(() => {
+        if (!attempt.flow.isActive() || isAbortError(error)) return;
+        // The flow stays open for another confirmation, so report its cause now.
+        this.#notifyFailure(unexpectedFailure('session-confirmation', error));
         this.#showSessionContinuation(attempt, 'sessionUnconfirmed');
       })),
     )))();
@@ -1567,7 +1590,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         { embedSessionReady: true },
       ));
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => {
         if (!flow.isActive() || flow.signal.aborted || isAbortError(error)) return;
         flow.fail(unexpectedFailure('result-poll', error));
@@ -1680,7 +1703,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         session: sessionOutcome.session,
       });
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => {
         if (!flow.isActive() || flow.signal.aborted || isAbortError(error)) return;
         this.#failSessionConfirmation(flow, unexpectedFailure('session-confirmation', error));
@@ -1757,7 +1780,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         delayMs = Math.min(delayMs * 2, EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS);
       }
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => {
         if (!attempt.flow.isActive() || attempt.flow.signal.aborted || isAbortError(error)) return;
         attempt.flow.fail(unexpectedFailure('result-poll', error));
@@ -1861,7 +1884,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         session: session.session,
       };
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync((): PrimarySessionAdoption => ({
         fallbackSynchronized: false,
         sessionReady: false,
@@ -1895,10 +1918,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   #discoverStorageAccess(): void {
     const lifetime = this.#sessionLifetime.signal;
     fork(portStep(() => this.#ports.storageAccess.query()).pipe(
-      Effect.tap((granted) => Effect.sync(() => {
-        if (!lifetime.aborted && this.#started && this.#isEmbeddedSurface() && granted) {
-          void this.#adoptPrimarySession();
-        }
+      Effect.andThen((granted) => Effect.gen({ self: this }, function* () {
+        if (lifetime.aborted || !this.#started || !this.#isEmbeddedSurface() || !granted) return;
+        // Nobody waits for this adoption, so its failure is reported here.
+        const { failure } = yield* portStep(() => this.#adoptPrimarySession());
+        if (failure) this.#notifyFailure(failure);
       })),
       Effect.catch((error) => Effect.sync(() => {
         // The port resolves false when the browser refuses access, so a
@@ -1968,7 +1992,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       return { kind: 'unauthenticated', reason: confirmed.reason };
     });
     const request: Promise<SessionLoadOutcome> = runPromise(load.pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => {
         if (!signal.aborted && !isAbortError(error)) return Effect.fail(error);
         return Effect.sync((): SessionLoadOutcome => {
@@ -2056,6 +2080,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           // already left this generation holds something newer than the result.
           if (this.#persistentDpopState?.generation === persistent.generation) {
             if (cleared.kind === 'failure') {
+              // The grant stays on this device although the Cookie session replaced it.
+              this.#notifyFailure(storageFailure(cleared));
               this.#rejectPersistentDpopGeneration(persistent.generation);
             } else {
               this.#adoptPersistentDpopState(cleared.state);
@@ -2184,32 +2210,35 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     this.#emitSnapshot();
   }
 
-  #storageFailure(): AuthAdapterFailure {
-    return {
-      kind: 'terminal',
-      stage: 'credential-storage',
-      reason: 'storage-unavailable',
-    };
-  }
-
   #refreshPersistentDpopState(): Promise<
     AuthDpopPersistentState | AuthAdapterFailure
   > {
     if (this.#persistentDpopRead) return this.#persistentDpopRead;
     const reading = this.#ports.dpopStorage.read();
     const read = awaitPort(reading).pipe(Effect.map((result) => {
-      if (result.kind === 'failure') return this.#storageFailure();
+      if (result.kind === 'failure') {
+        const failure = storageFailure(result);
+        // Every page reads the store, and one a browser refuses is ordinary: the login or
+        // logout that needs it reports it. A bug is reported here.
+        if (readFailureKind(result.cause) === 'defect') this.#notifyFailure(failure);
+        return failure;
+      }
       // Logout can discard this read while its IndexedDB transaction finishes.
       // Only the current read may publish credentials back into shared state.
       if (this.#persistentDpopRead !== request) {
-        return this.#persistentDpopState ?? this.#storageFailure();
+        return this.#persistentDpopState ?? storageFailure();
       }
       return this.#adoptPersistentDpopState(result.state);
     }));
     const request: Promise<AuthDpopPersistentState | AuthAdapterFailure> = runPromise(read.pipe(
-      Effect.catchDefect(Effect.fail),
-      // Any storage error, thrown or rejected, reads as unavailable storage.
-      Effect.orElseSucceed(() => this.#storageFailure()),
+      failWithRecordedDefects,
+      // The port answers every storage failure, so anything raised here is a bug. The caller
+      // still gets an answer: it goes on without the credential.
+      Effect.catch((error) => Effect.sync((): AuthAdapterFailure => {
+        const failure = unexpectedFailure('credential-storage', error);
+        this.#notifyFailure(failure);
+        return failure;
+      })),
       // The read above always suspends, so this runs after `request` is assigned.
       Effect.ensuring(Effect.sync(() => {
         if (this.#persistentDpopRead === request) this.#persistentDpopRead = undefined;
@@ -2361,6 +2390,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         }));
         signal.throwIfAborted();
         if (proof.kind === 'failure') {
+          this.#notifyFailure(proof.failure);
           return {
             kind: 'response',
             response: this.#tokenExchangeErrorResponse('service-unavailable'),
@@ -2414,6 +2444,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           const cleared = yield* portStep(() => this.#ports.dpopStorage.clear(generation));
           signal.throwIfAborted();
           if (cleared.kind === 'failure') {
+            this.#notifyFailure(storageFailure(cleared));
             this.#rejectPersistentDpopGeneration(generation);
             return {
               kind: 'response',
@@ -2468,7 +2499,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         method: init.method ?? 'GET',
         url: url.toString(),
       }));
-      if (proof.kind === 'failure') return new Response(null, { status: 503 });
+      if (proof.kind === 'failure') {
+        this.#notifyFailure(proof.failure);
+        return new Response(null, { status: 503 });
+      }
       if (credential.generation !== this.#persistentDpopState?.generation) {
         return new Response(null, { status: 409 });
       }
@@ -2499,8 +2533,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   }
 
   #notifyFailure(failure: AuthAdapterFailure): void {
+    if (!failure.diagnostics || this.#notifiedFailures.has(failure)) return;
+    this.#notifiedFailures.add(failure);
     try {
-      if (failure.diagnostics) this.#onFailure?.(failure);
+      this.#onFailure?.(failure);
     } catch (error) {
       // Diagnostics must not change auth state or its public failure response,
       // so a reporter that throws goes to the page's uncaught-error handler.

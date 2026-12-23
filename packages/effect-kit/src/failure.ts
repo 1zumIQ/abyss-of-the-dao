@@ -1,5 +1,6 @@
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
+import * as Effect from 'effect/Effect';
 
 import { recordFailureRun, type FailureKind } from '@daoyuan/effect-kit/failure-run';
 
@@ -80,4 +81,20 @@ export function recordReport(report: CauseReport): void {
   if (primary === undefined) return;
   recordFailureRun(primary.error, { ...primary, related: others.map(({ error }) => error) });
   for (const failure of others) recordFailureRun(failure.error, failure);
+}
+
+/**
+ * For a boundary that settles every failure inside Effect, such as a step that
+ * classifies it as retryable or terminal: a defect becomes a failure of the
+ * same value, after its kind and the run's other failures are recorded as
+ * every exit from Effect records them. A classifier can then still tell a defect
+ * from a declared failure with `readFailureKind`, and the reporter keeps the
+ * other failures as `related`. A Cause without a defect passes through.
+ */
+export function failWithRecordedDefects<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, unknown, R> {
+  return Effect.catchCauseIf(self, Cause.hasDies, (cause) => Effect.suspend(() => {
+    const report = causeReport(cause);
+    recordReport(report);
+    return Effect.fail(report.primary?.error);
+  }));
 }

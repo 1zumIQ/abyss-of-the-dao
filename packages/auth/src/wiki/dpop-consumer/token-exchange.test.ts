@@ -265,7 +265,24 @@ describe('Wiki DPoP grant exchange', () => {
       CONFIG,
       ports,
       NOW,
-    ))).resolves.toEqual({ kind: 'error', error: 'service-unavailable', cause });
+    ))).resolves.toMatchObject({
+      kind: 'error',
+      error: 'service-unavailable',
+      cause: stage === 'replay' ? { _tag: 'DpopServiceUnavailable', stage: 'auth-replay-store', cause } : cause,
+    });
     if (stage === 'replay') expect(ports.admitSiteRequest).not.toHaveBeenCalled();
+  });
+
+  it('answers a signing key it cannot derive as unavailable, not as a login to repeat', async () => {
+    const value = await fixture();
+    await expect(runPromise(exchangeDpopConsumerToken(
+      request(await proof(value)),
+      { grant: value.grant, consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID },
+      { ...CONFIG, sessionSecret: new Uint8Array(16) },
+      exchangePorts(),
+      NOW,
+    ))).resolves.toMatchObject({
+      kind: 'error', error: 'service-unavailable', cause: { stage: 'auth-token-key', reason: 'key-unavailable' },
+    });
   });
 });

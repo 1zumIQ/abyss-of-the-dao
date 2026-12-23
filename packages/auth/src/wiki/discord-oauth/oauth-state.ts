@@ -19,6 +19,7 @@ import { z } from 'zod';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { declareTokenRejection } from '../../token-rejection';
 import { OAUTH_STATE_TTL_SECONDS } from '@daoyuan/auth/session/config';
 
 export const OAUTH_STATE_SCHEMA_VERSION = 5 as const;
@@ -106,7 +107,7 @@ export const decryptOAuthState = Effect.fn('auth.decrypt-oauth-state')(function*
     audience: OAUTH_STATE_AUDIENCE,
     currentDate: now,
     clockTolerance: 1,
-  }));
+  }), declareTokenRejection);
   if (protectedHeader.typ !== 'daoyuan-oauth-state+jwe') return yield* Effect.fail(new Error('Invalid OAuth state'));
   const state = yield* Effect.try({ try: () => oauthStateCodec.decode(payload).data, catch: (cause) => cause });
   if (normalizeAuthReturnTo(state.returnTo) !== state.returnTo) {

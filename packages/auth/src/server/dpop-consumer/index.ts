@@ -40,8 +40,8 @@ export {
   readDpopProofHeader,
   verifyDpopGrantExchangeProof,
   type DpopConsumerAuthentication,
-  type DpopProofVerification,
 } from './verifier';
+export { DpopServiceUnavailable, type DpopRejectionReason } from './rejection';
 export {
   derivePseudonymousConsumerSubject,
 } from './subject';

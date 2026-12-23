@@ -81,8 +81,9 @@ export function startActiveOperationSpan(
     ...(state.active === undefined ? {} : {
       enter: <X>(work: () => X): X => (state.active === undefined ? work() : state.active.frame.run(work)),
     }),
-    end(failure) {
+    end(failure, settled) {
       const active = state.active;
+      if (active !== undefined && settled !== undefined) active.span.setAttributes(settled);
       if (active !== undefined && failure !== undefined) recordFailure(active.span, failure.error);
       close(state);
     },

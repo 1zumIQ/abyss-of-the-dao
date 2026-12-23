@@ -84,12 +84,12 @@ describe('DPoP consumer access token', () => {
       WIKI_APPLAUSE_CONSUMER_POLICY,
       CONFIG,
       { now: () => NOW },
-    ))).resolves.toBeNull();
+    ))).rejects.toMatchObject({ reason: 'access-token-signature' });
     await expect(runPromise(verifyDpopAccessToken(
       minted.accessToken,
       WIKI_APPLAUSE_CONSUMER_POLICY,
       CONFIG,
       { now: () => new Date(NOW.getTime() + 6 * 60 * 1_000) },
-    ))).resolves.toBeNull();
+    ))).rejects.toMatchObject({ reason: 'access-token-expired' });
   });
 });

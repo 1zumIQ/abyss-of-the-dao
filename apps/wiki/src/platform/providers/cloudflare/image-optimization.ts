@@ -21,7 +21,7 @@ import { createRepeatedFailures } from '@daoyuan/monitoring/repeated-failures';
 
 import { parseBareHttpOriginConfig } from '@/platform/assets/config';
 import { contentLengthExceedsLimit, readBoundedRequestBody } from '@daoyuan/http/request-body';
-import { logWikiServerFailure, logWikiServerWarning } from '@daoyuan/wiki-observability/server';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import { catalogImagePathFromCloudflareSource } from '@/platform/image';
 import { portStep, withDeadlineSignal } from '@daoyuan/effect-kit/ports';
 
