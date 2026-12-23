@@ -6,6 +6,7 @@ import {
   validationExecutionReportMatchesLineage,
   validationReportLineage,
   validationReportMatchesRunCounts,
+  validationCheckStaleReasons,
   validationRunStaleReasons,
 } from './contracts';
 import { legacyValidationSnapshotCodecV3, validationSnapshotCodec } from '@daoyuan/domain/submission/validation-snapshot';
@@ -172,5 +173,14 @@ describe('validation run facts', () => {
     expect(validationRunStaleReasons(facts, {
       revision: 2, rulesetVersion: 'workshop-v2', catalogHash: 'b'.repeat(64), editable: false,
     })).toEqual(['revision_changed', 'ruleset_changed', 'catalog_changed', 'workflow_not_editable']);
+  });
+
+  it('judges unchanged content by its ruleset and catalog alone', () => {
+    const facts = { rulesetVersion: 'workshop-v1', catalogHash: hash };
+
+    expect(validationCheckStaleReasons(facts, facts)).toEqual([]);
+    expect(validationCheckStaleReasons({ ...facts, rulesetVersion: 'workshop-v0' }, facts)).toEqual(['ruleset_changed']);
+    // A report without a recorded catalog cannot be shown to match the current one.
+    expect(validationCheckStaleReasons({ ...facts, catalogHash: null }, facts)).toEqual(['catalog_changed']);
   });
 });

@@ -19,7 +19,6 @@ import {
   reviewQueueReadModelSchemaV1,
   reviewQueueRowSchemaV1,
   reviewSubmissionLineageSchemaV1,
-  reviewValidationStaleReasons,
   type ReviewDecidedItemV1,
   type ReviewDecisionReadModelV1,
   type ReviewDecisionsReadModelV1,
@@ -31,7 +30,11 @@ import {
   type ReviewUnavailableQueueItemV1,
   type WorkshopReviewErrorCode,
 } from '@daoyuan/review/domain';
-import { validationExecutionReportMatchesLineage, validationReportLineage } from '@daoyuan/validation/domain';
+import {
+  validationCheckStaleReasons,
+  validationExecutionReportMatchesLineage,
+  validationReportLineage,
+} from '@daoyuan/validation/domain';
 import {
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
@@ -744,7 +747,7 @@ function verifyQueueRow(row: QueueRow, query: QueueLaneQuery): ReviewQueueRowV1 
     checks: {
       warningCount: row.warningCount,
       infoCount: row.infoCount,
-      staleReasons: reviewValidationStaleReasons(
+      staleReasons: validationCheckStaleReasons(
         { rulesetVersion: row.rulesetVersion, catalogHash: row.reportCatalogHash },
         { rulesetVersion: query.currentRulesetVersion, catalogHash: query.currentCatalogHash },
       ),

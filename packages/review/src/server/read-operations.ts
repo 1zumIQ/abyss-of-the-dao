@@ -6,7 +6,6 @@ import {
   listReviewQueueQuerySchemaV1,
   reviewSubmissionEntryRawTransportSchemaV3,
   reviewSubmissionSectionTransportSchemaV3,
-  reviewValidationStaleReasons,
   WorkshopReviewError,
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
@@ -33,6 +32,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
+import { validationCheckStaleReasons } from '@daoyuan/validation/domain';
 import { readReleaseDiffBaseline } from '@daoyuan/validation/server/release-baseline';
 
 import {
@@ -281,7 +281,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
           throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
         }
         const report = submission.validationReportEnvelope.data;
-        const staleReasons = reviewValidationStaleReasons(report, {
+        const staleReasons = validationCheckStaleReasons(report, {
           rulesetVersion: options.currentRulesetVersion,
           catalogHash: currentCatalog.catalogHash,
         });

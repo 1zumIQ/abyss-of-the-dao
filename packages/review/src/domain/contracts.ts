@@ -28,7 +28,7 @@ import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
 } from '@daoyuan/publication/domain/release-publication';
-import { validationRulesetVersionSchema } from '@daoyuan/validation/domain';
+import { validationCheckStaleReasonSchemaV1, validationRulesetVersionSchema } from '@daoyuan/validation/domain';
 
 export const WorkshopReviewProtocolSchemaVersion = 1 as const;
 const ReviewDecisionSchemaVersion = 1 as const;
@@ -222,22 +222,6 @@ export const reviewQueueItemSchemaV1 = z.strictObject({
   refineOwnerByPackageType(packageType, ownerProfileId, context, ['ownerProfileId']);
 });
 
-export const reviewValidationStaleReasonSchemaV1 = z.enum([
-  'ruleset_changed',
-  'catalog_changed',
-]);
-
-/** Why a frozen submission's checks no longer hold; its content cannot change, so only these can. */
-export function reviewValidationStaleReasons(
-  validated: Readonly<{ rulesetVersion: string; catalogHash: string | null }>,
-  current: Readonly<{ rulesetVersion: string; catalogHash: string }>,
-): z.infer<typeof reviewValidationStaleReasonSchemaV1>[] {
-  const reasons: z.infer<typeof reviewValidationStaleReasonSchemaV1>[] = [];
-  if (validated.rulesetVersion !== current.rulesetVersion) reasons.push('ruleset_changed');
-  if (validated.catalogHash !== current.catalogHash) reasons.push('catalog_changed');
-  return reasons;
-}
-
 const reviewCountSchema = z.number().int().nonnegative().safe();
 
 /**
@@ -254,7 +238,7 @@ export const reviewQueueRowSchemaV1 = z.strictObject({
   checks: z.strictObject({
     warningCount: reviewCountSchema,
     infoCount: reviewCountSchema,
-    staleReasons: z.array(reviewValidationStaleReasonSchemaV1).max(2),
+    staleReasons: z.array(validationCheckStaleReasonSchemaV1).max(2),
   }),
   contents: z.strictObject({
     imageCount: reviewCountSchema,

@@ -52,6 +52,25 @@ export const validationRunStaleReasonSchemaV1 = z.enum([
 
 export type ValidationRunStaleReason = z.infer<typeof validationRunStaleReasonSchemaV1>;
 
+/** The reasons that hold for any checked content, whether or not it can still be edited. */
+export const validationCheckStaleReasonSchemaV1 = validationRunStaleReasonSchemaV1.extract([
+  'ruleset_changed',
+  'catalog_changed',
+]);
+
+type ValidationCheckStaleReason = z.infer<typeof validationCheckStaleReasonSchemaV1>;
+
+/** Why a report's checks no longer hold for unchanged content; one that names no catalog never matches the current one. */
+export function validationCheckStaleReasons(
+  checked: Readonly<{ rulesetVersion: string; catalogHash: string | null }>,
+  current: Readonly<{ rulesetVersion: string; catalogHash: string }>,
+): ValidationCheckStaleReason[] {
+  const reasons: ValidationCheckStaleReason[] = [];
+  if (checked.rulesetVersion !== current.rulesetVersion) reasons.push('ruleset_changed');
+  if (checked.catalogHash !== current.catalogHash) reasons.push('catalog_changed');
+  return reasons;
+}
+
 /** Why a run no longer describes its Draft; `editable` is whether that Draft can still be submitted at all. */
 export function validationRunStaleReasons(
   run: Readonly<{ revision: number; rulesetVersion: string; catalogHash: string }>,
@@ -59,8 +78,7 @@ export function validationRunStaleReasons(
 ): ValidationRunStaleReason[] {
   const reasons: ValidationRunStaleReason[] = [];
   if (run.revision !== current.revision) reasons.push('revision_changed');
-  if (run.rulesetVersion !== current.rulesetVersion) reasons.push('ruleset_changed');
-  if (run.catalogHash !== current.catalogHash) reasons.push('catalog_changed');
+  reasons.push(...validationCheckStaleReasons(run, current));
   if (!current.editable) reasons.push('workflow_not_editable');
   return reasons;
 }
