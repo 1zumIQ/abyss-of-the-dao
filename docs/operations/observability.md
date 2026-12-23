@@ -1143,9 +1143,9 @@ advanced. It does not compare two independently sampled latest heads; the
 selected generation must still have finalized and match the pointer and Index.
 
 Asset normalization runs each lifecycle stage as a failure phase, so the record
-names the stage that failed. When terminalizing the upload intent also fails, the
-settlement error becomes the HTTP failure, as before. The original failure is then
-kept as a `normalize_upload_superseded` warning with the same request ID. A
+names the stage that failed. When terminalizing an image or entry-content upload
+intent also fails, the settlement error becomes the HTTP failure and the original
+failure stays on the same record as a related failure. A
 retryable private image GC returns its R2 delete or verification failure in memory
 to the cleanup Queue consumer. The consumer reports it as a warning before the
 service's retry. An uncertain GC completion marks the deletion as confirmed on the
