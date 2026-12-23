@@ -33,8 +33,6 @@ export type PreviewDiagnosticsState = {
   installStarted: boolean;
   installComplete: boolean;
   instanceId?: string;
-  /** The runtime's own reason when `autoInstall()` resolved without an instance. */
-  installFailure?: string;
   index: PreviewDiagnosticIndexState;
   errors: PreviewDiagnosticError[];
 };
@@ -83,7 +81,7 @@ export function createPreviewDiagnosticsState(): PreviewDiagnosticsState {
 
 export function beginPreviewDiagnosticsRun(state: PreviewDiagnosticsState): void {
   Object.assign(state, {
-    target: undefined, runtimeMode: undefined, instanceId: undefined, installFailure: undefined,
+    target: undefined, runtimeMode: undefined, instanceId: undefined,
     ...createPreviewDiagnosticsState(),
     loaderStatus: 'loading', index: { status: 'loading' },
   } satisfies PreviewDiagnosticsState);
@@ -110,18 +108,22 @@ export function applyLoaderEvent(
       return;
     case 'install-started':
       state.installStarted = true;
-      // A new attempt replaces the previous one's failure; a new failure sets it again.
-      state.installFailure = undefined;
+      // A new attempt replaces the previous one's failure; a new failure records it again.
+      clearPreviewDiagnosticErrors(state, 'autoInstall');
       return;
     case 'install-failed':
-      state.installFailure = describePreviewDiagnosticError(event.error);
-      state.errors.push({ stage: 'autoInstall', message: state.installFailure });
+      state.errors.push({ stage: 'autoInstall', message: describePreviewDiagnosticError(event.error) });
       return;
     case 'install-completed':
       state.installComplete = true;
       state.instanceId = event.instance?.id;
       state.loaderStatus = 'complete';
   }
+}
+
+/** Forgets a step's earlier failures once it is tried again or succeeds. */
+export function clearPreviewDiagnosticErrors(state: PreviewDiagnosticsState, stage: string): void {
+  state.errors = state.errors.filter((error) => error.stage !== stage);
 }
 
 export function readPreviewDiagnosticsEnvironment(
@@ -198,18 +200,9 @@ export function concludePreviewDiagnostics(
       message: 'The visible page has no #chat. The loader cannot identify a Tavern host.',
     };
   }
-  if (state.installFailure !== undefined) {
-    return {
-      severity: 'error',
-      message: `autoInstall failed: ${state.installFailure}`,
-    };
-  }
-  if (state.index.status === 'error') {
-    return {
-      severity: 'error',
-      message: `Term index loading failed: ${state.index.message}`,
-    };
-  }
+  // Every failure of the run is recorded here, including one the loader survived.
+  const failure = state.errors.at(-1);
+  if (failure) return { severity: 'error', message: `${failure.stage} failed: ${failure.message}` };
   if (state.loaderStatus === 'loading' || state.index.status === 'loading') {
     return {
       severity: 'loading',
@@ -280,7 +273,7 @@ export function formatPreviewDiagnosticsReport(
     `runtime ready: ${state.runtimeReady}`,
     `autoInstall started: ${state.installStarted}`,
     `autoInstall completed: ${state.installComplete}`,
-    `autoInstall failure: ${state.installFailure ?? 'None'}`,
+    `autoInstall failure: ${state.errors.find(({ stage }) => stage === 'autoInstall')?.message ?? 'None'}`,
     `Instance ID: ${state.instanceId ?? 'None'}`,
     `term index: ${indexDescription}`,
     '',
@@ -346,6 +339,7 @@ function describeNonError(value: unknown): string {
   try {
     return JSON.stringify(value) ?? typeof value;
   } catch {
+    // A cyclic value has no text of its own, so only its type is named.
     return typeof value;
   }
 }

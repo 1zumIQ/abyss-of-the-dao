@@ -580,6 +580,7 @@ describe('DaoYuanTermWidget browser API', () => {
       .mockResolvedValueOnce(workshopEntrySnapshot(1, '雪女'))
       .mockRejectedValue(new Error('api stale'));
     publishWorkshopApi(getEntry);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     await installWidget();
     await vi.waitFor(() => expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
@@ -589,6 +590,9 @@ describe('DaoYuanTermWidget browser API', () => {
 
     await vi.waitFor(() => expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
       .toEqual(['林雪']));
+    expect(logged).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({
+      reason: 'workshop-entries-unreadable',
+    }));
   });
 
   it('rejects unknown future term index schemas before mutating the host DOM', async () => {
@@ -1042,9 +1046,15 @@ describe('DaoYuanTermWidget browser API', () => {
     tavernBridge.getChatMessages = vi.fn(() => {
       throw new Error('bridge unavailable');
     });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     instance?.refresh();
 
     await vi.waitFor(() => expect(document.querySelector('#assistant dao-term')?.textContent).toBe('林雪'));
+    instance?.refresh();
+    // The cause repeats for every message and scan, so one line stands for all of them.
+    expect(logged).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({
+      reason: 'tavern-message-unreadable',
+    }));
   });
 
   it('skips default auto-install when the Tavern chat surface is absent', async () => {
@@ -1273,8 +1283,8 @@ describe('DaoYuanTermWidget browser API', () => {
       </main>
     `;
     const tavernBridge = {
-      getChatMessages: vi.fn((messageId: number, options: { role?: string; hide_state?: string }) => (
-        options.role === 'assistant' && options.hide_state === 'unhidden' && messageId === 2
+      getChatMessages: vi.fn((messageId: number, options?: { role?: string; hide_state?: string }) => (
+        options?.role === 'assistant' && options.hide_state === 'unhidden' && messageId === 2
           ? [{ message_id: 2, role: 'assistant', is_hidden: false }]
           : []
       )),
@@ -1321,8 +1331,8 @@ describe('DaoYuanTermWidget browser API', () => {
         length: 1,
         get: () => document.querySelector(`#message-${messageId} .mes_text`),
       })),
-      getChatMessages: vi.fn((messageId: number, options: { role?: string; hide_state?: string }) => (
-        options.role === 'assistant' && options.hide_state === 'unhidden' && messageId === 2
+      getChatMessages: vi.fn((messageId: number, options?: { role?: string; hide_state?: string }) => (
+        options?.role === 'assistant' && options.hide_state === 'unhidden' && messageId === 2
           ? [{ message_id: 2, role: 'assistant', is_hidden: false }]
           : []
       )),

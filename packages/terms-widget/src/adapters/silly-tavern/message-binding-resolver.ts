@@ -2,6 +2,7 @@ import { readTavernStreamingMessageId } from '@daoyuan/tavern-runtime/host-opera
 import {
   findTavernMessageElement,
   messageIdForElement, readHostMessageId } from './scan-eligibility';
+import type { ReportTermWidgetFailure } from '../../installation/widget-failures';
 import type { ScanRootResolver } from './scan-root-resolver';
 
 export type MessageBindingResolver = {
@@ -17,9 +18,10 @@ export type MessageBindingResolver = {
  */
 export function createMessageBindingResolver(
   scanRoots: ScanRootResolver,
+  reportFailure?: ReportTermWidgetFailure,
 ): MessageBindingResolver {
   return {
-    activeStreamingMessageId: defaultStreamingProcessorMessageId,
+    activeStreamingMessageId: () => readStreamingMessageId(reportFailure),
     rootForMessageId(messageId) {
       return scanRoots.messageBody(messageId);
     },
@@ -33,10 +35,11 @@ export function createMessageBindingResolver(
   };
 }
 
-function defaultStreamingProcessorMessageId(): number | undefined {
+function readStreamingMessageId(reportFailure: ReportTermWidgetFailure | undefined): number | undefined {
   try {
     return readHostMessageId(readTavernStreamingMessageId(globalThis as typeof globalThis & Window));
-  } catch {
+  } catch (error) {
+    reportFailure?.('streaming-message-unreadable', error);
     return undefined;
   }
 }
