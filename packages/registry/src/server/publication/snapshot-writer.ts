@@ -1,6 +1,5 @@
 import 'server-only';
 
-import type { DymodSigningKey } from '@daoyuan/domain/dymod/signing';
 import { encodeRegistryCanonicalJson, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
@@ -205,7 +204,7 @@ export function createRegistrySnapshotWriter<Transaction>(
       previous: previous === null ? undefined : { ...previous, readOpeningDirectory },
       readReleaseDocument: pathname => runPromise(Effect.gen(function* () {
         const object = yield* awaitPort(blobPlatform.publicStore.get(pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000}));
-        if (object === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'An exact opening directory release is unavailable');
+        if (object === null) return yield* Effect.fail(serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'An exact opening directory release is unavailable'));
         return yield* awaitPort(readWorkshopBlobWithinLimit(object, RELEASE_DOCUMENT_MAX_CANONICAL_BYTES));
       })),
     });
@@ -244,7 +243,7 @@ export function createRegistrySnapshotWriter<Transaction>(
       })
     )));
     if (!planMatchesCompositionBase(plan, compositionBase.expectedPointer)) {
-      throw pointerUncertain();
+      return yield* Effect.fail(pointerUncertain());
     }
 
     onPhase?.('publish_objects');
@@ -258,10 +257,10 @@ export function createRegistrySnapshotWriter<Transaction>(
         let directory: VerifiedOpeningDirectoryV1;
         if (composition.kind === 'snapshot_renewal') {
           const bytes = yield* readPublishedOpeningDirectoryBytes({pathname: directoryObject.pathname, byteLength: directoryObject.canonicalByteLength});
-          if (bytes === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'Opening directory is unavailable');
+          if (bytes === null) return yield* Effect.fail(serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'Opening directory is unavailable'));
           directory = yield* awaitPort(verifyOpeningDirectoryCanonicalBytes(bytes, {sha256: directoryObject.canonicalSha256, byteLength: directoryObject.canonicalByteLength}));
         } else {
-          if (composition.openingDirectory === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_INVALID', 'source_integrity', false, 'Opening directory is missing from the composition');
+          if (composition.openingDirectory === null) return yield* Effect.fail(serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_INVALID', 'source_integrity', false, 'Opening directory is missing from the composition'));
           directory = composition.openingDirectory;
         }
         const publishedDirectory = yield* publishOpeningDirectoryObjectV1({store: blobPlatform.publicStore, pathname: directoryObject.pathname as ServerOwnedBlobPathname, verifiedDirectory: directory});
@@ -296,10 +295,8 @@ export function createRegistrySnapshotWriter<Transaction>(
     if (currentPlan?.descriptor !== null && currentPlan?.descriptor !== undefined) {
       descriptor = currentPlan.descriptor;
     } else {
-      let selectedKey: DymodSigningKey;
-      try {
-        selectedKey = signingKeys.getActiveSigningKey();
-        descriptor = createEd25519RegistrySnapshotDescriptorSignerV1(selectedKey).sign({
+      descriptor = yield* Effect.try({
+        try: () => createEd25519RegistrySnapshotDescriptorSignerV1(signingKeys.getActiveSigningKey()).sign({
           trustDomain: signingKeys.trustDomain,
           generation: plan.snapshot.generation,
           createdAtEpochMilliseconds: Date.parse(now()),
@@ -308,10 +305,9 @@ export function createRegistrySnapshotWriter<Transaction>(
             sha256: composition.verifiedIndex.identity.sha256,
             byteLength: composition.verifiedIndex.identity.byteLength,
           },
-        }).descriptor;
-      } catch (error) {
-        throw signingConfigurationInvalid({ cause: error });
-      }
+        }).descriptor,
+        catch: (cause) => signingConfigurationInvalid({ cause }),
+      });
     }
     return yield* awaitPort(runTransaction((transaction) => runPromise(Effect.gen(function* () {
       yield* awaitPort(beforeSnapshotReady?.(transaction));
@@ -343,7 +339,7 @@ export function createRegistrySnapshotWriter<Transaction>(
     const state = yield* readSwitchState(requestId);
     const descriptor = state.snapshot.descriptor;
     if (descriptor === null || state.snapshot.status !== 'ready') {
-      throw snapshotNotReady();
+      return yield* Effect.fail(snapshotNotReady());
     }
     const encoded = encodeRegistryCanonicalJson(
       registrySnapshotDescriptorWireSchemaV1,
@@ -358,7 +354,7 @@ export function createRegistrySnapshotWriter<Transaction>(
       ));
     }
     if (!expectedPreviousPointerMatches(observed, state)) {
-      throw pointerUncertain();
+      return yield* Effect.fail(pointerUncertain());
     }
 
     const skipped = yield* awaitPort(beforeCas?.());
@@ -402,14 +398,14 @@ export function createRegistrySnapshotWriter<Transaction>(
       ));
     }
     if (expectedPreviousPointerMatches(observed, state)) {
-      throw serviceError(
+      return yield* Effect.fail(serviceError(
         'REGISTRY_CURRENT_POINTER_CONFLICT',
         'infrastructure',
         true,
         'Registry current pointer update conflicted and can be retried',
-      );
+      ));
     }
-    throw pointerUncertain();
+    return yield* Effect.fail(pointerUncertain());
   });
 
   return Object.freeze({

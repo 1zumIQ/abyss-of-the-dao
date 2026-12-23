@@ -12,6 +12,7 @@ import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { sanitizeWorkshopSentryEvent } from '@daoyuan/workshop-observability/failure';
 
+import { PrivateArtifactFactError } from '@daoyuan/registry/server/artifact-download-runtime';
 import { createArtifactDownloadService } from '@daoyuan/registry/server/artifact-download-service';
 
 const input = { packageId: `mod:pub_v1_${'a'.repeat(32)}.download`, version: '1.0.0' };
@@ -30,7 +31,7 @@ const signed = { url: 'https://private.example/artifact?token=secret', validUnti
 
 function fixture(stepClock?: () => number) {
   const loadAdmission = vi.fn(async () => ({ ...input, artifact: fact.artifact }));
-  const loadPrivateFact = vi.fn(async (): Promise<typeof fact | null> => fact);
+  const loadPrivateFact = vi.fn(async () => fact);
   const signer = vi.fn(async () => signed);
   const record = vi.fn(async () => undefined);
   const admit = vi.fn(async () => ({ allowed: true as const }));
@@ -131,10 +132,10 @@ describe('download failure diagnostics at the HTTP boundary', () => {
     const f = fixture();
     f.loadAdmission.mockRejectedValueOnce(new WorkshopRegistryError('RELEASE_NOT_FOUND', 'private detail'));
     expect((await f.request()).status).toBe(404);
-    f.loadPrivateFact.mockResolvedValueOnce(null);
+    f.loadPrivateFact.mockRejectedValueOnce(new PrivateArtifactFactError('record_missing'));
     const response = await f.request('HEAD');
     expect(response.status).toBe(503);
-    expect(f.failures[1]!.error.phase).toBe('file-check');
+    expect(f.failures[1]!.error).toMatchObject({ phase: 'file-check', reason: 'record_missing' });
     expect(f.signer).not.toHaveBeenCalled();
     expect(f.record).not.toHaveBeenCalled();
   });

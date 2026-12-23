@@ -47,19 +47,62 @@ type PrivateArtifactFactInputV1 = Readonly<{
   environment: PackageReleaseEnvironment;
 }>;
 
+type PrivateArtifactFactFailure =
+  | 'record_missing'
+  | 'kind_unexpected'
+  | 'status_unverified'
+  | 'store_mismatch'
+  | 'store_identity_mismatch'
+  | 'pathname_mismatch'
+  | 'content_type_mismatch'
+  | 'etag_invalid'
+  | 'record_invalid'
+  | 'content_mismatch';
+
+/** Why the publication ledger does not prove a release's private artifact. */
+export class PrivateArtifactFactError extends Error {
+  readonly _tag = 'PrivateArtifactFactError';
+
+  constructor(readonly reason: PrivateArtifactFactFailure, options?: ErrorOptions) {
+    super('Workshop private artifact fact is unavailable', options);
+    this.name = 'PrivateArtifactFactError';
+  }
+}
+
 type PrivateArtifactFactReader = (
   transaction: WorkshopDatabaseTransaction,
   input: PrivateArtifactFactInputV1,
-) => Promise<PrivateArtifactFactV1 | null>;
+) => Promise<PrivateArtifactFactV1>;
+
+type PrivateArtifactLedgerRow = Readonly<
+  & Parameters<typeof workshopReleaseArtifactPathname>[0]
+  & Record<'kind' | 'status' | 'store' | 'storeIdentity' | 'pathname', string>
+  & Record<'contentType' | 'etag', string | null>
+>;
+
+/** The first ledger field that does not describe a verified private artifact. */
+function ledgerDrift(
+  row: PrivateArtifactLedgerRow,
+  environment: PackageReleaseEnvironment,
+): PrivateArtifactFactFailure | null {
+  if (row.kind !== 'artifact') return 'kind_unexpected';
+  if (row.status !== 'verified') return 'status_unverified';
+  if (row.store !== PUBLICATION_OBJECT_STORAGE.artifact.store) return 'store_mismatch';
+  if (row.storeIdentity !== privateStoreIdentityForEnvironment(environment)) return 'store_identity_mismatch';
+  if (row.pathname !== workshopReleaseArtifactPathname(row)) return 'pathname_mismatch';
+  if (row.contentType !== PUBLICATION_OBJECT_STORAGE.artifact.contentType) return 'content_type_mismatch';
+  return publicationEtagSchema.safeParse(row.etag).success ? null : 'etag_invalid';
+}
 
 /**
  * Resolves one private object only through the verified publication ledger.
- * A legacy public release or an incomplete/mismatched object fails closed.
+ * A legacy public release or an incomplete/mismatched object fails closed,
+ * naming what the ledger lacks.
  */
 const selectPrivateArtifactFact = Effect.fn('registry.private-artifact-fact.read')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: PrivateArtifactFactInputV1,
-): Effect.fn.Return<PrivateArtifactFactV1 | null, unknown> {
+): Effect.fn.Return<PrivateArtifactFactV1, unknown> {
   const [row] = yield* portStep(() => transaction.select({
     packageRecordId: workshopPackageReleases.packageRecordId,
     packageId: workshopPackages.packageId,
@@ -98,19 +141,11 @@ const selectPrivateArtifactFact = Effect.fn('registry.private-artifact-fact.read
     eq(workshopPackageReleases.version, input.version),
     eq(workshopPackageReleases.environment, input.environment),
   )).limit(1));
-  if (!row) return null;
+  if (!row) return yield* Effect.fail(new PrivateArtifactFactError('record_missing'));
+  const drift = ledgerDrift(row, input.environment);
+  if (drift !== null) return yield* Effect.fail(new PrivateArtifactFactError(drift));
 
-  if (
-    row.kind !== 'artifact'
-    || row.status !== 'verified'
-    || row.store !== PUBLICATION_OBJECT_STORAGE.artifact.store
-    || row.storeIdentity !== privateStoreIdentityForEnvironment(input.environment)
-    || row.pathname !== workshopReleaseArtifactPathname(row)
-    || row.contentType !== PUBLICATION_OBJECT_STORAGE.artifact.contentType
-    || !publicationEtagSchema.safeParse(row.etag).success
-  ) return null;
-
-  return privateArtifactFactSchemaV1.parse({
+  const fact = privateArtifactFactSchemaV1.safeParse({
     packageId: row.packageId,
     version: row.version,
     environment: row.environment,
@@ -122,7 +157,9 @@ const selectPrivateArtifactFact = Effect.fn('registry.private-artifact-fact.read
     } satisfies RegistryArtifactIdentityV1,
     signingKeyId: row.signingKeyId,
   });
-}, Effect.catchDefect(Effect.fail));
+  if (!fact.success) return yield* Effect.fail(new PrivateArtifactFactError('record_invalid', { cause: fact.error }));
+  return fact.data;
+});
 
 export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = (transaction, input) => (
   runPromise(selectPrivateArtifactFact(transaction, input))

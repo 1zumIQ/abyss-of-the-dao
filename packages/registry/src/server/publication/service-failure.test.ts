@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -5,18 +6,11 @@ import type { PublicationPersistenceFailureCode } from '@daoyuan/publication/ser
 
 import { unwrapPublicationResult } from './service-failure';
 
-function thrownBy(run: () => unknown): unknown {
-  try {
-    run();
-  } catch (error) {
-    return error;
-  }
-  throw new Error('expected the unwrap to throw');
-}
+const refusalOf = (result: Parameters<typeof unwrapPublicationResult>[0]) => Effect.runSync(Effect.flip(unwrapPublicationResult(result)));
 
 describe('unwrapping a Publication persistence result', () => {
   it('returns the value of a successful result', () => {
-    expect(unwrapPublicationResult({ ok: true, value: 'frozen' })).toBe('frozen');
+    expect(Effect.runSync(unwrapPublicationResult({ ok: true, value: 'frozen' }))).toBe('frozen');
   });
 
   it.each([
@@ -31,11 +25,11 @@ describe('unwrapping a Publication persistence result', () => {
     (code, serviceCode, classification, retryable) => {
       const diagnostic = new TypeError(`${code} diagnostic`);
 
-      const error = thrownBy(() => unwrapPublicationResult({ ok: false, code, cause: diagnostic }));
-      const withoutDiagnostic = thrownBy(() => unwrapPublicationResult({ ok: false, code }));
+      const error = refusalOf({ ok: false, code, cause: diagnostic });
+      const withoutDiagnostic = refusalOf({ ok: false, code });
 
       expect(error).toMatchObject({ code: serviceCode, classification, retryable });
-      expect((error as Error).cause).toBe(diagnostic);
+      expect(error.cause).toBe(diagnostic);
       expect(withoutDiagnostic).toMatchObject({ code: serviceCode, classification, retryable });
       expect(withoutDiagnostic).not.toHaveProperty('cause');
     },
@@ -45,9 +39,9 @@ describe('unwrapping a Publication persistence result', () => {
     const decoded = z.strictObject({ sha256: z.string().length(64) }).safeParse({ sha256: 'short' });
     if (decoded.success) throw new Error('expected the stored row to fail its decode');
 
-    const error = thrownBy(() => unwrapPublicationResult({ ok: false, code: 'data_integrity', cause: decoded.error }));
+    const error = refusalOf({ ok: false, code: 'data_integrity', cause: decoded.error });
 
     expect(error).toMatchObject({ code: 'REGISTRY_PUBLICATION_STATE_INVALID', safeMessage: 'Frozen publication facts cannot be finalized safely' });
-    expect((error as Error).cause).toBe(decoded.error);
+    expect(error.cause).toBe(decoded.error);
   });
 });

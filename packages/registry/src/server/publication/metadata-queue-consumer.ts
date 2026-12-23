@@ -22,6 +22,7 @@ import {
   type WorkshopRegistryQueueWriter,
 } from './metadata-queue';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
 
@@ -213,7 +214,7 @@ const consumeMessage = Effect.fn('registry.publication.consume-message')(functio
   });
   // The operation a failure names is the step that was running when it failed.
   let failure: Readonly<{ operation: string; error: unknown }> | undefined = yield* consume.pipe(
-    Effect.catchDefect(Effect.fail),
+    failWithRecordedDefects,
     Effect.match({
       onSuccess: () => undefined,
       onFailure: (error) => ({ operation, error }),
