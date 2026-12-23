@@ -20,13 +20,6 @@
   border-radius: var(--radius-full);
 }
 
-/* Placeholder for the flame and previous-week top label on the featured row. */
-.c-skeleton--featured-label {
-  width: 5.5rem;
-  height: 0.875rem;
-  border-radius: var(--radius-full);
-}
-
 .c-skeleton--favorite-bookmark {
   position: absolute;
   top: -0.25rem;

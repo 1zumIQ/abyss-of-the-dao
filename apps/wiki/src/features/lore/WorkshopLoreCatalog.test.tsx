@@ -1,4 +1,5 @@
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -200,6 +201,29 @@ describe('Workshop Lore on the builtin Lore pages', () => {
     fireEvent.click(within(packages).getByRole('link', { name: t('allPackages') }));
     expect(window.location.search).toBe('');
     expect(categoryCards()).toEqual([['Places / Cities', 1], ['Factions', 2]]);
+  });
+
+  it.each([['en', ''], ['zh', '/zh']] as const)('keeps the search when a link changes the package in %s', async (locale, prefix) => {
+    const copy = (key: keyof typeof messages.en) => translate(messages, locale, key);
+    searchMocks.search.mockResolvedValue(searchHits());
+    window.history.replaceState(null, '', `${prefix}/vws/lore?q=sky`);
+    render(
+      <LocaleProvider initialLocale={locale} localeAddress="">
+        <CatalogSearchSessionProvider session={searchSession}>
+          <MobileShell tabs={[]} title="Wiki" linkComponent={TestLink}>
+            <WorkshopLoreCatalog source={source} groups={groups} />
+          </MobileShell>
+        </CatalogSearchSessionProvider>
+      </LocaleProvider>,
+    );
+    const list = screen.getAllByRole('navigation', { name: copy('loreDirectory') })[0]!;
+    const packages = within(list).getByRole('region', { name: copy('package') });
+
+    expect(fireEvent.click(within(packages).getByRole('link', { name: 'Sky City' }))).toBe(false);
+    expect(window.location.pathname).toBe(`${prefix}/vws/lore`);
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({ package: MOD_PACKAGE_ID, q: 'sky' });
+    expect(await within(packages).findByRole('link', { name: 'Sky City', current: true })).toBeInTheDocument();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it('ignores a package and a category the list does not name', () => {

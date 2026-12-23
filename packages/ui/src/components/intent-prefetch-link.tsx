@@ -1,24 +1,22 @@
 'use client';
 
-import Link, { type LinkProps } from 'next/link';
 import {
   useCallback,
   useRef,
   useState,
-  type ComponentPropsWithoutRef,
   type FocusEvent,
   type MouseEvent,
   type TouchEvent,
 } from 'react';
 
-export type IntentLinkProps<RouteType extends string = string> =
-  Omit<ComponentPropsWithoutRef<typeof Link>, 'href'> & {
-    href: LinkProps<RouteType>['href'];
-    onIntent: () => void;
-  };
+import { PageLink, type PageLinkProps } from '@daoyuan/ui/page-link';
+
+export type IntentLinkProps<RouteType extends string = string> = PageLinkProps<RouteType> & {
+  onIntent: () => void;
+};
 
 /**
- * Reports mouse, keyboard, and touch intent on a Link while preserving the
+ * Reports mouse, keyboard, and touch intent on a page link while preserving the
  * caller's own event handlers. Touch suppresses the compatibility mouse and
  * focus events the browser synthesizes after `touchend`, so one tap cannot
  * leave a persistent navigation link in an active intent state.
@@ -35,7 +33,7 @@ export function IntentLink<RouteType extends string = string>({
   const suppressCompatibilityMouseIntentRef = useRef(false);
 
   return (
-    <Link
+    <PageLink<RouteType>
       {...props}
       onBlur={(event: FocusEvent<HTMLAnchorElement>) => {
         suppressCompatibilityMouseIntentRef.current = false;
@@ -74,12 +72,6 @@ export type IntentPrefetchLinkProps<RouteType extends string = string> = Omit<
   prefetchMode?: 'auto' | 'full';
 };
 
-function intentTargetKey<RouteType extends string>(
-  href: IntentLinkProps<RouteType>['href'],
-): string {
-  return typeof href === 'string' ? `string:${href}` : `object:${JSON.stringify(href)}`;
-}
-
 /**
  * Intent-gated prefetch: the link starts inert (`prefetch={false}`) so it never
  * joins viewport batch prefetch. While pointer, keyboard, or touch intent is
@@ -95,7 +87,7 @@ export function IntentPrefetchLink<RouteType extends string = string>({
 }: IntentPrefetchLinkProps<RouteType>) {
   return (
     <IntentPrefetchTargetLink<RouteType>
-      key={intentTargetKey(href)}
+      key={href}
       {...props}
       href={href}
     />

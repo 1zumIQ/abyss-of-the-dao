@@ -14,7 +14,7 @@ import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { parseLocale, translate, type Locale } from '@daoyuan/i18n/core';
-import { localizedPathname } from '@daoyuan/i18n/routing';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import * as Effect from 'effect/Effect';
 
@@ -62,7 +62,7 @@ export function WorkshopHome({ params }: { params: Promise<WorkshopListRoutePara
               <ul className="c-workshop-home__links">
                 {WIKI_ENTRY_KINDS.map((kind) => (
                   <li key={kind}>
-                    <WikiPageLink locale={locale} path={workshopListPath(kind)}>{workshopListTitle(locale, kind)}</WikiPageLink>
+                    <WikiPageLink path={workshopListPath(kind)}>{workshopListTitle(locale, kind)}</WikiPageLink>
                     {' '}
                     <span>{counts[kind]}</span>
                   </li>
@@ -79,9 +79,9 @@ export function WorkshopHome({ params }: { params: Promise<WorkshopListRoutePara
   }));
 }
 
-function WikiPageLink({ locale, path, children }: Readonly<{ locale: Locale; path: string; children: string }>) {
+function WikiPageLink({ path, children }: Readonly<{ path: string; children: string }>) {
   return (
-    <IntentPrefetchLink href={localizedPathname(path, locale) as Route} prefetchMode="full">{children}</IntentPrefetchLink>
+    <IntentPrefetchLink href={path as Route} prefetchMode="full">{children}</IntentPrefetchLink>
   );
 }
 
@@ -92,7 +92,7 @@ function PackageSection({ locale, group: { packageId, title, sections } }: Reado
       <p>
         <code>{packageId}</code>
         {/* Workshop's own package page belongs to the Workshop Worker: a plain document link. */}
-        <a href={workshopPackagePagePath(packageId)}>{translate(workshopMessages, locale, 'openInWorkshop')}</a>
+        <DocumentLink href={workshopPackagePagePath(packageId)}>{translate(workshopMessages, locale, 'openInWorkshop')}</DocumentLink>
       </p>
       {WIKI_ENTRY_KINDS.filter((kind) => sections[kind].size > 0).map((kind) => (
         <PackageEntries key={kind} locale={locale} packageId={packageId} kind={kind} categories={sections[kind]} />
@@ -110,14 +110,14 @@ function PackageEntries({ locale, packageId, kind, categories }: Readonly<{
   return (
     <>
       <h3>
-        <WikiPageLink locale={locale} path={workshopListPathOfPackage(kind, packageId)}>{workshopListTitle(locale, kind)}</WikiPageLink>
+        <WikiPageLink path={workshopListPathOfPackage(kind, packageId)}>{workshopListTitle(locale, kind)}</WikiPageLink>
       </h3>
       {[...categories].map(([category, entries]) => (
         <div key={category}>
           {category ? <h4>{category}</h4> : null}
           <ul className="c-workshop-home__links">
             {entries.map(({ id, title }) => (
-              <li key={id}><WikiPageLink locale={locale} path={workshopEntryPath(kind, id)}>{title}</WikiPageLink></li>
+              <li key={id}><WikiPageLink path={workshopEntryPath(kind, id)}>{title}</WikiPageLink></li>
             ))}
           </ul>
         </div>

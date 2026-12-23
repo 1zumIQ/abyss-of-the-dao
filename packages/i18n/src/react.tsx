@@ -11,7 +11,7 @@ import {
 } from 'react';
 
 import { getClientLocale, setClientLocale, subscribeClientLocale } from '@daoyuan/i18n/browser';
-import { localizedPathname, type LocaleBasePath } from '@daoyuan/i18n/routing';
+import { localizedHref, localizedPathname, type LocaleBasePath } from '@daoyuan/i18n/routing';
 import {
   DEFAULT_LOCALE,
   localize,
@@ -25,16 +25,19 @@ import {
 type LocaleContextValue = Readonly<{
   locale: Locale;
   setLocale: (locale: Locale) => void;
+  /** Whether this surface's page addresses name their locale. */
+  addressed: boolean;
 }>;
 
 const LocaleContext = createContext<LocaleContextValue>({
   locale: DEFAULT_LOCALE,
   setLocale: setClientLocale,
+  addressed: false,
 });
 
 /**
  * `localeAddress` opts a top-level site page into locale addresses: its
- * explicit `/zh/...` prefix names the rendered locale. A language change
+ * explicit `/zh/...` prefix names the rendered locale, and so do its links. A language change
  * refreshes in place (in-app requests render the saved preference whatever
  * the prefix), and `LocaleAddress` moves the address once that render arrives.
  */
@@ -59,7 +62,8 @@ export function LocaleProvider({
     const persisted = setClientLocale(selectedLocale);
     if (selectedLocale !== locale && persisted) onLocaleChange?.(selectedLocale);
   }, [locale, onLocaleChange]);
-  const value = useMemo(() => ({ locale, setLocale }), [locale, setLocale]);
+  const addressed = localeAddress !== undefined;
+  const value = useMemo(() => ({ locale, setLocale, addressed }), [addressed, locale, setLocale]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -82,6 +86,16 @@ export function replaceLocaleAddress(locale: Locale, basePath: LocaleBasePath): 
 
 export function useLocale(): LocaleContextValue {
   return useContext(LocaleContext);
+}
+
+/**
+ * The address a page link carries in the current language, so the markup alone
+ * leads a visitor or a crawler to the pages of that language. A surface that
+ * does not address its locale, such as a Tavern host page, keeps the link as it is.
+ */
+export function useLocalizedHref(href: string): string {
+  const { locale, addressed } = useLocale();
+  return addressed ? localizedHref(href, locale) : href;
 }
 
 export function useTranslations<Key extends string>(messages: LocalizedMessages<Key>) {

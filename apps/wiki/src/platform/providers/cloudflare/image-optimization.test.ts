@@ -167,6 +167,7 @@ describe('Cloudflare Wiki image optimization', () => {
     const provider = imageEnvironment();
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     const response = await handleWikiImageOptimization(
       imageRequest({ source: `/_daoyuan/image/${pathname}`, width: '384' }),
@@ -175,6 +176,8 @@ describe('Cloudflare Wiki image optimization', () => {
 
     expect(response?.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(warnings).toHaveBeenCalledOnce();
+    warnings.mockRestore();
   });
 
   it('records the failing image stage, asset and original exception while a missing source stays silent', async () => {
@@ -481,27 +484,32 @@ describe('Cloudflare Wiki image optimization', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const published = imageRequest({ width: '640' }).url;
+
     const requests = [
-      imageRequest(),
-      imageRequest({
-        source: '/_daoyuan/image/characters/images/v1/%2e%2e',
-        width: '640',
-      }),
-      imageRequest({ width: '0' }),
-      imageRequest({ width: '641' }),
-      imageRequest({ width: '640', quality: '80' }),
-      new Request(
-        `https://wiki.example/_next/image?q=75&w=640&url=${
-          encodeURIComponent(privateSource)
-        }`,
-      ),
-    ];
-    for (const request of requests) {
+      [imageRequest(), 'parameters'],
+      [imageRequest({ source: '/_daoyuan/image/characters/images/v1/%2e%2e', width: '640' }), 'source'],
+      [imageRequest({ width: '0' }), 'width'],
+      [imageRequest({ width: '641' }), 'width'],
+      [imageRequest({ width: '640', quality: '80' }), 'quality'],
+      // What a client that copies the markup without decoding it asks for.
+      [new Request(published.replaceAll('&', '&amp;')), 'parameters'],
+      [new Request(`${published}&w=640`), 'parameters'],
+      [new Request(published.replaceAll('%2F', '/')), 'encoding'],
+      [new Request(`https://wiki.example/_next/image?q=75&w=640&url=${encodeURIComponent(privateSource)}`), 'encoding'],
+    ] as const;
+    for (const [request, reason] of requests) {
       const response = await handleWikiImageOptimization(request, provider.environment);
       expect(response?.status).toBe(400);
       expect(response?.headers.get('Cache-Control')).toBe('no-store');
       expect(response?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
+      // The whole record: which part differed, and nothing the request said.
+      expect(JSON.parse(String(warnings.mock.lastCall?.[0]))).toEqual({
+        event: 'wiki_image_rejected', operation: 'optimize_image', reason,
+      });
     }
+    warnings.mockRestore();
 
     const methodResponse = await handleWikiImageOptimization(
       imageRequest({ width: '640', method: 'POST' }),

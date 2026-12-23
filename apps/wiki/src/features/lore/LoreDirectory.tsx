@@ -11,6 +11,7 @@ import {
   MobileShellFilterMenuActions,
   type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { DrawerClose } from '@daoyuan/ui/drawer';
 import { FilterSheet } from '@daoyuan/ui/filter-sheet';
 import { Button } from '@daoyuan/ui/button';
@@ -272,13 +273,13 @@ function LorePackageChoice({ source, overview }: { source: WorkshopLoreSource; o
         <ol>
           {[undefined, ...source.packages].map((choice) => (
             <li key={choice?.packageId ?? ''}>
-              <a
+              <DocumentLink
                 href={loreIndexHref({ ...source, packageId: choice?.packageId })}
                 className="c-lore-directory__entry-link"
                 aria-current={choice?.packageId === source.packageId || undefined}
               >
                 {choice?.title ?? t('allPackages')}
-              </a>
+              </DocumentLink>
             </li>
           ))}
         </ol>

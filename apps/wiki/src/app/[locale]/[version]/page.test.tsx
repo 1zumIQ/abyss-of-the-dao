@@ -121,6 +121,17 @@ describe('version app routes', () => {
     expect(metadata.openGraph).toMatchObject({ url: canonical });
   });
 
+  it.each([
+    ['en', 'Character catalog - 5.1', 'Daoyuan version 5.1'],
+    ['zh', '人物小全 - 5.1', '《道渊》5.1 版本'],
+  ])('tells the %s gallery of one edition from another edition and language', async (locale, title, description) => {
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale, version: 'v51' }) });
+
+    expect(metadata.title).toContain(title);
+    expect(metadata.description).toContain(description);
+    expect(metadata.openGraph).toMatchObject({ title: metadata.title, description: metadata.description });
+  });
+
   it('returns not found for invalid versions', async () => {
     await expect(VersionPage({ params: Promise.resolve({ locale: 'en', version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
   });

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
+import { PageLink } from '@daoyuan/ui/page-link';
 import { Search } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { withCatalogSearchQuery } from '@/shared/search/search-query';
@@ -70,7 +70,7 @@ export function LoreDirectoryBrowser({ source, groups, currentCategory, currentE
           <ol className="c-lore-browser__list">
             {selected.entries.map((entry) => (
               <li key={entry.id}>
-                <Link prefetch={false} aria-current={entry.id === currentEntryId ? 'page' : undefined} href={withCatalogSearchQuery(loreEntryHref(source, entry), searchQuery) as import('next').Route}>{entry.title}</Link>
+                <PageLink prefetch={false} aria-current={entry.id === currentEntryId ? 'page' : undefined} href={withCatalogSearchQuery(loreEntryHref(source, entry), searchQuery) as import('next').Route}>{entry.title}</PageLink>
               </li>
             ))}
           </ol>

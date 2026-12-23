@@ -13,6 +13,7 @@ import { createWikiProviderCacheHeaders } from '#wiki/provider/cache-headers';
 import { parseWikiProviderFontOriginConfig } from '#wiki/provider/fonts';
 import { defaultShareStore } from './share-store';
 import { wikiCatalog } from '@/platform/catalog';
+import { logWikiServerWarning } from '@daoyuan/wiki-observability/server';
 import * as Effect from 'effect/Effect';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
@@ -78,6 +79,7 @@ export function createOgHandler({
     store,
     findCharacter: wikiCatalog.findDatasetCharacterByName,
     resolveOrigin: getRequestOrigin,
+    reportRejection: (reason) => logWikiServerWarning({ event: 'share_og_rejected', operation: 'render_share_og', reason }),
     siteName: WIKI_SITE_NAME,
     siteAvatarUrl: wikiAvatarUrl,
     responseHeaders: {

@@ -46,18 +46,8 @@ const PROTECTED_WORKSHOP_ROUTE_PREFIXES = [
   '/workshop/review',
 ] as const;
 
-function routePathname<RouteType extends string>(
-  href: NavigationLinkProps<RouteType>['href'],
-): string {
-  return typeof href === 'string'
-    ? href.split(/[?#]/u, 1)[0] ?? ''
-    : href.pathname ?? '';
-}
-
-function isProtectedWorkshopRoute<RouteType extends string>(
-  href: NavigationLinkProps<RouteType>['href'],
-): boolean {
-  const pathname = routePathname(href);
+function isProtectedWorkshopRoute(href: string): boolean {
+  const pathname = href.split(/[?#]/u, 1)[0] ?? '';
   return PROTECTED_WORKSHOP_ROUTE_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
@@ -77,7 +67,7 @@ export function NavigationLink<RouteType extends string = string>({
   const handleNavigate: NavigationLinkProps<RouteType>['onNavigate'] = (event) => {
     let cancelled = false;
     onNavigate?.({ preventDefault: () => { cancelled = true; event.preventDefault(); } });
-    if (cancelled || !navigate || typeof href !== 'string' || !MAIN_DESTINATIONS.has(href)) return;
+    if (cancelled || !navigate || !MAIN_DESTINATIONS.has(href)) return;
     event.preventDefault();
     navigate(href as Route, { replace: props.replace, scroll: props.scroll });
   };

@@ -564,10 +564,9 @@ test('the no-JavaScript public path defers directory filters to client state and
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle(/Public directory/u);
   // Client URL state owns directory search/filters. Without JavaScript the
-  // server renders the directory skeleton; the client takes over when enabled.
-  await expect(
-    page.getByRole('status').filter({ hasText: "Sorting…" }),
-  ).toBeVisible();
+  // document keeps the directory's first page; the client filters it when enabled.
+  await expect(page.getByRole('article')).toHaveCount(12);
+  await expect(page.getByRole('status').filter({ hasText: "Sorting…" })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: "Finding public content" }))
     .toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);

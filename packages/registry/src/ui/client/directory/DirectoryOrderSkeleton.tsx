@@ -50,7 +50,7 @@ export function DirectoryOrderSkeleton({
 }
 
 /**
- * Before hydration use the masonry static-window capacity. Measure viewport coverage in a layout effect before
+ * Starts from the masonry static-window capacity. Measure viewport coverage in a layout effect before
  * painting and recompute on viewport changes, capped by actual item count.
  */
 function useDirectorySkeletonTiles(

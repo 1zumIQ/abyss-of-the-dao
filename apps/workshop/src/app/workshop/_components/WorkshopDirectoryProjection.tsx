@@ -8,9 +8,8 @@ import {
 import { publicRegistryPageRead } from '../_lib/public-registry-page-read';
 
 /**
- * Reads only the default directory projection, inside the directory page's Suspense boundary, so the Workshop
- * shell and directory chrome stream before the Registry read completes. Filters and search live in the client
- * URL state (nuqs); the client then walks the Registry cursor chain for one virtualized collection.
+ * Reads only the default directory projection. Filters and search live in the client URL state (nuqs); the
+ * client then walks the Registry cursor chain for one virtualized collection.
  */
 export function WorkshopDirectoryProjection() {
   return runPromise(Effect.gen(function* () {

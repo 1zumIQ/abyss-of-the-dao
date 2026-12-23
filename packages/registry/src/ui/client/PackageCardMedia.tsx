@@ -81,6 +81,7 @@ function TitlePlaceholder({
 export function PackageCardMedia({
   packageId,
   thumbnail,
+  deferImage = false,
   title,
   children,
   sizes = PACKAGE_CARD_IMAGE_SIZES,
@@ -89,6 +90,8 @@ export function PackageCardMedia({
 }: Readonly<{
   packageId: string;
   thumbnail: PublicThumbnailV1 | null;
+  /** Keeps the image's shape over the placeholder art without loading it. */
+  deferImage?: boolean;
   title: string;
   /** Cover overlays (badges, metadata) laid over media and placeholders alike. */
   children?: ReactNode;
@@ -98,7 +101,7 @@ export function PackageCardMedia({
     <div className="c-pub-card__media" style={{
       '--package-media-ratio': thumbnail ? `${thumbnail.width} / ${thumbnail.height}` : '2 / 3',
     } as CSSProperties}>
-      <CoverImage sizes={sizes} thumbnail={thumbnail} />
+      <CoverImage sizes={sizes} thumbnail={deferImage ? null : thumbnail} />
       <TitlePlaceholder packageId={packageId} seal={seal} title={title} version={version} />
       {children}
     </div>

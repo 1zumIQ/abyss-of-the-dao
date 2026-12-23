@@ -7,7 +7,7 @@ import { messages } from './messages';
 
 
 import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
+import { PageLink } from '@daoyuan/ui/page-link';
 import {
   DataFailure,
 } from '@daoyuan/workshop-client/shell/DataFailure';
@@ -40,7 +40,7 @@ export function ReviewDataFailure({
       contextDescription={contextDescription}
       forbiddenActions={(
         <Button asChild variant="outline">
-          <Link href={publicPageRoute('/workshop')}>{translateCopy("reviewdatafailure.returnToWorkshop")}</Link>
+          <PageLink href={publicPageRoute('/workshop')}>{translateCopy("reviewdatafailure.returnToWorkshop")}</PageLink>
         </Button>
       )}
       forbiddenDescription={translateCopy("reviewdatafailure.communityModsRequireReviewerOrAdministratorPermissionsOnlyAdministrators")}

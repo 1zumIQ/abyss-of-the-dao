@@ -6,6 +6,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@daoyuan/ui/breadcrumb';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 import { ArrowLeft, ArrowUpRight, House, Menu, Search, Settings, Store } from 'lucide-react';
@@ -105,7 +106,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
           </WikiMainNavigationLink>
         )}
         {/* The rankings view keeps the gallery's bar: its brand, version and search mode. */}
-        <a href="/" className="c-topbar__brand">{t('daoyuan')}{isRankings ? null : ' '}<em>WIKI</em></a>
+        <DocumentLink href="/" className="c-topbar__brand">{t('daoyuan')}{isRankings ? null : ' '}<em>WIKI</em></DocumentLink>
         <TopbarMenu label={menuItems.find((item) => item.section === menuSection)?.label ?? 'WIKI'}>
           <nav aria-label={t('wikiNavigation')}>
             {menuItems.map((item) => (
@@ -139,7 +140,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
           <button type="button" className="c-topbar__icon" aria-label={t('settings')} aria-haspopup="dialog" onClick={openSettings}>
             <Settings aria-hidden="true" />
           </button>
-          <a href={ZONE_PATHS.workshop.basePath} className="c-topbar__exit" aria-label={g('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
+          <DocumentLink href={ZONE_PATHS.workshop.basePath} className="c-topbar__exit" aria-label={g('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></DocumentLink>
         </div>
       </Topbar>
       {section === 'character' ? <div className="c-header__row c-header__row--breadcrumbs">

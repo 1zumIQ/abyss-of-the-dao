@@ -5,14 +5,15 @@ import {
   compareWeeklyCharacters,
 } from '@daoyuan/content/character/domain';
 import { mixUint32 } from '@daoyuan/ui/stable-random';
-import type { BuiltinGalleryCharacter, GalleryCharacter, GalleryFeaturedRow, GalleryOrderMode } from '@/features/gallery/gallery';
+import type { BuiltinGalleryCharacter, GalleryCharacter, GalleryOrderMode } from '@/features/gallery/gallery';
 
 export type WeeklyRanking = Pick<ApplauseWeeklyRankingSnapshot, 'state' | 'counts'>;
 
 export interface GalleryOrderingOptions {
   mode: GalleryOrderMode;
   searchActive: boolean;
-  shuffleSeed: number;
+  /** The document's random seed; null in server markup and while it hydrates. */
+  shuffleSeed: number | null;
   weeklyRanking: WeeklyRanking;
   featuredTop?: ApplauseFeaturedTop;
   featuredColumnCount?: number;
@@ -21,8 +22,18 @@ export interface GalleryOrderingOptions {
 
 export interface GalleryOrderingResult<Character extends GalleryCharacter = GalleryCharacter> {
   characters: Character[];
-  featuredRow?: GalleryFeaturedRow;
+  /** Leading characters of the previous week's Top; 0 without a featured row. */
+  featuredCount: number;
+  /** The document's seed replaces this order as soon as it hydrates. */
+  provisional: boolean;
   appliedMode: 'legacy' | 'random' | 'ranked';
+}
+
+/** The candidates' own order: search relevance, or the Workshop gallery's index. */
+export function sourceGalleryOrder<Character extends GalleryCharacter>(
+  candidates: readonly Character[],
+): GalleryOrderingResult<Character> {
+  return { characters: [...candidates], featuredCount: 0, provisional: false, appliedMode: 'legacy' };
 }
 
 function seededCharacterScore(seed: number, characterId: number): number {
@@ -98,69 +109,35 @@ function resolveFeaturedCharacters(
 
 export function orderGalleryCharacters(
   candidates: readonly BuiltinGalleryCharacter[],
-  options: GalleryOrderingOptions,
+  { mode, searchActive, shuffleSeed, weeklyRanking, featuredTop, featuredColumnCount, featureEnabled }: GalleryOrderingOptions,
 ): GalleryOrderingResult<BuiltinGalleryCharacter> {
-  if (options.searchActive) {
-    return { characters: [...candidates], appliedMode: 'legacy' };
+  if (searchActive) return sourceGalleryOrder(candidates);
+  // Server markup knows neither the document's seed nor its columns, so it
+  // lists the traditional order without a featured row, whatever mode the
+  // address names.
+  if (shuffleSeed === null) {
+    return { characters: legacyOrder(candidates), featuredCount: 0, provisional: true, appliedMode: 'legacy' };
   }
-  const effectiveMode = options.mode;
-  const isLegacy = effectiveMode === 'legacy';
-  const fallbackMode = isLegacy ? 'legacy' as const : 'random' as const;
 
-  const weeklyCounts = effectiveMode === 'ranked'
-    ? completeWeeklyCounts(candidates, options.weeklyRanking)
-    : undefined;
+  const weeklyCounts = mode === 'ranked' ? completeWeeklyCounts(candidates, weeklyRanking) : undefined;
   const orderedCharacters = weeklyCounts
     ? rankedOrder(candidates, weeklyCounts)
-    : isLegacy
+    : mode === 'legacy'
       ? legacyOrder(candidates)
-      : stableRandomOrder(candidates, options.shuffleSeed);
-  const appliedMode = weeklyCounts ? 'ranked' as const : fallbackMode;
-
-  if (!options.featureEnabled) {
-    return { characters: orderedCharacters, appliedMode };
-  }
-
-  if (options.featuredTop?.state !== 'ready') {
-    return {
-      characters: orderedCharacters,
-      appliedMode,
-    };
-  }
-
-  if (!isKnownColumnCount(options.featuredColumnCount)) {
-    return {
-      characters: orderedCharacters,
-      featuredRow: { state: 'loading' },
-      appliedMode,
-    };
-  }
-
-  const featuredCount = Math.min(
-    options.featuredColumnCount,
-    APPLAUSE_FEATURED_TOP_LIMIT,
-    candidates.length,
-  );
-  const featuredCharacters = resolveFeaturedCharacters(
-    candidates,
-    options.featuredTop,
-    featuredCount,
-  );
-  if (featuredCharacters.length === 0) {
-    return {
-      characters: orderedCharacters,
-      appliedMode,
-    };
-  }
+      : stableRandomOrder(candidates, shuffleSeed);
+  // The row is as wide as the measured columns, which the grid reports before its first paint.
+  const featuredCharacters = featureEnabled && isKnownColumnCount(featuredColumnCount)
+    ? resolveFeaturedCharacters(candidates, featuredTop, Math.min(featuredColumnCount, APPLAUSE_FEATURED_TOP_LIMIT))
+    : [];
   const featuredIds = new Set(featuredCharacters.map((character) => character.id));
-  const tail = orderedCharacters.filter((character) => !featuredIds.has(character.id));
 
   return {
-    characters: [...featuredCharacters, ...tail],
-    featuredRow: {
-      state: 'ready',
-      count: featuredCharacters.length,
-    },
-    appliedMode,
+    characters: [
+      ...featuredCharacters,
+      ...orderedCharacters.filter((character) => !featuredIds.has(character.id)),
+    ],
+    featuredCount: featuredCharacters.length,
+    provisional: false,
+    appliedMode: weeklyCounts ? 'ranked' : mode === 'legacy' ? 'legacy' : 'random',
   };
 }

@@ -35,6 +35,18 @@ export function localizedPathname(pathname: string, locale: Locale, basePath: Lo
   return `${basePath}/${locale}${rest === '/' ? '' : rest}`;
 }
 
+/**
+ * An internal page link in `locale`, whichever app of the site serves the page:
+ * a path under `/workshop` takes its prefix after it. A link to another site,
+ * an in-page anchor or a non-HTTP address is returned as it is.
+ */
+export function localizedHref(href: string, locale: Locale): string {
+  if (!href.startsWith('/') || href.startsWith('//')) return href;
+  const pathname = href.split(/[?#]/u, 1)[0]!;
+  const basePath = insideBasePath(pathname, '/workshop') ? '/workshop' : '';
+  return `${localizedPathname(pathname, locale, basePath)}${href.slice(pathname.length)}`;
+}
+
 /** Open Graph `og:locale` values (`language_TERRITORY`) for each supported locale. */
 export const OPEN_GRAPH_LOCALES = { en: 'en_US', zh: 'zh_CN' } as const satisfies Record<Locale, string>;
 
@@ -51,6 +63,24 @@ export function localeAlternates(pathname: string, locale: Locale, basePath: Loc
     canonical: languages[locale],
     languages: { ...languages, 'x-default': languages[DEFAULT_LOCALE] },
   };
+}
+
+/**
+ * One indexable page's sitemap entries: one per language address, each naming
+ * all of them (English as `x-default`) as `hreflang` alternates, so a crawler
+ * finds the Chinese page and pairs it with its English original.
+ */
+export function localizedSitemapEntries<const Fields extends object>(
+  origin: string,
+  pathname: string,
+  fields: Fields,
+  basePath: LocaleBasePath = '',
+) {
+  const { languages: paths } = localeAlternates(pathname, DEFAULT_LOCALE, basePath);
+  const languages = Object.fromEntries(
+    Object.entries(paths).map(([language, path]) => [language, `${origin}${path}`]),
+  ) as Record<keyof typeof paths, string>;
+  return SUPPORTED_LOCALES.map((locale) => ({ url: languages[locale], ...fields, alternates: { languages } }));
 }
 
 /** `og:locale` and `og:locale:alternate` for a page rendered in `locale`. */
