@@ -1,6 +1,7 @@
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { inspect } from 'node:util';
 
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
@@ -168,7 +169,13 @@ describe('Cloudflare WAF client', () => {
     }));
 
     await expect(client().readPhase(CLOUDFLARE_WAF_PHASES.custom))
-      .rejects.toThrow('forbidden');
+      .rejects.toMatchObject({ status: 403, message: 'Cloudflare WAF request failed (403): 10000: forbidden' });
+  });
+
+  it('names the fields of a ruleset it does not recognize', async () => {
+    stubFetch(() => jsonResponse(200, { success: true, result: { id: 'ruleset-id', rules: 'none' } }));
+    await expect(client().readPhase(CLOUDFLARE_WAF_PHASES.custom))
+      .rejects.toMatchObject({ cause: { issues: [{ path: ['rules'] }] } });
   });
 
   it('throws on unreadable JSON', async () => {
@@ -204,6 +211,16 @@ describe('Wrangler token', () => {
         .resolves.toBe('login for @daoyuan/scripts');
       await writeFile(pnpm, '#!/bin/sh\nprintf \'{}\'\n');
       await expect(readWranglerAuthToken('@daoyuan/scripts', { PATH: bin })).rejects.toThrow('Unable to read');
+      for (const [script, reason] of [
+        ['echo cf-secret-token', 'not JSON'],
+        ['echo cf-secret-token >&2; exit 3', 'exit code 3'],
+      ] as const) {
+        await writeFile(pnpm, `#!/bin/sh\n${script}\n`);
+        const failure = await readWranglerAuthToken('@daoyuan/scripts', { PATH: bin }).catch((error: unknown) => error as Error);
+        expect(failure).toMatchObject({ message: expect.stringContaining(reason) });
+        expect(inspect(failure)).not.toContain('cf-secret-token');
+      }
+      await expect(readWranglerAuthToken('@daoyuan/scripts', { PATH: path.join(bin, 'empty') })).rejects.toThrow('ENOENT');
     } finally {
       await rm(bin, { recursive: true });
     }

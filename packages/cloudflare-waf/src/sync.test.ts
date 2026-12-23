@@ -193,6 +193,17 @@ describe('Cloudflare WAF phase synchronization', () => {
     );
   });
 
+  it('says how much of the plan already applies when a write fails', async () => {
+    const deps = cloudflareDependencies([cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, []), null]);
+    const refused = new Error('refused');
+    deps.createPhase.mockRejectedValue(refused);
+
+    await expect(syncCloudflareWafPhases(true, deps, OPTIONS)).rejects.toMatchObject({
+      message: expect.stringContaining('after 2 of 3 changes'),
+      cause: refused,
+    });
+  });
+
   it('rejects a readback that changes an unmanaged rule', async () => {
     const deps = cloudflareDependencies([
       cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, [UNRELATED_CLOUDFLARE_RULE]),
