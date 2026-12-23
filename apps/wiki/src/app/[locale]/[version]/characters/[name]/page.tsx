@@ -1,15 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { VERSION_LABELS, normalizeVersionKey } from '@daoyuan/content/versioning';
+import { PageSources } from '@/app/composition/PageSources';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
 import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/routes';
-import {
-  agentMarkdownAlternate,
-} from '@/platform/publishing/server/agent-markdown-paths';
-import {
-  characterMarkdownPath,
-} from '@daoyuan/publishing/paths';
-import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { parseLocale } from '@daoyuan/i18n/core';
 import { SHARE_OG_IMAGE_SIZE } from '@daoyuan/sharing/domain';
 import { directShareOgImagePath, shareOgImagePathForLocale } from '@daoyuan/sharing/server/landing';
@@ -43,11 +39,7 @@ export function generateMetadata({ params }: { params: Promise<CharacterPagePara
     if (!character) return {};
 
     const description = yield* portStep(() => wikiCatalog.getCharacterTermSummary(version, character));
-    const page = localizedPageMetadata(
-      characterPath(version, character.name),
-      locale,
-      agentMarkdownAlternate(characterMarkdownPath(version, character.name)),
-    );
+    const page = localizedPageMetadata(characterPath(version, character.name), locale);
     const ogUrl = shareOgImagePathForLocale(
       directShareOgImagePath({ name: character.name, version }),
       locale,
@@ -80,9 +72,9 @@ export function generateMetadata({ params }: { params: Promise<CharacterPagePara
   }));
 }
 
-export default function CharacterPage({ params }: { params: Promise<CharacterPageParams> }) {
+export default function CharacterPage({ params }: { params: Promise<CharacterPageParams & { locale: string }> }) {
   return runPromise(Effect.gen(function* () {
-    const { version: rawVersion, name: rawName } = yield* portStep(() => params);
+    const { locale, version: rawVersion, name: rawName } = yield* portStep(() => params);
     const version = normalizeVersionKey(rawVersion);
     if (!version) notFound();
 
@@ -94,14 +86,19 @@ export default function CharacterPage({ params }: { params: Promise<CharacterPag
     }
 
     return (
-      <>
-        <StandaloneCharacterPage
-          entry={{ kind: 'builtin', version, character: routeData.character }}
-          neighbours={routeData.neighbours}
-          characterLinks={routeData.characterLinks}
-          loreEntriesForLinks={routeData.loreEntriesForLinks}
+      <StandaloneCharacterPage
+        entry={{ kind: 'builtin', version, character: routeData.character }}
+        neighbours={routeData.neighbours}
+        characterLinks={routeData.characterLinks}
+        loreEntriesForLinks={routeData.loreEntriesForLinks}
+      >
+        <PageSources
+          locale={locale}
+          page={characterPath(version, routeData.character.name)}
+          section="character"
+          version={version}
         />
-      </>
+      </StandaloneCharacterPage>
     );
   }));
 }

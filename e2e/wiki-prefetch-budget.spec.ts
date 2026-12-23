@@ -424,7 +424,7 @@ test.describe('built Wiki response cache', { tag: '@built-cache' }, () => {
   for (const [kind, path] of [
     ['character', `/modal/v53/characters/${encodeURIComponent('林若悠')}`],
     ['Lore', `/modal/v53/lore/${encodeURIComponent('境界体系')}/${encodeURIComponent('10-境界')}`],
-    ['Workshop character', '/modal/characters/workshop/0198c0de-0000-7000-8000-000000000001'],
+    ['Workshop character', '/modal/vws/characters/0198c0de-0000-7000-8000-000000000001'],
   ] as const) test(`${kind} Modal ISR shares a complete projection across backgrounds and isolates locales`, async ({ request }) => {
     const bodies: string[] = [];
     for (const locale of ['en', 'zh']) {

@@ -24,11 +24,11 @@ describe('embed modal route helpers', () => {
 
   it('keeps a Workshop entry embed on its embed path', () => {
     const uuid = '0198c0de-0000-7000-8000-000000000001';
-    expect(resolveEmbedModalRoute(`/lore/workshop/${uuid}`)).toEqual({
-      href: `/embed/lore/workshop/${uuid}`,
-      displayPath: `/embed/lore/workshop/${uuid}`,
+    expect(resolveEmbedModalRoute(`/vws/lore/${uuid}`)).toEqual({
+      href: `/embed/vws/lore/${uuid}`,
+      displayPath: `/embed/vws/lore/${uuid}`,
     });
-    expect(resolveEmbedModalPath(`/characters/workshop/${uuid}`)).toBe(`/embed/characters/workshop/${uuid}`);
+    expect(resolveEmbedModalPath(`/vws/characters/${uuid}`)).toBe(`/embed/vws/characters/${uuid}`);
   });
 
   it('maps canonical character paths to embed paths and preserves search params', () => {

@@ -3,10 +3,11 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { normalizeVersionKey, PUBLISHED_VERSION_KEYS, versionPath } from '@daoyuan/content/versioning';
 import { parseLocale } from '@daoyuan/i18n/core';
+import { PageSources } from '@/app/composition/PageSources';
 import { VersionGallery } from '@/app/composition/VersionGallery';
 import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
 import { publishedVersionOfStaticRoute } from '@/platform/catalog';
-import { localizedPageMetadata } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -45,7 +46,7 @@ export function generateMetadata({ params }: { params: Promise<{ locale: string;
  * shell, and the boundary is its own, keyed by version so a version change
  * shows the skeleton as a segment boundary would.
  */
-export default function VersionPage({ params }: { params: Promise<{ version: string }> }) {
+export default function VersionPage({ params }: { params: Promise<{ locale: string; version: string }> }) {
   return runPromise(Effect.gen(function* () {
     const routeParams = yield* portStep(() => params);
     const version = yield* portStep(() => publishedVersionOfStaticRoute(routeParams.version));
@@ -53,7 +54,9 @@ export default function VersionPage({ params }: { params: Promise<{ version: str
 
     return (
       <Suspense key={version} fallback={<GalleryLoadingState />}>
-        <VersionGallery version={version} />
+        <VersionGallery version={version}>
+          <PageSources locale={routeParams.locale} page={versionPath(version)} section="character" version={version} />
+        </VersionGallery>
       </Suspense>
     );
   }));

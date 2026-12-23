@@ -116,11 +116,12 @@ describe('version app routes', () => {
     expect(metadata.alternates).toEqual({
       canonical,
       languages: { en: '/v51', zh: '/zh/v51', 'x-default': '/v51' },
+      types: { 'text/markdown': expect.stringMatching(/\/md\/v51$/u) },
     });
     expect(metadata.openGraph).toMatchObject({ url: canonical });
   });
 
   it('returns not found for invalid versions', async () => {
-    await expect(VersionPage({ params: Promise.resolve({ version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(VersionPage({ params: Promise.resolve({ locale: 'en', version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
   });
 });

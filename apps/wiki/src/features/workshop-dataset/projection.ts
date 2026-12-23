@@ -9,11 +9,11 @@ import type {
   WikiWorkshopLoreIndex,
 } from '@daoyuan/content/wiki-dataset';
 import { builtinWikiEntryNumber, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
+import { workshopEntryPath, type WikiCitedEntryLink } from '@daoyuan/content/wiki-dataset/routes';
 import type { WorkshopLoreEntry, WorkshopLoreList } from '@/features/lore/lore-source';
 import type { WorkshopCitedEntry, WorkshopEntry } from '@/platform/catalog';
 import { listNeighbours, type CharacterNeighbour, type ListNeighbours } from '@/shared/catalog/list-neighbours';
-import type { WorkshopEntryCitationLink, WorkshopEntryView } from '@/shared/workshop/workshop-entry';
+import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 
 /**
  * Serializable views of the catalog's Workshop content for its pages. The
@@ -70,7 +70,7 @@ export function workshopCharacterNeighbours(
  * or a builtin entry's route in the game version its Dataset describes. None
  * for a builtin Dataset of a version this deployment does not register.
  */
-function citationLink({ presentation, summary }: WorkshopCitedEntry): WorkshopEntryCitationLink | null {
+function citationLink({ presentation, summary }: WorkshopCitedEntry): WikiCitedEntryLink | null {
   if (presentation.kind === 'workshop') {
     return { title: summary.title, path: workshopEntryPath(summary.kind, summary.id) };
   }

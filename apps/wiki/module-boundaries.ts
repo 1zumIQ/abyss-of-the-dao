@@ -27,7 +27,7 @@ export default {
       runtimeKind: 'server',
       additionalEntryFiles: [
         'apps/wiki/src/platform/publishing/server/agent-markdown-routes.ts',
-        'apps/wiki/src/platform/publishing/server/agent-markdown-paths.ts',
+        'apps/wiki/src/platform/publishing/server/page-metadata.ts',
         'apps/wiki/src/platform/publishing/server/discovery-headers.ts',
         'apps/wiki/src/platform/publishing/server/agent-knowledge.ts',
       ],
@@ -52,7 +52,7 @@ export default {
       runtimeKind: 'client',
       singleFile: true,
     },
-    { id: 'platform.publishing.negotiated-routes', entryFile: 'apps/wiki/src/platform/publishing/negotiated-routes.ts', runtimeKind: 'browser-safe', singleFile: true },
+    { id: 'platform.publishing.markdown-pages', entryFile: 'apps/wiki/src/platform/publishing/markdown-pages.ts', runtimeKind: 'browser-safe', singleFile: true },
     {
       id: 'platform.catalog',
       entryFile: 'apps/wiki/src/platform/catalog/index.ts',

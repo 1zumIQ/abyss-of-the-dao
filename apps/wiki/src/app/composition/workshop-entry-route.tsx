@@ -20,14 +20,16 @@ import {
   workshopLoreList,
   workshopLoreNeighbours,
 } from '@/features/workshop-dataset/projection';
+import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { wikiWorkshopDatasets, type WorkshopEntry } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { LoreRouteFrame } from './lore/LoreRouteFrame';
+import { PageSources } from './PageSources';
 import { WikiRouteHeader } from './WikiRouteHeader';
 
-/** Route params of `/characters/workshop/<entryId>` and `/lore/workshop/<entryId>`. */
+/** Route params of `/vws/characters/<entryId>` and `/vws/lore/<entryId>`. */
 export type WorkshopEntryRouteParams = { locale: string; entryId: string };
 
 export function workshopEntryRouteMetadata(
@@ -66,6 +68,10 @@ export function WorkshopEntryRoute({
     const locale = parseLocale(rawLocale);
     if (!locale) notFound();
 
+    const sources = ({ document }: WorkshopEntryView) => (
+      <PageSources locale={locale} page={workshopEntryPath(kind, document.id)} section={kind} version={null} />
+    );
+
     if (kind === 'character') {
       const [entry, index] = yield* Effect.all([
         portStep(() => wikiWorkshopDatasets.requireEntry(entryId, 'character')),
@@ -77,7 +83,9 @@ export function WorkshopEntryRoute({
           <StandaloneCharacterPage
             entry={{ kind: 'workshop', workshop: view }}
             neighbours={workshopCharacterNeighbours(index, view.document.id)}
-          />
+          >
+            {sources(view)}
+          </StandaloneCharacterPage>
         </WikiRouteHeader>
       );
     }
@@ -91,12 +99,13 @@ export function WorkshopEntryRoute({
     return (
       <LoreRouteFrame>
         <WorkshopLoreEntryPage workshop={view} previousEntry={previous} nextEntry={next} />
+        {sources(view)}
       </LoreRouteFrame>
     );
   }));
 }
 
-/** `/embed/<kind>/workshop/<entryId>`: the entry's Modal inside an embedding host. */
+/** `/embed/vws/<kind>/<entryId>`: the entry's Modal inside an embedding host. */
 export function WorkshopEntryEmbed({
   params,
   kind,

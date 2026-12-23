@@ -3,6 +3,7 @@ import { parseLocale, translate } from '@daoyuan/i18n/core';
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { PageSources } from '@/app/composition/PageSources';
 import {
   PUBLISHED_VERSION_KEYS,
   normalizeVersionKey,
@@ -11,7 +12,8 @@ import {
 import { CatalogShellLoadingState } from '@/app/composition/CatalogRouteLoading';
 import { LoreCatalogContent } from '@/app/composition/lore/LoreCatalogContent';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
-import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -52,16 +54,19 @@ export function generateMetadata({ params }: { params: Promise<LoreIndexPagePara
   }));
 }
 
-export default function LorePage({ params }: { params: Promise<LoreIndexPageParams> }) {
+export default function LorePage({ params }: { params: Promise<LoreIndexPageParams & { locale: string }> }) {
   return runPromise(Effect.gen(function* () {
-    const { version: rawVersion } = yield* portStep(() => params);
+    const { locale, version: rawVersion } = yield* portStep(() => params);
     const version = normalizeVersionKey(rawVersion);
     if (!version) notFound();
 
     return (
-      <Suspense fallback={<CatalogShellLoadingState section="lore" />}>
-        <LoreCatalogContent version={version} />
-      </Suspense>
+      <>
+        <Suspense fallback={<CatalogShellLoadingState section="lore" />}>
+          <LoreCatalogContent version={version} />
+        </Suspense>
+        <PageSources locale={locale} page={loreIndexPath(version)} section="lore" version={version} />
+      </>
     );
   }));
 }

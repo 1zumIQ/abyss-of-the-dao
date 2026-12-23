@@ -9,6 +9,7 @@ import { TestNotificationProvider } from '@daoyuan/notifications/testing/notific
 
 import { getWikiCatalogSearchProvider, resetWikiCatalogSearchProvider } from '@/shared/search/search-provider';
 import type { CatalogSearchSession } from '@/shared/search/search-session';
+import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 import { wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
 import { WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from '@daoyuan/data/testing/wiki-dataset-store';
@@ -33,6 +34,8 @@ vi.mock('#wiki/provider/wiki-datasets', () => ({
     getRequested: (key: string) => harness.store!.getRequested(key),
   }),
 }));
+// An async component the synchronous renderer cannot resolve; PageSources.test.tsx covers it.
+vi.mock('./composition/PageSources', () => ({ PageSources: () => null }));
 const cacheLife = vi.hoisted(() => vi.fn());
 vi.mock('next/cache', () => ({ cacheLife }));
 vi.mock('next/navigation', async () => {
@@ -47,19 +50,19 @@ vi.mock('next/navigation', async () => {
   });
 });
 
-import { GET as getDirectCharacter } from './md/characters/workshop/[entryId]/route';
-import { GET as getDirectLore } from './md/lore/workshop/[entryId]/route';
-import { GET as getNegotiatedCharacter } from './md/negotiated/characters/workshop/[entryId]/route';
-import { GET as getNegotiatedLore } from './md/negotiated/lore/workshop/[entryId]/route';
+import { GET as getDirectCharacter } from './md/vws/characters/[entryId]/route';
+import { GET as getDirectLore } from './md/vws/lore/[entryId]/route';
+import { GET as getWorkshopDirectory } from './md/vws/route';
 import { GET as getMarkdownSitemap } from './sitemap.md/route';
 import sitemap from './sitemap';
-import WorkshopGalleryPage, { generateMetadata as galleryMetadata } from './[locale]/(route-modal)/characters/workshop/page';
-import { generateMetadata as loreListMetadata } from './[locale]/lore/workshop/page';
+import WorkshopGalleryPage, { generateMetadata as galleryMetadata } from './[locale]/(route-modal)/vws/characters/page';
+import { generateMetadata as loreListMetadata } from './[locale]/vws/lore/page';
 import { GET as getWorkshopSearchResource } from './api/v1/workshop-search/[resource]/route';
 import { GET as getWorkshopEntryEdition } from './api/v1/workshop-entries/[kind]/[entryId]/releases/[version]/route';
 import { GET as getWorkshopLoreDirectory } from './api/v1/workshop-lore/directory/route';
-import { generateMetadata as characterMetadata } from './[locale]/characters/workshop/[entryId]/page';
+import { generateMetadata as characterMetadata } from './[locale]/vws/characters/[entryId]/page';
 import { WorkshopEntryRoute } from './composition/workshop-entry-route';
+import { WorkshopHome } from './composition/WorkshopHome';
 import { WorkshopLoreRoute } from './composition/lore/WorkshopLoreRoute';
 import { WorkshopGallery } from './composition/WorkshopGallery';
 
@@ -103,12 +106,12 @@ afterAll(() => {
 
 describe('Workshop entry Markdown routes', () => {
   it('serve direct character Markdown with provenance and a canonical Link', async () => {
-    const response = await getDirectCharacter(new Request(`${SITE}/md/characters/workshop/${workshopEntryUuid(1)}`), entryParams(1));
+    const response = await getDirectCharacter(new Request(`${SITE}/md/vws/characters/${workshopEntryUuid(1)}`), entryParams(1));
     const body = await response.text();
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/markdown; charset=utf-8');
-    expect(response.headers.get('link')).toBe(`<${SITE}/characters/workshop/${workshopEntryUuid(1)}>; rel="canonical"`);
+    expect(response.headers.get('link')).toBe(`<${SITE}/vws/characters/${workshopEntryUuid(1)}>; rel="canonical"`);
     expect(body).toContain('# Lin');
     expect(body).toContain('source: "workshop"');
     expect(body).toContain('Workshop package Template Characters (`dlc:daoyuan.template_character`), release 1.2.0');
@@ -116,18 +119,18 @@ describe('Workshop entry Markdown routes', () => {
     expect(body).toContain('Lin **guards** the gate.');
   });
 
-  it('serve negotiated Lore Markdown without redirecting', async () => {
-    const response = await getNegotiatedLore(new Request(`${SITE}/lore/workshop/${workshopEntryUuid(2)}`), entryParams(2));
+  it('serve direct Lore Markdown under its category', async () => {
+    const response = await getDirectLore(new Request(`${SITE}/md/vws/lore/${workshopEntryUuid(2)}`), entryParams(2));
     const body = await response.text();
 
-    expect(response.headers.get('link')).toBe(`<${SITE}/lore/workshop/${workshopEntryUuid(2)}>; rel="canonical"`);
+    expect(response.headers.get('link')).toBe(`<${SITE}/vws/lore/${workshopEntryUuid(2)}>; rel="canonical"`);
     expect(body).toContain('category: "Places / Factions"');
     expect(body).toContain('## Entry\n\nThe sect.');
   });
 
   it('answer an entry of the other kind, a removed entry and agent-friendly output turned off with 404', async () => {
     await expect(getDirectLore(new Request(SITE), entryParams(1))).rejects.toThrow('NEXT_NOT_FOUND');
-    await expect(getNegotiatedCharacter(new Request(SITE), entryParams(2))).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(getDirectCharacter(new Request(SITE), entryParams(2))).rejects.toThrow('NEXT_NOT_FOUND');
 
     publishWorkshopDatasets(harness.store!, [{ ...template, documents: [sect] }]);
     await expect(getDirectCharacter(new Request(SITE), entryParams(1))).rejects.toThrow('NEXT_NOT_FOUND');
@@ -148,15 +151,50 @@ describe('Workshop entry Markdown routes', () => {
   });
 });
 
+describe('Workshop directories', () => {
+  it('keep packages with overlapping names apart, and drop a hidden package from every one of them', async () => {
+    const shen = workshopCharacter({ index: 3, title: 'Lin' });
+    const twin: WorkshopDatasetFixture = { packageId: MOD_PACKAGE_ID, title: template.title, documents: [shen] };
+    publishWorkshopDatasets(harness.store!, [template, twin]);
+    const read = async () => {
+      const home = await getWorkshopDirectory(new Request(`${SITE}/md/vws`), { params: Promise.resolve({}) });
+      return [
+        await home.text(),
+        await (await getMarkdownSitemap()).text(),
+        renderToStaticMarkup(createElement(TestNotificationProvider, null, await WorkshopHome(listParams))),
+        (await sitemap()).map(({ url }) => url).join('\n'),
+      ];
+    };
+
+    for (const text of await read()) {
+      expect(text).toContain(`/vws/characters/${workshopEntryUuid(1)}`);
+      expect(text).toContain(`/vws/characters/${workshopEntryUuid(3)}`);
+    }
+    const [markdown, , html] = await read();
+    for (const packageId of [TEMPLATE_PACKAGE_ID, MOD_PACKAGE_ID]) {
+      expect(markdown).toContain(`<a id="${packageId}"></a>`);
+      expect(html).toContain(`<section id="${packageId}"`);
+      expect(html).toContain(`href="${workshopPackagePagePath(packageId)}"`);
+    }
+
+    publishWorkshopDatasets(harness.store!, [template]);
+    for (const text of await read()) {
+      expect(text).toContain(`/vws/characters/${workshopEntryUuid(1)}`);
+      expect(text).not.toContain(workshopEntryUuid(3));
+    }
+  });
+});
+
 describe('Workshop sitemaps', () => {
   it('list the Workshop lists and every entry, and no package page', async () => {
     const urls = (await sitemap()).map(({ url }) => url);
 
     expect(urls).toEqual(expect.arrayContaining([
-      `${SITE}/characters/workshop`,
-      `${SITE}/lore/workshop`,
-      `${SITE}/characters/workshop/${workshopEntryUuid(1)}`,
-      `${SITE}/lore/workshop/${workshopEntryUuid(2)}`,
+      `${SITE}/vws`,
+      `${SITE}/vws/characters`,
+      `${SITE}/vws/lore`,
+      `${SITE}/vws/characters/${workshopEntryUuid(1)}`,
+      `${SITE}/vws/lore/${workshopEntryUuid(2)}`,
     ]));
     expect(urls.some((url) => new URL(url).pathname.startsWith('/packages'))).toBe(false);
     // This catalog lists no builtin Dataset.
@@ -167,9 +205,9 @@ describe('Workshop sitemaps', () => {
     publishWorkshopDatasets(harness.store!, [{ ...template, documents: [lin] }]);
     const urls = (await sitemap()).map(({ url }) => url);
 
-    expect(urls).toContain(`${SITE}/characters/workshop`);
-    expect(urls).not.toContain(`${SITE}/lore/workshop`);
-    expect(urls).not.toContain(`${SITE}/lore/workshop/${workshopEntryUuid(2)}`);
+    expect(urls).toContain(`${SITE}/vws/characters`);
+    expect(urls).not.toContain(`${SITE}/vws/lore`);
+    expect(urls).not.toContain(`${SITE}/vws/lore/${workshopEntryUuid(2)}`);
   });
 
   it('list Workshop entries by package in the Markdown sitemap', async () => {
@@ -177,9 +215,9 @@ describe('Workshop sitemaps', () => {
 
     expect(body).toContain('## Workshop characters');
     expect(body).toContain('### Template Characters');
-    expect(body).toContain(`- [Lin](${SITE}/characters/workshop/${workshopEntryUuid(1)})`);
-    expect(body).toContain(`${SITE}/lore/workshop?package=${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`);
-    expect(body).toContain(`#### Places / Factions\n\n- [Sky Sect](${SITE}/lore/workshop/${workshopEntryUuid(2)})`);
+    expect(body).toContain(`- [Lin](${SITE}/vws/characters/${workshopEntryUuid(1)}): [Markdown](${SITE}/md/vws/characters/${workshopEntryUuid(1)})`);
+    expect(body).toContain(`${SITE}/vws/lore?package=${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`);
+    expect(body).toContain(`#### Places / Factions\n\n- [Sky Sect](${SITE}/vws/lore/${workshopEntryUuid(2)}): `);
     expect(body).not.toContain('/packages/');
   });
 });
@@ -187,9 +225,9 @@ describe('Workshop sitemaps', () => {
 /** The Lore list the Workshop Lore page hands its client, and the search session around it, as its server render pins them. */
 async function renderedLoreList() {
   const frame = await WorkshopLoreRoute(listParams) as {
-    props: { children: { props: { session: unknown; children: { props: { source: unknown; groups: unknown } } } } };
+    props: { children: [{ props: { session: unknown; children: { props: { source: unknown; groups: unknown } } } }, unknown] };
   };
-  const provider = frame.props.children.props;
+  const provider = frame.props.children[0].props;
   return {
     session: provider.session as CatalogSearchSession | null,
     list: provider.children.props,
@@ -200,7 +238,7 @@ const listParams = { params: Promise.resolve({ locale: 'en' }) };
 
 /** The gallery data and search session the Workshop gallery's server render hands its client. */
 async function renderedGallery() {
-  const provider = await WorkshopGallery() as {
+  const provider = await WorkshopGallery({}) as {
     props: { session: CatalogSearchSession | null; children: { props: { initialData: unknown } } };
   };
   return { session: provider.props.session, data: provider.props.children.props.initialData };
@@ -211,7 +249,7 @@ describe('Workshop gallery page', () => {
     const mayor = workshopCharacter({ index: 5, title: 'Mayor', summary: 'The mayor.', facets: { gender: '男' } });
     publishWorkshopDatasets(harness.store!, [template, { packageId: MOD_PACKAGE_ID, title: 'Sky City', documents: [mayor] }]);
 
-    await expect(WorkshopGalleryPage()).resolves.toBeTruthy();
+    await expect(WorkshopGalleryPage(listParams)).resolves.toBeTruthy();
     const { data } = await renderedGallery();
     expect(data).toMatchObject({
       source: { kind: 'workshop' },
@@ -254,8 +292,8 @@ describe('Workshop gallery page', () => {
       key.startsWith(wikiDatasetKeys.resource('')) && value.includes('"characters"')
     ));
     harness.store!.values.delete(index![0]);
-    await expect(WorkshopGalleryPage()).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
-    await expect(WorkshopGallery()).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+    await expect(WorkshopGalleryPage(listParams)).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+    await expect(WorkshopGallery({})).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
   });
 });
 
@@ -284,13 +322,13 @@ describe('Workshop list pages', () => {
   it('describe the lists and entries at their language addresses with a Markdown alternate', async () => {
     await expect(galleryMetadata(listParams)).resolves.toMatchObject({
       title: 'Workshop characters - Daoyuan WIKI',
-      alternates: { canonical: '/characters/workshop' },
+      alternates: { canonical: '/vws/characters' },
     });
     await expect(loreListMetadata({ params: Promise.resolve({ locale: 'zh' }) })).resolves.toMatchObject({
       title: '工坊设定 - Daoyuan WIKI',
       alternates: {
-        canonical: '/zh/lore/workshop',
-        languages: { en: '/lore/workshop', zh: '/zh/lore/workshop', 'x-default': '/lore/workshop' },
+        canonical: '/zh/vws/lore',
+        languages: { en: '/vws/lore', zh: '/zh/vws/lore', 'x-default': '/vws/lore' },
       },
     });
 
@@ -299,15 +337,15 @@ describe('Workshop list pages', () => {
       title: 'Lin - Template Characters - Daoyuan WIKI',
       description: 'A swordswoman of the sky city.',
       alternates: {
-        canonical: `/zh/characters/workshop/${workshopEntryUuid(1)}`,
+        canonical: `/zh/vws/characters/${workshopEntryUuid(1)}`,
         languages: {
-          en: `/characters/workshop/${workshopEntryUuid(1)}`,
-          zh: `/zh/characters/workshop/${workshopEntryUuid(1)}`,
-          'x-default': `/characters/workshop/${workshopEntryUuid(1)}`,
+          en: `/vws/characters/${workshopEntryUuid(1)}`,
+          zh: `/zh/vws/characters/${workshopEntryUuid(1)}`,
+          'x-default': `/vws/characters/${workshopEntryUuid(1)}`,
         },
-        types: { 'text/markdown': `${SITE}/md/characters/workshop/${workshopEntryUuid(1)}` },
+        types: { 'text/markdown': `${SITE}/md/vws/characters/${workshopEntryUuid(1)}` },
       },
-      openGraph: { url: `/zh/characters/workshop/${workshopEntryUuid(1)}`, locale: 'zh_CN' },
+      openGraph: { url: `/zh/vws/characters/${workshopEntryUuid(1)}`, locale: 'zh_CN' },
     });
     await expect(characterMetadata({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) }))
       .resolves.toEqual({});
@@ -324,10 +362,10 @@ describe('Workshop list pages', () => {
     const su = workshopCharacter({ index: 3, title: 'Su', aliases: ['Little Su'] });
     const city = workshopLore({ index: 4, title: 'Cloud City', category: 'Places / Factions', aliases: ['The City'] });
     publishWorkshopDatasets(harness.store!, [{ ...template, documents: [lin, sect, su, city] }]);
-    type Element = { type: unknown; props: Record<string, unknown> & { children?: Element } };
+    type Element = { type: unknown; props: Record<string, unknown> & { children?: unknown } };
 
     const lorePage = await WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) }) as Element;
-    const catalog = lorePage.props.children!;
+    const [catalog] = lorePage.props.children as [Element];
     // The stored page renders no other entry of the directory, which the browser loads beside it.
     expect(catalog.props).not.toHaveProperty('groups');
     expect(catalog.props).not.toHaveProperty('source');
@@ -360,8 +398,8 @@ describe('Workshop list pages', () => {
       params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(3) }),
       kind: 'character',
     }) as Element;
-    expect(characterPage.props.children!.props.neighbours).toEqual({
-      previous: { name: 'Lin', path: `/characters/workshop/${workshopEntryUuid(1)}` },
+    expect((characterPage.props.children as Element).props.neighbours).toEqual({
+      previous: { name: 'Lin', path: `/vws/characters/${workshopEntryUuid(1)}` },
       next: null,
     });
   });

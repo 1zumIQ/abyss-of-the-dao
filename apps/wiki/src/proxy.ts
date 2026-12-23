@@ -8,7 +8,7 @@ import { isRscRequest, localeMiddleware } from '@daoyuan/i18n/middleware';
 import { pathnameLocale, publicPathname } from '@daoyuan/i18n/routing';
 import * as Effect from 'effect/Effect';
 
-import { isMarkdownNegotiatedPath } from '@/platform/publishing/negotiated-routes';
+import { markdownPathOfPage } from '@/platform/publishing/markdown-pages';
 import {
   handleWikiProviderZoneRequest,
 } from '#wiki/provider/zone-proxy';
@@ -20,9 +20,10 @@ export function proxy(request: NextRequest): Response | Promise<Response> {
   if (!isWikiPagePath(pathname) && publicPathname(pathname) === pathname) return NextResponse.next();
 
   const response = localeMiddleware(request);
+  if (isRscRequest(request)) return response;
   // The Worker entry serves Markdown before this proxy; the HTML beside it varies by the same header.
-  if (isMarkdownNegotiatedPath(pathname)) response.headers.set('Vary', 'Accept, Cookie, Accept-Language');
-  return publicPathname(pathname) === '/' && !isRscRequest(request) ? landingRedirect(request, response) : response;
+  if (markdownPathOfPage(pathname) !== null) response.headers.append('Vary', 'Accept');
+  return publicPathname(pathname) === '/' ? landingRedirect(request, response) : response;
 }
 
 /**
