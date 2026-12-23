@@ -1,12 +1,18 @@
 // @vitest-environment node
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WikiDatasetEntrySummary } from '@daoyuan/content/wiki-dataset';
 import type { WorkshopCitedEntry, WorkshopEntry } from '@/platform/catalog';
 import { TEMPLATE_PACKAGE_ID, workshopEntryUuid, workshopLore } from '@/shared/testing/workshop-datasets';
 
 import { workshopEntryView } from './projection';
+
+// A deployment that registers v57 and does not publish it yet.
+vi.mock('@daoyuan/content/versioning', async (importOriginal) => {
+  const versioning = await importOriginal<typeof import('@daoyuan/content/versioning')>();
+  return { ...versioning, normalizeVersionKey: (value: unknown) => (value === 'v57' ? undefined : versioning.normalizeVersionKey(value)) };
+});
 
 const city = workshopLore({ index: 3, title: 'Sky City', category: 'Places' });
 const source = { kind: 'builtin', version: 'v55', gitRevision: 'a'.repeat(40) } as const;
@@ -40,6 +46,13 @@ describe('workshopEntryView', () => {
       { title: '灵石', version: 'v55', path: expect.stringMatching(/^\/v55\/lore\/[^/]+\/0-/u) },
       { title: 'Sky Sect', path: `/vws/lore/${workshopEntryUuid(2)}` },
     ]);
+  });
+
+  it('leaves out an entry of a version that is not published yet, beside a published one', () => {
+    expect(view([
+      { presentation: { kind: 'builtin', version: 'v57' }, summary: summary({}) },
+      { presentation: { kind: 'builtin', version: 'v55' }, summary: summary({}) },
+    ]).citations?.map(({ version }) => version)).toEqual(['v55']);
   });
 
   it('leaves out a builtin entry this deployment has no route for, and the field when nothing is cited', () => {

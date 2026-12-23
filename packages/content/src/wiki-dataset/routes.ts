@@ -13,7 +13,7 @@
  * docs/architecture/wiki-datasets-and-workshop-publishing.md.
  */
 
-import type { RegisteredVersionKey } from '@daoyuan/content/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import {
   WORKSHOP_UUID_PATTERN,
   WORKSHOP_UUID_SOURCE,
@@ -148,7 +148,7 @@ export type WikiCitedEntryLink = Readonly<{
   title: string;
   path: `/${string}`;
   /** The game version of a builtin entry, which tells same-name entries of two versions apart. */
-  version?: RegisteredVersionKey;
+  version?: VersionKey;
 }>;
 
 /** Whether a public pathname is a Workshop detail route. */
