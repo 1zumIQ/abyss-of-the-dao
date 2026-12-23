@@ -167,7 +167,7 @@ function isMutationAction(type: WorkshopTavernFrameMessage['type']): type is 'ap
 /** The one repair the frame may confirm. A new preparation replaces it. */
 type PreparedRepair = Readonly<{ previewId: string; planHash: string }> & (
   | Readonly<{ kind: 'maintenance'; plan: MaintenanceRepairPlan; touchedWorldbooks: readonly string[] }>
-  | Readonly<{ kind: 'reset'; plan: ResetRepairPlan; touchedWorldbooks: readonly string[] }>
+  | Readonly<{ kind: 'reset'; plan: ResetRepairPlan }>
   | Readonly<{ kind: 'global-reset' }>
 );
 
@@ -1993,7 +1993,6 @@ export class WorkshopTavernController {
         previewId,
         planHash: plan.planHash,
         plan,
-        touchedWorldbooks: [...new Set([...plan.deletes, ...plan.coreWorldbooks.map(({ name }) => name)])],
       };
       this.#emit(emit, {
         type: 'reset-prepared',
@@ -2054,12 +2053,14 @@ export class WorkshopTavernController {
         verify: () => {},
       };
     }
-    const { plan, touchedWorldbooks } = prepared;
+    const { plan } = prepared;
+    const detached = (books: MaintenanceRead['books']) => plan.detaches.map((name) => ({ name, expected: books.get(name) ?? null }));
     const deletions = (books: MaintenanceRead['books']) => plan.deletes.map((name) => ({ name, expected: books.get(name) ?? null, ifAvailable: true }));
     if (prepared.kind === 'reset') {
       const resetPlan = prepared.plan;
+      // The preparation's own read: naming books here would reorder what the facts are compared by.
       const read = (scope: HostOperationScope) => this.#readInstallations(scope, {
-        touched: touchedWorldbooks, includeExtensions: true, includeAllWorldbooks: true, tolerateExtensionReads: true,
+        includeExtensions: true, includeAllWorldbooks: true, tolerateExtensionReads: true,
       });
       return {
         finalOperation: 'final reset inspection',
@@ -2071,6 +2072,7 @@ export class WorkshopTavernController {
           return {
             cacheTargets: [
               ...resetPlan.coreWorldbooks.map(({ name }) => ({ name, expected: preflight.books.get(name) ?? null })),
+              ...detached(preflight.books),
               ...deletions(preflight.books),
             ],
             persist: (write, stage) => persistMaintenancePlan({ adapter: this.#adapter, plan: resetPlan, preflight, write, stage }),
@@ -2080,7 +2082,7 @@ export class WorkshopTavernController {
         verify: (final) => { verifyResetResult(resetPlan, final); },
       };
     }
-    const repairPlan = prepared.plan;
+    const { plan: repairPlan, touchedWorldbooks } = prepared;
     const includeExtensions = repairPlan.regexRemovals.length > 0 || repairPlan.scriptRemovals.length > 0;
     return {
       finalOperation: 'final inspection',
@@ -2091,7 +2093,7 @@ export class WorkshopTavernController {
         yield* admitScriptWrite(preflight, repairPlan.scriptRemovals.length > 0);
         return {
           cacheTargets: [
-            ...repairPlan.detaches.map((name) => ({ name, expected: preflight.books.get(name) ?? null })),
+            ...detached(preflight.books),
             ...deletions(preflight.books),
           ],
           persist: (write, stage) => persistMaintenancePlan({ adapter: this.#adapter, plan: repairPlan, preflight, write, stage }),

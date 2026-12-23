@@ -62,7 +62,7 @@ it('restores built-in primary entries in place against the preflight book', asyn
     adapter: { setWorldbookEntriesEnabled, replaceWorldbook } as unknown as WorkshopTavernAdapter,
     plan: {
       characterId: 'alice.png', bindings: { primary: 'Card', additional: [] }, targetBindings: { primary: 'Card', additional: [] },
-      deletes: [], regexRemovals: [], scriptRemovals: [], coreRegexUpdates: [], coreScriptUpdates: [],
+      detaches: [], deletes: [], regexRemovals: [], scriptRemovals: [], coreRegexUpdates: [], coreScriptUpdates: [],
       coreWorldbooks: [{ name: 'Card', changes, entries: [] }],
     } as unknown as ResetRepairPlan,
     preflight: { books: new Map([['Card', book]]) },

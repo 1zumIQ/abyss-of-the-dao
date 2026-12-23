@@ -3028,9 +3028,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const native = regexes.regexes[2]!;
     const bindings = { primary: null, additional: [] };
     const plan = {
-      characterId: 'character.png', bindings, targetBindings: bindings, regexRemovals: [{ expected: regexes.regexes[1]! }], scriptRemovals: [], deletes: [],
-      ...reset ? { coreWorldbooks: [], coreScriptUpdates: [],
-        coreRegexUpdates: [{ expected: native, regex: { ...native, replaceString: 'restored' } }] } : { detaches: [] },
+      characterId: 'character.png', bindings, targetBindings: bindings, regexRemovals: [{ expected: regexes.regexes[1]! }], scriptRemovals: [], detaches: [], deletes: [],
+      ...reset && { coreWorldbooks: [], coreScriptUpdates: [],
+        coreRegexUpdates: [{ expected: native, regex: { ...native, replaceString: 'restored' } }] },
     };
     await runPromise(persistMaintenancePlan({
       adapter, plan, preflight: { regexes, books: new Map() },

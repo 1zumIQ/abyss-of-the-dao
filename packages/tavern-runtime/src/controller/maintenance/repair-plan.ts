@@ -86,7 +86,11 @@ export function maintenanceFactsDigest(
   })));
 }
 
-/** The canonical raw a detach must persist: everything the book stored but its Binding. */
+/** What each detach must persist, by book: everything the book stored but its Binding. */
+export function detachedFingerprints(read: MaintenanceRead, names: readonly string[]): ReadonlyMap<string, string> {
+  return new Map(names.map((name) => [name, detachedFingerprint(read, name)]));
+}
+
 function detachedFingerprint(read: MaintenanceRead, name: string): string {
   const book = read.books.get(name);
   if (book?.rawFingerprint === undefined) throw new TypeError('Maintenance read did not read a detached Worldbook');
@@ -239,7 +243,7 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
     bindings: scan.bindings,
     targetBindings,
     detaches: Object.freeze(names.detach),
-    detachedFingerprints: new Map(names.detach.map((name) => [name, detachedFingerprint(read, name)])),
+    detachedFingerprints: detachedFingerprints(read, names.detach),
     deletes: Object.freeze(names.delete),
     regexRemovals,
     scriptRemovals,

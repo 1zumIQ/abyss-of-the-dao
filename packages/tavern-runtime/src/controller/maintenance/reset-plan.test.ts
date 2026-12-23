@@ -244,7 +244,7 @@ describe('current-character Reset and running scripts', () => {
   const after = (scripts: readonly ReturnType<typeof script>[]) => {
     const base = read({ scripts: scriptCapture(scripts), books: new Map() });
     const { observation } = base.view;
-    return { ...base, view: { ...base.view, observation: { ...observation, scan: {
+    return { ...base, view: { ...base.view, currentCard: { ...base.view.currentCard, healthy: true }, observation: { ...observation, scan: {
       ...observation.scan, bindings: { primary: null, additional: [] }, workshopWorldbookNames: [],
     } } } };
   };

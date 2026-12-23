@@ -14,7 +14,10 @@ function sameScript(actual: unknown, expected: unknown): boolean {
   );
 }
 
-/** The final durable read must show the deletion boundary, every restored built-in and every kept extension. */
+/**
+ * The final durable read must show the deletion boundary, every restored built-in, every kept
+ * extension, and a card no book still claims: one that does would block its next read.
+ */
 export function verifyResetResult(plan: ResetRepairPlan, final: ResetRead): void {
   assertCleanupApplied(plan, final);
   const books = new Set(final.view.observation.scan.workshopWorldbookNames);
@@ -50,4 +53,5 @@ export function verifyResetResult(plan: ResetRepairPlan, final: ResetRead): void
       throw new WorkshopTavernMaintenanceVerificationError('scripts');
     }
   }
+  if (!final.view.currentCard.healthy) throw new WorkshopTavernMaintenanceVerificationError('postcondition');
 }
