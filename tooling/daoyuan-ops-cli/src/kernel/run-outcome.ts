@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { stepRecordSchema, type StepRecord } from '@daoyuan/cli/operation';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { fork } from '@daoyuan/effect-kit/run';
 import { z } from 'zod';
 
@@ -63,8 +65,10 @@ export function createRunProgress(
     const previous = last;
     last = fork(Effect.gen(function* () {
       if (previous) yield* Fiber.await(previous);
-      yield* writeJsonAtomically(path, value).pipe(Effect.catchDefect(Effect.fail), Effect.catch((error) => Effect.sync(() => {
-        if (!run.log.writableEnded) run.log.write(`[cli] could not record ${OUTCOME_FILE}: ${(error as Error).message}\n`);
+      yield* failWithRecordedDefects(writeJsonAtomically(path, value)).pipe(Effect.catch((error) => Effect.sync(() => {
+        const line = `[cli] could not record ${OUTCOME_FILE}: ${formatCliFailure(error, 'unknown error')}\n`;
+        if (run.log.writableEnded) process.stderr.write(line);
+        else run.log.write(line);
       })));
     }));
     return last;

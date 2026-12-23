@@ -1,7 +1,8 @@
-import { CLOUDFLARE_API_URL, readCloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
+import { CLOUDFLARE_API_URL, describeCloudflareRejection, readCloudflareEnvelope } from '@daoyuan/cli/cloudflare-api';
 import { blocked, failed } from '@daoyuan/cli/operation';
 import type { CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import { z } from 'zod';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -86,16 +87,18 @@ type Request = Readonly<{
   fetch?: CloudflareFetch;
 }>;
 
-/** A provider answer that does not have the expected shape fails the read. */
-function parse<Schema extends z.ZodType>(schema: Schema, value: unknown): Effect.Effect<z.output<Schema>, unknown> {
-  return Effect.try({ try: () => schema.parse(value), catch: (cause) => cause });
+/** A provider answer that does not have the expected shape fails the read, naming the fields. */
+function parse<Schema extends z.ZodType>(subject: string, schema: Schema, value: unknown): Effect.Effect<z.output<Schema>, unknown> {
+  return Effect.try({
+    try: () => schema.parse(value),
+    catch: (cause) => failed(`Cloudflare returned an unrecognized ${subject}`, { cause }),
+  });
 }
 
-class CloudflareRequestError extends Error {
-  constructor(message: string, readonly httpStatus: number, options?: ErrorOptions) {
-    super(message, options);
-  }
-}
+class CloudflareRequestError extends Data.TaggedError('CloudflareRequestError')<{
+  readonly message: string;
+  readonly httpStatus: number;
+}> {}
 
 const get = Effect.fn('ops-cli.deploy.get')(function* (path: string, request: Request): Effect.fn.Return<unknown, unknown> {
   const url = `${CLOUDFLARE_API_URL}/accounts/${request.credentials.accountId}${path}`;
@@ -113,8 +116,10 @@ const get = Effect.fn('ops-cli.deploy.get')(function* (path: string, request: Re
     Effect.mapError((error) => failed(`Could not reach the Cloudflare API for ${path}`, { cause: error })),
   );
   if (!response.ok || !envelope?.success) {
-    const message = envelope?.errors?.map((error) => error.message).join('; ');
-    return yield* Effect.fail(new CloudflareRequestError(`Cloudflare answered HTTP ${response.status} for ${path}${message ? `: ${message}` : ''}`, response.status));
+    return yield* Effect.fail(new CloudflareRequestError({
+      message: `Cloudflare rejected ${path}: ${describeCloudflareRejection(response, envelope)}`,
+      httpStatus: response.status,
+    }));
   }
   return envelope.result;
 });
@@ -150,7 +155,7 @@ const readBuildAssociations = Effect.fn('ops-cli.deploy.read-build-associations'
   if (versionIds.length === 0) return new Map();
   const query = new URLSearchParams({ version_ids: versionIds.join(',') });
   const read = yield* get(`/builds/builds?${query}`, request).pipe(
-    Effect.flatMap((json) => parse(buildsByVersionSchema, json)),
+    Effect.flatMap((json) => parse('Workers Builds association list', buildsByVersionSchema, json)),
     Effect.map(({ builds }) => ({ builds })),
     Effect.catchIf((error) => error instanceof CloudflareRequestError, (error) => {
       const { reason, forbidden } = buildsReadFailure(error as CloudflareRequestError);
@@ -171,13 +176,10 @@ const readBuildAssociations = Effect.fn('ops-cli.deploy.read-build-associations'
 /** The Worker's active deployment and the build behind each of its versions. */
 export const observeDeployment = Effect.fn('ops-cli.deploy.observe-deployment')(function* (worker: string, request: Request & Readonly<{ now?: () => Date }>): Effect.fn.Return<DeploymentObservation, unknown> {
   const result = yield* get(`/workers/scripts/${encodeURIComponent(worker)}/deployments`, request).pipe(
-    Effect.flatMap((json) => parse(deploymentsSchema, json)),
-    Effect.mapError((error) => {
-      if (!(error instanceof CloudflareRequestError)) return error;
-      return error.httpStatus === 401 || error.httpStatus === 403
-        ? blocked(`The Cloudflare token cannot read ${worker} deployments (Workers Scripts Read)`, { missing: ['CLOUDFLARE_API_TOKEN'] })
-        : failed(error.message);
-    }),
+    Effect.flatMap((json) => parse('deployment list', deploymentsSchema, json)),
+    Effect.mapError((error) => (error instanceof CloudflareRequestError && (error.httpStatus === 401 || error.httpStatus === 403)
+      ? blocked(`The Cloudflare token cannot read ${worker} deployments (Workers Scripts Read)`, { missing: ['CLOUDFLARE_API_TOKEN'], cause: error })
+      : error)),
   );
   const observedAt = (request.now?.() ?? new Date()).toISOString();
   // The provider lists deployments newest first; the first is the one serving traffic.
@@ -217,9 +219,9 @@ export type RecentBuilds =
  */
 export const readRecentBuilds = Effect.fn('ops-cli.deploy.read-recent-builds')(function* (worker: string, request: Request): Effect.fn.Return<RecentBuilds, unknown> {
   return yield* Effect.gen(function* (): Effect.fn.Return<RecentBuilds, unknown> {
-    const tag = (yield* parse(scriptsSchema, yield* get('/workers/scripts', request))).find((script) => script.id === worker)?.tag;
+    const tag = (yield* parse('script list', scriptsSchema, yield* get('/workers/scripts', request))).find((script) => script.id === worker)?.tag;
     if (!tag) return { available: false, reason: `Cloudflare lists no script tag for ${worker}`, forbidden: false };
-    const builds = yield* parse(buildListSchema, yield* get(`/builds/workers/${encodeURIComponent(tag)}/builds?per_page=${RECENT_BUILDS}`, request));
+    const builds = yield* parse('Workers Builds list', buildListSchema, yield* get(`/builds/workers/${encodeURIComponent(tag)}/builds?per_page=${RECENT_BUILDS}`, request));
     return {
       available: true,
       builds: builds.map(buildRecord).sort((left, right) => (right.createdOn ?? '').localeCompare(left.createdOn ?? '')),

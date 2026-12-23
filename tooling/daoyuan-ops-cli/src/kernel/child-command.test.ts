@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { createTestOperationContext } from '@daoyuan/cli/operation-testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -17,9 +18,9 @@ beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'daoyuan-child-'));
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
 /** Runs a stand-in CLI that prints `output`. */
-async function run(output: string) {
+async function run(output: string, end = '') {
   const bin = join(root, 'daoyuan.mjs');
-  await writeFile(bin, `process.stderr.write('progress\\n'); process.stdout.write(${JSON.stringify(output)});`);
+  await writeFile(bin, `process.stderr.write('progress\\n'); process.stdout.write(${JSON.stringify(output)}, () => { ${end} });`);
   const { context, logs } = await createTestOperationContext({ environment: { DAOYUAN_BIN: bin } });
   return { logs, envelope: runPromise(runDaoyuan(context, ['version', 'diff'])) };
 }
@@ -31,8 +32,19 @@ describe('runDaoyuan', () => {
     expect(logs).toContain('progress');
   });
 
-  it.each(['', 'not json', '{"status":"done"}', '{"applied":true}'])('fails for %j, which is no envelope', async (output) => {
-    await expect((await run(output)).envelope).rejects.toThrow('daoyuan version diff did not print one envelope');
+  it('returns the envelope of a command that did not pass', async () => {
+    const { envelope } = await run('{"command":"daoyuan version diff","status":"blocked","reason":"No login"}', 'process.exit(2)');
+    await expect(envelope).resolves.toMatchObject({ status: 'blocked', reason: 'No login' });
+  });
+
+  it.each([
+    ['', 'process.exit(3)', 'exit code 3', 'SyntaxError'],
+    ['not json', 'process.kill(process.pid, "SIGKILL")', 'SIGKILL', 'SyntaxError'],
+    ['{"status":"done"}', '', 'did not print one envelope', 'ZodError'],
+  ])('fails for %j, which is no envelope, with how the command ended', async (output, end, reason, cause) => {
+    const failure = await (await run(output, end)).envelope.catch((error: unknown) => error);
+    expect(failure).toMatchObject({ message: expect.stringContaining(reason), cause: { name: cause } });
+    expect(formatCliFailure(failure, 'failed')).not.toContain('not json');
   });
 });
 

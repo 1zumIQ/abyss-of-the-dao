@@ -14,7 +14,7 @@ export default defineOperation(verifyImageCacheContract, Effect.fn('ops-cli.veri
       imageUrl: input.imageUrl,
       ...(input.warmSha256 === undefined ? {} : { warmSha256: input.warmSha256 }),
     }),
-    catch: (error) => failed(error instanceof Error ? error.message : 'Invalid image cache input'),
+    catch: (cause) => failed('Invalid image cache input', { cause }),
   }));
   const receipt = yield* step(context, 'probe-image-cache', portStep(() => imageCache.verify(options)));
   return receipt.verified

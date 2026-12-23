@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { failureReferences } from '@daoyuan/cli/failure';
 import { failed, OperationOutcomeError } from '@daoyuan/cli/operation';
 import type { OperatorClient } from '@daoyuan/cli/operator';
 import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/domain/dymod/contracts';
@@ -52,7 +53,7 @@ const fetchBytes = Effect.fn('ops-cli.creator.fetch-bytes')(function* (url: stri
     Effect.mapError((error) => failed(`Could not reach ${new URL(url).origin}${new URL(url).pathname}`, { cause: error })),
   );
   if (response.status !== 200) {
-    return yield* Effect.fail(failed(`${new URL(url).origin}${new URL(url).pathname} answered HTTP ${response.status}`));
+    return yield* Effect.fail(failed(`${new URL(url).origin}${new URL(url).pathname} answered HTTP ${response.status}${failureReferences(response.headers)}`));
   }
   const bytes = new Uint8Array((yield* awaitPort(response.arrayBuffer())));
   if (bytes.byteLength > limit) return yield* Effect.fail(failed(`${new URL(url).pathname} exceeds ${limit} bytes`));

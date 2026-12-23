@@ -70,13 +70,20 @@ describe('compareWatchedSources', () => {
   });
 
   it.each([
-    ['a commit missing from the repository', 'missing'],
-    ['a candidate older than the served commit', 'older'],
-  ])('leaves the comparison unknown for %s', async (_case, kind) => {
+    ['a commit missing from the repository', 'missing', 'fetch it'],
+    ['a candidate older than the served commit', 'older', 'does not descend'],
+  ])('leaves the comparison unknown for %s', async (_case, kind, reason) => {
     const repo = await history();
     const first = await repo.commit({ 'apps/workshop/a.ts': 'a' });
     const second = await repo.commit({ 'docs/notes.md': 'b' });
     const [served, candidate] = kind === 'missing' ? [first, 'c0ffee1234567890c0ffee1234567890c0ffee12'] : [second, first];
-    expect(await runPromise(compareWatchedSources(repository, served, candidate, workshop))).toMatchObject({ known: false });
+    expect(await runPromise(compareWatchedSources(repository, served, candidate, workshop))).toMatchObject({ known: false, reason: expect.stringContaining(reason) });
+  });
+
+  it('does not take a git that could not run for a missing commit', async () => {
+    repository = await mkdtemp(join(tmpdir(), 'watch-paths-'));
+    const commit = 'c0ffee1234567890c0ffee1234567890c0ffee12';
+    expect(await runPromise(compareWatchedSources(repository, commit, commit, workshop, AbortSignal.abort())))
+      .toMatchObject({ known: false, reason: expect.stringMatching(/could not compare .* was interrupted$/u) });
   });
 });

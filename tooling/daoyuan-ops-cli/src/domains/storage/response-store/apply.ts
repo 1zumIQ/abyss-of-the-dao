@@ -1,6 +1,7 @@
 import { open } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { failed } from '@daoyuan/cli/operation';
 import { readCloudflareAccountCredentials, type CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import { defineOperation } from '../../../kernel/operation';
@@ -99,7 +100,7 @@ export const applyResponseStoreRetention = Effect.fn('ops-cli.storage.apply-resp
     yield* portStep(() => receiptFile.writeFile(`${JSON.stringify({
       ...header,
       finishedAt: new Date().toISOString(),
-      error: error instanceof Error ? error.message : String(error),
+      error: formatCliFailure(error, 'unknown error'),
       ...error instanceof RetirementInterruptedError ? error.receipt : {},
     }, null, 2)}\n`));
     onReceiptAfterFailure?.(receiptPath);

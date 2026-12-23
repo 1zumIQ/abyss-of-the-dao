@@ -146,15 +146,14 @@ export const readPublishedCatalog = Effect.fn('ops-cli.wiki.read-published-catal
   const pointerJson = yield* client.getValue(wikiDatasetKeys.current);
   if (pointerJson === null) return null;
   const pointer = wikiCurrentPointerCodec.safeDecodeJson(pointerJson);
-  if (!pointer.success) return yield* Effect.fail(failed(`${wikiDatasetKeys.current} is not a valid catalog pointer`));
+  if (!pointer.success) return yield* Effect.fail(failed(`${wikiDatasetKeys.current} is not a valid catalog pointer`, { cause: pointer.error }));
   const revision = pointer.data.data.catalog;
   const listed = new Set((yield* client.listKeys(CATALOG_KEYS_PREFIX)).map(({ name }) => name));
   if (!listed.has(wikiDatasetKeys.current) || !listed.has(wikiDatasetKeys.catalog(revision))) return null;
   const catalogJson = yield* client.getValue(wikiDatasetKeys.catalog(revision));
-  const catalog = catalogJson === null ? null : wikiCatalogCodec.safeDecodeJson(catalogJson);
-  if (catalog === null || !catalog.success) {
-    return yield* Effect.fail(failed(`The published catalog ${revision} is missing or invalid`));
-  }
+  if (catalogJson === null) return yield* Effect.fail(failed(`The published catalog ${revision} is missing`));
+  const catalog = wikiCatalogCodec.safeDecodeJson(catalogJson);
+  if (!catalog.success) return yield* Effect.fail(failed(`The published catalog ${revision} is invalid`, { cause: catalog.error }));
   return {
     revision,
     fingerprint: catalog.data.data.fingerprint,
@@ -174,7 +173,8 @@ export const publishedCatalogListsEntry = Effect.fn('ops-cli.wiki.published-cata
   if (published === null || published.workshopEntries === null) return false;
   const key = wikiDatasetKeys.resource(published.workshopEntries);
   const json = yield* client.getValue(key);
-  const index = json === null ? null : wikiWorkshopEntryIndexCodec.safeDecodeJson(json);
-  if (index === null || !index.success) return yield* Effect.fail(failed(`The published Workshop entry index ${key} is missing or invalid`));
+  if (json === null) return yield* Effect.fail(failed(`The published Workshop entry index ${key} is missing`));
+  const index = wikiWorkshopEntryIndexCodec.safeDecodeJson(json);
+  if (!index.success) return yield* Effect.fail(failed(`The published Workshop entry index ${key} is invalid`, { cause: index.error }));
   return Object.hasOwn(index.data.data.datasets, workshopWikiEntryId(entryId));
 });
