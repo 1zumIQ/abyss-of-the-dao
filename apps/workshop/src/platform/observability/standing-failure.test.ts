@@ -6,22 +6,21 @@ import { reportStandingFailure, WorkshopRouteConfigurationInvalid } from './stan
 
 afterEach(() => installWorkshopFailureReporter(() => undefined));
 
-it('reports one subject and reason once a minute', () => {
+it('reports each subject and reason once while it lasts', () => {
   const reporter = vi.fn();
   installWorkshopFailureReporter(reporter);
-  const report = (reason: string, now: number) => reportStandingFailure(new WorkshopRouteConfigurationInvalid({ reason }), {
+  const report = (reason: string) => reportStandingFailure(new WorkshopRouteConfigurationInvalid({ reason }), {
     boundary: 'http', subsystem: 'identity', operation: 'authorize_test_request', subject: 'test',
-  }, undefined, now);
+  });
 
-  report('secret_missing', 0);
-  report('secret_missing', 59_999);
+  report('secret_missing');
+  report('secret_missing');
   expect(reporter).toHaveBeenCalledExactlyOnceWith(expect.any(WorkshopRouteConfigurationInvalid), expect.objectContaining({
     level: 'warning',
     operation: 'authorize_test_request',
     errorProjection: { kind: 'WorkshopRouteConfigurationInvalid', reason: 'secret_missing', field: 'test' },
   }), undefined);
 
-  report('secret_shared', 59_999);
-  report('secret_missing', 60_000);
-  expect(reporter).toHaveBeenCalledTimes(3);
+  report('secret_shared');
+  expect(reporter).toHaveBeenCalledTimes(2);
 });

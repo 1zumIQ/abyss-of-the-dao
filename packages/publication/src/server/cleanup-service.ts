@@ -22,9 +22,9 @@ import {
 } from '@daoyuan/blob/workshop';
 import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep, withDeadlineSignal } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 import { untilAborted } from '@daoyuan/effect-kit/dom';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';

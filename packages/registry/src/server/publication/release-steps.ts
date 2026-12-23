@@ -9,8 +9,8 @@ import type {
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import { z } from 'zod';
 import * as Effect from 'effect/Effect';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import type { RegistryQueueWriteResult } from './metadata-queue';
 import { composeRegistryIndexPublicationV1 } from './index-composer';

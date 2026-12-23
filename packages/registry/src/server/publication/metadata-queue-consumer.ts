@@ -13,6 +13,7 @@ import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopRegistryMaintenanceService } from './maintenance';
@@ -22,7 +23,6 @@ import {
   type WorkshopRegistryQueueWriter,
 } from './metadata-queue';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
 

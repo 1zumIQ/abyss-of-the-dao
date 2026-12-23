@@ -5,8 +5,9 @@ import { LIVE_STATS_FRESHNESS_MS, liveStatsTtlSeconds } from '@daoyuan/cache/liv
 import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {

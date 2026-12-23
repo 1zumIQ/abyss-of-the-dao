@@ -58,9 +58,9 @@ export default {
     'database.tooling.workshop': ['database.workshop.contract', 'database.workshop.schema', 'monitoring.failure-limits'],
     'database.workshop.cleanup-outbox': [
       'database.workshop.contract',
+      'effect-kit.failure',
       'effect-kit.ports',
       'effect-kit.run',
-      'monitoring.effect',
       'database.workshop.schema',
       'schema.versioned-envelope',
       'workshop-observability.failure',

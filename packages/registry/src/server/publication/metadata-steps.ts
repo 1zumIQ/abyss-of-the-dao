@@ -5,8 +5,8 @@ import {
   registrySnapshotPublicationSourceCodec,
 } from '@daoyuan/registry/domain/snapshot-publication';
 import * as Effect from 'effect/Effect';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import { composeRegistryIndexPublicationV1 } from './index-composer';
 import {

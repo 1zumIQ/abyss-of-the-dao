@@ -1,6 +1,7 @@
 import 'server-only';
 import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import * as Effect from 'effect/Effect';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
 
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
@@ -32,7 +33,6 @@ import {
   isCanonicalWorkshopPrivateObjectUrl,
 } from '@daoyuan/domain/assets/object-url';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import type {
   WorkshopRegistryReadinessDatabasePort,

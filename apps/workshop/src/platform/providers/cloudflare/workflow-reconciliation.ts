@@ -4,9 +4,9 @@ import { getAgentByName } from 'agents';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import { createWorkshopPublicationReconciliationService } from '@daoyuan/publication/server/workflow-reconciliation';
 import { registryPublicationHandoff } from '@daoyuan/registry/server/publication/handoff';

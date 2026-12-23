@@ -49,9 +49,9 @@ import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/re
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import {
   buildScriptReviewClassification,

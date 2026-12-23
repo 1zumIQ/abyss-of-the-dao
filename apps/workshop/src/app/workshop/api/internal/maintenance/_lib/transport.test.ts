@@ -64,7 +64,7 @@ describe('Workshop maintenance transport', () => {
         environment,
       )).toEqual({ ok: false, code: 'NOT_FOUND', status: 404 });
     }
-    // A disabled zone and local development are silent, and one reason is reported once a minute.
+    // A disabled zone and local development are silent, and one reason is reported once per window.
     expect(reporter.mock.calls.map(([error]) => (error as { reason: string }).reason)).toEqual(['environment_invalid', 'secret_unavailable', 'secret_shared']);
   });
 

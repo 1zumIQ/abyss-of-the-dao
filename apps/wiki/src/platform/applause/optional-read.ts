@@ -1,7 +1,7 @@
 import 'server-only';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { readFailureKind } from '@daoyuan/effect-kit/failure-run';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 import { createRepeatedFailures } from '@daoyuan/monitoring/repeated-failures';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import * as Effect from 'effect/Effect';

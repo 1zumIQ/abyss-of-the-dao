@@ -61,7 +61,7 @@ describe('Workshop operator authentication', () => {
       expect(authorizeWorkshopOperatorRequest(request(), environment, 'GET'))
         .toEqual({ ok: false, code: 'NOT_FOUND', status: 404 });
     }
-    // A disabled zone or credential is silent, and one reason is reported once a minute.
+    // A disabled zone or credential is silent, and one reason is reported once per window.
     expect(reporter.mock.calls.map(([error]) => (error as { reason: string }).reason)).toEqual(['environment_invalid', 'credential_malformed', 'secret_shared']);
   });
 });

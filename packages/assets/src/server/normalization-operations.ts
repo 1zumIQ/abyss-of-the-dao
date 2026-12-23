@@ -5,7 +5,6 @@ import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contr
 
 import * as Effect from 'effect/Effect';
 
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
@@ -28,6 +27,7 @@ import {
 } from '@daoyuan/blob/workshop';
 import { v7 as uuidV7 } from 'uuid';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 

@@ -52,6 +52,7 @@ export default {
       'domain.mod-content',
       'domain.resolution',
       'domain.submission',
+      'effect-kit.failure',
       'effect-kit.ports',
       // Rule deadlines and execution time run on an injected Effect runner's clock.
       'effect-kit.run',

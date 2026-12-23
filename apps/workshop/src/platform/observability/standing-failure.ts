@@ -2,6 +2,7 @@ import 'server-only';
 
 import * as Data from 'effect/Data';
 
+import { createRepeatedFailures } from '@daoyuan/monitoring/repeated-failures';
 import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
@@ -10,15 +11,12 @@ export class WorkshopRouteConfigurationInvalid extends Data.TaggedError('Worksho
   readonly reason: string;
 }> {}
 
-const REPORT_INTERVAL_MS = 60_000;
-
-/** When each standing failure was last reported. Its keys are fixed names, so it stays small. */
-const reportedAt = new Map<string, number>();
+const reportOnce = createRepeatedFailures<void>();
 
 /**
  * A warning for a state every request meets until an operator or a provider
  * changes it, such as a missing secret or a flag service outage. Each isolate
- * reports one operation, subject and reason once a minute, because the caller
+ * reports one operation, subject and reason once per window, because the caller
  * already answers with its closed state and a report per request would bury
  * the rest.
  */
@@ -29,16 +27,13 @@ export function reportStandingFailure(
     subject: string;
   }>,
   request?: Request,
-  now = Date.now(),
 ): void {
   const projection = projectWorkshopError(error);
-  const key = `${context.operation}:${subject}:${projection.reason}`;
-  const last = reportedAt.get(key);
-  if (last !== undefined && now - last < REPORT_INTERVAL_MS) return;
-  reportedAt.set(key, now);
-  reportWorkshopFailure(error, {
-    ...context,
-    level: 'warning',
-    errorProjection: { ...projection, field: subject },
-  }, request);
+  reportOnce(`${context.operation}:${subject}:${projection.reason}`, () => {
+    reportWorkshopFailure(error, {
+      ...context,
+      level: 'warning',
+      errorProjection: { ...projection, field: subject },
+    }, request);
+  });
 }

@@ -3,7 +3,7 @@ import * as Cause from 'effect/Cause';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
-import { causeReport } from '@daoyuan/effect-kit/failure';
+import { causeReport, failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { readFailureKind, readFailureSpans, readRelatedFailures, recordFailureRun } from '@daoyuan/effect-kit/failure-run';
 
 class LeaseExpired extends Data.TaggedError('LeaseExpired')<{ readonly cause?: unknown }> {}
@@ -49,6 +49,40 @@ describe('causeReport', () => {
     expect(report.primary).toMatchObject({ kind: 'failure', error: failure });
     expect(report.others).toMatchObject([{ kind: 'defect', error: cleanup }]);
   });
+});
+
+describe('failWithRecordedDefects', () => {
+  it.effect('fails with a defect as raised and records that it was not declared', () => Effect.gen(function* () {
+    const defect = new TypeError('row is not an object');
+
+    const error = yield* Effect.flip(failWithRecordedDefects(Effect.die(defect)));
+
+    expect(error).toBe(defect);
+    expect(readFailureKind(defect)).toBe('defect');
+  }));
+
+  it.effect('keeps a declared failure first, with the defect beside it', () => Effect.gen(function* () {
+    const declared = new LeaseExpired({});
+    const finalizer = new RangeError('release failed');
+
+    const error = yield* Effect.flip(failWithRecordedDefects(
+      Effect.failCause(Cause.combine(Cause.fail(declared), Cause.die(finalizer))),
+    ));
+
+    expect(error).toBe(declared);
+    expect(readFailureKind(declared)).toBe('failure');
+    expect(readFailureKind(finalizer)).toBe('defect');
+    expect(readRelatedFailures(declared)).toEqual([finalizer]);
+  }));
+
+  it.effect('leaves a Cause without a defect as it is', () => Effect.gen(function* () {
+    const declared = new LeaseExpired({});
+
+    const error = yield* Effect.flip(failWithRecordedDefects(Effect.fail(declared)));
+
+    expect(error).toBe(declared);
+    expect(readFailureKind(declared)).toBeUndefined();
+  }));
 });
 
 describe('an error that leaves nested runs', () => {
