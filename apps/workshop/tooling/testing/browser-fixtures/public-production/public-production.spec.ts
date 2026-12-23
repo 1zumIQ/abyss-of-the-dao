@@ -14,6 +14,10 @@ import {
 import {
   PUBLIC_PRODUCTION_FIXTURE_PATH_VARIABLE,
 } from './fixture-contract';
+import { messages } from '../../../../src/app/workshop/_lib/application-messages';
+
+const previewHeading = messages.en['localpreviewpageheader.configuration'];
+const previewTitle = messages.en['metadata.titleTemplate'].replace('%s', previewHeading);
 
 const SCREENSHOT_DIRECTORY =
   '/tmp/daoyuan-workshop-public-production-screenshots';
@@ -262,11 +266,11 @@ test('the client preview surface is responsive and keyboard operable', async ({
   expect((await sessionResponses).map((sessionResponse) => (
     sessionResponse.status()
   ))).toEqual([404, 200]);
-  await expect(page).toHaveTitle(/Configuration/u);
+  await expect(page).toHaveTitle(previewTitle);
   await expectHealthyViewport(page);
   const configurationHeading = page.getByRole('heading', {
     level: 1,
-    name: /Configuration/u,
+    name: previewHeading,
   });
   await expect(configurationHeading).toHaveCount(1);
   await expect(configurationHeading).toBeVisible();

@@ -8,6 +8,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/apps/{wiki,workshop}/tooling/testing/messages.ts",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
         "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
@@ -17,6 +18,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/apps/{wiki,workshop}/tooling/testing/messages.ts",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
         "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
@@ -564,7 +566,12 @@
       "outputs": []
     },
     "transit": {
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts", "$TURBO_ROOT$/packages/config/development-ports.ts"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/wiki/tooling/testing/messages.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts"
+      ],
       "dependsOn": [
         "$TURBO_EXTENDS$",
         "^testing"
