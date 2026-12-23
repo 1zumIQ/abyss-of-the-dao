@@ -41,7 +41,7 @@ const diagnosticsUploadMessages = defineMessages({
   en: {
     sendAutomatically: 'Auto-send error reports',
     sendsThisError: 'Sends this error now, then future errors from this browser.',
-    reportContents: 'Reports include error details, stack traces, browser and Tavern versions, and related settings or content excerpts, which may be private.',
+    reportContents: 'Reports include error details, stack traces, browser and Tavern versions, and related settings or content snippets, which may be private.',
     sending: 'Sending…',
     sent: 'Sent. Mention the diagnostic ID when reporting.',
     recorded: 'Already recorded. Future errors from this browser will be sent automatically.',

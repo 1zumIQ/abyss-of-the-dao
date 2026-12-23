@@ -14,7 +14,7 @@ export const messages = defineMessages({
     closeShareDialog: "Close",
     selectedLoreExcerpt: "Selected lore excerpt",
     optionalShareMessage: "Message (optional)…",
-    shareToDiscord: "Copy Discord share link",
+    shareToDiscord: "Copy share link",
     viewShareComment: "View message",
   },
   zh: {
@@ -29,7 +29,7 @@ export const messages = defineMessages({
     closeShareDialog: "关闭",
     selectedLoreExcerpt: "选中的设定片段",
     optionalShareMessage: "留言（可选）…",
-    shareToDiscord: "复制 Discord 分享链接",
+    shareToDiscord: "复制分享链接",
     viewShareComment: "查看留言",
   },
 });

@@ -122,42 +122,45 @@
   text-align: center;
 }
 
-.c-share-dialog__discord-btn {
+.c-share-dialog__copy-btn {
+  --share-dialog-copy-border: color-mix(in srgb, var(--gold) 38%, transparent);
   width: 3rem;
   height: 3rem;
   border-radius: 50%;
-  background: #5865F2;
-  color: white;
+  background: var(--accent);
+  color: var(--gold);
   display: flex;
   align-items: center;
   justify-content: center;
-  border: none;
+  border: 0.0625rem solid var(--share-dialog-copy-border);
   cursor: pointer;
   transition:
     background-color var(--duration-base) var(--ease-out),
+    color var(--duration-base) var(--ease-out),
     transform var(--motion-release);
 }
 
-.c-share-dialog__discord-btn:disabled {
+.c-share-dialog__copy-btn:disabled {
   cursor: wait;
   opacity: 0.68;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .c-share-dialog__discord-btn:hover:not(:disabled) {
-    background: #4752C4;
+  .c-share-dialog__copy-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--gold) 22%, transparent);
+    color: var(--text);
     transform: scale(1.05);
   }
 }
 
-.c-share-dialog__discord-btn:active:not(:disabled) {
+.c-share-dialog__copy-btn:active:not(:disabled) {
   transform: scale(var(--press-scale-icon));
   transition-duration: var(--motion-press);
 }
 
-.c-share-dialog__discord-btn svg {
-  width: 1.75rem;
-  height: 1.75rem;
+.c-share-dialog__copy-btn svg {
+  width: 1.5rem;
+  height: 1.5rem;
 }
 
 @keyframes c-share-dialog-fade {
@@ -179,7 +182,7 @@
     animation: none;
   }
 
-  .c-share-dialog__discord-btn:hover:not(:disabled) {
+  .c-share-dialog__copy-btn:hover:not(:disabled) {
     transform: none;
   }
 }

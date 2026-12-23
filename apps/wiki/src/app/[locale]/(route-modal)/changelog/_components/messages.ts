@@ -43,6 +43,6 @@ export const messages = defineMessages({
     updated: "更新",
     addedCharacters: "新增人物",
     hiddenRetiredCharacters: "隐藏/下线人物",
-    loreArtworkChanges: "设定与图片变更",
+    loreArtworkChanges: "设定与原画变更",
   },
 });

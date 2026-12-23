@@ -21,7 +21,7 @@ export const chromeMessages = defineMessages({
     brand: '道渊 WIKI', daoyuan: '道渊',
     characters: '人物', lore: "设定集", fortunes: "气运库", changelog: "更新日志", rankings: "排行榜",
     workshop: "工坊", settings: "设置", catalog: '目录', images: '图片',
-    returnToCharacters: '返回人物小全', backToWikiHome: '返回 WIKI 首页',
+    returnToCharacters: '返回人物图鉴', backToWikiHome: '返回 WIKI 首页',
     expandDirectory: '展开侧栏', collapseDirectory: '收起侧栏',
     wikiNavigation: "主导航", mobileNavigation: '移动端导航',
     searchCharacters: "搜索人物", searchPlaceholder: '人物、宗门或设定',

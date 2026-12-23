@@ -125,7 +125,7 @@ describe('version app routes', () => {
 
   it.each([
     ['en', 'Character catalog - 5.1', 'DaoYuan version 5.1'],
-    ['zh', '人物小全 - 5.1', '《道渊》5.1 版本'],
+    ['zh', '人物图鉴 - 5.1', '《道渊》5.1 版本'],
   ])('tells the %s gallery of one edition from another edition and language', async (locale, title, description) => {
     const metadata = await generateMetadata({ params: Promise.resolve({ locale, version: 'v51' }) });
 

@@ -40,7 +40,7 @@ const script = `if (window.parent && window.parent !== window) {
 const scriptSrcHash = 'sha256-HUjqqqfpA8LAKQkXstugdAX+Jp5UIKJs6t2kM+B0uRs=';
 
 export function renderEmbedRegionUnavailableHtml(route: Route) {
-  const html = `<!doctype html><html lang="en" data-route="${routeSchema.parse(route)}"><meta charset="utf-8"><title>Region unavailable</title><body><script>${script}</script></body></html>`;
+  const html = `<!doctype html><html lang="en" data-route="${routeSchema.parse(route)}"><meta charset="utf-8"><title>Unavailable on this network</title><body><script>${script}</script></body></html>`;
   return { html, scriptSrcHash };
 }
 
