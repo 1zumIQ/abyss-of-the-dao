@@ -281,14 +281,14 @@ function followLoreAnchorClick(
 ) {
   const target = regionAnchorClickTarget(event);
   if (!target) return;
-  const { anchor, url } = target;
-  if (!isLoreShellPath(source, url.pathname)) return;
+  const { anchor, url, pathname } = target;
+  if (!isLoreShellPath(source, pathname)) return;
 
   if (query.trim() && !url.searchParams.has(CATALOG_SEARCH_QUERY_PARAM)) {
     anchor.setAttribute('href', withCatalogSearchQuery(`${url.pathname}${url.search}${url.hash}`, query));
   }
   const href = anchor.getAttribute('href')!;
-  if (source.kind === 'workshop' && url.pathname === workshopListPath('lore')) {
+  if (source.kind === 'workshop' && pathname === workshopListPath('lore')) {
     event.preventDefault();
     openWorkshopLoreHref(href, 'push');
     return;
