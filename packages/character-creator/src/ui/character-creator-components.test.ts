@@ -65,7 +65,7 @@ describe('character creator accessible controls', () => {
     fireEvent.input(view.getByRole('searchbox', { name: '搜索预设' }), { target: { value: '林青' } }); await nextTick();
     expect(view.getByRole('heading', { name: '青丘来客' })).toBeTruthy();
     expect(view.getByRole('link', { name: '查看来源' }).getAttribute('href')).toBe(sourceUrl(directory.data.sources[0]!.packageId, '1.0.0'));
-    fireEvent.click(view.getByRole('button', { name: '载入开局' }));
+    fireEvent.click(view.getByRole('button', { name: '加载开局' }));
     expect(select).toHaveBeenCalledWith(expect.objectContaining({ displayName: '青丘来客', scope: 'complete' }));
     expect(select.mock.calls[0]![0]).not.toHaveProperty('source');
     fireEvent.click(view.getByRole('button', { name: '局部组合' }));
@@ -396,7 +396,7 @@ describe('character creator opening recovery', () => {
     await banner.findByRole('button', { name: ccText('Regenerate first turn') });
     notify({ type: 'storage-conflict', message: { key: 'Another window changed this draft. Your edits are preserved. Reload to continue.' } });
     await nextTick();
-    expect(view.queryByText(ccText('Another window changed this draft. Your edits are preserved. Reload to continue.'))).toBeNull();
+    expect(view.getAllByText(ccText('Another window changed this draft. Your edits are preserved. Reload to continue.'))).toHaveLength(1);
     await clickAndRender(view.getByRole('button', { name: ccText('Reload draft') }));
     expect(banner.getByRole('button', { name: ccText('Regenerate first turn') }).hasAttribute('disabled')).toBe(true);
     expect(banner.queryByRole('button', { name: ccText('Regenerating first turn…') })).toBeNull();
@@ -472,13 +472,13 @@ describe('character creator secondary preset pages', () => {
     expect(overview.getByText(/请填写人物姓名/)).toBeTruthy();
     expect(overview.getByRole('button', { name: '开始游戏' })).toHaveProperty('disabled', true);
     expect(view.getByText(/请先抽取灵根/)).toBeTruthy();
-    await clickAndRender(view.getByRole('button', { name: '去完善人物与模式', description: /请填写人物姓名/ }));
+    await clickAndRender(view.getByRole('button', { name: '完善人物与模式', description: /请填写人物姓名/ }));
     expect(view.getByRole('textbox', { name: /^姓名/ })).toBe(document.activeElement);
     await clickAndRender(view.getByRole('button', { name: '更多选项' }));
     fireEvent.change(view.getByRole('combobox', { name: '语言' }), { target: { value: 'en' } });
     await nextTick();
     expect(view.getByText(/Normal mode/)).toBeTruthy();
-    expect(view.getByRole('button', { name: 'Complete Character and mode', description: /character’s name/ })).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Fix Character and mode', description: /character’s name/ })).toBeTruthy();
   });
   it('opens training presets and restores focus when returning to the editor', async () => {
     changeCreatorLocale('en');
@@ -523,7 +523,7 @@ describe('character creator secondary preset pages', () => {
     await clickAndRender(view.getByRole('button', { name: '选择种族预设' }));
     fireEvent.input(view.getByRole('searchbox'), { target: { value: '狐族' } });
     await nextTick();
-    const trigger = view.getByRole('button', { name: '去验证' });
+    const trigger = view.getByRole('button', { name: '验证权限' });
     await clickAndRender(trigger);
     expect(view.queryByRole('searchbox')).toBeNull();
     expect(document.activeElement).toBe(view.getByRole('button', { name: '返回预设' }));
@@ -633,7 +633,7 @@ describe('character creator secondary preset pages', () => {
     await clickAndRender(view.getByRole('button', { name: '选择种族预设' }));
     notify({ type: 'storage-conflict', message: { key: 'Another window changed the draft. Reload to continue.' } });
     await nextTick();
-    await clickAndRender(view.getByRole('button', { name: '重新载入草稿' }));
+    await clickAndRender(view.getByRole('button', { name: '重新加载草稿' }));
     expect(view.queryByRole('heading', { name: '种族预设' })).toBeNull();
     await waitFor(() => expect(view.getByRole('heading', { name: '人物与模式' })).toBe(document.activeElement));
     expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('重新载入的人物');
@@ -975,7 +975,7 @@ describe('character creator failure diagnostics', () => {
     await clickAndRender(view.getByRole('button', { name: '复制诊断信息' }));
     await Promise.resolve();
     expect(writeText).toHaveBeenCalledWith(failure.diagnostic);
-    expect(view.getByText('诊断信息已复制。')).toBeTruthy();
+    expect(view.getByText('诊断信息已复制')).toBeTruthy();
   });
   it('shows a reported defect\'s failure ID without opening the details', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);

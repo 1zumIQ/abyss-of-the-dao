@@ -41,18 +41,18 @@ describe('Workshop bootstrap failure notice', () => {
     expect(options).toMatchObject({ timeOut: 0, closeButton: true, escapeHtml: true });
   });
 
-  it('asks for a whole-page upgrade only for a recognized legacy runtime', () => {
+  it('asks for a refresh or restart for a recognized legacy runtime', () => {
     const [message, title] = notice(new WorkshopRuntimeAdmissionError('legacy'));
-    expect(title).toContain('page refresh');
-    expect(message).toContain('Save');
-    expect(message).toContain('refresh Tavern');
+    expect(title).toContain('update available');
+    expect(message).toContain('Refresh or restart Tavern');
+    expect(message).toContain('disable older Workshop scripts');
   });
 
-  it('explains persistent release conflicts and asks to check both script scopes', () => {
+  it('explains update or mismatch first and asks to keep one script only if it returns', () => {
     const [message, title] = notice(new WorkshopRuntimeAdmissionError('different-release'));
-    expect(title).toContain('version conflict');
-    expect(message).toContain('global and character scripts');
-    expect(message).toContain('version and channel');
+    expect(title).toContain('update detected');
+    expect(message).toContain('Refresh or restart Tavern');
+    expect(message).toContain('keep only one Workshop script enabled');
   });
 
   it('does not infer a known diagnosis from an arbitrary error message', () => {
