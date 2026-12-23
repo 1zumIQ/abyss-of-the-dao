@@ -680,6 +680,18 @@ describe('validation ruleset runner', () => {
     await test.dispose();
   });
 
+  it('reports a runner configuration it cannot use', async () => {
+    const onFailure = vi.fn();
+    await expect(runValidationRuleset(runInput(activeWorkshopValidationRuleset), {
+      aggregateDeadlineAt: new Date(Number.NaN),
+      onFailure,
+    })).resolves.toMatchObject({ failure: { code: 'runner_input_invalid', retryable: false } });
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.any(TypeError),
+      expect.objectContaining({ code: 'runner_input_invalid' }),
+    );
+  });
+
   it('gives a rule only what remains of the aggregate execution deadline', async () => {
     const test = makeTestRunner();
     const evaluated = callCounter();

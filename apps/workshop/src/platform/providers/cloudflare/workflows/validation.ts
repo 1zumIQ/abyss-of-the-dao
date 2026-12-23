@@ -18,6 +18,7 @@ import {
 import {
   createValidationWorkflowOperations,
 } from '@daoyuan/validation/workflow/operations';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { getWorkshopValidationWorkflowStepService } from '@/platform/validation/workflow-step-service';
 import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
 import { cloudflareWorkflowInstanceId } from '../workflow-instance-id';
@@ -100,6 +101,14 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
           identity,
           settleValidationRunOperation,
         ),
+        reportInvalidResult: (error) => reportWorkshopFailure(error, {
+          boundary: 'workflow',
+          subsystem: 'validation',
+          operation: 'decode_validation_step_result',
+          stage: error.stage,
+          terminal: false,
+          ...identity,
+        }),
       }));
     }));
   }
