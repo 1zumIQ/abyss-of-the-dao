@@ -23,7 +23,11 @@ function workshopCoreOriginalsReader(): WorkshopPreviewCoreOriginalsReader {
     fetch: (url, init) => globalThis.fetch(url, init),
     digestSha256Hex,
   });
-  return (card) => reader.load(card);
+  return async (card) => {
+    const load = await reader.load(card);
+    // The preview shows an entry without an original as unavailable.
+    return load.status === 'loaded' ? load.originals : new Map();
+  };
 }
 
 /** Testable entry seam; production uses the build-root-only Registry acceptor. */

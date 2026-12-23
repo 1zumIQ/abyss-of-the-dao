@@ -15,8 +15,10 @@ import {
 } from '@daoyuan/domain/card-manifest/originals';
 
 import {
+  type CardOriginalsLoad,
   createWorkshopCardOriginalsReader,
   verifyCardOriginal,
+  type VerifiedCardOriginals,
   verifyCardOriginalsDocument,
   workshopCardOriginalsDocumentPublicPathname,
   workshopCardOriginalsDocumentUrl,
@@ -108,14 +110,14 @@ describe.each(['5.6.0', '5.2.0'] as const)('verifying the originals document of 
     expect(await verifyCardOriginal(regex, undefined, digest)).toBeNull();
   });
 
-  it('accepts nothing from the document of another card', async () => {
+  it('refuses the document of another card', async () => {
     const { core, document } = await documentOf(coreVersion);
 
-    expect((await verifyCardOriginalsDocument(
+    await expect(verifyCardOriginalsDocument(
       { ...cardOf(core), cardManifestHash: `sha256:${'0'.repeat(64)}` },
       document,
       digest,
-    )).size).toBe(0);
+    )).rejects.toMatchObject({ reason: 'mismatch' });
   });
 });
 
@@ -132,6 +134,12 @@ describe('script originals', () => {
     }
   });
 });
+
+/** The originals of a read that must have loaded. */
+function loaded(load: CardOriginalsLoad): VerifiedCardOriginals {
+  if (load.status !== 'loaded') throw load.error;
+  return load.originals;
+}
 
 describe('Workshop card originals reader', () => {
   const ORIGIN = 'https://workshop.example';
@@ -152,8 +160,8 @@ describe('Workshop card originals reader', () => {
     const reader = createWorkshopCardOriginalsReader({ workshopOrigin: ORIGIN, fetch, digestSha256Hex: digest });
 
     const results = await Promise.all(entries.map(entry => reader.load({ ...card, entries: [entry] })));
-    expect(results.map(result => [...result.keys()])).toEqual(entries.map(entry => [entry.entryId]));
-    expect((await reader.load({ ...card, entries })).size).toBe(8);
+    expect(results.map(result => [...loaded(result).keys()])).toEqual(entries.map(entry => [entry.entryId]));
+    expect(loaded(await reader.load({ ...card, entries })).size).toBe(8);
     expect(fetch).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledWith(
       ORIGIN + workshopCardOriginalsPartPublicPathname(core.cardManifestHash, 'pool'),
@@ -169,7 +177,7 @@ describe('Workshop card originals reader', () => {
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(new Response(json));
     const reader = createWorkshopCardOriginalsReader({ workshopOrigin: ORIGIN, fetch, digestSha256Hex: digest });
-    expect(await reader.load(card)).toEqual(await verifyCardOriginalsDocument(card, document, digest));
+    expect(loaded(await reader.load(card))).toEqual(await verifyCardOriginalsDocument(card, document, digest));
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
       ORIGIN + workshopCardOriginalsPartPublicPathname(core.cardManifestHash, cardOriginalsPart(entry)),
       workshopCardOriginalsDocumentUrl(ORIGIN, core.cardManifestHash),
@@ -177,21 +185,36 @@ describe('Workshop card originals reader', () => {
   });
 
   it.each([
-    ['a failed response', () => new Response('failed', { status: 503 })],
-    ['an undecodable body', () => new Response('{"schemaVersion":2}')],
-    ['an oversized body', () => new Response('{}', { headers: { 'content-length': String(64 * 1024 * 1024) } })],
-  ])('reads no originals from %s and tries again later', async (_name, respond) => {
+    ['a failed response', () => Promise.resolve(new Response('failed', { status: 503 })), { reason: 'http', status: 503 }],
+    ['an undecodable body', () => Promise.resolve(new Response('{"schemaVersion":2}')), { reason: 'invalid' }],
+    ['an oversized body', () => Promise.resolve(new Response('{}', { headers: { 'content-length': String(64 * 1024 * 1024) } })), { reason: 'invalid' }],
+    ['a blocked request', () => Promise.reject(new TypeError('Failed to fetch')), { reason: 'network' }],
+  ])('names why %s made the originals unavailable and tries again later', async (_name, respond, error) => {
     const { core, parts } = await documentOf('5.6.0');
     const entry = entryOfSource(core, 'script');
     const card = { ...cardOf(core), entries: [entry] };
     const fetch = vi.fn<CardOriginalsFetch>()
-      .mockResolvedValueOnce(respond())
+      .mockImplementationOnce(respond)
       .mockResolvedValueOnce(new Response(parts.get(cardOriginalsPart(entry))));
     const reader = createWorkshopCardOriginalsReader({ workshopOrigin: ORIGIN, fetch, digestSha256Hex: digest });
 
-    expect((await reader.load(card)).size).toBe(0);
-    expect((await reader.load(card)).size).toBe(1);
+    expect(await reader.load(card)).toMatchObject({ status: 'unavailable', error });
+    expect(loaded(await reader.load(card)).size).toBe(1);
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('names a document of another card', async () => {
+    const { core } = await documentOf('5.6.0');
+    const other = await documentOf('5.7.0');
+    const entry = entryOfSource(core, 'script');
+    const reader = createWorkshopCardOriginalsReader({
+      workshopOrigin: ORIGIN,
+      digestSha256Hex: digest,
+      fetch: () => Promise.resolve(new Response(other.parts.get(cardOriginalsPart(entry)))),
+    });
+
+    expect(await reader.load({ ...cardOf(core), entries: [entry] }))
+      .toMatchObject({ status: 'unavailable', error: { reason: 'mismatch' } });
   });
 
   it('retries a part whose script failed the source hash check without requesting the full document', async () => {
@@ -207,8 +230,8 @@ describe('Workshop card originals reader', () => {
     const reader = createWorkshopCardOriginalsReader({ workshopOrigin: ORIGIN, fetch, digestSha256Hex: digest });
     const input = { ...cardOf(core), entries: [entry] };
 
-    expect((await reader.load(input)).size).toBe(0);
-    expect((await reader.load(input)).has(entry.entryId)).toBe(true);
+    expect(loaded(await reader.load(input)).size).toBe(0);
+    expect(loaded(await reader.load(input)).has(entry.entryId)).toBe(true);
     expect(new Set(fetch.mock.calls.map(([url]) => url))).toEqual(
       new Set([ORIGIN + workshopCardOriginalsPartPublicPathname(core.cardManifestHash, part)]),
     );
@@ -233,18 +256,7 @@ describe('Workshop card originals reader', () => {
     await requested;
     timers.advance(60_000);
 
-    expect((await loading).size).toBe(0);
+    expect(await loading).toMatchObject({ status: 'unavailable', error: { reason: 'timeout' } });
     expect(timers.pending()).toBe(0);
-  });
-
-  it('reads no originals when the download itself fails', async () => {
-    const { core } = await documentOf('5.6.0');
-    const reader = createWorkshopCardOriginalsReader({
-      workshopOrigin: ORIGIN,
-      fetch: () => Promise.reject(new TypeError('Failed to fetch')),
-      digestSha256Hex: digest,
-    });
-
-    expect((await reader.load(cardOf(core))).size).toBe(0);
   });
 });

@@ -256,7 +256,12 @@ function ineligibleMessage(packageId: string, release: Candidate): string {
 function satisfies(context: SolverContext, version: string, range: string): boolean {
   let entry = context.ranges.get(range);
   if (!entry) {
-    try { entry = { parsed: new semver.Range(range), versions: new Map() }; } catch { return false; }
+    try {
+      entry = { parsed: new semver.Range(range), versions: new Map() };
+    } catch {
+      // No version satisfies a range that does not parse.
+      return false;
+    }
     context.ranges.set(range, entry);
   }
   let matches = entry.versions.get(version);

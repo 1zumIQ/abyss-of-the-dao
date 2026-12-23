@@ -9,7 +9,7 @@ import {
   type WorkshopTavernInstallationStatusV1,
   type WorkshopTavernMaintenanceRepairV1,
   type WorkshopTavernMaintenanceSummaryV1,
-  type WorkshopTavernResetSummaryV1,
+  type WorkshopTavernResetSummary,
   type WorkshopTavernGlobalResetSummaryV1,
 } from '@daoyuan/domain/tavern';
 import {
@@ -116,7 +116,7 @@ function formatSummary(summary: WorkshopTavernMaintenanceSummaryV1, t: Translate
 }
 
 function formatPreparedSummary(
-  summary: WorkshopTavernMaintenanceSummaryV1 | WorkshopTavernResetSummaryV1 | WorkshopTavernGlobalResetSummaryV1,
+  summary: WorkshopTavernMaintenanceSummaryV1 | WorkshopTavernResetSummary | WorkshopTavernGlobalResetSummaryV1,
   t: Translate,
 ): string {
   if ('worldbooks' in summary) {
@@ -635,7 +635,7 @@ function ResetView({
   inspection: WorkshopTavernInstallationInspectionV1;
   busy: boolean;
   onReset(): void;
-  prepared: WorkshopTavernResetSummaryV1 | null;
+  prepared: WorkshopTavernResetSummary | null;
   t: Translate;
 }>) {
   const { deleted, possible, kept } = presentWorkshopReset(inspection, prepared);
@@ -894,7 +894,7 @@ export function TavernMigrationSection({
                   ? Effect.succeed(undefined)
                   : Effect.tryPromise({
                     try: () => readCurrentCardManifest(inspection.currentCard.displayName),
-                    catch: () => undefined,
+                    catch: (cause) => cause,
                   }).pipe(
                     // A missing Registry read must leave Reset available for artifact cleanup.
                     Effect.catch(() => Effect.succeed(undefined)),
