@@ -220,6 +220,38 @@ describe('draft editor automatic HTTP refresh', () => {
     });
   });
 
+  it.each([
+    { answer: 'succeeds', superseded: 200, latest: 403 },
+    { answer: 'fails', superseded: 403, latest: 200 },
+  ])('keeps the latest read status when a superseded poll $answer', async ({ superseded, latest }) => {
+    vi.stubGlobal('reportError', vi.fn());
+    const answers: Array<(status: number) => void> = [];
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => {
+      answers.push((status) => {
+        resolve(status === 200
+          ? Response.json({ schemaVersion: 1, data: initial })
+          : Response.json({ schemaVersion: 1, error: { code: 'PERMISSION_DENIED', message: 'denied' } }, { status }));
+      });
+    }));
+    const { result } = renderEditor();
+    const expectLatestStatus = () => {
+      if (latest === 200) expect(result.current.publicationReadFailure).toBeNull();
+      else expect(result.current.publicationReadFailure).toMatchObject({ error: { status: latest } });
+    };
+
+    await clock.advance(5_000);
+    act(() => { result.current.replaceEditor(initial); });
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(answers).toHaveLength(2);
+    await act(async () => { answers[1]!(latest); });
+    await clock.advance(1);
+    expectLatestStatus();
+
+    await act(async () => { answers[0]!(superseded); });
+    await clock.advance(1);
+    expectLatestStatus();
+  });
+
   it('allows an explicit refresh while hidden', async () => {
     const { result } = renderEditor();
     visibility = 'hidden';
