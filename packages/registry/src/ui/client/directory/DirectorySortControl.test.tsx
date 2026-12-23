@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { translate } from '@daoyuan/i18n/core';
+import { stubInertResizeObserver } from '@daoyuan/config/testing/resize-observer';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublicDirectorySort } from '@daoyuan/registry/domain/directory-sort';
 import { registryMessages } from '@daoyuan/registry/messages';
 
+import { DirectoryRankingStatus } from './DirectoryRankingStatus';
 import { DirectorySortControl } from './DirectorySortControl';
 import { useDirectoryRanking } from './use-directory-ranking';
 
@@ -21,15 +23,15 @@ function Directory({ sort, counts, onSortChange = () => undefined }: Readonly<{
   onSortChange?: (sort: PublicDirectorySort) => void;
 }>) {
   const ranking = useDirectoryRanking({
-    active: sort === 'downloads',
+    chosen: sort === 'downloads',
     pending: sort === 'downloads' && counts !== 'complete',
     failure: counts === 'failed' ? 'counts' : null,
     retrying: false,
-    onRecover: () => undefined,
+    recoveries: { counts: () => undefined, collection: undefined, unlisted: undefined },
   });
   return <>
     <DirectorySortControl sort={sort} onSortChange={onSortChange} ranking={ranking} />
-    <p role="note">{ranking.state}</p>
+    <DirectoryRankingStatus ranking={ranking} />
   </>;
 }
 
@@ -38,11 +40,7 @@ const renderDirectory = (props: Parameters<typeof Directory>[0]) => render(<Dire
 
 describe('DirectorySortControl', () => {
   beforeEach(() => {
-    vi.stubGlobal('ResizeObserver', class {
-      observe(): void {}
-      unobserve(): void {}
-      disconnect(): void {}
-    });
+    stubInertResizeObserver();
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -65,7 +63,7 @@ describe('DirectorySortControl', () => {
 
     fireEvent.pointerDown(downloads(), { button: 0, pointerType: 'touch' });
     fireEvent.click(downloads());
-    expect(downloads()).toHaveAccessibleDescription(expect.stringContaining(t('could_not_load_download_counts')));
+    expect(downloads()).toHaveAccessibleDescription(expect.stringContaining(t('download_counts_did_not_load')));
     fireEvent.keyDown(document, { key: 'Escape' });
 
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
@@ -78,7 +76,7 @@ describe('DirectorySortControl', () => {
 
     act(() => screen.getByRole('button', { name: t('retry_download_counts') }).focus());
 
-    expect(screen.getByRole('tooltip')).toHaveTextContent(t('could_not_load_download_counts'));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(t('download_counts_did_not_load'));
   });
 
   it('returns focus to the sort option when the focused recovery action leaves', () => {
@@ -101,13 +99,13 @@ describe('DirectorySortControl', () => {
     expect(onSortChange).toHaveBeenCalledWith('downloads');
   });
 
-  it('shows a recovery for a moment before settling', async () => {
+  it('announces a recovery, then falls silent', async () => {
     const view = renderDirectory({ sort: 'downloads', counts: 'failed' });
 
     view.rerender(<Directory sort="downloads" counts="complete" />);
-    expect(screen.getByRole('note')).toHaveTextContent('recovered');
+    expect(screen.getByText(t('sorted_by_downloads'))).toBeInTheDocument();
     await clock.advance(1_100);
 
-    expect(screen.getByRole('note')).toHaveTextContent('settled');
+    expect(screen.queryByText(t('sorted_by_downloads'))).not.toBeInTheDocument();
   });
 });
