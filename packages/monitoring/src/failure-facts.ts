@@ -83,6 +83,7 @@ export function ownValue(error: object, key: string): unknown {
   try {
     return Object.getOwnPropertyDescriptor(error, key)?.value;
   } catch {
+    // As documented: a proxy that refuses inspection has no such property.
     return undefined;
   }
 }

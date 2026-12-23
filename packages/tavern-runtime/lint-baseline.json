@@ -1,0 +1,18 @@
+{
+  "daoyuan-errors/no-silent-swallow": {
+    "src/controller/controller.ts": 1,
+    "src/controller/readback.ts": 1,
+    "src/domain/durable-state.ts": 1,
+    "src/entrypoint/capture-read-scope.ts": 2,
+    "src/entrypoint/owner-bridge.ts": 1,
+    "src/entrypoint/owner-host.ts": 2,
+    "src/host-operations/failure-channel.ts": 3,
+    "src/host-operations/http.ts": 2,
+    "src/host-operations/tavern-frame.ts": 1,
+    "src/host-operations/values.ts": 1,
+    "src/host-operations/worldbook-persistence.ts": 3,
+    "src/runtime/console-diagnostics.ts": 3,
+    "src/runtime/host-workload.ts": 1,
+    "src/runtime/sentry-reporter.ts": 1
+  }
+}

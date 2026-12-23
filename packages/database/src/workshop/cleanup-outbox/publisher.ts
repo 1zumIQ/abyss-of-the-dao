@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
@@ -144,7 +145,7 @@ export function createWorkshopCleanupOutboxPublisher(
       delivery.deferTask(() => runPromise(publishWorkshopCleanupOutbox(outboxId, environment, undefined, (row) => {
         topic = row.topic;
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        failWithRecordedDefects,
         Effect.catch((error) => Effect.sync(() => reportHandoffFailure(error, outboxId, topic))),
         Effect.asVoid,
       )));

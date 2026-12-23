@@ -6,9 +6,10 @@ import * as Fiber from 'effect/Fiber';
 import * as TestClock from 'effect/testing/TestClock';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
-import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
-import { readFailureKind, readFailurePhase, readFailureStage } from '@daoyuan/monitoring/failure-phase';
+import { readFailureKind, readFailureSpans } from '@daoyuan/effect-kit/failure-run';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
+import { readFailurePhase, readFailureStage } from '@daoyuan/monitoring/failure-phase';
 import { readInvocationFacts, runInvocation } from '@daoyuan/monitoring/invocation';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
@@ -77,7 +78,7 @@ describe('withFailurePhase in a sampled trace', () => {
       withFailurePhase('registry_read'),
     );
 
-    await runServerEffect(work.pipe(
+    await runPromise(work.pipe(
       Effect.andThen(Effect.promise(() => traceOperation('registry.respond', async () => undefined))),
     ));
 
@@ -97,7 +98,7 @@ describe('withFailurePhase in a sampled trace', () => {
       withFailurePhase('registry_read'),
     );
 
-    await expect(runServerEffect(program)).rejects.toBe(failure);
+    await expect(runPromise(program)).rejects.toBe(failure);
 
     expect(readFailurePhase(failure)).toMatchObject({ phase: 'registry_index_read' });
     expect(readFailureStage(failure)).toBe('registry_index_read');
@@ -147,7 +148,7 @@ describe('withFailurePhase in a sampled trace', () => {
       withFailurePhase('registry_read'),
     );
 
-    await expect(runServerEffect(phase, { signal: controller.signal })).rejects.toBe(boom);
+    await expect(runPromise(phase, { signal: controller.signal })).rejects.toBe(boom);
     expect(readFailureKind(boom)).toBe('defect');
     if (sampled) expect(span('registry_read')).toMatchObject({ ended: true, failed: true });
   });
@@ -161,12 +162,12 @@ describe('withFailurePhase in a sampled trace', () => {
       return yield* Fiber.join(fiber);
     });
 
-    await expect(runServerEffect(program)).resolves.toBe('released');
+    await expect(runPromise(program)).resolves.toBe('released');
   });
 
   it('lists the phase as the invocation operation while its work runs', async () => {
     const running = await runInvocation({ trigger: 'rpc', operation: 'publication_step' }, () => (
-      runServerEffect(Effect.sync(() => readInvocationFacts().activeOperations).pipe(withFailurePhase('publication.build_artifact')))
+      runPromise(Effect.sync(() => readInvocationFacts().activeOperations).pipe(withFailurePhase('publication.build_artifact')))
     ));
 
     expect(running).toEqual(['publication.build_artifact']);

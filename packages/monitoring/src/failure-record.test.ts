@@ -2,7 +2,7 @@ import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import {
   createServerFailureRecord,
@@ -25,7 +25,7 @@ describe('createServerFailureRecord', () => {
     const purge = Effect.fn('wiki.page-refresh')(function* () {
       return yield* Effect.fail(error).pipe(Effect.withSpan('wiki.page-refresh.purge'));
     });
-    await runServerEffect(purge()).catch(() => undefined);
+    await runPromise(purge()).catch(() => undefined);
 
     const record = createServerFailureRecord('wiki', { event: 'wiki_page_refresh_failure' }, error);
 

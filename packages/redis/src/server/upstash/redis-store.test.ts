@@ -67,7 +67,7 @@ describe('createUpstashRedisStoreFromClient', () => {
     redis.set.mockResolvedValueOnce('unexpected');
 
     await expect(store.setIfAbsentWithExpiry('replay', '1', { seconds: 71 }))
-      .rejects.toThrow('invalid result');
+      .rejects.toMatchObject({ _tag: 'RedisReplyInvalid', component: 'redis', reason: 'invalid-set-reply' });
   });
 
   it.each([
@@ -152,7 +152,7 @@ describe('probeUpstashRedisReadinessFromClient', () => {
       { ping },
       { failurePhasePrefix: 'test.redis' },
     ).catch((error: unknown) => error);
-    expect(failure).toEqual(new Error('Redis readiness response is invalid'));
+    expect(failure).toMatchObject({ _tag: 'RedisReplyInvalid', component: 'redis', reason: 'invalid-ping-reply' });
     expect(readFailurePhase(failure)).toMatchObject({ phase: 'test.redis.ping' });
   });
 });

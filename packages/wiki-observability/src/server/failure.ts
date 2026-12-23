@@ -1,10 +1,14 @@
 import 'server-only';
 
-import { captureException, withScope } from '@sentry/core';
-import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
+import { captureException, captureMessage, withScope } from '@sentry/core';
 import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
 import { failureFingerprint } from '@daoyuan/monitoring/failure-grouping';
-import { recordServerFailure, type ServerFailureFacts } from '@daoyuan/monitoring/failure-record';
+import {
+  recordServerFailure,
+  type ServerFailureFacts,
+  type ServerFailureLevel,
+  type ServerFailureRecord,
+} from '@daoyuan/monitoring/failure-record';
 
 import {
   isDownstreamRenderCancellation,
@@ -19,18 +23,35 @@ import {
 export type WikiServerFailureRecord = ServerFailureFacts;
 
 /**
- * Writes one `console.error` failure record for Workers Logs and Issues and,
- * when it carries an exception, sends that original error to the server Sentry
- * client with the record as context. The record is the shared server failure
- * record: with an error it carries the runtime facts, the failure phase and,
- * when the owner names none, the operation and stage of the error's Effect
- * spans. Without an initialized client (the reporter is disabled, or the
- * Vercel runtime) capture is a no-op. An error an owner already recorded is
- * neither written nor sent again; its record's ID is returned.
+ * Writes one failure record for Workers Logs and returns its ID. `level` alone
+ * decides where it goes:
+ *
+ * - `error` (the default) is written to `console.error`, which opens a Workers
+ *   Issue, and is sent to the server Sentry client: the supplied exception, or
+ *   a message named after the event for a failure nothing threw, such as a
+ *   refused provider response. A routine condition is never logged at it.
+ * - `warning` is an expected condition or a failure that work recovered from,
+ *   which operators count: it is written to `console.warn` and stays out of
+ *   Sentry.
+ *
+ * The record is the shared server failure record: with an error it carries the
+ * runtime facts, the failure phase and, when the owner names none, the
+ * operation and stage of the error's Effect spans. Without an initialized
+ * client (the reporter is disabled, or the Vercel runtime) capture is a no-op.
+ * An error an owner already recorded at this level or above is neither written
+ * nor sent again; its record's ID is returned.
  */
-export function logWikiServerFailure(record: WikiServerFailureRecord, error?: unknown): string {
-  const { failureId, record: failure } = recordServerFailure('wiki', record, error);
-  if (error === undefined || failure === null) return failureId;
+export function logWikiServerFailure(
+  record: WikiServerFailureRecord,
+  error?: unknown,
+  level: ServerFailureLevel = 'error',
+): string {
+  const { failureId, record: failure } = recordServerFailure('wiki', record, error, level);
+  if (level === 'error' && failure !== null) captureWikiFailure(failure, error);
+  return failureId;
+}
+
+function captureWikiFailure(failure: ServerFailureRecord, error: unknown): void {
   try {
     withScope((scope) => {
       scope.setTag('wiki.event', failure.event);
@@ -50,22 +71,10 @@ export function logWikiServerFailure(record: WikiServerFailureRecord, error?: un
       const context: Record<string, unknown> = { ...failure };
       delete context.exception;
       scope.setContext('wiki', context);
-      captureException(error);
+      if (error === undefined) captureMessage(failure.event, 'error');
+      else captureException(error);
     });
   // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Sentry capture is the channel this failure would go through; when the SDK throws, the record is already logged and the response must not change.
-  } catch {}
-  return failureId;
-}
-
-/**
- * Writes one `console.warn` record: an expected or already-reported condition
- * that operators count in Workers Logs. It opens no Workers Issue and sends
- * nothing to Sentry.
- */
-export function logWikiServerWarning(record: WikiServerFailureRecord): void {
-  try {
-    console.warn(JSON.stringify(record));
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- This warning write is the log channel itself; a console that throws has no channel left, and the operation's response must not change.
   } catch {}
 }
 
@@ -118,10 +127,7 @@ export function reportWikiRequestFailure(
     ...readResponseLifecycle(),
   };
   if (isDownstreamRenderCancellation(error)) {
-    // A warning takes no error, so its owner states what the error shows.
-    logWikiServerWarning({
-      event: 'wiki_request_canceled', ...record, ...readRuntimeFailureFacts(error), ...readFailurePhase(error),
-    });
+    logWikiServerFailure({ event: 'wiki_request_canceled', ...record }, error, 'warning');
     return undefined;
   }
   return logWikiServerFailure({ event: 'wiki_request_failure', ...record }, error);

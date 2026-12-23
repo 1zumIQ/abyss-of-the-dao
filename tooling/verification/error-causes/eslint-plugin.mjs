@@ -1,16 +1,24 @@
 /**
  * Keeps error causes attached across custom error classes. ESLint's core
  * `preserve-caught-error` covers built-in constructors in a bound catch clause
- * only; these rules apply the same contract to the repository's own `*Error`
- * classes, to catch clauses that bind nothing, and to promise rejection
- * handlers (`.catch(fn)` and `.then(onFulfilled, fn)`).
+ * only; these rules apply the same contract to every other thrown failure (the
+ * repository's error classes, tagged errors and the factories that build them),
+ * to catch clauses that bind nothing, and to promise rejection handlers
+ * (`.catch(fn)` and `.then(onFulfilled, fn)`).
  *
  * `no-silent-swallow` is a ratchet (see ../lint-baseline/baseline.mjs) against
  * catch blocks and rejection handlers that discard a failure.
  * `no-defect-as-failure` is a ratchet against Effect code that hides a bug
- * among its failures, and `map-error-keeps-cause` keeps a mapped failure's cause.
+ * among its failures, `map-error-keeps-cause` keeps a mapped failure's cause,
+ * and `explained-effect-discard` asks why an Effect loses one.
  */
-import { effectFunction, effectModuleBindings, memberName } from '../effect-rules/effect-bindings.mjs';
+import {
+  effectFunction,
+  effectModuleBindings,
+  memberName,
+  moduleExportName,
+  moduleSource,
+} from '../effect-rules/effect-bindings.mjs';
 import { ratchetRule } from '../lint-baseline/baseline.mjs';
 
 const errorClassName = /Error$/u;
@@ -24,6 +32,8 @@ const builtInErrors = new Set([
   'TypeError',
   'URIError',
 ]);
+/** Thrown to answer a request, never to report a failure. */
+const controlFlowConstructors = new Set(['Response']);
 const functionTypes = new Set(['ArrowFunctionExpression', 'FunctionDeclaration', 'FunctionExpression']);
 
 function calleeName(node) {
@@ -94,13 +104,18 @@ function catcher(node, ancestors) {
 /** The syntax shared by the rule and its parser's decision to request types. */
 function caughtErrorCandidate(node, ancestors, visitorKeys) {
   const created = node.argument;
-  if (created?.type !== 'NewExpression') return null;
+  if (created?.type !== 'NewExpression' && created?.type !== 'CallExpression') return null;
   const name = calleeName(created.callee);
-  if (!name || !errorClassName.test(name)) return null;
+  if (!name || controlFlowConstructors.has(name)) return null;
   const builtIn = builtInErrors.has(name);
   const context = catcher(node, ancestors);
   if (context === null) return null;
   const { caught, handler } = context;
+  // A factory carries the caught value if it is given it at all; its own body builds the error.
+  if (created.type === 'CallExpression') {
+    return caught !== null && references(created, new Set([caught]), visitorKeys)
+      ? null : { created, name, caught, positionalArguments: [] };
+  }
   // Nothing binds the caught value, so nothing can carry it.
   if (caught === null) return { created, name, caught, positionalArguments: [] };
   // The core preserve-caught-error rule owns built-in errors in a bound catch clause.
@@ -336,11 +351,60 @@ function discardsRejection(handler) {
   ));
 }
 
+/** Whether an expression is a bare fallback: nothing, a literal, a name or an empty collection. */
+function isFallbackValue(node) {
+  if (node === null || isNothing(node)) return true;
+  switch (node.type) {
+    case 'Literal':
+    case 'Identifier':
+      return true;
+    case 'UnaryExpression':
+      return isFallbackValue(node.argument);
+    case 'TSAsExpression':
+    case 'TSSatisfiesExpression':
+      return isFallbackValue(node.expression);
+    case 'ArrayExpression':
+      return node.elements.length === 0;
+    case 'ObjectExpression':
+      return node.properties.length === 0;
+    default:
+      return false;
+  }
+}
+
+/** The platform's own parsers: their throw means "not in this format", which the fallback states. */
+const platformParsers = new Set(['BigInt', 'JSON.parse', 'RegExp', 'URL', 'atob', 'decodeURI', 'decodeURIComponent']);
+
+/** Whether `node` calls a platform parser itself, outside nested functions. */
+function callsPlatformParser(node, visitorKeys) {
+  if (!node || typeof node.type !== 'string' || functionTypes.has(node.type)) return false;
+  if (node.type === 'CallExpression' || node.type === 'NewExpression') {
+    const { callee } = node;
+    const name = callee.type === 'MemberExpression' && callee.object.type === 'Identifier'
+      ? `${callee.object.name}.${memberName(callee)}` : calleeName(callee);
+    if (platformParsers.has(name)) return true;
+  }
+  return (visitorKeys[node.type] ?? []).some((key) => {
+    const child = node[key];
+    return Array.isArray(child)
+      ? child.some((item) => callsPlatformParser(item, visitorKeys))
+      : callsPlatformParser(child, visitorKeys);
+  });
+}
+
+/** A comment that states a reason, not a lint directive. */
+const isReason = (comment) => !/^\s*(?:ox|es)lint-/u.test(comment.value);
+
 /**
  * A ratchet against failures that disappear (failure reporting contract,
  * rule 5; Effect ADR, decision 3). A comment does not make a swallow visible
  * to anyone reading telemetry; handle the failure, log it, or keep the site
  * behind a disable directive whose reason says why losing it is correct.
+ *
+ * A catch block that only returns a bare fallback answers its caller but
+ * drops why it had to. That is the point of a probe, so a comment in the block
+ * that says what the fallback means passes, and so does a platform parser,
+ * whose failure has one meaning.
  */
 const noSilentSwallow = ratchetRule({
   meta: {
@@ -350,13 +414,27 @@ const noSilentSwallow = ratchetRule({
     },
     messages: {
       emptyCatch: 'This catch block discards the failure. Handle it, log it at the level it deserves, or disable this line with the reason losing it is correct.',
+      fallbackCatch: 'This catch block answers with a fallback and drops the failure. Keep or log the failure, or say in a comment in the block what the fallback means.',
       emptyHandler: 'This rejection handler discards the failure. Handle it, log it at the level it deserves, or disable this line with the reason losing it is correct.',
     },
   },
-  create(_context, report) {
+  create(context, report) {
+    const { sourceCode } = context;
+    const returnsFallback = (node) => {
+      const [last] = node.body.body.slice(-1);
+      return last?.type === 'ReturnStatement' && isFallbackValue(last.argument)
+        && node.body.body.slice(0, -1).every(isInert)
+        && !(node.param?.type === 'Identifier' && last.argument !== null
+          && references(last.argument, new Set([node.param.name]), sourceCode.visitorKeys));
+    };
+    const statesReason = (node) => sourceCode.getAllComments().some((comment) => (
+      comment.range[0] >= node.range[0] && comment.range[1] <= node.range[1] && isReason(comment)
+    ));
     return {
       CatchClause(node) {
         if (node.body.body.every(isInert)) report({ node, messageId: 'emptyCatch' });
+        else if (returnsFallback(node) && !statesReason(node)
+          && !callsPlatformParser(node.parent.block, sourceCode.visitorKeys)) report({ node, messageId: 'fallbackCatch' });
       },
       CallExpression(node) {
         const method = calledMethod(node);
@@ -372,6 +450,8 @@ const effectCatchers = new Set([
   'catchNoSuchElement', 'catchReason', 'catchReasons', 'catchTag', 'catchTags',
 ]);
 const effectIgnores = new Set(['ignore', 'ignoreCause']);
+/** Catchers that select no particular failure, so what they catch is unknown to a reader. */
+const effectCatchAlls = new Set(['catch', 'catchCause', 'catchDefect', 'catchEager']);
 
 /**
  * Visitors that call `check(call, handler, functionOf)` for every call of the
@@ -391,6 +471,13 @@ function effectHandlerVisitors(sourceCode, method, check) {
 }
 
 const isInlineFunction = (node) => node?.type === 'ArrowFunctionExpression' || node?.type === 'FunctionExpression';
+
+/** The inline function an options object names `key`, such as `catch` in `Effect.try({ try, catch })`. */
+function inlineOption(options, key) {
+  if (options?.type !== 'ObjectExpression') return null;
+  const value = options.properties.find((property) => propertyName(property) === key)?.value;
+  return isInlineFunction(value) ? value : null;
+}
 
 /** What a function only returns: its concise body, or the argument of its single `return`. */
 function onlyReturned(fn) {
@@ -448,33 +535,80 @@ function usesWhole(node, name, visitorKeys) {
   });
 }
 
-/** Flags `Effect.mapError` callbacks whose new failure cannot carry the one they were given. */
+const portsModule = '@daoyuan/effect-kit/ports';
+
+/** The local names of the port helpers that take a `declare` callback, by import. */
+function declaringPorts(program) {
+  return new Set(program.body.flatMap((statement) => (
+    statement.type === 'ImportDeclaration' && moduleSource(statement) === portsModule
+      ? statement.specifiers.filter((specifier) => specifier.type === 'ImportSpecifier'
+        && ['declareFailures', 'portStep'].includes(moduleExportName(specifier.imported)))
+        .map((specifier) => specifier.local.name)
+      : [])));
+}
+
+/**
+ * Flags a callback that turns one failure into another and cannot carry the
+ * one it was given: `Effect.mapError`, the `catch` of `Effect.try` and
+ * `Effect.tryPromise`, a port's `declare`, and an `Effect.catch` that only
+ * fails again.
+ */
 const mapErrorKeepsCause = {
   meta: {
     type: 'problem',
-    docs: { description: 'Require an `Effect.mapError` callback to pass on the failure it maps.' },
+    docs: { description: 'Require a callback that maps an Effect failure to pass on the failure it maps.' },
     schema: [],
     messages: {
-      dropsCause: 'This `mapError` callback drops the failure it maps. Pass it on as the new failure\'s `cause`, or disable this line with the reason losing it is correct (docs/development/effect.md#failures).',
+      dropsCause: 'This `{{name}}` callback drops the failure it maps. Pass it on as the new failure\'s `cause`, or disable this line with the reason losing it is correct (docs/development/effect.md#failures).',
     },
   },
   create(context) {
-    const { visitorKeys } = context.sourceCode;
-    return effectHandlerVisitors(context.sourceCode, 'mapError', (_call, handler) => {
-      if (!isInlineFunction(handler)) return;
+    const { sourceCode } = context;
+    const { visitorKeys } = sourceCode;
+    let bindings;
+    let ports;
+    const functionOf = (node) => (node ? effectFunction(node, bindings, sourceCode) : null);
+    const keepsCause = (handler) => {
       const [parameter] = handler.params;
-      const keeps = parameter?.type === 'ObjectPattern'
+      return parameter?.type === 'ObjectPattern'
         ? parameter.properties.some((property) => property.type === 'RestElement' || propertyName(property) === 'cause')
         : parameter?.type === 'Identifier' && usesWhole(handler.body, parameter.name, visitorKeys);
-      if (!keeps) context.report({ node: handler, messageId: 'dropsCause' });
-    });
+    };
+    const check = (handler, name) => {
+      if (isInlineFunction(handler) && !keepsCause(handler)) {
+        context.report({ node: handler, messageId: 'dropsCause', data: { name } });
+      }
+    };
+    return {
+      Program(node) {
+        bindings = effectModuleBindings(node);
+        ports = declaringPorts(node);
+      },
+      CallExpression(node) {
+        if (node.callee.type === 'Identifier' && ports.has(node.callee.name)) {
+          check(node.arguments[1], node.callee.name);
+          return;
+        }
+        const name = functionOf(node.callee);
+        const handler = node.arguments.at(-1);
+        if (name === 'mapError') check(handler, name);
+        else if (name === 'try' || name === 'tryPromise') check(inlineOption(handler, 'catch'), 'catch');
+        else if (effectCatchAlls.has(name) && isInlineFunction(handler)) {
+          const returned = onlyReturned(handler);
+          if (returned?.type === 'CallExpression' && functionOf(returned.callee) === 'fail') check(handler, name);
+        }
+      },
+    };
   },
 };
 
 /**
  * Flags Effect code that drops a failure without saying why: `Effect.ignore`,
- * and a `catch*` handler that only returns `Effect.void` or
- * `Effect.succeed(undefined)`. The guide requires a comment with the reason
+ * `Effect.orElseSucceed`, a `catch*` handler that only returns `Effect.void` or
+ * `Effect.succeed(undefined)`, a catch-all handler or an `onFailure` that never
+ * looks at the failure, and an `Effect.result` whose failure nobody reads. A
+ * handler that selects its failure (`catchTag`, `catchIf`) and answers it with
+ * a value has named what it lost. The guide requires a comment with the reason
  * losing the failure is correct; a comment on the line directly above the
  * call (or above its statement) is that reason.
  */
@@ -497,7 +631,7 @@ const explainedEffectDiscard = {
       let statement = node;
       while (statement.parent && !/Statement$|Declaration$/u.test(statement.type)) statement = statement.parent;
       const lines = new Set([node.loc.start.line - 1, statement.loc.start.line - 1]);
-      return comments.some((comment) => lines.has(comment.loc.end.line) && !/^\s*oxlint-/u.test(comment.value));
+      return comments.some((comment) => lines.has(comment.loc.end.line) && isReason(comment));
     };
     /** `Effect.void`, `Effect.succeed()` or `Effect.succeed(undefined)`. */
     const isVoidEffect = (node) => {
@@ -508,6 +642,33 @@ const explainedEffectDiscard = {
     };
     const discardsFailure = (handler) => {
       return isInlineFunction(handler) && isVoidEffect(onlyReturned(handler));
+    };
+    /** Whether an inline handler never looks at the failure it is given. */
+    const ignoresFailure = (handler) => {
+      if (!isInlineFunction(handler)) return false;
+      const [parameter] = handler.params;
+      if (parameter === undefined) return true;
+      return parameter.type === 'Identifier'
+        && sourceCode.getDeclaredVariables(handler).find(({ name }) => name === parameter.name)?.references.length === 0;
+    };
+    /** Failing again is a mapping, which `map-error-keeps-cause` checks. */
+    const onlyFails = (handler) => {
+      const returned = onlyReturned(handler);
+      return returned?.type === 'CallExpression' && functionOf(returned.callee) === 'fail';
+    };
+    /** `Effect.result(step)`, `step.pipe(…, Effect.result)` or a `yield*` of either. */
+    const isResult = (node) => {
+      if (node?.type === 'YieldExpression') return isResult(node.argument);
+      if (node?.type !== 'CallExpression') return false;
+      return functionOf(node.callee) === 'result'
+        || (calledMethod(node) === 'pipe' && functionOf(node.arguments.at(-1)) === 'result');
+    };
+    /** Whether a reference to a settled result can reach its failure: `r.failure`, or `r` handed on whole. */
+    const reachesFailure = ({ identifier }) => {
+      const { parent } = identifier;
+      if (parent.type === 'VariableDeclarator') return parent.id !== identifier;
+      if (parent.type === 'MemberExpression') return parent.object !== identifier || memberName(parent) === 'failure';
+      return !(parent.type === 'CallExpression' && /^is(?:Success|Failure)$/u.test(calleeName(parent.callee) ?? ''));
     };
     const report = (node, name) => {
       if (!explained(node)) context.report({ node, messageId: 'discard', data: { name } });
@@ -526,11 +687,30 @@ const explainedEffectDiscard = {
       },
       CallExpression(node) {
         const name = functionOf(node.callee);
+        if (name === 'orElseSucceed') {
+          report(node, 'Effect.orElseSucceed');
+          return;
+        }
+        if (name === 'match' || name === 'matchEffect') {
+          const onFailure = inlineOption(node.arguments.at(-1), 'onFailure');
+          if (onFailure !== null && ignoresFailure(onFailure) && !onlyFails(onFailure)) report(onFailure.parent, `Effect.${name}`);
+          return;
+        }
         if (name === null || !effectCatchers.has(name)) return;
+        const handler = node.arguments.at(-1);
+        if (effectCatchAlls.has(name) && ignoresFailure(handler) && !onlyFails(handler)) {
+          report(node, `Effect.${name}`);
+          return;
+        }
         const handlers = node.arguments.flatMap((argument) => (argument.type === 'ObjectExpression'
           ? argument.properties.map((property) => (property.type === 'Property' ? property.value : null))
           : [argument]));
         if (handlers.some(discardsFailure)) report(node, `Effect.${name}`);
+      },
+      VariableDeclarator(node) {
+        if (node.id.type !== 'Identifier' || !isResult(node.init)) return;
+        const [variable] = sourceCode.getDeclaredVariables(node);
+        if (variable !== undefined && !variable.references.some(reachesFailure)) report(node, 'Effect.result');
       },
     };
   },

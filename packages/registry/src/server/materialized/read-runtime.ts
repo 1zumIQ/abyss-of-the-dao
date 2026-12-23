@@ -3,8 +3,8 @@ import 'server-only';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 
-import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import {
   registryOpeningDirectoryPathnameSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
@@ -273,7 +273,7 @@ function createCurrentPointerReader(
       catch: (cause) => cause,
     }).pipe(withFailurePhase('registry_current_body_read'));
   }, Effect.catchDefect(Effect.fail));
-  return () => runServerEffect(read(), { runner });
+  return () => runPromise(read(), { runner });
 }
 
 /**
@@ -289,7 +289,7 @@ function immutableObjectFetch(
   maximumByteLength: number,
   expectedByteLength?: number,
 ): Promise<Uint8Array> {
-  return runServerEffect(Effect.suspend(() => {
+  return runPromise(Effect.suspend(() => {
     const pathname = url.startsWith(contentBaseUrl)
       ? url.slice(contentBaseUrl.length)
       : null;

@@ -3,7 +3,6 @@ import 'server-only';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -81,7 +80,7 @@ export function defineAuthRoute<RouteRequest extends Request = Request>(
       ))),
     );
     // A defect the server boundary recorded answers with the route's unavailable response.
-    return yield* portStep(() => runServerEffect(core)).pipe(
+    return yield* portStep(() => runPromise(core)).pipe(
       Effect.map(withNoStore),
       Effect.catch((defect) => Effect.sync(() => withNoStore(fail(defect)))),
     );

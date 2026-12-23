@@ -38,6 +38,11 @@ ruleTester.run('caught-error-cause', rules['caught-error-cause']!, {
     'try { read(); } catch (error) { schedule(function () { throw new StorageError(error); }); }',
     'try { read(); } catch (error) { throw error; }',
     'function read() { throw new StorageError("missing"); }',
+    // A tagged error takes its cause among its facts, and a factory builds it from what it is given.
+    'try { read(); } catch (cause) { throw new StoreUnavailable({ stage: "read", cause }); }',
+    'try { read(); } catch (error) { throw unavailable("read", error); }',
+    // Answers a request; it reports nothing.
+    'try { read(); } catch { throw new Response(null, { status: 404 }); }',
     'read().catch((error) => { throw new StorageError("read failed", { cause: error }); });',
     'read().catch(function (error) { throw new TypeError("read failed", { cause: error }); });',
     'read()?.catch(async (error) => { throw new StorageError(error); });',
@@ -73,6 +78,19 @@ ruleTester.run('caught-error-cause', rules['caught-error-cause']!, {
     {
       code: 'try { read(); } catch { throw new StorageError("read failed"); }',
       errors: [{ messageId: 'unboundCause', data: { name: 'StorageError' } }],
+    },
+    // A tagged error is a failure whatever its name ends with.
+    {
+      code: 'try { read(); } catch (error) { throw new StoreUnavailable({ stage: "read" }); }',
+      errors: [{ messageId: 'missingCause', data: { caught: 'error', name: 'StoreUnavailable' } }],
+    },
+    {
+      code: 'try { read(); } catch (error) { throw unavailable("read"); }',
+      errors: [{ messageId: 'missingCause', data: { caught: 'error', name: 'unavailable' } }],
+    },
+    {
+      code: 'try { read(); } catch { throw unavailable("read"); }',
+      errors: [{ messageId: 'unboundCause', data: { name: 'unavailable' } }],
     },
     // Without a binding the core rule cannot see built-in errors either.
     {
@@ -310,6 +328,21 @@ describe('repository lint configuration', () => {
       },
       { filePath: callerPath, code: caller },
     ])).toEqual([[], [], [], ['daoyuan-errors/caught-error-cause']]);
+  }, lintChildTimeout);
+
+  // An explicit type project parses the file on disk, so these entries are checked through their configuration.
+  it.each([
+    'apps/wiki/src/app/cloudflare-worker.ts',
+    'apps/check-ip/src/app/cloudflare-worker.ts',
+    'apps/notification-worker/src/cloudflare-worker.ts',
+    'packages/config/local-environment.ts',
+  ])('holds %s to the cause rule and parses it', async (filePath) => {
+    const eslint = new ESLint({ cwd: process.cwd() });
+    const config = await eslint.calculateConfigForFile(filePath);
+    const [result] = await eslint.lintFiles([filePath]);
+
+    expect(config?.rules?.['daoyuan-errors/caught-error-cause']).toEqual([2]);
+    expect(result?.messages.filter(({ fatal }) => fatal)).toEqual([]);
   }, lintChildTimeout);
 
   it('leaves tests free to throw', () => {

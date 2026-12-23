@@ -1,0 +1,7 @@
+{
+  "daoyuan-errors/no-silent-swallow": {
+    "change-surface/git.ts": 3,
+    "ci-plan/cache.ts": 2,
+    "module-boundaries/rules.ts": 1
+  }
+}

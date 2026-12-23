@@ -1,16 +1,18 @@
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 
+import { recordFailureRun, type FailureKind } from '@daoyuan/effect-kit/failure-run';
+
 /**
  * What a failed Effect run reports. A `failure` is an error the program
  * declared in its error channel; a `defect` is anything it did not (a thrown
  * exception, a rejected promise nobody mapped, `Effect.die`); `interrupted`
  * is cancellation and is never an error to report.
  */
-export type CauseKind = 'failure' | 'defect' | 'interrupted';
+export type CauseKind = FailureKind | 'interrupted';
 
 export type CauseFailure = Readonly<{
-  kind: Exclude<CauseKind, 'interrupted'>;
+  kind: FailureKind;
   /** The value as raised: identity is kept, so `instanceof` and WeakMap facts still apply. */
   error: unknown;
   /** `Effect.fn` and `Effect.withSpan` names around the failure, innermost first. */
@@ -66,4 +68,16 @@ export function distinctFailures(report: CauseReport): readonly CauseFailure[] {
     seen.add(failure.error);
     return true;
   });
+}
+
+/**
+ * Keeps each failure's kind and spans with it, and the run's other failures
+ * with the primary one, for the readers of `@daoyuan/effect-kit/failure-run`.
+ * Every exit from Effect calls it before it hands a failure on.
+ */
+export function recordReport(report: CauseReport): void {
+  const [primary, ...others] = distinctFailures(report);
+  if (primary === undefined) return;
+  recordFailureRun(primary.error, { ...primary, related: others.map(({ error }) => error) });
+  for (const failure of others) recordFailureRun(failure.error, failure);
 }

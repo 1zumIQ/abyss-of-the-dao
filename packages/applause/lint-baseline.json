@@ -4,5 +4,9 @@
     "src/server/http/handler.ts": 4,
     "src/server/ranking-snapshots.ts": 2,
     "src/server/redis/repository.ts": 1
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/client/client-store.ts": 2,
+    "src/widget/runtime/index.ts": 2
   }
 }

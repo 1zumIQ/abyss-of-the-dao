@@ -9,7 +9,7 @@ import { AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import { agentSdkDescriptorShape, agentSdkManifestShape } from '@daoyuan/agent-runtime/sdk';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@daoyuan/agent-runtime/testing/attempt-agent';
-import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 

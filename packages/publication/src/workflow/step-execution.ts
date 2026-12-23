@@ -9,10 +9,10 @@ import {
   type PublicationWorkflowStepExecution,
 } from '@daoyuan/publication/domain';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 export type PublicationWorkflowOperationContext = Readonly<{
   /** The Workflow instance, reported with failures of this attempt. */
@@ -64,7 +64,7 @@ export function executePublicationWorkflowOperation<Value, Phase extends Publica
 ): Effect.Effect<PublicationWorkflowStepExecution<Value>> {
   return portStep((signal) => traceOperation(
     `publication.${options.phase}`,
-    () => runServerEffect(
+    () => runPromise(
       portStep(options.operation).pipe(Effect.map((value) => options.valueSchema.parse(value))),
       { signal },
     ),

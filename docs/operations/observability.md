@@ -32,9 +32,12 @@ and its [facts and grouping rules](../decisions/2026-12-22-failure-facts-and-gro
   (`recordedFailureId` in `@daoyuan/monitoring/recorded-failures`, the one
   registry of recorded errors for every Worker). One error object has one
   record; only a higher level supersedes it. When no Workshop reporter is installed in the
-  isolate, `reportWorkshopFailure` still writes the `workshop.failure` record
-  itself, at error level with `reporter: "unregistered"`, and returns its ID;
-  operators find entries that bypassed their wrapper by that field. A browser failure after a response keeps that
+  isolate, or the installed one throws, `reportWorkshopFailure` still writes the
+  `workshop.failure` record itself, at error level with `reporter: "unregistered"`
+  or `"failed"`, and returns its ID; operators find entries that bypassed their
+  wrapper by that field. A fault inside reporting also writes
+  `workshop.observability.internal_failure` with the original `exception` and the
+  `reportingError` that broke it. A browser failure after a response keeps that
   response's failure ID and Ray ID.
 - **Server-rendered errors resolve by render digest.** A Server Component
   error streamed inside a Suspense boundary, or one that `global-error`
@@ -81,9 +84,9 @@ and its [facts and grouping rules](../decisions/2026-12-22-failure-facts-and-gro
   SDK captures for every rejected entrypoint method, which would carry no record or
   failure ID. Each app's Worker test enumerates `cloudflare-worker.ts` and fails
   on an export that bypassed its wrapper.
-- **Effect failures keep their structure.** Server Effect code leaves Effect through
-  `runServerEffect` from `@daoyuan/monitoring/effect`, which
-  keeps the failure as raised, records whether it was declared (`failureKind:
+- **Effect failures keep their structure.** Code leaves Effect through
+  `runPromise`, `fork` or a `Lifetime` of `@daoyuan/effect-kit`, in a browser as on
+  a server. Each keeps the failure as raised, records whether it was declared (`failureKind:
   failure`) or a defect (`defect`), and attaches the run's other failures, which
   the record's `exception.related` lists. When the owner names no stage, the
   innermost Effect span is the stage (`readFailureStage`), and the outermost the
@@ -271,7 +274,7 @@ Before merging code that can show a user a failure or fail a background run:
 9. Operations are `Effect.fn('<owner>.<operation>')`, and a stage that must
    appear in traces and failure phases is `withFailurePhase('<stage>')`, which
    records the phase and its duration on the Effect clock.
-10. The code leaves Effect through `runServerEffect`. The caller maps declared
+10. The code leaves Effect through `runPromise`. The caller maps declared
     failures and reports defects. Interruption is never reported.
 11. A new Worker export goes through its app's entry wrapper; the export test
     names its kind. After `pnpm build:cloudflare`,
@@ -1256,14 +1259,15 @@ page refresh entrypoint run under the Wiki Sentry options too; a page refresh
 the framework answers with another status than 204 rejects with
 `WikiPageRefreshRejected` (`reason: unexpected_status`, `status`).
 
-`logWikiServerFailure` writes each `console.error` record, one per error object:
-a second call returns the first record's ID. On Cloudflare, with
-the server reporter enabled, it also sends the record's original error to
-Sentry. The event carries `daoyuan.app: wiki`, `wiki.event`, and
+`logWikiServerFailure` writes each Wiki server record, one per error object:
+a second call returns the first record's ID. Its level decides where the record
+goes. An `error`, the default, is a `console.error` line and, on Cloudflare with
+the server reporter enabled, a Sentry event of the original error, or of a message
+named after the record's `event` when nothing was thrown (a refused provider
+response, an unreadable stored state). A `warning` is a `console.warn` line only: a
+condition the owner expects or recovered from, such as an exhausted quota sample. The event carries `daoyuan.app: wiki`, `wiki.event`, and
 `wiki.stage`/`wiki.operation` tags, plus the record (minus its serialized
-`exception`) as the `wiki` context. Records without an exception (rate-limit
-samples, provider status without a thrown error) and warnings stay in Workers
-Logs only. The Worker's `fetch` and `scheduled` handlers and the `WikiImageBinding`
+`exception`) as the `wiki` context. The Worker's `fetch` and `scheduled` handlers and the `WikiImageBinding`
 entrypoint run under `withSentry`, so uncaught exceptions are captured. The
 `onRequestError` hook in `src/instrumentation.ts` captures render and route-handler
 errors that the framework turns into 500 responses, with the method and route
@@ -1271,8 +1275,7 @@ pattern (never the concrete path, whose query can carry OAuth codes) as context
 and, for a Server Component error, the render digest its route error screen
 shows (see [server-rendered errors](#server-rendered-errors)).
 
-`logWikiServerWarning` writes each `console.warn` record. One of them is a
-count rather than a failure: every 503 the Wiki answers for unusable published
+One warning is a count rather than a failure: every 503 the Wiki answers for unusable published
 Datasets writes one `wiki_dataset_unavailable` warning with the kind of value
 that was unusable, while the failure itself is the `wiki_request_failure`
 record with the same `failureId`.

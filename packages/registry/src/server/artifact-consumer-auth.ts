@@ -13,12 +13,12 @@ import {
 import {
   parseConsumerSubjectRuntimeConfigSchema,
 } from '@daoyuan/auth/consumer-subject/config';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   resolveWorkshopDeploymentEnvironment,
 } from '@daoyuan/schema/workshop-runtime-environment';
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 export type ArtifactConsumerResource = Readonly<{
   method: 'GET' | 'HEAD';
@@ -174,7 +174,7 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
     );
   });
 
-  return (request, resource, environment = process.env, verifiedSession) => runServerEffect(
+  return (request, resource, environment = process.env, verifiedSession) => runPromise(
     authenticate(request, resource, environment, verifiedSession),
   );
 }

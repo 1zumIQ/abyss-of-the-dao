@@ -212,9 +212,9 @@ describe('Tavern Sentry reporter', () => {
   });
 
   it('names the Effect operation a failure left as its stage when it carries no diagnostic', async () => {
-    const { recordFailureSpans } = await import('@daoyuan/effect-kit/failure-spans');
+    const { recordFailureRun } = await import('@daoyuan/effect-kit/failure-run');
     const error = new Error('The frame never answered');
-    recordFailureSpans(error, ['tavern.connect-frame', 'tavern.open-session']);
+    recordFailureRun(error, { kind: 'failure', spans: ['tavern.connect-frame', 'tavern.open-session'] });
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
 

@@ -1,0 +1,6 @@
+{
+  "daoyuan-errors/no-silent-swallow": {
+    "src/host/parent-window.ts": 1,
+    "src/host/regional-availability.ts": 1
+  }
+}

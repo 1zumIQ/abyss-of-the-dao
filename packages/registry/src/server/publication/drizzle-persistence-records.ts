@@ -36,7 +36,6 @@ import { findPostgresError } from '@daoyuan/database/workshop/server';
 import { advancedTimestamp, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import {
   RegistryPublicationPersistenceError,
@@ -50,6 +49,7 @@ import {
   type RegistryReleasePublicationRequestRead,
 } from './persistence';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { compareBinaryText } from '@daoyuan/schema/text';
 
 export type RequestRow = typeof workshopRegistryPublicationRequests.$inferSelect;
@@ -145,7 +145,7 @@ function declareThrownPersistenceErrors(cause: Cause.Cause<unknown>): Cause.Caus
  * infrastructure outage.
  */
 export function protect<Value>(operation: Effect.Effect<Value, unknown>): Promise<Value> {
-  return runServerEffect(operation.pipe(
+  return runPromise(operation.pipe(
     Effect.catchCauseIf(
       (cause) => cause.reasons.some(isThrownPersistenceError),
       (cause) => Effect.failCause(declareThrownPersistenceErrors(cause)),

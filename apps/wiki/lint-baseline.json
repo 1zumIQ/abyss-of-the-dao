@@ -13,5 +13,10 @@
     "src/platform/providers/cloudflare/catalog-pointer/index.ts": 2,
     "src/platform/providers/cloudflare/image-optimization.ts": 2,
     "src/shared/catalog/http.ts": 3
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/features/modal/navigation/modal-history.ts": 3,
+    "src/features/preferences/DomainMigrationBanner.tsx": 2,
+    "tooling/runtime/validate-runtime-env.ts": 1
   }
 }

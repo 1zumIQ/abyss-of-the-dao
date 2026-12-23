@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { Redis, type RedisConfigNodejs } from '@upstash/redis';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -40,6 +41,14 @@ export type UpstashRedisClientOptions = Readonly<{
   failurePhasePrefix: string;
   runOperation?: RunRedisOperation;
 }>;
+
+/** Redis answered a command with a value its protocol does not allow; the value is not kept. */
+class RedisReplyInvalid extends Data.TaggedError('RedisReplyInvalid')<{
+  readonly reason: 'invalid-set-reply' | 'invalid-ping-reply';
+}> {
+  readonly component = 'redis';
+  override readonly message = `Redis answered with an ${this.reason.replaceAll('-', ' ')}`;
+}
 
 function validateExpiry(value: number): void {
   if (!Number.isSafeInteger(value) || value <= 0) {
@@ -100,7 +109,7 @@ export function createUpstashRedisStoreFromClient(
         return commandStep(`${phase}.set`, runOperation, () => redis.set(key, value, options), (result) => (
           result === 'OK' || result === null
             ? Effect.succeed(result === 'OK')
-            : Effect.fail(new TypeError('Redis SET NX returned an invalid result'))
+            : Effect.fail(new RedisReplyInvalid({ reason: 'invalid-set-reply' }))
         ));
       }));
     },
@@ -159,7 +168,7 @@ function readinessProbe(
   { failurePhasePrefix: phase, runOperation = (operation) => operation() }: UpstashRedisClientOptions,
 ): Effect.Effect<void, unknown> {
   return commandStep(`${phase}.ping`, runOperation, () => redis.ping(), (response) => (
-    response === 'PONG' ? Effect.void : Effect.fail(new Error('Redis readiness response is invalid'))
+    response === 'PONG' ? Effect.void : Effect.fail(new RedisReplyInvalid({ reason: 'invalid-ping-reply' }))
   ));
 }
 

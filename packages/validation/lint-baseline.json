@@ -7,5 +7,9 @@
     "src/server/runner.ts": 2,
     "src/server/service.ts": 1,
     "src/workflow/orchestration.ts": 1
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/server/drizzle-persistence/shared.ts": 1,
+    "src/server/drizzle-persistence/submission.ts": 1
   }
 }

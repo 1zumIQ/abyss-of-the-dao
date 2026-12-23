@@ -1,0 +1,5 @@
+{
+  "daoyuan-errors/no-silent-swallow": {
+    "src/source-originals/index.ts": 2
+  }
+}

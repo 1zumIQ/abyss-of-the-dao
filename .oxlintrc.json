@@ -245,6 +245,7 @@
         "packages/*/testing/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
         "packages/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
         "packages/*/generated/**/*.{js,mjs,ts,mts,cts}",
+        "packages/config/*.ts",
         "tooling/*/**/*.{js,mjs,ts,mts,cts}"
       ],
       "excludeFiles": [

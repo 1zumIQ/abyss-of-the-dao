@@ -231,16 +231,24 @@ describe('wiki Cloudflare Sentry events', () => {
     expect(JSON.stringify(event)).not.toMatch(/private-(session|agent|draft)|203\.0\.113\.7/u);
   });
 
-  it('keeps records without an exception out of Sentry', async () => {
+  it('sends a failure nothing threw as a labelled message and keeps a warning out of Sentry', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const events = recordSentryEvents();
 
     await invoke(ENABLED, async () => {
-      logWikiServerFailure({ event: 'applause_api_failure', stage: 'write-limit' });
-      return new Response(null, { status: 429 });
+      logWikiServerFailure({ event: 'applause_api_failure', stage: 'write-limit' }, undefined, 'warning');
+      logWikiServerFailure({ event: 'wiki_image_failure', operation: 'optimize_image', stage: 'source_response' });
+      return new Response(null, { status: 502 });
     });
 
-    expect(events).toEqual([]);
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(events[0]).toMatchObject({
+      message: 'wiki_image_failure',
+      level: 'error',
+      fingerprint: ['{{ default }}', 'wiki', 'cloudflare-worker', 'wiki_image_failure', 'optimize_image', 'source_response'],
+      tags: { 'daoyuan.app': 'wiki', 'wiki.stage': 'source_response' },
+    });
   });
 
   it('sends uncaught Worker exceptions and framework request errors tagged as wiki', async () => {

@@ -2,7 +2,12 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
-import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+import {
+  readFailureKind,
+  readFailureSpans,
+  readRelatedFailures,
+  type FailureKind,
+} from '@daoyuan/effect-kit/failure-run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -64,37 +69,6 @@ export function readFailureOperation(error: unknown): string | undefined {
     if (spans.length > 0) return spans.at(-1);
   }
   return undefined;
-}
-
-/**
- * Whether a failure was declared in an Effect's error channel (`failure`) or
- * was not (`defect`: a thrown exception, an unmapped rejection, `Effect.die`).
- * Only failures that left Effect through the reporting bridge carry it.
- */
-export type FailureKind = 'failure' | 'defect';
-
-type RecordedRun = Readonly<{ kind: FailureKind; related: readonly unknown[] }>;
-const runSymbol = Symbol.for('daoyuan.monitoring.failure-run');
-type RunGlobal = typeof globalThis & { [runSymbol]?: WeakMap<object, RecordedRun> };
-
-function runs(): WeakMap<object, RecordedRun> {
-  return (globalThis as RunGlobal)[runSymbol] ??= new WeakMap();
-}
-
-/**
- * Keeps what an Effect run knew about the failure it raised: whether it was
- * declared, and the run's other failures (a finalizer that failed too, a
- * parallel branch), which the failure's record then carries as `related`
- * instead of losing them. The first record for an error wins.
- */
-export function recordFailureRun(error: unknown, kind: FailureKind, related: readonly unknown[] = []): void {
-  if (!isObject(error) || runs().has(error)) return;
-  runs().set(error, Object.freeze({ kind, related: Object.freeze([...related]) }));
-}
-
-/** Declared failure or defect, for an error that left Effect through the reporting bridge. */
-export function readFailureKind(error: unknown): FailureKind | undefined {
-  return isObject(error) ? runs().get(error)?.kind : undefined;
 }
 
 /** Let application classifiers inspect the original failure after an error mapping. */
@@ -357,13 +331,14 @@ export function serializeFailureOrigin(error: unknown): SerializedFailure | unde
   try {
     return serializeOrigin(error);
   } catch {
+    // An origin that cannot be inspected is left out; the failure it belongs to is still reported.
     return undefined;
   }
 }
 
 function serializeRelated(error: unknown): readonly SerializedFailure[] | undefined {
-  const related = isObject(error) ? runs().get(error)?.related : undefined;
-  if (related === undefined || related.length === 0) return undefined;
+  const related = readRelatedFailures(error);
+  if (related.length === 0) return undefined;
   return related.slice(0, MAX_RELATED_FAILURES).map((failure) => serializeValue(failure, []));
 }
 

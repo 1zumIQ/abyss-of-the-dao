@@ -7,64 +7,28 @@ import * as Exit from 'effect/Exit';
 import { dual } from 'effect/Function';
 import * as Tracer from 'effect/Tracer';
 
-import { causeReport, type CauseReport } from '@daoyuan/effect-kit/failure';
-import { recordFailureSpans } from '@daoyuan/effect-kit/failure-spans';
-import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { recordFailurePhase, recordFailureRun } from '@daoyuan/monitoring/failure-phase';
+import { causeReport, distinctFailures, recordReport } from '@daoyuan/effect-kit/failure';
+import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { startActiveTracedOperation } from '@daoyuan/monitoring/tracing';
-
-export type ServerEffectOptions = Readonly<{
-  /** Aborting interrupts the run; its finalizers complete before the Promise rejects. */
-  signal?: AbortSignal;
-  runner?: EffectRunner;
-}>;
-
-/** Keeps each failure's spans and kind, and the primary failure's related failures, for the reporters. */
-function recordServerFailures({ primary, others }: CauseReport): void {
-  if (primary === undefined) return;
-  const related = others.filter((failure) => failure.error !== primary.error);
-  recordFailureSpans(primary.error, primary.spans);
-  recordFailureRun(primary.error, primary.kind, related.map((failure) => failure.error));
-  for (const failure of related) {
-    recordFailureSpans(failure.error, failure.spans);
-    recordFailureRun(failure.error, failure.kind);
-  }
-}
-
-/**
- * Runs server Effect code for a caller that awaits a Promise, such as a route
- * handler that maps the rejection with `mapAndReportWorkshopHttpFailure` or
- * a Wiki logger. Like `runPromise` from `@daoyuan/effect-kit/run`, it rejects
- * with the failure as raised and an interruption as the signal's reason or an
- * `AbortError`; it also keeps the run's other failures and the failure's kind
- * with the error, where the reporters read them.
- */
-export function runServerEffect<A, E>(
-  effect: Effect.Effect<A, E>,
-  options: ServerEffectOptions = {},
-): Promise<A> {
-  return runPromise(effect, { ...options, recordFailures: recordServerFailures });
-}
 
 /**
  * For a boundary that settles every failure inside Effect, such as a step that
  * classifies it as retryable or terminal: a defect becomes a failure of the
  * same value, after its kind and the run's other failures are recorded as
- * `runServerEffect` records them. A classifier can then still tell a defect
+ * every exit from Effect records them. A classifier can then still tell a defect
  * from a declared failure with `readFailureKind`, and the reporter keeps the
  * other failures as `related`. A Cause without a defect passes through.
  */
 export function failWithRecordedDefects<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, unknown, R> {
   return Effect.catchCauseIf(self, Cause.hasDies, (cause) => Effect.suspend(() => {
     const report = causeReport(cause);
-    recordServerFailures(report);
+    recordReport(report);
     return Effect.fail(report.primary?.error);
   }));
 }
 
 function recordPhase(cause: Cause.Cause<unknown>, phase: string, durationMs: number): void {
-  const report = causeReport(cause);
-  for (const failure of report.primary === undefined ? [] : [report.primary, ...report.others]) {
+  for (const failure of distinctFailures(causeReport(cause))) {
     recordFailurePhase(failure.error, phase, durationMs);
   }
 }

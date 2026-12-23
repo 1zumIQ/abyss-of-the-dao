@@ -2,7 +2,8 @@ import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
 import { secretsEqual } from '@daoyuan/crypto/secret';
-import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 
 import { purgeWikiPages } from '#wiki/provider/page-cache';
@@ -45,8 +46,7 @@ const refreshPages = Effect.fn('wiki.page-refresh')(function* (request: Request)
       event: 'wiki_page_refresh_fallback',
       operation: 'plan_wiki_page_refresh',
       route: WIKI_PAGE_REFRESH_ROUTE_PATH,
-      level: 'warning',
-    }, error);
+    }, error, 'warning');
   })).pipe(withFailurePhase('wiki.page_refresh.plan'));
   yield* Effect.promise(() => purgeWikiPages(plan)).pipe(withFailurePhase('wiki.page_refresh.purge'));
 });
@@ -60,7 +60,7 @@ const refreshPages = Effect.fn('wiki.page-refresh')(function* (request: Request)
  * so the pointer retries the refresh.
  */
 export function POST(request: Request): Promise<Response> {
-  return runServerEffect(refreshPages(request).pipe(
+  return runPromise(refreshPages(request).pipe(
     Effect.map(() => answer(204)),
     Effect.catchTags({
       PageRefreshNotAuthorized: () => Effect.succeed(answer(404)),

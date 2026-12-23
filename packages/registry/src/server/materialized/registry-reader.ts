@@ -23,8 +23,9 @@ import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document'
 import * as Effect from 'effect/Effect';
 
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
-import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { createColdReadLeases } from './cold-read-lease';
 
@@ -462,7 +463,7 @@ export function createMaterializedRegistryReader(
     hasVerifiedIndex: boolean,
     load: Effect.Effect<MaterializedRegistrySnapshot, unknown>,
   ): CurrentRead {
-    return { current: { indexSha256, hasVerifiedIndex, loadSnapshot: () => runServerEffect(load, runOptions) }, load };
+    return { current: { indexSha256, hasVerifiedIndex, loadSnapshot: () => runPromise(load, runOptions) }, load };
   }
 
   const readCurrentEffect = Effect.fn('registry.materialized.read-current')(function* (): Effect.fn.Return<
@@ -526,9 +527,9 @@ export function createMaterializedRegistryReader(
   )));
 
   function readCurrent(): Promise<AuthenticatedRegistryCurrent> {
-    return runServerEffect(readCurrentEffect().pipe(Effect.map(({ current }) => current)), runOptions);
+    return runPromise(readCurrentEffect().pipe(Effect.map(({ current }) => current)), runOptions);
   }
 
-  const loadCurrentSnapshot = () => runServerEffect(readCurrentEffect().pipe(Effect.flatMap(({ load }) => load)), runOptions);
+  const loadCurrentSnapshot = () => runPromise(readCurrentEffect().pipe(Effect.flatMap(({ load }) => load)), runOptions);
   return Object.assign(loadCurrentSnapshot, { readCurrent, releaseDocuments });
 }

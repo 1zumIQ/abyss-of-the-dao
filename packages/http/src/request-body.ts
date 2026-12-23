@@ -26,22 +26,19 @@ export function hasIdentityContentEncoding(value: string | null): boolean {
  * as `'too-large'`; an empty one reads as `null`. The reader's lock is
  * released however the read ends, including when it is interrupted.
  */
-export function boundedRequestBody(
-  request: Readonly<{ body: ReadableStream<Uint8Array> | null }>,
+export const boundedRequestBody = Effect.fn('http.read-body')((
+  { body }: Readonly<{ body: ReadableStream<Uint8Array> | null }>,
   maxBytes: number,
-): Effect.Effect<BoundedRequestBody, unknown> {
-  return Effect.suspend(() => {
-    const { body } = request;
-    if (!body) return Effect.succeed(null);
-    // A body that is already locked or read fails the read, as its rejected Promise did.
-    return Effect.try({ try: () => body.getReader(), catch: (cause) => cause }).pipe(
-      Effect.flatMap((reader) => readChunks(reader, maxBytes).pipe(
-        Effect.ensuring(Effect.sync(() => { reader.releaseLock(); })),
-      )),
-      Effect.map((read) => (read === 'too-large' ? read : joinChunks(read))),
-    );
-  });
-}
+): Effect.Effect<BoundedRequestBody, unknown> => {
+  if (!body) return Effect.succeed(null);
+  // A body that is already locked or read fails the read, as its rejected Promise did.
+  return Effect.try({ try: () => body.getReader(), catch: (cause) => cause }).pipe(
+    Effect.flatMap((reader) => readChunks(reader, maxBytes).pipe(
+      Effect.ensuring(Effect.sync(() => { reader.releaseLock(); })),
+    )),
+    Effect.map((read) => (read === 'too-large' ? read : joinChunks(read))),
+  );
+});
 
 function readChunks(
   reader: ReadableStreamDefaultReader<Uint8Array>,

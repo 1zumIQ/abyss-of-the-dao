@@ -238,7 +238,7 @@
     "packages/domain/src/tavern/replacement-content.ts",
     "packages/domain/src/tavern/worldbook.ts",
     "packages/effect-kit/src/defect.ts",
-    "packages/effect-kit/src/failure-spans.ts",
+    "packages/effect-kit/src/failure-run.ts",
     "packages/effect-kit/src/timer-port.ts",
     "packages/embed/src/host/abort-signal.ts",
     "packages/embed/src/host/capabilities.ts",
