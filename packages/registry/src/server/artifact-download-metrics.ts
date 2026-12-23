@@ -151,6 +151,39 @@ function decodeScriptJson(value: unknown): unknown {
   return JSON.parse(value) as unknown;
 }
 
+function snapshotError(
+  error: Error,
+  code:
+    | 'WORKSHOP_ARTIFACT_REDIS_RESPONSE_INVALID'
+    | 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_REJECTED'
+    | 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID',
+): Error {
+  return Object.assign(error, { code });
+}
+
+/** What the snapshot script answered; every refusal carries the code that classifies it. */
+function decodeCountSnapshot(response: unknown): ArtifactDownloadCountSnapshot {
+  let json: unknown;
+  try {
+    json = decodeScriptJson(response);
+  } catch (error) {
+    throw error instanceof Error ? snapshotError(error, 'WORKSHOP_ARTIFACT_REDIS_RESPONSE_INVALID') : error;
+  }
+  const { data } = countSnapshotResultSchemaV1.parse(json);
+  if (data.kind === 'failure') {
+    throw snapshotError(new Error('Artifact download count authority is unavailable'), 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_REJECTED');
+  }
+  const counts = new Map(data.counts);
+  if (counts.size !== data.counts.length) {
+    throw snapshotError(new TypeError('Artifact count snapshot contains duplicate packages'), 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID');
+  }
+  const asOf = new Date(data.redisNowMs);
+  if (!Number.isFinite(asOf.getTime())) {
+    throw snapshotError(new RangeError('Invalid time value'), 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID');
+  }
+  return Object.freeze({ asOf: asOf.toISOString(), counts });
+}
+
 export function createRedisArtifactDownloadCounts(options: Readonly<{
   environment: PackageReleaseEnvironment;
   redis: Pick<RedisStore, 'createScript' | 'runOperation'>;
@@ -176,7 +209,10 @@ export function createRedisArtifactDownloadCounts(options: Readonly<{
         [`${namespace}:dedupe:${day}:${eventIdentity}`, countsKey],
         [String(day), packageId],
       ));
-    }).pipe(Effect.map((response) => countResultSchemaV2.parse(decodeScriptJson(response)).data));
+    }).pipe(Effect.flatMap((response) => Effect.try({
+      try: () => countResultSchemaV2.parse(decodeScriptJson(response)).data,
+      catch: (cause) => cause,
+    })));
 
     const recordCount = Effect.gen(function* () {
       let result = yield* recordDay(issuanceDay);
@@ -192,7 +228,7 @@ export function createRedisArtifactDownloadCounts(options: Readonly<{
       try: (signal) => options.redis.runOperation(() => runPromise(recordCount, { signal })),
       catch: (cause) => cause,
     });
-  }, Effect.catchDefect(Effect.fail));
+  });
 
   const readSnapshot = Effect.fn('registry.artifact-counts.read-snapshot')(function* () {
     const response = yield* Effect.tryPromise({
@@ -210,41 +246,8 @@ export function createRedisArtifactDownloadCounts(options: Readonly<{
         return error;
       },
     });
-    let json: unknown;
-    try {
-      json = decodeScriptJson(response);
-    } catch (error) {
-      if (error instanceof TypeError || error instanceof SyntaxError) {
-        Object.assign(error, { code: 'WORKSHOP_ARTIFACT_REDIS_RESPONSE_INVALID' as const });
-      }
-      throw error;
-    }
-    const decoded = countSnapshotResultSchemaV1.parse(json);
-    if (decoded.data.kind === 'failure') {
-      throw Object.assign(new Error('Artifact download count authority is unavailable'), {
-        code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_REJECTED' as const,
-      });
-    }
-    const counts = new Map<string, number>();
-    for (const [packageId, count] of decoded.data.counts) {
-      if (counts.has(packageId)) {
-        throw Object.assign(new TypeError('Artifact count snapshot contains duplicate packages'), {
-          code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID' as const,
-        });
-      }
-      counts.set(packageId, count);
-    }
-    const asOf = new Date(decoded.data.redisNowMs);
-    if (!Number.isFinite(asOf.getTime())) {
-      throw Object.assign(new RangeError('Invalid time value'), {
-        code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID' as const,
-      });
-    }
-    return Object.freeze({
-      asOf: asOf.toISOString(),
-      counts,
-    });
-  }, Effect.catchDefect(Effect.fail));
+    return yield* Effect.try({ try: () => decodeCountSnapshot(response), catch: (cause) => cause });
+  });
 
   return Object.freeze({
     record: (input: ArtifactDownloadCountInput) => runPromise(record(input)),

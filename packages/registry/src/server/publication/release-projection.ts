@@ -175,14 +175,14 @@ export function createReleasePublicationProjector<Transaction>(
     fence: PublicationFence,
     finalization: PublicationFinalizationFacts,
   ): Effect.fn.Return<string, unknown> {
-    unwrapPublicationResult(
+    yield* unwrapPublicationResult(
       (yield* awaitPort(publicationPersistence.lockCurrentEligibility(
         transaction,
         fence,
         finalization,
       ))),
     );
-    const lock = unwrapPublicationResult(
+    const lock = yield* unwrapPublicationResult(
       (yield* awaitPort(publicationPersistence.lockFinalization(
         transaction,
         fence,
@@ -225,7 +225,7 @@ export function createReleasePublicationProjector<Transaction>(
   });
 
   const readLockedRelease = Effect.fn('registry.publication.read-locked-release')(function* (transaction: Transaction, fence: PublicationFence) {
-    const read = unwrapPublicationResult((yield* awaitPort(publicationPersistence.readFinalization(transaction, fence))));
+    const read = yield* unwrapPublicationResult((yield* awaitPort(publicationPersistence.readFinalization(transaction, fence))));
     const publishedAt = yield* lockReleasePublication(transaction, fence, read);
     return { read, publishedAt };
   });
@@ -237,7 +237,7 @@ export function createReleasePublicationProjector<Transaction>(
       || object.metadata.etag !== read.artifact.destination.etag
       || object.metadata.contentType !== read.artifact.destination.contentType) {
       yield* awaitPort(object?.stream.cancel());
-      throw releaseRequestInvalid();
+      return yield* Effect.fail(releaseRequestInvalid());
     }
     const compiled = readVerifiedPublicationArtifact(
       (yield* awaitPort(readWorkshopBlobWithinLimit(object, read.artifact.object.byteLength))),
@@ -298,7 +298,7 @@ export function createReleasePublicationProjector<Transaction>(
     fence: PublicationFence,
     expected: PublicationFinalizationCheckpoint,
   ): Effect.fn.Return<LockedReleasePublicationProjectionFacts, unknown> {
-    const relocked = unwrapPublicationResult(
+    const relocked = yield* unwrapPublicationResult(
       (yield* awaitPort(publicationPersistence.relockFinalization(transaction, fence, expected.build))),
     );
     if (publicationFinalizationIdentity(relocked) !== expected.identity) {

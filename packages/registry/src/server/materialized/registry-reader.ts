@@ -23,7 +23,7 @@ import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document'
 import * as Effect from 'effect/Effect';
 
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
-import { withFailurePhase } from '@daoyuan/monitoring/effect';
+import { failWithRecordedDefects, withFailurePhase } from '@daoyuan/monitoring/effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -196,28 +196,23 @@ function snapshotTrustRoot(input: MaterializedRegistryBuiltInTrustRoot): StableT
   return Object.freeze({ trustDomain, contentBaseUrl, keys });
 }
 
+/** The Index URL inside the trusted origin, or null for a descriptor of another trust root. */
 function resolveAuthenticatedIndexUrl(
   descriptor: RegistrySnapshotDescriptorWireV1,
   trustRoot: StableTrustRoot,
-): string {
-  if (
-    descriptor.trustDomain !== trustRoot.trustDomain
-    || descriptor.contentBaseUrl !== trustRoot.contentBaseUrl
-  ) {
-    throw new RegistrySnapshotSignatureVerificationError();
-  }
-
-  const resolved = registryContentUrl(descriptor.contentBaseUrl, descriptor.indexPath);
-  if (resolved === null) {
-    throw new RegistrySnapshotSignatureVerificationError();
-  }
-  return resolved;
+): string | null {
+  return descriptor.trustDomain === trustRoot.trustDomain
+    && descriptor.contentBaseUrl === trustRoot.contentBaseUrl
+    ? registryContentUrl(descriptor.contentBaseUrl, descriptor.indexPath)
+    : null;
 }
 
-function assertDescriptorHasStarted(descriptor: RegistrySnapshotDescriptorWireV1): void {
-  if (Date.now() < Date.parse(descriptor.createdAt)) {
-    throw new RegistrySnapshotFreshnessError('REGISTRY_SNAPSHOT_NOT_YET_VALID');
-  }
+function requireDescriptorStarted(
+  descriptor: RegistrySnapshotDescriptorWireV1,
+): Effect.Effect<void, RegistrySnapshotFreshnessError> {
+  return Effect.suspend(() => Date.now() < Date.parse(descriptor.createdAt)
+    ? Effect.fail(new RegistrySnapshotFreshnessError('REGISTRY_SNAPSHOT_NOT_YET_VALID'))
+    : Effect.void);
 }
 
 /**
@@ -440,7 +435,7 @@ export function createMaterializedRegistryReader(
       ));
       const settled = readCachedSnapshot(descriptorIdentity);
       if (settled) return settled;
-      const verifiedIndex = authenticated.decode();
+      const verifiedIndex = yield* Effect.try({ try: () => authenticated.decode(), catch: (cause) => cause });
       const snapshot = Object.freeze({ descriptor, index: verifiedIndex.current });
       cacheVerifiedSnapshot(descriptorIdentity, Object.freeze({
         canonicalByteLength: verifiedIndex.identity.byteLength,
@@ -448,7 +443,7 @@ export function createMaterializedRegistryReader(
         snapshot,
       }));
       return snapshot;
-    }).pipe(Effect.catchDefect(Effect.fail), withFailurePhase('registry_index_verify'));
+    }).pipe(withFailurePhase('registry_index_verify'));
   });
 
   type CurrentRead = Readonly<{
@@ -478,10 +473,7 @@ export function createMaterializedRegistryReader(
         if (stableCurrentBytes.byteLength !== entry.descriptorBytes.byteLength
           || !entry.descriptorBytes.every((byte, index) => byte === stableCurrentBytes[index])) continue;
         const descriptor = entry.snapshot.descriptor;
-        yield* Effect.try({
-          try: () => { assertDescriptorHasStarted(descriptor); },
-          catch: (cause) => cause,
-        }).pipe(
+        yield* requireDescriptorStarted(descriptor).pipe(
           withFailurePhase('registry_descriptor_verify'),
           Effect.mapError((error) => readError(error, descriptor)),
         );
@@ -496,6 +488,7 @@ export function createMaterializedRegistryReader(
     const descriptorIdentity = verifiedDescriptor.identity.canonicalJson;
     const indexUrl = yield* Effect.gen(function* () {
       const url = resolveAuthenticatedIndexUrl(descriptor, trustRoot);
+      if (url === null) return yield* Effect.fail(new RegistrySnapshotSignatureVerificationError());
       const rawPublicKey = trustRoot.keys.get(descriptor.signature.keyId);
       if (!rawPublicKey) return yield* Effect.fail(new RegistrySnapshotSignatureVerificationError());
       yield* portStep(() => verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
@@ -503,10 +496,9 @@ export function createMaterializedRegistryReader(
         keyId: descriptor.signature.keyId,
         rawPublicKey,
       }));
-      assertDescriptorHasStarted(descriptor);
+      yield* requireDescriptorStarted(descriptor);
       return url;
     }).pipe(
-      Effect.catchDefect(Effect.fail),
       withFailurePhase('registry_descriptor_verify'),
       Effect.mapError((error) => readError(error, descriptor)),
     );
@@ -520,9 +512,9 @@ export function createMaterializedRegistryReader(
         verifiedDescriptor.identity.bytes,
         descriptor,
         indexUrl,
-      ).pipe(Effect.catchDefect(Effect.fail), Effect.mapError((error) => readError(error, descriptor))),
+      ).pipe(failWithRecordedDefects, Effect.mapError((error) => readError(error, descriptor))),
     );
-  }, Effect.catchDefect(Effect.fail), Effect.mapError((error) => (
+  }, failWithRecordedDefects, Effect.mapError((error) => (
     error instanceof MaterializedRegistryReadError ? error : readError(error)
   )));
 

@@ -550,11 +550,10 @@ function materializeRegistryIndex(
   buildInput: () => unknown,
   expectedIdentity?: Pick<RegistryCanonicalIdentity, 'sha256' | 'byteLength'>,
 ): Effect.Effect<VerifiedRegistryIndex, RegistryIndexCompositionError> {
-  return Effect.suspend(() => {
-    const canonical = new TextEncoder().encode(canonicalizeJson(buildInput()));
-    return awaitPort(verifyRegistryIndexCanonicalBytes(canonical, expectedIdentity));
-  }).pipe(
-    Effect.catchDefect(Effect.fail),
+  return portStep(() => verifyRegistryIndexCanonicalBytes(
+    new TextEncoder().encode(canonicalizeJson(buildInput())),
+    expectedIdentity,
+  )).pipe(
     Effect.mapError((error) => new RegistryIndexCompositionError('composed-index-invalid', { cause: error })),
     Effect.withSpan('registry.publication.materialize-registry-index'),
   );
@@ -563,7 +562,6 @@ function materializeRegistryIndex(
 /** A new Index at the lowest version that represents it exactly, authenticated once. */
 function encodeVerifiedIndex(index: RegistryIndex): Effect.Effect<VerifiedRegistryIndex, RegistryIndexCompositionError> {
   return portStep(() => encodeVerifiedRegistryIndex(index)).pipe(
-    Effect.catchDefect(Effect.fail),
     Effect.mapError((error) => new RegistryIndexCompositionError('composed-index-invalid', { cause: error })),
     Effect.withSpan('registry.publication.encode-verified-index'),
   );

@@ -6,7 +6,7 @@ import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import * as Effect from 'effect/Effect';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { withFailurePhase } from '@daoyuan/monitoring/effect';
+import { failWithRecordedDefects, withFailurePhase } from '@daoyuan/monitoring/effect';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
@@ -198,8 +198,10 @@ export function createDownloadRankingService(options: Readonly<{
     const counts = yield* portStep(() => options.counts.readSnapshot()).pipe(
       withFailurePhase('download_counts_snapshot'),
     );
-    const envelope = yield* Effect.sync(() => projectSnapshot(registry, counts)).pipe(
-      Effect.catchDefect(Effect.fail),
+    const envelope = yield* Effect.try({
+      try: () => projectSnapshot(registry, counts),
+      catch: (cause) => cause,
+    }).pipe(
       withFailurePhase('download_counts_projection'),
     );
     const nowMs = now();
@@ -217,7 +219,7 @@ export function createDownloadRankingService(options: Readonly<{
           ttl: metadata.sharedMaxAgeSeconds,
         }));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        failWithRecordedDefects,
         // A failed cache write never changes a successful authority read;
         // later reads miss the cache until one write succeeds.
         Effect.catch((error) => Effect.sync(

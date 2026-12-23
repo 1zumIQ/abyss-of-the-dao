@@ -55,7 +55,7 @@ export function createArtifactHttpHandlers(
     loadPrivateFact: (input: Readonly<{
       packageId: string;
       version: string;
-    }>) => Promise<PrivateArtifactFactV1 | null>;
+    }>) => Promise<PrivateArtifactFactV1>;
     authenticate: ArtifactConsumerAuthenticator;
     admitSiteRequest: typeof admitWorkshopSiteRequest;
     counts: ArtifactDownloadCountAuthority;

@@ -3,6 +3,8 @@ import 'server-only';
 import * as Effect from 'effect/Effect';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 
 type DownloadPhase = 'limiter' | 'file-check' | 'signing' | 'counting';
@@ -20,8 +22,10 @@ export class ArtifactDownloadStepError extends Error {
   ) {
     super('Artifact download step failed', { cause });
     this.name = 'ArtifactDownloadStepError';
+    const { reason } = projectWorkshopError(cause);
     this.projection = Object.freeze({
       kind: this._tag,
+      ...(reason === undefined ? {} : { reason }),
       ...readWorkshopFailurePhase(cause),
       phase,
       durationMs,
@@ -44,7 +48,7 @@ export function artifactDownloadStep<T>(
   return Effect.suspend(() => {
     const startedAt = now();
     return operation.pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.mapError((cause) => new ArtifactDownloadStepError(
         phase, Math.max(0, Math.round(now() - startedAt)), cause, diagnostics,
       )),

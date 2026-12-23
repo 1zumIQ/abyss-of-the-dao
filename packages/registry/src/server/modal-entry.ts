@@ -56,8 +56,12 @@ const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
   return yield* Effect.gen(function* () {
     const snapshot = yield* portStep(() => dependencies.loadSnapshot());
     const now = dependencies.now ?? Date.now;
-    assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
-    const runtime = dependencies.getRuntime();
+    const requireFresh = Effect.try({
+      try: () => assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now()),
+      catch: (cause) => cause,
+    });
+    yield* requireFresh;
+    const runtime = yield* portStep(() => dependencies.getRuntime());
     const verified = yield* portStep(() => dependencies.loadVerified(
       snapshot,
       identities.packageId,
@@ -66,7 +70,7 @@ const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
       'available',
       runtime.releaseDocuments,
     ));
-    assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
+    yield* requireFresh;
     const entry = verified.document.entries[identities.entryId];
     // Only Worldbook and Character additions have a modal asset; a replacement has no body.
     if (!entry || isWorkshopReplacementEntry(entry) || !isWorkshopEntityEntry(entry)) return null;
@@ -82,7 +86,6 @@ const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
       ),
     });
   }).pipe(
-    Effect.catchDefect(Effect.fail),
     // A package or release the current Index no longer has is a missing modal, not a failure.
     Effect.catchIf(isMissingRelease, () => Effect.succeed(null)),
   );
