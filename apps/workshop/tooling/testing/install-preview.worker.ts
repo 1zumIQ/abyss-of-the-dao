@@ -10,10 +10,7 @@ export function startInstallPreview(wasmModuleUrl: string) {
     const originals = input && capturedCreatorOriginals(input.target, () => input.original);
     attachWorkshopPreviewWorker(self as unknown as WorkshopPreviewWorkerHost, {
       resolverKernel: createDirectBrowserLocalPreviewSolverKernelV1({ wasmModuleUrl }),
-      readCoreOriginals: async card => {
-        const load = await originals?.load(card);
-        return load?.status === 'loaded' ? load.originals : new Map();
-      },
+      readCoreOriginals: async card => await originals?.load(card) ?? { status: 'loaded', originals: new Map() },
       reportFailure: recordWorkshopPreviewWorkerFailure,
       acceptRegistrySnapshotBytes: acceptWorkshopRegistrySnapshotBytesValue,
     });

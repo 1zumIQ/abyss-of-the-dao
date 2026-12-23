@@ -162,6 +162,27 @@ describe('ConfigurationPageWorkbench on the desktop', () => {
     expect(screen.getByText(t(detail))).toBeInTheDocument();
   });
 
+  it('says what a failed optional read leaves out and offers one report', () => {
+    const known = createPreview();
+    const preview = {
+      ...known,
+      state: {
+        ...known.state,
+        poolFallback: { reason: 'request-timeout' as const },
+        card: {
+          status: 'exact' as const,
+          coreVersion: '5.2.0',
+          originalsUnavailable: { reason: 'network' as const, failureId: '76f711c7-fcef-4db4-902b-b0c67f956ae2' },
+        },
+      },
+    };
+    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false }));
+    render(<>{result.current.poolNotice}</>);
+    expect(screen.getAllByRole('status').map((line) => line.textContent))
+      .toEqual(expect.arrayContaining([t('pool.fallback'), t('originals.unavailable')]));
+    expect(screen.getAllByRole('button', { name: 'Copy error' })).toHaveLength(1);
+  });
+
   it('marks the card and core stats empty until they are known', () => {
     const preview = createPreview({}, false);
     const { result } = renderHook(() => useConfigurationSession(preview, { busy: false }));
