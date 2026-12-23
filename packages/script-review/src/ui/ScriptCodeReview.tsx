@@ -102,8 +102,8 @@ function useHighlightTokens(code: string): readonly (readonly CodeBlockHighlight
     setHighlighted({ code, tokens });
   }).pipe(
     // Colors are optional: plain text is a complete presentation of the code,
-    // so a highlighter that cannot load or tokenize it costs the reader nothing.
-    Effect.ignore,
+    // so a highlighter that cannot load or tokenize it only leaves a console record.
+    Effect.catch((error) => Effect.sync(() => { console.warn('Code highlighting is unavailable.', error); })),
   ), [code]);
   return highlighted?.code === code ? highlighted.tokens : null;
 }

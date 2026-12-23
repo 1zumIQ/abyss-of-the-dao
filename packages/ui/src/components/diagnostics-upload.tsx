@@ -98,7 +98,11 @@ export function DiagnosticsUploadSwitch({ upload }: Readonly<{ upload: Diagnosti
     if (!enabled) return;
     const sending = fork(portStep(() => upload()).pipe(
       // An upload that could not send shows as failed; the switch lets the user retry by enabling it again.
-      Effect.orElseSucceed((): DiagnosticsUploadOutcome => 'failed'),
+      // Its error may quote the failure it carried, so the console names only its kind.
+      Effect.catch((error) => Effect.sync((): DiagnosticsUploadOutcome => {
+        console.warn('The diagnostics upload did not complete.', { error: error instanceof Error ? error.name : typeof error });
+        return 'failed';
+      })),
       Effect.map((status) => { setOutcome({ upload, activation, status }); }),
     ));
     return () => { sending.interruptUnsafe(); };
