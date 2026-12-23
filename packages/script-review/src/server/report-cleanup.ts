@@ -3,6 +3,7 @@ import 'server-only';
 import * as Data from 'effect/Data';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
 import * as Result from 'effect/Result';
 
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
@@ -115,15 +116,12 @@ export function createScriptReviewReportCleanup<Transaction>(options: Readonly<{
     // Every item settles before a failed ledger write fails the run.
     const settled = yield* Effect.forEach(
       pending.items,
-      (item) => Effect.result(cleanItem(item).pipe(Effect.catchDefect(Effect.fail))),
+      (item) => Effect.exit(cleanItem(item)),
       { concurrency: 'unbounded' },
     );
-    const unsettled = settled.find(Result.isFailure);
-    if (unsettled) return yield* Effect.fail(unsettled.failure);
+    yield* Exit.asVoidAll(settled);
     for (const outcome of settled) {
-      if (Result.isSuccess(outcome) && outcome.success !== null) {
-        return { status: 'retryable', failure: outcome.success };
-      }
+      if (Exit.isSuccess(outcome) && outcome.value !== null) return { status: 'retryable', failure: outcome.value };
     }
     return { status: pending.hasMore ? 'continue' : 'completed' };
   });
