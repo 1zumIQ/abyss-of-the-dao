@@ -102,7 +102,7 @@ describe('Response Store retention Cloudflare adapter', () => {
     const bucket = client({}).bucket('cache');
 
     await expect(bucket.list({ prefix: 'runtime-cache/' })).rejects.toThrow(
-      `Cloudflare API GET /r2/buckets/cache/objects failed: 10007: not found`,
+      `Cloudflare API GET /r2/buckets/cache/objects failed: HTTP 404: 10007: not found`,
     );
   });
 
