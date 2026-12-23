@@ -222,7 +222,10 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
   };
   const finishedOnPage = () => {
     try { return completedOpening() !== null; }
-    catch { return false; }
+    catch {
+      // A page whose chat cannot be read shows no finished opening.
+      return false;
+    }
   };
   return {
     sourceWindow: host.window, setMetadata, identifyTarget: () => currentChat().target, capture, readChat, readWorldbook,

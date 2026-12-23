@@ -17,6 +17,27 @@ export function isStorageQuotaError(error: unknown): boolean {
   const parsed = z.object({ name: z.string() }).safeParse(error);
   return parsed.success && /quota/i.test(parsed.data.name);
 }
+/**
+ * Decodes one stored record. Bytes of a newer creator are told from damaged
+ * ones, because only an update reads the first. Neither changes what is stored.
+ */
+export function decodeStoredOpening<Data>(
+  codec: Readonly<{
+    schemaVersion: number;
+    safeDecode(value: unknown): { success: true; data: { data: Data } } | { success: false; error: Error };
+  }>,
+  raw: unknown,
+  messages: Readonly<{ corrupt: CreatorMessageKey; future: CreatorMessageKey }>,
+): Data {
+  let input: unknown;
+  try { input = z.string().transform((text): unknown => JSON.parse(text)).parse(raw); }
+  catch (error) { throw new OpeningStorageError('corrupt', messages.corrupt, { cause: error }); }
+  const result = codec.safeDecode(input);
+  if (result.success) return result.data.data;
+  const version = z.object({ schemaVersion: z.number() }).safeParse(input);
+  const code = version.success && version.data.schemaVersion > codec.schemaVersion ? 'future' : 'corrupt';
+  throw new OpeningStorageError(code, messages[code], { cause: result.error });
+}
 export function openingDraftKey(target: Pick<OpeningTarget, 'avatar' | 'chatId'>): string {
   return `daoyuan.opening.draft.v1:${encodeURIComponent(target.avatar)}:${encodeURIComponent(target.chatId)}`;
 }
@@ -39,23 +60,15 @@ export function createOpeningDraftStore(storage: Storage, target: Pick<OpeningTa
       try { raw = readRaw(); } catch (error) { unreadable = error; throw error; }
       observed = raw;
       if (raw === null) { readable = true; return null; }
-      let input: unknown;
-      try { input = JSON.parse(raw); }
-      catch (error) {
-        unreadable = new OpeningStorageError('corrupt', 'This chat draft is corrupt. Export its original content before explicitly resetting it.', { cause: error });
-        throw unreadable;
-      }
-      const result = openingChatDraftCodec.safeDecode(input);
-      if (!result.success) {
-        const future = typeof input === 'object' && input !== null
-          && 'schemaVersion' in input && typeof input.schemaVersion === 'number'
-          && input.schemaVersion > openingChatDraftCodec.schemaVersion;
-        unreadable = new OpeningStorageError(future ? 'future' : 'corrupt', future
-          ? 'This draft is from a newer version. Update the creator. Its original content is preserved.' : 'This chat draft cannot be read. Export its original content before explicitly resetting it.', { cause: result.error });
-        throw unreadable;
-      }
+      let stored: OpeningChatDraft;
+      try {
+        stored = decodeStoredOpening(openingChatDraftCodec, raw, {
+          corrupt: 'This chat draft is corrupt. Export its original content before explicitly resetting it.',
+          future: 'This draft is from a newer version. Update the creator. Its original content is preserved.',
+        });
+      } catch (error) { unreadable = error; throw error; }
       readable = true;
-      return result.data.data;
+      return stored;
     },
     save(value: OpeningChatDraft): void {
       if (observed === undefined) this.load();

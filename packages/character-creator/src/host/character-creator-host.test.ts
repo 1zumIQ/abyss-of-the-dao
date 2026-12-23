@@ -2253,7 +2253,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await recovery.load();
     const future = writeFutureCheckpoint();
     await recovery.save({ pending, step: 4 });
-    await expect(recovery.load()).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(recovery.load()).rejects.toMatchObject({ code: 'future' });
     await expect(recovery.clear()).rejects.toMatchObject({ code: 'conflict' });
     await expect(recovery.save({ pending, step: 4 })).rejects.toMatchObject({ code: 'conflict' });
     expect(recovery.raw()).toBe(future);

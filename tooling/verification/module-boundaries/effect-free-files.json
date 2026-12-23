@@ -42,6 +42,7 @@
     "packages/character-creator/src/composables/use-character-creator.ts",
     "packages/character-creator/src/diagnostics.ts",
     "packages/character-creator/src/directory/client.ts",
+    "packages/character-creator/src/directory/failure.ts",
     "packages/character-creator/src/host/character-creator-host.ts",
     "packages/character-creator/src/host/initial-state.ts",
     "packages/character-creator/src/host/legacy-worldbook.ts",
