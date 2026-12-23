@@ -74,7 +74,7 @@ export const applausePopularity = catalog({
 
 /** apps/wiki/src/app/composition/route-messages.ts, Chinese */
 export const wikiRouteZh = catalog({
-  siteDescription: '浏览《道渊》各版本的人物、立绘与世界设定，支持搜索、筛选和分享。',
+  galleryDescription: '《道渊》{p0} 版本人物图鉴，收录人物立绘、设定与档案。',
 });
 
 /** apps/workshop/src/app/workshop/_lib/application-messages.ts, Chinese */
