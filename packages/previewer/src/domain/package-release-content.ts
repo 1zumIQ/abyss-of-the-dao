@@ -270,13 +270,15 @@ export const packageContentOperationSchema = z.discriminatedUnion('kind', [
 ]);
 export type LocalPreviewPackageContentOperationV1 = Readonly<z.infer<typeof packageContentOperationSchema>>;
 
-type LocalPreviewPackageContentInvariantErrorCode =
-  | 'RELEASE_IDENTITY_MISMATCH'
-  | 'RELEASE_NOT_HYDRATABLE'
-  | 'ENTRY_UNKNOWN'
-  | 'ENTRY_UNAVAILABLE'
-  | 'BODY_INTENT_INVALID'
-  | 'SWITCH_IDENTITY_MISMATCH';
+export const localPreviewPackageContentInvariantCodes = [
+  'RELEASE_IDENTITY_MISMATCH',
+  'RELEASE_NOT_HYDRATABLE',
+  'ENTRY_UNKNOWN',
+  'ENTRY_UNAVAILABLE',
+  'BODY_INTENT_INVALID',
+  'SWITCH_IDENTITY_MISMATCH',
+] as const;
+type LocalPreviewPackageContentInvariantErrorCode = typeof localPreviewPackageContentInvariantCodes[number];
 
 export class LocalPreviewPackageContentInvariantError extends Error {
   constructor(readonly code: LocalPreviewPackageContentInvariantErrorCode, options?: ErrorOptions) {

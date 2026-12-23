@@ -9,6 +9,7 @@ import {
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
 } from '@/app/workshop/api/_lib/http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import {
   getWorkshopPublicationRegistryRuntime,
 } from '@/platform/publication/registry-publication-runtime';
@@ -39,7 +40,7 @@ export function createWorkshopConsumerCacheRefreshHandler(
   dependencies: WorkshopConsumerCacheRefreshHandlerDependencies,
 ): (request: Request) => Promise<Response> {
   return function refreshWorkshopConsumerCache(request) {
-    return runPromise(Effect.gen(function* () {
+    return respondWorkshopRoute('registry', Effect.gen(function* () {
       const authorization = authorizeWorkshopMaintenanceRequest(
         request,
         dependencies.environment,
@@ -55,7 +56,13 @@ export function createWorkshopConsumerCacheRefreshHandler(
         yield* portStep(() => dependencies.refreshConsumerPages(target));
       }
       return emptyResponse(204);
-    }));
+    }), {
+      request,
+      subsystem: 'registry',
+      operation: 'refresh_consumer_cache',
+      // Any answer but 204 keeps the caller's refresh pending.
+      project: () => emptyResponse(503),
+    });
   };
 }
 

@@ -5,7 +5,7 @@ import * as Effect from 'effect/Effect';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { readFailureKind } from '@daoyuan/monitoring/failure-phase';
+import { readFailureKind } from '@daoyuan/effect-kit/failure-run';
 import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
 
 import {

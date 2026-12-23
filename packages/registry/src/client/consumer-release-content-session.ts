@@ -36,6 +36,7 @@ import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 
 import { nextEvent } from '@daoyuan/effect-kit/dom';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   resolveSessionNow,
@@ -130,7 +131,12 @@ function failureReachesConsumers(): void {}
 function consumerFailure(cause: Cause.Cause<unknown>): Error {
   if (Cause.hasInterruptsOnly(cause)) return new WorkshopConsumerReleaseContentCancelledError();
   const error = Cause.squash(cause);
-  return error instanceof Error ? error : new WorkshopConsumerReleaseContentError('INTERNAL');
+  return error instanceof Error ? error : new WorkshopConsumerReleaseContentError('INTERNAL', { cause: error });
+}
+
+/** Refuses a document that does not fit; the violation says which budget and by how much. */
+function profileLimitFailure(violation: RegistryClientProfileLimitExceededError): WorkshopConsumerReleaseContentError {
+  return new WorkshopConsumerReleaseContentError('CLIENT_PROFILE_LIMIT_EXCEEDED', { cause: violation });
 }
 
 class WorkshopConsumerReleaseContentSession
@@ -243,9 +249,9 @@ implements WorkshopConsumerReleaseContentSessionPort {
     if (
       this.#inFlight.size >= MAX_PENDING_RELEASE_DOCUMENTS
     ) {
-      throw new WorkshopConsumerReleaseContentError(
-        'CLIENT_PROFILE_LIMIT_EXCEEDED',
-      );
+      throw profileLimitFailure(new RegistryClientProfileLimitExceededError(
+        'releases', this.#inFlight.size + 1, MAX_PENDING_RELEASE_DOCUMENTS,
+      ));
     }
     this.#evictForReservation(release.releaseDocument.byteLength);
 
@@ -318,7 +324,8 @@ implements WorkshopConsumerReleaseContentSessionPort {
           ? new WorkshopConsumerReleaseDocumentSnapshotExpiryError()
           : new WorkshopConsumerReleaseDocumentDeadlineError()),
       }),
-      Effect.catchDefect(Effect.fail),
+      // A bug while reading is reported below, as the failure of its step.
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.fail(this.#documentFailure(error, {
         stage, packageId, version, release,
       }))),
@@ -351,10 +358,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
     }
     if (error instanceof WorkshopConsumerReleaseContentError) return error;
     if (error instanceof RegistryClientProfileLimitExceededError) {
-      return new WorkshopConsumerReleaseContentError(
-        'CLIENT_PROFILE_LIMIT_EXCEEDED',
-        { cause: error },
-      );
+      return profileLimitFailure(error);
     }
     const { stage, packageId, version, release } = context;
     const failure = new WorkshopConsumerReleaseContentError(
@@ -412,7 +416,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
     }
     const parsed = consumerReleaseContentViewSchemaV1.safeParse(viewInput);
     if (!parsed.success) {
-      throw new WorkshopConsumerReleaseContentError('QUERY_INVALID');
+      throw new WorkshopConsumerReleaseContentError('QUERY_INVALID', { cause: parsed.error });
     }
 
     try {
@@ -496,10 +500,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
         throw error;
       }
       if (error instanceof RegistryClientProfileLimitExceededError) {
-        throw new WorkshopConsumerReleaseContentError(
-          'CLIENT_PROFILE_LIMIT_EXCEEDED',
-          { cause: error },
-        );
+        throw profileLimitFailure(error);
       }
       const failure = new WorkshopConsumerReleaseContentError('QUERY_INVALID', {
         cause: error, stage: 'query', reason: 'RELEASE_DOCUMENT_PROJECTION_FAILED',
@@ -636,9 +637,11 @@ implements WorkshopConsumerReleaseContentSessionPort {
       }
       const oldestKey = this.#cache.keys().next().value;
       if (typeof oldestKey !== 'string') {
-        throw new WorkshopConsumerReleaseContentError(
-          'CLIENT_PROFILE_LIMIT_EXCEEDED',
-        );
+        throw profileLimitFailure(new RegistryClientProfileLimitExceededError(
+          'releaseDocumentBytes',
+          this.#cachedBytes + this.#pendingBytes + byteLength,
+          REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+        ));
       }
       this.#evictCached(oldestKey);
     }

@@ -261,21 +261,18 @@ export function createCloudflareWafPlanner(
   });
 }
 
-export function readCloudflareRuleset(response: CloudflareRulesResponse, service: string): CloudflareWafRuleset {
-  assertCloudflareRulesSucceeded(response, service);
-  return wafRulesetSchema.parse(response.result);
+/** The ruleset of an accepted answer; an answer of another shape throws the rejected fields as its cause. */
+export function readCloudflareRuleset({ result }: CloudflareRulesResponse, service: string): CloudflareWafRuleset {
+  const decoded = wafRulesetSchema.safeParse(result);
+  if (decoded.success) return decoded.data;
+  throw new Error(`${service} returned an unrecognized ruleset`, { cause: decoded.error });
 }
 
-export function assertCloudflareRulesSucceeded(
-  { success, errors }: CloudflareRulesResponse,
-  service: string,
-): void {
-  if (success) return;
+/** Cloudflare's own error codes and messages, ready to follow a refusal's text. */
+export function cloudflareRulesErrorDetails({ errors }: CloudflareRulesResponse): string {
   const details = errors
     .map(({ code, message }) => [code, message].filter(Boolean).join(': '))
     .filter(Boolean)
     .join('; ');
-  throw new Error(
-    `${service} request failed${details ? `: ${details}` : ''}`,
-  );
+  return details && `: ${details}`;
 }

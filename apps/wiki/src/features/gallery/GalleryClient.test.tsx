@@ -805,6 +805,7 @@ describe('GalleryClient', () => {
   });
 
   it('retries a failed weekly request only after ranked sorting is explicitly enabled', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const user = userEvent.setup();
     const fetchMock = vi.fn(async () => new Response('{}', {
       status: 200,
@@ -821,6 +822,7 @@ describe('GalleryClient', () => {
       expect(window.location.search).toBe('?sort=ranked');
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
+    await waitFor(() => { expect(warnings).toHaveBeenCalledTimes(2); });
   });
 
   it('clears filters without changing ranked sorting', async () => {

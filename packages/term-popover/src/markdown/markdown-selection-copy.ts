@@ -224,6 +224,7 @@ function textOffsetWithinElement(element: HTMLElement, point: SelectionPoint): n
     range.setEnd(point.container, point.offset);
     return range.toString().length;
   } catch {
+    // The page changed under the selection, so its point has no offset here.
     return null;
   } finally {
     range.detach();

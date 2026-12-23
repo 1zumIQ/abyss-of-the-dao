@@ -402,6 +402,31 @@ describe('draft storage failure evidence', () => {
     vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementationOnce(() => { throw new DOMException('Refused', name); });
     await expect(store.clear()).rejects.toMatchObject({ code });
   });
+  it('tells an unreadable recovery store from a damaged record and a newer one', async () => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    const store = createOpeningRecoveryStore(window, 'chat');
+    await store.load();
+    const put = async (value: unknown) => {
+      const request = indexedDB.open('daoyuan-opening', 1);
+      await new Promise<void>((resolve, reject) => {
+        request.onerror = () => { reject(request.error!); };
+        request.onsuccess = () => {
+          const transaction = request.result.transaction('recovery', 'readwrite');
+          transaction.objectStore('recovery').put(value, 'chat');
+          transaction.oncomplete = () => { request.result.close(); resolve(); };
+        };
+      });
+    };
+    for (const [stored, code] of [
+      ['{damaged', 'corrupt'], [{ not: 'text' }, 'corrupt'], ['{"schemaVersion":2,"data":{}}', 'corrupt'], ['{"schemaVersion":99,"data":{}}', 'future'],
+    ] as const) {
+      await put(stored);
+      await expect(store.load()).rejects.toMatchObject({ code });
+      expect(store.raw()).toBe(typeof stored === 'string' ? stored : null);
+    }
+    vi.spyOn(indexedDB, 'open').mockImplementation(() => { throw new DOMException('Denied', 'SecurityError'); });
+    await expect(store.load()).rejects.toMatchObject({ code: 'unavailable' });
+  });
   it('keeps quota failures distinct from unavailable storage', () => {
     const full = new DOMException('Full', 'QuotaExceededError');
     const storage = { getItem: () => null, setItem: () => { throw full; }, removeItem: () => undefined } as unknown as Storage;

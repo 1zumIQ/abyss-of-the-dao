@@ -18,12 +18,12 @@ import {
 } from 'react';
 
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
-import * as Result from 'effect/Result';
 import { samePackageIntent, type PackageIntentCommand } from '@daoyuan/previewer/domain/package-intent';
 import type { WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 import type {
@@ -52,7 +52,7 @@ import {
   equalWorkshopPreviewPackageSelection,
   type WorkshopPreviewPackageSelection,
 } from './package-selection';
-import { reportWorkshopPreviewFailure } from './failure-details';
+import { reportWorkshopPreviewDetailFailure, reportWorkshopPreviewFailure } from './failure-details';
 import type { WorkshopPreviewFailureUi, WorkshopPreviewUiError } from './failure-policy';
 import { presentWorkshopPreviewUiMessage, type WorkshopPreviewRegistryFailurePresenter } from './failure-messages';
 
@@ -178,7 +178,7 @@ class WorkshopPreviewReactStore {
 
   constructor(
     createSession: WorkshopPreviewSessionFactory,
-    artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort | null,
+    artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort,
     lifecycleTarget: WorkshopPreviewLifecycleTarget | null,
     reportingAvailable: boolean,
     runner: EffectRunner,
@@ -243,22 +243,11 @@ class WorkshopPreviewReactStore {
       migratePackages: (handoff) => this.#migratePackages(handoff),
     });
     this.localDetails = Object.freeze({
-      loadNode: (input, options) => runPromise(Effect.flatMap(
-        this.#currentSession(),
-        (session) => awaitPort(session.loadLocalPreviewNodeDetail(input, options)),
-      )),
-      loadEntryContent: (input, options) => runPromise(Effect.flatMap(
-        this.#currentSession(),
-        (session) => awaitPort(session.loadLocalPreviewEntryContent(input, options)),
-      )),
-      loadReplacementBody: (input, options) => runPromise(Effect.flatMap(
-        this.#currentSession(),
-        (session) => awaitPort(session.loadLocalPreviewReplacementBody(input, options)),
-      )),
-      loadRestoreChanges: (input, options) => runPromise(Effect.flatMap(
-        this.#currentSession(),
-        (session) => awaitPort(session.loadLocalPreviewRestoreChanges(input, options)),
-      )),
+      loadNode: (input, options) => this.#withSession((session) => session.loadLocalPreviewNodeDetail(input, options)),
+      loadEntryContent: (input, options) => this.#withSession((session) => session.loadLocalPreviewEntryContent(input, options)),
+      loadReplacementBody: (input, options) => this.#withSession((session) => session.loadLocalPreviewReplacementBody(input, options)),
+      loadRestoreChanges: (input, options) => this.#withSession((session) => session.loadLocalPreviewRestoreChanges(input, options)),
+      reportFailure: reportWorkshopPreviewDetailFailure,
     });
   }
 
@@ -376,6 +365,10 @@ class WorkshopPreviewReactStore {
   #getSession(): Promise<WorkshopPreviewSessionPort> {
     if (this.#session) return Promise.resolve(this.#session);
     return runPromise(this.#currentSession());
+  }
+
+  #withSession<A>(use: (session: WorkshopPreviewSessionPort) => Promise<A>): Promise<A> {
+    return runPromise(Effect.flatMap(this.#currentSession(), (session) => awaitPort(use(session))));
   }
 
   /** The mounted session, or the one being created, which every caller joins. */
@@ -550,19 +543,19 @@ class WorkshopPreviewReactStore {
     this.#tavern.invalidate({ clearSnapshot: true });
   }
 
-  #assertActionCurrent(
+  #requireActionCurrent(
     generation: number,
     session: WorkshopPreviewSessionPort,
-  ): void {
-    if (
-      !this.#mounted
-      || !this.#pageActive
-      || this.#actionGeneration !== generation
-      || this.#session !== session
-      || !this.#isSessionWritable(session)
-    ) {
-      throw new WorkshopPreviewActionSupersededError();
-    }
+  ): Effect.Effect<void, WorkshopPreviewActionSupersededError> {
+    return Effect.suspend(() => (
+      this.#mounted
+      && this.#pageActive
+      && this.#actionGeneration === generation
+      && this.#session === session
+      && this.#isSessionWritable(session)
+        ? Effect.void
+        : Effect.fail(new WorkshopPreviewActionSupersededError())
+    ));
   }
 
   #notify(): void {
@@ -678,12 +671,13 @@ class WorkshopPreviewReactStore {
   ): Effect.Effect<boolean> {
     return Effect.gen({ self: this }, function* () {
       const session = yield* awaitPort(this.#getSession());
-      this.#assertActionCurrent(generation, session);
+      yield* this.#requireActionCurrent(generation, session);
       yield* awaitPort(operation(session));
-      this.#assertActionCurrent(generation, session);
+      yield* this.#requireActionCurrent(generation, session);
       return true;
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      // The handler reports the failure it shows.
+      failWithRecordedDefects,
       Effect.catch((actionError) => Effect.sync(() => {
         if (onFailure) onFailure(actionError);
         else this.#handleFailure(actionError, operationName, generation);
@@ -859,8 +853,7 @@ class WorkshopPreviewReactStore {
     handoff: WorkshopMigrationHandoff,
   ): Promise<WorkshopPreviewMigrationOutcome> {
     return runPromise(Effect.gen({ self: this }, function* () {
-      const activated = yield* Effect.result(portStep(() => this.#tavern.activateBridge()));
-      if (Result.isFailure(activated)) return { status: 'blocked', reason: 'session-changed' };
+      yield* awaitPort(this.#tavern.activateBridge());
       return yield* this.#migrateActivatedPackages(handoff);
     }));
   }
@@ -904,11 +897,11 @@ class WorkshopPreviewReactStore {
           if (reported?.target === 'action') failure = reported.error;
         },
       );
-      const added: string[] = [];
-      const failed: string[] = [];
-      missing.forEach(({ displayName }, index) => {
-        (settled?.[index] ? added : failed).push(displayName);
-      });
+      const refusals = new Map((settled === null ? [] : this.#snapshot.state.skippedIntents ?? [])
+        .map(({ packageId, reason }) => [packageId, reason]));
+      const added = missing.filter((_, index) => settled?.[index]).map(({ displayName }) => displayName);
+      const failed = missing.filter((_, index) => !settled?.[index])
+        .map(({ packageId, displayName }) => ({ displayName, reason: refusals.get(packageId) }));
       const dependencyConflict = commands.length > 0 && this.#snapshot.state.projection.overlay.items.some(
         item => item.code === 'DEPENDENCY_UNSATISFIABLE' || item.code === 'HARD_EXCLUSION_REQUIRED',
       );
@@ -934,14 +927,15 @@ class WorkshopPreviewReactStore {
     const generation = this.#beginAction();
     return runPromise(Effect.gen({ self: this }, function* () {
       const session = yield* awaitPort(this.#getSession());
-      this.#assertActionCurrent(generation, session);
+      yield* this.#requireActionCurrent(generation, session);
       const before = session.getSnapshot();
       yield* awaitPort(session.repair());
-      this.#assertActionCurrent(generation, session);
+      yield* this.#requireActionCurrent(generation, session);
       const after = session.getSnapshot();
       return after.undoDepth === before.undoDepth ? 'unchanged' as const : 'applied' as const;
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      // The handler reports the failure it shows.
+      failWithRecordedDefects,
       Effect.catch((actionError) => Effect.sync(() => {
         this.#handleFailure(actionError, 'repair', generation);
         return 'failed' as const;
@@ -955,7 +949,7 @@ type WorkshopPreviewSessionBoundaryProps = Readonly<{
   presentRegistryFailure: WorkshopPreviewRegistryFailurePresenter;
   children: ReactNode;
   createSession: WorkshopPreviewSessionFactory;
-  artifactAuthorization?: WorkshopPreviewArtifactAuthorizationPort;
+  artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort;
   reportingAvailable: boolean;
   lifecycleTarget?: WorkshopPreviewLifecycleTarget | null;
 }>;
@@ -972,7 +966,7 @@ export function WorkshopPreviewSessionBoundary({
   const runner = useEffectRunner();
   const [store] = useState(() => new WorkshopPreviewReactStore(
     createSession,
-    artifactAuthorization ?? null,
+    artifactAuthorization,
     lifecycleTarget === undefined
       ? (
           typeof window === 'undefined'

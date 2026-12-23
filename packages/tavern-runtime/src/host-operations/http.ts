@@ -74,6 +74,7 @@ function readFramingHeaders(response: Record<string, unknown>): TavernBodyProgre
       ...(serverMs === null ? {} : { serverMs: Math.round(Number(serverMs[1])) }),
     };
   } catch {
+    // Framing only adds evidence; a response that hides it still decodes or fails on its own.
     return {};
   }
 }
@@ -142,6 +143,7 @@ function readContentType(response: Record<string, unknown>): Pick<TavernResponse
     const token = value.split(';', 1)[0]!.trim().toLowerCase();
     return { contentType: /^[a-z0-9!#$&^_.+-]{1,64}\/[a-z0-9!#$&^_.+-]{1,64}$/u.test(token) ? token : 'other' };
   } catch {
+    // The media type only adds evidence to a failure the caller already has.
     return {};
   }
 }
@@ -260,7 +262,7 @@ export async function postTavernJson(
   try {
     parsed = JSON.parse(text) as unknown;
   } catch {
-    // The parser's message can quote the body, so only its shape is kept.
+    // eslint-disable-next-line daoyuan-errors/caught-error-cause -- The parser's message can quote the body, so only its shape is kept.
     throw persistenceFailure(
       'host-json-invalid', 'SillyTavern response JSON is invalid', pathname, startedAt,
       undefined, undefined, describeResponse(response, progress, text),
@@ -319,6 +321,7 @@ export async function postTavern(
     response = await fetch.call(sourceWindow, pathname, request);
   } catch (cause) {
     // A cancelled request is its owner's ending or deadline, not a host failure.
+    // eslint-disable-next-line daoyuan-errors/caught-error-cause -- The abort reason is why the request failed; the caught AbortError only repeats it.
     if (signal?.aborted === true) throw readAbortReason(signal);
     throw persistenceFailure('host-request-failed', 'SillyTavern request failed', pathname, startedAt, { cause });
   }

@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
+import { workshopDataMismatch } from '@daoyuan/workshop-client/data';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
@@ -249,7 +250,7 @@ describe('ScriptReviewReportCleanupSection', () => {
         result: 'reprocessing_scheduled', view: null,
       }),
     )));
-    const onReadModelChanged = vi.fn(async () => { throw new Error('Refresh unavailable'); });
+    const onReadModelChanged = vi.fn(async () => { throw workshopDataMismatch('refresh unavailable', { subsystem: 'administration', operation: 'list_packages' }); });
     render(<ScriptReviewReportCleanupSection items={[item]} onReadModelChanged={onReadModelChanged} />);
 
     await retry();
@@ -257,7 +258,7 @@ describe('ScriptReviewReportCleanupSection', () => {
     expect(await screen.findByText(t('cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe')))
       .toBeInTheDocument();
     expect(screen.getByRole('button', { name: SCHEDULED })).toBeDisabled();
-    expect(screen.queryByText(diagnosticsCopy.summary)).not.toBeInTheDocument();
+    expect(screen.getByText(diagnosticsCopy.summary)).toBeInTheDocument();
     expect(fetchMutation).toHaveBeenCalledOnce();
   });
 

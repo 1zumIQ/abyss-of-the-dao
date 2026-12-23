@@ -19,6 +19,7 @@ import {
 } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
@@ -183,9 +184,24 @@ export function wikiSourceMaterials(source: WikiGenerationSource): readonly Agen
 /** The workspace files the source tools read, by their path under the source root. */
 export type WikiSourceReader = (path: string) => Promise<string | null>;
 
+/** The workspace holds no source index the tools can use. */
+class WikiSourceUnavailableError extends Data.TaggedError('WikiSourceUnavailableError')<{
+  readonly reason: 'not_prepared' | 'index_malformed' | 'index_invalid';
+  readonly cause?: unknown;
+}> {
+  override readonly message = 'The Wiki generation source is not prepared';
+}
+
 const readSourceIndex = Effect.fn('wiki-authoring.read-source-index')(function* (read: WikiSourceReader): Effect.fn.Return<readonly WikiSourceIndexEntry[], unknown> {
-  const parsed = z.array(sourceIndexEntrySchema).safeParse(JSON.parse((yield* portStep(() => read(WIKI_SOURCE_ENTRY_INDEX_FILE))) ?? 'null'));
-  if (!parsed.success) return yield* Effect.fail(new Error('The Wiki generation source is not prepared'));
+  const text = yield* portStep(() => read(WIKI_SOURCE_ENTRY_INDEX_FILE));
+  if (text === null) return yield* new WikiSourceUnavailableError({ reason: 'not_prepared' });
+  const index = yield* Effect.try({
+    try: (): unknown => JSON.parse(text),
+    // oxlint-disable-next-line daoyuan-errors/map-error-keeps-cause -- The parser's message quotes the package's own text.
+    catch: () => new WikiSourceUnavailableError({ reason: 'index_malformed' }),
+  });
+  const parsed = z.array(sourceIndexEntrySchema).safeParse(index);
+  if (!parsed.success) return yield* new WikiSourceUnavailableError({ reason: 'index_invalid', cause: parsed.error });
   return parsed.data;
 });
 

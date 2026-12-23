@@ -15,6 +15,7 @@ import {
   type WorkshopConsumerRegistryContextValue,
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
+import { registryQueryFailure } from '../../../../testing/registry-query-failure';
 import { useDirectoryCollection } from './use-directory-collection';
 
 function directoryPage(
@@ -59,7 +60,7 @@ let pages: Map<string | null, ConsumerDirectoryPageV1>;
 let unavailable: boolean;
 const query = vi.fn();
 async function serveDirectoryPage(input: CursorQuery) {
-  if (unavailable) throw new Error('continuation unavailable');
+  if (unavailable) throw registryQueryFailure();
   const page = pages.get(input.query.data.cursor);
   if (!page) throw new Error(`No page for cursor ${input.query.data.cursor}`);
   return { kind: 'directory', projection: page };
@@ -111,7 +112,7 @@ describe('directory collection walk', () => {
 
     await waitFor(() => expect(view.result.current.loading).toBe(false));
     expect(idsOf(view.result.current.items)).toEqual(collectedIds);
-    expect(view.result.current.failed).toBe(false);
+    expect(view.result.current.failure).toBeNull();
   });
 
   it('starts a remount from the remembered complete collection', async () => {
@@ -185,7 +186,7 @@ describe('directory collection walk', () => {
 
       expect(view.result.current.items).toEqual(firstPage.items);
       expect(view.result.current.loading).toBe(false);
-      expect(view.result.current.failed).toBe(false);
+      expect(view.result.current.failure).toBeNull();
       expect(view.result.current.unavailable).toBe(true);
     },
   );
@@ -194,36 +195,49 @@ describe('directory collection walk', () => {
     unavailable = true;
     const view = renderCollection(firstPage, directoryQuery('character'));
 
-    await waitFor(() => expect(view.result.current.failed).toBe(true));
+    await waitFor(() => expect(view.result.current.failure).not.toBeNull());
     expect(idsOf(view.result.current.items)).toEqual(idsOf(firstPage.items));
     expect(view.result.current.loading).toBe(false);
+  });
+
+  it('keeps the pages it read when a later one fails, and names the failure', async () => {
+    pages.set('page-2', { ...secondPage, nextCursor: 'page-2' });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const view = renderCollection(firstPage, directoryQuery('gameplay'));
+
+    await waitFor(() => expect(view.result.current.failure).toMatchObject({
+      operation: 'collect_directory', reason: 'cursor-repeated', failureId: expect.any(String),
+    }));
+
+    expect(idsOf(view.result.current.items)).toEqual(collectedIds);
+    expect(console.error).toHaveBeenCalledOnce();
   });
 
   it('does not remember a failed walk, so a remount walks again', async () => {
     const scope = directoryQuery('character');
     unavailable = true;
     const view = renderCollection(firstPage, scope);
-    await waitFor(() => expect(view.result.current.failed).toBe(true));
+    await waitFor(() => expect(view.result.current.failure).not.toBeNull());
     view.unmount();
 
     // Do not cache failure; remount reads the cursor chain again instead of reusing the failed result.
     const remounted = renderCollection(firstPage, scope);
 
     expect(remounted.result.current.loading).toBe(true);
-    expect(remounted.result.current.failed).toBe(false);
-    await waitFor(() => expect(remounted.result.current.failed).toBe(true));
+    expect(remounted.result.current.failure).toBeNull();
+    await waitFor(() => expect(remounted.result.current.failure).not.toBeNull());
   });
 
   it('completes the collection when a failed walk is retried', async () => {
     unavailable = true;
     const view = renderCollection(firstPage, directoryQuery('character'));
-    await waitFor(() => expect(view.result.current.failed).toBe(true));
+    await waitFor(() => expect(view.result.current.failure).not.toBeNull());
     unavailable = false;
 
     act(() => view.result.current.retry());
 
     await waitFor(() => expect(view.result.current.loading).toBe(false));
-    expect(view.result.current.failed).toBe(false);
+    expect(view.result.current.failure).toBeNull();
     expect(idsOf(view.result.current.items)).toEqual(collectedIds);
   });
 });

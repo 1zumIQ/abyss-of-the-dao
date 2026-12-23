@@ -739,6 +739,11 @@ describe('Script Review analysis core', () => {
     expect(analysis.settlement()).toMatchObject({
       failure: { code: 'SCRIPT_REVIEW_ORIGINAL_SCAN_OUTPUT_INVALID', stage: 'original_scan', retryable: false },
     });
+    // The attempt records only the stage's code; the reports say which part was broken, and why.
+    expect(observed.failures.map(({ error }) => error)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ reason: 'output_malformed', cause: expect.any(TypeError) }),
+      expect.objectContaining({ reason: 'failure_invalid' }),
+    ]));
   });
 
   it('starts the original scan and webcrack together', async () => {

@@ -188,6 +188,7 @@ export function readModalNavigationPendingPath(): string | null {
     }
     return parsed.data.data;
   } catch {
+    // Refused session storage holds no navigation state.
     return null;
   }
 }
@@ -206,6 +207,7 @@ function readModalNavigationPendingAt(): number | null {
     }
     return timestamp.data.data;
   } catch {
+    // Refused session storage holds no navigation state.
     return null;
   }
 }
@@ -305,6 +307,7 @@ export function readModalCloseToPath(): import('next').Route | undefined {
     }
     return value.data.data as import('next').Route;
   } catch {
+    // Refused session storage holds no navigation state.
     return undefined;
   }
 }

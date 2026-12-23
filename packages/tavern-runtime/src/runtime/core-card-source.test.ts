@@ -16,12 +16,12 @@ describe('published Workshop Tavern core card source', () => {
     const first = card.entries[0]!;
     const targetIds = new Set([first.entryId]);
     const originals = new Map([[first.entryId, { displayName: 'Example' }]]);
-    const load = vi.fn<WorkshopCardOriginalsReader['load']>(() => Promise.resolve(originals));
+    const load = vi.fn<WorkshopCardOriginalsReader['load']>(() => Promise.resolve({ status: 'loaded', originals }));
     const source = createPublishedWorkshopTavernCoreCardSource({ originals: { load } });
 
     const pinned = await Effect.runPromise(source.resolve({ cardName: registration.formalName, targetIds, cardManifest: published.data }));
 
-    expect(pinned).toEqual({ coreVersion: '5.6.0', entries: card.entries, preinstalledDlcs: card.preinstalledDlcs, originals });
+    expect(pinned).toEqual({ coreVersion: '5.6.0', entries: card.entries, preinstalledDlcs: card.preinstalledDlcs, originals: { status: 'loaded', originals } });
     expect(load).toHaveBeenCalledWith({ coreVersion: '5.6.0', cardManifestHash, entries: [first] });
   });
 

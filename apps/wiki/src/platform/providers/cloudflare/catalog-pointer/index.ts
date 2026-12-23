@@ -1,9 +1,11 @@
 import 'server-only';
 
 import { DurableObject } from 'cloudflare:workers';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -15,8 +17,9 @@ import {
   wikiResourceRevisionSchema,
   type WikiCatalogPointerAdvanceResult,
 } from '@daoyuan/content/wiki-dataset';
+import { createRepeatedFailures } from '@daoyuan/monitoring/repeated-failures';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { logWikiServerFailure, logWikiServerWarning } from '@daoyuan/wiki-observability/server';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 
 import { WIKI_CATALOG_POINTER_NAME } from '../wiki-datasets';
 import {
@@ -77,6 +80,23 @@ type CatalogPointerEnvironment = Readonly<{ WIKI_DATASETS?: KVNamespace }>;
 
 const ALL: WikiPageRefreshTarget = { kind: 'all' };
 
+/**
+ * The object cannot tell which catalog is published: its own state or the
+ * `wiki:current` copy holds bytes it cannot decode, and nothing else names the
+ * pointer. It then serves nothing and stores nothing, so the bytes stay for a
+ * Worker version, or an operator, that can read them.
+ */
+class WikiCatalogPointerUnknownError extends Data.TaggedError('WikiCatalogPointerUnknownError')<{
+  readonly reason: 'copy-missing' | 'copy-unreadable';
+  readonly state: 'absent' | 'unreadable';
+  readonly cause: unknown;
+}> {
+  override readonly message = 'The published catalog is unknown';
+}
+
+/** An object that cannot load starts again for every request, so an isolate records each cause once per window. */
+const recordLoadFailure = createRepeatedFailures<string>();
+
 /** The union of two targets, in transition order; a full refresh past the transition bound. */
 function mergeTargets(left: WikiPageRefreshTarget | null, right: WikiPageRefreshTarget): WikiPageRefreshTarget {
   if (left === null) return right;
@@ -105,13 +125,21 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
     super(ctx, env);
     this.#now = now;
     void ctx.blockConcurrencyWhile(() => runPromise(Effect.gen({ self: this }, function* () {
-      this.#state = yield* this.#load();
+      this.#state = yield* failWithRecordedDefects(this.#load()).pipe(Effect.tapError((error) => Effect.sync(() => {
+        const reason = error instanceof WikiCatalogPointerUnknownError ? error.reason : 'storage-failed';
+        recordLoadFailure(reason, (suppressedRecords) => logWikiServerFailure({
+          event: 'wiki_catalog_pointer_load_failure',
+          operation: 'load_wiki_catalog_pointer',
+          reason,
+          suppressedRecords,
+          ...(error instanceof WikiCatalogPointerUnknownError ? { state: error.state } : {}),
+        }, error));
+      })));
       // Reads do not need the alarm, so a failed restore must not reset the
       // object: the next advance that moves nothing tries again. A restore here
       // is not reported. An object started to deliver its alarm may find none
       // set, and that alarm replaces the restored one when it ends.
-      yield* this.#restoreAlarm().pipe(
-        Effect.catchDefect(Effect.fail),
+      yield* failWithRecordedDefects(this.#restoreAlarm()).pipe(
         Effect.catch((error) => Effect.sync(() => logWikiServerFailure({
           event: 'wiki_catalog_pointer_alarm_restore_failure',
           operation: 'restore_wiki_catalog_pointer_alarm',
@@ -123,37 +151,54 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
   #load(): Effect.Effect<PointerState, unknown> {
     return Effect.gen({ self: this }, function* () {
       const stored: unknown = yield* portStep(() => this.ctx.storage.get(STATE_KEY));
-      if (stored === undefined) return yield* this.#adopt(null);
+      if (stored === undefined) return yield* this.#adopt();
       const decoded = pointerStateCodec.safeDecode(stored);
       if (decoded.success) return decoded.data.data;
-      // The copy trails the pointer by at most a failed write, and a full
-      // refresh covers whatever the lost state had pending.
-      logWikiServerFailure({ event: 'wiki_catalog_pointer_state_unreadable', operation: 'load_wiki_catalog_pointer' });
-      return yield* this.#adopt(ALL);
+      const adopted = yield* this.#adopt({ unreadable: decoded.error });
+      logWikiServerFailure({
+        event: 'wiki_catalog_pointer_state_unreadable',
+        operation: 'load_wiki_catalog_pointer',
+      }, decoded.error);
+      return adopted;
     });
   }
 
   /**
    * A pointer from the `wiki:current` copy the publication Workflow writes.
    * On first creation nothing is pending: the object serves a new Worker
-   * version, whose Response Store starts empty. Deployed pointers already live
-   * here; first creation still seeds a local namespace's object, and a
-   * rebuilt one, from the copy.
+   * version, whose Response Store starts empty, and a missing copy means
+   * nothing is published yet. Deployed pointers already live here; first
+   * creation still seeds a local namespace's object, and a rebuilt one, from
+   * the copy.
+   *
+   * The copy also replaces a state this version cannot decode: it trails the
+   * pointer by at most a failed write, and a full refresh covers whatever the
+   * state had pending. Only a copy that names a catalog does.
    */
-  #adopt(pending: WikiPageRefreshTarget | null): Effect.Effect<PointerState, unknown> {
+  #adopt(state?: Readonly<{ unreadable: Error }>): Effect.Effect<PointerState, unknown> {
     return Effect.gen({ self: this }, function* () {
       const json = (yield* portStep(() => this.env.WIKI_DATASETS?.get(wikiDatasetKeys.current, 'text'))) ?? null;
-      const pointer = json === null ? null : wikiCurrentPointerCodec.safeDecodeJson(json);
-      const state: PointerState = {
-        catalog: pointer?.success ? pointer.data.data.catalog : null,
-        pending,
+      if (json === null && state !== undefined) {
+        return yield* new WikiCatalogPointerUnknownError({
+          reason: 'copy-missing', state: 'unreadable', cause: state.unreadable,
+        });
+      }
+      const copy = json === null ? null : wikiCurrentPointerCodec.safeDecodeJson(json);
+      if (copy?.success === false) {
+        return yield* new WikiCatalogPointerUnknownError({
+          reason: 'copy-unreadable', state: state === undefined ? 'absent' : 'unreadable', cause: copy.error,
+        });
+      }
+      const adopted: PointerState = {
+        catalog: copy?.data.data.catalog ?? null,
+        pending: state === undefined ? null : ALL,
         generation: 0,
         settling: null,
         failures: 0,
       };
-      yield* this.#save(state);
-      if (pending !== null) yield* this.#schedule();
-      return state;
+      yield* this.#save(adopted);
+      if (adopted.pending !== null) yield* this.#schedule();
+      return adopted;
     });
   }
 
@@ -174,7 +219,7 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
   advance(request: string): Promise<string> {
     return runPromise(Effect.gen({ self: this }, function* () {
       const decoded = wikiCatalogPointerAdvanceCodec.safeDecodeJson(request);
-      if (!decoded.success) return yield* Effect.fail(new TypeError('The catalog pointer advance is invalid'));
+      if (!decoded.success) return yield* Effect.fail(new TypeError('The catalog pointer advance is invalid', { cause: decoded.error }));
       const { from, to } = decoded.data.data;
       const state = this.#state;
       const answer = (outcome: WikiCatalogPointerAdvanceResult['outcome']) => (
@@ -188,12 +233,12 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
         const outcome = state.catalog === to ? 'current' : 'conflict';
         if (yield* this.#restoreAlarm()) {
           const { pending, settling } = this.#state;
-          logWikiServerWarning({
+          logWikiServerFailure({
             event: 'wiki_catalog_pointer_alarm_restored',
             operation: 'restore_wiki_catalog_pointer_alarm',
             stage: pending === null ? 'settle' : 'refresh',
             scope: (pending ?? settling?.target ?? ALL).kind,
-          });
+          }, undefined, 'warning');
         }
         return answer(outcome);
       }
@@ -257,7 +302,7 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
       return false;
     });
     return Effect.gen({ self: this }, function* () {
-      const purged = yield* purge.pipe(Effect.catchDefect(Effect.fail), Effect.catch(retry));
+      const purged = yield* failWithRecordedDefects(purge).pipe(Effect.catch(retry));
       if (purged) yield* this.#schedule();
     });
   }

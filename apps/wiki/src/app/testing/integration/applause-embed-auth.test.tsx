@@ -294,6 +294,7 @@ describe('ApplauseEmbedClient', () => {
   });
 
   it('tells the host that applause whose response was lost may already be counted', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { parent, postMessage } = await renderEmbed(
       signedInFetch(() => Promise.reject(new TypeError('Failed to fetch'))),
     );
@@ -324,6 +325,7 @@ describe('ApplauseEmbedClient', () => {
   });
 
   it('sends a lost write\'s error to its own interaction, not a later one for the same character', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     let failFirstPost: (() => void) | undefined;
     let posts = 0;
     const { parent, postMessage } = await renderEmbed(signedInFetch(() => {

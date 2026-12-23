@@ -71,13 +71,19 @@ function createContext(options: ContextOptions = {}) {
   return context;
 }
 
-async function createPointer(options: ContextOptions & Readonly<{ copy?: string }> = {}) {
-  const context = createContext(options);
+type PointerOptions = ContextOptions & Readonly<{
+  /** The catalog the `wiki:current` copy names. */
+  copy?: string;
+  /** The copy's bytes, where they are not a valid pointer. */
+  copyBytes?: string;
+}>;
+
+async function createPointer(options: PointerOptions = {}, context = createContext(options)) {
   const namespace = {
     get: vi.fn(async (key: string) => (
       key === wikiDatasetKeys.current && options.copy !== undefined
         ? wikiCurrentPointerCodec.encodeJson({ catalog: options.copy })
-        : null
+        : options.copyBytes ?? null
     )),
   };
   const pointer = new WikiCatalogPointer(
@@ -213,6 +219,23 @@ describe('WikiCatalogPointer', () => {
     expect(context.alarm).toBe(now());
     await fire(pointer, context);
     expect(refreshed(context)).toEqual([{ kind: 'all' }]);
+  });
+
+  it.each([
+    { state: 'unreadable', reason: 'copy-missing', stored: new Map([['state', { schemaVersion: 9 }]]) },
+    { state: 'unreadable', reason: 'copy-unreadable', stored: new Map([['state', { schemaVersion: 9 }]]), copyBytes: '{}' },
+    { state: 'absent', reason: 'copy-unreadable', copyBytes: 'not json' },
+  ])('refuses to start and stores nothing when the catalog is unknown: $state state, $reason', async ({ stored, copyBytes, state, reason }) => {
+    const options = { ...(stored && { stored }), ...(copyBytes && { copyBytes }) };
+    const context = createContext(options);
+
+    await expect(createPointer(options, context)).rejects.toMatchObject({ state, reason, cause: expect.anything() });
+    expect(await context.storage.get('state')).toEqual(stored?.get('state'));
+    expect(context.alarm).toBeNull();
+
+    // A readable copy recovers the object without a repair of its state.
+    const { pointer } = await createPointer({ ...options, copy: revision('b') });
+    expect(pointer.read()).toBe(wikiCurrentPointerCodec.encodeJson({ catalog: revision('b') }));
   });
 
   it('refreshes everything after the first publication', async () => {

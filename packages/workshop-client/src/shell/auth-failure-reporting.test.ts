@@ -3,7 +3,7 @@ import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { reportWorkshopAuthFailure } from './auth-failure-reporting';
+import { reportWorkshopAuthFailure, workshopAuthFailureDetails } from './auth-failure-reporting';
 
 vi.mock('@daoyuan/workshop-observability/browser-reporter', async (importOriginal) => ({
   ...await importOriginal<typeof import('@daoyuan/workshop-observability/browser-reporter')>(),
@@ -89,5 +89,16 @@ describe('Workshop Auth failure reporting', () => {
   ] as const satisfies readonly AuthAdapterFailure[])('keeps $reason local', (failure) => {
     reportWorkshopAuthFailure(failure);
     expect(report).not.toHaveBeenCalled();
+    expect(workshopAuthFailureDetails(failure)).toBeNull();
+  });
+
+  it('gives the sign-in surface the server reference and the stage that failed', () => {
+    const failureId = '690fcd74-6c21-4c7f-a475-8fc5a6b1d894';
+    expect(workshopAuthFailureDetails({
+      kind: 'retryable',
+      stage: 'result-poll',
+      reason: 'server-unavailable',
+      diagnostics: { error: new Error('503'), status: 503, failureId },
+    })).toMatchObject({ failureId, operation: 'browser_auth', stage: 'result-poll', reason: 'server-unavailable', httpStatus: 503 });
   });
 });

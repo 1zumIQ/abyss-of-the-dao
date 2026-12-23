@@ -1,10 +1,12 @@
-import { parseCanonicalIsoTimestamp } from '@daoyuan/schema/text';
 import 'server-only';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { readInterruption } from '@daoyuan/monitoring/failure-facts';
+import { readFailureFacts, readInterruption } from '@daoyuan/monitoring/failure-facts';
+import { createRepeatedFailures } from '@daoyuan/monitoring/repeated-failures';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
+import { parseCanonicalIsoTimestamp } from '@daoyuan/schema/text';
 
 import {
   applausePostResponseCodec,
@@ -12,7 +14,6 @@ import {
 } from '@daoyuan/applause/protocol';
 import { getBeijingPeriods } from '@daoyuan/applause/domain';
 import type { ApplauseEnvironment, ApplauseRepository } from '@daoyuan/applause/application';
-import { BoundedExpiryCache } from '@daoyuan/applause/server/expiry-cache';
 import {
   encodeRankingSnapshot,
   type RankingSnapshot,
@@ -44,7 +45,6 @@ export type ApplauseRuntimeServices = {
 };
 
 type ApplauseRankingServices = Pick<ApplauseRuntimeServices, 'config' | 'rankingSnapshots'>;
-type ApplauseEnvironmentContext = Pick<ApplauseRuntimeServices, 'config'>;
 
 type ApplauseRouteName = 'write' | 'quota' | 'rankings' | 'weekly-rankings';
 type ApplauseMethodContract = 'write' | 'rankings';
@@ -54,6 +54,7 @@ type FailureStage =
   | 'auth-rate-limit'
   | 'config'
   | 'read-store'
+  | 'response'
   | 'write-limit'
   | 'write-store';
 
@@ -73,7 +74,8 @@ export type ApplauseFailureLog = {
   route: ApplauseRouteName;
   method: 'GET' | 'HEAD' | 'POST' | 'OTHER';
   stage: FailureStage;
-  reason?: DpopSecurityFailure['reason'] | 'invalid-config' | 'authentication-failed';
+  /** The step's own reason, else the one its error states. */
+  reason?: string;
   errorCode: Extract<ApplauseErrorCode, 'RATE_LIMITED' | 'SERVICE_UNAVAILABLE'>;
   /** Fraction of these outcomes that are recorded; absent when every one is. */
   sampleRate?: number;
@@ -86,14 +88,16 @@ type HandlerDependencies = {
   getRuntimeServices: () => ApplauseRuntimeServices;
   now: () => Date;
   random: () => number;
-  logFailure: (record: ApplauseFailureLog, error?: unknown) => void;
+  /**
+   * A rate limit is a `warning`; a failed service is an `error`. A response
+   * carries no failure ID, because the record of its failure may be suppressed.
+   */
+  logFailure: (record: ApplauseFailureLog, error?: unknown, level?: 'error' | 'warning') => void;
   /** Admits a browser write; the deployment decides which origins it trusts. */
   isAttestedBrowserWrite: (request: Request) => boolean;
   /** The deployment's CDN directives for a shared Cache-Control value. */
   cdnCacheHeaders: ApplauseCdnCacheHeaders;
   monotonicNow: () => number;
-  /** `false` suppresses a repeat; otherwise the count suppressed since the last record. */
-  allowServiceFailureLog: (record: ApplauseFailureLog) => number | false;
 };
 
 const RATE_LIMIT_LOG_SAMPLE_RATE = 0.01;
@@ -138,275 +142,218 @@ function logMethod(method: string): ApplauseFailureLog['method'] {
   return method === 'GET' || method === 'HEAD' || method === 'POST' ? method : 'OTHER';
 }
 
-function report(
-  deps: HandlerDependencies,
-  services: ApplauseEnvironmentContext | undefined,
-  route: ApplauseRouteName,
-  method: string,
-  stage: FailureStage,
-  errorCode: ApplauseFailureLog['errorCode'],
-  reason?: ApplauseFailureLog['reason'],
-  error?: unknown,
-): void {
-  if (errorCode === 'RATE_LIMITED' && deps.random() >= RATE_LIMIT_LOG_SAMPLE_RATE) return;
-  const record: ApplauseFailureLog = {
-    event: 'applause_api_failure',
-    environment: services?.config.environment ?? 'invalid',
-    operation: APPLAUSE_OPERATIONS[route],
-    route,
-    method: logMethod(method),
-    stage,
-    errorCode,
-    ...(errorCode === 'RATE_LIMITED' ? { sampleRate: RATE_LIMIT_LOG_SAMPLE_RATE } : {}),
-    ...(reason ? { reason } : {}),
-  };
-  if (errorCode !== 'SERVICE_UNAVAILABLE') {
-    deps.logFailure(record, error);
-    return;
-  }
-  const suppressedRecords = deps.allowServiceFailureLog(record);
-  if (suppressedRecords === false) return;
-  deps.logFailure(suppressedRecords === 0 ? record : { ...record, suppressedRecords }, error);
-}
+/** One request of a route, as its failure records name it. */
+type RouteRun = {
+  readonly route: ApplauseRouteName;
+  readonly method: string;
+  readonly head: boolean;
+  /** `invalid` until the runtime configuration was read. */
+  environment: ApplauseFailureLog['environment'];
+};
 
-function serviceUnavailable(
-  deps: HandlerDependencies,
-  services: ApplauseEnvironmentContext | undefined,
-  route: ApplauseRouteName,
-  method: string,
-  stage: FailureStage,
-  head = false,
-  reason?: ApplauseFailureLog['reason'],
-  error?: unknown,
-): Response {
-  report(deps, services, route, method, stage, 'SERVICE_UNAVAILABLE', reason, error);
-  return applauseErrorResponse({
-    status: 503,
-    code: 'SERVICE_UNAVAILABLE',
-    retryAfterSeconds: 60,
-    head,
-  });
-}
+type StageFailure = Readonly<{ stage: FailureStage; reason?: string; error?: unknown }>;
 
-function getServices<Services extends ApplauseEnvironmentContext>(
-  deps: HandlerDependencies,
-  open: () => Services,
-  route: ApplauseRouteName,
-  method: string,
-  head: boolean,
-): Services | Response {
-  try {
-    return open();
-  } catch (error) {
-    return serviceUnavailable(deps, undefined, route, method, 'config', head, undefined, error);
-  }
+/** A step answered the request; the steps after it do not run. */
+class RequestAnswered extends Data.TaggedError('ApplauseRequestAnswered')<{ readonly response: Response }> {}
+
+function answer(response: Response): Effect.Effect<never, RequestAnswered> {
+  return Effect.fail(new RequestAnswered({ response }));
 }
 
 export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
-  const serviceFailureLogs = new BoundedExpiryCache(128);
-  // Keys are fixed labels, so this stays as small as the label combinations.
-  const suppressedServiceFailures = new Map<string, number>();
-  const deps: HandlerDependencies = {
-    ...defaultDependencies,
-    allowServiceFailureLog(record) {
-      const nowMono = (overrides.monotonicNow ?? defaultDependencies.monotonicNow)();
-      const key = [record.environment, record.route, record.method, record.stage, record.reason].join(':');
-      if (serviceFailureLogs.get(key, nowMono) !== undefined) {
-        suppressedServiceFailures.set(key, (suppressedServiceFailures.get(key) ?? 0) + 1);
-        return false;
+  const deps: HandlerDependencies = { ...defaultDependencies, ...overrides };
+  const once = createRepeatedFailures<void>(deps.monotonicNow);
+
+  function report(
+    run: RouteRun,
+    errorCode: ApplauseFailureLog['errorCode'],
+    { stage, reason: named, error }: StageFailure,
+    level: 'error' | 'warning',
+  ): void {
+    const reason = named ?? readFailureFacts(error)?.reason;
+    const record: ApplauseFailureLog = {
+      event: 'applause_api_failure',
+      environment: run.environment,
+      operation: APPLAUSE_OPERATIONS[run.route],
+      route: run.route,
+      method: logMethod(run.method),
+      stage,
+      errorCode,
+      ...(reason === undefined ? {} : { reason }),
+    };
+    if (errorCode === 'RATE_LIMITED') {
+      if (deps.random() < RATE_LIMIT_LOG_SAMPLE_RATE) {
+        deps.logFailure({ ...record, sampleRate: RATE_LIMIT_LOG_SAMPLE_RATE }, error, level);
       }
-      serviceFailureLogs.set(key, nowMono + 30_000, nowMono);
-      const suppressed = suppressedServiceFailures.get(key) ?? 0;
-      suppressedServiceFailures.delete(key);
-      return suppressed;
-    },
-    ...overrides,
-  };
+      return;
+    }
+    once([record.environment, record.route, record.method, stage, reason].join(':'), (suppressedRecords) => {
+      deps.logFailure(suppressedRecords === 0 ? record : { ...record, suppressedRecords }, error, level);
+    });
+  }
 
-  type AccountResult = { ok: true; identifier: string } | { ok: false; response: Response };
+  /** Records a failed service and answers the request with its 503. */
+  function unavailable(run: RouteRun, failure: StageFailure): Effect.Effect<never, RequestAnswered> {
+    return Effect.suspend(() => {
+      report(run, 'SERVICE_UNAVAILABLE', failure, 'error');
+      return answer(applauseErrorResponse({
+        status: 503,
+        code: 'SERVICE_UNAVAILABLE',
+        retryAfterSeconds: 60,
+        head: run.head,
+      }));
+    });
+  }
 
+  function openServices<Services extends Pick<ApplauseRuntimeServices, 'config'>>(
+    run: RouteRun,
+    open: () => Services,
+  ): Effect.Effect<Services, RequestAnswered> {
+    return Effect.try({ try: open, catch: (error) => error }).pipe(
+      Effect.tap((services) => Effect.sync(() => { run.environment = services.config.environment; })),
+      Effect.catch((error) => unavailable(run, { stage: 'config', error })),
+    );
+  }
+
+  /** The store's answer, traced as `trace`. */
+  function callStore<A>(
+    run: RouteRun,
+    stage: 'read-store' | 'write-store',
+    trace: string,
+    call: () => Promise<A>,
+  ): Effect.Effect<A, RequestAnswered> {
+    return portStep(() => traceOperation(trace, call)).pipe(
+      Effect.catch((error) => unavailable(run, { stage, error })),
+    );
+  }
+
+  /** The success response of a stored answer; one it cannot be built from is unavailable. */
+  function encodeResponse(run: RouteRun, encode: () => Response): Effect.Effect<Response, RequestAnswered> {
+    return Effect.try({ try: encode, catch: (error) => error }).pipe(
+      Effect.catch((error) => unavailable(run, { stage: 'response', error })),
+    );
+  }
+
+  /** The identifier of the request's account, once the site quota admitted it. */
   const requireAccount = Effect.fn('applause.require_account')(function* (
+    run: RouteRun,
     services: ApplauseRuntimeServices,
-    route: Extract<ApplauseRouteName, 'quota' | 'write'>,
     request: Request,
-    head: boolean,
-  ): Effect.fn.Return<AccountResult> {
-    return yield* Effect.gen(function* (): Effect.fn.Return<AccountResult, unknown> {
-      const account = yield* portStep(() => services.authenticateAccount(request));
-      if (!account) {
-        return {
-          ok: false,
-          response: applauseErrorResponse({ status: 401, code: 'UNAUTHORIZED', head }),
-        };
-      }
-      if ('unavailable' in account) {
-        return {
-          ok: false,
-          response: serviceUnavailable(deps, services, route, request.method, account.stage, head, account.reason, account.cause),
-        };
-      }
-      const admitted = yield* portStep(() => services.admitSiteRequest(account.identifier)).pipe(
-        Effect.map((admission) => ({ admission })),
-        Effect.catch((error) => Effect.succeed({ error })),
-      );
-      if ('error' in admitted) {
-        const { error } = admitted;
-        const reason = readInterruption(error) ?? 'store-unavailable';
-        return {
-          ok: false,
-          response: serviceUnavailable(deps, services, route, request.method, 'auth-rate-limit', head, reason, error),
-        };
-      }
-      {
-        const { admission } = admitted;
-        if (!admission.allowed) {
-          report(deps, services, route, request.method, 'auth-rate-limit', 'RATE_LIMITED');
-          return {
-            ok: false,
-            response: applauseErrorResponse({
-              status: 429,
-              code: 'RATE_LIMITED',
-              retryAfterSeconds: admission.retryAfterSeconds,
-              head,
-            }),
-          };
-        }
-      }
-      return { ok: true, identifier: account.identifier };
-    }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((error) => Effect.succeed<AccountResult>({
-        ok: false,
-        response: serviceUnavailable(
-          deps, services, route, request.method, 'authentication', head, 'authentication-failed', error,
-        ),
+  ): Effect.fn.Return<string, RequestAnswered> {
+    const { head } = run;
+    const account = yield* portStep(() => services.authenticateAccount(request)).pipe(
+      Effect.catch((error) => unavailable(run, { stage: 'authentication', reason: 'authentication-failed', error })),
+    );
+    if (!account) return yield* answer(applauseErrorResponse({ status: 401, code: 'UNAUTHORIZED', head }));
+    if ('unavailable' in account) {
+      return yield* unavailable(run, { stage: account.stage, reason: account.reason, error: account.cause });
+    }
+    const admission = yield* portStep(() => services.admitSiteRequest(account.identifier)).pipe(
+      Effect.catch((error) => unavailable(run, {
+        stage: 'auth-rate-limit', reason: readInterruption(error) ?? 'store-unavailable', error,
       })),
     );
+    if (!admission.allowed) {
+      report(run, 'RATE_LIMITED', { stage: 'auth-rate-limit' }, 'warning');
+      return yield* answer(applauseErrorResponse({
+        status: 429,
+        code: 'RATE_LIMITED',
+        retryAfterSeconds: admission.retryAfterSeconds,
+        head,
+      }));
+    }
+    return account.identifier;
   });
 
-  function rankingGet(
-    route: Extract<ApplauseRouteName, 'rankings' | 'weekly-rankings'>,
+  /** Runs a route's steps for one request; the step that answered it early decides its response. */
+  function route<Name extends ApplauseRouteName>(
+    name: Name,
+    span: string,
+    steps: (run: RouteRun, request: Request) => Generator<Effect.Effect<unknown, RequestAnswered>, Response, never>,
+  ): (request: Request, head?: boolean) => Promise<Response> {
+    const respond = Effect.fn(span)(steps);
+    return (request, head = false) => runPromise(
+      respond({ route: name, method: request.method, head, environment: 'invalid' }, request).pipe(
+        Effect.catchTag('ApplauseRequestAnswered', ({ response }) => Effect.succeed(response)),
+      ),
+    );
+  }
+
+  const rankingsGetOf = (
+    name: Extract<ApplauseRouteName, 'rankings' | 'weekly-rankings'>,
+    span: string,
     trace: 'wiki.applause.read_rankings' | 'wiki.applause.read_weekly',
     read: (snapshots: ApplauseRankingSnapshots, asOf: Date) => Promise<RankingSnapshot>,
-  ) {
-    return function* (request: Request, head: boolean) {
-      if (hasQueryParameters(request)) {
-        return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
-      }
-      const services = getServices(deps, deps.getRankingServices, route, request.method, head);
-      if (services instanceof Response) return services;
-      // The snapshot service binds the snapshot to this instant's periods.
-      return yield* portStep(() => traceOperation(trace, () => read(services.rankingSnapshots, deps.now()))).pipe(
-        Effect.map((snapshot) => rankingSnapshotResponse(deps.cdnCacheHeaders, snapshot, deps.now(), head, request)),
-        Effect.catchDefect(Effect.fail),
-        Effect.catch((error) => Effect.sync(() => serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error))),
-      );
-    };
-  }
-
-  const weeklyGetEffect = Effect.fn('applause.weekly_get')(
-    rankingGet('weekly-rankings', 'wiki.applause.read_weekly', (snapshots, asOf) => snapshots.readWeekly(asOf)),
-  );
-  const rankingsGetEffect = Effect.fn('applause.rankings_get')(
-    rankingGet('rankings', 'wiki.applause.read_rankings', (snapshots, asOf) => snapshots.readFull(asOf)),
-  );
-
-  function weeklyGet(request: Request, head = false): Promise<Response> {
-    return runPromise(weeklyGetEffect(request, head));
-  }
-
-  function rankingsGet(request: Request, head = false): Promise<Response> {
-    return runPromise(rankingsGetEffect(request, head));
-  }
-
-  const quotaGetEffect = Effect.fn('applause.quota_get')(function* (request: Request, head: boolean) {
-    const route = 'quota' as const;
-    const parsedRequest = parseApplauseQuotaRequest(request);
-    if (!parsedRequest.ok) {
-      return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
+  ) => route(name, span, function* (run, request) {
+    if (hasQueryParameters(request)) {
+      return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head: run.head });
     }
-    const resolved = getServices(deps, deps.getRuntimeServices, route, request.method, head);
-    if (resolved instanceof Response) return resolved;
-    const services = resolved;
-    const account = yield* requireAccount(services, route, request, head);
-    if (!account.ok) return account.response;
-    return yield* portStep(() => traceOperation('wiki.applause.read_quota', () => services.repository.readQuota(
-      account.identifier,
-      parsedRequest.characterId,
-    ))).pipe(
-      Effect.map((quota) => applauseQuotaResponse(quota, deps.cdnCacheHeaders)),
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((error) => Effect.sync(() => serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error))),
-    );
+    const services = yield* openServices(run, deps.getRankingServices);
+    // The snapshot service binds the snapshot to this instant's periods.
+    const snapshot = yield* callStore(run, 'read-store', trace, () => read(services.rankingSnapshots, deps.now()));
+    return yield* encodeResponse(run, () => (
+      rankingSnapshotResponse(deps.cdnCacheHeaders, snapshot, deps.now(), run.head, request)
+    ));
   });
 
-  function quotaGet(request: Request, head = false): Promise<Response> {
-    return runPromise(quotaGetEffect(request, head));
-  }
+  const quotaGet = route('quota', 'applause.quota_get', function* (run, request) {
+    const parsed = parseApplauseQuotaRequest(request);
+    if (!parsed.ok) return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head: run.head });
+    const services = yield* openServices(run, deps.getRuntimeServices);
+    const identifier = yield* requireAccount(run, services, request);
+    const quota = yield* callStore(run, 'read-store', 'wiki.applause.read_quota', () => (
+      services.repository.readQuota(identifier, parsed.characterId)
+    ));
+    return yield* encodeResponse(run, () => applauseQuotaResponse(quota, deps.cdnCacheHeaders));
+  });
 
-  const postEffect = Effect.fn('applause.post')(function* (request: Request) {
-    const route = 'write' as const;
+  const post = route('write', 'applause.post', function* (run, request) {
     // Browser attestation before body read / Redis: reject cross-origin and
     // header-less scripts without spending parse or Upstash budget.
-    if (!deps.isAttestedBrowserWrite(request)) {
-      return applauseErrorResponse({ status: 403, code: 'FORBIDDEN' });
-    }
-    const resolved = getServices(deps, deps.getRuntimeServices, route, request.method, false);
-    if (resolved instanceof Response) return resolved;
-    const services = resolved;
-    const account = yield* requireAccount(services, route, request, false);
-    if (!account.ok) return account.response;
+    if (!deps.isAttestedBrowserWrite(request)) return applauseErrorResponse({ status: 403, code: 'FORBIDDEN' });
+    const services = yield* openServices(run, deps.getRuntimeServices);
+    const identifier = yield* requireAccount(run, services, request);
     const appliedAt = deps.now();
     const parsed = yield* parseApplausePostRequest(request);
-    if (!parsed.ok) {
-      return applauseErrorResponse({ status: parsed.status, code: parsed.code });
-    }
-    if (!Number.isFinite(appliedAt.getTime())) {
-      return serviceUnavailable(deps, services, route, request.method, 'write-store');
-    }
+    if (!parsed.ok) return applauseErrorResponse({ status: parsed.status, code: parsed.code });
 
     const periods = getBeijingPeriods(appliedAt);
-    return yield* Effect.gen(function* () {
-      const result = yield* portStep(() => traceOperation('wiki.applause.apply', () => services.repository.apply(
-        parsed.value.increments, periods, account.identifier,
-      )));
-      if (result.kind === 'global-rate-limited') {
-        const seconds = Math.min(60, Math.max(1, Math.ceil(result.retryAfterMs / 1_000)));
-        report(deps, services, route, request.method, 'write-limit', 'SERVICE_UNAVAILABLE');
-        return applauseErrorResponse({
-          status: 503,
-          code: 'SERVICE_UNAVAILABLE',
-          retryAfterSeconds: seconds,
-        });
-      }
-      if (result.kind === 'quota-rate-limited') {
-        report(deps, services, route, request.method, 'write-limit', 'RATE_LIMITED');
-        return applauseErrorResponse({
-          status: 429,
-          code: 'RATE_LIMITED',
-          quota: result.quota,
-        });
-      }
-      return applausePostSuccessResponse(
-        applausePostResponseCodec.encode({
-          appliedAt: appliedAt.toISOString(),
-          timezone: 'Asia/Shanghai',
-          periods,
-          applied: result.applied,
-        }),
-        result.quota,
-      );
-    }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((error) => Effect.sync(() => serviceUnavailable(deps, services, route, request.method, 'write-store', false, undefined, error))),
-    );
+    const result = yield* callStore(run, 'write-store', 'wiki.applause.apply', () => (
+      services.repository.apply(parsed.value.increments, periods, identifier)
+    ));
+    if (result.kind === 'global-rate-limited') {
+      report(run, 'SERVICE_UNAVAILABLE', { stage: 'write-limit' }, 'warning');
+      return applauseErrorResponse({
+        status: 503,
+        code: 'SERVICE_UNAVAILABLE',
+        retryAfterSeconds: Math.min(60, Math.max(1, Math.ceil(result.retryAfterMs / 1_000))),
+      });
+    }
+    if (result.kind === 'quota-rate-limited') {
+      report(run, 'RATE_LIMITED', { stage: 'write-limit' }, 'warning');
+      return applauseErrorResponse({ status: 429, code: 'RATE_LIMITED', quota: result.quota });
+    }
+    return yield* encodeResponse(run, () => applausePostSuccessResponse(
+      applausePostResponseCodec.encode({
+        appliedAt: appliedAt.toISOString(),
+        timezone: 'Asia/Shanghai',
+        periods,
+        applied: result.applied,
+      }),
+      result.quota,
+    ));
   });
 
-  function post(request: Request): Promise<Response> {
-    return runPromise(postEffect(request));
-  }
-
-  return { weeklyGet, rankingsGet, quotaGet, post };
+  return {
+    weeklyGet: rankingsGetOf('weekly-rankings', 'applause.weekly_get', 'wiki.applause.read_weekly', (snapshots, asOf) => (
+      snapshots.readWeekly(asOf)
+    )),
+    rankingsGet: rankingsGetOf('rankings', 'applause.rankings_get', 'wiki.applause.read_rankings', (snapshots, asOf) => (
+      snapshots.readFull(asOf)
+    )),
+    quotaGet,
+    post: (request: Request) => post(request),
+  };
 }
 
 export function applauseMethodNotAllowed(

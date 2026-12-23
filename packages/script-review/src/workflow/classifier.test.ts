@@ -176,24 +176,24 @@ describe('Script Review risk classifier contract', () => {
   });
 
   it.each([
-    ['a missing answer', (answers: unknown[]) => answers.slice(1)],
-    ['a duplicate answer', (answers: unknown[]) => [...answers.slice(1), answers[1]]],
-    ['an unknown question', (answers: unknown[]) => [...answers.slice(1), { name: 'other', type: 'predicate', probability: 0 }]],
-    ['an unnamed answer', (answers: unknown[]) => [...answers.slice(1), { name: null, type: 'predicate', probability: 0 }]],
-    ['a probability above 1', (answers: unknown[]) => [...answers.slice(1), { name: 'remote_code', type: 'predicate', probability: 1.5 }]],
-    ['another answer type', (answers: unknown[]) => [
+    ['a missing answer', 'question_unanswered', (answers: unknown[]) => answers.slice(1)],
+    ['a duplicate answer', 'question_unexpected', (answers: unknown[]) => [...answers.slice(1), answers[1]]],
+    ['an unknown question', 'question_unexpected', (answers: unknown[]) => [...answers.slice(1), { name: 'other', type: 'predicate', probability: 0 }]],
+    ['an unnamed answer', 'question_unexpected', (answers: unknown[]) => [...answers.slice(1), { name: null, type: 'predicate', probability: 0 }]],
+    ['a probability above 1', 'response_malformed', (answers: unknown[]) => [...answers.slice(1), { name: 'remote_code', type: 'predicate', probability: 1.5 }]],
+    ['another answer type', 'response_malformed', (answers: unknown[]) => [
       ...answers.slice(1),
       { name: 'remote_code', type: 'score', score: 0, confidence: 1, probabilities: [] },
     ]],
-  ])('throws on %s so the core retries', (_case, edit) => {
+  ] as const)('throws on %s so the core retries', (_case, reason, edit) => {
     const body = response([0, 0, 0, 0, 0, 0]);
 
-    expect(() => decodeScriptReviewDecisions({ ...body, answers: edit(body.answers) })).toThrow();
+    expect(() => decodeScriptReviewDecisions({ ...body, answers: edit(body.answers) }))
+      .toThrow(expect.objectContaining({ reason }));
   });
 
   it('throws on a body that is not a Decisions response', () => {
-    expect(() => decodeScriptReviewDecisions({ result: response([0, 0, 0, 0, 0, 0]), success: true })).toThrow(
-      'The risk classifier response is malformed',
-    );
+    expect(() => decodeScriptReviewDecisions({ result: response([0, 0, 0, 0, 0, 0]), success: true }))
+      .toThrow(expect.objectContaining({ reason: 'response_malformed', cause: expect.anything() }));
   });
 });

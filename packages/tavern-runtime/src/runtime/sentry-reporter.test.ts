@@ -212,9 +212,9 @@ describe('Tavern Sentry reporter', () => {
   });
 
   it('names the Effect operation a failure left as its stage when it carries no diagnostic', async () => {
-    const { recordFailureSpans } = await import('@daoyuan/effect-kit/failure-spans');
+    const { recordFailureRun } = await import('@daoyuan/effect-kit/failure-run');
     const error = new Error('The frame never answered');
-    recordFailureSpans(error, ['tavern.connect-frame', 'tavern.open-session']);
+    recordFailureRun(error, { kind: 'failure', spans: ['tavern.connect-frame', 'tavern.open-session'] });
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
 
@@ -408,12 +408,15 @@ describe('Tavern Sentry reporter', () => {
     vi.spyOn(BrowserClient.prototype, method).mockImplementationOnce(() => {
       throw new Error('SDK unavailable');
     });
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
     expect(() => send(reporter, 'bootstrap', new Error('failed capture')))
       .not.toThrow();
     await vi.dynamicImportSettled();
     await delivery.client!.flush(1_000);
+    // A reporter that never loaded says so; a failed capture was already logged with its failure.
+    expect(consoleWarn).toHaveBeenCalledTimes(method === 'init' ? 1 : 0);
 
     send(reporter, 'bootstrap', new Error('recovered'));
     await waitForMessages(['recovered']);

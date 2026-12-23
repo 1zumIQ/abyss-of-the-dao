@@ -192,7 +192,10 @@ export function helperSavesCurrentCard(
   let byAvatar: boolean | undefined;
   try {
     byAvatar = readTavernHelperKeysByAvatar(frame);
-  } catch { return undefined; }
+  } catch {
+    // The version is unknown, as documented above.
+    return undefined;
+  }
   if (byAvatar !== false) return byAvatar;
   return typeof character.name === 'string' && `${character.name}.png` === avatar;
 }
@@ -328,6 +331,7 @@ export function isExactPersistedJson(value: unknown): boolean {
   try {
     return exact(value, 0);
   } catch {
+    // A value whose fields throw is not plain data, so the caller serializes it instead.
     return false;
   }
 }
@@ -867,7 +871,9 @@ export function parseCharacterWorldbookBindings(
 ): CharacterWorldbookBindings {
   const result = characterWorldbookBindingsSchema.safeParse(input);
   if (!result.success) {
-    throw new WorkshopTavernHostError('character-bindings-invalid', 'Workshop character bindings are invalid');
+    throw new WorkshopTavernHostError(
+      'character-bindings-invalid', 'Workshop character bindings are invalid', { cause: result.error },
+    );
   }
   return result.data;
 }
@@ -1484,7 +1490,9 @@ export function readTavernHelperScopeScriptIds(frame: TavernFrame): Readonly<{
 function decodePersistedWorldbookNames(input: unknown): readonly string[] {
   const responseResult = persistedWorldbookNamesResponseSchema.safeParse(input);
   if (!responseResult.success) {
-    throw new WorkshopTavernHostError('settings-response-invalid', 'SillyTavern settings persistence was not confirmed');
+    throw new WorkshopTavernHostError(
+      'settings-response-invalid', 'SillyTavern settings persistence was not confirmed', { cause: responseResult.error },
+    );
   }
   const response = responseResult.data;
   return Object.freeze([...response.world_names]);
@@ -1533,7 +1541,9 @@ export function decodePersistedCharLore(input: unknown): readonly unknown[] {
   }
   const settingsResult = persistedCharacterBindingsSchema.safeParse(decoded);
   if (!settingsResult.success) {
-    throw new WorkshopTavernHostError('settings-response-invalid', 'SillyTavern settings persistence was not confirmed');
+    throw new WorkshopTavernHostError(
+      'settings-response-invalid', 'SillyTavern settings persistence was not confirmed', { cause: settingsResult.error },
+    );
   }
   return settingsResult.data.world_info_settings.world_info.charLore ?? [];
 }
@@ -1554,7 +1564,9 @@ export function additionalBindingsFromRows(charLore: readonly unknown[], charact
   if (matches.length === 0) return Object.freeze([]);
   const binding = persistedCharacterBindingSchema.safeParse(matches[0]);
   if (!binding.success) {
-    throw new WorkshopTavernHostError('character-bindings-invalid', 'SillyTavern settings persistence was not confirmed');
+    throw new WorkshopTavernHostError(
+      'character-bindings-invalid', 'SillyTavern settings persistence was not confirmed', { cause: binding.error },
+    );
   }
   return Object.freeze([...(binding.data.extraBooks ?? [])]);
 }

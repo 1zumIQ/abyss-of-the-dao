@@ -2,6 +2,7 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -64,7 +65,7 @@ export function createWorkshopCleanupOutboxReconciler(delivery: WorkshopCleanupO
           if (budget?.aborted) return Effect.succeed(null);
           return publishWorkshopCleanupOutboxRowEffect(delivery, row, environment, now).pipe(
             Effect.as<ReconciliationResult>(Object.freeze({ sent: true, row })),
-            Effect.catchDefect(Effect.fail),
+            failWithRecordedDefects,
             Effect.catch((error) => Effect.sync((): ReconciliationResult => {
               delivery.reportFailure(error, {
                 boundary: 'scheduled',

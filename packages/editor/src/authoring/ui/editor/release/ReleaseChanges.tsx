@@ -1,11 +1,14 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { useMemo, useState } from 'react';
 
+import { AuthoringFailureReport } from '../../components/AuthoringFailureReport';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
+import { retryRead } from '../data/retry-read';
 import type { useDraftDiffProjection } from '../data/release-data';
 import {
   RELEASE_CHANGE_CATEGORY_IDS,
@@ -96,13 +99,13 @@ export function ReleaseChanges({
     : translateCopy('versionsubmissionworkspace.firstPublication');
 
   let state: string | null = null;
-  let stateWarning = false;
+  let unavailable = false;
   if (projectionRevision === null) {
     state = translateCopy('versionsubmissionworkspace.saveToViewTheLatestDiff');
   } else if (!diff && diffState.isLoading) {
     state = translateCopy('versionsubmissionworkspace.generatingVersionDiff');
   } else if (!diff) {
-    stateWarning = true;
+    unavailable = true;
     state = diffState.error instanceof WorkshopDataError
       && (diffState.error.status === 404 || diffState.error.status === 422)
       ? translateCopy('versionsubmissionworkspace.theDiffCouldNotBeGeneratedCheckTheDraft')
@@ -158,7 +161,17 @@ export function ReleaseChanges({
             ) : null}
           </div>
           {state !== null ? (
-            <p className="c-hint c-changes__more" data-tone={stateWarning ? 'warning' : undefined} role="status">{state}</p>
+            <div className="c-hint c-changes__more" data-tone={unavailable ? 'warning' : undefined} role="status">
+              <p>{state}</p>
+              {unavailable ? (
+                <>
+                  <AuthoringFailureReport error={diffState.error} operation="get_draft_diff" />
+                  <Button disabled={diffState.isValidating} onClick={() => { retryRead(() => diffState.mutate()); }} size="sm" type="button" variant="link">
+                    {translateCopy('commonrelationshortcut.retry')}
+                  </Button>
+                </>
+              ) : null}
+            </div>
           ) : category && category.rows.length === 0 ? (
             <p className="c-hint c-changes__more">{translateCopy('releasechanges.none')}</p>
           ) : category ? (

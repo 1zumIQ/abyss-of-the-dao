@@ -108,6 +108,7 @@ describe('catalog requests', () => {
     // One record per 503, naming the kind of value that was unusable.
     expect(answered()).toEqual([{
       event: 'wiki_dataset_unavailable',
+      app: 'wiki',
       failureId: 'failure-2',
       method: 'GET',
       path: '/changelog',

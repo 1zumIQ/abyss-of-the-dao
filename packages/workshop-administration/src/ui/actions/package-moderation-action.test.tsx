@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { workshopDataMismatch } from '@daoyuan/workshop-client/data';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -338,7 +339,7 @@ describe('PackageModerationAction outcomes', () => {
 
   it('keeps a committed result when the projection refresh fails', async () => {
     mocks.sendMutation.mockResolvedValueOnce(packageOutcome());
-    mocks.readModelChanged.mockRejectedValueOnce(new Error('refresh unavailable'));
+    mocks.readModelChanged.mockRejectedValueOnce(workshopDataMismatch('refresh unavailable', { subsystem: 'administration', operation: 'list_packages' }));
     renderAction();
     openAndFill();
 

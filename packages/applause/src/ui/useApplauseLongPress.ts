@@ -2,7 +2,7 @@
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   useCallback,
@@ -133,23 +133,14 @@ function tryVibrate(durationMs: number, input: ActiveInput | undefined): void {
   }
 }
 
+/** `useApplauseAuthorization` settles every sign-in to a boolean, so only `onSettled` itself can fail here. */
 function resolveAuthorization(
   authorize: () => boolean | Promise<boolean>,
   onSettled: (authorized: boolean) => void,
 ): void {
-  try {
-    const result = authorize();
-    if (typeof result === 'boolean') {
-      onSettled(result);
-      return;
-    }
-    void runPromise(Effect.match(awaitPort(result), {
-      onSuccess: onSettled,
-      onFailure: () => onSettled(false),
-    }));
-  } catch {
-    onSettled(false);
-  }
+  const result = authorize();
+  if (typeof result === 'boolean') onSettled(result);
+  else fork(Effect.map(awaitPort(result), onSettled));
 }
 
 export function useApplauseLongPress({

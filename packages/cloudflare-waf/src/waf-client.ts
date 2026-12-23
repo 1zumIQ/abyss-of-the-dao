@@ -1,8 +1,9 @@
-import { execFile } from 'node:child_process';
+import { execFile, type ExecFileException } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
@@ -10,7 +11,7 @@ import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
-  assertCloudflareRulesSucceeded,
+  cloudflareRulesErrorDetails,
   cloudflareRulesService,
   cloudflareRulesResponseSchema,
   readCloudflareRuleset,
@@ -34,7 +35,15 @@ const wranglerTokenSchema = z.object({
   value: z.string().min(1).optional(),
 });
 
-/** Reads the token of the workspace's Wrangler login; `environment` replaces the inherited one. */
+/** How a child process ended: its system error code, signal or exit code. */
+function commandEnd({ code, signal }: ExecFileException): string {
+  return signal ? `terminated by ${signal}` : typeof code === 'number' ? `exit code ${code}` : code ?? 'unknown';
+}
+
+/**
+ * Reads the token of the workspace's Wrangler login; `environment` replaces the
+ * inherited one. A failure keeps no output of Wrangler, which can hold the token.
+ */
 export function readWranglerAuthToken(
   packageFilter: string,
   environment?: Readonly<Record<string, string | undefined>>,
@@ -44,10 +53,13 @@ export function readWranglerAuthToken(
       'pnpm',
       ['--filter', packageFilter, 'exec', 'wrangler', 'auth', 'token', '--json'],
       { cwd: repoRoot, ...(environment ? { env: { ...environment } as NodeJS.ProcessEnv } : {}) },
-    ));
+    ), (error) => new Error(`Unable to read Wrangler auth token (${commandEnd(error as ExecFileException)})`));
     const parsed = yield* Effect.try({
       try: () => wranglerTokenSchema.parse(JSON.parse(stdout) as unknown),
-      catch: (error) => error,
+      // oxlint-disable-next-line daoyuan-errors/map-error-keeps-cause -- A JSON parse error quotes its input, which can be the token.
+      catch: (error) => new Error(
+        `Unable to read Wrangler auth token: its output is ${error instanceof SyntaxError ? 'not JSON' : 'not a token record'}`,
+      ),
     });
     const token = parsed.token ?? parsed.value;
     if (!token) {
@@ -86,21 +98,26 @@ export function createCloudflareWafClient(
     `/zones/${zoneId}/rulesets/phases/${phase}/entrypoint`
   );
 
-  const write = (phase: CloudflareWafPhase, pathname: string, method: string, body: unknown) => run(
+  const write = (phase: CloudflareWafPhase, pathname: string, method: string, body: unknown) => runPromise(
     cloudflareRulesRequest(token, cloudflareRulesService(phase), pathname, { method, body: JSON.stringify(body) }).pipe(
-      Effect.map((response) => assertCloudflareRulesSucceeded(response.body, cloudflareRulesService(phase))),
+      Effect.asVoid,
     ),
   );
 
   return {
-    readPhase: (phase) => run(cloudflareRulesRequest(
+    readPhase: (phase) => runPromise(cloudflareRulesRequest(
       token,
       cloudflareRulesService(phase),
       entrypointPath(phase),
       { method: 'GET' },
-    ).pipe(Effect.map((response) => (
-      response.status === 404 ? null : readCloudflareRuleset(response.body, cloudflareRulesService(phase))
-    )))),
+    ).pipe(
+      Effect.flatMap((body) => Effect.try({
+        try: () => readCloudflareRuleset(body, cloudflareRulesService(phase)),
+        catch: (cause) => cause,
+      })),
+      // A phase without rules has no entrypoint ruleset yet.
+      Effect.catchIf((error) => error instanceof CloudflareRulesRefused && error.status === 404, () => Effect.succeed(null)),
+    )),
     createPhase: (phase, rules) => write(
       phase,
       entrypointPath(phase),
@@ -122,17 +139,18 @@ export function createCloudflareWafClient(
   };
 }
 
-/** Runs one request for a Promise method of the client; a throwing decoder rejects it as raised. */
-function run<A>(effect: Effect.Effect<A, unknown>): Promise<A> {
-  return runPromise(effect.pipe(Effect.catchDefect(Effect.fail)));
-}
+/** Cloudflare answered in its own format that it did not do what was asked. */
+class CloudflareRulesRefused extends Data.TaggedError('CloudflareRulesRefused')<{
+  readonly status: number;
+  readonly message: string;
+}> {}
 
 const cloudflareRulesRequest = Effect.fn('cloudflare-waf.request')(function* (
   token: Promise<string>,
   service: string,
   pathname: string,
   init: RequestInit,
-): Effect.fn.Return<{ status: number; body: CloudflareRulesResponse }, unknown> {
+): Effect.fn.Return<CloudflareRulesResponse, unknown> {
   const authorization = yield* awaitPort(token);
   const response = yield* portStep(() => fetch(`${CLOUDFLARE_API_ORIGIN}${pathname}`, {
     ...init,
@@ -149,9 +167,11 @@ const cloudflareRulesRequest = Effect.fn('cloudflare-waf.request')(function* (
       { cause: error },
     ),
   });
-  if (!response.ok && response.status !== 404) {
-    assertCloudflareRulesSucceeded(body, service);
-    return yield* Effect.fail(new Error(`${service} request failed (${response.status})`));
+  if (!response.ok || !body.success) {
+    return yield* Effect.fail(new CloudflareRulesRefused({
+      status: response.status,
+      message: `${service} request failed (${response.status})${cloudflareRulesErrorDetails(body)}`,
+    }));
   }
-  return { status: response.status, body };
+  return body;
 });

@@ -93,13 +93,13 @@ export const takeDownWikiEntry = Effect.fn('wiki-authoring.take-down-wiki-entry'
   const entryDocuments = Effect.fn('wiki-authoring.takedown-entry-documents')(function* (
     manifestKey: string,
   ): Effect.fn.Return<readonly string[] | null, unknown> {
-    const manifest = yield* requireStored(store, manifestKey, wikiDatasetManifestCodec, 'takedown');
+    const manifest = yield* requireStored(store, manifestKey, wikiDatasetManifestCodec);
     const summary = manifest.entries.find(({ id }) => id === entryId);
     return summary === undefined ? null : entryDocumentKeys(summary);
   });
 
   // Nothing is deleted while the catalog in service lists the entry.
-  const currentCatalog = yield* requireStored(store, current, wikiCatalogCodec, 'takedown');
+  const currentCatalog = yield* requireStored(store, current, wikiCatalogCodec);
   const currentManifestKey = manifestKeyOf(currentCatalog);
   if (currentManifestKey !== null && (yield* entryDocuments(currentManifestKey)) !== null) {
     return yield* Effect.fail(new WikiTakedownRefusedError(entry));
@@ -117,7 +117,7 @@ export const takeDownWikiEntry = Effect.fn('wiki-authoring.take-down-wiki-entry'
   const storedKeys = yield* listStoredKeys(store);
   for (const { name } of storedKeys) {
     if (name === current || parseWikiDatasetKey(name)?.kind !== 'catalog') continue;
-    const catalog = yield* requireStored(store, name, wikiCatalogCodec, 'takedown');
+    const catalog = yield* requireStored(store, name, wikiCatalogCodec);
     const manifestKey = manifestKeyOf(catalog);
     if (manifestKey !== null && !listings.has(manifestKey)) {
       listings.set(manifestKey, (yield* portStep(() => store.get(manifestKey))) === null ? [] : (yield* entryDocuments(manifestKey)));

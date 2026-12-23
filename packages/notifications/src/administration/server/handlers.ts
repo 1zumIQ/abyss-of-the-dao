@@ -39,6 +39,7 @@ import {
 import * as Effect from 'effect/Effect';
 import type { z } from 'zod';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
@@ -235,7 +236,7 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
     });
     return runPromise(handled.pipe(
       // A throw from a decoder or a dependency is reported like a rejected call.
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => projectFailure(error, request, operation, subject()))),
     ));
   }

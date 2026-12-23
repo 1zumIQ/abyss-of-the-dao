@@ -12,6 +12,7 @@ import ConflictDialog from './ConflictDialog.vue';
 import SaveDialog from './SaveDialog.vue';
 import CharacterCreatorApp from './CharacterCreatorApp.vue';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
+import { OPENING_PARAGRAPH_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
 import { createOpeningDraft, type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { encodeOpeningDirectoryBridgeMessage, openingDirectoryBridgeMessageSchemaV1 } from '@daoyuan/domain/opening/bridge';
 import { invalidateRegionalAvailability, recordRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
@@ -101,6 +102,20 @@ describe('character creator accessible controls', () => {
     fireEvent.input(view.getByLabelText('熟练度（%）'), { target: { value: '0' } });
     fireEvent.click(view.getByRole('button', { name: '添加' })); await nextTick();
     expect(save).toHaveBeenCalledWith({ name: '归元诀', description: '凝气归元。', proficiency: 0 });
+  });
+
+  it.each([
+    { kind: 'technique', item: { name: '归元诀', description: '', proficiency: 120 }, field: null },
+    { kind: 'fortune', item: { name: '剑骨', description: '炁'.repeat(OPENING_PARAGRAPH_MAX_LENGTH + 1) }, field: 'Fortune effect' },
+    { kind: 'companion', item: { name: '明月', race: '狐'.repeat(OPENING_PARAGRAPH_MAX_LENGTH + 1) }, field: 'Race' },
+  ] as const)('names the $kind field to correct without its value', async ({ kind, item, field }) => {
+    enableDialogs();
+    const save = vi.fn();
+    const view = render(ItemEditorDialog, { kind, title: '编辑', item, onSave: save });
+    fireEvent.submit(view.getByRole('dialog').querySelector('form')!); await nextTick();
+    expect(view.getByRole('alert').textContent?.trim()).toBe(field === null ? ccText('Proficiency must be between 0 and 100.')
+      : ccText('Correct {field}: {reason}', { field: ccText(field), reason: ccText('contentTooLong') }));
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('defaults every conflict to keeping current and commits explicit replacements together', async () => {
@@ -201,6 +216,7 @@ describe('character creator preset connection', () => {
   });
 
   it('reopens a fresh document after an unanswered handshake and displays the recovered presets', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
     const view = renderConnected();
     const name = view.getByRole('textbox', { name: ccText('Name') });
@@ -219,6 +235,7 @@ describe('character creator preset connection', () => {
     view.timers.advance(1);
     await nextTick();
     expect(view.getByText(ccText('The preset directory is temporarily unavailable. Try again later.'))).toBeTruthy();
+    expect(reported).toHaveBeenCalledOnce();
     expect(dead.isConnected).toBe(false);
     await closePicker();
     expect(name).toHaveProperty('value', '青禾');
@@ -1033,6 +1050,22 @@ describe('character creator fixed first turn corrections', () => {
     const alert = view.getByRole('alert').textContent;
     expect(alert).toContain(ccText('Scene and opening'));
     expect(alert).toContain(ccText('fixedOpeningFormat'));
+  });
+
+  it.each([
+    ['one preset', (preset: object) => ({ schemaVersion: 1, data: preset })],
+    ['a preset collection', (preset: object) => ({ schemaVersion: 1, data: { presets: [preset] } })],
+  ])('names the section and rule that stop %s from being imported', async (_, envelope) => {
+    enableDialogs();
+    const host = { target: null, legacyPresets: () => ({ presets: [], warning: null }), rawDraft: () => null, rawLegacyPresets: () => null };
+    const view = render(SaveDialog, { draft: createOpeningDraft(), host, disabled: false, hasError: false });
+    const preset = { entryId: 'entry_00000000-0000-7000-8000-000000000004', displayName: '破损预设', scope: 'partial', values: { opening: pastedFirstTurn().opening } };
+    const file = new File([JSON.stringify(envelope(preset))], 'preset.json', { type: 'application/json' });
+    fireEvent.change(view.getByLabelText(ccText('Select JSON file')), { target: { files: [file] } });
+    const alert = (await view.findByRole('alert')).textContent;
+    expect(alert).toContain(ccText('Scene and opening'));
+    expect(alert).toContain(ccText('fixedOpeningFormat'));
+    expect(alert).not.toContain('traveler');
   });
 
   it('prefills a preset name the preset contract accepts from a long or unnormalized protagonist name', async () => {

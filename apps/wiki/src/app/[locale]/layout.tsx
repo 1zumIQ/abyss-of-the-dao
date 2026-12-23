@@ -17,7 +17,7 @@ import { WikiMobileShell } from '../composition/WikiMobileShell';
 import { WikiScrollbarCompatibility } from '../composition/WikiScrollbarCompatibility';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { WikiPlatformAnalytics } from '#wiki/provider/analytics';
-import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
+import { servesAgentKnowledge } from '@/platform/publishing/server/agent-output';
 import { WikiAgentKnowledgeWebMcp } from '@daoyuan/publishing/agent-knowledge/ui';
 import { WIKI_SITE_NAME, wikiOpenGraphSite } from '@/platform/publishing/metadata';
 import { messages } from '../composition/route-messages';
@@ -75,11 +75,7 @@ export default function RootLayout({
     const locale = parseLocale((yield* portStep(() => params)).locale);
     if (!locale) notFound();
 
-    let agentKnowledgeEnabled = false;
-    try {
-      agentKnowledgeEnabled = isAgentFriendlyEnabled(process.env);
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Invalid configuration must fail closed instead of exposing Agent tools.
-    } catch {}
+    const agentKnowledgeEnabled = servesAgentKnowledge();
 
     return (
       <html

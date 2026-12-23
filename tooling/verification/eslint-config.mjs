@@ -98,6 +98,7 @@ export default [
       'packages/*/testing/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
       'packages/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
       'packages/*/generated/**/*.{js,mjs,ts,mts,cts}',
+      'packages/config/*.ts',
       'tooling/*/**/*.{js,mjs,ts,mts,cts}',
     ],
     ignores: ['**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}', '**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}'],
@@ -122,7 +123,6 @@ export default [
       '**/*.test.{ts,tsx,mts,cts}',
       'apps/wiki/src/app/cloudflare-worker.ts',
       'apps/check-ip/src/app/cloudflare-worker.ts',
-      'apps/notification-worker/src/cloudflare-worker.ts',
     ],
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: projectRoot } },
   },
@@ -219,6 +219,16 @@ export default [
         projectService: false,
         tsconfigRootDir: projectRoot,
         project: ['./apps/wiki/tsconfig.cloudflare.json'],
+      },
+    },
+  },
+  {
+    files: ['apps/check-ip/src/app/cloudflare-worker.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        tsconfigRootDir: projectRoot,
+        project: ['./apps/check-ip/tsconfig.cloudflare.json'],
       },
     },
   },

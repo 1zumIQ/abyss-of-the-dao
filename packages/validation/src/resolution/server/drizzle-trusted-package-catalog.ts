@@ -243,29 +243,30 @@ function groupCatalogRecords(
   };
 }
 
-const integrityFailure = <A, R>(effect: Effect.Effect<A, unknown, R>) => effect.pipe(
-  Effect.catchDefect(Effect.fail),
-  Effect.catch((error) => Effect.fail(error instanceof WorkshopTrustedPackageCatalogIntegrityError
+/** Projects rows a statement returned. Only rows can break the catalog's integrity; a failed statement keeps its own error. */
+const projectRows = <A>(project: () => A) => Effect.try({
+  try: project,
+  catch: (error) => (error instanceof WorkshopTrustedPackageCatalogIntegrityError
     ? error
-    : new WorkshopTrustedPackageCatalogIntegrityError({ cause: error }))),
-);
+    : new WorkshopTrustedPackageCatalogIntegrityError({ cause: error })),
+});
 
 /** Reads every catalog row in one statement and so one MVCC snapshot. */
 const loadCompleteRecords = Effect.fn('validation.load-catalog')(function* (
   transaction: WorkshopDatabaseTransaction,
   identity: SQL<string> = sql`''`,
 ) {
-  return yield* integrityFailure(Effect.gen(function* () {
-    // Every bounded subquery and the optional cache identity share this SQL
-    // statement's MVCC snapshot, including under Read Committed.
-    const [rows] = yield* awaitPort(transaction.select({
-      identity,
-      packages: packageRows,
-      ...releaseFactRows(),
-    }).from(sql`(select 1) as catalog_snapshot`));
+  // Every bounded subquery and the optional cache identity share this SQL
+  // statement's MVCC snapshot, including under Read Committed.
+  const [rows] = yield* awaitPort(transaction.select({
+    identity,
+    packages: packageRows,
+    ...releaseFactRows(),
+  }).from(sql`(select 1) as catalog_snapshot`));
+  return yield* projectRows(() => {
     requireWithinLimits(rows);
     return groupCatalogRecords(rows.identity, rows.packages, rows.releases, projectReleaseFacts(rows));
-  }));
+  });
 });
 
 /**
@@ -278,48 +279,42 @@ const loadRecordsReusing = Effect.fn('validation.load-catalog-reusing')(function
   transaction: WorkshopDatabaseTransaction,
   known: WorkshopCatalogReleaseFactsById,
 ) {
-  const current = yield* integrityFailure(Effect.gen(function* () {
-    const [rows] = yield* awaitPort(transaction.select({
-      identity: catalogIdentity,
-      packages: packageRows,
-      releases: aggregateRows<JsonDates<ReleaseStateRow>>(sql`
-        select release_id as "releaseId", package_record_id as "packageRecordId",
-          yanked_at as "yankedAt"
-        from ${workshopPackageReleases}
-        order by package_record_id, published_at, release_id
-        limit ${WORKSHOP_TRUSTED_CATALOG_LIMITS.releases + 1}
-      `),
-    }).from(sql`(select 1) as catalog_state`));
-    requireWithinLimits({ packages: rows.packages, releases: rows.releases });
-    return rows;
-  }));
+  const [current] = yield* awaitPort(transaction.select({
+    identity: catalogIdentity,
+    packages: packageRows,
+    releases: aggregateRows<JsonDates<ReleaseStateRow>>(sql`
+      select release_id as "releaseId", package_record_id as "packageRecordId",
+        yanked_at as "yankedAt"
+      from ${workshopPackageReleases}
+      order by package_record_id, published_at, release_id
+      limit ${WORKSHOP_TRUSTED_CATALOG_LIMITS.releases + 1}
+    `),
+  }).from(sql`(select 1) as catalog_state`));
+  yield* projectRows(() => requireWithinLimits({ packages: current.packages, releases: current.releases }));
   const unknownReleaseIds = current.releases
     .filter(({ releaseId }) => !known.has(releaseId))
     .map(({ releaseId }) => releaseId);
   if (unknownReleaseIds.length === 0) {
-    return yield* integrityFailure(Effect.sync(() => groupCatalogRecords(
+    return yield* projectRows(() => groupCatalogRecords(
       current.identity, current.packages, current.releases, known,
-    )));
+    ));
   }
   if (unknownReleaseIds.length > MAX_REUSED_CATALOG_NEW_RELEASES) {
     return yield* loadCompleteRecords(transaction, catalogIdentity);
   }
-  const added = yield* integrityFailure(Effect.gen(function* () {
-    const [rows] = yield* awaitPort(transaction.select({
-      identity: catalogIdentity,
-      ...releaseFactRows(unknownReleaseIds),
-    }).from(sql`(select 1) as catalog_release_facts`));
-    return rows;
-  }));
+  const [added] = yield* awaitPort(transaction.select({
+    identity: catalogIdentity,
+    ...releaseFactRows(unknownReleaseIds),
+  }).from(sql`(select 1) as catalog_release_facts`));
   if (added.identity !== current.identity) {
     return yield* loadCompleteRecords(transaction, catalogIdentity);
   }
-  return yield* integrityFailure(Effect.sync(() => groupCatalogRecords(
+  return yield* projectRows(() => groupCatalogRecords(
     current.identity,
     current.packages,
     current.releases,
     new Map([...known, ...projectReleaseFacts(added)]),
-  )));
+  ));
 });
 
 /**

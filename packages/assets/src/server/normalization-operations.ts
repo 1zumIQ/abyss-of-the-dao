@@ -27,10 +27,12 @@ import {
 } from '@daoyuan/blob/workshop';
 import { v7 as uuidV7 } from 'uuid';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import {
+  failWhenAborted,
   workshopAssetCallWithin,
   workshopAssetWorkWithDeadlineSignal,
 } from './deadline';
@@ -45,6 +47,7 @@ import {
   deferCommittedCleanupOutbox,
   imagePersistenceStep,
   runCommittedImageMutation,
+  settleAfterFailure,
   type AssetRequestOptions,
 } from './operation-primitives';
 import type {
@@ -101,7 +104,7 @@ type WorkshopImageNormalizationBlobPort = Readonly<{
 
 /**
  * Names one lifecycle stage for tracing and failure phases; must keep the
- * operation's outcome. A throw inside the stage reaches it as a failure.
+ * operation's outcome.
  */
 type WorkshopImageNormalizationStageRunner = <Result>(
   stage: WorkshopImageNormalizationStage,
@@ -119,16 +122,6 @@ type WorkshopImageNormalizationStage =
   | 'image_intent_rejection'
   | 'image_failure_settlement';
 
-/**
- * Receives a failure that a later settlement failure replaced as the thrown
- * error, so the original cause is not lost. It must not throw.
- */
-export type WorkshopImageSupersededFailureReporter = (
-  primary: unknown,
-  settlement: WorkshopImageNormalizationStage,
-  request: Request,
-) => void;
-
 const runUntracedStage: WorkshopImageNormalizationStageRunner = (_stage, operation) => operation;
 
 type CreateWorkshopImageNormalizationOperationsOptions<Transaction> = AssetRequestOptions<Transaction> & Readonly<{
@@ -138,7 +131,6 @@ type CreateWorkshopImageNormalizationOperationsOptions<Transaction> = AssetReque
   normalizeImage: WorkshopImageNormalizer;
   normalizationComputeTimeoutMs?: number;
   runStage?: WorkshopImageNormalizationStageRunner;
-  reportSupersededFailure?: WorkshopImageSupersededFailureReporter;
   /** Runs each normalization and its deadlines; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
 }>;
@@ -172,6 +164,11 @@ function committedFailure(error: unknown): WorkshopImageError {
       );
 }
 
+/** Every failure once the source is accepted, a bug included, is an image error the intent records. */
+function committed<Value>(work: Effect.Effect<Value, unknown>): Effect.Effect<Value, unknown> {
+  return work.pipe(failWithRecordedDefects, Effect.mapError(committedFailure));
+}
+
 function uploadIntentExpired(message: string): WorkshopImageError {
   return markExpectedRejection(new WorkshopImageError('UPLOAD_INTENT_EXPIRED', message));
 }
@@ -197,38 +194,10 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     deferCleanupOutbox,
     generateId = uuidV7,
     now = () => new Date(),
-    runStage = runUntracedStage,
-    reportSupersededFailure = () => undefined,
+    runStage: stage = runUntracedStage,
     runner = liveRunner,
   } = options;
 
-  /** Runs one stage; a throw inside it is the stage's failure, as a rejection was. */
-  function stage<Result>(
-    name: WorkshopImageNormalizationStage,
-    operation: Effect.Effect<Result, unknown>,
-  ): Effect.Effect<Result, unknown> {
-    return runStage(name, operation.pipe(Effect.catchDefect(Effect.fail)));
-  }
-
-  /** Keeps the original failure when terminalizing the intent fails as well. */
-  function settleAfterFailure(
-    request: Request,
-    primary: unknown,
-    settlementStage: 'image_intent_rejection' | 'image_failure_settlement',
-    settle: Effect.Effect<void, unknown>,
-  ): Effect.Effect<void, unknown> {
-    return stage(settlementStage, settle).pipe(Effect.catch((settlementError) => {
-      // The rejection stage traced the mismatched intent. Keep the original
-      // HTTP error that led us to attempt cleanup.
-      if (settlementStage === 'image_intent_rejection' && isAuthenticWorkshopImageError(settlementError)
-        && settlementError.code === 'DRAFT_NOT_EDITABLE') return Effect.void;
-      try {
-        reportSupersededFailure(primary, settlementStage, request);
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The reporter must not throw; if it does, the settlement failure stays the thrown outcome.
-      } catch {}
-      return Effect.fail(settlementError);
-    }));
-  }
   const normalizationComputeTimeoutMs = requireWorkshopImageComputeTimeout(options.normalizationComputeTimeoutMs);
 
   const putNormalizedImage = Effect.fn('assets.put-normalized-image')(function* (
@@ -236,7 +205,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     normalized: NormalizedWorkshopImage,
     operationSignal: AbortSignal,
   ) {
-    operationSignal.throwIfAborted();
+    yield* failWhenAborted(operationSignal);
     const pathname = buildPrivateImageBlobPathname({
       packageRecordId: claim.packageRecordId,
       draftId: claim.draftId,
@@ -259,7 +228,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
         { phase: 'canonical_plan' },
       ));
     }
-    operationSignal.throwIfAborted();
+    yield* failWhenAborted(operationSignal);
     const written = yield* stage('image_canonical_write', portStep(() => blobPlatform.privateStore.put({
       pathname,
       body: normalized.bytes,
@@ -269,7 +238,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       expectedSha256: normalized.metadata.sha256,
       signal: operationSignal,
     })));
-    operationSignal.throwIfAborted();
+    yield* failWhenAborted(operationSignal);
     // The integrity-checked put already proved the pathname, bytes and ETag.
     if (written.contentType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
       return yield* Effect.fail(new WorkshopImageError(
@@ -307,7 +276,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     command: NormalizeImageUploadCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
   ): Effect.Effect<void, unknown> {
-    return runCommittedImageMutation(
+    return stage('image_intent_rejection', runCommittedImageMutation(
       requestIdentity,
       request,
       environment,
@@ -322,6 +291,12 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       Effect.asVoid,
       // Another request already settled the intent; its own outcome stands.
       Effect.catchIf(isConcurrentIntentSettlement, () => Effect.void),
+    )).pipe(
+      // A mismatched intent is not this actor's to settle, which its stage recorded; the source's own failure stands.
+      Effect.catchIf(
+        (error) => isAuthenticWorkshopImageError(error) && error.code === 'DRAFT_NOT_EDITABLE',
+        () => Effect.void,
+      ),
     );
   }
 
@@ -345,7 +320,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     openSource: WorkshopImageSourceOpener,
     callerSignal: AbortSignal,
   ) {
-    const source = openSource();
+    const source = yield* portStep(() => openSource());
     if (
       source.byteLength !== admission.declaredByteLength
       || source.mediaType !== admission.declaredMediaType
@@ -370,7 +345,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
   ) {
     const remainingMs = remainingUploadWindowMs(claim.uploadDeadlineAt, now());
     if (remainingMs <= 0) return yield* Effect.fail(uploadIntentExpired('The image upload deadline has expired'));
-    request.signal.throwIfAborted();
+    yield* failWhenAborted(request.signal);
     // Normalizing and storing finish within the intent's upload deadline. The
     // deadline aborts their signal but the work is awaited: the plan
     // transaction takes no signal, and the failure settlement below must
@@ -383,13 +358,13 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
         signal: operationSignal,
         timeoutMs: normalizationComputeTimeoutMs,
       })));
-      operationSignal.throwIfAborted();
+      yield* failWhenAborted(operationSignal);
       return yield* putNormalizedImage(claim, normalized, operationSignal);
     }), {
       operation: 'image_upload_deadline',
       durationMs: remainingMs,
     }, { signal: request.signal });
-    request.signal.throwIfAborted();
+    yield* failWhenAborted(request.signal);
     const completedAt = now();
     const finalized = yield* stage('image_finalize', imagePersistenceStep(
       () => runTransaction((transaction) => persistence.finalizeNormalization(transaction, {
@@ -422,14 +397,13 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       })),
     ));
 
-    const source = yield* stage('image_source_read', acceptSource(admission, openSource, request.signal)).pipe(
-      Effect.catch((error) => settleAfterFailure(request, error, 'image_intent_rejection', (
-        rejectIntent(request, command, environment)
-      )).pipe(Effect.andThen(Effect.fail(error)))),
+    const source = yield* settleAfterFailure(
+      stage('image_source_read', acceptSource(admission, openSource, request.signal)),
+      () => rejectIntent(request, command, environment),
     );
 
     const claimedAt = now();
-    const claim = yield* stage('image_claim', runCommittedImageMutation(
+    const claim = yield* settleAfterFailure(committed(stage('image_claim', runCommittedImageMutation(
       requestIdentity,
       request,
       environment,
@@ -441,25 +415,14 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
         receivedByteLength: source.bytes.byteLength,
         receivedMediaType: source.mediaType,
       })),
-    )).pipe(Effect.catch((error) => {
-      const failure = committedFailure(error);
-      return settleAfterFailure(request, failure, 'image_intent_rejection', (
-        rejectIntent(request, command, environment)
-      )).pipe(Effect.andThen(Effect.fail(failure)));
-    }));
+    ))), () => rejectIntent(request, command, environment));
 
-    return yield* completeClaim(request, claim, source).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((error) => {
-        const failure = committedFailure(error);
-        const settle = persistFailure(claim, failure).pipe(
-          // Another request already settled the intent; its own outcome stands.
-          Effect.catchIf(isConcurrentIntentSettlement, () => Effect.void),
-        );
-        return settleAfterFailure(request, failure, 'image_failure_settlement', settle).pipe(
-          Effect.andThen(Effect.fail(failure)),
-        );
-      }),
+    return yield* settleAfterFailure(
+      committed(completeClaim(request, claim, source)),
+      (failure) => stage('image_failure_settlement', persistFailure(claim, committedFailure(failure)).pipe(
+        // Another request already settled the intent; its own outcome stands.
+        Effect.catchIf(isConcurrentIntentSettlement, () => Effect.void),
+      )),
     );
   });
 

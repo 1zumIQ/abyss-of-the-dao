@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import * as Effect from 'effect/Effect';
 
 import { defineOperation } from '../../kernel/operation';
-import { relayStopSignals } from '../../kernel/stop-signals';
+import { relayStopSignals, STOP_SIGNALS } from '../../kernel/stop-signals';
 import { devStartContract } from './contract';
 
 /** The launcher owns zone ports, origins and the zone-to-App map; `dev start` only runs it. */
@@ -27,6 +27,6 @@ export default defineOperation(devStartContract, Effect.fn('ops-cli.dev.start')(
     launcher.once('exit', (code, signal) => { resume(Effect.succeed({ code, signal })); });
   }).pipe(Effect.ensuring(Effect.sync(release)));
   // A stop signal is the normal end; the supervisor re-raises the one it saw.
-  if (signal !== null || code === 0) return { status: 'passed' };
-  return yield* Effect.fail(new Error(`The development launcher exited with code ${code ?? 'unknown'}`));
+  if (code === 0 || (signal !== null && STOP_SIGNALS.includes(signal))) return { status: 'passed' };
+  return yield* Effect.fail(new Error(`The development launcher ${signal === null ? `exited with code ${code}` : `was terminated by ${signal}`}`));
 }));

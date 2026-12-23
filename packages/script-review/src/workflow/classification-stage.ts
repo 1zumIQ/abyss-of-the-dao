@@ -19,6 +19,7 @@ import {
   type ScriptReviewDecisionsRequest,
 } from './classifier';
 import { durableStep } from './durable-step';
+import { reportScriptReviewStageFailure, ScriptReviewStageIncident } from './stage-incident';
 import { readScriptReviewSubject, type ScriptReviewSubjectReader } from './script-sources';
 import {
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
@@ -149,10 +150,12 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
           });
           switch (answer.kind) {
             case 'timed_out':
+              reportScriptReviewStageFailure(new ScriptReviewStageIncident('classifier', answer.kind), input);
               return FAILURES.timeout;
             case 'unavailable':
               return FAILURES.unavailable;
             case 'model_mismatch':
+              reportScriptReviewStageFailure(new ScriptReviewStageIncident('classifier', answer.kind), input);
               return FAILURES.modelMismatch;
             case 'refused':
               return refused(entryId);
@@ -181,7 +184,7 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
           while (!halted && next < planned.scripts) {
             const index = next;
             next += 1;
-            const result = yield* Effect.result(classifyScript(index, deadline).pipe(Effect.catchDefect(Effect.fail)));
+            const result = yield* Effect.result(classifyScript(index, deadline));
             if (Result.isFailure(result)) {
               results[index] = { outcome: 'threw', error: result.failure };
               halted = true;

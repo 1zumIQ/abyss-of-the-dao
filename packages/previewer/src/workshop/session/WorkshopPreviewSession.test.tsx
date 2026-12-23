@@ -5,7 +5,7 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode, type ComponentProps, type ReactNode } from 'react';
 import { usePackageInstallationState } from './usePackageInstallationState';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { workshopTavernImportSettledCodec } from '@daoyuan/domain/tavern';
 import { uiMessages } from '@daoyuan/ui/messages';
@@ -466,12 +466,12 @@ function createObservableSessionPort(overrides: Partial<TestPreviewSessionPort> 
 function boundary(
   createSession: WorkshopPreviewSessionFactory,
   children: ReactNode = <PreviewConsumer />,
-  artifactAuthorization?: ComponentProps<typeof WorkshopPreviewSessionBoundary>['artifactAuthorization'],
+  authorization: ComponentProps<typeof WorkshopPreviewSessionBoundary>['artifactAuthorization'] = artifactAuthorization(),
 ) {
   return (
     <clock.Provider>
       <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        artifactAuthorization={artifactAuthorization}
+        artifactAuthorization={authorization}
         createSession={createSession}
       >
         {children}
@@ -493,12 +493,12 @@ function TavernFailureFeedback() {
 
 function renderTavernPreview(
   session: Partial<TestPreviewSessionPort> = {},
-  artifactAuthorization?: ComponentProps<typeof WorkshopPreviewSessionBoundary>['artifactAuthorization'],
+  authorization: ComponentProps<typeof WorkshopPreviewSessionBoundary>['artifactAuthorization'] = artifactAuthorization(),
 ) {
   return renderWithNotices(boundary(
     () => createTestPreviewSessionPort(session),
     <TavernFailureFeedback />,
-    artifactAuthorization,
+    authorization,
   ));
 }
 
@@ -1414,6 +1414,19 @@ describe('Workshop preview Tavern operations', () => {
     await waitFor(() => expect(preview().tavern.operation.status).toBe('idle'));
   });
 
+  it('refuses to prepare without a read character and names why in the copied diagnostic', async () => {
+    renderTavernPreview();
+
+    run((actions) => actions.prepareTavernApply());
+
+    await waitFor(() => expect(preview().tavern.operation).toMatchObject({
+      status: 'failed',
+      action: 'prepare',
+      diagnostic: { code: 'WORKSHOP_TAVERN_ACTION_OUTDATED', reason: 'snapshot-missing', tavernChange: 'not-modified' },
+    }));
+    expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
+  });
+
   it('keeps prepared and applying operations across child-route remounts', async () => {
     const apply = deferred<TavernApplyResult>();
     tavernBridge.client.applyPrepared.mockImplementationOnce((_previewId, onState) => {
@@ -1626,6 +1639,31 @@ describe('Workshop preview Tavern failures', () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).not.toHaveTextContent(privateDetail);
     expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(expect.any(Error), tavernReportContext);
+  });
+
+  it('reports a bridge that cannot start once, tells the host and keeps the failure as the bridge state', async () => {
+    const postMessage = vi.fn();
+    const parent = vi.spyOn(window, 'parent', 'get').mockReturnValue({ postMessage } as unknown as Window);
+    onTestFinished(() => parent.mockRestore());
+    const failure = new TypeError('Listener registration failed');
+    tavernBridge.client.connect.mockImplementationOnce(() => { throw failure; });
+    renderTavernPreview();
+
+    await act(async () => {
+      await expect(preview().actions.activateTavernBridge()).rejects.toBe(failure);
+    });
+
+    expect(preview().tavern.bridge).toMatchObject({
+      status: 'failed',
+      reason: 'bridge-unavailable',
+      failure: { operation: 'bridge_activation', failureId: expect.any(String) },
+    });
+    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledExactlyOnceWith(
+      failure, expect.objectContaining({ operation: 'bridge_activation' }),
+    );
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ data: expect.objectContaining({ type: 'startup-failed', reason: 'bridge-activation-failed' }) }), '*',
+    );
   });
 
   it('stores known Tavern prepare failures for picker projection', async () => {
@@ -2038,6 +2076,8 @@ describe('Workshop preview package migration', () => {
         batches.push(intents);
         state = {
           ...state,
+          skippedIntents: intents.filter(({ packageId }) => !addedPackageIds.includes(packageId))
+            .map(({ packageId }) => ({ packageId, reason: 'package-unavailable' })),
           projection: {
             ...state.projection,
             packages: [...state.projection.packages, ...addedPackageIds.map((packageId) => ({
@@ -2085,7 +2125,7 @@ describe('Workshop preview package migration', () => {
     const setPackageIntent = vi.fn(async () => CARD_STATE);
     renderMigration({ ...port, setPackageIntent });
 
-    expect(await settle(startMigration())).toEqual({ status: 'completed', added: ['One'], failed: ['Two'] });
+    expect(await settle(startMigration())).toEqual({ status: 'completed', added: ['One'], failed: [{ displayName: 'Two', reason: 'package-unavailable' }] });
     expect(tavernBridge.client.captureSnapshot).toHaveBeenCalled();
     expect(batches).toEqual([[
       { packageId: 'mod:pub.one', intent: { operation: 'add-unlocked' } },
@@ -2097,7 +2137,7 @@ describe('Workshop preview package migration', () => {
   it('reports a lone package the Worker left out as not added', async () => {
     renderMigration(batchingPort([]).port);
     expect(await settle(startMigration({ ...handoff, packages: handoff.packages.slice(0, 1) })))
-      .toEqual({ status: 'completed', added: [], failed: ['One'] });
+      .toEqual({ status: 'completed', added: [], failed: [{ displayName: 'One', reason: 'package-unavailable' }] });
   });
 
   it('reports every package as failed when the batch fails', async () => {
@@ -2109,7 +2149,7 @@ describe('Workshop preview package migration', () => {
     });
 
     expect(await settle(startMigration())).toEqual(expect.objectContaining({
-      status: 'completed', added: [], failed: ['One', 'Two'],
+      status: 'completed', added: [], failed: [{ displayName: 'One' }, { displayName: 'Two' }],
       failure: expect.objectContaining({ details: expect.objectContaining({ code: 'INTERNAL', operation: 'local_preview_migrate_packages' }) }),
     }));
   });
@@ -2199,6 +2239,15 @@ describe('Workshop preview package migration', () => {
     expect(await settle(startMigration(source))).toMatchObject({ status: 'completed', switchPreview: false });
     expect(setPackageIntents).toHaveBeenCalledWith(expect.any(Array));
     expect(applyDirectSwitch).not.toHaveBeenCalled();
+  });
+
+  it('rejects with the reason the Tavern bridge could not start', async () => {
+    const failure = new Error('Bridge connection failed');
+    tavernBridge.client.connect.mockImplementationOnce(() => { throw failure; });
+    renderMigration({ getSnapshot: () => CARD_STATE });
+
+    await expect(settle(startMigration())).rejects.toBe(failure);
+    expect(tavernBridge.client.captureSnapshot).not.toHaveBeenCalled();
   });
 
   it('refuses a handoff from another Tavern session', async () => {

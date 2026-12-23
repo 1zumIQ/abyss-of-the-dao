@@ -16,6 +16,7 @@ import {
 } from '@daoyuan/review/domain';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 export type { ReviewReplacementOriginal, ReviewReplacementOriginalRequest, ReviewReplacementOriginalReader };
 
@@ -67,8 +68,16 @@ export const readReviewReplacementEffect = Effect.fn('review.read-replacement-ef
     submissionId: request.submissionId,
     target: entry.target,
   })).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.catch(() => Effect.succeed<ReviewReplacementOriginal>({ status: 'unavailable' })),
+    Effect.catch((error) => {
+      // A read that fails is not an original that does not exist: the reviewer sees the same state, operators see why.
+      reportWorkshopFailure(error, {
+        boundary: 'http',
+        subsystem: 'review',
+        operation: 'read_replacement_original',
+        workItemId: request.submissionId,
+      });
+      return Effect.succeed<ReviewReplacementOriginal>({ status: 'unavailable' });
+    }),
   );
   if (original.status !== 'available') return unavailable;
   const result = evaluateSubmissionReplacement(entry, original);

@@ -14,7 +14,7 @@ import {
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 import type { WikiDatasetStore } from './store';
-import { readVerifiedStored } from './stored-resources';
+import { readStored } from './stored-resources';
 
 const [characterDocument, loreDocument] = wikiEntryDocumentDataSchema.options;
 const indexed = { id: true, kind: true, title: true, aliases: true, keywords: true, summary: true, sources: true } as const;
@@ -73,5 +73,5 @@ export function readWorkshopDatasetProjection(
   store: WikiDatasetStore,
   revision: WikiResourceRevision,
 ): Effect.Effect<WikiWorkshopDatasetProjection | null, unknown> {
-  return readVerifiedStored(store, wikiDatasetKeys.resource(revision), revision, wikiWorkshopDatasetProjectionCodec);
+  return readStored(store, wikiDatasetKeys.resource(revision), wikiWorkshopDatasetProjectionCodec, revision);
 }

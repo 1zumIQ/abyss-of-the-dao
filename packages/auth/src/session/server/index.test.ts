@@ -11,8 +11,10 @@ import {
 } from '@daoyuan/auth/session/server';
 import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EncryptJWT, jwtDecrypt } from 'jose';
+
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 
 const LEGACY_AUTH_SESSION_AUDIENCE = 'daoyuan-browser-session:v1';
 
@@ -113,6 +115,16 @@ describe('shared encrypted Discord session', () => {
     });
     expect(payload).not.toHaveProperty('version');
     expect(payload).not.toHaveProperty('discordUserId');
+  });
+
+  it('fails on a key this server cannot import instead of calling the session invalid', async () => {
+    const { token } = await createDiscordSessionToken(identity, config, DAOYUAN_WIKI_LEGAL_VERSION, NOW);
+    const fault = new DOMException('The operation failed', 'OperationError');
+    using _importKey = vi.spyOn(nativeSubtleForTest(), 'importKey').mockRejectedValue(fault);
+
+    await expect(inspectRequestSession(new Request('https://wiki.example/', {
+      headers: { Cookie: `${config.primaryCookieName}=${token}` },
+    }), config, NOW)).rejects.toBe(fault);
   });
 
   it('rejects the pre-consent session lineages', async () => {

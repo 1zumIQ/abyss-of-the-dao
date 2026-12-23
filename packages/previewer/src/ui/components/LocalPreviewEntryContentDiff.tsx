@@ -25,6 +25,7 @@ import {
   type LocalPreviewInteractionEntryContentDetailV1,
 } from '@daoyuan/previewer/view-model';
 
+import { DetailFailure } from './DetailFailure';
 import styles from './local-preview-inspector.module.css';
 
 type MessageTranslator = (key: keyof typeof localPreviewExplorerMessages.en, params?: MessageParameters) => string;
@@ -46,11 +47,14 @@ export type LocalPreviewEntryContentLoaders = Readonly<{
   loadReplacementBody: LoadDetail<Pick<LocalPreviewReplacementBody, 'target'>, LocalPreviewReplacementBody>;
   /** What an entry's planned restore changes. */
   loadRestoreChanges: LoadDetail<Pick<LocalPreviewRestoreChanges, 'target'>, LocalPreviewRestoreChanges>;
+  /** Reports a failed read and returns its copyable report; null when a newer read replaced it. */
+  reportFailure(error: unknown): string | null;
 }>;
 
 interface LocalPreviewEntryContentDiffProps {
   request: LocalPreviewPackageEntryRequestV1;
   loadDetail: LocalPreviewEntryContentLoaders['loadEntryContent'];
+  reportFailure: LocalPreviewEntryContentLoaders['reportFailure'];
   /** Human-readable entry title; the raw entryId is not a display title. */
   title: string;
   onClose(): void;
@@ -100,7 +104,7 @@ type DetailState =
     status: 'ready';
     detail: LocalPreviewInteractionEntryContentDetailV1;
   }>
-  | Readonly<{ requestKey: string; status: 'failed'; detail: null }>;
+  | Readonly<{ requestKey: string; status: 'failed'; detail: null; report: string | null }>;
 
 type FieldPreview = LocalPreviewInteractionEntryContentDetailV1[
   'fields'
@@ -150,6 +154,7 @@ function fieldPanes(
 export function LocalPreviewEntryContentDiff({
   request,
   loadDetail,
+  reportFailure,
   title,
   onClose,
 }: LocalPreviewEntryContentDiffProps) {
@@ -177,14 +182,14 @@ export function LocalPreviewEntryContentDiff({
         setState({ requestKey, status: 'ready', detail });
       });
     },
-    // The panel shows the failed state, as before.
-    onFailure: () => {
+    onFailure: (error) => {
+      const report = reportFailure(error);
       startTransition(() => {
         React.addTransitionType('preview-entry');
-        setState({ requestKey, status: 'failed', detail: null });
+        setState({ requestKey, status: 'failed', detail: null, report });
       });
     },
-  })), [entryId, loadDetail, packageId, requestKey, version]);
+  })), [entryId, loadDetail, packageId, reportFailure, requestKey, version]);
 
   return (
     <section
@@ -219,9 +224,12 @@ export function LocalPreviewEntryContentDiff({
           </div>
         </>
       ) : visibleState.status === 'failed' ? (
-        <div className={styles.entryDetail__failure} role="alert">
-          {/* Both capacity limits and transient failures can cause read errors. The panel cannot distinguish them, so collapse and reopen to issue a fresh bounded read. */}
-          <p>{t("content_is_temporarily_unavailable_collapse_and_reopen_this_entry_if_i")}</p>
+        <div className={styles.entryDetail__failure}>
+          {/* Collapsing and reopening issues a fresh bounded read. */}
+          <DetailFailure
+            message={t("content_is_temporarily_unavailable_collapse_and_reopen_this_entry_if_i")}
+            report={visibleState.report}
+          />
         </div>
       ) : visibleState.detail.fields.length === 0 ? (
         <p className={styles.entryDetail__empty}>{t("no_content_to_compare")}</p>

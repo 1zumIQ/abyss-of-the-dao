@@ -55,14 +55,7 @@ export const loadAuthoringDraftProjection = Effect.fn('editor.load-authoring-dra
   selection: AuthoringDraftReadSelection,
 ): Effect.fn.Return<AuthoringDraftReadProjection, unknown> {
   return yield* readAuthoringDraftProjections(transaction, [context.row.draftId], selection).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.catchIf(
-      (error) => error instanceof AuthoringDraftSliceIntegrityError,
-      (error) => Effect.sync(() => authoringReadIntegrityFailure(
-        'The requested Workshop Draft content is not current-readable',
-        { cause: error },
-      )),
-    ),
+    Effect.mapError(asUnreadableDraftContent('The requested Workshop Draft content is not current-readable')),
     Effect.map((projections) => {
       const projection = projections.get(context.row.draftId);
       if (!projection || projection.revision !== context.row.revision) {
@@ -73,6 +66,13 @@ export const loadAuthoringDraftProjection = Effect.fn('editor.load-authoring-dra
     withFailurePhase('draft_projection'),
   );
 });
+
+/** Names stored Draft content a projection could not read; any other failure of the read keeps its own name. */
+export function asUnreadableDraftContent(message: string) {
+  return (error: unknown): unknown => (error instanceof AuthoringDraftSliceIntegrityError
+    ? new WorkshopAuthoringReadModelError('AUTHORING_READ_MODEL_INTEGRITY_FAILED', message, { cause: error })
+    : error);
+}
 
 export function authoringReadIntegrityFailure(
   message: string,

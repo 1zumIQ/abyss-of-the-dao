@@ -1,4 +1,8 @@
 'use client';
+import * as Effect from 'effect/Effect';
+
+import { declareFailures } from '@daoyuan/effect-kit/ports';
+import { failWithRaisedDefects } from '@daoyuan/effect-kit/run';
 import { messages } from './messages';
 import { translate, DEFAULT_LOCALE, type Locale, type LocalizedMessages } from '@daoyuan/i18n/core';
 import {
@@ -39,6 +43,21 @@ export class DraftMutationObservationError extends Error {
       options,
     );
     this.name = 'DraftMutationObservationError';
+  }
+}
+
+/** A tool call the page refused; its body may refuse inside a Draft command. */
+export class WorkshopWebMcpError extends Error {
+  readonly _tag = 'WorkshopWebMcpError';
+
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly details?: unknown,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = 'WorkshopWebMcpError';
   }
 }
 
@@ -165,9 +184,10 @@ type AuthoringMessageKey = keyof typeof messages.en;
 /** Coordinator snapshots carry a message key or the failure itself; the UI renders it in its locale. */
 export type DraftSaveMessage = Readonly<{ messageKey: AuthoringMessageKey }> | Readonly<{ error: unknown }>;
 
+/** A failure with its own copy, or a plain message, which may still carry the facts of a failure it answers. */
 export type AuthoringFailureNotice<Key extends string = AuthoringMessageKey> =
-  | Readonly<{ error: unknown; fallbackKey: Key }>
-  | Readonly<{ messageKey: Key }>;
+  | Readonly<{ error: unknown; fallbackKey: Key; operation?: string }>
+  | Readonly<{ messageKey: Key; details?: WorkshopFailureDetailsData | null }>;
 
 export function presentAuthoringFailureNotice<Key extends string>(
   notice: AuthoringFailureNotice<Key> | null,
@@ -178,6 +198,17 @@ export function presentAuthoringFailureNotice<Key extends string>(
   return 'messageKey' in notice
     ? translate(catalog, locale, notice.messageKey)
     : presentWorkshopAuthoringFailure(notice.error, translate(catalog, locale, notice.fallbackKey), locale);
+}
+
+/** The copyable facts of a notice. `operation` names a failure on a surface with one action. */
+export function authoringNoticeDetails(
+  notice: AuthoringFailureNotice<string> | null,
+  operation: string,
+): WorkshopFailureDetailsData | null {
+  if (notice === null) return null;
+  return 'error' in notice
+    ? workshopAuthoringFailureDetails(notice.error, notice.operation ?? operation)
+    : notice.details ?? null;
 }
 
 export function presentDraftSaveMessage(message: DraftSaveMessage | null | undefined, locale: Locale): string | null {
@@ -317,6 +348,50 @@ export function isAuthoringRequestFailure(error: unknown): error is AuthoringReq
     || error instanceof WorkshopDataError;
 }
 
+/**
+ * Failures the Draft coordinator already answered: it showed them as a
+ * section's error or a blocked Draft, or it raised them as bugs. Marked when
+ * answered, so a later edit to the section cannot change it.
+ */
+const answeredFailures = new WeakSet<object>();
+
+export function markFailureAnswered<Failure>(error: Failure): Failure {
+  if (typeof error === 'object' && error !== null) answeredFailures.add(error);
+  return error;
+}
+
+/** Whether the coordinator answered this rejection, or the failure it wraps, before raising it. */
+export function isFailureAnswered(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  return answeredFailures.has(error)
+    || (error instanceof Error && typeof error.cause === 'object' && error.cause !== null && answeredFailures.has(error.cause));
+}
+
+export function isAbort(error: unknown): error is DOMException {
+  return error instanceof DOMException && error.name === 'AbortError';
+}
+
+/** The failures an authoring action can end with by design. Anything else a client or a store raises is a bug. */
+export function declareAuthoringFailure(raised: unknown): Error | undefined {
+  if (isAbort(raised)) return raised;
+  return raised instanceof Error && (
+    isAuthoringRequestFailure(raised)
+    || raised instanceof DraftMutationObservationError
+    || raised instanceof DraftStructuralReloadError
+    || raised instanceof WorkshopAuthoringValidationError
+    || raised instanceof WorkshopWebMcpError
+    || isFailureAnswered(raised)
+  ) ? raised : undefined;
+}
+
+/**
+ * For an action that shows its failure and rejects nothing. A bug is shown
+ * like any other failure and also raised, because no request client filed it.
+ */
+export function settleAuthoringFailures<A, R>(action: Effect.Effect<A, unknown, R>): Effect.Effect<A, unknown, R> {
+  return failWithRaisedDefects(declareFailures(action, declareAuthoringFailure));
+}
+
 /** The shared transport facts of an authoring request failure; local failures have none. */
 function authoringFailureFacts(error: unknown): WorkshopMutationFailureFacts | null {
   if (!isAuthoringRequestFailure(error)) return null;
@@ -350,8 +425,9 @@ export function workshopAuthoringFailureDetails(error: unknown, operation: strin
   if (error instanceof DraftRevisionConflictError && isAuthoringRequestFailure(error.cause)) {
     return workshopAuthoringFailureDetails(error.cause, operation);
   }
+  // The failed read behind a committed action holds the reference its server recorded.
   const facts = error instanceof DraftStructuralReloadError
-    ? { code: error.code, status: null }
+    ? { status: null, ...authoringFailureFacts(error.cause), code: error.code }
     : authoringFailureFacts(error);
   if (facts === null) return null;
   return workshopClientFailureDetails(error, workshopRequestFailureContext(error, { subsystem: 'authoring', operation }, {

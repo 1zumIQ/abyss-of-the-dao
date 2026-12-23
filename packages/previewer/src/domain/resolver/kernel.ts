@@ -30,22 +30,44 @@ export class LocalPreviewSolverFailureError extends Error {
   }
 }
 
+export const localPreviewIncompleteCheckReasons = [
+  'invalid-input', 'unsupported-schema', 'request-invalid', 'compilation-failed',
+] as const;
+type IncompleteCheckReason = typeof localPreviewIncompleteCheckReasons[number];
+
 /**
  * The solver refused input that the adapter's own schema accepted, so the two
  * runtimes' validators disagree. The check remains incomplete; this error
- * keeps the solver's reason for the Worker's diagnostic record.
+ * keeps the solver's reason for the diagnostic records.
  */
 export class LocalPreviewSolverRejectionError extends Error {
   readonly code = 'LOCAL_PREVIEW_SOLVER_REJECTED' as const;
 
   constructor(
-    readonly reason: 'invalid-input' | 'unsupported-schema',
+    readonly reason: Extract<IncompleteCheckReason, 'invalid-input' | 'unsupported-schema'>,
     options?: ErrorOptions,
   ) {
     super(`Local preview solver rejected its input: ${reason}`, options);
     this.name = 'LocalPreviewSolverRejectionError';
   }
 }
+
+/** The adapter could not turn the request into solver input, so the solver never ran. */
+export class LocalPreviewSolverInputError extends Error {
+  readonly _tag = 'LocalPreviewSolverInputError' as const;
+  readonly code = 'LOCAL_PREVIEW_SOLVER_INPUT_FAILED' as const;
+
+  constructor(
+    readonly reason: Extract<IncompleteCheckReason, 'request-invalid' | 'compilation-failed'>,
+    options?: ErrorOptions,
+  ) {
+    super(`Local preview solver input could not be built: ${reason}`, options);
+    this.name = 'LocalPreviewSolverInputError';
+  }
+}
+
+/** A check that concluded as incomplete because of the code, not the selection. */
+export type LocalPreviewIncompleteCheckError = LocalPreviewSolverRejectionError | LocalPreviewSolverInputError;
 
 export class LocalPreviewSolverCancelledError extends Error {
   readonly code = 'LOCAL_PREVIEW_SOLVER_CANCELLED' as const;

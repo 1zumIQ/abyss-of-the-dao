@@ -43,6 +43,11 @@ export type WorkshopAssetCallOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 
+/** Stops work whose signal aborted, with the abort's reason, before a step that takes no signal. */
+export function failWhenAborted(signal: AbortSignal | undefined): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => (signal?.aborted ? Effect.fail<unknown>(signal.reason) : Effect.void));
+}
+
 /**
  * Use only for a call with no side effect that outlives the race, or one that
  * fully obeys its signal (a body read, a HEAD): work that writes state the

@@ -3,7 +3,7 @@
 import {
   isWorkshopTavernLocalStateRefusal,
   isWorkshopTavernRefusalAfterSubmission,
-  workshopTavernFailureDiagnosticSchemaV7,
+  workshopTavernFailureDiagnosticSchemaV8,
   workshopTavernFailureEvidenceSchemaV4,
   workshopTavernWriteOutcome,
   type WorkshopTavernCacheConflictDifferenceV1,
@@ -142,6 +142,8 @@ const readOperations: ReadonlySet<string> = new Set<WorkshopTavernActionOperatio
 
 export type WorkshopTavernClientFailureOperation =
   | WorkshopTavernActionOperation
+  | 'bridge_activation'
+  | 'card_manifest_read'
   | 'connection_deadline'
   | 'dismissal_delivery'
   | 'handshake_delivery'
@@ -163,6 +165,7 @@ type WorkshopTavernClientRuntimeFailureCode =
   | 'window-message-invalid'
   | 'window-message-mismatched'
   | 'window-message-out-of-order'
+  | 'window-message-ports-invalid'
   | 'window-messageerror';
 
 export class WorkshopTavernClientRuntimeError extends Error {
@@ -206,7 +209,7 @@ function hostFailureFacts(
 
 function hostDiagnostic(error: unknown) {
   if (!(error instanceof WorkshopTavernBridgeActionError)) return undefined;
-  const parsed = workshopTavernFailureDiagnosticSchemaV7.safeParse(error.diagnostic);
+  const parsed = workshopTavernFailureDiagnosticSchemaV8.safeParse(error.diagnostic);
   return parsed.success ? parsed.data : undefined;
 }
 
@@ -258,15 +261,18 @@ function workshopTavernClientFailureContext(
 }
 
 /**
- * Reports a failure of the bridge itself. `connectedRelease` names the host
- * the failed connection had announced; an action's own error states its host.
+ * Reports a failure of the bridge itself and returns what its notice copies.
+ * `connectedRelease` names the host the failed connection had announced; an
+ * action's own error states its host.
  */
 export function reportWorkshopTavernClientFailure(
   error: unknown,
   operation: WorkshopTavernClientFailureOperation,
   connectedRelease?: string,
-): string {
-  return reportWorkshopClientFailure(error, workshopTavernClientFailureContext(error, operation, connectedRelease));
+): WorkshopLocalPreviewFailureDetails {
+  const context = workshopTavernClientFailureContext(error, operation, connectedRelease);
+  reportWorkshopClientFailure(error, context);
+  return workshopClientFailureDetails(error, context);
 }
 
 export function shouldReportWorkshopTavernActionError(

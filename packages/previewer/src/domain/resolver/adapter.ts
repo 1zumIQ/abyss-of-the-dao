@@ -39,7 +39,9 @@ import {
   asLocalPreviewSolverFailureError,
   LocalPreviewSolverCancelledError,
   LocalPreviewSolverFailureError,
+  LocalPreviewSolverInputError,
   LocalPreviewSolverRejectionError,
+  type LocalPreviewIncompleteCheckError,
   type LocalPreviewSolverKernelV1,
 } from './kernel';
 import {
@@ -871,8 +873,8 @@ export function createLocalPreviewResolverV1(input: Readonly<{
   maxSolverIterations?: number;
   maxDurationMs?: number;
   isCancelled?: () => boolean;
-  /** Records a solver rejection, whose check concludes as incomplete. */
-  reportSolverRejection?: (error: LocalPreviewSolverRejectionError) => void;
+  /** Records why a check concluded as incomplete when no selection explains it. */
+  reportIncompleteCheck?: (error: LocalPreviewIncompleteCheckError) => void;
 }>): LocalPreviewResolverPortV1 {
   const registryIndex = input.registryIndex.current;
   const catalogs = new Map<string | null, CompiledCatalog>();
@@ -881,12 +883,20 @@ export function createLocalPreviewResolverV1(input: Readonly<{
     maxDurationMs: input.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
   });
 
+  const uncheckedResult = (error: LocalPreviewIncompleteCheckError): LocalPreviewResolutionResultV1 => {
+    try {
+      input.reportIncompleteCheck?.(error);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a diagnostic record never replaces the resolution result, which stays incomplete either way
+    } catch {}
+    return incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']);
+  };
+
   const resolve = async (
     requestInput: LocalPreviewResolutionRequestV1,
   ): Promise<LocalPreviewResolutionResultV1> => {
     const request = localPreviewResolutionRequestSchemaV1.safeParse(requestInput);
     if (!request.success) {
-      return incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']);
+      return uncheckedResult(new LocalPreviewSolverInputError('request-invalid', { cause: request.error }));
     }
 
     const startedAtMs = performance.now();
@@ -900,8 +910,8 @@ export function createLocalPreviewResolverV1(input: Readonly<{
         request.data,
         limits,
       );
-    } catch {
-      return incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']);
+    } catch (cause) {
+      return uncheckedResult(new LocalPreviewSolverInputError('compilation-failed', { cause }));
     }
 
     try {
@@ -930,12 +940,7 @@ export function createLocalPreviewResolverV1(input: Readonly<{
       );
       const { output } = solved;
       if (output.status === 'rejected') {
-        // The outcome stays incomplete; the solver's reason is not discarded.
-        try {
-          input.reportSolverRejection?.(new LocalPreviewSolverRejectionError(output.reason));
-        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a diagnostic record never replaces the resolution result, which stays incomplete either way
-        } catch {}
-        return incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']);
+        return uncheckedResult(new LocalPreviewSolverRejectionError(output.reason));
       }
       if (output.status === 'incomplete') {
         return incompleteResult(output.reason === 'cancelled' ? 'cancelled' : 'resource-exhausted');

@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { createOperatorClient, resolveOperatorCredential } from '@daoyuan/cli/operator';
 
+const FAILURE_ID = '3f2b8a52-6a1c-4d7e-9b1a-0c5d2e7f9a10';
 const token = 'operator-token-value-0123456789abcdef';
 const environment = { DAOYUAN_WORKSHOP_OPERATOR_TOKEN: token, HOME: '/nonexistent' };
 const schema = z.object({ schemaVersion: z.literal(1), data: z.object({ ok: z.boolean() }) });
@@ -13,9 +14,9 @@ async function client() {
   return createOperatorClient('preview', credential, new AbortController().signal);
 }
 
-function answer(status: number, body: unknown = null) {
+function answer(status: number, body: unknown = null, headers: Record<string, string> = {}) {
   const fetch = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => (
-    body === null ? new Response(null, { status }) : Response.json(body, { status })
+    body === null ? new Response(null, { status, headers }) : Response.json(body, { status, headers })
   ));
   vi.stubGlobal('fetch', fetch);
   return fetch;
@@ -73,11 +74,19 @@ describe('operator client', () => {
     });
   });
 
-  it('fails on an unrecognized body or an unreachable server', async () => {
+  it('names the failure ID and Ray ID that find a rejected request in the server records', async () => {
+    answer(500, errorBody('INTERNAL_ERROR', 'Failed'), { 'x-daoyuan-failure-id': FAILURE_ID, 'cf-ray': '8f0c1d2e3f4a5b6c-SJC' });
+    await expect((await client()).json({ path: '/workshop/api/drafts/x', schema })).rejects.toThrow(
+      `INTERNAL_ERROR: Failed (failure ${FAILURE_ID}, ray 8f0c1d2e3f4a5b6c-SJC)`,
+    );
+  });
+
+  it('fails on an unrecognized body, with the rejected fields, or an unreachable server', async () => {
     answer(200, { schemaVersion: 2, data: {} });
     await expect((await client()).json({ path: '/workshop/api/x', schema })).rejects.toMatchObject({
       status: 'failed',
       message: expect.stringContaining('unrecognized response'),
+      cause: { issues: [{ path: ['schemaVersion'] }, { path: ['data', 'ok'] }] },
     });
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('fetch failed'))));
     await expect((await client()).head('/workshop/api/x')).rejects.toMatchObject({
@@ -86,11 +95,11 @@ describe('operator client', () => {
     });
   });
 
-  it('treats a non-JSON body as unrecognized and a body that breaks off as a failed read', async () => {
+  it('separates a non-JSON body from a body that breaks off', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>', { status: 200 })));
     await expect((await client()).json({ path: '/workshop/api/x', schema })).rejects.toMatchObject({
       status: 'failed',
-      message: expect.stringContaining('unrecognized response'),
+      message: expect.stringContaining('HTTP 200 without JSON'),
     });
 
     const broken = new TypeError('terminated');

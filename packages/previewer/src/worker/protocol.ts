@@ -10,6 +10,8 @@ import {
   localSnapshotDecodeErrorCodes,
   workshopPreviewFailureStageCodes,
   type WorkshopPreviewImportStage,
+  packageSelectionFailureReasons,
+  releaseDocumentLoadFailureReasons,
   type LocalSnapshotDecodeError,
 } from '@daoyuan/previewer/domain/errors';
 
@@ -21,14 +23,19 @@ import {
   actionIdSchema,
   localPreviewDirectSwitchActionSchemaV1,
   localPreviewBundleSchema,
+  localPreviewProposalInvariantCodes,
+  poolFallbackSchema,
   poolPlanSchema,
   sessionRevisionSchema,
 } from '@daoyuan/previewer/domain/proposal';
 import {
   localPreviewPackageContentEntrySelectionSchemaV1,
+  localPreviewPackageContentInvariantCodes,
   packageContentOperationSchema,
 } from '@daoyuan/previewer/domain/package-release-content';
+import { releaseDocumentClosureHydrationFailureReasons } from '@daoyuan/previewer/domain/release-document-closure';
 import {
+  localPreviewIncompleteCheckReasons,
   localPreviewSolverFailureStages,
 } from '@daoyuan/previewer/domain/resolver/kernel';
 import {
@@ -51,7 +58,13 @@ import {
   localPreviewVerdicts,
 } from '@daoyuan/previewer/domain/verdict';
 
+import type { CardOriginalsLoadFailureReason } from '@daoyuan/card-data/card-originals';
 import { workshopWorkerExceptionSchema } from './worker-exception';
+
+// Listed here because the owner's module loads the verifier, which the page does not need.
+const cardOriginalsLoadFailureReasons = Object.keys({
+  network: true, timeout: true, http: true, invalid: true, mismatch: true,
+} satisfies Record<CardOriginalsLoadFailureReason, true>) as CardOriginalsLoadFailureReason[];
 
 export { createEmptyLocalPreviewProjectionV1 as createEmptyWorkshopPreviewWorkerProjection } from '@daoyuan/previewer/view-model/empty-projection';
 
@@ -140,6 +153,7 @@ const workshopPreviewWorkerBaseRequestSchema = z.discriminatedUnion(
       ...actionMetadataShape,
       kind: z.literal('release-document-load-failed'),
       requestId: releaseDocumentRequestIdSchema,
+      reason: z.enum(releaseDocumentLoadFailureReasons),
     }),
     z.object({
       ...actionMetadataShape,
@@ -225,9 +239,20 @@ const workshopPreviewWorkerRequestSchema = z.union([
 
 const workerPackageIntentDirectionSchema = z.enum(['install', 'uninstall']);
 
+const workerSkippedIntentSchema = z.object({
+  packageId: packageIntentCommandSchema.shape.packageId,
+  reason: z.enum(packageSelectionFailureReasons),
+});
+
 const workerCardSummarySchema = z.object({
   status: z.enum(['generic', 'exact', 'unsupported-card']),
   coreVersion: z.string().nullable(),
+  // The card's published originals could not be read, so an entry reported as
+  // changed or without an original may be neither. The ID is the Worker record's.
+  originalsUnavailable: z.object({
+    reason: z.enum(cardOriginalsLoadFailureReasons),
+    failureId: z.uuid(),
+  }).optional(),
   bundleControls: z.object({
     directoryChanged: z.boolean(),
     directDirectory: z.boolean(),
@@ -250,9 +275,12 @@ const workshopPreviewWorkerViewStateBaseSchema = z.object({
   baseline: z.number().int().nonnegative().safe(),
   undoDepth: z.number().int().nonnegative().safe(),
   poolPlan: poolPlanSchema.optional(),
+  poolFallback: poolFallbackSchema.optional(),
   // Direction of the committed package intent; null for non-package actions
   // and idempotent intents.
   packageIntentDirection: workerPackageIntentDirectionSchema.nullable(),
+  // The members of the committed batch it left out; absent for other actions.
+  skippedIntents: z.array(workerSkippedIntentSchema).max(REGISTRY_PREVIEW_MAX_RELEASES).optional(),
 });
 
 const workerAnalysisReasonSchema = z.enum([
@@ -362,7 +390,13 @@ const workshopPreviewWorkerFailureSchema = z.discriminatedUnion(
       category: z.literal('action'),
       code: workshopPreviewWorkerActionErrorCodeSchema,
       stage: z.null(),
-      reason: z.enum(['preset-only-package', 'original-unavailable']).optional(),
+      reason: z.enum([
+        ...packageSelectionFailureReasons,
+        ...releaseDocumentLoadFailureReasons,
+        ...releaseDocumentClosureHydrationFailureReasons,
+        ...localPreviewProposalInvariantCodes,
+        ...localPreviewPackageContentInvariantCodes,
+      ]).optional(),
     }),
     z.object({
       ...failureCorrelationShape,
@@ -389,10 +423,22 @@ export function mapLocalSnapshotDecodeErrorToWorkerFailure(
   });
 }
 
+/** A check the code could not finish. The state stands; the page reports the Worker's record under its ID. */
+const workshopPreviewIncompleteCheckSchema = z.object({
+  failureId: z.uuid(),
+  reason: z.enum(localPreviewIncompleteCheckReasons),
+  exception: workshopWorkerExceptionSchema,
+});
+export type WorkshopPreviewIncompleteCheck = z.infer<typeof workshopPreviewIncompleteCheckSchema>;
+
 const workshopPreviewWorkerStateResponseHeaderSchema =
   z.discriminatedUnion('kind', [
     z.object({ ...actionMetadataShape, kind: z.literal('progress') }),
-    z.object({ ...actionMetadataShape, kind: z.literal('state') }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('state'),
+      incompleteCheck: workshopPreviewIncompleteCheckSchema.optional(),
+    }),
     z.object({ ...actionMetadataShape, kind: z.literal('snapshot-expired') }),
   ]);
 
@@ -406,6 +452,7 @@ const workshopPreviewWorkerResponseSchema =
     z.object({
       ...actionMetadataShape,
       kind: z.literal('state'),
+      incompleteCheck: workshopPreviewIncompleteCheckSchema.optional(),
       state: workshopPreviewWorkerViewStateSchema,
     }),
     z.object({
@@ -451,6 +498,7 @@ type WorkshopPreviewWorkerStateResponse = Extract<
 export type WorkshopPreviewPackageIntentDirection = z.infer<
   typeof workerPackageIntentDirectionSchema
 >;
+export type WorkshopPreviewSkippedIntent = z.infer<typeof workerSkippedIntentSchema>;
 export type WorkshopPreviewWorkerFailure = z.infer<
   typeof workshopPreviewWorkerFailureSchema
 >;

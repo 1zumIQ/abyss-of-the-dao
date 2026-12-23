@@ -74,7 +74,27 @@ export type WorkshopCharacterEntry = Pick<WorkshopRuntimeEntity, 'displayName' |
 
 type WorkshopImageSnapshot =
   | Readonly<{ status: 'available'; value: ImageIndexV2 }>
-  | Readonly<{ status: 'empty' | 'invalid' }>;
+  | Readonly<{ status: 'empty' }>
+  | Readonly<{ status: 'invalid'; error: WorkshopImageIndexError }>;
+
+/**
+ * Why this content has no image index. An `entity-type-ambiguous` name is a
+ * character and a sect at once. An `index-invalid` one failed its schema: the
+ * cause lists the issues, whose paths hold entity names, so only the fields
+ * below a name are stated here.
+ */
+export class WorkshopImageIndexError extends TypeError {
+  override readonly name = 'WorkshopImageIndexError';
+  readonly _tag = 'WorkshopImageIndexError';
+
+  constructor(
+    readonly reason: 'entity-type-ambiguous' | 'index-invalid',
+    readonly fields: readonly string[],
+    options?: ErrorOptions,
+  ) {
+    super(`Workshop image index is invalid: ${reason}`, options);
+  }
+}
 
 export type WorkshopContentSnapshot = Readonly<{
   entries: WorkshopEntryIndexEnvelopeV1;
@@ -129,7 +149,7 @@ function createImageIndex(
     const type = kind === 'character' ? 'character' : 'sect';
     const group = groups.get(displayName) ?? { type, images: [], seen: new Set<string>() };
     // A namesake without images still makes a name ambiguous across kinds.
-    if (group.type !== type) throw new TypeError('Workshop image entity type is ambiguous');
+    if (group.type !== type) throw new WorkshopImageIndexError('entity-type-ambiguous', ['type']);
     for (const image of images) {
       const key = canonicalizeJson(image);
       if (group.seen.has(key)) continue;
@@ -141,10 +161,16 @@ function createImageIndex(
 
   const populated = [...groups].flatMap(([name, { type, images }]) => images.length ? [[name, { type, images }] as const] : []);
   if (!populated.length) return null;
-  const index = imageIndexSchemaV2.parse({
+  const parsed = imageIndexSchemaV2.safeParse({
     schemaVersion: IMAGE_INDEX_SCHEMA_VERSION,
     data: { entities: Object.fromEntries(populated) },
   });
+  if (!parsed.success) {
+    // A path is data, entities, the name, then the fields; a list position tells nothing.
+    const fields = parsed.error.issues.map(({ path }) => path.slice(3).filter((part) => typeof part === 'string').join('.'));
+    throw new WorkshopImageIndexError('index-invalid', [...new Set(fields)].slice(0, 8), { cause: parsed.error });
+  }
+  const index = parsed.data;
   // The codec owns a copy of every image and freezes the tuples.
   for (const entity of Object.values(index.data.entities)) {
     for (const image of entity.images) {
@@ -253,12 +279,16 @@ function imageSnapshot(
     return value === null
       ? Object.freeze({ status: 'empty' })
       : Object.freeze({ status: 'available', value });
-  } catch {
-    return Object.freeze({ status: 'invalid' });
+  } catch (error) {
+    if (!(error instanceof WorkshopImageIndexError)) throw error;
+    return Object.freeze({ status: 'invalid', error });
   }
 }
 
-export function createWorkshopContentRuntime(): WorkshopContentRuntime {
+export function createWorkshopContentRuntime(
+  /** Receives a digest the platform refused; the selection it was for is absent. */
+  onDigestFailure: (cause: unknown) => void = () => {},
+): WorkshopContentRuntime {
   let installed: readonly WorkshopRuntimeEntity[] = [];
   let builtins: Builtins = new Map();
   // Each core's candidate slots with their JSON text, which every seed signature embeds.
@@ -311,7 +341,10 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     return current ? choose(current) : Effect.succeed(null);
   }).pipe(
     // A refused digest leaves this seed without a selection; the next call retries it.
-    Effect.orElseSucceed(() => null),
+    Effect.catch((cause) => Effect.sync(() => {
+      onDigestFailure(cause);
+      return null;
+    })),
     Effect.catchDefect((defect) => Effect.sync(() => {
       reportDefect(defect);
       return null;

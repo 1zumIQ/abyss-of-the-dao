@@ -348,7 +348,7 @@ export function createDrizzleProfilePersistence(
       if (!maintenance) return null;
       handOffRegistryRequest(maintenance.registryRequestId);
       return resolution.actor;
-    }).pipe(Effect.catchDefect(Effect.fail), Effect.mapError(profilePersistenceFailure));
+    }).pipe(Effect.mapError(profilePersistenceFailure));
   });
 
   function withMaintainedProfile<Result>(
@@ -356,22 +356,20 @@ export function createDrizzleProfilePersistence(
     callback: WorkshopExistingProfileCallback<WorkshopDatabaseTransaction, Result>,
   ): Effect.Effect<WorkshopActorOutcome<Result> | null, unknown> {
     return Effect.gen(function* () {
-      return yield* Effect.gen(function* () {
-        const outcome = yield* inReadOnlyProfileTransaction(execute, (transaction) => Effect.gen(function* () {
-          const resolution = yield* resolveWorkshopReadOnlyProfile(transaction, lookup);
-          if (!resolution) return null;
-          const result = yield* portStep(() => callback(resolution.actor, transaction)).pipe(
-            withFailurePhase('profile_callback'),
-          );
-          return Object.freeze({ resolution, result });
-        }));
-        if (!outcome) return null;
-        const maintenance = yield* maintain(lookup, outcome.resolution);
-        if (!maintenance) return null;
-        handOffRegistryRequest(maintenance.registryRequestId);
-        return Object.freeze({ actor: outcome.resolution.actor, result: outcome.result });
-      }).pipe(Effect.catchDefect(Effect.fail), Effect.mapError(profilePersistenceFailure));
-    });
+      const outcome = yield* inReadOnlyProfileTransaction(execute, (transaction) => Effect.gen(function* () {
+        const resolution = yield* resolveWorkshopReadOnlyProfile(transaction, lookup);
+        if (!resolution) return null;
+        const result = yield* portStep(() => callback(resolution.actor, transaction)).pipe(
+          withFailurePhase('profile_callback'),
+        );
+        return Object.freeze({ resolution, result });
+      }));
+      if (!outcome) return null;
+      const maintenance = yield* maintain(lookup, outcome.resolution);
+      if (!maintenance) return null;
+      handOffRegistryRequest(maintenance.registryRequestId);
+      return Object.freeze({ actor: outcome.resolution.actor, result: outcome.result });
+    }).pipe(Effect.mapError(profilePersistenceFailure));
   }
 
   function withMutationProfile<Result>(

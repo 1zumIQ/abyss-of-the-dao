@@ -6,9 +6,11 @@ import { registryMessages } from '@daoyuan/registry/messages';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 
 import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
-import { EmbedFrameHost } from '@daoyuan/modal/embed/ui/frame-host';
+import { EmbedFrameHost, type EmbedUnavailableReason } from '@daoyuan/modal/embed/ui/frame-host';
 import type { ConsumerEntryEmbedResolver } from '@daoyuan/registry/action-slots';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import { ConsumerRegistryActionsContext } from '../ConsumerRegistryActionsContext';
 
@@ -26,6 +28,16 @@ import { StylesSection } from './StylesSection';
 const resolveNoEntryEmbed: ConsumerEntryEmbedResolver = () => null;
 function useNoEntryWikiEmbed(): ConsumerEntryEmbedResolver {
   return resolveNoEntryEmbed;
+}
+
+/** A Wiki embed that never answered, so nothing inside its frame reported why. */
+class EntryEmbedUnavailableError extends Error {
+  readonly _tag = 'EntryEmbedUnavailableError' as const;
+
+  constructor(readonly reason: EmbedUnavailableReason, options?: ErrorOptions) {
+    super('Entry embed did not become ready', options);
+    this.name = 'EntryEmbedUnavailableError';
+  }
 }
 
 type EmbeddedEntry = Readonly<{ entryId: string; label: string; path: string }>;
@@ -72,7 +84,7 @@ export function ReleaseShowcase({
     readmePage,
     styleDetail,
     styleDetailOffsets,
-    viewError,
+    viewFailure,
     entryPage,
     stylePage,
   } = controller;
@@ -97,7 +109,10 @@ export function ReleaseShowcase({
     controller.hideStyleDetail();
     setEmbeddedEntry({ entryId, label: entry.label, path });
   };
-  const showUnembeddableEntry = (entryId: string): void => {
+  const showUnembeddableEntry = (entryId: string, reason: EmbedUnavailableReason): void => {
+    if (reason === 'ready-timeout') {
+      reportWorkshopClientFailure(new EntryEmbedUnavailableError(reason), { subsystem: 'registry', operation: 'show_entry_embed' });
+    }
     setUnembeddable((current) => new Set(current).add(entryId));
     setEmbeddedEntry(null);
     controller.showEntryDetail(entryId);
@@ -131,6 +146,7 @@ export function ReleaseShowcase({
               variant="ghost"
             />
           </p>
+          <FailureDetails {...loadState.failure} line />
         </div>
       ) : null}
 
@@ -141,9 +157,12 @@ export function ReleaseShowcase({
 
       {overview ? (
         <>
-          {viewError ? (
-            <p className="c-pub-note" role="alert">
-              {t("this_section_is_temporarily_unavailable_other_content_can_still_be_vie")}</p>
+          {viewFailure ? (
+            <div role="alert">
+              <p className="c-pub-note">
+                {t("this_section_is_temporarily_unavailable_other_content_can_still_be_vie")}</p>
+              <FailureDetails {...viewFailure} line />
+            </div>
           ) : null}
 
           {assetSlots.length > 0 ? (
@@ -223,7 +242,7 @@ export function ReleaseShowcase({
           src={embeddedEntry.path}
           title={embeddedEntry.label}
           onClose={() => setEmbeddedEntry(null)}
-          onUnavailable={() => showUnembeddableEntry(embeddedEntry.entryId)}
+          onUnavailable={(reason) => showUnembeddableEntry(embeddedEntry.entryId, reason)}
         />
       ) : null}
 

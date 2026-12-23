@@ -18,9 +18,10 @@ import * as Effect from 'effect/Effect';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
+import { AuthoringFailureReport } from '../../components/AuthoringFailureReport';
 import { getEntrySource } from '../../api/entries';
 import { entryContentNativeJson } from '../../api/entry-content-upload';
-import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails } from '../../failures';
+import { authoringNoticeDetails, presentAuthoringFailureNotice, settleAuthoringFailures } from '../../failures';
 import { messages } from './messages';
 import { presentEntryFileMessage, readNativeEntryFile, type EntryFileMessage } from './native-entry-file';
 import { entryTypeLabel } from './kinds';
@@ -68,8 +69,8 @@ export function ResourceEntryFields({
   const [replaceOutcome, setReplaceOutcome] = useState<ResourceReplacementOutcome | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const renderedReplaceMessage = presentEntryFileMessage(replaceMessage, locale);
-  const replaceFailureDetails = replaceMessage !== null && 'error' in replaceMessage
-    ? workshopAuthoringFailureDetails(replaceMessage.error, 'attach_entry_content')
+  const replaceFailureDetails = replaceMessage !== null && !('finding' in replaceMessage)
+    ? authoringNoticeDetails(replaceMessage, 'attach_entry_content')
     : null;
 
   function replaceFromFile(event: ChangeEvent<HTMLInputElement>): Promise<void> {
@@ -89,7 +90,7 @@ export function ResourceEntryFields({
         }
         setReplaceOutcome((yield* awaitPort(replace(entryContentNativeJson(chosen.candidate)))));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setReplaceMessage({ error, fallbackKey: "resourceentry.replaceFailed" });
         })),
@@ -249,6 +250,7 @@ function EntrySourceView({ draftId, entryId }: Readonly<{ draftId: string; entry
           {source.state === 'failed' ? (
             <div role="alert">
               <p>{presentAuthoringFailureNotice({ error: source.error, fallbackKey: 'resourceentry.sourceUnavailable' }, messages, locale)}</p>
+              <AuthoringFailureReport error={source.error} operation="get_entry_source" />
               <Button type="button" size="sm" variant="outline" onClick={fetchSource}>
                 {translateCopy('resourceentry.retryLoadingSource')}
               </Button>

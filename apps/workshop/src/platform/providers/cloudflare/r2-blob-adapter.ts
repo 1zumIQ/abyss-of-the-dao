@@ -42,7 +42,8 @@ function bodySize(body: WorkshopBlobBody): number {
   return body.byteLength;
 }
 
-function requireWriteSize(input: PutWorkshopBlobInput): void {
+/** A write outside its own contract is the caller's bug, a defect that no step retries. */
+function admitWrite(input: PutWorkshopBlobInput): Effect.Effect<void, unknown> {
   const size = bodySize(input.body);
   if (
     !Number.isSafeInteger(input.maximumSizeInBytes)
@@ -50,14 +51,15 @@ function requireWriteSize(input: PutWorkshopBlobInput): void {
     || size <= 0
     || size > input.maximumSizeInBytes
   ) {
-    throw new WorkshopBlobProtocolError('request');
+    return Effect.die(new WorkshopBlobProtocolError('request', 'write_size_invalid'));
   }
   if (
     input.expectedSha256 !== undefined
     && !/^[0-9a-f]{64}$/u.test(input.expectedSha256)
   ) {
-    throw new WorkshopBlobProtocolError('request');
+    return Effect.die(new WorkshopBlobProtocolError('request', 'digest_malformed'));
   }
+  return input.signal?.aborted ? Effect.fail(input.signal.reason) : Effect.void;
 }
 
 function mapWrite<Access extends WorkshopBlobAccess>(
@@ -80,18 +82,17 @@ function mapWrite<Access extends WorkshopBlobAccess>(
       })) as WorkshopBlobWriteResult<Access>;
 }
 
-function requireVerifiedSha256(object: R2Object, expectedSha256: string): string {
+function verifySha256(object: R2Object, expectedSha256: string): Effect.Effect<string, WorkshopBlobProtocolError> {
   const value = (object.checksums as Readonly<{ sha256?: unknown }>).sha256;
   if (!(value instanceof ArrayBuffer) || value.byteLength !== 32) {
-    throw new WorkshopBlobProtocolError('provider');
+    return Effect.fail(new WorkshopBlobProtocolError('provider', 'checksum_missing'));
   }
   const actual = Array.from(new Uint8Array(value), (byte) => (
     byte.toString(16).padStart(2, '0')
   )).join('');
-  if (actual !== expectedSha256) {
-    throw new WorkshopBlobProtocolError('provider');
-  }
-  return actual;
+  return actual === expectedSha256
+    ? Effect.succeed(actual)
+    : Effect.fail(new WorkshopBlobProtocolError('provider', 'checksum_mismatch'));
 }
 
 function createStore<Access extends WorkshopBlobAccess>(
@@ -105,7 +106,7 @@ function createStore<Access extends WorkshopBlobAccess>(
     ...readStore,
     put(input) {
       return runPromise(Effect.gen(function* () {
-        requireWriteSize(input);
+        yield* admitWrite(input);
         const put = () => bucket.put(
           input.pathname,
           input.body,
@@ -121,16 +122,15 @@ function createStore<Access extends WorkshopBlobAccess>(
             },
           },
         );
-        input.signal?.throwIfAborted();
         const object = yield* (input.waitForCompletion
           ? portStep(put)
           : untilCallerAborts(input.signal, r2Bounded(put)));
         if (object === null) return yield* Effect.fail(new WorkshopBlobPreconditionFailedError());
         const verifiedSha256 = input.expectedSha256 === undefined
           ? undefined
-          : requireVerifiedSha256(object, input.expectedSha256);
+          : yield* verifySha256(object, input.expectedSha256);
         return mapWrite(
-          mapWorkshopR2Metadata(object, access, config, input.pathname),
+          yield* mapWorkshopR2Metadata(object, access, config, input.pathname),
           verifiedSha256,
         );
       }), { runner });
@@ -146,7 +146,7 @@ function createStore<Access extends WorkshopBlobAccess>(
           }
         }
         if (options?.waitForCompletion) {
-          options.signal?.throwIfAborted();
+          if (options.signal?.aborted) return yield* Effect.fail(options.signal.reason);
           yield* portStep(() => bucket.delete(pathname));
         } else {
           yield* untilCallerAborts(options?.signal, r2Bounded(() => bucket.delete(pathname)));
@@ -164,8 +164,7 @@ const putPointer = Effect.fn('workshop.r2-blob.put-pointer')(function* (
   expectedEtag: string | null,
 ) {
   const pathname = buildRegistryCurrentBlobPathname();
-  requireWriteSize({ ...input, pathname });
-  input.signal?.throwIfAborted();
+  yield* admitWrite({ ...input, pathname });
   const object = yield* portStep(() => bucket.put(
     pathname,
     input.body,
@@ -182,7 +181,7 @@ const putPointer = Effect.fn('workshop.r2-blob.put-pointer')(function* (
   ));
   return object === null
     ? null
-    : mapWrite(mapWorkshopR2Metadata(object, 'private', config, pathname));
+    : mapWrite(yield* mapWorkshopR2Metadata(object, 'private', config, pathname));
 });
 
 export function createWorkshopR2RegistryCurrentPointerStore(

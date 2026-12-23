@@ -7,9 +7,9 @@ import {
 
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { artifactDownloadStep, type ArtifactDownloadStepClock } from './artifact-download-diagnostics';
 
@@ -17,7 +17,7 @@ import type {
   ArtifactDownloadCountAuthority,
 } from './artifact-download-metrics';
 import {
-  matchesPrivateArtifactFact,
+  requireAdmittedArtifactFact,
   type MaterializedArtifactAdmissionLoader,
   type MaterializedArtifactAdmissionV1,
 } from './materialized/artifact';
@@ -51,7 +51,10 @@ export type ArtifactDownloadService = Readonly<{
 class ArtifactDownloadServiceError extends Error {
   readonly code = 'ARTIFACT_DOWNLOAD_UNAVAILABLE' as const;
 
-  constructor(options?: ErrorOptions) {
+  constructor(
+    readonly reason: 'clock_invalid' | 'capability_expiry_mismatch' | 'capability_invalid',
+    options?: ErrorOptions,
+  ) {
     super('Artifact download is unavailable', options);
     this.name = 'ArtifactDownloadServiceError';
   }
@@ -61,7 +64,7 @@ export function createArtifactDownloadService(options: Readonly<{
   loadAdmission: MaterializedArtifactAdmissionLoader;
   loadPrivateFact: (
     input: ArtifactDownloadServiceInput,
-  ) => Promise<PrivateArtifactFactV1 | null>;
+  ) => Promise<PrivateArtifactFactV1>;
   signer: PrivateArtifactSigner;
   counts: ArtifactDownloadCountAuthority;
   now?: () => number;
@@ -78,11 +81,7 @@ export function createArtifactDownloadService(options: Readonly<{
 
   const checkFile = (input: ArtifactDownloadServiceInput) => artifactDownloadStep('file-check', Effect.gen(function* () {
     const admission = yield* portStep(() => options.loadAdmission(input));
-    const fact = yield* portStep(() => options.loadPrivateFact(input));
-    if (fact === null || !matchesPrivateArtifactFact(admission, fact)) {
-      return yield* Effect.fail(new ArtifactDownloadServiceError());
-    }
-    return fact;
+    return yield* requireAdmittedArtifactFact(admission, yield* portStep(() => options.loadPrivateFact(input)));
   }), diagnostics(input), stepClock);
 
   const preflight = Effect.fn('registry.artifact-download.preflight')(function* (input: ArtifactDownloadServiceInput) {
@@ -103,23 +102,26 @@ export function createArtifactDownloadService(options: Readonly<{
     const { data, issuedAtMs } = yield* artifactDownloadStep('signing', Effect.gen(function* () {
       const issuedAtMs = now();
       if (!Number.isSafeInteger(issuedAtMs) || issuedAtMs < 0) {
-        return yield* Effect.fail(new ArtifactDownloadServiceError());
+        return yield* Effect.fail(new ArtifactDownloadServiceError('clock_invalid'));
       }
       const candidate = yield* portStep(() => options.signer({
         pathname: artifact.pathname,
         issuedAtMs,
       }));
       if (Date.parse(candidate.validUntil) !== issuedAtMs + ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS) {
-        return yield* Effect.fail(new ArtifactDownloadServiceError());
+        return yield* Effect.fail(new ArtifactDownloadServiceError('capability_expiry_mismatch'));
       }
-      const data = artifactDownloadCapabilityResponseDataSchemaV1.parse({
+      const capability = artifactDownloadCapabilityResponseDataSchemaV1.safeParse({
         packageId: artifact.packageId,
         version: artifact.version,
         artifact: artifact.artifact,
         signingKeyId: artifact.signingKeyId,
         download: candidate,
       });
-      return { data, issuedAtMs };
+      if (!capability.success) {
+        return yield* Effect.fail(new ArtifactDownloadServiceError('capability_invalid', { cause: capability.error }));
+      }
+      return { data: capability.data, issuedAtMs };
     }), diagnostics(input), stepClock);
 
     yield* artifactDownloadStep('counting', portStep(() => options.counts.record({
@@ -135,7 +137,7 @@ export function createArtifactDownloadService(options: Readonly<{
   });
 
   return Object.freeze({
-    preflight: (input) => runServerEffect(preflight(input)),
-    issue: (input) => runServerEffect(issue(input)),
+    preflight: (input) => runPromise(preflight(input)),
+    issue: (input) => runPromise(issue(input)),
   });
 }

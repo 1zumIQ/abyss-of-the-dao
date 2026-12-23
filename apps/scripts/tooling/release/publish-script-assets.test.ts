@@ -619,6 +619,23 @@ describe('publishScriptAssets', () => {
     });
   });
 
+  it.each([
+    ['a missing manifest', 'The specified key does not exist.', /manifest not found/u],
+    ['an unauthorized read', 'Authentication error [code: 10000]', /Authentication error/u],
+    ['a server error', 'A request to the Cloudflare API failed. 503', /503/u],
+  ])('tells %s apart when it promotes a release', async (_name, stderr, message) => {
+    const uploadObject = vi.fn(async () => undefined);
+    await expect(publishScriptAssets({
+      channel: 'prod',
+      promote: '20260707153022-a1b2c3d',
+      downloadObject: () => Promise.reject(Object.assign(new Error(`Command failed: ${stderr}`), { stderr })),
+      uploadObject,
+      purgeLatestPrefix: async () => undefined,
+      verifyLatestPackage: async () => undefined,
+    })).rejects.toMatchObject({ cause: { message: expect.stringMatching(message) } });
+    expect(uploadObject).not.toHaveBeenCalled();
+  });
+
   it('promotes an immutable release to latest without reading the local package', async () => {
     const remoteObjects = new Map<string, Buffer>([
       ['scripts/prod/releases/20260707153022-a1b2c3d/manifest.json', Buffer.from(JSON.stringify(

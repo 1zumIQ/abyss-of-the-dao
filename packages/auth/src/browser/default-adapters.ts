@@ -515,19 +515,19 @@ function readPendingRedirect(): PendingAuthRedirect | undefined {
     if (!raw) return undefined;
     return decodePendingAuthRedirect(JSON.parse(raw) as unknown) ?? undefined;
   } catch {
+    // Refused storage or an unreadable record is no pending redirect; the server state decides.
     return undefined;
   }
 }
 
 function readStoredRedirectResult(): ResolvedAuthResultMessage | null {
-  // Only Session Storage access may fail here: it is refused in private mode
-  // and storage-partitioned frames, and the HttpOnly session remains available
-  // to a later explicit session read. Decoding never throws.
   const pending = readPendingRedirect();
   let raw: string | null;
   try {
     raw = window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY);
   } catch {
+    // Private mode and storage-partitioned frames refuse access; a later
+    // explicit session read still finds the HttpOnly session.
     return null;
   }
   if (!raw) return null;
@@ -605,6 +605,7 @@ function createNavigationPort(): AuthNavigationPort {
         window.setTimeout(() => submittedLink.remove(), 0);
         return true;
       } catch {
+        // A document that cannot navigate answers false, which fails the login as unavailable navigation.
         link?.remove();
         return false;
       }
@@ -618,6 +619,7 @@ function createNavigationPort(): AuthNavigationPort {
           ? source
           : null;
       } catch {
+        // A window another origin controls refuses the reads, so it is not this page's popup.
         return null;
       }
     },
@@ -634,6 +636,7 @@ function createNavigationPort(): AuthNavigationPort {
       try {
         return (popup as Window).closed;
       } catch {
+        // A popup that cannot be read says nothing about closing, so its result is still awaited.
         return false;
       }
     },
@@ -762,6 +765,7 @@ function createExternalBrowserPort(): AuthExternalBrowserPort {
         }), bridge.targetOrigin);
         return true;
       } catch {
+        // A host whose frame is gone cannot open the page; the caller offers its own link.
         return false;
       }
     },
@@ -776,6 +780,7 @@ function createExternalBrowserPort(): AuthExternalBrowserPort {
         }), bridge.targetOrigin);
         return true;
       } catch {
+        // A host whose frame is gone cannot open the browser, which fails the login as unavailable navigation.
         return false;
       }
     },

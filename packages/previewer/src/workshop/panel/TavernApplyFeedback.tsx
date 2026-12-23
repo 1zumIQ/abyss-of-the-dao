@@ -17,8 +17,9 @@ import {
 } from '@daoyuan/previewer/workshop/session/WorkshopPreviewFailureNotices';
 
 const TAVERN_APPLY_TOAST_ID = 'workshop-tavern-apply';
+const TAVERN_CONNECTION_TOAST_ID = 'workshop-tavern-connection';
 
-/** One operation-owned notification outside both the page flow and the dock's clipping. */
+/** The Tavern operation's notification, and the failed connection's, outside both the page flow and the dock's clipping. */
 export function TavernApplyFeedback({ preview }: Readonly<{
   preview: WorkshopPreviewContextValue;
 }>) {
@@ -32,7 +33,8 @@ export function TavernApplyFeedback({ preview }: Readonly<{
   const { locale } = useLocale();
   const { showToast, closeToast } = useToast();
   const uploadAvailable = useDiagnosticsUploadAvailable();
-  const { operation } = preview.tavern;
+  const { bridge, operation } = preview.tavern;
+  const connectionFailure = 'failure' in bridge ? bridge.failure : null;
   const feedbackOperation = operation.status === 'prepared' || operation.status === 'applying'
     ? `${operation.status}:${operation.preview.previewId}`
     : operation;
@@ -83,6 +85,23 @@ export function TavernApplyFeedback({ preview }: Readonly<{
   }, [active, message, pool, failed, operation, feedbackOperation, showToast, closeToast, uploadAvailable]);
 
   useEffect(() => () => closeToast(TAVERN_APPLY_TOAST_ID), [closeToast]);
+
+  useEffect(() => {
+    if (connectionFailure === null) return;
+    showToast({
+      id: TAVERN_CONNECTION_TOAST_ID,
+      message: t('connection_failed_reopen'),
+      actions: (
+        <>
+          <LocalPreviewFailureUploadSwitch available={uploadAvailable} failure={connectionFailure} />
+          <LocalPreviewCopyFailureButton failure={connectionFailure} idleIcon={false} label={t('copy_failure_details')} />
+        </>
+      ),
+      tone: 'warning',
+      persistent: true,
+    });
+    return () => closeToast(TAVERN_CONNECTION_TOAST_ID);
+  }, [closeToast, connectionFailure, showToast, t, uploadAvailable]);
 
   return null;
 }

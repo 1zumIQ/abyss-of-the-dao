@@ -32,7 +32,7 @@ import { verifyBuiltinInstallation, type WorkshopTavernPinnedCard } from './bund
 import type { CaptureRecord } from './inventory';
 import type { VerifiedEvidence } from './plan-materialization';
 import {
-  controlledCoreRecord, replacementFailure, tavernRuntimeEntryKind, writtenCoreRecord,
+  controlledCoreRecord, originalUnreachable, publishedOriginal, replacementFailure, tavernRuntimeEntryKind, writtenCoreRecord,
   type CoreCapture, type CoreReplacementRecord, type TavernRuntimeKind,
 } from './kinds';
 import {
@@ -130,7 +130,7 @@ const coreOriginal = Effect.fn('tavern.controller.core-original')(function* (
     );
   }
   return yield* tavernRuntimeEntryKind(definition.kind).coreOriginal({
-    definition, capture, target, published: card.originals?.get(definition.entryId),
+    definition, capture, target, originals: card.originals,
   });
 });
 
@@ -404,8 +404,12 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
         if (core) {
           const card = cards.get(version);
           const entry = card && workshopEntriesById(card.entries).get(target.entryId);
-          return card && matchesCardReplacement(card, entry, target.packageId, kind)
-            ? card.originals?.get(target.entryId) : undefined;
+          if (!card || !matchesCardReplacement(card, entry, target.packageId, kind)) return undefined;
+          const { originals } = card;
+          // Without the original a patch was written for, the failure is the read, not the patch.
+          return originals?.status === 'unavailable'
+            ? originalUnreachable(target, originals.error)
+            : publishedOriginal(originals, target.entryId);
         }
         const entries = input.verification.historicalEntries?.get(workshopTavernReleaseCoordinateKeyV1(target.packageId, version));
         const entry = entries && workshopEntriesById(entries).get(target.entryId);

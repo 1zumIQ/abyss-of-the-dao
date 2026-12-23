@@ -11,6 +11,7 @@ import semver from 'semver';
 import type { WorkshopDraftResolutionPreviewAttemptV1 } from '@daoyuan/editor/authoring/domain';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
+import { AuthoringFailureReport } from '../../components/AuthoringFailureReport';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { useOptionalDraftEditor } from '../../state';
 import { useDraftResolutionPreviewProjection } from '../data/relations-data';
@@ -133,9 +134,11 @@ export function RelationsPreview({
       : previewState.error ? translateCopy('checks.unavailable')
         : preview ? preview.resolvable ? translateCopy('checks.passed') : translateCopy('checks.issuesFound') : translateCopy('checks.waiting');
   const variant = checking || !preview ? 'outline' : preview.resolvable ? 'success' : 'destructive';
+  // The server answers 422 for a Draft that is not complete enough to resolve: an answer, not an outage.
+  const incomplete = previewState.error instanceof WorkshopDataError && previewState.error.status === 422;
   const previewMessage = !projectionSafe ? translateCopy('checks.resultsAfterSave')
     : checking ? null
-      : previewState.error instanceof WorkshopDataError && previewState.error.status === 422
+      : incomplete
         ? translateCopy('checks.incompleteDraft')
         : previewState.error
           ? presentWorkshopAuthoringFailure(previewState.error, translateCopy('checks.failed'), locale)
@@ -163,6 +166,9 @@ export function RelationsPreview({
       </div>
       {previewMessage && !preview ? (
         <p className="c-relations-hint" role="status">{previewMessage}</p>
+      ) : null}
+      {projectionSafe && previewState.error && !incomplete && !checking ? (
+        <AuthoringFailureReport error={previewState.error} operation="get_resolution_preview" />
       ) : null}
       {projectionSafe && previewState.error ? (
         <Button

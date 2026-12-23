@@ -60,7 +60,13 @@ import {
   getEntryList,
   reorderEntries,
 } from '../../api/entries';
-import { presentAuthoringFailureNotice, presentDraftSaveMessage, workshopAuthoringFailureDetails } from '../../failures';
+import {
+  presentAuthoringFailureNotice,
+  presentDraftSaveMessage,
+  authoringNoticeDetails,
+  type AuthoringFailureNotice,
+  settleAuthoringFailures,
+} from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import {
   useAutosave,
@@ -100,8 +106,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 
-type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en; operation: string }>
-  | Readonly<{ messageKey: keyof typeof messages.en }>;
+type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
 type EntryType = WorkshopDraftEntry['type'];
 
@@ -179,9 +184,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     messageKey: keyof typeof messages.en;
     parameters?: MessageParameters;
   }> | null>(null);
-  const messageDetails = message !== null && 'error' in message
-    ? workshopAuthoringFailureDetails(message.error, message.operation)
-    : null;
+  const messageDetails = authoringNoticeDetails(message, 'get_entry');
   const renderedNotice = notice ? translateCopy(notice.messageKey, notice.parameters) : null;
   const [creating, setCreating] = useState(false);
   const [closingRecursion, setClosingRecursion] = useState(false);
@@ -319,7 +322,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           document.getElementById('entry-editor-title')?.focus({ preventScroll: true });
         });
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           if (requestSequence === entryRequestSequence.current) {
             setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeLoaded", operation: 'get_entry' });
@@ -354,7 +357,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         setComposerOpen(false);
         if (createdId) yield* awaitPort(selectEntry(createdId));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeCreated", operation: 'create_draft_entry' });
         })),
@@ -491,7 +494,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         setSelected(null);
         replaceEntryUrlParam(null);
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setMessage({ error, fallbackKey: "assetstylesworkspace.returnToTheListAfterSavingCompletes", operation: 'draft_save' });
         })),
@@ -515,7 +518,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           document.getElementById('entry-select-all')?.focus({ preventScroll: true });
         });
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setMessage({ error, fallbackKey: "entryworkspace.waitForSavingToCompleteBeforeSelectingMultipleEntries", operation: 'draft_save' });
         })),
@@ -568,7 +571,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           parameters: { value1: entryIds.length },
         });
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setMessage({ error, fallbackKey: "entryworkspace.theSelectedEntriesCouldNotBeDeleted", operation: 'delete_draft_entries' });
         })),
@@ -597,7 +600,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       ));
       setNotice({ kind: 'recursion', messageKey: "entryworkspace.recursiveActivationHasBeenDisabledForAllEntries" });
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      settleAuthoringFailures,
       Effect.catch((error) => Effect.sync(() => {
         setMessage({ error, fallbackKey: "entryworkspace.entryRecursionCouldNotBeDisabled", operation: 'disable_draft_entry_recursion' });
       })),

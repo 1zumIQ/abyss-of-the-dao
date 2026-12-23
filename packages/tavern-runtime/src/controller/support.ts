@@ -243,18 +243,13 @@ export function targetMaterializationFailure(
   message: string,
   subject?: FailureSubject,
   evidence?: FailureEvidence,
+  cause?: unknown,
 ): never {
-  throw new WorkshopTavernTargetMaterializationError(
-    field,
-    reason,
-    message,
-    subject === undefined && evidence === undefined
-      ? undefined
-      : {
-          ...(subject === undefined ? {} : { subject }),
-          ...(evidence === undefined ? {} : { evidence }),
-        },
-  );
+  throw new WorkshopTavernTargetMaterializationError(field, reason, message, {
+    ...(subject === undefined ? {} : { subject }),
+    ...(evidence === undefined ? {} : { evidence }),
+    ...(cause === undefined ? {} : { cause }),
+  });
 }
 
 /** The Regex IDs a failure's evidence names, for the bounded host workload. */

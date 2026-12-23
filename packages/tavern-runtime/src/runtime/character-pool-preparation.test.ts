@@ -109,7 +109,7 @@ describe('effective character-pool slots', () => {
         replaceString: `${workshopCharacterPoolReplaceString('5.3.0', 5)} `,
       }),
       'not a Regex',
-    ])).toEqual({ coreVersion: '5.3.0', slotIndexes: [1, 6] });
+    ])).toEqual({ status: 'ready', coreVersion: '5.3.0', slotIndexes: [1, 6] });
   });
 
   it('reads a stored switch as SillyTavern does: only a truthy one stops the Regex', () => {
@@ -121,7 +121,7 @@ describe('effective character-pool slots', () => {
       withoutSwitch,
       generatedRegex('5.3.0', 3, { disabled: 1 }),
       generatedRegex('5.3.0', 4, { disabled: 'yes' }),
-    ])).toEqual({ coreVersion: '5.3.0', slotIndexes: [0, 1, 2, 5] });
+    ])).toEqual({ status: 'ready', coreVersion: '5.3.0', slotIndexes: [0, 1, 2, 5] });
   });
 
   it('recognizes cards that installed an earlier replacement', () => {
@@ -130,18 +130,18 @@ describe('effective character-pool slots', () => {
     expect(effectiveCharacterPoolSlots([
       generatedRegex('5.4.2', 1),
       generatedRegex('5.4.2', 3, { replaceString: superseded }),
-    ])).toEqual({ coreVersion: '5.4.2', slotIndexes: [1, 3] });
+    ])).toEqual({ status: 'ready', coreVersion: '5.4.2', slotIndexes: [1, 3] });
   });
 
   it('prepares nothing without slots or with more than one core version', () => {
-    expect(effectiveCharacterPoolSlots([])).toBeNull();
+    expect(effectiveCharacterPoolSlots([])).toEqual({ status: 'none' });
     expect(effectiveCharacterPoolSlots([
       generatedRegex('5.3.0', 0),
       generatedRegex('5.4.2', 1),
-    ])).toBeNull();
+    ])).toEqual({ status: 'conflict', coreVersions: ['5.3.0', '5.4.2'] });
     expect(effectiveCharacterPoolSlots([
       generatedRegex('9.9.9', 0),
-    ])).toBeNull();
+    ])).toEqual({ status: 'none' });
   });
 });
 
@@ -184,6 +184,28 @@ describe('character-pool generation preparation', () => {
     expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 5 })?.[0])
       .toBe('[RANDOM_NPC]');
   });
+
+  it('reports Regex templates of several cores and unreadable activated entries', async () => {
+    const report = vi.fn();
+    const mixed = generationHost({
+      chatId: 'chat-1', lastMessageId: 4, regexExecutionAllowed: true,
+      regexes: [generatedRegex('5.3.0', 0), generatedRegex('5.4.2', 1)],
+    });
+    connect(mixed.host, undefined, report);
+    await mixed.listeners.start?.('normal', false, false);
+    expect(report.mock.lastCall?.[0]).toMatchObject({
+      reason: 'core-versions-conflict', facts: { coreVersions: ['5.3.0', '5.4.2'] },
+    });
+
+    const { host, listeners } = generationHost();
+    const preparation = connect(host, undefined, report, undefined, () => [{ displayName: '甲', worldbookName: 'Managed', uid: 1 }]);
+    await listeners.start?.('normal', false, false);
+    listeners.activated?.([{ world: 'Managed', uid: 1, content: 'Lore' }, { world: 'Managed', uid: '2' }]);
+    expect(report.mock.lastCall?.[0]).toMatchObject({ reason: 'activated-entries-invalid', facts: { invalid: 1 } });
+    // The readable entry still confirms its character.
+    expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 5 })?.[0]).toBe('甲');
+  });
+
   it('keeps an older lifecycle bridge unprepared', () => {
     const { host } = generationHost();
     const { onGenerationEnd: _omitted, ...olderBridge } = host;

@@ -256,6 +256,7 @@ describe('Workshop preview Session Registry transfer integration', () => {
   });
 
   it('still rejects an Index altered after the main acceptance', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const fixture = await createAcceptedMainHandle();
     const session = createSession(fixture, {
       workerObservedAt: expiresAt - 1,
@@ -280,6 +281,11 @@ describe('Workshop preview Session Registry transfer integration', () => {
         },
       },
     });
+    // The Worker files the refusal once, with the chain its reply carries.
+    expect(reported).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('session.preview_worker_action failed'), expect.any(Error),
+    );
+    reported.mockRestore();
     expect(session.hasRegistrySnapshot()).toBe(false);
     session.dispose();
   });

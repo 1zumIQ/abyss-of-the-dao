@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as Effect from 'effect/Effect';
+import { reportDefect } from '@daoyuan/effect-kit/defect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { useApplauseAuthorizationSource } from '@daoyuan/applause/client/ui-dependencies';
@@ -55,8 +56,12 @@ export function useApplauseAuthorization(identity: number): {
     setBusy(true);
     // portStep settles asynchronously, so the cleanup always sees `request` assigned.
     const request: Promise<boolean> = runPromise(portStep(() => result).pipe(
-      // A failed or abandoned sign-in reads as not authenticated.
-      Effect.orElseSucceed(() => false),
+      // A refused or abandoned sign-in resolves to false, so a rejection is
+      // unexpected: it is raised, and the gesture ends as not authenticated.
+      Effect.catch((error) => Effect.sync(() => {
+        reportDefect(error);
+        return false;
+      })),
       Effect.map((authenticated) => attempt === attemptRef.current && authenticated),
       Effect.ensuring(Effect.sync(() => {
         if (attempt !== attemptRef.current || promiseRef.current !== request) return;

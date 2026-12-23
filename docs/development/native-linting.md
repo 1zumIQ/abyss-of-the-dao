@@ -69,6 +69,9 @@ signature when a caught value is passed positionally. A parameter named
 `cause` is accepted; the same call with a parameter named `details` is rejected.
 Its existing integration test preserves both outcomes. Object-shaped causes
 and the existing untyped-file behavior are unchanged.
+It covers every constructed failure a `catch` throws, tagged errors included, and
+a factory call (`throw unavailable('…')`) that is not handed the caught value.
+A `Response` is an answer, not a failure, and stays outside it.
 
 `daoyuan-isolate/settled-isolate-state` is the second residual typed rule. It
 rejects a function that stores a Promise, or an object or collection holding
@@ -145,10 +148,10 @@ Creator Vue files, which do not use Effect.
 | `daoyuan-effect/no-barrel-import`: `from 'effect'`, including `import type`, re-exports and `import('effect')` | Every linted file | None |
 | `daoyuan-effect/run-through-kit`: `Effect.run*` and its `*With` forms, by member, named import, destructuring or re-export (`export { runSync } from`, `export * from 'effect/Effect'`), and any import of `effect/ManagedRuntime` | Everything except `packages/effect-kit` and `*.test.*`/`*.spec.*` files | None |
 | `daoyuan-effect/no-patched-time`: Vitest's fake-timer API (`vi.useFakeTimers`, `vi.setSystemTime`, `vi.advanceTimersByTime*`, `vi.runAllTimers*`, `vi.getTimerCount`, …) through `vi`, `vitest` or a renamed import, destructured or called, and clock spies (`vi.spyOn(Date, 'now')`, `vi.spyOn(performance, 'now')`) | Every linted file | Per workspace |
-| `daoyuan-errors/no-silent-swallow`: a `catch` whose body is empty, a comment, `;` or `void error;`, and a rejection handler (`.catch`, `['catch']`, `.then(_, handler)`) that returns nothing (`() => undefined`, `() => null`, `() => {}`, `noop`) | Production code, the scope of the other cause rules | Per workspace |
-| `daoyuan-errors/explained-effect-discard`: `Effect.ignore`/`ignoreCause`, and an `Effect.catch*` handler that only returns `Effect.void` or `Effect.succeed(undefined)`, without a comment on the line directly above the call or its statement | Production code | None |
-| `daoyuan-errors/no-defect-as-failure`: `Effect.catchDefect(Effect.fail)`, piped or data-first, and the same written as `(defect) => Effect.fail(defect)`. A handler that converts only the defects it recognizes, or wraps them, passes | Production code | Per workspace |
-| `daoyuan-errors/map-error-keeps-cause`: an inline `Effect.mapError` callback that ignores the failure it maps, or only reads its fields or tests its type. Using the value itself or its `cause` passes; a mapper passed by name is not checked | Production code | None |
+| `daoyuan-errors/no-silent-swallow`: a `catch` whose body is empty, a comment, `;` or `void error;`, and a rejection handler (`.catch`, `['catch']`, `.then(_, handler)`) that returns nothing (`() => undefined`, `() => null`, `() => {}`, `noop`). Also a `catch` that only returns a bare fallback (nothing, a literal, a name, `[]`, `{}`), unless a comment in the block says what the fallback means or the `try` calls a platform parser that has no other answer (`new URL`, `JSON.parse`, `BigInt`, `RegExp`, `atob`, `decodeURIComponent`) | Production code, the scope of the other cause rules | None |
+| `daoyuan-errors/explained-effect-discard`: `Effect.ignore`/`ignoreCause`, `Effect.orElseSucceed`, an `Effect.catch*` handler that only returns `Effect.void` or `Effect.succeed(undefined)`, a catch-all (`catch`, `catchCause`, `catchDefect`) or a `match` `onFailure` that never reads the failure, and an `Effect.result` whose `.failure` nothing reads, without a comment on the line directly above the call or its statement. A `catchTag` or `catchIf` that answers with a value has named the failure and passes | Production code | None |
+| `daoyuan-errors/no-defect-as-failure`: `Effect.catchDefect(Effect.fail)`, piped or data-first, and the same written as `(defect) => Effect.fail(defect)`. A handler that converts only the defects it recognizes, or wraps them, passes | Production code | None |
+| `daoyuan-errors/map-error-keeps-cause`: an inline `Effect.mapError` callback, `catch` of `Effect.try`/`tryPromise`, `declare` of `portStep`/`declareFailures`, or catch-all that fails with a new error, which ignores the failure it maps, or only reads its fields or tests its type. Using the value itself or its `cause` passes; a mapper passed by name is not checked | Production code | None |
 | `daoyuan-effect/no-raw-timers`: `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` (bare, on `globalThis`/`window`/`self`/`global`, or destructured from them), `AbortSignal.timeout`, and any import of `timers` or `timers/promises` | Non-test source of every workspace, except the files a workspace's overrides list | None |
 | `daoyuan-effect/no-timer-seam`: a timer armed through any other object (`timers.setTimeout`, `scope.timers.clearTimeout`, `frame.window.setTimeout`), a timer method taken out of one (`const { setTimeout: schedule } = timers`, `const schedule = timers.setTimeout`), and a value import from `@daoyuan/effect-kit/timer-port` (`systemTimers`, `windowTimers`). A `TimerPort` type and `runnerTimers(runner)` are not seams | Effect-owned source: see [Effect-owned and Effect-free files](#effect-owned-and-effect-free-files) | None |
 | `daoyuan-effect/no-promise-plumbing`: `new Promise`, `Promise.race`/`any`/`withResolvers`, and `.then`/`.catch`/`.finally` on anything but an `effect/*` module (`Effect.catch` stays). A Zod schema's `.catch(fallback)` stays; the `.catch` of an async parse (`userSchema.parseAsync(input).catch(report)`) does not. A code-splitting loader that picks one export, `dynamic(() => import('./Page').then((module) => module.Page))` or the same under `lazy`, stays: React and Next.js need its Promise | Effect-owned source | None |
@@ -171,12 +174,14 @@ for the `daoyuan-errors` rules, beside the other cause rules in
 calls through `tooling/verification/effect-rules/effect-bindings.mjs`. Their tests are
 `tooling/verification/tests/lint-ratchets.test.ts`.
 
-A comment does not exempt a swallowed failure. A deliberate one keeps an
-`oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- <why losing it is
-correct>` directive; a site behind a directive never counts against a baseline.
+A comment does not exempt a failure swallowed without an answer. A deliberate
+one keeps an `oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- <why
+losing it is correct>` directive.
 In Effect code the [guide](./effect.md#failures) asks for the reason as a
 comment, so `explained-effect-discard` accepts a comment directly above the
-discarding call.
+discarding call, and a `catch` that answers with a fallback states in the block
+what the fallback means. The rules see that a reason is there, never that it is
+true: review reads it.
 
 ### Effect-owned and Effect-free files
 
@@ -208,12 +213,13 @@ Every workspace has finished the migration, so one override in
 `no-async-outside-effect` over all Effect-owned source. Every site fails:
 `pnpm lint:baseline --add` collects nothing for a scope held without a
 baseline, so no baseline entry can let one back in, and a test fails when a
-`lint-baseline.json` records one of these rules. A deliberate exception keeps
+`lint-baseline.json` records one of these rules. `no-silent-swallow` and
+`no-defect-as-failure` are finished the same way over all production code. A deliberate exception keeps
 an `oxlint-disable-next-line <rule> -- <reason>` directive, which review reads.
 The remaining exemptions are narrow:
 
 - An export of a `'use server'` module stays `async`, as Next.js requires; its
-  body returns `runServerEffect(...)`.
+  body returns `runPromise(...)`.
 - Effect-free files, which an Effect-free entry closure reaches, keep their
   Promises (see above).
 - Test support stays outside the scope: `*.test.*`, `*.spec.*`, benchmarks,
@@ -280,8 +286,7 @@ and apply controller keep the Promise methods the Workshop App and React
 handlers call, with Worker and bridge replies settled through Effect and every
 deadline on the runner's clock; the preview and resolver Workers stay
 Effect-free.
-`packages/monitoring` follows in one step: `runServerEffect` leaves Effect
-through `runPromise` from the kit, and the wrappers that observe a foreign
+`packages/monitoring` follows in one step: the wrappers that observe a foreign
 callback (invocations, failure phases, trace spans, entry points, the
 readiness probe) keep their Promise signatures and run the callback as a port
 step. The browser failure channel and Sentry delivery wait on the runner's
@@ -334,7 +339,7 @@ defect reach the area's projection alike; shared request parsing
 test helpers under `__tests__/` stay Promise, as test support does.
 `apps/wiki` follows in one step. Its pages, layouts and route handlers are
 plain functions that return `runPromise(...)`, and its server action stays an
-async export whose body returns `runServerEffect(...)`. The catalog reads,
+async export whose body returns `runPromise(...)`. The catalog reads,
 Dataset search, KV and catalog pointer providers, and the Worker entrypoints
 run on Effect behind the Promise shapes that Next.js, the Workers runtime and
 the packages' ports call; reads that a request shares (the request's catalog

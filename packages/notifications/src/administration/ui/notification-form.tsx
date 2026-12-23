@@ -29,10 +29,10 @@ import {
   type SendNotificationCommand,
 } from '@daoyuan/notifications/contracts';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { failWithRaisedDefects, runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { messages } from './messages';
-import { NotificationAdministrationClientError } from './client';
+import { NotificationAdministrationClientError, declareClientFailure } from './client';
 import { accessFailureOf, type AccessFailure } from './list-state';
 import { useNotificationAdministration } from './host';
 import { RecipientPicker, type PickedRecipient } from './recipient-picker';
@@ -130,7 +130,8 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
         let saved: AdminNotification;
         if (current) {
           pendingEdit.current ??= editNotificationCommandCodec.encode({ ...content, expectedContentRevision: current.contentRevision });
-          saved = yield* awaitPort(editNotification(current.id, pendingEdit.current));
+          const edit = pendingEdit.current;
+          saved = yield* portStep(() => editNotification(current.id, edit), declareClientFailure);
           pendingEdit.current = null;
         } else {
           if (!pendingCreate.current) {
@@ -145,14 +146,15 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
             };
             pendingCreate.current = sendNotificationCommandCodec.encode(command);
           }
-          saved = (yield* awaitPort(sendNotification(pendingCreate.current))).first;
+          const send = pendingCreate.current;
+          saved = (yield* portStep(() => sendNotification(send), declareClientFailure)).first;
           pendingCreate.current = null;
           setRecipients([]);
         }
         setRetrying(false);
         onSaved(saved);
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        failWithRaisedDefects,
         Effect.catch((error) => Effect.sync(() => {
           const refused = accessFailureOf(error);
           if (refused) { onAccessFailure(refused); return; }
@@ -182,7 +184,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
       if (!id) return;
       setBusy(true);
       yield* Effect.gen(function* () {
-        const latest = yield* awaitPort(loadNotification(id));
+        const latest = yield* portStep(() => loadNotification(id), declareClientFailure);
         pendingCreate.current = null;
         pendingEdit.current = null;
         setRecipients([]);
@@ -198,7 +200,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
         setFailure(null);
         setRequestError(null);
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        failWithRaisedDefects,
         Effect.catch((error) => Effect.sync(() => {
           const refused = accessFailureOf(error);
           if (refused) { onAccessFailure(refused); return; }

@@ -23,6 +23,7 @@
     "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",
+    "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/redis": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",

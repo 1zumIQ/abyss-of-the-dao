@@ -35,6 +35,7 @@ export function findAccessibleParentWindow(
 
     return undefined;
   } catch {
+    // A cross-origin parent: this frame has no host page it can use.
     return undefined;
   }
 }

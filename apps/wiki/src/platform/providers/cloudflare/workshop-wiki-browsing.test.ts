@@ -47,10 +47,13 @@ describe('public Workshop Wiki browsing', () => {
     ['missing', undefined],
     ['throwing', { getBooleanValue: async () => { throw new Error('unavailable'); } }],
   ] as const)('keeps browsing closed with a %s binding', async (_case, binding) => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const page = await serveWorkshopWikiBrowsing(request('/vws/characters'), binding, stored);
     const probe = await serveWorkshopWikiBrowsing(request('/api/v1/workshop-wiki/visibility', 'HEAD'), binding, stored);
     expect(page.status).toBe(404);
     expect(probe.status).toBe(404);
+    // Both requests met the same cause.
+    expect(warnings).toHaveBeenCalledOnce();
   });
 
   it.each([

@@ -6,16 +6,25 @@ import { projectSubmissionContentDataToAuthoringDraft } from '@daoyuan/editor/au
 import { readInheritedReleaseContent, type InheritedReleaseAddress } from '@daoyuan/validation/server/release-baseline';
 import * as Effect from 'effect/Effect';
 
-/** Reads one exact immutable release, never choosing a newer baseline. */
+import type { PersistenceResult } from './persistence';
+
+/**
+ * Reads one exact immutable release, never choosing a newer baseline. A
+ * release whose sealed content cannot start a Draft is a refusal with its cause.
+ */
 export const readPackageReleaseDraft = Effect.fn('editor.read-package-release-draft')(function* (
   transaction: Pick<WorkshopDatabaseTransaction, 'select'>,
   target: InheritedReleaseAddress,
-): Effect.fn.Return<AuthoringDraftData | null, unknown> {
+): Effect.fn.Return<PersistenceResult<AuthoringDraftData>, unknown> {
   const content = yield* readInheritedReleaseContent(transaction, target);
-  if (!content) return null;
+  if (!content) {
+    return { ok: false, code: 'PACKAGE_RELEASE_DATA_INVALID', check: {
+      reason: 'release_content_unverified', expected: { releaseId: target.baseReleaseId }, observed: {},
+    } };
+  }
   try {
-    return projectSubmissionContentDataToAuthoringDraft(content);
-  } catch {
-    return null;
+    return { ok: true, value: projectSubmissionContentDataToAuthoringDraft(content) };
+  } catch (cause) {
+    return { ok: false, code: 'PACKAGE_RELEASE_DATA_INVALID', cause };
   }
 });

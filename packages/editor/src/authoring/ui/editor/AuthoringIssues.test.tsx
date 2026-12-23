@@ -7,6 +7,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import {
@@ -31,6 +32,7 @@ import type {
   WorkshopAuthorValidationRunTransportV1,
 } from '@daoyuan/validation/domain';
 
+import { TooltipProvider } from '@daoyuan/ui/tooltip';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import {
   AuthoringIssuesProvider,
@@ -266,6 +268,35 @@ describe('Unavailable validation evidence', () => {
     );
     expect(screen.queryByText(t('authoringissuesdrawer.noValidationIssues'))).toBeNull();
     expect(api.getValidationFindings).not.toHaveBeenCalled();
+  });
+
+  it('keeps the list reachable when the findings read fails, and reads them again on request', async () => {
+    const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    api.getValidationFindings.mockRejectedValueOnce(
+      new WorkshopDataError('http-status', 'unavailable', 422, 'FINDINGS_UNAVAILABLE', null, failureId),
+    );
+    render(
+      <clock.Provider>
+        <WorkshopDataProvider>
+          <DraftEditorProvider draftId={draftId} revision={7}>
+            <AuthoringIssuesProvider editor={editor()}>
+              <TooltipProvider><AuthoringIssuesDrawer draftId={draftId} /></TooltipProvider>
+            </AuthoringIssuesProvider>
+          </DraftEditorProvider>
+        </WorkshopDataProvider>
+      </clock.Provider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: t('compactissuesindicator.checksUnavailable') }));
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(failureId);
+    expect(screen.queryByText(t('authoringissuesdrawer.noValidationIssues'))).toBeNull();
+
+    serveFindings();
+    fireEvent.click(within(alert).getByRole('button', { name: t('commonrelationshortcut.retry') }));
+
+    expect(await screen.findByText(t('issuecounts.warningOne', { value1: '1' }))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

@@ -43,6 +43,14 @@ describe('requireTargetEnvironmentFile', () => {
     });
   });
 
+  it('does not call a file that cannot be read missing', async () => {
+    const workspaceRoot = join(await mkdtemp(join(tmpdir(), 'daoyuan-target-')), 'not-a-directory');
+    await writeFile(workspaceRoot, '');
+    const failure = await requireTargetEnvironmentFile({ workspaceRoot, workspace: 'apps/example', kind: 'cloudflare', target: 'preview' })
+      .catch((error: unknown) => error);
+    expect(failure).toMatchObject({ status: 'blocked', message: expect.stringContaining('ENOTDIR'), missing: [] });
+  });
+
   it('reads an override variable and reports it instead of the default file', async () => {
     const workspaceRoot = await mkdtemp(join(tmpdir(), 'daoyuan-target-'));
     await writeFile(join(workspaceRoot, 'custom.env'), 'A=1\n');

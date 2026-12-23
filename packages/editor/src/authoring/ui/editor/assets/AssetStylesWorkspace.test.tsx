@@ -15,6 +15,7 @@ import type {
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { WorkshopAuthoringApiError } from '../../api/request';
+import { DraftMutationRequestError } from '../../failures';
 import { messages as authoringMessages } from '../../messages';
 import { DraftEditorProvider, WORKSHOP_AUTOSAVE_DEBOUNCE_MS } from '../../state';
 import { AuthoringIssuesProvider } from '../AuthoringIssues';
@@ -247,7 +248,7 @@ describe('AssetStylesWorkspace image library', () => {
   });
 
   it('shows a rename failure inside the open dialog and keeps it retryable', async () => {
-    api.renameAsset.mockReset().mockRejectedValue(new Error('Offline'));
+    api.renameAsset.mockReset().mockRejectedValue(new DraftMutationRequestError('Offline'));
     renderWorkspace({ assets: libraryAssets });
 
     fireEvent.click(within(openTile('角色主肖像')).getByRole('button', { name: t('assetcardcontent.changePath') }));
@@ -262,7 +263,7 @@ describe('AssetStylesWorkspace image library', () => {
   });
 
   it('shows a delete failure inside the open dialog and keeps it retryable', async () => {
-    api.deleteAsset.mockReset().mockRejectedValue(new Error('Offline'));
+    api.deleteAsset.mockReset().mockRejectedValue(new DraftMutationRequestError('Offline'));
     renderWorkspace({ assets: libraryAssets });
 
     fireEvent.click(within(openTile('角色主肖像')).getByRole('button', { name: t('assetcardcontent.delete') }));
@@ -321,7 +322,7 @@ describe('AssetStylesWorkspace image library', () => {
   });
 
   it('clears a rename failure once the dialog is cancelled', async () => {
-    api.renameAsset.mockReset().mockRejectedValue(new Error('Offline'));
+    api.renameAsset.mockReset().mockRejectedValue(new DraftMutationRequestError('Offline'));
     renderWorkspace({ assets: libraryAssets });
 
     fireEvent.click(within(openTile('角色主肖像')).getByRole('button', { name: t('assetcardcontent.changePath') }));
@@ -379,15 +380,17 @@ describe('AssetStylesWorkspace style ordering', () => {
   });
 
   it('exposes a reorder failure and restores the saved order', async () => {
-    api.reorderStyles.mockRejectedValue(new Error('Offline'));
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    api.reorderStyles.mockRejectedValue(new DraftMutationRequestError('Offline', false, failureId, null, undefined, 503));
     renderWorkspace({ assetFocusPointer: '/ordering/styleOrder' });
     moveStyle('assets/a.css', 'ArrowDown');
     expect(styleOrder()).toEqual(['assets/b.css', 'assets/a.css', 'assets/c.css']);
     await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
     fireEvent.click(await screen.findByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) }));
 
-    expect(screen.getByRole('dialog', { name: ui('feedbackDetails', workspaceErrorLabel) }))
-      .toHaveTextContent(t('assetstylesworkspace.cssOrderCouldNotBeSavedTheLastSaved'));
+    const feedback = screen.getByRole('dialog', { name: ui('feedbackDetails', workspaceErrorLabel) });
+    expect(feedback).toHaveTextContent(t('assetstylesworkspace.cssOrderCouldNotBeSavedTheLastSaved'));
+    expect(feedback).toHaveTextContent(failureId);
     expect(styleOrder()).toEqual(['assets/a.css', 'assets/b.css', 'assets/c.css']);
   });
 
@@ -458,7 +461,7 @@ describe('AssetStylesWorkspace style deletion', () => {
     // The page's failure reporter; jsdom has none.
     const reported = vi.fn();
     vi.stubGlobal('reportError', reported);
-    api.deleteStyle.mockReset().mockRejectedValue(new Error('Offline'));
+    api.deleteStyle.mockReset().mockRejectedValue(new DraftMutationRequestError('Offline'));
     renderWorkspace({
       selectedStyle: { draftId, revision: 1, path: 'assets/a.css', content: '.a {}', byteLength: 5 },
     }, <AutosaveStatus />);
@@ -481,7 +484,7 @@ describe('AssetStylesWorkspace upload feedback', () => {
   beforeEach(() => {
     reportProgress = undefined;
     api.uploadAndAttachImage.mockReset();
-    api.getAssets.mockReset();
+    api.getAssets.mockReset().mockResolvedValue({ ...assets, revision: 2 });
     api.uploadAndAttachImage.mockImplementationOnce((input: {
       onProgress: (percentage: number) => void;
     }) => {
@@ -520,7 +523,7 @@ describe('AssetStylesWorkspace upload feedback', () => {
 
   it('reports a failed upload and lets another be sent', async () => {
     const button = await startUpload();
-    await act(async () => { rejectUpload(new Error('Offline')); });
+    await act(async () => { rejectUpload(new DraftMutationRequestError('Offline')); });
 
     expect(workspaceAlert()).toBeInTheDocument();
     expect(button).toBeEnabled();

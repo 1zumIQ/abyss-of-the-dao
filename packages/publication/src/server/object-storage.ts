@@ -55,12 +55,22 @@ type PublicationObjectStorageErrorCode =
   | 'OBJECT_DELETE_RACE'
   | 'OBJECT_DELETE_UNCONFIRMED';
 
+/** Which part of the stored object differs from its ledger. */
+export type PublicationObjectMismatch =
+  | 'pathname-mismatch'
+  | 'content-type-mismatch'
+  | 'byte-length-mismatch'
+  | 'etag-mismatch'
+  | 'url-mismatch'
+  | 'digest-mismatch';
+
 export class PublicationObjectStorageError extends Error {
   readonly _tag = 'PublicationObjectStorageError';
+  readonly reason?: PublicationObjectMismatch;
 
   constructor(
     readonly code: PublicationObjectStorageErrorCode,
-    options?: ErrorOptions,
+    options?: ErrorOptions & Readonly<{ reason?: PublicationObjectMismatch }>,
   ) {
     super({
       OBJECT_NOT_FOUND: 'Publication Blob object is unavailable',
@@ -69,7 +79,12 @@ export class PublicationObjectStorageError extends Error {
       OBJECT_DELETE_UNCONFIRMED: 'Publication Blob cleanup could not be confirmed',
     }[code], options);
     this.name = 'PublicationObjectStorageError';
+    if (options?.reason !== undefined) this.reason = options.reason;
   }
+}
+
+function identityConflict(reason: PublicationObjectMismatch, cause?: unknown): PublicationObjectStorageError {
+  return new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT', { reason, cause });
 }
 
 function sha256(bytes: Uint8Array): string {
@@ -89,16 +104,14 @@ export const verifyPublicationObjectStream = Effect.fn('publication.verify-publi
       const { done, value } = yield* awaitPort(reader.read());
       if (done) break;
       length += value.byteLength;
-      if (length > identity.byteLength) return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT'));
+      if (length > identity.byteLength) return yield* Effect.fail(identityConflict('byte-length-mismatch'));
       hash.update(value);
     }
-    if (length !== identity.byteLength || hash.digest('hex') !== identity.sha256) {
-      return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT'));
-    }
+    if (length !== identity.byteLength) return yield* Effect.fail(identityConflict('byte-length-mismatch'));
+    if (hash.digest('hex') !== identity.sha256) return yield* Effect.fail(identityConflict('digest-mismatch'));
   }).pipe(
-    Effect.catchDefect(Effect.fail),
     // The read's own failure is the outcome; a cancel that also fails has nothing to add.
-    Effect.tapError(() => Effect.ignore(portStep(() => reader.cancel()))),
+    Effect.onError(() => Effect.ignore(portStep(() => reader.cancel()))),
     Effect.ensuring(Effect.sync(() => reader.releaseLock())),
   );
 });
@@ -119,21 +132,35 @@ function publicUrlMatches(
     && isCanonicalWorkshopPublicUrlPair(url, downloadUrl, identity.pathname);
 }
 
-function metadataMatches(
+function metadataMismatch(
   metadata: WorkshopBlobMetadata,
   identity: PublicationBlobIdentity,
-): boolean {
-  return metadata.pathname === identity.pathname
-    && metadata.contentType === identity.contentType
-    && metadata.size === identity.byteLength
-    && (identity.etag === undefined || metadata.etag === identity.etag)
-    && (
-      !hasCompletePublicIdentity(identity)
-      || (
-        metadata.downloadUrl !== undefined
-        && publicUrlMatches(metadata.url, metadata.downloadUrl, identity)
-      )
-    );
+): PublicationObjectMismatch | null {
+  if (metadata.pathname !== identity.pathname) return 'pathname-mismatch';
+  if (metadata.contentType !== identity.contentType) return 'content-type-mismatch';
+  if (metadata.size !== identity.byteLength) return 'byte-length-mismatch';
+  if (identity.etag !== undefined && metadata.etag !== identity.etag) return 'etag-mismatch';
+  if (hasCompletePublicIdentity(identity) && (
+    metadata.downloadUrl === undefined || !publicUrlMatches(metadata.url, metadata.downloadUrl, identity)
+  )) return 'url-mismatch';
+  return null;
+}
+
+/** What differs between a stored object and the identity it was written under; a private one keeps its canonical URL. */
+export function storedObjectMismatch(
+  metadata: WorkshopBlobMetadata,
+  identity: PublicationBlobIdentity,
+): PublicationObjectMismatch | null {
+  return metadataMismatch(metadata, identity)
+    ?? (hasCompletePublicIdentity(identity) || isCanonicalWorkshopPrivateObjectUrl(metadata.url, identity.pathname)
+      ? null
+      : 'url-mismatch');
+}
+
+/** Stops reading an object whose metadata already refused it; that refusal is the outcome, whatever the cancel does. */
+function discardBody(stream: ReadableStream<Uint8Array>): Effect.Effect<void> {
+  // A failed cancel leaves nothing of the caller's to release.
+  return Effect.ignore(portStep(() => stream.cancel()));
 }
 
 const readAndVerify = Effect.fn('publication.read-and-verify')(function* (
@@ -146,16 +173,15 @@ const readAndVerify = Effect.fn('publication.read-and-verify')(function* (
     bodyTimeoutMs: 45_000,
   }));
   if (object === null) {
-    throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
+    return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_NOT_FOUND'));
   }
-  if (!metadataMatches(object.metadata, identity)) {
-    yield* awaitPort(object.stream.cancel());
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+  const mismatch = metadataMismatch(object.metadata, identity);
+  if (mismatch !== null) {
+    yield* discardBody(object.stream);
+    return yield* Effect.fail(identityConflict(mismatch));
   }
   const bytes = yield* readVerifiedWorkshopBlob(object, identity);
-  if (bytes === null) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
-  }
+  if (bytes === null) return yield* Effect.fail(identityConflict('digest-mismatch'));
   return Object.freeze({ bytes, metadata: object.metadata });
 });
 
@@ -166,14 +192,11 @@ export const readVerifiedPublicationSource = Effect.fn('publication.read-verifie
   signal?: AbortSignal,
 ): Effect.fn.Return<VerifiedPublicationBlob, unknown> {
   const head = yield* awaitPort(store.head(identity.pathname, { signal }));
-  if (head === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
-  if (!metadataMatches(head, identity)) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
-  }
+  if (head === null) return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_NOT_FOUND'));
+  const mismatch = metadataMismatch(head, identity);
+  if (mismatch !== null) return yield* Effect.fail(identityConflict(mismatch));
   const verified = yield* readAndVerify(store, identity, signal);
-  if (verified.metadata.etag !== head.etag) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
-  }
+  if (verified.metadata.etag !== head.etag) return yield* Effect.fail(identityConflict('etag-mismatch'));
   return verified;
 });
 
@@ -199,13 +222,10 @@ const writeAndVerify = Effect.fn('publication.write-and-verify')(function* <Acce
   { store, identity, body, signal, cacheControlMaxAge }: ImmutableWrite<Access>,
 ) {
   const bytes = bodyBytes(body);
-  if (bytes.byteLength !== identity.byteLength || sha256(bytes) !== identity.sha256) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
-  }
+  if (bytes.byteLength !== identity.byteLength) return yield* Effect.fail(identityConflict('byte-length-mismatch'));
+  if (sha256(bytes) !== identity.sha256) return yield* Effect.fail(identityConflict('digest-mismatch'));
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const { pathname, contentType, byteLength } = identity;
-  const matches = (metadata: WorkshopBlobMetadata) => metadataMatches(metadata, identity)
-    && (hasCompletePublicIdentity(identity) || isCanonicalWorkshopPrivateObjectUrl(metadata.url, pathname));
   let existing = yield* awaitPort(store.head(pathname, { signal }));
   let writeFailure: unknown;
   if (existing === null) {
@@ -222,11 +242,10 @@ const writeAndVerify = Effect.fn('publication.write-and-verify')(function* <Acce
       const urlMatches = hasCompletePublicIdentity(identity)
         ? 'downloadUrl' in written && publicUrlMatches(written.url, written.downloadUrl, identity)
         : isCanonicalWorkshopPrivateObjectUrl(written.url, pathname);
-      if (written.pathname !== pathname || written.contentType !== contentType || !urlMatches) {
-        return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT'));
-      }
+      if (written.pathname !== pathname) return yield* Effect.fail(identityConflict('pathname-mismatch'));
+      if (written.contentType !== contentType) return yield* Effect.fail(identityConflict('content-type-mismatch'));
+      if (!urlMatches) return yield* Effect.fail(identityConflict('url-mismatch'));
     }).pipe(
-      Effect.catchDefect(Effect.fail),
       Effect.catch((error) => Effect.sync(() => { writeFailure = error; })),
     );
     existing = yield* awaitPort(store.head(pathname, { signal }));
@@ -238,16 +257,17 @@ const writeAndVerify = Effect.fn('publication.write-and-verify')(function* <Acce
       // settle, so it stays declared rather than becoming a defect.
       return yield* Effect.fail(new Error(message, { cause: writeFailure }));
     }
-    if (existing === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
+    if (existing === null) return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_NOT_FOUND'));
   }
-  if (!matches(existing)) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT', { cause: writeFailure });
-  }
+  const existingMismatch = storedObjectMismatch(existing, identity);
+  if (existingMismatch !== null) return yield* Effect.fail(identityConflict(existingMismatch, writeFailure));
   const readback = yield* awaitPort(store.get(pathname, { signal, bodyTimeoutMs: 45_000 }));
-  if (readback === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
-  if (!matches(readback.metadata) || readback.metadata.etag !== existing.etag) {
-    yield* awaitPort(readback.stream.cancel());
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+  if (readback === null) return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_NOT_FOUND'));
+  const readbackMismatch = storedObjectMismatch(readback.metadata, identity)
+    ?? (readback.metadata.etag === existing.etag ? null : 'etag-mismatch');
+  if (readbackMismatch !== null) {
+    yield* discardBody(readback.stream);
+    return yield* Effect.fail(identityConflict(readbackMismatch));
   }
   yield* verifyPublicationObjectStream(readback.stream, identity);
   const { url, etag } = readback.metadata;
@@ -283,9 +303,8 @@ export const deleteVerifiedPublicationObject = Effect.fn('publication.delete-ver
 }>): Effect.fn.Return<DeleteVerifiedPublicationObjectResult, unknown> {
   const head = yield* awaitPort(input.store.head(input.identity.pathname, { signal: input.signal }));
   if (head === null) return Object.freeze({ changed: false });
-  if (!metadataMatches(head, input.identity)) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
-  }
+  const mismatch = metadataMismatch(head, input.identity);
+  if (mismatch !== null) return yield* Effect.fail(identityConflict(mismatch));
   const verified = yield* readAndVerify(input.store, {
     ...input.identity,
     etag: head.etag,
@@ -297,7 +316,7 @@ export const deleteVerifiedPublicationObject = Effect.fn('publication.delete-ver
     ? new PublicationObjectStorageError('OBJECT_DELETE_RACE', { cause: error })
     : error));
   if ((yield* awaitPort(input.store.head(input.identity.pathname, { signal: input.signal }))) !== null) {
-    throw new PublicationObjectStorageError('OBJECT_DELETE_UNCONFIRMED');
+    return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_DELETE_UNCONFIRMED'));
   }
   return Object.freeze({ changed: true });
 });

@@ -10,6 +10,7 @@ import {
 } from '@daoyuan/content/wiki-dataset';
 import { sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 import type { VersionedEnvelopeStorageCodec } from '@daoyuan/schema/versioned-envelope';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
@@ -37,49 +38,50 @@ export function forEachStoreOperation<Item>(
 
 type StoredCodec<Data> = Pick<VersionedEnvelopeStorageCodec<Data>, 'safeDecodeJson'>;
 
-/** A stored Envelope's data, or null when the key is absent or its bytes cannot be decoded. */
+/** Why the store cannot supply the data a key names. */
+export class WikiStoredResourceError extends Data.TaggedError('WikiStoredResourceError')<{
+  readonly reason: 'missing' | 'digest_mismatch' | 'undecodable';
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+function unavailable(key: string, reason: WikiStoredResourceError['reason'], cause?: unknown) {
+  return Effect.fail(new WikiStoredResourceError({ reason, message: `The Wiki cannot read ${key}`, cause }));
+}
+
+/**
+ * A stored Envelope's data, whose bytes must hash to `revision` when one is
+ * given. A task that deletes reads through this: deleting around a root it
+ * cannot read could remove bytes that root references, so it fails instead.
+ */
+export const requireStored = Effect.fn('wiki-authoring.require-stored')(function* <Data>(
+  store: WikiDatasetStore,
+  key: string,
+  codec: StoredCodec<Data>,
+  revision?: string,
+): Effect.fn.Return<Data, unknown> {
+  const json = yield* portStep(() => store.get(key));
+  if (json === null) return yield* unavailable(key, 'missing');
+  if (revision !== undefined && sha256Utf8(json) !== revision) return yield* unavailable(key, 'digest_mismatch');
+  const decoded = codec.safeDecodeJson(json);
+  if (!decoded.success) return yield* unavailable(key, 'undecodable', decoded.error);
+  return decoded.data.data;
+});
+
+/**
+ * The same data for a task that writes again what it cannot read: null for
+ * every reason the store cannot supply it, while a failed read still fails.
+ */
 export function readStored<Data>(
   store: WikiDatasetStore,
   key: string,
   codec: StoredCodec<Data>,
+  revision?: string,
 ): Effect.Effect<Data | null, unknown> {
-  return portStep(() => store.get(key)).pipe(Effect.map((json) => {
-    if (json === null) return null;
-    const decoded = codec.safeDecodeJson(json);
-    return decoded.success ? decoded.data.data : null;
-  }));
-}
-
-/**
- * A content-addressed Envelope's data, or null when the key is absent, its
- * bytes do not hash to `revision`, or they cannot be decoded.
- */
-export function readVerifiedStored<Data>(
-  store: WikiDatasetStore,
-  key: string,
-  revision: string,
-  codec: StoredCodec<Data>,
-): Effect.Effect<Data | null, unknown> {
-  return portStep(() => store.get(key)).pipe(Effect.map((json) => {
-    if (json === null || sha256Utf8(json) !== revision) return null;
-    const decoded = codec.safeDecodeJson(json);
-    return decoded.success ? decoded.data.data : null;
-  }));
-}
-
-/**
- * A stored Envelope's data for a task that deletes: deleting around a root it
- * cannot read could remove bytes that root references, so it fails instead.
- */
-export function requireStored<Data>(
-  store: WikiDatasetStore,
-  key: string,
-  codec: StoredCodec<Data>,
-  task: string,
-): Effect.Effect<Data, unknown> {
-  return readStored(store, key, codec).pipe(Effect.flatMap((data) => (
-    data === null ? Effect.fail(new Error(`Wiki ${task} cannot read ${key}`)) : Effect.succeed(data)
-  )));
+  return requireStored(store, key, codec, revision).pipe(
+    // The publication writes the resource again, whatever made it unreadable.
+    Effect.catchIf((error) => error instanceof WikiStoredResourceError, () => Effect.succeed(null)),
+  );
 }
 
 /**

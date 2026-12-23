@@ -10,7 +10,7 @@ import {
   decodeAgentKnowledgeSearchCursor,
   encodeAgentKnowledgeSearchCursor,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
 import type { VersionKey } from '@daoyuan/content/versioning';
@@ -19,6 +19,7 @@ import { loadCharacterDataset, loadLoreCatalogIndex } from '@daoyuan/data/server
 import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
 
 import {
+  type AgentKnowledgeFailureReporter,
   getAgentKnowledgeSearchResponse,
   getAgentKnowledgeSearchPageResponse,
 } from './http';
@@ -31,7 +32,11 @@ const knowledge = createAgentKnowledgeSearch({
   },
   searchAssets: generatedCatalogSearchAssets,
 });
-const enabled = () => true;
+/** The deployment's failure log: it answers the ID that a 503 carries. */
+const reportFailure = vi.fn<AgentKnowledgeFailureReporter>(() => 'recorded-failure');
+const deployment = { isEnabled: () => true, reportFailure };
+
+beforeEach(() => { reportFailure.mockClear(); });
 
 function request(query: string): Request {
   return new Request(`https://wiki.example/api/v1/catalog/agent/search?${query}`);
@@ -49,7 +54,7 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
     ));
     const response = await getAgentKnowledgeSearchResponse(
       request('query=%20e%CC%81%E5%A2%83%20'),
-      { isEnabled: enabled, search },
+      { ...deployment, search },
     );
 
     expect(response.status).toBe(200);
@@ -73,38 +78,39 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
   });
 
   it.each([
-    '',
-    'query=',
-    'query=%20%20',
-    'query=%E5%A2%83%E7%95%8C&scope=fortunes',
-    'query=%E5%A2%83%E7%95%8C&limit=0',
-    'query=%E5%A2%83%E7%95%8C&limit=11',
-    'query=%E5%A2%83%E7%95%8C&limit=01',
-    'query=%E5%A2%83%E7%95%8C&query=%E5%AE%97%E9%97%A8',
-    'query=%E5%A2%83%E7%95%8C&url=https%3A%2F%2Fattacker.example',
-    'query=%E5%A2%83%E7%95%8C&cursor=unexpected',
-  ])('rejects invalid parameters without invoking search: %s', async (query) => {
+    ['', 'query'],
+    ['query=', 'query'],
+    ['query=%20%20', 'query'],
+    ['query=%E5%A2%83%E7%95%8C&scope=fortunes', 'scope'],
+    ['query=%E5%A2%83%E7%95%8C&limit=0', 'limit'],
+    ['query=%E5%A2%83%E7%95%8C&limit=11', 'limit'],
+    ['query=%E5%A2%83%E7%95%8C&limit=01', 'limit'],
+    ['query=%E5%A2%83%E7%95%8C&query=%E5%AE%97%E9%97%A8', 'unknown or repeated'],
+    ['query=%E5%A2%83%E7%95%8C&url=https%3A%2F%2Fattacker.example', 'unknown or repeated'],
+    ['query=%E5%A2%83%E7%95%8C&cursor=unexpected', 'unknown or repeated'],
+  ])('rejects invalid parameters without invoking search: %s', async (query, parameter) => {
     const search = vi.fn();
     const response = await getAgentKnowledgeSearchResponse(request(query), {
-      isEnabled: enabled,
+      ...deployment,
       search,
     });
 
     expect(response.status).toBe(400);
     expect(search).not.toHaveBeenCalled();
     expect(agentKnowledgeErrorResponseCodec.decode(await response.json()))
-      .toMatchObject({ data: { error: { code: 'INVALID_REQUEST' } } });
+      .toMatchObject({ data: { error: { code: 'INVALID_REQUEST', message: expect.stringContaining(parameter) } } });
+    expect(reportFailure).not.toHaveBeenCalled();
   });
 
-  it('fails closed for disabled, invalid, and unpublished configurations', async () => {
+  it('fails closed for a disabled deployment and an unpublished version', async () => {
     const search = vi.fn();
     for (const [query, isEnabled] of [
       ['query=%E5%A2%83%E7%95%8C', () => false],
-      ['query=%E5%A2%83%E7%95%8C', () => { throw new Error('Invalid agent-friendly configuration'); }],
-      ['query=%E5%A2%83%E7%95%8C&version=v99', enabled],
+      ['query=%E5%A2%83%E7%95%8C&version=v99', () => true],
     ] as const) {
       const response = await getAgentKnowledgeSearchResponse(request(query), {
         isEnabled,
+        reportFailure,
         search,
       });
       expect(response.status).toBe(404);
@@ -115,13 +121,13 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
   });
 
   it.each([
-    ['stale-resource', 'STALE_RESOURCE'],
-    ['provider-failed', 'PROVIDER_UNAVAILABLE'],
-  ] as const)('distinguishes safe %s failures', async (reason, code) => {
+    ['stale-resource', 'STALE_RESOURCE', 'warning'],
+    ['provider-failed', 'PROVIDER_UNAVAILABLE', 'error'],
+  ] as const)('distinguishes safe %s failures and names their record', async (reason, code, level) => {
     const response = await getAgentKnowledgeSearchResponse(
       request('query=%E5%A2%83%E7%95%8C'),
       {
-        isEnabled: enabled,
+        ...deployment,
         search: async () => {
           throw new WikiAgentKnowledgeSearchUnavailableError(reason);
         },
@@ -131,13 +137,30 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
     expect(response.status).toBe(503);
     expect(agentKnowledgeErrorResponseCodec.decode(await response.json()))
       .toMatchObject({ data: { error: { code } } });
+    expect(response.headers.get('X-DaoYuan-Failure-Id')).toBe('recorded-failure');
+    expect(reportFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reason }), level);
+  });
+
+  it('records no failure for a search its client abandoned', async () => {
+    const controller = new AbortController();
+    await getAgentKnowledgeSearchResponse(
+      new Request(request('query=%E5%A2%83%E7%95%8C'), { signal: controller.signal }),
+      {
+        ...deployment,
+        search: async (_input, searched) => {
+          controller.abort();
+          throw searched?.signal.reason;
+        },
+      },
+    );
+    expect(reportFailure).not.toHaveBeenCalled();
   });
 
   it('does not expose unexpected provider details', async () => {
     const response = await getAgentKnowledgeSearchResponse(
       request('query=%E5%A2%83%E7%95%8C'),
       {
-        isEnabled: enabled,
+        ...deployment,
         search: async () => {
           throw new Error('secret provider pathname and stack');
         },
@@ -154,7 +177,7 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
   it('returns bounded V2 pages through HTTP and preserves the V1 wire response', async () => {
     const query = 'query=%E5%AE%97%E9%97%A8&scope=characters&limit=10';
     const firstResponse = await getAgentKnowledgeSearchPageResponse(request(query), {
-      isEnabled: enabled,
+      ...deployment,
       search: knowledge.searchPage,
     });
     expect(firstResponse.status).toBe(200);
@@ -163,7 +186,7 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
     expect(first.data.results).toHaveLength(10);
     const secondResponse = await getAgentKnowledgeSearchPageResponse(
       request(`${query}&cursor=${first.data.nextCursor}`),
-      { isEnabled: enabled, search: knowledge.searchPage },
+      { ...deployment, search: knowledge.searchPage },
     );
     expect(secondResponse.status).toBe(200);
     const second = agentKnowledgeSearchPageResponseCodec.decode(await secondResponse.json());
@@ -171,7 +194,7 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
     expect(second.data.results).not.toEqual(first.data.results);
 
     const legacyResponse = await getAgentKnowledgeSearchResponse(request(query), {
-      isEnabled: enabled,
+      ...deployment,
       search: knowledge.search,
     });
     expect(agentKnowledgeSearchResponseCodec.decode(await legacyResponse.json())).toEqual({
@@ -186,7 +209,7 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
   it('distinguishes invalid continuations and changed resources from exhaustion over HTTP', async () => {
     const query = 'query=%E5%AE%97%E9%97%A8&scope=characters&limit=10';
     const first = await getAgentKnowledgeSearchPageResponse(request(query), {
-      isEnabled: enabled,
+      ...deployment,
       search: knowledge.searchPage,
     });
     const page = agentKnowledgeSearchPageResponseCodec.decode(await first.json());
@@ -200,7 +223,7 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
       [`${query}&cursor=${stale}`, 503, 'STALE_RESOURCE'],
     ] as const) {
       const response = await getAgentKnowledgeSearchPageResponse(request(parameters), {
-        isEnabled: enabled,
+        ...deployment,
         search: knowledge.searchPage,
       });
       expect(response.status).toBe(status);

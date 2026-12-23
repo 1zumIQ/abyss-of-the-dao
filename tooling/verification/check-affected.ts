@@ -1,10 +1,10 @@
-import { execFile, spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import { changedPathsSince, trunkBase, type GitRepository } from './change-surface/git.ts';
+import { failureText, readStageJson, stageStatus } from './child-stage.ts';
 import { lintSources } from './commit-message/check-staged.ts';
 import { withPathInventory } from './path-inventory.ts';
 import { isRequestedRoot, isScriptless, type TurboDryRunTask } from './turbo-dry-run.ts';
@@ -190,13 +190,8 @@ export function relatedPlan(changedFiles: readonly string[], selected: readonly 
 type DryRun = Readonly<{ tasks: DryRunTask[]; globalCacheInputs: Readonly<{ files: Readonly<Record<string, string>> }> }>;
 
 /** A stage's Turbo dry run under `filters`. */
-async function stageDryRun(repository: GitRepository, stage: Stage, filters: readonly string[]): Promise<DryRun> {
-  const { stdout } = await promisify(execFile)('pnpm', ['-s', stage, ...filters, '--dry=json'], {
-    cwd: repository.root,
-    encoding: 'utf8',
-    maxBuffer: 256 * 1024 * 1024,
-  });
-  return JSON.parse(stdout) as DryRun;
+function stageDryRun(repository: GitRepository, stage: Stage, filters: readonly string[]): Promise<DryRun> {
+  return readStageJson('pnpm', ['-s', stage, ...filters, '--dry=json'], { cwd: repository.root });
 }
 
 /** Both stages' dry runs under `filters`, made side by side. */
@@ -206,9 +201,7 @@ async function gateDryRuns(repository: GitRepository, filters: readonly string[]
 }
 
 function runStage(repository: GitRepository, stage: Stage | 'typecheck', filters: readonly string[]): number {
-  const result = spawnSync('pnpm', [stage, ...filters], { cwd: repository.root, stdio: 'inherit' });
-  if (result.error) throw result.error;
-  return result.status ?? 1;
+  return stageStatus(stage, spawnSync('pnpm', [stage, ...filters], { cwd: repository.root, stdio: 'inherit' }));
 }
 
 /**
@@ -229,11 +222,10 @@ async function runRelated(repository: GitRepository, plan: RelatedPlan, changedF
   const env = withPathInventory(repository.root, { ...process.env, VITEST_MAX_WORKERS: gateVitestMaxWorkers() });
   const testEnv = relatedTestEnvironment(process.env);
   if (plan.whole.length > 0) {
-    const result = spawnSync(path.join(repository.root, 'node_modules/.bin/turbo'), [
+    const wholeStatus = stageStatus('check:related', spawnSync(path.join(repository.root, 'node_modules/.bin/turbo'), [
       'run', ...plan.whole, '--output-logs=new-only', '--concurrency=8',
-    ], { cwd: repository.root, stdio: 'inherit', env });
-    if (result.error) throw result.error;
-    if (result.status !== 0) return result.status ?? 1;
+    ], { cwd: repository.root, stdio: 'inherit', env }));
+    if (wholeStatus !== 0) return wholeStatus;
   }
   // A deleted file has no importers left that the change did not also touch.
   const files = changedFiles
@@ -252,13 +244,13 @@ async function runRelated(repository: GitRepository, plan: RelatedPlan, changedF
       const chunks: Buffer[] = [];
       child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
       child.stderr.on('data', (chunk: Buffer) => chunks.push(chunk));
-      const code = await new Promise<number>((resolve, reject) => {
+      const { code, signal } = await new Promise<Readonly<{ code: number | null; signal: NodeJS.Signals | null }>>((resolve, reject) => {
         child.on('error', reject);
-        child.on('close', (exit) => resolve(exit ?? 1));
+        child.on('close', (code, signal) => resolve({ code, signal }));
       });
       if (code !== 0) {
-        status ||= code;
-        process.stdout.write(`check:related: ${run.taskId} failed\n${Buffer.concat(chunks).toString('utf8')}\n`);
+        status ||= code ?? 1;
+        process.stdout.write(`check:related: ${run.taskId} ${signal === null ? 'failed' : `was terminated by ${signal}`}\n${Buffer.concat(chunks).toString('utf8')}\n`);
       }
     }
   };
@@ -302,7 +294,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   runGate({ root: process.cwd() }, gate).then((status) => {
     process.exitCode = status;
   }, (error: unknown) => {
-    process.stderr.write(`check:${gate}: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(`check:${gate}: ${failureText(error)}\n`);
     process.exitCode = 1;
   });
 }

@@ -12,6 +12,7 @@ function isAbortSignal(value: unknown): value is AbortSignal {
     const getAborted = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted')?.get;
     return typeof getAborted?.call(value) === 'boolean';
   } catch {
+    // The getter throws for anything that is not a signal, which is the answer.
     return false;
   }
 }
@@ -24,7 +25,7 @@ const executionOptionsSchema = z.object({
 function normalizeExecutionOptions(value: unknown): WebMcpExecutionOptions {
   const decoded = executionOptionsSchema.safeParse(value);
   if (!decoded.success) {
-    throw new TypeError('Invalid WebMCP execution context: expected options with an AbortSignal.');
+    throw new TypeError('Invalid WebMCP execution context: expected options with an AbortSignal.', { cause: decoded.error });
   }
   return decoded.data;
 }
@@ -112,20 +113,33 @@ export function createWebMcpTool<
   };
 }
 
+/** The browser refused one tool of a batch; `cause` is its own error. */
+export class WebMcpToolRegistrationError extends Error {
+  override readonly name = 'WebMcpToolRegistrationError';
+
+  constructor(readonly toolName: string, options?: ErrorOptions) {
+    super(`The browser did not register the WebMCP tool ${toolName}.`, options);
+  }
+}
+
 /** Reports one surface's failed registration, as the browser reports an uncaught error. */
 export function reportWebMcpRegistrationFailure(surface: string, error: unknown): void {
+  const failure = new Error(`[${surface}] WebMCP registration failed.`, { cause: error });
   const reporter: unknown = Reflect.get(globalThis, 'reportError');
-  if (typeof reporter === 'function') {
-    Reflect.apply(reporter, globalThis, [error]);
-    return;
-  }
-  console.error(`[${surface}] WebMCP registration failed.`, error);
+  if (typeof reporter === 'function') Reflect.apply(reporter, globalThis, [failure]);
+  else console.error(failure);
+}
+
+/** Whether `error` is only how the browser answers a registration that `signal` ended. */
+function endedBy(signal: AbortSignal, error: unknown): boolean {
+  return signal.aborted && (error === signal.reason || (error instanceof DOMException && error.name === 'AbortError'));
 }
 
 /**
  * Registers the tools until `controller` aborts, and answers whether they are
- * registered. A failed tool withdraws the others by aborting `controller` and
- * rejects; an owner that aborts first only ends the registration.
+ * registered. A tool the browser refuses withdraws the others by aborting
+ * `controller` and rejects with a `WebMcpToolRegistrationError`, also when the
+ * owner aborted meanwhile; an owner's abort alone only ends the registration.
  */
 export function registerWebMcpTools(
   targetDocument: Document,
@@ -138,20 +152,20 @@ export function registerWebMcpTools(
       return false;
     }
 
-    return yield* Effect.gen(function* () {
-      controller.signal.throwIfAborted();
-      for (const tool of tools) {
-        controller.signal.throwIfAborted();
-        yield* portStep(() => modelContext.registerTool(tool, { signal: controller.signal }));
-      }
-      return true;
-    }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((error) => {
-        if (controller.signal.aborted) return Effect.succeed(false);
-        controller.abort(error);
-        return Effect.fail(error);
-      }),
-    );
+    const { signal } = controller;
+    for (const tool of tools) {
+      if (signal.aborted) return false;
+      const registered = yield* portStep(() => modelContext.registerTool(tool, { signal })).pipe(
+        Effect.as(true),
+        Effect.catch((cause) => {
+          if (endedBy(signal, cause)) return Effect.succeed(false);
+          const error = new WebMcpToolRegistrationError(tool.name, { cause });
+          controller.abort(error);
+          return Effect.fail(error);
+        }),
+      );
+      if (!registered) return false;
+    }
+    return !signal.aborted;
   }));
 }

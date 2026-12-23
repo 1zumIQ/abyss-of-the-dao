@@ -40,6 +40,8 @@ export default {
     ],
     'data-operations.card-versions': [
       'app-manifest.provisions',
+      'cli.command',
+      'cli.failure',
       'cli.operation',
       'content.versioning',
       'effect-kit.ports',

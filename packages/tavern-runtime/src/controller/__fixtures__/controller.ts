@@ -300,6 +300,13 @@ export function applyPreparedMessage(previewId: string, actionId: string) {
   return { ...frameBase(), type: 'apply-prepared', actionId, previewId } as const;
 }
 
+/** Applies a preview the card has outgrown, and returns what the Console says changed. */
+export async function applyOutdated(harness: ReturnType<typeof createHarness>, previewId: string, actionId: string): Promise<unknown> {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  await harness.send(applyPreparedMessage(previewId, actionId));
+  return warn.mock.lastCall?.[1];
+}
+
 /**
  * Drops what only tests keep between actions: emitted messages, runtime
  * refresh records and captured snapshots. With `actionId`, it first

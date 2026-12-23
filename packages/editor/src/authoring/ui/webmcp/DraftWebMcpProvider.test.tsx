@@ -511,7 +511,9 @@ describe('DraftWebMcpProvider', () => {
       </DraftEditorProvider>,
     );
 
-    await waitFor(() => expect(reportError).toHaveBeenCalledWith(refusal));
+    await waitFor(() => expect(reportError).toHaveBeenCalledWith(expect.objectContaining({
+      cause: expect.objectContaining({ cause: refusal }) as unknown,
+    })));
     expect(screen.getByRole('button', { name: '初始标题' })).toBeEnabled();
   });
 
@@ -681,7 +683,7 @@ describe('DraftWebMcpProvider', () => {
         'daoyuan.workshop.read_authoring_guide',
         'daoyuan.workshop.inspect_draft',
         'daoyuan.workshop.read_entry_source',
-        'daoyuan.workshop.search_registry_targets',
+        'daoyuan.workshop.list_targets',
         'daoyuan.workshop.manage_dependencies',
         'daoyuan.wiki.search',
         'daoyuan.wiki.read',

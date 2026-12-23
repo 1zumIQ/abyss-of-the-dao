@@ -103,6 +103,7 @@ function hasCompleteGitHistory(repositoryRoot: string): boolean {
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim() === 'false';
   } catch {
+    // Without a repository there is no history to read; the caller uses the epoch fallback.
     return false;
   }
 }

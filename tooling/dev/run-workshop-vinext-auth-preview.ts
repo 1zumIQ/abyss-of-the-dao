@@ -14,6 +14,7 @@ import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import { wikiDevelopmentOrigins } from './development-origins';
+import { runDevelopmentCommand } from './run-command';
 
 const HOST = '127.0.0.1';
 const WIKI_PORT = developmentPort('wiki', process.env);
@@ -304,15 +305,5 @@ const entrypoint = process.argv[1]
   ? pathToFileURL(resolve(process.argv[1])).href
   : '';
 if (import.meta.url === entrypoint) {
-  void runPromise(main.pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.catch((error) => Effect.sync(() => {
-      console.error(
-        error instanceof Error
-          ? error.message
-          : 'Workshop vinext auth preview failed',
-      );
-      process.exitCode = 1;
-    })),
-  ));
+  void runDevelopmentCommand(main);
 }

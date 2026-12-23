@@ -7,7 +7,7 @@ import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { declareFailures, portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import {
@@ -100,30 +100,23 @@ function requireBoundedScaleDownProjection(
   );
 }
 
-function requireBudget(options: NormalizeWorkshopImageOptions, now: number): Readonly<{
-  deadlineAt: number;
-  signal?: AbortSignal;
-}> {
-  const timeoutMs = requireWorkshopImageComputeTimeout(options.timeoutMs);
-  options.signal?.throwIfAborted();
-  return Object.freeze({
-    deadlineAt: now + timeoutMs,
-    ...(options.signal === undefined ? {} : { signal: options.signal }),
-  });
+/** Checks between the provider's calls; the caller's abort interrupts the run itself. */
+function withinDeadline(deadlineAt: number): Effect.Effect<void, WorkshopImageError> {
+  return Effect.flatMap(Clock.currentTimeMillis, (now) => (now > deadlineAt
+    ? Effect.fail(new WorkshopImageError(
+        'NORMALIZATION_FAILED',
+        'Source image normalization exceeded its compute deadline',
+        { phase: 'compute_deadline' },
+      ))
+    : Effect.void));
 }
 
-function assertBudget(budget: Readonly<{
-  deadlineAt: number;
-  signal?: AbortSignal;
-}>, now: number): void {
-  budget.signal?.throwIfAborted();
-  if (now > budget.deadlineAt) {
-    throw new WorkshopImageError(
-      'NORMALIZATION_FAILED',
-      'Source image normalization exceeded its compute deadline',
-      { phase: 'compute_deadline' },
-    );
-  }
+/** Runs image checks that throw their refusal; anything else they throw is a bug. */
+function checked<A>(check: () => A): Effect.Effect<A, WorkshopImageError> {
+  return declareFailures(
+    Effect.try({ try: check, catch: (raised) => raised }),
+    (raised) => (raised instanceof WorkshopImageError ? raised : undefined),
+  );
 }
 
 function sourceProviderFailure(
@@ -190,13 +183,12 @@ const transform = Effect.fn('workshop.image-normalizer.transform')(function* (
     ));
   }
 
-  const transformed = yield* Effect.suspend(() => boundedBytes(
-    output.image(),
-    maximumSize + HOSTED_METADATA_ALLOWANCE,
-    phases.outputValidation,
-  )).pipe(
-    // A stream that throws while it is opened fails like one that rejects a read.
-    Effect.catchDefect(Effect.fail),
+  const transformed = yield* portStep(() => output.image()).pipe(
+    Effect.flatMap((image) => boundedBytes(
+      image,
+      maximumSize + HOSTED_METADATA_ALLOWANCE,
+      phases.outputValidation,
+    )),
     Effect.mapError((error) => error instanceof WorkshopImageError ? error : sourceProviderFailure(
       error,
       phases.outputValidation,
@@ -206,57 +198,57 @@ const transform = Effect.fn('workshop.image-normalizer.transform')(function* (
   // Under its default `metadata=copyright` mode hosted Images still writes EXIF
   // and XMP chunks for a source that carries them, and the binding has no
   // option to turn that off, so the adapter completes the metadata removal.
-  return requireByteLimit(
+  return yield* checked(() => requireByteLimit(
     stripWorkshopWebpMetadata(transformed),
     maximumSize,
     phases.outputValidation,
-  );
+  ));
 });
 
 export function normalizeWorkshopImage(
   input: NormalizeWorkshopImageInput,
-  { runner, ...options }: NormalizeWorkshopImageOptions & Readonly<{
+  { runner, signal, timeoutMs }: NormalizeWorkshopImageOptions & Readonly<{
     /** Its clock measures the compute deadline; tests pass a virtual one. */
     runner?: EffectRunner;
   }> = {},
 ): Promise<NormalizedWorkshopImage> {
-  return runPromise(normalize(input, options), {
-    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  // An already aborted caller must not reach the paid provider, whose first call starts in the run's first step.
+  return runPromise(signal?.aborted ? Effect.interrupt : normalize(input, timeoutMs), {
+    ...(signal === undefined ? {} : { signal }),
     ...(runner === undefined ? {} : { runner }),
   });
 }
 
 const normalize = Effect.fn('workshop.image-normalizer.normalize')(function* (
   input: NormalizeWorkshopImageInput,
-  options: NormalizeWorkshopImageOptions,
+  timeoutMs: number | undefined,
 ) {
-  const signature = requireWorkshopImageInput(input);
-  if (
-    (signature === 'image/png' && isAnimatedPng(input.bytes))
-    || (signature === 'image/webp' && isAnimatedWebp(input.bytes))
-  ) {
+  const signature = yield* checked(() => requireWorkshopImageInput(input));
+  if (yield* checked(() => (signature === 'image/png' && isAnimatedPng(input.bytes))
+    || (signature === 'image/webp' && isAnimatedWebp(input.bytes)))) {
     return yield* Effect.fail(new WorkshopImageError(
       'SOURCE_ANIMATION_NOT_ALLOWED',
       'Animated images are not supported',
     ));
   }
 
-  const budget = requireBudget(options, yield* Clock.currentTimeMillis);
-  const sourceInfo = requireRasterInfo(yield* portStep(() => env.IMAGES.info(imageStream(input.bytes))).pipe(
+  const deadlineAt = (yield* Clock.currentTimeMillis) + requireWorkshopImageComputeTimeout(timeoutMs);
+  const sourceInfo = yield* portStep(() => env.IMAGES.info(imageStream(input.bytes))).pipe(
     Effect.mapError((error) => sourceProviderFailure(
       error,
       'source_provider_info',
       'Image provider could not inspect the source image',
     )),
-  ));
+    Effect.flatMap((info) => checked(() => requireRasterInfo(info))),
+  );
   if (sourceInfo.format !== signature) {
     return yield* Effect.fail(new WorkshopImageError(
       'SOURCE_MEDIA_TYPE_MISMATCH',
       'Decoded source media type does not match the image signature',
     ));
   }
-  assertBudget(budget, yield* Clock.currentTimeMillis);
-  requireWorkshopImageDimensions(sourceInfo.width, sourceInfo.height);
+  yield* withinDeadline(deadlineAt);
+  yield* checked(() => requireWorkshopImageDimensions(sourceInfo.width, sourceInfo.height));
 
   const [normalized, lqip] = yield* Effect.all([
     transform(
@@ -282,31 +274,30 @@ const normalize = Effect.fn('workshop.image-normalizer.normalize')(function* (
       },
     ),
   ], { concurrency: 'unbounded' });
-  assertBudget(budget, yield* Clock.currentTimeMillis);
+  yield* withinDeadline(deadlineAt);
 
-  const normalizedInfo = inspectNormalizedWebp(normalized, {
-    lossless: true,
-    phase: 'main_output_validation',
+  const normalizedInfo = yield* checked(() => {
+    const main = inspectNormalizedWebp(normalized, {
+      lossless: true,
+      phase: 'main_output_validation',
+    });
+    requireBoundedScaleDownProjection(
+      sourceInfo,
+      main,
+      WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+      'main_frame_projection',
+      true,
+    );
+    requireBoundedScaleDownProjection(
+      main,
+      inspectNormalizedWebp(lqip, { lossless: false, phase: 'lqip_output_validation' }),
+      WORKSHOP_IMAGE_LQIP_MAX_EDGE,
+      'lqip_frame_projection',
+    );
+    return main;
   });
-  requireBoundedScaleDownProjection(
-    sourceInfo,
-    normalizedInfo,
-    WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-    'main_frame_projection',
-    true,
-  );
-  const lqipInfo = inspectNormalizedWebp(lqip, {
-    lossless: false,
-    phase: 'lqip_output_validation',
-  });
-  requireBoundedScaleDownProjection(
-    normalizedInfo,
-    lqipInfo,
-    WORKSHOP_IMAGE_LQIP_MAX_EDGE,
-    'lqip_frame_projection',
-  );
   const digest = yield* portStep(() => digestSha256Hex(normalized));
-  assertBudget(budget, yield* Clock.currentTimeMillis);
+  yield* withinDeadline(deadlineAt);
 
   const metadata = normalizedPrivateImageMetadataSchemaV1.parse({
     normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,

@@ -5,8 +5,8 @@ import {
   registrySnapshotPublicationSourceCodec,
 } from '@daoyuan/registry/domain/snapshot-publication';
 import * as Effect from 'effect/Effect';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { failWithRecordedDefects } from '@daoyuan/monitoring/effect';
 
 import { composeRegistryIndexPublicationV1 } from './index-composer';
 import {
@@ -81,12 +81,12 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
     );
     const decodedSource = sourceEnvelope.data;
     if (decodedSource.kind === 'release_published') {
-      throw serviceError(
+      return yield* Effect.fail(serviceError(
         'REGISTRY_MAINTENANCE_REQUEST_INVALID',
         'source_integrity',
         false,
         'Registry maintenance cannot prepare a release-owned request',
-      );
+      ));
     }
     return yield* awaitPort(runTransaction((transaction) => runPromise(prepareRetryableRequest(transaction, {
       persistence: registryPersistence,
@@ -125,8 +125,8 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
   ): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
     const { requestId, kind, source } = request;
     if (kind === 'release_published') {
-      throw serviceError('REGISTRY_METADATA_REQUEST_INVALID', 'source_integrity', false,
-        'A release request must use Publication finalization');
+      return yield* Effect.fail(serviceError('REGISTRY_METADATA_REQUEST_INVALID', 'source_integrity', false,
+        'A release request must use Publication finalization'));
     }
     let manifestTarget: ReturnType<typeof createRegistryCardManifestSetV1> | undefined;
 
@@ -142,7 +142,7 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
           if (head?.indexSha256 !== source.indexIdentity.sha256) return true;
           const snapshot = yield* awaitPort(registryPersistence.readSnapshot(transaction, head.snapshotId));
           if (snapshot?.descriptor === null || snapshot?.descriptor === undefined) {
-            throw serviceError('REGISTRY_HEAD_INVALID', 'source_integrity', false, 'Registry head descriptor is missing');
+            return yield* Effect.fail(serviceError('REGISTRY_HEAD_INVALID', 'source_integrity', false, 'Registry head descriptor is missing'));
           }
           return snapshot.descriptor.createdAt !== request.sourceChangedAt;
         }))));

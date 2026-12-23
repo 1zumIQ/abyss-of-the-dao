@@ -42,7 +42,7 @@ import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-co
 import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { createMaterializedRegistryQuery, type MaterializedRegistryQuery } from './query';
 import {
@@ -223,33 +223,29 @@ export function createMaterializedRegistryPublicReader(
 
   const latestPackage = Effect.fn('registry.materialized.public-latest-package')(function* (input: PackageInput) {
     const snapshot = yield* currentSnapshot;
-    const detail = createMaterializedRegistryQuery(snapshot).getPackage(input.packageId);
+    const detail = yield* Effect.try({
+      try: () => createMaterializedRegistryQuery(snapshot).getPackage(input.packageId),
+      catch: (cause) => cause,
+    });
     const latestRelease = detail.latestRelease === null
       ? null
       : projectOverview(yield* releaseDocument(snapshot, detail.packageId, detail.latestRelease.version));
     return publicPackageDetailSchema.parse({ ...detail, latestRelease });
   });
 
-  // The Index query throws its refusals, so a throw of these reads is a failure.
-  const run = <A>(read: Effect.Effect<A, unknown>): Promise<A> => (
-    runServerEffect(read.pipe(Effect.catchDefect(Effect.fail)))
-  );
-  // The Index query's directory reads are Promise ports shared with the Workshop app.
-  const fromQueryPort = <A>(read: (current: MaterializedRegistryQuery) => Promise<A>): Promise<A> => run(
-    Effect.flatMap(currentQuery, (current) => Effect.tryPromise({ try: () => read(current), catch: (cause) => cause })),
+  // A query throws its refusals and may answer with a Promise.
+  const fromIndex = <A>(read: (index: MaterializedRegistryQuery) => A | Promise<A>): Promise<A> => runPromise(
+    Effect.flatMap(currentQuery, (index) => portStep(() => read(index))),
   );
   const fromRelease = <A>(
     input: ReleaseInput,
     project: (release: VerifiedRelease) => A,
-  ): Promise<A> => runServerEffect(Effect.map(verifiedRelease(input), project));
+  ): Promise<A> => runPromise(Effect.map(verifiedRelease(input), project));
 
   return Object.freeze({
-    listPackages: (query) => fromQueryPort((current) => current.listPackages(query)),
-    getLatestPackage: (input) => run(latestPackage(input)),
-    getReleaseHistory: (input) => run(Effect.map(
-      currentQuery,
-      (current) => current.getReleaseHistory(input.packageId),
-    )),
+    listPackages: (query) => fromIndex((index) => index.listPackages(query)),
+    getLatestPackage: (input) => runPromise(latestPackage(input)),
+    getReleaseHistory: (input) => fromIndex((index) => index.getReleaseHistory(input.packageId)),
     getExactRelease: (input) => fromRelease(input, ({ verified }) => projectOverview(verified)),
     getReleaseReadme: (input) => fromRelease(
       input,
@@ -262,10 +258,8 @@ export function createMaterializedRegistryPublicReader(
       ({ snapshot, verified }) => projectAssets(verified, snapshot.descriptor.contentBaseUrl),
     ),
     getReleaseRelations: (input) => fromRelease(input, ({ verified }) => projectRelations(verified)),
-    getPublisher: (input) => run(Effect.map(currentQuery, (current) => current.getPublisher(input.publisherId))),
-    listPublisherPackages: (publisherId, query) => fromQueryPort(
-      (current) => current.listPublisherPackages(publisherId, query),
-    ),
-    listTargets: (query) => fromQueryPort((current) => current.listTargets(query)),
+    getPublisher: (input) => fromIndex((index) => index.getPublisher(input.publisherId)),
+    listPublisherPackages: (publisherId, query) => fromIndex((index) => index.listPublisherPackages(publisherId, query)),
+    listTargets: (query) => fromIndex((index) => index.listTargets(query)),
   });
 }

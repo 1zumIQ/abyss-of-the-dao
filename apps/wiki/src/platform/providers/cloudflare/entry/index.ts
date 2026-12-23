@@ -13,7 +13,6 @@ import {
   type ObservedObjectOptions,
   type WorkerHandlerShape,
 } from '@daoyuan/monitoring/entry';
-import { logServerFailure } from '@daoyuan/monitoring/failure-record';
 import type { InvocationMarker } from '@daoyuan/monitoring/invocation';
 import { isFailureRecorded } from '@daoyuan/monitoring/recorded-failures';
 import { logWikiServerFailure, type WikiServerFailureRecord } from '@daoyuan/wiki-observability/server';
@@ -49,9 +48,7 @@ const wikiObservation: EntryObservation = {
   // An attempt the runtime repeats is a warning; the last one is the failure.
   reportStepFailure(error, marker, { step, terminal }) {
     if (isFailureRecorded(error, terminal === false ? 'warning' : 'error')) return;
-    const failure = { ...entryFailure(marker), step, terminal };
-    if (terminal === false) logServerFailure('wiki', failure, error, 'warning');
-    else logWikiServerFailure(failure, error);
+    logWikiServerFailure({ ...entryFailure(marker), step, terminal }, error, terminal === false ? 'warning' : 'error');
   },
 };
 

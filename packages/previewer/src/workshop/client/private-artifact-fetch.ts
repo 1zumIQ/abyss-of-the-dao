@@ -86,8 +86,8 @@ function abortReason(signal: AbortSignal): Error {
     : new WorkshopPrivateArtifactReadError('temporarily-unavailable', 'transport', { cause: signal.reason });
 }
 
-function throwIfAborted(signal: AbortSignal): void {
-  if (signal.aborted) throw abortReason(signal);
+function requireUnaborted(signal: AbortSignal): Effect.Effect<void, Error> {
+  return Effect.suspend(() => signal.aborted ? Effect.fail(abortReason(signal)) : Effect.void);
 }
 
 function settleArtifactOperation<T>(
@@ -229,7 +229,7 @@ function readBoundedBody(
   let length = 0;
   return Effect.gen(function* () {
     while (true) {
-      throwIfAborted(signal);
+      yield* requireUnaborted(signal);
       const result = yield* settleArtifactOperation(reader.read(), signal);
       if (result.done) break;
       if (!(result.value instanceof Uint8Array)) {
@@ -245,7 +245,6 @@ function readBoundedBody(
       if (exactBytes !== undefined) releaseOwnedBytes(result.value);
     }
   }).pipe(
-    Effect.catchDefect(Effect.fail),
     Effect.catch((error) => Effect.suspend(() => {
       // The read already failed with the error below; cancelling the reader is cleanup only.
       fork(Effect.ignore(portStep(() => reader.cancel(signal.aborted ? signal.reason : error))));
@@ -337,10 +336,12 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
       ), { runner });
       const signal = controller.signal;
       return runPromise(Effect.gen(function* () {
-        throwIfAborted(signal);
-        release = workshopTavernReleaseIdentitySchemaV1.parse(
-          rawInput.release,
-        );
+        yield* requireUnaborted(signal);
+        const identity = yield* Effect.try({
+          try: () => workshopTavernReleaseIdentitySchemaV1.parse(rawInput.release),
+          catch: (cause) => new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { cause }),
+        });
+        release = identity;
         if (
           !workshopTavernArtifactTransferSchemaV1.shape.releaseDocumentBytes.safeParse(rawInput.releaseDocumentBytes).success
           || release.artifact.byteLength > DYMOD_MAX_ARTIFACT_BYTES
@@ -413,7 +414,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           return yield* Effect.fail(new WorkshopPrivateArtifactReadError('download-expired', 'capability'));
         }
 
-        throwIfAborted(signal);
+        yield* requireUnaborted(signal);
         const artifactResponse = yield* settleFetch(
           () => requestFetch(
             new Request(capability.download.url, {
@@ -457,10 +458,9 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
         if ((yield* sha256(artifactBytes, signal)) !== release.artifact.sha256) {
           return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { detail: 'digest' }));
         }
-        throwIfAborted(signal);
+        yield* requireUnaborted(signal);
         return { release, releaseDocumentBytes, artifactBytes };
       }).pipe(
-        Effect.catchDefect(Effect.fail),
         Effect.catch((error) => Effect.suspend(() => {
           const failure = error instanceof WorkshopPrivateArtifactReadError || error instanceof CryptoOperationError
             ? error

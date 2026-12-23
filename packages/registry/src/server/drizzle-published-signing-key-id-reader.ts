@@ -9,11 +9,11 @@ import {
 } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { inTransaction, onDatabase, portStep } from '@daoyuan/effect-kit/ports';
 import type { PublishedSigningKeyIdReader } from './published-key-preflight';
 import { workshopPackageReleases } from '@daoyuan/database/workshop/schema';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 /**
  * Creates a public-only, request-scoped Registry reader. Constructing the
@@ -45,7 +45,7 @@ export function createDrizzlePublishedSigningKeyIdReader(
     return rows.map(({ signingKeyId }) => signingKeyId);
   });
 
-  return (trustDomain) => runServerEffect(onDatabase(execute, (database) => inTransaction(
+  return (trustDomain) => runPromise(onDatabase(execute, (database) => inTransaction(
     database,
     (transaction) => readKeyIds(transaction, trustDomain),
     WORKSHOP_READ_SNAPSHOT,

@@ -3,17 +3,13 @@ import * as Effect from 'effect/Effect';
 import { fork, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
-import { isAuthoringRequestFailure } from '../failures';
-import { saveFailureShown, type DraftStructuralOperation } from './draft-mutation-coordinator';
-
-function isAbort(error: unknown): boolean {
-  return error instanceof DOMException && error.name === 'AbortError';
-}
+import { isAbort, isAuthoringRequestFailure, isFailureAnswered } from '../failures';
+import type { DraftStructuralOperation } from './draft-mutation-coordinator';
 
 /**
  * Lets a Draft command a button starts and nobody awaits (deleting or
  * converting an entry) finish on its own. Before the command rejects, the
- * coordinator shows a failure it can answer with a recovery, and the request
+ * coordinator shows a failure it can answer with a recovery or raises a bug, and the request
  * client reports a failed request by its own rule. Any other failure left the
  * author without an answer, so it is reported once under the command's
  * operation; the button already returned to its idle state.
@@ -24,7 +20,7 @@ export function settleDraftCommand(
   runner?: EffectRunner,
 ): void {
   fork(command.pipe(Effect.catch((error: unknown) => Effect.sync(() => {
-    if (saveFailureShown(error) || isAuthoringRequestFailure(error) || isAbort(error)) return;
+    if (isFailureAnswered(error) || isAuthoringRequestFailure(error) || isAbort(error)) return;
     reportWorkshopClientFailure(error, { subsystem: 'authoring', operation });
   }))), { runner });
 }

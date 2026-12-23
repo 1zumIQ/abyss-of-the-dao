@@ -17,10 +17,11 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
+import { AuthoringFailureReport } from '../../components/AuthoringFailureReport';
 import type { AuthoringRelationTarget } from '../../api/relations';
 import { listReplacementTargets } from '../../api/replacements';
 import { authoringDataKeys } from '../../data-keys';
-import { presentAuthoringFailureNotice } from '../../failures';
+import { presentAuthoringFailureNotice, settleAuthoringFailures } from '../../failures';
 import { useRegistryTargetSearch } from '../data/relations-data';
 import { retryRead } from '../data/retry-read';
 import { targetLabel } from '../relations/CommonRelationShortcuts';
@@ -79,6 +80,7 @@ function ReplacementPickerSession({
     () => listReplacementTargets(owner!.targetId, ownerVersion!),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
+  const targetsError: unknown = targets.error;
   const [query, setQuery] = useState('');
   const [type, setType] = useState<TypeFilter>('all');
   const [entryId, setEntryId] = useState<string | null>(null);
@@ -125,7 +127,7 @@ function ReplacementPickerSession({
         type: entry.kind,
         target: { packageId: owner.targetId, entryId: entry.entryId },
         ownerVersion,
-      })).pipe(Effect.catch((caught) => Effect.sync(() => { setError(caught); })));
+      })).pipe(settleAuthoringFailures, Effect.catch((caught) => Effect.sync(() => { setError(caught); })));
     }));
   }
 
@@ -192,7 +194,15 @@ function ReplacementPickerSession({
               );
             })}
           </ul>
-          {search.isLoading || owners.length === 0 ? (
+          {search.error ? (
+            <div className="c-hint" role="alert">
+              <p>{presentAuthoringFailureNotice({ error: search.error, fallbackKey: 'replacementpicker.ownersUnavailable' }, messages, locale)}</p>
+              <AuthoringFailureReport error={search.error} operation="list_targets" />
+              <Button type="button" size="sm" variant="outline" disabled={search.isValidating} onClick={() => { retryRead(() => search.mutate()); }}>
+                {translateCopy('replacemententry.retry')}
+              </Button>
+            </div>
+          ) : search.isLoading || owners.length === 0 ? (
             <p className="c-hint" role="status">
               {search.isLoading ? translateCopy('replacementpicker.searching') : translateCopy('replacementpicker.noOwners')}
             </p>
@@ -317,9 +327,10 @@ function ReplacementPickerSession({
                 ) : null}
               </div>
             )
-          ) : targets.error ? (
+          ) : targetsError ? (
             <div className="c-list-empty" role="status">
-              <p>{presentAuthoringFailureNotice({ error: targets.error, fallbackKey: 'replacementpicker.entriesUnavailable' }, messages, locale)}</p>
+              <p>{presentAuthoringFailureNotice({ error: targetsError, fallbackKey: 'replacementpicker.entriesUnavailable' }, messages, locale)}</p>
+              <AuthoringFailureReport error={targetsError} operation="list_replacement_targets" />
               <Button type="button" size="sm" variant="outline" onClick={() => { retryRead(() => targets.mutate()); }}>
                 {translateCopy('replacemententry.retry')}
               </Button>
@@ -334,7 +345,9 @@ function ReplacementPickerSession({
           <FeedbackHint
             label={translateCopy('entryworkspace.replaceExisting')}
             message={presentAuthoringFailureNotice({ error, fallbackKey: 'replacementpicker.failed' }, messages, locale)}
-          />
+          >
+            <AuthoringFailureReport error={error} operation="create_draft_replacement" />
+          </FeedbackHint>
         ) : null}
         <Tip content={foot}><span className="c-rp__foot" tabIndex={-1}>{foot}</span></Tip>
         <DialogClose asChild>

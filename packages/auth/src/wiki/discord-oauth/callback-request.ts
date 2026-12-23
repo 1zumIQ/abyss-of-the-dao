@@ -25,7 +25,8 @@ export const readOAuthCallbackContext = Effect.fn('auth.read-oauth-callback-cont
   if (!token) return null;
 
   const state = yield* decryptOAuthState(token, config).pipe(
-    // A state Cookie that is expired, tampered or sealed with another secret starts recovery.
+    // A state Cookie that is expired, tampered or sealed with another secret starts recovery;
+    // a key this server cannot import stays a defect.
     Effect.orElseSucceed(() => null),
   );
   if (state === null || state.state !== stateValue) return null;

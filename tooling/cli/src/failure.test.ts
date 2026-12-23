@@ -1,9 +1,12 @@
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 
-import { runCommand } from './command';
-import { formatCliFailure, safeFailureCode } from './failure';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+
+import { cliDefectStack, formatCliFailure, safeFailureCode } from './failure';
 
 describe('CLI failure output', () => {
   it('keeps every aggregated failure and cause after the deployment outcome', () => {
@@ -33,16 +36,37 @@ describe('CLI failure output', () => {
     expect(formatCliFailure(new Error('authorization: bearer abc.def'), 'failed')).toBe('authorization: bearer [Redacted]');
   });
 
-  it('names the failed step without its later arguments or environment', async () => {
-    const options = { cwd: process.cwd(), environment: { ...process.env, CLOUDFLARE_API_TOKEN: 'private' } };
-    await expect(runCommand(process.execPath, ['-e', 'process.exit(0)'], options)).resolves.toBeUndefined();
-    await expect(runCommand(process.execPath, ['-e', 'process.exit(3)', 'private'], options))
-      .rejects.toThrow(/^Command node -e failed with exit code 3$/u);
-    await expect(runCommand(process.execPath, ['-e', 'process.kill(process.pid, "SIGTERM")'], options))
-      .rejects.toThrow(/^Command node -e terminated by SIGTERM$/u);
-    const missing = runCommand(join(tmpdir(), 'daoyuan-missing-command'), ['deploy', 'private'], options);
-    await expect(missing).rejects.toThrow(/^Command daoyuan-missing-command deploy could not start$/u);
-    await expect(missing).rejects.toMatchObject({ cause: { code: 'ENOENT' } });
+  it('names rejected fields and codes, never a received value', () => {
+    const parsed = z.object({ token: z.string(), nested: z.array(z.number()) })
+      .safeParse({ token: 7, nested: [1, 'private-value'] });
+    const output = formatCliFailure(new Error('Unreadable answer', { cause: parsed.error }), 'failed');
+    expect(output).toBe('Unreadable answer\n  Cause: Schema mismatch (token: invalid_type, nested.1: invalid_type)');
+  });
+
+  it('drops the input a JSON parse error quotes and the paths of this machine', () => {
+    const parse = (() => {
+      try {
+        return JSON.parse('sntrys_private') as unknown;
+      } catch (error) {
+        return error;
+      }
+    })();
+    const output = formatCliFailure(new Error(`Cannot read ${join(homedir(), 'secrets/file.env')}`, { cause: parse }), 'failed');
+    expect(output).not.toContain('sntrys');
+    expect(output).toContain('Cannot read ~/secrets/file.env');
+  });
+
+  it('prints the stack of a defect only', async () => {
+    const raised = (step: Effect.Effect<never, unknown>) => runPromise(step).catch((error: unknown) => error);
+    const refusal = await raised(Effect.fail(new Error('refused')));
+    expect(cliDefectStack(new Error('outer', { cause: refusal }))).toBeNull();
+
+    const bug = await raised(Effect.sync(() => { throw new TypeError('not a function'); }));
+    const wrapped = await raised(Effect.fail(new Error('Step failed', { cause: bug })));
+    const stack = cliDefectStack(wrapped);
+    expect(stack).toMatch(/^TypeError: not a function\n\s+at /u);
+    expect(stack).toContain('tooling/cli/src/failure.test.ts');
+    expect(stack).not.toContain(resolve(import.meta.dirname, '../../..'));
   });
 });
 

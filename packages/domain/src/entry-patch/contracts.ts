@@ -53,6 +53,7 @@ function isStrictJson(value: unknown): value is WorkshopEntryPatchJson {
     assertStrictJson(value);
     return true;
   } catch {
+    // The schema reports the value as not strict JSON.
     return false;
   }
 }

@@ -27,6 +27,7 @@ import {
   type LocalPreviewInteractionSwitchActionV1,
 } from '@daoyuan/previewer/view-model';
 
+import { DetailFailure } from '../DetailFailure';
 import { LocalPreviewEntryContentDiff, type LocalPreviewEntryContentLoaders } from '../LocalPreviewEntryContentDiff';
 import { enabledLabel, entryFacts, entryKindLabel, entryTitle } from '../entry-presentation';
 import { localPreviewNodeLabelText } from '../node-label-text';
@@ -40,7 +41,7 @@ const ENTRY_PAGE_SIZE = 6;
 type DetailState =
   | Readonly<{ requestKey: string; status: 'loading' }>
   | Readonly<{ requestKey: string; status: 'ready'; node: LocalPreviewInteractionNodeV1 }>
-  | Readonly<{ requestKey: string; status: 'failed' }>;
+  | Readonly<{ requestKey: string; status: 'failed'; report: string | null }>;
 
 /** A built-in or package entry that in-place replacements patch, by its owner and stable entry ID. */
 type ConfigurationReplacementTarget = Readonly<LocalPreviewReplacementBody['target']>;
@@ -173,6 +174,7 @@ function useDetailActions(
           if (applied) onApplied?.();
           setMessage(applied ? success : explorerT('the_adjustment_was_not_applied'));
         },
+        // The session reports a failed action and shows its diagnostics above the workbench.
         onFailure: () => {
           setMessage(explorerT('the_adjustment_was_not_applied'));
         },
@@ -318,15 +320,15 @@ export function ConfigurationItemDetail({
       : { requestKey, status: 'loading' };
   const refreshing = visible.status === 'ready' && visible.requestKey !== requestKey;
 
+  const { reportFailure } = entryContent;
   // A new item, revision or check interrupts the load and aborts its request.
   useScopedEffect(() => (checking ? undefined : Effect.tryPromise({
     try: (signal) => loadNodeDetail({ nodeKind: graphNode.kind, ownerId: graphNode.ownerId }, { signal }),
     catch: (cause) => cause,
   }).pipe(Effect.match({
     onSuccess: (node) => { setState({ requestKey, status: 'ready', node }); },
-    // The item shows its unavailable state, as before.
-    onFailure: () => { setState({ requestKey, status: 'failed' }); },
-  }))), [checking, graphNode.kind, graphNode.ownerId, loadNodeDetail, requestKey]);
+    onFailure: (error) => { setState({ requestKey, status: 'failed', report: reportFailure(error) }); },
+  }))), [checking, graphNode.kind, graphNode.ownerId, loadNodeDetail, reportFailure, requestKey]);
 
   if (visible.status !== 'ready') {
     return (
@@ -335,9 +337,11 @@ export function ConfigurationItemDetail({
         {visible.status === 'loading' ? (
           <p className={styles.muted} role="status">{explorerT('loading_details')}</p>
         ) : (
-          <p className={styles.muted} role="alert">
-            {explorerT('details_temporarily_unavailable')} {explorerT('select_it_again_and_retry')}
-          </p>
+          <DetailFailure
+            className={styles.muted}
+            message={`${explorerT('details_temporarily_unavailable')} ${explorerT('select_it_again_and_retry')}`}
+            report={visible.report}
+          />
         )}
       </>
     );
@@ -826,6 +830,7 @@ export function ConfigurationItemDetail({
                       <ConfigurationReplacementChanges
                         key={`body:${visible.requestKey}`}
                         loadDetail={entryContent.loadReplacementBody}
+                        reportFailure={reportFailure}
                         onClose={() => setOpenDiff(null)}
                         providers={providers.map(({ name: provider, version }) => `${provider} ${version}`)}
                         target={replacement.target}
@@ -838,6 +843,7 @@ export function ConfigurationItemDetail({
                       <ConfigurationReplacementChanges
                         key={`restore:${visible.requestKey}`}
                         loadDetail={entryContent.loadRestoreChanges}
+                        reportFailure={reportFailure}
                         note={t(replacement ? 'restore.patchedNote' : 'restore.note')}
                         onClose={() => setOpenDiff(null)}
                         providers={[]}
@@ -849,6 +855,7 @@ export function ConfigurationItemDetail({
                     <div className={styles.ent__diff}>
                       <LocalPreviewEntryContentDiff
                         loadDetail={entryContent.loadEntryContent}
+                        reportFailure={reportFailure}
                         onClose={() => setOpenDiff(null)}
                         key={visible.requestKey}
                         request={{ packageId: node.ownerId, version: installedVersion, entryId: entry.entryId }}

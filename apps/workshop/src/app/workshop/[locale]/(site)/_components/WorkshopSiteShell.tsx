@@ -27,9 +27,10 @@ const readCurrentCardManifestFromRegistry = Effect.fn('workshop.site-shell.read-
   registry: ReturnType<typeof useOptionalWorkshopConsumerRegistry>,
   cardName: string,
 ) {
-  if (registry === null) return yield* Effect.fail(new Error('Pinned Registry is unavailable'));
   const version = registeredCardByName(cardName)?.coreVersion;
-  if (version === undefined) return yield* Effect.fail(new Error('Current card is not a registered CardManifest'));
+  // Another author's card has no manifest to restore; the reset says so.
+  if (version === undefined) return undefined;
+  if (registry === null) return yield* Effect.fail(new Error('Pinned Registry is unavailable'));
   const manifest = yield* Effect.tryPromise({
     try: () => registry.cardManifest(version),
     catch: (error) => error,

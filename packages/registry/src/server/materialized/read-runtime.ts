@@ -2,9 +2,10 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import type { z } from 'zod';
 
-import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import {
   registryOpeningDirectoryPathnameSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
@@ -23,7 +24,7 @@ import {
   readWorkshopBlobWithinLimit,
   type WorkshopBlobReadStorePort,
 } from '@daoyuan/blob/workshop';
-import { withExchangeSignal } from '@daoyuan/effect-kit/ports';
+import { portStep, withExchangeSignal } from '@daoyuan/effect-kit/ports';
 
 import {
   type MaterializedReleaseDocumentByteFetcher,
@@ -31,7 +32,6 @@ import {
 import {
   createMaterializedRegistryReader,
   type AuthenticatedRegistryCurrent,
-  type MaterializedRegistryByteFetcher,
   type MaterializedRegistryCurrentPointerReader,
   type MaterializedRegistryReader,
   type MaterializedRegistryBuiltInTrustRoot,
@@ -82,27 +82,12 @@ type WorkshopMaterializedRegistryRuntimeOptions = Readonly<{
   runner?: EffectRunner;
 }>;
 
-function parseContentLength(response: Response): number | null {
-  const raw = response.headers.get('content-length');
-  if (raw === null) return null;
-  if (!/^(?:0|[1-9][0-9]*)$/u.test(raw)) {
-    throw Object.assign(new TypeError('Invalid content length'), {
-      code: 'WORKSHOP_REGISTRY_OBJECT_INVALID' as const,
-    });
-  }
-  const value = Number(raw);
-  if (!Number.isSafeInteger(value)) {
-    throw Object.assign(new TypeError('Invalid content length'), {
-      code: 'WORKSHOP_REGISTRY_OBJECT_INVALID' as const,
-    });
-  }
-  return value;
-}
-
-function registryObjectUnavailable(status?: number): TypeError & { code: 'WORKSHOP_REGISTRY_OBJECT_UNAVAILABLE' } {
-  return Object.assign(new TypeError('Registry object unavailable'), {
+function registryObjectUnavailable(
+  options?: ErrorOptions & Readonly<{ status?: number }>,
+): TypeError & { code: 'WORKSHOP_REGISTRY_OBJECT_UNAVAILABLE' } {
+  return Object.assign(new TypeError('Registry object unavailable', options), {
     code: 'WORKSHOP_REGISTRY_OBJECT_UNAVAILABLE' as const,
-    ...(status === undefined ? {} : { status }),
+    ...(options?.status === undefined ? {} : { status: options.status }),
   });
 }
 
@@ -122,7 +107,7 @@ function registryObjectDeadlineExceeded(): TypeError & { code: 'WORKSHOP_REGISTR
 function providerStep<Value>(step: (signal: AbortSignal) => Promise<Value>): Effect.Effect<Value, unknown> {
   return Effect.tryPromise({
     try: step,
-    catch: (cause) => (cause instanceof Error ? cause : registryObjectUnavailable()),
+    catch: (cause) => (cause instanceof Error ? cause : registryObjectUnavailable({ cause })),
   });
 }
 
@@ -178,12 +163,16 @@ const readBoundedResponseBytes = Effect.fn('registry.read-object.body')(function
     // A provider-controlled cancellation algorithm must not extend the total
     // immutable-object deadline, including for non-success responses.
     if (body !== null) yield* cancelEagerly(() => body.cancel());
-    return yield* Effect.fail(registryObjectUnavailable(response.status));
+    return yield* Effect.fail(registryObjectUnavailable({ status: response.status }));
   }
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => body.getReader()),
     (reader) => Effect.suspend(() => {
-      const contentLength = parseContentLength(response);
+      const declaredLength = response.headers.get('content-length');
+      if (declaredLength !== null && !/^(?:0|[1-9][0-9]*)$/u.test(declaredLength)) {
+        return Effect.fail(registryObjectInvalid('Invalid content length'));
+      }
+      const contentLength = declaredLength === null ? null : Number(declaredLength);
       const contentEncoding = response.headers.get('content-encoding');
       const contentLengthDescribesDecodedBody = contentEncoding === null
         || contentEncoding === 'identity';
@@ -201,7 +190,7 @@ const readBoundedResponseBytes = Effect.fn('registry.read-object.body')(function
         return Effect.fail(registryObjectInvalid('Registry object length mismatch'));
       }
       return readChunks(reader, maximumByteLength, expectedByteLength);
-    }).pipe(Effect.catchDefect(Effect.fail)),
+    }),
     // Cancellation is cleanup, not part of the caller's response deadline.
     (reader, exit) => (Exit.isSuccess(exit) ? Effect.void : cancelEagerly(() => reader.cancel())).pipe(
       Effect.andThen(Effect.sync(() => { reader.releaseLock(); })),
@@ -252,14 +241,12 @@ function createCurrentPointerReader(
 ): MaterializedRegistryCurrentPointerReader {
   let store: WorkshopBlobReadStorePort<'private'> | undefined;
   const read = Effect.fn('registry.read-current-pointer')(function* () {
-    store ??= openStore();
-    const opened = store;
-    const pointer = yield* Effect.tryPromise({
-      try: () => opened.get(
+    const pointer = yield* portStep(() => {
+      store ??= openStore();
+      return store.get(
         buildRegistryCurrentBlobPathname(),
         { bodyTimeoutMs: REGISTRY_CURRENT_BODY_TIMEOUT_MILLISECONDS },
-      ),
-      catch: (cause) => cause,
+      );
     });
     if (pointer === null) {
       return yield* Effect.fail(Object.assign(new TypeError('Registry current pointer unavailable'), {
@@ -268,82 +255,41 @@ function createCurrentPointerReader(
     }
     // The provider get settles before its body streams; a separate stage
     // distinguishes a failed request from a failed body read.
-    return yield* Effect.tryPromise({
-      try: () => readWorkshopBlobWithinLimit(pointer, REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES),
-      catch: (cause) => cause,
-    }).pipe(withFailurePhase('registry_current_body_read'));
-  }, Effect.catchDefect(Effect.fail));
-  return () => runServerEffect(read(), { runner });
+    return yield* portStep(
+      () => readWorkshopBlobWithinLimit(pointer, REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES),
+    ).pipe(withFailurePhase('registry_current_body_read'));
+  });
+  return () => runPromise(read(), { runner });
 }
+
+type ImmutableObject = Readonly<{
+  /** Names the object in the refusal of an invalid request. */
+  name: string;
+  pathnameSchema: z.ZodType<string>;
+  maximumByteLength: number;
+}>;
 
 /**
  * Validates an immutable object URL against the content origin and its
- * pathname schema, then reads it within the object deadline.
+ * pathname schema, then reads it within the object deadline. A length the
+ * caller pins must fit the object's maximum and is then the exact limit.
  */
 function immutableObjectFetch(
   objectRead: RegistryObjectRead,
   contentBaseUrl: string,
-  validate: (pathname: string | null, url: string) => void,
-  url: string,
-  cache: 'force-cache' | 'no-store',
-  maximumByteLength: number,
-  expectedByteLength?: number,
-): Promise<Uint8Array> {
-  return runServerEffect(Effect.suspend(() => {
-    const pathname = url.startsWith(contentBaseUrl)
-      ? url.slice(contentBaseUrl.length)
-      : null;
-    validate(pathname, url);
-    return fetchBoundedRegistryObject(objectRead, url, cache, maximumByteLength, expectedByteLength);
-  }).pipe(Effect.catchDefect(Effect.fail)), { runner: objectRead.runner });
-}
-
-function createRegistryByteFetcher(
-  objectRead: RegistryObjectRead,
-  contentBaseUrl: string,
-): MaterializedRegistryByteFetcher {
-  return (url, options) => immutableObjectFetch(objectRead, contentBaseUrl, (pathname) => {
-    if (
-      pathname === null
-      || !registryIndexPathnameSchemaV1.safeParse(pathname).success
-      || url !== `${contentBaseUrl}${pathname}`
-    ) {
-      throw new TypeError('Registry object URL is invalid');
-    }
-  }, url, options.cache, REGISTRY_INDEX_MAX_CANONICAL_BYTES);
-}
-
-function createReleaseDocumentByteFetcher(
-  objectRead: RegistryObjectRead,
-  contentBaseUrl: string,
-): MaterializedReleaseDocumentByteFetcher {
-  return (url, options) => immutableObjectFetch(objectRead, contentBaseUrl, (pathname) => {
-    if (
-      pathname === null
-      || !registryReleaseDocumentPathnameSchemaV1.safeParse(pathname).success
-      || url !== `${contentBaseUrl}${pathname}`
-      || !Number.isSafeInteger(options.expectedByteLength)
-      || options.expectedByteLength <= 0
-      || options.expectedByteLength > RELEASE_DOCUMENT_MAX_CANONICAL_BYTES
-    ) {
-      throw new TypeError('ReleaseDocument URL is invalid');
-    }
-  }, url, options.cache, options.expectedByteLength, options.expectedByteLength);
-}
-
-function createOpeningDirectoryByteFetcher(
-  objectRead: RegistryObjectRead,
-  contentBaseUrl: string,
-): MaterializedOpeningDirectoryByteFetcher {
-  return (url, options) => immutableObjectFetch(objectRead, contentBaseUrl, (pathname) => {
-    if (pathname === null || !registryOpeningDirectoryPathnameSchemaV1.safeParse(pathname).success
-      || url !== `${contentBaseUrl}${pathname}`
-      || !Number.isSafeInteger(options.expectedByteLength)
-      || options.expectedByteLength <= 0
-      || options.expectedByteLength > OPENING_DIRECTORY_MAX_BYTES) {
-      throw new TypeError('Opening directory URL is invalid');
-    }
-  }, url, options.cache, options.expectedByteLength, options.expectedByteLength);
+  { name, pathnameSchema, maximumByteLength }: ImmutableObject,
+): (url: string, options: Readonly<{ cache: 'force-cache' | 'no-store'; expectedByteLength?: number }>) => Promise<Uint8Array> {
+  return (url, { cache, expectedByteLength }) => runPromise(Effect.suspend(() => {
+    const allowed = url.startsWith(contentBaseUrl)
+      && pathnameSchema.safeParse(url.slice(contentBaseUrl.length)).success
+      && (expectedByteLength === undefined || (
+        Number.isSafeInteger(expectedByteLength)
+        && expectedByteLength > 0
+        && expectedByteLength <= maximumByteLength
+      ));
+    if (!allowed) return Effect.fail(registryObjectInvalid(`${name} URL is invalid`));
+    return fetchBoundedRegistryObject(objectRead, url, cache, expectedByteLength ?? maximumByteLength, expectedByteLength);
+  }), { runner: objectRead.runner });
 }
 
 /**
@@ -372,7 +318,11 @@ export function createWorkshopMaterializedRegistryRuntime(
   };
   const loadSnapshot = createMaterializedRegistryReader({
     readCurrentPointer: createCurrentPointerReader(options.currentPointerStore, runner),
-    fetchImmutableBytes: createRegistryByteFetcher(objectRead, contentBaseUrl),
+    fetchImmutableBytes: immutableObjectFetch(objectRead, contentBaseUrl, {
+      name: 'Registry object',
+      pathnameSchema: registryIndexPathnameSchemaV1,
+      maximumByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+    }),
     builtInTrustRoot: {
       trustDomain: publication.trustDomain,
       contentBaseUrl,
@@ -385,7 +335,15 @@ export function createWorkshopMaterializedRegistryRuntime(
     loadSnapshot,
     readCurrent: loadSnapshot.readCurrent,
     releaseDocuments: loadSnapshot.releaseDocuments,
-    fetchOpeningDirectoryBytes: createOpeningDirectoryByteFetcher(objectRead, contentBaseUrl),
-    fetchReleaseDocumentBytes: createReleaseDocumentByteFetcher(objectRead, contentBaseUrl),
+    fetchOpeningDirectoryBytes: immutableObjectFetch(objectRead, contentBaseUrl, {
+      name: 'Opening directory',
+      pathnameSchema: registryOpeningDirectoryPathnameSchemaV1,
+      maximumByteLength: OPENING_DIRECTORY_MAX_BYTES,
+    }),
+    fetchReleaseDocumentBytes: immutableObjectFetch(objectRead, contentBaseUrl, {
+      name: 'ReleaseDocument',
+      pathnameSchema: registryReleaseDocumentPathnameSchemaV1,
+      maximumByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+    }),
   });
 }

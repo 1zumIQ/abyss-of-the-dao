@@ -37,11 +37,19 @@ const INTERNAL_FAILURE = Object.freeze({
   level: 'error',
 });
 
+/** What reporting knows when it fails: the failure it was given, and what broke. */
+type InternalFailure = Readonly<{
+  /** The original exception being reported. */
+  exception?: unknown;
+  context?: Pick<WorkshopFailureContext, 'boundary' | 'subsystem' | 'operation'>;
+  /** The exception reporting itself raised. */
+  reportingError?: unknown;
+}>;
+
 /** A reporting failure still carries the original exception and its owner labels. */
-function writeInternalFailure(
+export function writeInternalFailure(
   output: FailureConsole,
-  exception?: unknown,
-  context?: Pick<WorkshopFailureContext, 'boundary' | 'subsystem' | 'operation'>,
+  { exception, context, reportingError }: InternalFailure = {},
 ): void {
   try {
     output.error(JSON.stringify({
@@ -50,6 +58,7 @@ function writeInternalFailure(
         boundary: context.boundary, subsystem: context.subsystem, operation: context.operation,
       }),
       ...(exception === undefined ? {} : { exception: serializeFailure(exception) }),
+      ...(reportingError === undefined ? {} : { reportingError: serializeFailure(reportingError) }),
       invocation: readInvocationFacts(),
     }));
   // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- This is the last-resort write for a failure inside reporting; a console that throws here has no channel left, and recursing would loop.
@@ -71,8 +80,8 @@ function writeJson(
     });
     if (level === 'warning') output.warn(serialized);
     else output.error(serialized);
-  } catch {
-    writeInternalFailure(output);
+  } catch (reportingError) {
+    writeInternalFailure(output, { exception, context: failure, reportingError });
   }
 }
 
@@ -86,17 +95,17 @@ export function createWorkshopConsoleSink(
       const parsed = sanitizedWorkshopFailureSchema.safeParse(
         record.properties.failure,
       );
-      if (!parsed.success) writeInternalFailure(output, exception);
+      if (!parsed.success) writeInternalFailure(output, { exception });
       else writeJson(output, record.level, parsed.data, exception);
-    } catch {
-      writeInternalFailure(output);
+    } catch (reportingError) {
+      writeInternalFailure(output, { reportingError });
     }
   };
 }
 
 function createMetaSink(output: FailureConsole = console): Sink {
   // LogTape reports a failed sink with its error.
-  return (record) => writeInternalFailure(output, record.properties.error);
+  return (record) => writeInternalFailure(output, { reportingError: record.properties.error });
 }
 
 function sanitizeSentryRecord(record: LogRecord): LogRecord | null {
@@ -128,7 +137,9 @@ function sanitizeSentryRecord(record: LogRecord): LogRecord | null {
         ...(failureOrigin === undefined ? {} : { failureOrigin }),
       },
     });
-  } catch {
+  } catch (reportingError) {
+    // The console sink wrote the record; only its Sentry copy is lost.
+    writeInternalFailure(console, { reportingError });
     return null;
   }
 }
@@ -171,20 +182,21 @@ export function configureWorkshopServerObservability(options: Readonly<{
     });
   } catch (error) {
     // Initialization remains best-effort.
-    writeInternalFailure(console, error);
+    writeInternalFailure(console, { reportingError: error });
   }
 }
 
 /**
- * Reports a failure in an isolate whose Workshop reporter was never installed,
- * such as an entry point that bypassed its wrapper. The failure still gets a
- * record and an ID, so a response that carries the ID resolves to it; the
- * record is an error-level line with `reporter: "unregistered"`, whatever
- * the failure's own level, so the missing installation is visible.
+ * Reports a failure the isolate's Workshop reporter could not: it was never
+ * installed, as in an entry point that bypassed its wrapper, or it threw. The
+ * failure still gets a record and an ID, so a response that carries the ID
+ * resolves to it; the record is an error-level line whose `reporter` says
+ * which, whatever the failure's own level, so the fault is visible.
  */
 export function reportUnregisteredWorkshopFailure(
   error: unknown,
   context: WorkshopFailureContext,
+  reporter: 'unregistered' | 'failed' = 'unregistered',
 ): SanitizedWorkshopFailure | null {
   try {
     const enriched = enrichWorkshopFailureContext(error, context);
@@ -192,19 +204,19 @@ export function reportUnregisteredWorkshopFailure(
       // An invalid owner projection must not cost the failure its record.
       ?? createSanitizedWorkshopFailure(error, 'cloudflare-worker', { ...enriched, errorProjection: { kind: 'UnknownFailure' } });
     if (failure === null) {
-      writeInternalFailure(console, error, context);
+      writeInternalFailure(console, { exception: error, context });
       return null;
     }
     if (!claimFailureRecord(error, failure.failureId, failure.level)) return null;
     console.error(JSON.stringify({
       ...failure,
-      reporter: 'unregistered',
+      reporter,
       ...(error === undefined ? {} : { exception: serializeFailure(error) }),
       invocation: readInvocationFacts(),
     }));
     return failure;
-  } catch {
-    writeInternalFailure(console, error, context);
+  } catch (reportingError) {
+    writeInternalFailure(console, { exception: error, context, reportingError });
     return null;
   }
 }
@@ -224,7 +236,7 @@ export function reportWorkshopServerFailure(
     );
     if (failure === null) {
       // An invalid owner projection must not discard the failure it describes.
-      writeInternalFailure(console, error, context);
+      writeInternalFailure(console, { exception: error, context });
       return null;
     }
     if (!claimFailureRecord(error, failure.failureId, failure.level)) return null;
@@ -235,7 +247,8 @@ export function reportWorkshopServerFailure(
     else if (failure.level === 'fatal') logger.fatal('Workshop server failure', properties);
     else logger.error('Workshop server failure', properties);
     return failure;
-  } catch {
+  } catch (reportingError) {
+    writeInternalFailure(console, { exception: error, context, reportingError });
     return null;
   }
 }

@@ -422,7 +422,7 @@ describe('Workshop Tavern global discovery', () => {
       // Deliver the import on either side of the host-clock deadline, independently of timer delivery.
       if (order === 'join timeout first') {
         timers.advance(8_000);
-        await vi.waitFor(() => expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ reason: 'incomplete' })));
+        await vi.waitFor(() => expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ reason: 'controller-timeout' })));
         clockLead = -1;
       } else {
         clockLead = 8_001;
@@ -433,9 +433,7 @@ describe('Workshop Tavern global discovery', () => {
       });
       expect(install).not.toHaveBeenCalled();
       expect(Reflect.get(window, key)).toBe(load);
-      await expect(start(sourceWindow())).rejects.toMatchObject({
-        reason: order === 'module first' ? 'controller-timeout' : 'incomplete',
-      });
+      await expect(start(sourceWindow())).rejects.toMatchObject({ reason: 'controller-timeout' });
       expect(importWindowModule).toHaveBeenCalledOnce();
       await original;
     },

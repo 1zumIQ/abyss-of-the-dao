@@ -7,7 +7,14 @@ import {
   type AuthAttemptStart,
   type DiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
-import { boundedRequestBody, contentLengthExceedsLimit, hasIdentityContentEncoding, parseUtf8Json, hasUtf8ContentType } from '@daoyuan/http/request-body';
+import {
+  contentLengthExceedsLimit,
+  hasIdentityContentEncoding,
+  hasUtf8ContentType,
+  parseUtf8Json,
+  requestBodyBytes,
+  type RequestBodyReadFailed,
+} from '@daoyuan/http/request-body';
 import * as Effect from 'effect/Effect';
 
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
@@ -37,7 +44,7 @@ function parseFormRequest(body: Uint8Array): unknown {
 
 export const parseDiscordOAuthStartRequest = Effect.fn('auth.parse-discord-oauth-start-request')(function* (
   request: Request,
-): Effect.fn.Return<DiscordAuthStartRequest | null> {
+): Effect.fn.Return<DiscordAuthStartRequest | null, RequestBodyReadFailed> {
   const isForm = isDiscordOAuthStartFormRequest(request);
   const maxBytes = isForm ? MAX_DISCORD_AUTH_START_FORM_BYTES : MAX_DISCORD_AUTH_START_BODY_BYTES;
   if (
@@ -49,16 +56,14 @@ export const parseDiscordOAuthStartRequest = Effect.fn('auth.parse-discord-oauth
     || !hasUtf8ContentType(request.headers.get('content-type'), START_CONTENT_TYPES)
   ) return null;
 
-  const body = yield* boundedRequestBody(request, maxBytes).pipe(
-    // A body that cannot be read is a malformed start request.
-    Effect.orElseSucceed(() => null),
-  );
+  const body = yield* requestBodyBytes(request, maxBytes);
   if (!body || body === 'too-large') return null;
 
   let value: unknown;
   try {
     value = isForm ? parseFormRequest(body) : parseUtf8Json(body);
   } catch {
+    // A body that is not a UTF-8 form or JSON document is the sender's malformed request.
     return null;
   }
   const decoded = discordAuthStartRequestCodec.safeDecode(value);

@@ -1,6 +1,7 @@
 import 'server-only';
 
 export {
+  PrivateArtifactFactError,
   readDrizzlePrivateArtifactFact,
   type PrivateArtifactFactV1,
 } from './private-artifact-fact';

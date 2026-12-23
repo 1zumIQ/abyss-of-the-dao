@@ -115,10 +115,13 @@ const conflict = () => Response.json(
  * The entry read answers from `reads` in turn (repeating the last; `null` is an outage); revision
  * commands answer from `commands` in turn. Records every command's body.
  */
-function stubServer({ reads, commands = [published()] }: Readonly<{
+function stubServer({ reads, commands = [published()], revisions = [] }: Readonly<{
   reads: readonly (WikiEntryEditorView | null)[];
   commands?: readonly Answer[];
+  /** The answers of successive revision reads. */
+  revisions?: readonly (() => Response)[];
 }>) {
+  let revisionReads = 0;
   const sent: RevisionCommand[] = [];
   let readCount = 0;
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -130,6 +133,10 @@ function stubServer({ reads, commands = [published()] }: Readonly<{
       sent.push((JSON.parse(String(init.body)) as { data: RevisionCommand }).data);
       if (answer === 'network-failure') throw new TypeError('Failed to fetch');
       return answer();
+    }
+    if (pathname.startsWith(`${entryPath}/revisions/`)) {
+      revisionReads += 1;
+      return revisions[revisionReads - 1]!();
     }
     expect(pathname).toBe(entryPath);
     const read = reads[Math.min(readCount, reads.length - 1)];
@@ -203,6 +210,30 @@ describe('Wiki entry editor', () => {
     expect(await screen.findByText(t('notice.conflict'))).toBeInTheDocument();
     await waitFor(() => expect(publish()).toBeDisabled());
     expect(body()).toHaveValue('My correction');
+  });
+
+  it('names a revision read that failed by its reference and reads it again on request', async () => {
+    const failureId = '018f0000-0000-4000-8000-0000000000f1';
+    stubServer({
+      reads: [view(headId)],
+      revisions: [
+        () => Response.json(
+          { schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'down' } },
+          { status: 503, headers: { 'X-DaoYuan-Failure-Id': failureId } },
+        ),
+        () => Response.json({ schemaVersion: 1, data: { revisionId: headId, content: view(headId).head!.content, images: [] } }),
+      ],
+    });
+    renderEditor();
+
+    fireEvent.click(await screen.findByRole('button', { name: t('history.view') }));
+    const viewer = await screen.findByRole('region', { name: t('history.viewing') });
+    expect(await within(viewer).findByText(t('history.loadFailed'))).toBeInTheDocument();
+    expect(viewer).toHaveTextContent(failureId);
+
+    fireEvent.click(within(viewer).getByRole('button', { name: t('history.retry') }));
+    await waitFor(() => expect(within(viewer).queryByText(t('history.loadFailed'))).not.toBeInTheDocument());
+    expect(viewer).toHaveTextContent('Body');
   });
 
   it('replaces the text with the latest revision on request', async () => {

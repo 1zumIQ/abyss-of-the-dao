@@ -16,6 +16,7 @@ export function isWorkshopHttpRejection(error: unknown): error is WorkshopHttpRe
   try {
     return error instanceof WorkshopHttpRejection;
   } catch {
+    // As documented: a value whose prototype lookup throws is not a rejection.
     return false;
   }
 }

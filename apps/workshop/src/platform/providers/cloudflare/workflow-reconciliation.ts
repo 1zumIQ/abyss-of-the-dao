@@ -4,6 +4,7 @@ import { getAgentByName } from 'agents';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -62,12 +63,25 @@ function settleExecution<Work extends UnsettledWork>(
     if (settleBeforeStatus !== undefined && (yield* settleBeforeStatus(work))) return;
     // A missing instance may return unknown or throw. Only its owner can
     // decide when that permits redrive or settlement.
-    const status = yield* portStep(() => untilPassBudgetEnds(
+    const lookup = yield* Effect.result(portStep(() => untilPassBudgetEnds(
       budget,
       () => readWorkshopWorkflowStatus(work.kind, instanceId, bindings),
-    )).pipe(Effect.catch((error) => (work.canRecoverUnknown ? Effect.succeed('unknown' as const) : Effect.fail(error))));
+    )));
+    if (Result.isFailure(lookup) && !work.canRecoverUnknown) return yield* Effect.fail(lookup.failure);
     // Neither a settlement nor a start begins after the budget.
     yield* budgetLeft(budget);
+    if (Result.isFailure(lookup)) {
+      // The recovery below cannot tell an outage from a missing instance; this record can.
+      reportWorkshopFailure(lookup.failure, {
+        level: 'warning',
+        boundary: 'scheduled',
+        subsystem: scheduledWorkflowSubsystem(work.kind),
+        operation: 'read_workflow_status',
+        executionId: instanceId,
+        retryable: true,
+      });
+    }
+    const status = Result.isSuccess(lookup) ? lookup.success : 'unknown';
     if (isTerminalWorkflowStatus(status)) {
       yield* settleTerminal(work);
     } else if (status === 'unknown' && work.canRecoverUnknown) {
@@ -92,7 +106,7 @@ function reconcileExecutions<Work extends UnsettledWork>(
       const instanceId = workshopWorkflowInstanceId(work);
       const outcome = yield* Effect.result(settleExecution(bindings, budget, work, instanceId, operations).pipe(
         // A thrown failure of one execution is reported like a raised one.
-        Effect.catchDefect(Effect.fail),
+        failWithRecordedDefects,
       ));
       if (Result.isSuccess(outcome)) continue;
       const error = outcome.failure;
@@ -233,7 +247,7 @@ const reconcileWorkflows = Effect.fn('workshop.workflow-reconciliation.pass')(fu
   ] as const;
   yield* Effect.forEach(reconcilers, ([family, reconcile]) => reconcile.pipe(
     // A family that throws while listing is reported like one that fails.
-    Effect.catchDefect(Effect.fail),
+    failWithRecordedDefects,
     Effect.catch((error) => Effect.sync(() => {
       reportWorkshopFailure(error, {
         boundary: 'scheduled',

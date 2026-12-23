@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { PGlite, type Transaction } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -38,6 +38,8 @@ import {
   releaseArtifactPathname,
 } from '@daoyuan/publication/domain/shared';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import { WorkshopTrustedPackageCatalogIntegrityError } from '@daoyuan/validation/resolution/server/trusted-package-catalog';
 import { createDrizzleWorkshopValidationCatalogPort } from '@daoyuan/validation/server/drizzle-catalog';
 import { inLoggedTransaction, type QueryLogEntry } from '@daoyuan/database/testing/workshop/query-log';
 import { freezeWorkshopMigrationLineage } from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
@@ -826,7 +828,14 @@ describe('current trusted catalog identity and reuse', () => {
     });
 
     const uncached = uncachedCatalogPort();
+    const reported = vi.fn();
+    installWorkshopFailureReporter(reported);
     expect(await readCatalog(port)).toEqual(await readCatalog(uncached));
+    expect(reported).toHaveBeenCalledExactlyOnceWith(
+      expect.any(WorkshopTrustedPackageCatalogIntegrityError),
+      expect.objectContaining({ operation: 'reuse_trusted_catalog', level: 'warning' }),
+      undefined,
+    );
   });
 
   it('returns the catalog while no-op statements keep advancing its revision', async () => {

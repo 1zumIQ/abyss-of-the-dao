@@ -55,7 +55,7 @@ import { hasWorkshopPackageMutationCapability, type WorkshopActor } from '@daoyu
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import {
   asAuthoringAttachmentFailure,
@@ -175,10 +175,10 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
         } satisfies z.output<typeof patchResourceSchema>;
         const upload = ports.uploadPatch;
         if (!upload) throw new Error('Replacement resource storage is unavailable');
-        const patchResource = yield* awaitPort(upload({
+        const patchResource = yield* portStep(() => upload({
           actor: editor, draftId, resourceKind: resource.type, contentVersion: resource.contentVersion,
           canonicalBytes: new TextEncoder().encode(canonicalizeJson(resource)),
-        })).pipe(Effect.catchDefect(Effect.fail), Effect.mapError(asAuthoringAttachmentFailure));
+        })).pipe(Effect.mapError(asAuthoringAttachmentFailure));
         return (actor: WorkshopActor, transaction: WorkshopDatabaseTransaction) =>
           save(actor, transaction, command, { patchResource: { ...patchResource, scriptAuthoringEnabled } });
       }

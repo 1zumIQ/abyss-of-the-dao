@@ -20,7 +20,9 @@ import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { useWorkshopDataReload } from '@daoyuan/workshop-client/data';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
-import { workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import { workshopDataFailureDetails, workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import {
   type WikiEntryEditorView,
   type WikiEntryRevisionCommand,
@@ -38,7 +40,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { useAdministrationMutation } from '../actions/administration-mutation';
-import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
+import { AdministrationNotice, reloadedAdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
 import { AdministrationPage } from '../admin-page';
 import { AdministrationDataState, isAdministrationRecordMissing } from '../data/AdministrationDataState';
 import { messages as dataMessages } from '../data/messages';
@@ -151,13 +153,19 @@ function History({
 }>) {
   const t = useTranslations(messages);
   const { locale } = useLocale();
-  const [viewed, setViewed] = useState<WikiEntryRevisionContentView | 'failed' | null>(null);
+  const [viewed, setViewed] = useState<
+    | Readonly<{ status: 'loaded'; content: WikiEntryRevisionContentView['content'] }>
+    | Readonly<{ status: 'failed'; revision: WikiEntryRevisionView; details: WorkshopFailureDetailsData | null }>
+    | null
+  >(null);
   const headId = view.head?.revision.revisionId ?? null;
 
   function show(revision: WikiEntryRevisionView): Promise<void> {
     return runPromise(portStep(() => getWikiEntryRevision(view.entryId, revision.revisionId)).pipe(
-      Effect.map(setViewed),
-      Effect.catch(() => Effect.sync(() => setViewed('failed'))),
+      Effect.map(({ content }) => setViewed({ status: 'loaded', content })),
+      Effect.catch((error) => Effect.sync(() => {
+        setViewed({ status: 'failed', revision, details: workshopDataFailureDetails(error) });
+      })),
     ));
   }
 
@@ -209,7 +217,13 @@ function History({
       {viewed === null ? null : (
         <section aria-label={t('history.viewing')} className="l-stack">
           <h3>{t('history.viewing')}</h3>
-          {viewed === 'failed' ? <p className="c-feedback-text" data-tone="error">{t('history.loadFailed')}</p> : (
+          {viewed.status === 'failed' ? (
+            <>
+              <p className="c-feedback-text" data-tone="error">{t('history.loadFailed')}</p>
+              {viewed.details === null ? null : <FailureDetails {...viewed.details} />}
+              <Button onClick={() => { void show(viewed.revision); }} type="button" variant="outline">{t('history.retry')}</Button>
+            </>
+          ) : (
             <>
               <p><strong>{viewed.content.title}</strong></p>
               <p>{viewed.content.summary}</p>
@@ -289,11 +303,16 @@ function WikiEntryEditor({
         case 'failed':
           setFeedback(notice('error', 'notice.failed', outcome.error));
           return;
-        case 'committed':
+        case 'committed': {
           selected(outcome.value.revisionId);
-          setFeedback(notice('success', outcome.value.publication === 'started' ? 'notice.saved' : 'notice.savedNotStarted'));
+          const saved = notice('success', outcome.value.publication === 'started' ? 'notice.saved' : 'notice.savedNotStarted');
+          setFeedback(saved);
           // The revision is selected; only the page could not follow it.
-          if (!(yield* portStep(() => outcome.reloaded))) setFeedback(notice('error', 'notice.savedReloadFailed'));
+          setFeedback(reloadedAdministrationNotice(yield* portStep(() => outcome.reloaded), saved, {
+            reloadFailed: selectMessage(messages, 'notice.savedReloadFailed'),
+            report: WIKI_ENTRY_REVISION_REPORT,
+          }));
+        }
       }
     }));
   }

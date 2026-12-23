@@ -10,6 +10,7 @@ import {
   DraftRevisionConflictError,
   useDraftSection,
 } from '../state';
+import { DraftMutationRequestError } from '../failures';
 import { AutosaveStatus } from './AutosaveStatus';
 import { EditorSectionSelect } from './EditorSectionSelect';
 import { messages } from './messages';
@@ -104,7 +105,7 @@ describe('EditorSectionSelect', () => {
   });
 
   it('keeps the current section when saving fails', async () => {
-    mockSave.mockRejectedValueOnce(new Error('save unavailable'));
+    mockSave.mockRejectedValueOnce(new DraftMutationRequestError('save unavailable'));
     renderSelect();
 
     fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));

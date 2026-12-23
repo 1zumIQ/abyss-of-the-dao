@@ -166,6 +166,7 @@ async function fetchMarker(
     const value = response.headers.get(REGIONAL_AVAILABILITY_HEADER)?.trim().toLowerCase();
     return value === 'available' || value === 'restricted' ? value : 'unknown';
   } catch {
+    // A failed or timed-out probe leaves availability unknown.
     return 'unknown';
   } finally {
     timers.clearTimeout(timer);

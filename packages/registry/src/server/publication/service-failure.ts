@@ -1,5 +1,7 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
 import type {
   ClassifiedPublicationWorkflowFailure,
 } from '@daoyuan/publication/domain';
@@ -105,37 +107,37 @@ export function snapshotNotReady() {
  */
 export function unwrapPublicationResult<Value>(
   result: PublicationPersistenceResult<Value>,
-): Value {
-  if (result.ok) return result.value;
+): Effect.Effect<Value, RegistryPublicationServiceError> {
+  if (result.ok) return Effect.succeed(result.value);
   const options = result.cause === undefined ? undefined : { cause: result.cause };
   switch (result.code) {
     case 'not_found':
     case 'fence_lost':
-      throw serviceError(
+      return Effect.fail(serviceError(
         'REGISTRY_PUBLICATION_FENCE_LOST',
         'publication_terminated',
         false,
         'This publication attempt no longer owns execution',
         options,
-      );
+      ));
     case 'state_conflict':
     case 'data_integrity':
     case 'object_conflict':
-      throw serviceError(
+      return Effect.fail(serviceError(
         'REGISTRY_PUBLICATION_STATE_INVALID',
         'finalization',
         false,
         'Frozen publication facts cannot be finalized safely',
         options,
-      );
+      ));
     case 'infrastructure':
-      throw serviceError(
+      return Effect.fail(serviceError(
         'REGISTRY_PUBLICATION_INFRASTRUCTURE_FAILED',
         'infrastructure',
         true,
         'Registry publication infrastructure is temporarily unavailable',
         options,
-      );
+      ));
   }
 }
 

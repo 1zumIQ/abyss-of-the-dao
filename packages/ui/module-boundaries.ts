@@ -103,7 +103,7 @@ export default {
   ],
   allowedEdges: {
     'ui.code-point-limit': ['schema.text'],
-    'ui.code-block-highlighter': ['effect-kit.ports'],
+    'ui.code-block-highlighter': ['effect-kit.ports', 'effect-kit.run'],
     'ui.image-client': ['effect-kit.ports', 'effect-kit.run'],
     'ui.filter-sheet': ['ui.cn', 'ui.drawer'],
     'ui.font-preload': ['ui.fonts'],

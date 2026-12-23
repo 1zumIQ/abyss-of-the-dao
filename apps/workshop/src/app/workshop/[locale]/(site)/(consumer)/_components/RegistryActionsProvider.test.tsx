@@ -425,6 +425,7 @@ describe('consumer Registry pages bound to preview actions', () => {
       nextCursor: null,
     };
     mockedRegistry.query.mockRejectedValue(new Error('registry unavailable'));
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     renderPage(
       <ConsumerDirectoryPage
         initialProjection={consumerDirectoryPageCodec.encode(serverPage)}
@@ -442,6 +443,8 @@ describe('consumer Registry pages bound to preview actions', () => {
     expect(screen.getAllByRole('button', { name: "Install" })[0])
       .toBeDisabled();
     expect(screen.getAllByRole('alert')).toHaveLength(1);
+    // The failure had no record of its own, so the page that shows it files one.
+    expect(reported).toHaveBeenCalledOnce();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: "Retry", hidden: true }));
       await Promise.resolve();

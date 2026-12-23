@@ -762,6 +762,7 @@ export function safeCanonicalJsonEquals(left: unknown, right: unknown): boolean 
   try {
     return canonicalJsonEquals(left, right);
   } catch {
+    // As documented: input that is not strict JSON equals nothing.
     return false;
   }
 }

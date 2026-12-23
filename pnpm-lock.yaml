@@ -3344,6 +3344,9 @@ importers:
       '@daoyuan/effect-kit':
         specifier: workspace:*
         version: link:../effect-kit
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
@@ -3783,6 +3786,9 @@ importers:
       '@daoyuan/workshop-governance':
         specifier: workspace:*
         version: link:../workshop-governance
+      '@daoyuan/workshop-observability':
+        specifier: workspace:*
+        version: link:../workshop-observability
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@cloudflare/workers-types@5.20261208.1)(@electric-sql/pglite@0.5.17)(@neondatabase/serverless@1.2.2)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(@upstash/redis@1.41.1)(pg@8.23.1)
@@ -4179,6 +4185,9 @@ importers:
       '@daoyuan/modal':
         specifier: workspace:*
         version: link:../modal
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       '@daoyuan/redis':
         specifier: workspace:*
         version: link:../redis

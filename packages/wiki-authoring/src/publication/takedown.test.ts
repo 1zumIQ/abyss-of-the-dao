@@ -189,7 +189,7 @@ describe('takeDownWikiEntry', () => {
     await store.put(unreadable, '{}', { metadata: { writtenAt: new Date(0).toISOString() } });
     const keys = [...store.values.keys()].sort();
 
-    await expect(runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry }))).rejects.toThrow(`Wiki takedown cannot read ${unreadable}`);
+    await expect(runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry }))).rejects.toMatchObject({ reason: 'undecodable' });
 
     expect([...store.values.keys()].sort()).toEqual(keys);
   });

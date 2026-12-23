@@ -45,6 +45,7 @@ import {
   createWorkshopReviewFeedbackBodyOpener,
 } from './decision-operation';
 import { reviewFeedbackLocatorEntryIds } from './feedback-locator';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { readNativeSubmissionEntries } from './submission-entry-source';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
@@ -1662,6 +1663,8 @@ describe('Workshop review of in-place replacements', () => {
   it('states an unavailable original instead of showing the bare patch', async () => {
     const submission = withReplacement(rewrite);
     const unavailable = { status: 'original-unavailable' };
+    const reported = vi.fn();
+    installWorkshopFailureReporter(reported);
     // No reader, an unknown target, a failing reader and an original of another kind.
     expect(await readRaw(submission)).toMatchObject({ effect: unavailable });
     expect(await readRaw(submission, createSubmissionOriginals([]))).toMatchObject({ effect: unavailable });
@@ -1671,6 +1674,12 @@ describe('Workshop review of in-place replacements', () => {
     expect(await readRaw(submission, createSubmissionOriginals([{
       target, kind: 'worldbook', ownerVersion: '5.2.0', content: { name: 'Not a Worldbook entity' },
     }]))).toMatchObject({ effect: unavailable });
+    // Only the failed read is an incident; the others are answers.
+    expect(reported).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ message: 'Release content is withdrawn' }),
+      expect.objectContaining({ subsystem: 'review', operation: 'read_replacement_original', workItemId: ids.submission }),
+      undefined,
+    );
   });
 
   it('reports a patch that does not apply, keeping the original it was evaluated on', async () => {

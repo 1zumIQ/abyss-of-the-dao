@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from "react"
-import { CheckIcon, CopyIcon } from "lucide-react"
+import { CheckIcon, CopyIcon, XIcon } from "lucide-react"
 
 import * as Effect from "effect/Effect"
 
@@ -84,33 +84,34 @@ function CodeBlockCopyButton({
   ...props
 }: React.ComponentProps<typeof Button> & { value: string }) {
   const t = useTranslations(uiMessages)
-  const [copied, setCopied] = React.useState(false)
-  const resetCopied = useTimerSlot()
+  const [outcome, setOutcome] = React.useState<"copied" | "failed" | null>(null)
+  const clearOutcome = useTimerSlot()
+  const label = outcome === null ? t("copy") : outcome === "copied" ? t("copied") : t("copyFailed")
 
   return (
     <>
       <Button
         data-slot="code-block-copy-button"
-        data-copied={copied || undefined}
+        data-copied={outcome === "copied" || undefined}
         variant={variant}
         size={size}
-        aria-label={copied ? t("copied") : t("copy")}
+        aria-label={label}
+        title={outcome === "failed" ? label : undefined}
         className={cn(className)}
         onClick={(event) => {
           onClick?.(event)
           fork(Effect.map(portStep(() => writeClipboardText(value, { operation: "copy-code-block" })), (result) => {
-            // When every copy method fails the button stays in its copy state, which is the feedback.
-            if (!result.ok) return
-            setCopied(true)
-            resetCopied.arm(2000, () => setCopied(false))
+            setOutcome(result.ok ? "copied" : "failed")
+            clearOutcome.arm(result.ok ? 2000 : 6000, () => setOutcome(null))
           }))
         }}
         {...props}
       >
-        {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
+        {outcome === null ? <CopyIcon aria-hidden="true" />
+          : outcome === "copied" ? <CheckIcon aria-hidden="true" /> : <XIcon aria-hidden="true" />}
       </Button>
-      <span aria-live="polite" className="sr-only">
-        {copied ? t("copied") : ""}
+      <span aria-live="polite" className={outcome === "failed" ? "text-xs text-destructive" : "sr-only"}>
+        {outcome === null ? "" : label}
       </span>
     </>
   )

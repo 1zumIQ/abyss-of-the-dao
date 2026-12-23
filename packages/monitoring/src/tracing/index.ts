@@ -47,8 +47,8 @@ export function startActiveTracedOperation(name: string, attributes?: OperationA
   const span = startActiveOperationSpan(name, captureAsyncContext, attributes);
   return {
     ...(span.enter === undefined ? {} : { enter: span.enter }),
-    end(failure) {
-      span.end(failure);
+    end(failure, settled) {
+      span.end(failure, settled);
       leave();
     },
   };

@@ -7,7 +7,7 @@ import {
 import {
   createRedisShareStore,
   createShareId,
-  parseStoredSharePayload,
+  readStoredShare,
   sharePayloadCodec,
   SHARE_SCHEMA_VERSION,
 } from './share-repository';
@@ -20,11 +20,12 @@ describe('Redis share repository', () => {
       stored = value;
       return true;
     });
-    const get = vi.fn(async () => stored);
+    const get = vi.fn(async () => stored ?? null);
+    const unreadable = vi.fn();
     const store = createRedisShareStore({
       get: get as unknown as RedisStringStore['get'],
       setIfAbsentWithExpiry,
-    });
+    }, unreadable);
     const payload = {
       name: '林若悠',
       version: 'v51' as const,
@@ -41,6 +42,14 @@ describe('Redis share repository', () => {
       { seconds: 2_592_000 },
     );
     expect(get).toHaveBeenCalledWith('share:abc123xyz');
+
+    expect(unreadable).not.toHaveBeenCalled();
+    stored = undefined;
+    await expect(store.get('expired12')).resolves.toBeNull();
+    expect(unreadable).not.toHaveBeenCalled();
+    stored = { schemaVersion: SHARE_SCHEMA_VERSION, data: {} };
+    await expect(store.get('corrupt12')).resolves.toBeNull();
+    expect(unreadable).toHaveBeenCalledExactlyOnceWith(expect.any(Error));
   });
 });
 
@@ -52,15 +61,15 @@ describe('stored share payload parsing', () => {
     };
     const stored = (data: Record<string, unknown>) => ({ schemaVersion: SHARE_SCHEMA_VERSION, data });
 
-    expect(parseStoredSharePayload(stored({ ...basePayload, createdAt: undefined }))).toBeNull();
-    expect(parseStoredSharePayload(stored({ ...basePayload, name: '   ' }))).toBeNull();
-    expect(parseStoredSharePayload(stored({ ...basePayload, version: 'latest' }))).toBeNull();
+    expect(readStoredShare(stored({ ...basePayload, createdAt: undefined }))).toBeInstanceOf(Error);
+    expect(readStoredShare(stored({ ...basePayload, name: '   ' }))).toBeInstanceOf(Error);
+    expect(readStoredShare(stored({ ...basePayload, version: 'latest' }))).toBeInstanceOf(Error);
     // No v2 writer ever left the version out.
-    expect(parseStoredSharePayload(stored(basePayload))).toBeNull();
+    expect(readStoredShare(stored(basePayload))).toBeInstanceOf(Error);
   });
 
   it('returns a canonical bounded payload', () => {
-    const payload = parseStoredSharePayload({
+    const payload = readStoredShare({
       schemaVersion: SHARE_SCHEMA_VERSION,
       data: {
         name: '  林若悠  ',
@@ -86,7 +95,7 @@ describe('stored share payload parsing', () => {
 
   it('ignores unsupported portrait hints without rejecting the stored share', () => {
     expect(
-      parseStoredSharePayload({
+      readStoredShare({
         schemaVersion: SHARE_SCHEMA_VERSION,
         data: {
           name: '韩立',
@@ -134,7 +143,7 @@ describe('stored share payload parsing', () => {
       ? '{"schemaVersion":2,"data":{"name":"韩立","version":"v52","createdAt":"2026-06-08T00:00:00.000Z"}}'
       : `{"schemaVersion":2,"data":{"name":"韩立","version":"v52","locale":"${storedLocale}","createdAt":"2026-06-08T00:00:00.000Z"}}`;
 
-    expect(parseStoredSharePayload(JSON.parse(json))).toEqual({
+    expect(readStoredShare(JSON.parse(json))).toEqual({
       name: '韩立',
       version: 'v52',
       rev: 1,
@@ -144,7 +153,7 @@ describe('stored share payload parsing', () => {
   });
 
   it('reads current envelopes, strips additive fields, and rejects future versions', () => {
-    expect(parseStoredSharePayload({
+    expect(readStoredShare({
       schemaVersion: SHARE_SCHEMA_VERSION,
       futureRoot: true,
       data: {
@@ -155,10 +164,10 @@ describe('stored share payload parsing', () => {
         futureData: true,
       },
     })).toEqual({ name: '林若悠', version: 'v51', rev: 1, createdAt: '2026-06-08T00:00:00.000Z' });
-    expect(parseStoredSharePayload({
+    expect(readStoredShare({
       schemaVersion: SHARE_SCHEMA_VERSION + 1,
       data: { name: '林若悠', createdAt: '2026-06-08T00:00:00.000Z' },
-    })).toBeNull();
+    })).toBeInstanceOf(Error);
   });
 });
 

@@ -346,6 +346,7 @@ function readWorkshopDymodPublicKeyRegistry(
   if (!parsed.success) {
     throw new Error(
       'Workshop controller public key registry does not match its schema',
+      { cause: parsed.error },
     );
   }
   if (parsed.data.data.trustDomain !== expectedTrustDomain) {

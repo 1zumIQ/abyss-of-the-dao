@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { DraftMutationRequestError } from '../../failures';
 import {
   act,
   fireEvent,
@@ -311,7 +312,7 @@ describe('EntryImagePicker uploads', () => {
           disabled={false}
           id="entity-image"
           onChange={vi.fn()}
-          onQuickUpload={() => Promise.reject(new Error('upload unavailable'))}
+          onQuickUpload={() => Promise.reject(new DraftMutationRequestError('upload unavailable'))}
           value={null}
         />
       </StrictMode>,
@@ -369,7 +370,7 @@ describe('EntryImagePicker uploads', () => {
         disabled={false}
         id="entity-image"
         onChange={onChange}
-        onQuickUpload={() => Promise.reject(new Error('upload unavailable'))}
+        onQuickUpload={() => Promise.reject(new DraftMutationRequestError('upload unavailable'))}
         value={null}
       />,
     );

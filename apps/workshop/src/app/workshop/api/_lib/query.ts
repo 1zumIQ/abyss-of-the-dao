@@ -29,6 +29,7 @@ export function parseWorkshopList<Query>(
     try {
       data.cursor = cursor.parse(decodeCanonicalCursor(token, REVIEW_CURSOR_MAX_CHARS));
     } catch {
+      // A cursor this service did not issue is an invalid query.
       return null;
     }
   }

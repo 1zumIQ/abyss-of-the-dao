@@ -12,6 +12,7 @@ import {
 import {
   createAuthorRejectedRevision,
 } from '@daoyuan/editor/authoring/server/rejected-revision';
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import {
   WorkshopReviewProtocolSchemaVersion,
   authorRejectedRevisionTransportResponseSchemaV1,
@@ -21,6 +22,7 @@ import {
 import { runCommittedWorkshopMutation } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 
+import { projectWorkshopAuthoringHttpError } from './http';
 import {
   projectWorkshopReviewHttpError,
   workshopReviewHttpError,
@@ -76,7 +78,10 @@ export function createAuthorRejectedRevisionHttpHandler(
       request,
       subsystem: 'review',
       operation: 'create_rejected_revision',
-      project: projectWorkshopReviewHttpError,
+      // The Draft quota is Authoring's refusal, so it keeps its status and code.
+      project: (error) => (error instanceof WorkshopAuthoringError
+        ? projectWorkshopAuthoringHttpError(error)
+        : projectWorkshopReviewHttpError(error)),
     }));
   }));
 }

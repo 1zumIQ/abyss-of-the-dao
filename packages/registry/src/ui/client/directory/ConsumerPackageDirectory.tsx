@@ -3,6 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { registryMessages } from '@daoyuan/registry/messages';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 
 import { useMemo, type ReactNode } from 'react';
 import { Search, type LucideIcon } from 'lucide-react';
@@ -102,6 +103,7 @@ export function ConsumerPackageDirectory<
   const {
     counts: downloadCounts,
     failed: countsFailed,
+    failure: countsFailure,
     retrying: countsRetrying,
     unlisted: countsUnlisted,
     retry: retryCounts,
@@ -211,6 +213,13 @@ export function ConsumerPackageDirectory<
       {status}
       {content}
       {loadStatus}
+      {/* The sort control holds the reason and the retry; only the copyable report needs a place in the page. */}
+      {ranking.state === 'blocked' && rankingFailure === 'counts' && countsFailure ? (
+        <div className="c-directory-load-status">
+          {t('download_counts_did_not_load')}
+          <FailureDetails {...countsFailure} line />
+        </div>
+      ) : null}
     </section>
   );
 }

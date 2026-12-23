@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readScriptReviewStageSources, readScriptReviewSubject } from './script-sources';
 import type { ScriptReviewStageInput } from './stages';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 const added = 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001';
 const replacement = 'entry_019b1022-8a8e-7a86-96e8-3d458ac32002';
@@ -38,6 +39,7 @@ describe('Script Review stage sources', () => {
 
   it('refuses sources that omit a replacement the precheck verified', async () => {
     const incomplete = reader({ ok: true, value: { ...subject, scripts: subject.scripts.slice(0, 1) } });
+    installWorkshopFailureReporter(() => undefined);
     const refused = { ok: false, reason: 'source_unavailable', failure: { code: 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE' } };
     await expect(runPromise(readScriptReviewStageSources(incomplete, input))).resolves.toMatchObject(refused);
     await expect(runPromise(readScriptReviewSubject(incomplete, input))).resolves.toMatchObject(refused);
@@ -48,7 +50,16 @@ describe('Script Review stage sources', () => {
     ['replacement_patch_invalid', 'replacement_patch_invalid', 'SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID'],
     ['data_integrity', 'source_unavailable', 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE'],
   ] as const)('names a %s read by its recorded reason and finite failure', async (code, reason, failureCode) => {
-    await expect(runPromise(readScriptReviewSubject(reader({ ok: false, code }), input)))
+    const reported = vi.fn();
+    installWorkshopFailureReporter(reported);
+    const cause = new Error('Private storage unavailable');
+    await expect(runPromise(readScriptReviewSubject(reader({ ok: false, code, cause }), input)))
       .resolves.toMatchObject({ ok: false, reason, failure: { code: failureCode } });
+    // The stage's output keeps only the finite failure, so its cause is reported here.
+    expect(reported).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ stage: 'source', reason: code, cause }),
+      expect.objectContaining({ level: 'warning', actionId: input.attemptId, workItemId: input.submissionId }),
+      undefined,
+    );
   });
 });

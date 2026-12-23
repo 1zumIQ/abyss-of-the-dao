@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
@@ -52,11 +53,10 @@ function registeredSeries(key: string) {
   return VERSION_DEFINITIONS.catalog.find((series) => series.key === key);
 }
 
-function requireRegisteredSeries(series: string): ConcreteVersionKey {
-  if (!isRegisteredVersionKey(series)) {
-    throw failed(`Series ${series} is not registered; registered series: ${REGISTERED_VERSION_KEYS.join(', ')}`);
-  }
-  return series;
+function requireRegisteredSeries(series: string): Effect.Effect<ConcreteVersionKey, unknown> {
+  return isRegisteredVersionKey(series)
+    ? Effect.succeed(series)
+    : Effect.fail(failed(`Series ${series} is not registered; registered series: ${REGISTERED_VERSION_KEYS.join(', ')}`));
 }
 
 /** Writes bytes only when they differ, creating the directory; reports the input's state. */
@@ -176,7 +176,7 @@ export const catalogVersions = {
   })),
 
   refreshImages: ({ series, filePath, revision, fetch: fetchUpstream, apply }, context) => runPromise(Effect.gen(function* () {
-    const key = requireRegisteredSeries(series);
+    const key = yield* requireRegisteredSeries(series);
     if (loadExtractionConfig(key).imageDiscovery !== 'images-json') {
       return yield* Effect.fail(failed(`Series ${series} discovers images from its card source, not an ImageIndex snapshot`));
     }
@@ -189,19 +189,17 @@ export const catalogVersions = {
       candidate = new Uint8Array(yield* portStep(() => response.arrayBuffer()));
     } else {
       const absolute = path.resolve(context.repositoryRoot, filePath!);
-      if (!fs.existsSync(absolute)) throw failed(`ImageIndex file does not exist: ${filePath}`);
-      candidate = new Uint8Array(fs.readFileSync(absolute));
+      if (!fs.existsSync(absolute)) return yield* Effect.fail(failed(`ImageIndex file does not exist: ${filePath}`));
+      candidate = new Uint8Array(yield* portStep(() => readFile(absolute)));
     }
     const target = catalogSeriesPath(key, 'images.json');
-    const current = fs.existsSync(target) ? new Uint8Array(fs.readFileSync(target)) : null;
-    let comparison;
-    try {
-      comparison = compareImageIndexSnapshots(current, candidate);
-    } catch (error) {
-      throw failed((error as Error).message, { cause: error });
-    }
+    const current = fs.existsSync(target) ? new Uint8Array(yield* portStep(() => readFile(target))) : null;
+    const comparison = yield* Effect.try({
+      try: () => compareImageIndexSnapshots(current, candidate),
+      catch: (error) => failed((error as Error).message, { cause: error }),
+    });
     const state: InputState = current === null ? 'created' : comparison.identical ? 'reused' : 'updated';
-    if (apply && state !== 'reused') write(target, candidate);
+    if (apply && state !== 'reused') yield* portStep(() => write(target, candidate));
     return {
       series,
       path: relative(context, target),
@@ -211,22 +209,26 @@ export const catalogVersions = {
       entities: comparison.entities,
       sourceUrls: comparison.sourceUrls,
     };
-  }).pipe(Effect.catchDefect(Effect.fail))),
+  })),
 
   summaries: ({ series, recordIds, reviewedPath, llm, apply, stagingRoot }, context) => runPromise(Effect.gen(function* () {
-    const key = requireRegisteredSeries(series);
+    const key = yield* requireRegisteredSeries(series);
     let reviewed: Record<string, string> = {};
     if (reviewedPath) {
-      const parsed = reviewedSummariesSchema.safeParse(JSON.parse(fs.readFileSync(path.resolve(context.repositoryRoot, reviewedPath), 'utf8')));
-      if (!parsed.success) throw failed(`${reviewedPath} must map record IDs to reviewed summaries`);
-      reviewed = parsed.data;
+      const text = yield* portStep(() => readFile(path.resolve(context.repositoryRoot, reviewedPath), 'utf8'));
+      reviewed = yield* Effect.try({
+        try: () => reviewedSummariesSchema.parse(JSON.parse(text)),
+        catch: (cause) => failed(`${reviewedPath} must map record IDs to reviewed summaries`, { cause }),
+      });
     }
     // The committed catalog may hold stale summaries, so records come from a staging build.
     yield* portStep(() => buildCatalogData({ outputRoot: stagingRoot, termSummaries: 'unchecked' }));
     let llmClient: ReturnType<typeof openAiCompatibleLlmClient> | undefined;
     if (llm) {
-      loadDaoyuanToolingEnv();
-      llmClient = openAiCompatibleLlmClient({ ...process.env, ...context.environment } as Parameters<typeof openAiCompatibleLlmClient>[0]);
+      llmClient = yield* portStep(() => {
+        loadDaoyuanToolingEnv();
+        return openAiCompatibleLlmClient({ ...process.env, ...context.environment } as Parameters<typeof openAiCompatibleLlmClient>[0]);
+      });
     }
     const records: { id: string; action: string }[] = [];
     const result = yield* portStep(() => generateTermSummaries({
@@ -247,7 +249,7 @@ export const catalogVersions = {
       written: result.versions.some(({ written, changedCount }) => written && changedCount > 0),
       records: records.sort((left, right) => left.id.localeCompare(right.id)),
     };
-  }).pipe(Effect.catchDefect(Effect.fail))),
+  })),
 
   timestampInputs: () => catalogTimestampInputs(),
 } satisfies CatalogVersionsProvision;

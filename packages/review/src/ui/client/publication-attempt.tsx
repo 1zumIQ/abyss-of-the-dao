@@ -13,6 +13,7 @@ import {
 import { useWorkshopDataReload } from '@daoyuan/workshop-client/data';
 import {
   sendWorkshopMutation,
+  workshopDataFailureDetails,
   workshopMutationFailureDetails,
 } from '@daoyuan/workshop-client/shell/client-http';
 import {
@@ -119,14 +120,15 @@ export function usePublicationAttempt({
       <>
         <p aria-live="polite" className="c-feedback-text">{message}</p>
         {failure ? <FailureDetails {...failure} /> : null}
-        {state.status === 'committed' && state.projection === 'stale' ? (
+        {state.status === 'committed' && state.projection === 'stale' ? <>
           <RefreshActionButton
             label={translateCopy('publicationretry.reloadPublicationStatus')}
             onClick={reloadCommitted}
             pending={state.refreshing}
             pendingLabel={translateCopy('publicationretry.reloadingPublicationStatus')}
           />
-        ) : null}
+          <FailureDetails {...workshopDataFailureDetails(state.refreshError)} committedAction={RETRY_PUBLICATION.operation} />
+        </> : null}
       </>
     ),
     confirmation: (policy: HighRiskConfirmationPolicy) => (

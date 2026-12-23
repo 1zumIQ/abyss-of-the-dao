@@ -12,15 +12,17 @@ import {
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { ownValue } from '@daoyuan/monitoring/failure-facts';
 import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
+import { createRepeatedFailures } from '@daoyuan/monitoring/repeated-failures';
 
 import { parseBareHttpOriginConfig } from '@/platform/assets/config';
 import { contentLengthExceedsLimit, readBoundedRequestBody } from '@daoyuan/http/request-body';
-import { logWikiServerFailure, logWikiServerWarning } from '@daoyuan/wiki-observability/server';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import { catalogImagePathFromCloudflareSource } from '@/platform/image';
 import { portStep, withDeadlineSignal } from '@daoyuan/effect-kit/ports';
 
@@ -166,7 +168,7 @@ export function resolveWikiImageOptimizationRequest(
   if (request.method !== 'GET') return errorResponse(405, 'Method Not Allowed', 'GET');
   const image = parseImageRequest(url);
   if (typeof image !== 'string') return image;
-  logWikiServerWarning({ event: 'wiki_image_rejected', operation: 'optimize_image', reason: image });
+  logWikiServerFailure({ event: 'wiki_image_rejected', operation: 'optimize_image', reason: image }, undefined, 'warning');
   return errorResponse(400, 'Invalid image request');
 }
 
@@ -263,8 +265,15 @@ type ImageFailureStage = 'config' | 'source' | 'source_response' | 'transform' |
 type ImageResponseRejection = 'status' | 'content_type' | 'missing_body';
 
 /**
+ * A missing origin or a provider that refuses its answers fails image after
+ * image the same way, so an isolate records each such cause once per window.
+ */
+const recordRefusal = createRepeatedFailures<string>();
+
+/**
  * Image pipeline failure with its source asset, provider status and original
- * exception. Returns the failure ID for the 5xx response.
+ * exception. Returns the failure ID for the 5xx response; a repeated refusal
+ * returns the ID of the record that stands for it.
  */
 function logImageFailure(
   stage: ImageFailureStage,
@@ -273,6 +282,7 @@ function logImageFailure(
     providerStatus?: number;
     rejection?: ImageResponseRejection;
     contentType?: string | null;
+    invalidVariables?: readonly string[];
     source?: Readonly<SourceFailureTelemetry>;
     error?: unknown;
   }>,
@@ -281,7 +291,7 @@ function logImageFailure(
     const code: unknown = facts.error !== null && typeof facts.error === 'object'
       ? ownValue(facts.error, 'code')
       : undefined;
-    return logWikiServerFailure({
+    const record = (suppressedRecords?: number) => logWikiServerFailure({
       event: 'wiki_image_failure',
       operation: 'optimize_image',
       // `source` covers both the headers and the body; the recorded phase tells them apart.
@@ -292,8 +302,13 @@ function logImageFailure(
       ...(facts.rejection === undefined ? {} : { rejection: facts.rejection }),
       ...(facts.contentType === undefined ? {} : { contentType: facts.contentType }),
       ...(Number.isSafeInteger(code) ? { providerCode: code } : {}),
+      ...(facts.invalidVariables === undefined ? {} : { invalidVariables: facts.invalidVariables }),
       ...(facts.source ?? {}),
+      ...(suppressedRecords === undefined ? {} : { suppressedRecords }),
     }, facts.error);
+    if (facts.error !== undefined) return record();
+    const cause = [stage, facts.providerStatus, facts.rejection, ...facts.invalidVariables ?? []];
+    return recordRefusal(cause.join(':'), record);
   } catch {
     // Diagnostics never replace the image response.
     return undefined;
@@ -346,7 +361,6 @@ function readSource(
     }
     Object.assign(telemetry, sourceResponseTelemetry(source, sourceType), { sourceFetchDurationMs });
     return yield* readImageSource(source, sourceBody, telemetry, clock).pipe(
-      Effect.catchDefect(Effect.fail),
       withFailurePhase('wiki.image.source_body'),
     );
   }));
@@ -368,7 +382,7 @@ export function handleWikiImageOptimization(
     );
     if (!assetOrigin) {
       // A deployment without its asset origin cannot serve any image.
-      const failureId = logImageFailure('config', imageRequest, {});
+      const failureId = logImageFailure('config', imageRequest, { invalidVariables: [originVariable] });
       return errorResponse(503, 'Image origin unavailable', undefined, failureId);
     }
 
@@ -402,7 +416,7 @@ export function handleWikiImageOptimization(
       }
       return optimizedImageResponse(response);
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => {
         const failureId = logImageFailure(stage, imageRequest, {
           ...(stage === 'source' ? { source: sourceTelemetry } : {}),

@@ -2,7 +2,7 @@
 
 import { testRegistryFailurePresenter } from '../../../testing/registry-presentation';
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopPreviewSessionBoundary,
@@ -16,7 +16,8 @@ describe('WorkshopPreviewSessionBoundary server rendering', () => {
     };
 
     expect(renderToString(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
+        artifactAuthorization={{ require: vi.fn(), fetchCapability: vi.fn() }} createSession={createSession}>
         <p>Configuration preview</p>
       </WorkshopPreviewSessionBoundary>,
     )).toContain("Configuration preview");

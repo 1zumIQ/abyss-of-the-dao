@@ -163,6 +163,7 @@ describe('site request quota', () => {
     const failure: unknown = await admission.catch((thrown: unknown) => thrown);
     expect(failure).toMatchObject({
       _tag: 'SiteRateLimitUnavailable',
+      reason: 'timeout',
       attempts: [{ stage: 'body', failure: 'timeout', elapsedMs: 1_000 }],
       cause: fetch.mock.calls[0][1].signal!.reason,
     });
@@ -208,6 +209,22 @@ describe('site request quota', () => {
     // Reports classify the failure by its cause chain: still a timeout of the quota's phase.
     expect(readRuntimeFailureFacts(failure)).toMatchObject({ errorType: 'TimeoutError' });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [{ reason: 'timeout', success: true }, 'sdk-timeout'],
+    [{ success: true, limit: 0, remaining: 0, reset: 0 }, 'invalid-result'],
+  ])('fails closed on a limiter result that decides nothing: %j', async (result, reason) => {
+    vi.doMock('@upstash/ratelimit', async (importOriginal) => {
+      const sdk = await importOriginal<typeof import('@upstash/ratelimit')>();
+      return { Ratelimit: class extends sdk.Ratelimit { override limit = async () => result as never; } };
+    });
+    try {
+      await expect((await siteRateLimiter())(subject))
+        .rejects.toMatchObject({ _tag: 'SiteRateLimitResultInvalid', component: 'redis', reason });
+    } finally {
+      vi.doUnmock('@upstash/ratelimit');
+    }
   });
 
   it('keeps a Redis error reply after a dropped attempt, with the dropped attempt beside it', async () => {

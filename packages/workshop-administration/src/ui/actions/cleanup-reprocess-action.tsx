@@ -24,8 +24,8 @@ import {
 } from '@daoyuan/workshop-client/shell/client-http';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
-import { AdministrationNotice, type AdministrationNoticeState } from './administration-notice';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { AdministrationNotice, reloadedAdministrationNotice, type AdministrationNoticeState } from './administration-notice';
 
 /**
  * A lane's own reprocess response codec. Lanes answer at different schema
@@ -98,7 +98,7 @@ export function CleanupReprocessAction({
       setPending(true);
       setMessage(null);
       yield* Effect.gen(function* () {
-        const response = yield* awaitPort(sendWorkshopMutation({
+        const response = yield* portStep(() => sendWorkshopMutation({
           report,
           pathname,
           body: cleanupReprocessCommandCodec.encode({
@@ -112,15 +112,16 @@ export function CleanupReprocessAction({
           ? 'resultmessages.thisCleanupTaskHasAlreadyCompleted'
           : response.data.result === 'already_scheduled' ? 'resultmessages.thisCleanupTaskHasAlreadyBeenRescheduled'
             : 'resultmessages.reprocessingScheduled');
-        const refreshed = yield* awaitPort(refreshWorkshopProjection(onReadModelChanged));
-        setMessage(refreshed ? { text: committedMessage, tone: 'success' }
-          : { text: selectMessage(messages, 'cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe'), tone: 'error' });
+        const refreshed = yield* portStep(() => refreshWorkshopProjection(onReadModelChanged));
+        setMessage(reloadedAdministrationNotice(refreshed, { text: committedMessage, tone: 'success' }, {
+          reloadFailed: selectMessage(messages, 'cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe'),
+          report,
+        }));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
         Effect.catch((error) => Effect.gen(function* () {
           if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) {
             clientRequestId.current = null;
-            yield* awaitPort(refreshWorkshopProjection(onReadModelChanged));
+            yield* portStep(() => refreshWorkshopProjection(onReadModelChanged));
           }
           const fallback = selectMessage(messages, 'cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry');
           setMessage({ text: fallback, error, tone: 'error',

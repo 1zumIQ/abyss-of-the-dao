@@ -1,3 +1,4 @@
+import type { CardOriginalsLoad } from '@daoyuan/card-data/card-originals';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import { workshopEntryPatchDeclarationRef, type WorkshopEntryPatchDeclarationRef, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import {
@@ -32,7 +33,8 @@ export type CoreKindOriginal<Definition extends CardBuiltinEntry> = (input: Read
   definition: Definition;
   capture: CoreCapture;
   target: WorkshopTavernReplacementTargetV1;
-  published: WorkshopEntryPatchJson | undefined;
+  /** The read of the card's published originals; undefined when no reader serves them. */
+  originals: CardOriginalsLoad | undefined;
 }>) => Effect.Effect<{ original: WorkshopEntryPatchJson; record: CoreReplacementRecord }, unknown>;
 
 const CONTRIBUTOR_EVIDENCE_LIMIT = 8;
@@ -43,6 +45,7 @@ export function replacementFailure(
   target: WorkshopTavernReplacementTargetV1,
   detail: Omit<ReplacementEvidence, 'kind' | 'target' | 'contributors' | 'omittedContributorCount'> & {
     contributors?: readonly WorkshopEntryPatchDeclarationRef[];
+    cause?: unknown;
   } = {},
 ): never {
   const contributors = detail.contributors ?? [];
@@ -62,7 +65,38 @@ export function replacementFailure(
     message,
     { packageId: target.packageId, entryId: target.entryId },
     evidence,
+    detail.cause,
   );
+}
+
+/** A built-in entry's verified published original, when the read has one. */
+export function publishedOriginal(
+  originals: CardOriginalsLoad | undefined,
+  entryId: string,
+): WorkshopEntryPatchJson | undefined {
+  return originals?.status === 'loaded' ? originals.originals.get(entryId) : undefined;
+}
+
+/** Refuses a target whose original could not be read. A later attempt can succeed. */
+export function originalUnreachable(target: WorkshopTavernReplacementTargetV1, cause: Error): never {
+  return replacementFailure(
+    'replacement-original-unreachable', 'The published originals could not be read', target, { cause },
+  );
+}
+
+/**
+ * Refuses a built-in target that has no verified original and whose captured
+ * record is not it either. A failed read says nothing about local edits, so it
+ * is the reason when there was one.
+ */
+export function originalUnavailable(
+  target: WorkshopTavernReplacementTargetV1,
+  originals: CardOriginalsLoad | undefined,
+  message: string,
+): never {
+  return originals?.status === 'unavailable'
+    ? originalUnreachable(target, originals.error)
+    : replacementFailure('replacement-original-unavailable', message, target);
 }
 
 export const observableHash = (entry: WorkshopTavernObservableEntryV1) => (
@@ -78,9 +112,7 @@ export function restoredOriginal(
     return restore() as WorkshopEntryPatchJson;
   } catch (cause) {
     return replacementFailure(
-      'replacement-original-unavailable',
-      `The built-in entry's original cannot be restored: ${cause instanceof Error ? cause.message : 'invalid value'}`,
-      target,
+      'replacement-original-unavailable', 'The original of the built-in entry cannot be restored', target, { cause },
     );
   }
 }

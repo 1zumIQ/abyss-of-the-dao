@@ -9,10 +9,11 @@ import {
   type PublicationWorkflowStepExecution,
 } from '@daoyuan/publication/domain';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { readFailureKind, recordFailureRun } from '@daoyuan/effect-kit/failure-run';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 export type PublicationWorkflowOperationContext = Readonly<{
   /** The Workflow instance, reported with failures of this attempt. */
@@ -36,16 +37,13 @@ function classifyPublicationWorkflowOperationFailure<Phase>(
   phase: Phase,
   error: unknown,
 ): ClassifiedPublicationWorkflowFailure | null {
-  let classifiedValue: unknown;
   try {
-    classifiedValue = service.classifyFailure(phase, error);
-  } catch {
-    classifiedValue = null;
+    return classifiedPublicationWorkflowFailureSchema.parse(service.classifyFailure(phase, error));
+  } catch (classifierError) {
+    // The operation's failure stays the one reported, with the classifier's own beside it.
+    recordFailureRun(error, { kind: readFailureKind(error) ?? 'failure', related: [classifierError] });
+    return null;
   }
-  const classified = classifiedPublicationWorkflowFailureSchema.safeParse(
-    classifiedValue,
-  );
-  return classified.success ? classified.data : null;
 }
 
 type PublicationWorkflowOperationOptions<Value, Phase> = PublicationWorkflowOperationContext & Readonly<{
@@ -64,7 +62,7 @@ export function executePublicationWorkflowOperation<Value, Phase extends Publica
 ): Effect.Effect<PublicationWorkflowStepExecution<Value>> {
   return portStep((signal) => traceOperation(
     `publication.${options.phase}`,
-    () => runServerEffect(
+    () => runPromise(
       portStep(options.operation).pipe(Effect.map((value) => options.valueSchema.parse(value))),
       { signal },
     ),

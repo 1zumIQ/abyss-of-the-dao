@@ -5,6 +5,7 @@ import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import { supportsNativeCrypto } from '@daoyuan/crypto/native';
 import { generateNonextractableP256KeyPair } from '@daoyuan/crypto/p256';
 import { digestSha256 } from '@daoyuan/crypto/sha256';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
@@ -15,6 +16,7 @@ import {
   createFallbackDpopKeyMaterial,
   dpopJwkThumbprint,
   dpopProofAlgorithm,
+  reportableKeyFailure,
   signWithDpopKey,
 } from './dpop-keys';
 import type {
@@ -45,13 +47,15 @@ function randomJti(): string {
   return encodeBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(16)));
 }
 
-function signingFailure<Value>(): AuthHttpResult<Value> {
+/** A key or proof this browser could not produce, with the operation that failed. */
+function signingFailure<Value>(error?: unknown): AuthHttpResult<Value> {
   return {
     kind: 'failure',
     failure: {
       kind: 'terminal',
       stage: 'credential-establishment',
       reason: 'invalid-credential',
+      ...(error === undefined ? {} : { diagnostics: { error: reportableKeyFailure(error) } }),
     },
   };
 }
@@ -135,8 +139,8 @@ export function createDefaultDpopConsumerPort(
         return { kind: 'success', value: yield* createFallbackKey() } as const;
       }).pipe(
         // No key, whatever the fault, is a credential that cannot be established.
-        Effect.catchDefect(Effect.fail),
-        Effect.orElseSucceed(() => signingFailure<AuthDpopKeyBinding>()),
+        failWithRecordedDefects,
+        Effect.catch((error) => Effect.succeed(signingFailure<AuthDpopKeyBinding>(error))),
       ));
     },
     createProof(key: AuthDpopKeyHandle, input) {
@@ -177,8 +181,8 @@ export function createDefaultDpopConsumerPort(
         } as const;
       }).pipe(
         // A proof that cannot be signed, whatever the fault, is a signing failure.
-        Effect.catchDefect(Effect.fail),
-        Effect.orElseSucceed(() => signingFailure<string>()),
+        failWithRecordedDefects,
+        Effect.catch((error) => Effect.succeed(signingFailure<string>(error))),
       ));
     },
     request(input, init) {

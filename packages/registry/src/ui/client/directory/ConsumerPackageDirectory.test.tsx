@@ -330,6 +330,7 @@ describe('consumer package directory partial download ranking', () => {
     serveCounts('fail');
     await renderDirectory('downloads', {}, [withdrawn, ...items]);
     expect(screen.getByRole('tooltip')).toHaveTextContent(t('download_counts_did_not_load'));
+    expect(screen.getByText(/Operation: get_package_counts/u)).toBeInTheDocument();
     expect(cardTitles()).toEqual([withdrawn.latestRelease.displayName, cardTitle]);
     serveCounts('serve', { [items[0].packageId]: 5, [withdrawn.packageId]: 0 });
 

@@ -127,6 +127,8 @@ describe('Workshop failure details', () => {
 
   describe('stale data', () => {
     const retry = vi.fn();
+    /** The note itself; the copy action after it announces its own outcome. */
+    const staleNote = () => screen.getAllByRole('status')[0]!;
     const form = <><label>Draft name<input defaultValue="原名称" /></label><button>Save draft</button></>;
 
     function failRefreshAfterEditing() {
@@ -165,7 +167,7 @@ describe('Workshop failure details', () => {
       const content = <button>Unlist</button>;
       const description = 'Refreshing failed, so unlisting is paused until it works.';
       const view = render(<StaleData error={undefined} onRetry={() => undefined} subject="list">{content}</StaleData>);
-      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      expect(staleNote()).toBeEmptyDOMElement();
 
       view.rerender(
         <StaleData description={description} error={error} onRetry={() => undefined} subject="list">{content}</StaleData>,
@@ -175,9 +177,20 @@ describe('Workshop failure details', () => {
       const age = escapeRegExp(t('stalenote.showingFrom', { subject: 'list', time: 'TIME' }))
         .replace('TIME', String.raw`\d{1,2}:\d{2}\s?[AP]M`);
       expect(screen.getByRole('button', { name: 'Unlist' })).toBeDisabled();
-      expect(screen.getByRole('status'))
-        .toHaveTextContent(new RegExp(`^${age} ${escapeRegExp(description)}${escapeRegExp(t('stalenote.retry'))}$`, 'u'));
-      expect(screen.getByRole('status')).not.toHaveTextContent(failureId);
+      expect(staleNote())
+        .toHaveTextContent(new RegExp(`^${age} ${escapeRegExp(description)}$`, 'u'));
+    });
+
+    it('copies the failed read with its server reference', async () => {
+      const clipboard = stubClipboard();
+      const error = new WorkshopDataError('http-status', 'Unavailable', 503, 'SERVICE_UNAVAILABLE', null, failureId);
+      render(<StaleData error={error} onRetry={() => undefined}><button>Unlist</button></StaleData>);
+      fireEvent.click(screen.getByText(t('failuredetails.line')));
+
+      await copyDiagnostics();
+
+      expect(clipboard.text).toContain(failureId);
+      expect(clipboard.text).toContain('SERVICE_UNAVAILABLE');
     });
 
     it('names the data by default when it says how old the paused content is', () => {
@@ -188,16 +201,16 @@ describe('Workshop failure details', () => {
 
       const age = escapeRegExp(t('stalenote.showingFrom', { subject: t('stalenote.data'), time: 'TIME' }))
         .replace('TIME', String.raw`\d{1,2}:\d{2}\s?[AP]M`);
-      expect(screen.getByRole('status')).toHaveTextContent(
-        new RegExp(`^${age} ${escapeRegExp(t('stalenote.refreshingFailed'))}${escapeRegExp(t('stalenote.retry'))}$`, 'u'),
+      expect(staleNote()).toHaveTextContent(
+        new RegExp(`^${age} ${escapeRegExp(t('stalenote.refreshingFailed'))}$`, 'u'),
       );
     });
 
     it('leaves out an age it does not know', () => {
       render(<StaleData error={new Error('refresh unavailable')} onRetry={() => undefined}><button>Unlist</button></StaleData>);
 
-      expect(screen.getByRole('status')).toHaveTextContent(
-        new RegExp(`^${escapeRegExp(t('stalenote.refreshingFailed'))}${escapeRegExp(t('stalenote.retry'))}$`, 'u'),
+      expect(staleNote()).toHaveTextContent(
+        new RegExp(`^${escapeRegExp(t('stalenote.refreshingFailed'))}$`, 'u'),
       );
     });
   });

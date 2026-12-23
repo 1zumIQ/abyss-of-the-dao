@@ -273,6 +273,19 @@ export type ScriptReviewDecisionsAnswer =
   | Readonly<{ kind: 'refused'; usage: ScriptReviewClassifierUsage | null }>
   | Readonly<{ kind: 'model_mismatch' }>;
 
+/** The provider answered, but not with one probability for each question asked. */
+export class ScriptReviewClassifierAnswerInvalid extends Error {
+  readonly _tag = 'ScriptReviewClassifierAnswerInvalid';
+
+  constructor(
+    readonly reason: 'response_malformed' | 'question_unexpected' | 'question_unanswered',
+    options?: ErrorOptions,
+  ) {
+    super('The risk classifier answer does not match its questions', options);
+    this.name = 'ScriptReviewClassifierAnswerInvalid';
+  }
+}
+
 /**
  * One script's answers, in question order. A refusal is never read as zero
  * risk. A response that is malformed or does not answer each question exactly
@@ -283,7 +296,7 @@ export function decodeScriptReviewDecisions(body: unknown): ScriptReviewDecision
   const identified = decisionsModelSchema.safeParse(body);
   if (identified.success && identified.data.model !== CLASSIFICATION_MODEL_ID) return { kind: 'model_mismatch' };
   const parsed = decisionsResponseSchema.safeParse(body);
-  if (!parsed.success) throw new Error('The risk classifier response is malformed', { cause: parsed.error });
+  if (!parsed.success) throw new ScriptReviewClassifierAnswerInvalid('response_malformed', { cause: parsed.error });
   const { answers } = parsed.data;
   const usage = scriptReviewDecisionsUsage(body);
   if (answers.some(({ type }) => type === 'refusal')) return { kind: 'refused', usage };
@@ -291,11 +304,11 @@ export function decodeScriptReviewDecisions(body: unknown): ScriptReviewDecision
   for (const answer of answers) {
     if (answer.type !== 'predicate' || answer.name === null || !QUESTION_NAMES.has(answer.name)
       || probabilities.has(answer.name)) {
-      throw new Error('The risk classifier answered an unexpected question');
+      throw new ScriptReviewClassifierAnswerInvalid('question_unexpected');
     }
     probabilities.set(answer.name, answer.probability);
   }
-  if (probabilities.size !== SCRIPT_REVIEW_RISK_QUESTIONS.length) throw new Error('The risk classifier left a question unanswered');
+  if (probabilities.size !== SCRIPT_REVIEW_RISK_QUESTIONS.length) throw new ScriptReviewClassifierAnswerInvalid('question_unanswered');
   return {
     kind: 'answered',
     risks: SCRIPT_REVIEW_RISK_QUESTIONS.map(({ name }) => ({ questionId: name, probability: probabilities.get(name)! })),
@@ -351,5 +364,9 @@ export const classifyScriptReview = Effect.fn('script-review.classify')(function
     signal: input.signal,
     budgetMs: input.budgetMs ?? SCRIPT_REVIEW_CLASSIFIER_CALL_BUDGET_MS,
   }));
-  return result.kind === 'answered' ? decodeScriptReviewDecisions(result.body) : result;
+  if (result.kind !== 'answered') return result;
+  return yield* portStep(
+    () => decodeScriptReviewDecisions(result.body),
+    (error) => (error instanceof ScriptReviewClassifierAnswerInvalid ? error : undefined),
+  );
 });

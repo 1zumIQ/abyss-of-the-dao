@@ -74,6 +74,7 @@ export default {
     'editor.authoring.ui': [
       'content.template-markdown',
       'effect-kit.ports',
+      'effect-kit.failure-run',
       'effect-kit.react',
       'effect-kit.run',
       'monitoring.failure-facts',
@@ -193,6 +194,7 @@ export default {
       'schema.json-pointer',
     ],
     'editor.authoring.server': [
+      'effect-kit.failure',
       'effect-kit.ports',
       'effect-kit.run',
       'monitoring.effect',

@@ -10,7 +10,6 @@ import {
 import {
   createWorkshopBlobReadPlatform,
 } from '#workshop/provider/blob-read';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   createWorkshopAssetPreviewHttpHandlers,
@@ -23,5 +22,4 @@ export const workshopAssetPreviewHttpHandlers = createWorkshopAssetPreviewHttpHa
     blobPlatform: createWorkshopBlobReadPlatform(),
   }),
   environment: process.env,
-  reportFailure: reportWorkshopFailure,
 });

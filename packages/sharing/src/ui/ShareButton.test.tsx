@@ -14,6 +14,7 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
 
 const mockCreateShareAction = vi.fn();
+const reportFailure = vi.fn();
 
 function SharingTestProvider({ children }: { children: React.ReactNode }) {
   const { showToast } = useToast();
@@ -22,6 +23,7 @@ function SharingTestProvider({ children }: { children: React.ReactNode }) {
       dependencies={{
         createShare: mockCreateShareAction,
         formatLinkTitle: (title) => `${title} - Daoyuan WIKI`,
+        reportFailure,
         showToast,
       }}
     >
@@ -52,6 +54,7 @@ function failLegacyCopy() {
 describe('ShareButton', () => {
   afterEach(() => {
     mockCreateShareAction.mockReset();
+    reportFailure.mockReset();
     vi.restoreAllMocks();
     Reflect.deleteProperty(document, 'execCommand');
   });
@@ -226,7 +229,8 @@ describe('ShareButton', () => {
   it('reports a creation failure without offering a link', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn();
-    mockCreateShareAction.mockRejectedValue(new Error('unavailable'));
+    const failure = new Error('unavailable');
+    mockCreateShareAction.mockRejectedValue(failure);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 
     renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
@@ -236,6 +240,7 @@ describe('ShareButton', () => {
     expect(await screen.findByText(t('shareCreationFailedRetry'))).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: t('shareLink') })).not.toBeInTheDocument();
     expect(writeText).not.toHaveBeenCalled();
+    expect(reportFailure).toHaveBeenCalledExactlyOnceWith(failure);
   });
 
   it('previews a long passage exactly as it will be stored', async () => {

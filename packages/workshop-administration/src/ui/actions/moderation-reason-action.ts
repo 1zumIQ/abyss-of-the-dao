@@ -15,7 +15,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { useAdministrationMutation } from './administration-mutation';
 import { canonicalizeAdministrationReason } from './commands';
-import { resolveAdministrationMessage, type AdministrationNoticeState } from './administration-notice';
+import { reloadedAdministrationNotice, resolveAdministrationMessage, type AdministrationNoticeState } from './administration-notice';
 
 /**
  * Owns a reason-confirmed moderation action's dialog and outcome: pausing
@@ -88,9 +88,11 @@ export function useModerationReasonAction({
       switch (outcome.status) {
         case 'committed':
           setOpen(false);
-          setNotice((yield* awaitPort(outcome.reloaded))
-            ? { text: copy.committed, tone: 'success' }
-            : { text: copy.reloadFailed, tone: 'error' });
+          setNotice(reloadedAdministrationNotice(
+            yield* awaitPort(outcome.reloaded),
+            { text: copy.committed, tone: 'success' },
+            { reloadFailed: copy.reloadFailed, report },
+          ));
           return;
         case 'reconciling':
           setOpen(false);

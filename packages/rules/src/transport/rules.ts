@@ -1,6 +1,7 @@
 import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import { encodeCanonicalJsonBytes, safeCanonicalJsonEquals, sameParsedJson } from '@daoyuan/schema/canonical-json';
 import { verifyEd25519Signature } from '@daoyuan/crypto/ed25519';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
@@ -31,8 +32,8 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import type { DymodArchiveContentFile } from '../dymod-archive/zip/read';
+import type { WorkshopDymodRejectionReason } from './errors';
 import {
-  base64url,
   releaseKey,
   type RegistryDescriptor,
   type WorkshopDymodVerifiedRegistryRelease,
@@ -43,13 +44,25 @@ import {
 } from './support';
 
 
-export type TransportFinding = Readonly<{
-  code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED';
-}>;
+export type TransportFinding = Readonly<{ reason: WorkshopDymodRejectionReason }>;
 
-const rejected: readonly TransportFinding[] = Object.freeze([
-  Object.freeze({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' }),
-]);
+function rejected(reason: WorkshopDymodRejectionReason): readonly TransportFinding[] {
+  return [{ reason }];
+}
+
+/** Whether a trusted key signed these bytes; a key or signature that is not canonical base64url refuses them. */
+const signatureFindings = Effect.fn('rules.verify-signature')(function* (
+  publicKey: string,
+  signature: string,
+  protectedBytes: Uint8Array,
+): Effect.fn.Return<readonly TransportFinding[], unknown> {
+  const publicKeyBytes = decodeCanonicalBase64Url(publicKey);
+  const signatureBytes = decodeCanonicalBase64Url(signature);
+  if (publicKeyBytes === null || signatureBytes === null) return rejected('signature-malformed');
+  return (yield* portStep(() => verifyEd25519Signature({ publicKeyBytes, signatureBytes, protectedBytes })))
+    ? []
+    : rejected('signature-mismatch');
+});
 
 type RegistryDescriptorInput = Readonly<{
   descriptor: RegistryDescriptor;
@@ -68,14 +81,14 @@ const registryDescriptorSignatureRule = defineRule<
   target: 'Registry snapshot descriptor',
   evaluate({ descriptor, registry }) {
     return runPromise(Effect.gen(function* () {
-      if (registry.data.trustDomain !== descriptor.trustDomain) return rejected;
+      if (registry.data.trustDomain !== descriptor.trustDomain) return rejected('trust-domain-mismatch');
       const trusted = registry.data.keys[descriptor.signature.keyId];
-      if (!trusted) return rejected;
-      return (yield* portStep(() => verifyEd25519Signature({
-        publicKeyBytes: base64url(trusted.value, 'registry-snapshot'),
-        signatureBytes: base64url(descriptor.signature.value, 'registry-snapshot'),
-        protectedBytes: encodeCanonicalJsonBytes(createRegistrySnapshotProtectedMessageV1(descriptor)),
-      }))) ? [] : rejected;
+      if (!trusted) return rejected('signing-key-unknown');
+      return yield* signatureFindings(
+        trusted.value,
+        descriptor.signature.value,
+        encodeCanonicalJsonBytes(createRegistrySnapshotProtectedMessageV1(descriptor)),
+      );
     }));
   },
 });
@@ -93,15 +106,16 @@ const registrySnapshotIdentityRule = defineRule<
         !Number.isSafeInteger(observedAtEpochMilliseconds)
         || observedAtEpochMilliseconds < Date.parse(descriptor.createdAt)
         || observedAtEpochMilliseconds >= Date.parse(descriptor.expiresAt)
-        || !safeCanonicalJsonEquals(plan.registry, {
-          trustDomain: descriptor.trustDomain,
-          generation: descriptor.generation,
-          indexSha256: descriptor.indexSha256,
-        })
-        || transfer.indexBytes.byteLength !== descriptor.indexByteLength
-        || (yield* portStep(() => digestSha256Hex(transfer.indexBytes))) !== descriptor.indexSha256
-      ) return rejected;
-      return [];
+      ) return rejected('snapshot-outside-validity');
+      if (!safeCanonicalJsonEquals(plan.registry, {
+        trustDomain: descriptor.trustDomain,
+        generation: descriptor.generation,
+        indexSha256: descriptor.indexSha256,
+      })) return rejected('snapshot-identity-mismatch');
+      if (transfer.indexBytes.byteLength !== descriptor.indexByteLength) return rejected('byte-length-mismatch');
+      return (yield* portStep(() => digestSha256Hex(transfer.indexBytes))) === descriptor.indexSha256
+        ? []
+        : rejected('digest-mismatch');
     }));
   },
 });
@@ -124,7 +138,8 @@ const registryMembershipRule = defineRule<Readonly<{
   evaluate({ memberships, evidence }) {
     for (const release of evidence) {
       const membership = memberships.get(releaseKey(release));
-      if (!membership || !safeCanonicalJsonEquals(release, membership.release)) return rejected;
+      if (!membership) return rejected('release-not-in-index');
+      if (!safeCanonicalJsonEquals(release, membership.release)) return rejected('release-identity-mismatch');
     }
     return [];
   },
@@ -145,20 +160,20 @@ const transferSelectionRule = defineRule<Readonly<{
   ruleVersion: '1',
   target: 'Complete transport selection',
   evaluate({ memberships, artifacts }) {
-    if (artifacts.length !== memberships.size) return rejected;
+    if (artifacts.length !== memberships.size) return rejected('transfer-count-mismatch');
     const artifactHashes = new Set<string>();
     for (const transfer of artifacts) {
       const key = releaseKey(transfer.release);
       const membership = memberships.get(key);
+      if (!membership) return rejected('release-not-in-index');
+      if (artifactHashes.has(transfer.release.artifact.sha256)) return rejected('transfer-duplicated');
+      // Reject oversized borrowed views before allocating any private snapshot.
       if (
-        !membership
-        || artifactHashes.has(transfer.release.artifact.sha256)
-        // Reject oversized borrowed views before allocating any private snapshot.
-        || transfer.artifactBytes.byteLength !== membership.release.artifact.byteLength
-        || transfer.artifactBytes.byteLength > WORKSHOP_DYMOD_LIMITS.artifactBytes
+        transfer.artifactBytes.byteLength !== membership.release.artifact.byteLength
         || transfer.releaseDocumentBytes.byteLength !== membership.releaseDocumentByteLength
-        || !safeCanonicalJsonEquals(transfer.release, membership.release)
-      ) return rejected;
+      ) return rejected('byte-length-mismatch');
+      if (transfer.artifactBytes.byteLength > WORKSHOP_DYMOD_LIMITS.artifactBytes) return rejected('over-limit');
+      if (!safeCanonicalJsonEquals(transfer.release, membership.release)) return rejected('release-identity-mismatch');
       artifactHashes.add(transfer.release.artifact.sha256);
     }
     return [];
@@ -170,36 +185,53 @@ export const transferSelectionRuleset = defineRuleset({
   rules: [{ definition: transferSelectionRule, severity: 'error' }],
 });
 
-export const matchesReleaseDocumentBytes = Effect.fn('rules.match-release-document')(function* (
-  bytes: Uint8Array, release: WorkshopDymodVerifiedRegistryRelease,
-) {
-  return bytes.byteLength <= WORKSHOP_DYMOD_LIMITS.releaseDocumentBytes
-    && (yield* portStep(() => digestSha256Hex(bytes))) === release.releaseDocumentSha256;
+const releaseDocumentRule = defineRule<Readonly<{
+  release: WorkshopDymodVerifiedRegistryRelease;
+  transfer: Pick<ArtifactTransfer, 'releaseDocumentBytes'>;
+}>, TransportFinding>({
+  ruleId: 'installation.transport.release-document-bytes',
+  ruleVersion: '1',
+  target: 'ReleaseDocument bytes',
+  evaluate({ release, transfer: { releaseDocumentBytes } }) {
+    return runPromise(Effect.gen(function* () {
+      if (releaseDocumentBytes.byteLength > WORKSHOP_DYMOD_LIMITS.releaseDocumentBytes) return rejected('over-limit');
+      return (yield* portStep(() => digestSha256Hex(releaseDocumentBytes))) === release.releaseDocumentSha256
+        ? []
+        : rejected('digest-mismatch');
+    }));
+  },
 });
 
-const releaseBytesRule = defineRule<Readonly<{
+/** A historical document travels without its artifact. */
+export const historicalDocumentRuleset = defineRuleset({
+  rulesetVersion: 'installation-historical-document-v1',
+  rules: [{ definition: releaseDocumentRule, severity: 'error' }],
+});
+
+const artifactBytesRule = defineRule<Readonly<{
   release: WorkshopDymodVerifiedRegistryRelease;
   transfer: ArtifactTransfer;
 }>, TransportFinding>({
-  ruleId: 'installation.transport.release-bytes',
+  ruleId: 'installation.transport.artifact-bytes',
   ruleVersion: '1',
-  target: 'Selected artifact and ReleaseDocument bytes',
-  evaluate({ release, transfer }) {
+  target: 'Selected artifact bytes',
+  evaluate({ release, transfer: { artifactBytes } }) {
     return runPromise(Effect.gen(function* () {
-      if (
-        transfer.artifactBytes.byteLength !== release.artifact.byteLength
-        || transfer.artifactBytes.byteLength > WORKSHOP_DYMOD_LIMITS.artifactBytes
-        || (yield* portStep(() => digestSha256Hex(transfer.artifactBytes))) !== release.artifact.sha256
-        || !(yield* matchesReleaseDocumentBytes(transfer.releaseDocumentBytes, release))
-      ) return rejected;
-      return [];
+      if (artifactBytes.byteLength !== release.artifact.byteLength) return rejected('byte-length-mismatch');
+      if (artifactBytes.byteLength > WORKSHOP_DYMOD_LIMITS.artifactBytes) return rejected('over-limit');
+      return (yield* portStep(() => digestSha256Hex(artifactBytes))) === release.artifact.sha256
+        ? []
+        : rejected('digest-mismatch');
     }));
   },
 });
 
 export const releaseBytesRuleset = defineRuleset({
   rulesetVersion: 'installation-release-bytes-v1',
-  rules: [{ definition: releaseBytesRule, severity: 'error' }],
+  rules: [
+    { definition: artifactBytesRule, severity: 'error' },
+    { definition: releaseDocumentRule, severity: 'error' },
+  ],
 });
 
 const releaseIdentityRule = defineRule<Readonly<{
@@ -214,7 +246,7 @@ const releaseIdentityRule = defineRule<Readonly<{
       document.package.id !== release.packageId
       || document.package.version !== release.version
       || !safeCanonicalJsonEquals(document.artifact, release.artifact)
-    ) ? rejected : [];
+    ) ? rejected('release-identity-mismatch') : [];
   },
 });
 
@@ -233,12 +265,12 @@ const manifestSignatureRule = defineRule<Readonly<{
   evaluate({ manifest, registry }) {
     return runPromise(Effect.gen(function* () {
       const trusted = registry.data.keys[manifest.signature.keyId];
-      if (!trusted) return rejected;
-      return (yield* portStep(() => verifyEd25519Signature({
-        publicKeyBytes: base64url(trusted.value),
-        signatureBytes: base64url(manifest.signature.value),
-        protectedBytes: encodeCanonicalJsonBytes(workshopDymodProtectedSignatureValue(manifest, manifest.signature.keyId)),
-      }))) ? [] : rejected;
+      if (!trusted) return rejected('signing-key-unknown');
+      return yield* signatureFindings(
+        trusted.value,
+        manifest.signature.value,
+        encodeCanonicalJsonBytes(workshopDymodProtectedSignatureValue(manifest, manifest.signature.keyId)),
+      );
     }));
   },
 });
@@ -262,16 +294,16 @@ const fileInventoryRule = defineRule<ArchiveFilesInput, TransportFinding>({
     // The ZIP reader enforces strict path order. Matching by position proves
     // the signed inventory is ordered and unique without rebuilding an index.
     const declared = manifest.payload.files;
-    if (files.length !== declared.length) return rejected;
+    if (files.length !== declared.length) return rejected('file-inventory-mismatch');
     const expected = new Set(document.ordering.styleOrder);
     if (document.readme !== null) expected.add('README.md');
     for (const [entryId, entry] of Object.entries(manifest.payload.entries)) {
-      if (!entry.path.endsWith(`/${entryId}.json`)) return rejected;
+      if (!entry.path.endsWith(`/${entryId}.json`)) return rejected('file-inventory-mismatch');
       expected.add(entry.path);
     }
     if (expected.size !== files.length || files.some(({ path }, i) => (
       path !== declared[i].path || !expected.has(path)
-    ))) return rejected;
+    ))) return rejected('file-inventory-mismatch');
     return [];
   },
 });
@@ -284,10 +316,8 @@ const fileIntegrityRule = defineRule<ArchiveFilesInput, TransportFinding>({
     return runPromise(Effect.gen(function* () {
       for (const [index, { bytes }] of files.entries()) {
         const declared = manifest.payload.files[index];
-        if (
-          bytes.byteLength !== declared.byteLength
-          || (yield* portStep(() => digestSha256Hex(bytes))) !== declared.sha256
-        ) return rejected;
+        if (bytes.byteLength !== declared.byteLength) return rejected('byte-length-mismatch');
+        if ((yield* portStep(() => digestSha256Hex(bytes))) !== declared.sha256) return rejected('digest-mismatch');
       }
       return [];
     }));
@@ -314,7 +344,7 @@ const signedTextContentRule = defineRule<SignedContentsInput, TransportFinding>(
   evaluate({ document, textDocuments }) {
     // The decoded document's text is NFC with LF endings, so equality proves the archive's is too.
     for (const [path, text] of textDocuments) {
-      if ((path === 'README.md' ? document.readme : document.styles[path]) !== text) return rejected;
+      if ((path === 'README.md' ? document.readme : document.styles[path]) !== text) return rejected('text-content-mismatch');
     }
     return [];
   },
@@ -331,23 +361,24 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
       !safeCanonicalJsonEquals(document.package, manifest.payload.package)
       || !isDerivedWorkshopPackageIdentity(manifest.payload.package)
     ) {
-      return rejected;
+      return rejected('package-identity-mismatch');
     }
     // Manifest v4 and ReleaseDocument v4 are signed together: both name the
     // release's images by package-shared pathnames, earlier versions by release.
-    if ((manifest.schemaVersion >= 4) !== (document.schemaVersion === 4)) return rejected;
+    if ((manifest.schemaVersion >= 4) !== (document.schemaVersion === 4)) return rejected('image-layout-mismatch');
     if (
       !safeCanonicalJsonEquals(document.dependencies, manifest.payload.dependencies)
       || !safeCanonicalJsonEquals(document.conflicts, manifest.payload.conflicts)
-      || !safeCanonicalJsonEquals(document.ordering, normalizeWorkshopEntryOrdering({
-        ...manifest.payload.ordering,
-        openingPresetOrder: manifest.schemaVersion === 1 ? [] : manifest.payload.ordering.openingPresetOrder,
-      }))
-      || !safeCanonicalJsonEquals(document.openingPresets, manifest.schemaVersion === 1 ? {} : manifest.payload.openingPresets)
-      || Object.keys(document.entries).length
-        !== Object.keys(manifest.payload.entries).length
-    ) {
-      return rejected;
+    ) return rejected('relations-mismatch');
+    if (!safeCanonicalJsonEquals(document.ordering, normalizeWorkshopEntryOrdering({
+      ...manifest.payload.ordering,
+      openingPresetOrder: manifest.schemaVersion === 1 ? [] : manifest.payload.ordering.openingPresetOrder,
+    }))) return rejected('ordering-mismatch');
+    if (!safeCanonicalJsonEquals(document.openingPresets, manifest.schemaVersion === 1 ? {} : manifest.payload.openingPresets)) {
+      return rejected('opening-presets-mismatch');
+    }
+    if (Object.keys(document.entries).length !== Object.keys(manifest.payload.entries).length) {
+      return rejected('entry-inventory-mismatch');
     }
     // Worldbook numeric IDs and Regex UUIDs never compare equal across kinds.
     const localIds = new Set<number | string>();
@@ -362,11 +393,11 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
         // Entries signed without operations are additions on both sides.
         || isWorkshopReplacementEntry(manifestEntry) !== isWorkshopReplacementEntry(releaseEntry)
       ) {
-        return rejected;
+        return rejected('entry-inventory-mismatch');
       }
       if (isWorkshopReplacementEntry(releaseEntry)) {
         // The signed document is exactly the declared target and ordered patch.
-        if (!sameParsedJson(content, workshopReplacementDocument(releaseEntry))) return rejected;
+        if (!sameParsedJson(content, workshopReplacementDocument(releaseEntry))) return rejected('entry-content-mismatch');
         continue;
       }
       if (
@@ -374,16 +405,16 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
         || manifestEntry.defaultEnabled !== releaseEntry.defaultEnabled
         || !sameParsedJson(content, releaseEntry.content)
       ) {
-        return rejected;
+        return rejected('entry-content-mismatch');
       }
       // Native script IDs are host locators, never part of the signed body.
       const localId = workshopEntryLocalId(releaseEntry);
       if (localId === null) continue;
-      if (localIds.has(localId)) return rejected;
+      if (localIds.has(localId)) return rejected('entry-local-id-duplicated');
       localIds.add(localId);
     }
     if (entryDocuments.size !== Object.keys(manifest.payload.entries).length) {
-      return rejected;
+      return rejected('entry-inventory-mismatch');
     }
     return [];
   },
@@ -453,9 +484,9 @@ const resourceReferencesRule = defineRule<SignedContentsInput, TransportFinding>
   target: 'Release resource references and limits',
   evaluate({ document, manifest, entryDocuments, textDocuments }) {
     const assetIdByUrl = indexVerifiedResourceUrls(document, manifest);
-    if (!assetIdByUrl) return rejected;
+    if (!assetIdByUrl) return rejected('asset-identity-mismatch');
     const issue = workshopReleaseResourceIssue(manifest.payload, id => entryDocuments.get(id), textDocuments, assetIdByUrl);
-    return issue ? rejected : [];
+    return issue ? rejected('resource-references-invalid') : [];
   },
 });
 
@@ -480,7 +511,7 @@ const planInventoryRule = defineRule<Readonly<{
   ruleVersion: '2',
   target: 'Ordered source and target entry and patch inventory',
   evaluate({ selection: { source, target }, contentVersion, entries, replacements }) {
-    if (target && target.declarations.length !== replacements.length) return rejected;
+    if (target && target.declarations.length !== replacements.length) return rejected('plan-replacements-mismatch');
     if (replacements.length || source?.declarations.length || target?.declarations.length) {
       const signed = workshopEntriesById(replacements);
       for (const planned of [source, target]) {
@@ -488,22 +519,24 @@ const planInventoryRule = defineRule<Readonly<{
         const seen = new Set<string>();
         for (const { entryId, kind, target } of planned.declarations) {
           const entry = signed.get(entryId);
-          if (!entry || seen.has(entryId) || kind !== entry.kind || !safeCanonicalJsonEquals(target, entry.target)) return rejected;
+          if (!entry || seen.has(entryId) || kind !== entry.kind || !safeCanonicalJsonEquals(target, entry.target)) {
+            return rejected('plan-replacements-mismatch');
+          }
           seen.add(entryId);
         }
       }
     }
-    if (target && (target.contentVersion !== contentVersion
-      || !isWorkshopTavernEntryInventoryExactV1(target.entries, entries))) return rejected;
+    if (target && target.contentVersion !== contentVersion) return rejected('content-version-mismatch');
+    if (target && !isWorkshopTavernEntryInventoryExactV1(target.entries, entries)) return rejected('plan-entries-mismatch');
     if (source) {
-      if (source.contentVersion !== contentVersion) return rejected;
+      if (source.contentVersion !== contentVersion) return rejected('content-version-mismatch');
       // Partial installations may omit entries, but keep their signed order.
       let cursor = 0;
       for (const entry of entries) {
         const planned = source.entries[cursor];
         if (planned?.entryId === entry.entryId && planned.kind === entry.kind) cursor += 1;
       }
-      if (cursor !== source.entries.length) return rejected;
+      if (cursor !== source.entries.length) return rejected('plan-entries-mismatch');
     }
     return [];
   },

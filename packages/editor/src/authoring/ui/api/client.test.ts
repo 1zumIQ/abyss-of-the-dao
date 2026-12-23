@@ -398,6 +398,8 @@ describe('Workshop authoring image upload preflight', () => {
     },
   };
 
+  const uploadFailureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+
   class MockXMLHttpRequest extends EventTarget {
     static readonly instances: MockXMLHttpRequest[] = [];
     static responder: (request: MockXMLHttpRequest) => void = () => undefined;
@@ -699,6 +701,33 @@ describe('Workshop authoring image upload preflight', () => {
     expect(MockXMLHttpRequest.instances).toHaveLength(1);
     expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/attach'))).toBe(false);
     expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel'))).toBe(true);
+  });
+
+  it.each([
+    ['a rate limit', { status: 429, retryAfter: '30', response: { schemaVersion: 1, data: { code: 'RATE_LIMITED', message: 'Slow down' } } },
+      { code: 'RATE_LIMITED', status: 429, retryAfterMilliseconds: 30_000 }],
+    ['a success that is not JSON', { status: 200, response: null }, { reason: 'response-not-json', uncertain: true }],
+    ['a success of another shape', { status: 200, response: { schemaVersion: 1 } }, { reason: 'response-incompatible', uncertain: true }],
+    ['a proxy error page', { status: 502, response: null }, { status: 502, uncertain: true, failureId: uploadFailureId }],
+  ] as const)('names %s from the image service', async (_name, answer, expected) => {
+    installXhr((request) => {
+      request.status = answer.status;
+      request.response = answer.response;
+      request.responseHeaders.set('X-DaoYuan-Failure-Id', uploadFailureId);
+      if ('retryAfter' in answer) request.responseHeaders.set('Retry-After', answer.retryAfter);
+      request.dispatchEvent(new Event('load'));
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).endsWith('/cancel')
+      ? Response.json({ schemaVersion: 1, data: { uploadIntentId, status: 'cancelled' } })
+      : Response.json(begunEnvelope(), { status: 201 }));
+
+    await expect(uploadAndAttachImage({
+      draftId,
+      expectedRevision: 7,
+      file: validFile(),
+      operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
+      now: () => uploadStartedAt,
+    })).rejects.toMatchObject(expected);
   });
 
   it('stops on an unreadable file before creating an intent, without blaming its dimensions', async () => {

@@ -1,5 +1,4 @@
 import * as Clock from 'effect/Clock';
-import * as Data from 'effect/Data';
 import * as Deferred from 'effect/Deferred';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -9,11 +8,13 @@ import * as FiberHandle from 'effect/FiberHandle';
 import * as Random from 'effect/Random';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import { listen } from '@daoyuan/effect-kit/dom';
 import { portStep, withExchangeSignal } from '@daoyuan/effect-kit/ports';
 import { fork, raiseDefects, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { readFailureIdHeader, readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
+import { readResponseJson, type RequestFailureReason } from '@daoyuan/monitoring/request-failure';
 import {
   NOTIFICATION_AUTH_CLOSE_CODE,
   NOTIFICATION_ERROR_HTTP_STATUS,
@@ -26,6 +27,15 @@ import {
   type NotificationResponseFrame,
 } from '@daoyuan/notifications/contracts';
 
+import {
+  NotificationConnectionLost,
+  NotificationHandshakeFailed,
+  NotificationSessionEnded,
+  NotificationTicketUnavailable,
+  closeReason,
+  connectionRequestError,
+  type NotificationConnectionFailure,
+} from './connection-failure';
 import { NotificationRequestError, type NotificationRequestOperation } from './notification-request-error';
 
 const HEARTBEAT_MS = 45_000;
@@ -40,13 +50,6 @@ const STABLE_CONNECTION_MS = 10_000;
 const TICKET_REUSE_MS = 30_000;
 const TICKET_MODE_KEY = 'daoyuan:notification-socket-ticket';
 const TICKET_MODE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1_000;
-
-/** The ticket endpoint could not be reached or answered something other than a ticket or 401. */
-export class NotificationTicketUnavailable extends Data.TaggedError('NotificationTicketUnavailable')<{
-  readonly stage: 'network' | 'timeout' | 'status' | 'response';
-  readonly status?: number;
-  readonly cause?: unknown;
-}> {}
 
 /** Shared by both sockets: one failed handshake pair costs one ticket request. */
 export class NotificationTicketSource {
@@ -106,20 +109,25 @@ export class NotificationTicketSource {
         credentials: 'same-origin',
         cache: 'no-store',
         signal,
-      })).pipe(Effect.mapError((cause) => new NotificationTicketUnavailable({ stage: 'network', cause })));
+      })).pipe(Effect.mapError((cause) => new NotificationTicketUnavailable({ reason: 'request-failed', cause })));
       if (response.status === 401) return null;
-      if (!response.ok) return yield* Effect.fail(new NotificationTicketUnavailable({ stage: 'status', status: response.status }));
-      return yield* portStep((): Promise<unknown> => response.json()).pipe(
-        Effect.flatMap((raw) => Effect.try({
-          try: () => notificationTicketCodec.decode(raw).data.ticket,
-          catch: (cause) => cause,
-        })),
-        Effect.mapError((cause) => new NotificationTicketUnavailable({ stage: 'response', status: response.status, cause })),
-      );
+      const refused = (reason: RequestFailureReason, cause?: unknown) => new NotificationTicketUnavailable({
+        reason,
+        status: response.status,
+        failureId: readFailureIdHeader(response.headers),
+        rayId: readRayIdHeader(response.headers),
+        cause,
+      });
+      if (!response.ok) return yield* Effect.fail(refused('http-status'));
+      const raw = yield* readResponseJson(response).pipe(Effect.mapError(({ reason, cause }) => refused(reason, cause)));
+      return yield* Effect.try({
+        try: () => notificationTicketCodec.decode(raw).data.ticket,
+        catch: (cause) => refused('response-incompatible', cause),
+      });
     }));
     const ticket = yield* exchange.pipe(Effect.timeoutOrElse({
       duration: OPEN_TIMEOUT_MS,
-      orElse: () => Effect.fail(new NotificationTicketUnavailable({ stage: 'timeout' })),
+      orElse: () => Effect.fail(new NotificationTicketUnavailable({ reason: 'timeout' })),
     }));
     if (ticket !== null) this.cached = { ticket, at: yield* Clock.currentTimeMillis };
     return ticket;
@@ -135,7 +143,7 @@ type ChannelEvents<Frame> = Readonly<{
   onFrame(frame: Exclude<Frame, Readonly<{ type: 'res' }>>): void;
   onAuthRejected(): void;
   /** A connection attempt failed; reconnection continues in the background. */
-  onUnavailable(): void;
+  onUnavailable(failure: NotificationConnectionFailure): void;
 }>;
 
 type PendingRequest = Readonly<{
@@ -143,27 +151,15 @@ type PendingRequest = Readonly<{
   settle(outcome: Effect.Effect<unknown, NotificationRequestError>): void;
 }>;
 
-function transportError(operation: NotificationRequestOperation, cause?: unknown): NotificationRequestError {
-  return new NotificationRequestError('UNAVAILABLE', null, { reason: 'request-failed', operation, cause });
+/** The failure of each request a lost or closed socket leaves unanswered. */
+type RequestFailureOf = (operation: NotificationRequestOperation) => NotificationRequestError;
+
+function incompatibleResponse(operation: NotificationRequestOperation, cause: unknown): NotificationRequestError {
+  return new NotificationRequestError('UNAVAILABLE', null, { reason: 'response-incompatible', operation, cause });
 }
 
-/** The server refused this browser's session; the channel stops for good. */
-class AuthRejected extends Data.TaggedError('NotificationChannelAuthRejected') {}
-
-/** A connection attempt that never opened a socket. */
-class AttemptFailed extends Data.TaggedError('NotificationChannelAttemptFailed')<{
-  readonly stage: 'ticket' | 'socket' | 'handshake-timeout' | 'handshake-refused';
-  readonly cause?: unknown;
-}> {}
-
-/** An open socket that closed or stopped answering. */
-class ConnectionLost extends Data.TaggedError('NotificationChannelConnectionLost')<{
-  readonly stage: 'closed' | 'unresponsive';
-  /** It stayed open long enough that backoff starts over. */
-  readonly stable: boolean;
-}> {}
-
-type ConnectionFailure = AuthRejected | AttemptFailed | ConnectionLost;
+/** What a frame must hold to answer a request, whatever else a newer server put in it. */
+const responseIdSchema = z.object({ type: z.literal('res'), id: z.number() });
 
 /** How many reconnects back the channel is; the backoff reads and advances it. */
 type BackoffState = { attempts: number };
@@ -175,16 +171,13 @@ type BackoffState = { attempts: number };
  * lives on the channel, so connecting at once for a request keeps its place
  * on the ladder; only a returning page or network starts it over.
  */
-function reconnectBackoff(state: BackoffState): Schedule.Schedule<number, ConnectionFailure> {
-  return Schedule.fromStep(Effect.sync(() => (_now: number, failure: ConnectionFailure) => {
-    if (failure._tag === 'NotificationChannelConnectionLost' && failure.stable) state.attempts = 0;
+function reconnectBackoff(state: BackoffState): Schedule.Schedule<number> {
+  return Schedule.fromStep(Effect.sync(() => () => {
     const ceiling = Math.min(MAX_BACKOFF_MS, FIRST_BACKOFF_MS * 2 ** state.attempts);
     state.attempts += 1;
     return Effect.map(Random.next, (random) => [state.attempts, Duration.millis(MIN_RECONNECT_MS + random * ceiling)] as [number, Duration.Duration]);
   }));
 }
-
-type SocketEnd = CloseEvent | 'unresponsive';
 
 /** What one socket holds while it is current. */
 type LiveSocket = {
@@ -227,6 +220,8 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>, Reque
   private nextRequestId = 1;
   private readonly pending = new Map<number, PendingRequest>();
   private readonly openWaiters = new Set<(opened: boolean) => void>();
+  /** Why there is no open socket, once an attempt or a connection has failed. */
+  private lastFailure: NotificationConnectionFailure | undefined;
 
   constructor(
     private readonly path: string,
@@ -263,7 +258,7 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>, Reque
     const run = this.run;
     if (!run) return;
     this.run = null;
-    this.teardown(1000);
+    this.teardown((operation) => connectionRequestError(operation, 'channel-stopped'));
     this.settleOpenWaiters(false);
     fork(Scope.close(run.scope, Exit.void), { runner: this.runner });
   }
@@ -288,7 +283,7 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>, Reque
     const loop = Effect.sleep(delayMs).pipe(
       Effect.andThen(this.attempt.pipe(Effect.retry({ schedule: reconnectBackoff(this.backoff), while: (failure) => this.canRetry(failure) }))),
       Effect.catch((failure) => Effect.sync(() => {
-        if (failure._tag === 'NotificationChannelAuthRejected') this.rejectAuthentication();
+        if (failure._tag === 'NotificationSessionEnded') this.rejectAuthentication();
         // A hidden tab reconnects when it next becomes visible.
         else this.settleOpenWaiters(false);
       })),
@@ -296,8 +291,8 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>, Reque
     FiberHandle.setUnsafe(run.connection, fork(loop, { runner: this.runner }));
   }
 
-  private canRetry(failure: ConnectionFailure): boolean {
-    return failure._tag !== 'NotificationChannelAuthRejected'
+  private canRetry(failure: NotificationConnectionFailure): boolean {
+    return failure._tag !== 'NotificationSessionEnded'
       && this.run !== null
       && !this.rejected
       && document.visibilityState !== 'hidden';
@@ -310,9 +305,9 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>, Reque
     schema: z.ZodType<Data>,
   ): Effect.Effect<Data, NotificationRequestError> {
     return Effect.gen({ self: this }, function* () {
-      if (!this.open && !(yield* this.waitForOpen)) return yield* Effect.fail(transportError(operation));
+      yield* this.waitForOpen(operation);
       const live = this.live;
-      if (!live?.open) return yield* Effect.fail(transportError(operation));
+      if (!live?.open) return yield* Effect.fail(this.notOpen(operation));
       const id = this.nextRequestId++;
       const data = yield* Effect.callback<unknown, NotificationRequestError>((resume) => {
         this.pending.set(id, { operation, settle: resume });
@@ -320,28 +315,42 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>, Reque
           live.socket.send(JSON.stringify({ id, ...fields }));
         } catch (cause) {
           this.pending.delete(id);
-          resume(Effect.fail(transportError(operation, cause)));
+          resume(Effect.fail(new NotificationRequestError('UNAVAILABLE', null, { reason: 'send-failed', operation, cause })));
         }
         return Effect.sync(() => { this.pending.delete(id); });
       }).pipe(Effect.timeoutOrElse({
         duration: REQUEST_TIMEOUT_MS,
-        orElse: () => Effect.fail(transportError(operation)),
+        orElse: () => Effect.fail(connectionRequestError(operation, 'response-timeout')),
       }));
       const parsed = schema.safeParse(data);
       if (parsed.success) return parsed.data;
-      return yield* Effect.fail(new NotificationRequestError('UNAVAILABLE', null, { reason: 'response-incompatible', operation, cause: parsed.error }));
+      return yield* Effect.fail(incompatibleResponse(operation, parsed.error));
     }).pipe(Effect.withSpan(`notifications.${operation}`));
   }
 
-  /** `true` once a socket opens; `false` when the channel gives up or the wait runs out. */
-  private readonly waitForOpen: Effect.Effect<boolean> = Effect.suspend(() => {
-    this.connectNow();
-    return Effect.callback<boolean>((resume) => {
-      const waiter = (opened: boolean) => { resume(Effect.succeed(opened)); };
-      this.openWaiters.add(waiter);
-      return Effect.sync(() => { this.openWaiters.delete(waiter); });
-    }).pipe(Effect.timeoutOrElse({ duration: OPEN_TIMEOUT_MS, orElse: () => Effect.succeed(false) }));
-  });
+  /** Succeeds once a socket opens; fails when the channel gives up or the wait runs out. */
+  private waitForOpen(operation: NotificationRequestOperation): Effect.Effect<void, NotificationRequestError> {
+    return Effect.suspend(() => {
+      if (this.open) return Effect.void;
+      // Nothing will open a socket for a stopped channel or an ended session.
+      if (!this.run || this.rejected) return Effect.fail(this.notOpen(operation));
+      this.connectNow();
+      return Effect.callback<void, NotificationRequestError>((resume) => {
+        const waiter = (opened: boolean) => { resume(opened ? Effect.void : Effect.fail(this.notOpen(operation))); };
+        this.openWaiters.add(waiter);
+        return Effect.sync(() => { this.openWaiters.delete(waiter); });
+      }).pipe(Effect.timeoutOrElse({
+        duration: OPEN_TIMEOUT_MS,
+        orElse: () => Effect.fail(connectionRequestError(operation, 'open-timeout', this.lastFailure)),
+      }));
+    });
+  }
+
+  private notOpen(operation: NotificationRequestOperation): NotificationRequestError {
+    return this.run || this.rejected
+      ? connectionRequestError(operation, 'socket-not-open', this.lastFailure)
+      : connectionRequestError(operation, 'channel-stopped');
+  }
 
   private settleOpenWaiters(opened: boolean): void {
     const waiters = [...this.openWaiters];
@@ -353,73 +362,78 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>, Reque
    * One connection: a ticket if needed, the handshake, then the open socket
    * until it ends. It never succeeds; how it failed decides what comes next.
    */
-  private readonly attempt: Effect.Effect<never, ConnectionFailure> = Effect.scoped(Effect.gen({ self: this }, function* () {
+  private readonly attempt: Effect.Effect<never, NotificationConnectionFailure> = Effect.scoped(Effect.gen({ self: this }, function* () {
     this.attempting = true;
     yield* Effect.addFinalizer(() => Effect.sync(() => { this.attempting = false; }));
-    let ticket: string | null = null;
-    if (this.useTicket) {
-      ticket = yield* this.tickets.read.pipe(Effect.mapError((cause) => this.unavailable(new AttemptFailed({ stage: 'ticket', cause }))));
-      if (ticket === null) return yield* new AuthRejected();
-    }
+    const ticket = this.useTicket ? yield* this.tickets.read : undefined;
+    if (ticket === null) return yield* new NotificationSessionEnded();
     const handshake = yield* Deferred.make<'open' | CloseEvent>();
-    const ended = yield* Deferred.make<SocketEnd>();
+    const ended = yield* Deferred.make<never, NotificationSessionEnded | NotificationConnectionLost>();
     yield* Effect.acquireRelease(
       this.openSocket(ticket, handshake, ended),
-      (live) => Effect.sync(() => { if (this.live === live) this.teardown(1000); }),
+      // No request is in flight here unless `stop` interrupted the attempt.
+      (live) => Effect.sync(() => {
+        if (this.live === live) this.teardown((operation) => connectionRequestError(operation, 'channel-stopped'));
+      }),
     );
     // A handshake stuck after a network switch would otherwise block reconnects for minutes.
     const outcome = yield* Deferred.await(handshake).pipe(Effect.timeoutOrElse({
       duration: OPEN_TIMEOUT_MS,
-      orElse: () => Effect.fail(this.unavailable(new AttemptFailed({ stage: 'handshake-timeout' }))),
+      orElse: () => Effect.fail(new NotificationHandshakeFailed({ reason: 'handshake-timeout' })),
     }));
-    if (outcome !== 'open') {
-      if (outcome.code === NOTIFICATION_AUTH_CLOSE_CODE) return yield* new AuthRejected();
-      return yield* this.failedHandshake;
-    }
+    if (outcome !== 'open') return yield* this.refusedHandshake(outcome.code);
     const openedAt = yield* Clock.monotonicTimeNanos;
     this.attempting = false;
-    if (ticket !== null) this.tickets.markRequired();
+    this.lastFailure = undefined;
+    if (ticket !== undefined) this.tickets.markRequired();
     yield* Effect.forkScoped(Effect.repeat(
       Effect.sync(() => { if (document.visibilityState !== 'hidden') this.sendPing(PONG_TIMEOUT_MS); }),
       Schedule.spaced(HEARTBEAT_MS),
     ).pipe(Effect.delay(HEARTBEAT_MS)));
     this.settleOpenWaiters(true);
-    const end = yield* Deferred.await(ended);
-    if (end !== 'unresponsive' && end.code === NOTIFICATION_AUTH_CLOSE_CODE) return yield* new AuthRejected();
+    const failure = yield* Effect.flip(Deferred.await(ended));
     // Opening proves little: a socket dropped right after must not retry at full speed.
-    const stable = Number((yield* Clock.monotonicTimeNanos) - openedAt) / 1_000_000 >= STABLE_CONNECTION_MS;
-    return yield* new ConnectionLost({ stage: end === 'unresponsive' ? 'unresponsive' : 'closed', stable });
-  }).pipe(Effect.withSpan('notifications.connect')));
-
-  private unavailable<Failure>(failure: Failure): Failure {
-    this.events.onUnavailable();
-    return failure;
-  }
+    const openMs = Number((yield* Clock.monotonicTimeNanos) - openedAt) / 1_000_000;
+    if (openMs >= STABLE_CONNECTION_MS) this.backoff.attempts = 0;
+    return yield* Effect.fail(failure);
+  })).pipe(
+    Effect.tapError((failure) => Effect.sync(() => {
+      this.lastFailure = failure;
+      if (failure._tag === 'NotificationTicketUnavailable' || failure._tag === 'NotificationHandshakeFailed') {
+        this.events.onUnavailable(failure);
+      }
+    })),
+    Effect.withSpan('notifications.connect'),
+  );
 
   /** Browsers hide a refused upgrade's status, so a ticket request tells the causes apart. */
-  private readonly failedHandshake: Effect.Effect<never, AuthRejected | AttemptFailed> = Effect.gen({ self: this }, function* () {
-    this.events.onUnavailable();
-    if (!this.useTicket) {
-      const ticket = yield* this.tickets.read.pipe(Effect.mapError((cause) => new AttemptFailed({ stage: 'handshake-refused', cause })));
-      if (ticket === null) return yield* new AuthRejected();
-      this.useTicket = true;
-    }
-    return yield* new AttemptFailed({ stage: 'handshake-refused' });
-  });
+  private refusedHandshake(
+    code: number,
+  ): Effect.Effect<never, NotificationSessionEnded | NotificationTicketUnavailable | NotificationHandshakeFailed> {
+    return Effect.gen({ self: this }, function* () {
+      if (code === NOTIFICATION_AUTH_CLOSE_CODE) return yield* new NotificationSessionEnded();
+      if (!this.useTicket) {
+        const ticket = yield* this.tickets.read;
+        if (ticket === null) return yield* new NotificationSessionEnded();
+        this.useTicket = true;
+      }
+      return yield* new NotificationHandshakeFailed({ reason: 'handshake-refused', code });
+    });
+  }
 
   private openSocket(
-    ticket: string | null,
+    ticket: string | undefined,
     handshake: Deferred.Deferred<'open' | CloseEvent>,
-    ended: Deferred.Deferred<SocketEnd>,
-  ): Effect.Effect<LiveSocket, AttemptFailed, Scope.Scope> {
+    ended: Deferred.Deferred<never, NotificationSessionEnded | NotificationConnectionLost>,
+  ): Effect.Effect<LiveSocket, NotificationHandshakeFailed, Scope.Scope> {
     return Effect.gen({ self: this }, function* () {
       const url = new URL(this.path, window.location.origin);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       const socket = yield* Effect.try({
-        try: () => ticket === null
+        try: () => ticket === undefined
           ? new WebSocket(url)
           : new WebSocket(url, [NOTIFICATION_SOCKET_PROTOCOL, `${NOTIFICATION_TICKET_PROTOCOL_PREFIX}${ticket}`]),
-        catch: (cause) => this.unavailable(new AttemptFailed({ stage: 'socket', cause })),
+        catch: (cause) => new NotificationHandshakeFailed({ reason: 'socket-blocked', cause }),
       });
       const pongDeadline = yield* FiberHandle.make();
       const live: LiveSocket = {
@@ -430,8 +444,9 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>, Reque
         pongDeadline,
         markUnresponsive: () => {
           if (this.live !== live) return;
-          this.teardown(1000);
-          Deferred.doneUnsafe(ended, Exit.succeed('unresponsive'));
+          const failure = new NotificationConnectionLost({ reason: 'unresponsive' });
+          this.teardown((operation) => connectionRequestError(operation, 'connection-lost', failure));
+          Deferred.doneUnsafe(ended, Exit.fail(failure));
         },
       };
       this.live = live;
@@ -447,8 +462,12 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>, Reque
         if (this.live !== live) return;
         live.closed = true;
         const opened = live.open;
-        this.clearSocket();
-        if (opened) Deferred.doneUnsafe(ended, Exit.succeed(event));
+        const { code } = event;
+        const failure = code === NOTIFICATION_AUTH_CLOSE_CODE
+          ? new NotificationSessionEnded()
+          : new NotificationConnectionLost({ reason: closeReason(code), code });
+        this.clearSocket((operation) => connectionRequestError(operation, 'connection-lost', failure));
+        if (opened) Deferred.doneUnsafe(ended, Exit.fail(failure));
         else Deferred.doneUnsafe(handshake, Exit.succeed(event));
       };
       return live;
@@ -470,26 +489,37 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>, Reque
       return;
     }
     const parsed = this.events.frameSchema.safeParse(raw);
-    // A frame outside the contract (from a newer server, say) is skipped like an unknown event.
-    if (!parsed.success) return;
+    if (!parsed.success) {
+      // An event outside the contract (from a newer server, say) is skipped. An
+      // answer is not: its request would otherwise wait for one that already came.
+      const answer = responseIdSchema.safeParse(raw);
+      if (answer.success) {
+        this.settleRequest(answer.data.id, ({ operation }) => Effect.fail(incompatibleResponse(operation, parsed.error)));
+      }
+      return;
+    }
     if (!isResponseFrame(parsed.data)) {
       this.events.onFrame(parsed.data as Exclude<Frame, Readonly<{ type: 'res' }>>);
       return;
     }
     const response = parsed.data;
-    const request = this.pending.get(response.id);
+    this.settleRequest(response.id, ({ operation }) => {
+      if (response.ok) return Effect.succeed(response.data);
+      const { code, failureId } = response;
+      return Effect.fail(new NotificationRequestError(code, NOTIFICATION_ERROR_HTTP_STATUS[code], {
+        reason: 'http-status', operation, failureId,
+      }));
+    });
+  }
+
+  private settleRequest(
+    id: number,
+    outcome: (request: PendingRequest) => Effect.Effect<unknown, NotificationRequestError>,
+  ): void {
+    const request = this.pending.get(id);
     if (!request) return;
-    this.pending.delete(response.id);
-    if (response.ok) {
-      request.settle(Effect.succeed(response.data));
-      return;
-    }
-    const { code } = response;
-    request.settle(Effect.fail(new NotificationRequestError(code, NOTIFICATION_ERROR_HTTP_STATUS[code], {
-      reason: 'http-status',
-      operation: request.operation,
-      failureId: response.failureId ?? null,
-    })));
+    this.pending.delete(id);
+    request.settle(outcome(request));
   }
 
   private rejectAuthentication(): void {
@@ -518,31 +548,27 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>, Reque
     FiberHandle.setUnsafe(live.pongDeadline, fork(deadline, { runner: this.runner }));
   }
 
-  /** Forgets the current socket and closes it from this side. */
-  private teardown(code: number): void {
+  /** Forgets the current socket and closes it from this side. `failure` is what its requests fail with. */
+  private teardown(failure: RequestFailureOf): void {
     const live = this.live;
-    this.clearSocket();
+    this.clearSocket(failure);
     if (!live) return;
     live.socket.onopen = null;
     live.socket.onmessage = null;
     live.socket.onclose = null;
     if (live.closed) return;
     live.closed = true;
-    // close() with a valid code never throws, even on a closing socket; an
-    // invalid code is a defect the caller's fiber reports.
-    live.socket.close(code);
+    // close() with a valid code never throws, even on a closing socket.
+    live.socket.close(1000);
   }
 
-  private clearSocket(): void {
+  private clearSocket(failure: RequestFailureOf): void {
     const live = this.live;
     this.live = null;
     if (live) {
       live.open = false;
       live.pong = null;
     }
-    for (const [id, request] of this.pending) {
-      this.pending.delete(id);
-      request.settle(Effect.fail(transportError(request.operation)));
-    }
+    for (const id of [...this.pending.keys()]) this.settleRequest(id, ({ operation }) => Effect.fail(failure(operation)));
   }
 }

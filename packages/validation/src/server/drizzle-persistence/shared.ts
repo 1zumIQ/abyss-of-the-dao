@@ -15,8 +15,10 @@ import {
   decodeValidationSnapshotWithLineage,
 } from '../canonical';
 import type { ValidationDraftPort } from '../draft-port';
+import { failure, success } from '../persistence-result';
 import type {
   EncodedSubmissionContent,
+  ValidationPersistenceResult,
   VerifiedSubmissionContent,
 } from '../persistence';
 import type { EncodedSubmissionCandidate } from '../submission-projection';
@@ -37,11 +39,11 @@ export function decodeSnapshotRow(
 export function verifySubmissionCandidateProjection(
   candidate: Omit<EncodedSubmissionContent, 'assetIds'>,
   projection: EncodedSubmissionCandidate,
-): VerifiedSubmissionContent | null {
+): ValidationPersistenceResult<VerifiedSubmissionContent> {
   try {
     const stored = canonicalJsonIdentity(candidate.envelope);
     if (stored.sha256 !== candidate.contentHash || stored.payloadBytes !== candidate.payloadBytes) {
-      return null;
+      return failure('VALIDATION_INFRASTRUCTURE_FAILED', new Error('Submission candidate failed invariant: stored-identity'));
     }
     if (stored.canonicalJson !== projection.canonicalJson) {
       // The v4 rollout changed the ruleset, so earlier candidates are already
@@ -50,11 +52,11 @@ export function verifySubmissionCandidateProjection(
       const wire = submissionContentEnvelopeSchemaV4.parse(candidate.envelope);
       if (canonicalizeJson(wire) !== stored.canonicalJson
         || canonicalizeJson(submissionContentCodec.decode(wire)) !== projection.canonicalJson) {
-        return null;
+        return failure('VALIDATION_INFRASTRUCTURE_FAILED', new Error('Submission candidate failed invariant: snapshot-projection'));
       }
     }
-    return Object.freeze({ ...candidate, data: projection.data, assetIds: projection.assetIds });
-  } catch {
-    return null;
+    return success(Object.freeze({ ...candidate, data: projection.data, assetIds: projection.assetIds }));
+  } catch (cause) {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
   }
 }

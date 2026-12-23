@@ -5,6 +5,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { OPERATOR_TOKEN_VARIABLE, resolveOperatorToken, type ResolvedCredential } from '@daoyuan/cli/credentials';
+import { failureReferences } from '@daoyuan/cli/failure';
 import { blocked, failed } from '@daoyuan/cli/operation';
 import { TARGET_SITE_ORIGINS, type Target } from '@daoyuan/cli/target';
 
@@ -76,14 +77,6 @@ function serverError(response: Response): Effect.Effect<Readonly<{ code: string;
   );
 }
 
-/** The parsed body, or null when it is not JSON; a body that cannot be read (network, abort) still fails. */
-function readJsonBody(response: Response): Effect.Effect<unknown, unknown> {
-  return portStep(() => response.json() as Promise<unknown>).pipe(
-    // A body that is not JSON is reported as null; the caller's schema then rejects it.
-    Effect.catchIf((error) => error instanceof SyntaxError, () => Effect.succeed(null)),
-  );
-}
-
 export function createOperatorClient(
   target: Target,
   credential: ResolvedCredential,
@@ -114,10 +107,11 @@ export function createOperatorClient(
 
   const rejection = Effect.fn('cli.operator.rejection')(function* (method: string, path: string, response: Response) {
     const error = yield* serverError(response);
-    const answer = error?.text ?? `HTTP ${response.status}`;
+    const references = failureReferences(response.headers);
+    const answer = `${error?.text ?? `HTTP ${response.status}`}${references}`;
     const operatorRoute = path === OPERATOR_ROUTE_ROOT || path.startsWith(`${OPERATOR_ROUTE_ROOT}/`);
     if (response.status === 401) {
-      return blocked(`The ${target} server rejected the operator token (fingerprint ${credential.fingerprint}); run daoyuan auth login with the token configured for ${target}`);
+      return blocked(`The ${target} server rejected the operator token (fingerprint ${credential.fingerprint}); run daoyuan auth login with the token configured for ${target}${references}`);
     }
     if (response.status === 403 && (operatorRoute || error?.code === 'OPERATOR_PROFILE_FORBIDDEN')) {
       return blocked(`The ${target} operator Profile is not an active administrator (${answer}); fix DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID on the server`);
@@ -126,7 +120,7 @@ export function createOperatorClient(
       return blocked(`The ${target} operator is not permitted to ${method} ${path} (${answer})`);
     }
     if (response.status === 404 && operatorRoute) {
-      return blocked(`The operator route is not enabled on ${target}; the server needs DAOYUAN_WORKSHOP_OPERATOR_TOKEN and DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID`);
+      return blocked(`The operator route is not enabled on ${target}; the server needs DAOYUAN_WORKSHOP_OPERATOR_TOKEN and DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID${references}`);
     }
     return failed(`${method} ${url(path)} answered ${answer}`);
   });
@@ -138,12 +132,15 @@ export function createOperatorClient(
       if (!(request.statuses ?? [200]).includes(response.status)) {
         return yield* Effect.fail(yield* rejection(method, request.path, response));
       }
-      const body = yield* readJsonBody(response).pipe(
-        Effect.mapError((error) => failed(`Could not read the response of ${method} ${url(request.path)}`, { cause: error })),
-      );
+      const body = yield* portStep(() => response.json() as Promise<unknown>).pipe(Effect.mapError((error) => failed(
+        error instanceof SyntaxError
+          ? `${method} ${url(request.path)} answered HTTP ${response.status} without JSON${failureReferences(response.headers)}`
+          : `Could not read the response of ${method} ${url(request.path)}${failureReferences(response.headers)}`,
+        { cause: error },
+      )));
       const parsed = request.schema.safeParse(body);
       if (!parsed.success) {
-        return yield* Effect.fail(failed(`${method} ${url(request.path)} returned an unrecognized response (HTTP ${response.status})`));
+        return yield* Effect.fail(failed(`${method} ${url(request.path)} returned an unrecognized response (HTTP ${response.status})${failureReferences(response.headers)}`, { cause: parsed.error }));
       }
       const result: OperatorResponse<Data> = { status: response.status, headers: response.headers, data: parsed.data };
       return result;

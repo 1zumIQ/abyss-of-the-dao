@@ -10,6 +10,43 @@ export const workshopPreviewFailureStageCodes = Object.freeze({
   'automatic-check': 'AUTOMATIC_CHECK_FAILED',
 } as const);
 
+/** Why the Worker refused a selection, restore or document reply. */
+export const packageSelectionFailureReasons = [
+  'builtin-version-fixed',
+  'card-unsupported',
+  'content-not-loaded',
+  'core-incompatible',
+  'document-reply-mismatched',
+  'original-unavailable',
+  'original-unreachable',
+  'package-unavailable',
+  'package-unknown',
+  'preset-only-package',
+  'release-not-loaded',
+  'release-unavailable',
+  'target-not-restorable',
+] as const;
+export type PackageSelectionFailureReason = typeof packageSelectionFailureReasons[number];
+
+/** Why the page could not read a batch of release documents. */
+export const releaseDocumentLoadFailureReasons = [
+  'batch-timeout',
+  'byte-length-mismatch',
+  'count-mismatch',
+  'request-failed',
+  'request-timeout',
+  'resource-invalid',
+  'size-limit-exceeded',
+] as const;
+export type ReleaseDocumentLoadFailureReason = typeof releaseDocumentLoadFailureReasons[number];
+
+/** Why the automatic draw-list change was left out of a plan that stays usable. */
+export const poolFallbackReasons = [
+  ...releaseDocumentLoadFailureReasons,
+  'document-verification-failed',
+  'resolution-incomplete',
+] as const;
+
 export type WorkshopPreviewImportStage = keyof typeof workshopPreviewFailureStageCodes;
 
 export const localSnapshotDecodeErrorKindByCode = Object.freeze({

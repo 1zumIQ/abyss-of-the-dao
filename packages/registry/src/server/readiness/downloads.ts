@@ -5,13 +5,13 @@ import { sql } from 'drizzle-orm';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { onDatabase, portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { MaterializedRegistrySnapshot } from '../materialized/registry-reader';
 import {
-  matchesPrivateArtifactFact,
+  requireAdmittedArtifactFact,
   type MaterializedArtifactAdmissionV1,
 } from '../materialized/artifact';
 import { readDrizzlePrivateArtifactFact } from '../private-artifact-fact';
@@ -58,14 +58,12 @@ const representativePrivateArtifactProbe = Effect.fn('registry.readiness.probe-p
       environment: 'production',
     }),
   )));
-  if (fact === null || !matchesPrivateArtifactFact(release, fact)) {
-    return yield* Effect.fail(new Error('Workshop private artifact fact is unavailable'));
-  }
+  yield* requireAdmittedArtifactFact(release, fact);
 });
 
 export function probeRepresentativePrivateArtifact(
   snapshot: MaterializedRegistrySnapshot,
   execute: WorkshopDatabaseExecutor,
 ): Promise<void> {
-  return runServerEffect(representativePrivateArtifactProbe(snapshot, execute));
+  return runPromise(representativePrivateArtifactProbe(snapshot, execute));
 }

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import { DraftEditorProvider, useDraftEditorLifecycle } from './draft-editor-provider';
 
 const initial: WorkshopAuthoringEditorReadModelV1 = {
@@ -50,6 +51,7 @@ const initial: WorkshopAuthoringEditorReadModelV1 = {
   },
 };
 
+const failureId = '01890f00-0000-7000-8000-0000000000aa';
 const clock = installEffectTestClock();
 
 function renderEditor() {
@@ -174,6 +176,80 @@ describe('draft editor automatic HTTP refresh', () => {
 
       expect(requests).toHaveLength(1);
     });
+  });
+
+  describe('while publication status cannot be read', () => {
+    beforeEach(() => { vi.stubGlobal('reportError', vi.fn()); });
+
+    function failReads() {
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+        requests.push(String(input));
+        return Response.json(
+          { schemaVersion: 1, error: { code: 'INTERNAL_ERROR', message: 'unavailable' } },
+          { status: 503, headers: { [FAILURE_ID_HEADER]: failureId } },
+        );
+      });
+    }
+
+    it('says so after the reads keep failing, and stops once one answers', async () => {
+      const { result } = renderEditor();
+      const read = globalThis.fetch;
+      failReads();
+
+      await advance(5_000);
+      expect(result.current.publicationReadFailure).toBeNull();
+      await advance(120_000);
+      expect(result.current.publicationReadFailure).toMatchObject({ error: { status: 503, failureId } });
+      expect(result.current.editor.stage).toBe('publishing');
+
+      vi.stubGlobal('fetch', read);
+      await act(async () => { result.current.retryPublicationRead(); });
+      await clock.advance(1);
+      expect(result.current.publicationReadFailure).toBeNull();
+      expect(requests.every((path) => path === editorPath)).toBe(true);
+    });
+
+    it('says at once that another draft was returned', async () => {
+      const { result } = renderEditor();
+      responseEditor = { ...initial, draft: { ...initial.draft, draftId: '01890f00-0000-7000-8000-0000000000ff' } };
+
+      await advance(5_000);
+
+      expect(result.current.publicationReadFailure).toMatchObject({ error: { code: 'DRAFT_IDENTITY_MISMATCH' } });
+      expect(result.current.editor.draft.draftId).toBe(initial.draft.draftId);
+    });
+  });
+
+  it.each([
+    { answer: 'succeeds', superseded: 200, latest: 403 },
+    { answer: 'fails', superseded: 403, latest: 200 },
+  ])('keeps the latest read status when a superseded poll $answer', async ({ superseded, latest }) => {
+    vi.stubGlobal('reportError', vi.fn());
+    const answers: Array<(status: number) => void> = [];
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => {
+      answers.push((status) => {
+        resolve(status === 200
+          ? Response.json({ schemaVersion: 1, data: initial })
+          : Response.json({ schemaVersion: 1, error: { code: 'PERMISSION_DENIED', message: 'denied' } }, { status }));
+      });
+    }));
+    const { result } = renderEditor();
+    const expectLatestStatus = () => {
+      if (latest === 200) expect(result.current.publicationReadFailure).toBeNull();
+      else expect(result.current.publicationReadFailure).toMatchObject({ error: { status: latest } });
+    };
+
+    await clock.advance(5_000);
+    act(() => { result.current.replaceEditor(initial); });
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(answers).toHaveLength(2);
+    await act(async () => { answers[1]!(latest); });
+    await clock.advance(1);
+    expectLatestStatus();
+
+    await act(async () => { answers[0]!(superseded); });
+    await clock.advance(1);
+    expectLatestStatus();
   });
 
   it('allows an explicit refresh while hidden', async () => {

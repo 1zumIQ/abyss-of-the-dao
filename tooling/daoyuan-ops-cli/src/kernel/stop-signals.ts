@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 
 /** The signals that stop a command. */
-export const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const;
+export const STOP_SIGNALS: readonly NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'];
 
 /**
  * While a streaming command's child runs in the terminal's process group, keeps

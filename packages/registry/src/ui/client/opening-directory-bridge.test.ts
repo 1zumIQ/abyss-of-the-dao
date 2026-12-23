@@ -159,7 +159,9 @@ describe('Opening directory iframe bridge', () => {
     expect(signal?.aborted).toBe(false);
     await clock.advance(1);
     expect(signal?.aborted).toBe(true);
-    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable', reason: 'timeout' });
+    expect(harness.messages.at(-1)?.data).toEqual({
+      ...request, type: 'error', code: 'unavailable', reason: 'timeout', failureId: expect.any(String),
+    });
     pending.resolve(directoryBytes); await settle();
     expect(harness.messages).toHaveLength(2);
     expect(clock.pendingSleeps()).toBe(0);
@@ -298,7 +300,9 @@ describe('Opening directory HTTP boundary', () => {
     const request = loadMessage(); harness.send(request);
     // The parent receives readiness, then this request's one answer.
     await vi.waitFor(() => expect(harness.messages).toHaveLength(2));
-    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable', reason: 'transport' });
+    expect(harness.messages.at(-1)?.data).toEqual({
+      ...request, type: 'error', code: 'unavailable', reason: 'transport', failureId: expect.any(String),
+    });
   });
 
   it.each([
@@ -331,7 +335,9 @@ describe('Opening directory HTTP boundary', () => {
     const request = loadMessage(); harness.send(request);
     // The parent receives readiness, then this request's one answer.
     await vi.waitFor(() => expect(harness.messages).toHaveLength(2));
-    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable', reason: 'transport' });
+    expect(harness.messages.at(-1)?.data).toEqual({
+      ...request, type: 'error', code: 'unavailable', reason: 'transport', failureId: expect.any(String),
+    });
   });
 
   it('keeps v1 error replies from older and newer peers readable', () => {

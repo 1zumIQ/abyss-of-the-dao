@@ -4,7 +4,6 @@ import satisfies from 'semver/functions/satisfies';
 import { builtinDlcNode, normalizeReleaseRelations, reservedPackageRecord, type NormalizedReleaseRelations, type ResolutionRelation } from '@daoyuan/domain/resolution/historical-relations';
 import { replacementLoadOrder } from '@daoyuan/domain/resolution/replacement-targets';
 import { compareWorkshopEntryPatchDeclarations, workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
-import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import { matchesCanonicalJsonText, matchesParsedCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
@@ -27,7 +26,9 @@ import {
   type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
 import {
-  workshopDymodVerificationFailure,
+  WorkshopDymodVerificationError,
+  type WorkshopDymodCryptoError,
+  type WorkshopDymodRejectionReason,
   type WorkshopDymodVerificationStage,
 } from './errors';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -122,7 +123,7 @@ type TransportInput = Readonly<Pick<Extract<WorkshopTavernFrameMessage, { type: 
 export type WorkshopDymodTransportVerifier = Readonly<{
   verify(input: TransportInput): Promise<WorkshopDymodVerifiedTransport>;
   /** Only after frame admission. A single-use MessagePort receiver can surrender its buffers. */
-  verifyDecoded(input: TransportInput, ownership?: 'transfer'): Effect.Effect<WorkshopDymodVerifiedTransport, Error>;
+  verifyDecoded(input: TransportInput, ownership?: 'transfer'): Effect.Effect<WorkshopDymodVerifiedTransport, WorkshopDymodVerificationError | WorkshopDymodCryptoError>;
 }>;
 
 export type WorkshopDymodTransportVerifierOptions = Readonly<{
@@ -220,12 +221,12 @@ export type RegistryReleaseMembership = Readonly<{
   yanked?: boolean;
 }>;
 
-function fail(cause?: unknown): never {
-  throw workshopDymodVerificationFailure(cause);
+function fail(reason: WorkshopDymodRejectionReason, cause?: unknown): never {
+  throw new WorkshopDymodVerificationError(reason, { cause });
 }
 
-function failRegistry(cause?: unknown): never {
-  throw workshopDymodVerificationFailure(cause, 'registry-snapshot');
+function failRegistry(reason: WorkshopDymodRejectionReason, cause?: unknown): never {
+  throw new WorkshopDymodVerificationError(reason, { stage: 'registry-snapshot', cause });
 }
 
 function decodeUtf8(
@@ -233,12 +234,12 @@ function decodeUtf8(
   stage: WorkshopDymodVerificationStage = 'artifacts',
 ): string {
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
-    throw workshopDymodVerificationFailure(undefined, stage);
+    throw new WorkshopDymodVerificationError('encoding-invalid', { stage });
   }
   try {
     return decoder.decode(bytes);
-  } catch (error) {
-    throw workshopDymodVerificationFailure(error, stage);
+  } catch (cause) {
+    throw new WorkshopDymodVerificationError('encoding-invalid', { stage, cause });
   }
 }
 
@@ -251,27 +252,14 @@ export function decodeCanonicalJson<Output>(
   let input: unknown;
   try {
     input = JSON.parse(text);
-  } catch (error) {
-    throw workshopDymodVerificationFailure(error, stage);
+  } catch (cause) {
+    throw new WorkshopDymodVerificationError('json-invalid', { stage, cause });
   }
   const parsed = schema.safeParse(input);
-  if (!parsed.success || !matchesCanonicalJsonText(parsed.data, text)) {
-    throw workshopDymodVerificationFailure(parsed.success ? undefined : parsed.error, stage);
-  }
+  if (!parsed.success) throw new WorkshopDymodVerificationError('schema-mismatch', { stage, cause: parsed.error });
+  if (!matchesCanonicalJsonText(parsed.data, text)) throw new WorkshopDymodVerificationError('not-canonical', { stage });
   return parsed.data;
 }
-
-export function base64url(
-  value: string,
-  stage: WorkshopDymodVerificationStage = 'artifacts',
-): Uint8Array {
-  const bytes = decodeCanonicalBase64Url(value);
-  if (bytes === null) {
-    throw workshopDymodVerificationFailure(undefined, stage);
-  }
-  return bytes;
-}
-
 
 export type RegistryDescriptor = z.infer<
   typeof registrySnapshotDescriptorWireSchemaV1
@@ -295,8 +283,8 @@ function decodeRegistryRelease<Release extends { version: string }>(
   versions: Set<string>,
 ): Release {
   const parsed = schema.safeParse(input);
-  if (!parsed.success) failRegistry(parsed.error);
-  if (versions.has(parsed.data.version)) failRegistry();
+  if (!parsed.success) failRegistry('schema-mismatch', parsed.error);
+  if (versions.has(parsed.data.version)) failRegistry('release-duplicated');
   versions.add(parsed.data.version);
   return parsed.data;
 }
@@ -320,7 +308,7 @@ export function selectRegistryMemberships(
   function recordRelations(key: string, input: unknown) {
     if (!planned.has(key)) return;
     const parsed = registryRelations.safeParse(input);
-    if (!parsed.success) failRegistry(parsed.error);
+    if (!parsed.success) failRegistry('schema-mismatch', parsed.error);
     const normalized = normalizeReleaseRelations(parsed.data, target.coreVersion ? { coreVersion: target.coreVersion } : undefined);
     const matches = ({ targetId, range }: ResolutionRelation) => {
       const version = versionsById.get(targetId);
@@ -330,7 +318,7 @@ export function selectRegistryMemberships(
     // its built-in DLCs can be checked: a renamed card only removes packages.
     if (target.coreVersion && (normalized.ineligibleComponentIds.length
       || normalized.dependencies.some(dep => !matches(dep))
-      || normalized.conflicts.some(matches))) failRegistry();
+      || normalized.conflicts.some(matches))) failRegistry('relations-unsatisfied');
     relations.set(key, normalized);
   }
   const packageIds = new Set<string>();
@@ -338,8 +326,9 @@ export function selectRegistryMemberships(
   let releaseCount = 0;
   for (const pkg of index.packages) {
     releaseCount += pkg.releases.length;
-    if (reservedPackageRecord(pkg.packageId, pkg.availability === 'withdrawn') === 'colliding'
-      || packageIds.has(pkg.packageId) || releaseCount > REGISTRY_INDEX_MAX_RELEASES) failRegistry();
+    if (reservedPackageRecord(pkg.packageId, pkg.availability === 'withdrawn') === 'colliding') failRegistry('package-identity-reserved');
+    if (packageIds.has(pkg.packageId)) failRegistry('package-duplicated');
+    if (releaseCount > REGISTRY_INDEX_MAX_RELEASES) failRegistry('over-limit');
     packageIds.add(pkg.packageId);
     const versions = new Set<string>();
     for (const input of pkg.releases) {
@@ -371,9 +360,10 @@ export function selectRegistryMemberships(
     }
   }
   if (target.installedBuiltinDlcs !== undefined) {
-    if (!target.coreVersion || relations.size !== planned.size) failRegistry();
+    if (!target.coreVersion) failRegistry('input-invalid');
+    if (relations.size !== planned.size) failRegistry('release-not-in-index');
     const offered = cardDlcs(target.coreVersion);
-    if (target.installedBuiltinDlcs.some(id => !offered.some(dlc => dlc.packageId === id))) failRegistry();
+    if (target.installedBuiltinDlcs.some(id => !offered.some(dlc => dlc.packageId === id))) failRegistry('builtin-dlc-not-offered');
   }
   if (target.replacements.some(item => item.declarations.length > 1)) verifyReplacementOrder(target, relations);
   return { memberships, history };
@@ -386,19 +376,19 @@ function verifyReplacementOrder(
 ): void {
   const selected = target.packages.map(({ release: { packageId, version } }) => {
     const relation = relations.get(releaseKey({ packageId, version }));
-    if (!relation) return failRegistry();
+    if (!relation) return failRegistry('release-not-in-index');
     return { packageId, version, dependencies: relation.dependencies };
   });
   // Core is always first. Its version does not participate in topological sorting.
   const coreVersion = target.coreVersion ?? '';
   for (const id of target.installedBuiltinDlcs ?? []) selected.push(builtinDlcNode(id, coreVersion));
   const order = replacementLoadOrder(coreVersion, selected);
-  if (!order) return failRegistry();
+  if (!order) return failRegistry('relations-unsatisfied');
   const positions = new Map(order.map((id, index) => [id, index]));
   for (const { declarations } of target.replacements) {
     const ordered = declarations.map(declaration => ({ ...declaration, loadOrder: positions.get(declaration.packageId)! }));
     for (let i = 1; i < ordered.length; i++) {
-      if (compareWorkshopEntryPatchDeclarations(ordered[i - 1]!, ordered[i]!) >= 0) return failRegistry();
+      if (compareWorkshopEntryPatchDeclarations(ordered[i - 1]!, ordered[i]!) >= 0) return failRegistry('replacement-order-mismatch');
     }
   }
 }
@@ -478,10 +468,11 @@ export function decodeArchiveContents(
       // Apply the archive version's strict schema and prove exact canonical
       // bytes, including member order and escaping, without a second JSON tree.
       const entry = document.entries[indexed.entryId];
-      if (!entry) return fail();
+      if (!entry) return fail('entry-inventory-mismatch');
       const candidate = isWorkshopReplacementEntry(entry) ? workshopReplacementDocument(entry) : entry.content;
       const parsed = indexed.schema.safeParse(candidate);
-      if (!parsed.success || !matchesParsedCanonicalJsonBytes(parsed.data, bytes)) return fail();
+      if (!parsed.success) return fail('schema-mismatch', parsed.error);
+      if (!matchesParsedCanonicalJsonBytes(parsed.data, bytes)) return fail('entry-content-mismatch');
       entryDocuments.set(indexed.entryId, parsed.data);
     } else {
       textDocuments.set(path, decodeUtf8(bytes));
@@ -497,7 +488,7 @@ export function verifiedReleaseEntries(document: WorkshopReleaseDocument) {
   const entries: WorkshopDymodVerifiedReleaseEntry[] = [];
   for (const entryId of signed) {
     const entry = document.entries[entryId];
-    if (!entry || isWorkshopReplacementEntry(entry)) fail();
+    if (!entry || isWorkshopReplacementEntry(entry)) fail('entry-inventory-mismatch');
     if (isWorkshopInstallableEntry(entry)) {
       entries.push(Object.freeze({
         entryId,

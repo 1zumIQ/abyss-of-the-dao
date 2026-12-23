@@ -82,6 +82,7 @@ function hashOf(canonical: () => string): string | null {
   try {
     return sha256(canonical());
   } catch {
+    // Not canonical JSON: it matches no binding.
     return null;
   }
 }
@@ -91,6 +92,7 @@ function restored<T>(restore: () => T): T | null {
   try {
     return restore();
   } catch {
+    // Recorded as an unavailable original in the document.
     return null;
   }
 }

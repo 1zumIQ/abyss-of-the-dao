@@ -29,6 +29,7 @@
     "./entry": "./src/entry.ts",
     "./response-lifecycle": "./src/response-lifecycle.ts",
     "./recorded-failures": "./src/recorded-failures.ts",
+    "./repeated-failures": "./src/repeated-failures.ts",
     "./redaction": "./src/redaction.ts",
     "./request-failure": "./src/request-failure.ts",
     "./request-lifetime": "./src/request-lifetime.ts",

@@ -12,14 +12,8 @@ const failureEnvironmentSchema = z.enum([
 export function readWorkshopFailureEnvironment(
   environment: Readonly<Record<string, string | undefined>>,
 ): WorkshopFailureEnvironment {
-  try {
-    const candidate = environment.DAOYUAN_ENVIRONMENT
-      ?? environment.NODE_ENV;
-    const parsed = failureEnvironmentSchema.safeParse(candidate);
-    return parsed.success ? parsed.data : 'unknown';
-  } catch {
-    return 'unknown';
-  }
+  const parsed = failureEnvironmentSchema.safeParse(environment.DAOYUAN_ENVIRONMENT ?? environment.NODE_ENV);
+  return parsed.success ? parsed.data : 'unknown';
 }
 
 export function readWorkshopSentryDsn(

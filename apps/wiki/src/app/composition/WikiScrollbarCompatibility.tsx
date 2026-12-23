@@ -188,9 +188,9 @@ export function WikiScrollbarCompatibility() {
         instances.clear();
       };
     }).pipe(
-      Effect.catchDefect(Effect.fail),
-      // Native scrollbars remain the progressive-enhancement fallback.
+      // Without the library the native scrollbars stay, and the page still enters.
       Effect.catch(() => Effect.sync(settle)),
+      Effect.tapDefect(() => Effect.sync(settle)),
     );
 
     const initializing = fork(initializeEnhancement);

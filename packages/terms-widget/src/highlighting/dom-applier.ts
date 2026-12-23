@@ -22,6 +22,8 @@ import { firstRunSegmentEndingFrom } from './segment-search';
 type ApplyFailureResult = {
   status: 'reapply-needed' | 'fallback-needed' | 'skipped';
   reason: string;
+  /** The DOM error behind the reason, when one was thrown. */
+  cause?: unknown;
   /** True when no widget-owned term nodes remain after this failure. */
   termsCleaned: boolean;
 };
@@ -65,7 +67,7 @@ type ApplyOperation = TextNodeApplyOperation | RangeApplyOperation;
 type ApplyOperationResult =
   | { status: 'applied' }
   | { status: 'reapply-needed'; reason: string }
-  | { status: 'fallback-needed'; reason: string }
+  | { status: 'fallback-needed'; reason: string; cause?: unknown }
   | { status: 'skipped'; reason: string };
 
 /**
@@ -136,9 +138,9 @@ function applyDifferentialPlan(args: {
       unwrapTermElement(args.remove[index]);
       operations += 1;
     }
-  } catch {
+  } catch (cause) {
     forceCleanupWidgetTerms(args.root, args.widgetId);
-    return { status: 'fallback-needed', reason: 'unwrap-failed', termsCleaned: true };
+    return { status: 'fallback-needed', reason: 'unwrap-failed', cause, termsCleaned: true };
   }
 
   if (args.insert.length === 0) return { status: 'applied', createdTerms: [] };
@@ -201,9 +203,9 @@ function applyFullRebuild(
   // Constructive unwrap of existing terms (budgeted).
   try {
     operations = unwrapWidgetTerms(options.root, options.widgetId, budget.maxApplyOperationsPerMessage);
-  } catch {
+  } catch (cause) {
     forceCleanupWidgetTerms(options.root, options.widgetId);
-    return { status: 'fallback-needed', reason: 'unwrap-failed', termsCleaned: true };
+    return { status: 'fallback-needed', reason: 'unwrap-failed', cause, termsCleaned: true };
   }
 
   // If budget prevented full unwrap, clean remaining terms and fail closed.
@@ -346,8 +348,8 @@ function applyTextNodeOperation(
 
   try {
     parent.replaceChild(fragment, textNode);
-  } catch {
-    return { status: 'fallback-needed', reason: 'text-node-replace-failed' };
+  } catch (cause) {
+    return { status: 'fallback-needed', reason: 'text-node-replace-failed', cause };
   }
 
   createdTerms.push(...newTerms);
@@ -384,8 +386,8 @@ function applyRangeOperation(
     }
     options.createdTerms.push(term);
     return { status: 'applied' };
-  } catch {
-    return { status: 'fallback-needed', reason: 'wrap-exception' };
+  } catch (cause) {
+    return { status: 'fallback-needed', reason: 'wrap-exception', cause };
   }
 }
 
@@ -533,6 +535,7 @@ function wrapRangeWithTerm(
       range.surroundContents(term);
       return term;
     } catch {
+      // Neither way can wrap this range; the caller fails with `wrap-failed` and the text stays as it was.
       return undefined;
     }
   }

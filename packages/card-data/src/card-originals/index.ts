@@ -70,7 +70,37 @@ export type CardOriginalsCard = Readonly<{
 /** The verified originals of one card, as published Entry Content by stable entry ID; an absent entry has none. */
 export type VerifiedCardOriginals = ReadonlyMap<string, WorkshopEntryPatchJson>;
 
-const EMPTY_ORIGINALS: VerifiedCardOriginals = new Map();
+/**
+ * Why a card's originals could not be read. `network` includes a request the
+ * browser blocked (CORS), which it does not tell apart; `http` states its
+ * status; `invalid` is a document that is too large or does not decode;
+ * `mismatch` is a document of another card.
+ */
+export type CardOriginalsLoadFailureReason = 'network' | 'timeout' | 'http' | 'invalid' | 'mismatch';
+
+export class CardOriginalsLoadError extends Error {
+  override readonly name = 'CardOriginalsLoadError';
+  readonly _tag = 'CardOriginalsLoadError';
+  readonly status: number | undefined;
+
+  constructor(
+    readonly reason: CardOriginalsLoadFailureReason,
+    message: string,
+    options: ErrorOptions & Readonly<{ status?: number }> = {},
+  ) {
+    super(message, options);
+    this.status = options.status;
+  }
+}
+
+/**
+ * One read of a card's originals. A loaded entry without an original has no
+ * published one, or one that did not prove itself. An unavailable read says
+ * nothing about any entry and may succeed later.
+ */
+export type CardOriginalsLoad =
+  | Readonly<{ status: 'loaded'; originals: VerifiedCardOriginals }>
+  | Readonly<{ status: 'unavailable'; error: CardOriginalsLoadError }>;
 
 type BuiltinEntryOfSource<T extends CardSourceType> = Extract<
   CardBuiltinEntry,
@@ -175,7 +205,7 @@ export async function verifyCardOriginal(
 
 /**
  * Every original of a document that proves itself against the card's
- * manifest. A document of another card or core version proves nothing.
+ * manifest. Fails for a document of another card or core version.
  */
 export function verifyCardOriginalsDocument(
   card: CardOriginalsCard,
@@ -192,7 +222,7 @@ async function verifyRequestedOriginals(
   checks: Map<string, Promise<WorkshopEntryPatchJson | null>>,
 ): Promise<VerifiedCardOriginals> {
   if (document.coreVersion !== card.coreVersion || document.cardManifestHash !== card.cardManifestHash) {
-    return EMPTY_ORIGINALS;
+    throw new CardOriginalsLoadError('mismatch', 'Card originals belong to another card');
   }
   const verified = new Map<string, WorkshopEntryPatchJson>();
   for (const entry of card.entries) {
@@ -210,11 +240,11 @@ export type CardOriginalsFetch = (url: string, init: RequestInit) => Promise<Res
 
 export type WorkshopCardOriginalsReader = Readonly<{
   /**
-   * The verified originals of one exact card. Never rejects: a document that
-   * cannot be downloaded, decoded or matched yields no originals, and the
-   * next load tries again. Small immutable parts may be reused across requests.
+   * The verified originals of one exact card. A document that cannot be
+   * downloaded, decoded or matched makes the read unavailable, and the next
+   * load tries again. Small immutable parts may be reused across requests.
    */
-  load(card: CardOriginalsCard): Promise<VerifiedCardOriginals>;
+  load(card: CardOriginalsCard): Promise<CardOriginalsLoad>;
 }>;
 
 /** Bound retained parts by their uncompressed UTF-8 size. A larger part is used only for the current read. */
@@ -255,12 +285,22 @@ export function createCardOriginalsPartCache() {
 
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 
+const TOO_LARGE = 'Card originals document is too large';
+
+function decoding<T>(decode: () => T): T {
+  try {
+    return decode();
+  } catch (cause) {
+    throw new CardOriginalsLoadError('invalid', 'Card originals document cannot be decoded', { cause });
+  }
+}
+
 async function downloadDocument(
   url: string,
   part: string | null,
   fetch: CardOriginalsFetch,
   timers: TimerPort,
-): Promise<Part | null> {
+): Promise<Part> {
   const controller = new AbortController();
   const deadline = timers.setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
   try {
@@ -271,13 +311,11 @@ async function downloadDocument(
       redirect: 'error',
       signal: controller.signal,
     });
-    if (part !== null && response.status === 404) {
-      controller.abort();
-      return null;
+    if (!response.ok || !response.body) {
+      throw new CardOriginalsLoadError('http', `Card originals document responded ${response.status}`, { status: response.status });
     }
-    if (!response.ok || !response.body) throw new Error(`Card originals document responded ${response.status}`);
     const declared = Number(response.headers.get('content-length') ?? '0');
-    if (declared > CARD_ORIGINALS_DOCUMENT_MAX_BYTES) throw new Error('Card originals document is too large');
+    if (declared > CARD_ORIGINALS_DOCUMENT_MAX_BYTES) throw new CardOriginalsLoadError('invalid', TOO_LARGE);
     // Content-Length may be compressed. Bound the actual bytes as they
     // arrive, without holding another complete buffer alongside the text.
     const reader = response.body.getReader();
@@ -289,18 +327,23 @@ async function downloadDocument(
         const chunk = await reader.read();
         if (chunk.done) break;
         byteLength += chunk.value.byteLength;
-        if (byteLength > CARD_ORIGINALS_DOCUMENT_MAX_BYTES) throw new Error('Card originals document is too large');
-        json += decoder.decode(chunk.value, { stream: true });
+        if (byteLength > CARD_ORIGINALS_DOCUMENT_MAX_BYTES) throw new CardOriginalsLoadError('invalid', TOO_LARGE);
+        json += decoding(() => decoder.decode(chunk.value, { stream: true }));
       }
-      json += decoder.decode();
+      json += decoding(() => decoder.decode());
     } finally {
       reader.releaseLock();
     }
-    const document = part === null ? decodeCardOriginalsDocument(json) : decodeCardOriginalsPart(json, part);
+    const document = decoding(() => part === null ? decodeCardOriginalsDocument(json) : decodeCardOriginalsPart(json, part));
     return { document, byteLength };
-  } catch (error) {
+  } catch (cause) {
+    // Only the deadline aborts before this point.
+    if (controller.signal.aborted) {
+      throw new CardOriginalsLoadError('timeout', 'Card originals download timed out', { cause });
+    }
     controller.abort();
-    throw error;
+    if (cause instanceof CardOriginalsLoadError) throw cause;
+    throw new CardOriginalsLoadError('network', 'Card originals download failed', { cause });
   } finally {
     timers.clearTimeout(deadline);
   }
@@ -315,7 +358,7 @@ export function createWorkshopCardOriginalsReader(options: Readonly<{
   timers?: TimerPort;
 }>): WorkshopCardOriginalsReader {
   const cache = createCardOriginalsPartCache();
-  const pending = new Map<string, Promise<Part | null>>();
+  const pending = new Map<string, Promise<Part>>();
   const checks = new WeakMap<CardOriginalsDocumentDataV1, Map<string, Promise<WorkshopEntryPatchJson | null>>>();
 
   function read(url: string, part: string | null) {
@@ -328,8 +371,18 @@ export function createWorkshopCardOriginalsReader(options: Readonly<{
     return task;
   }
 
+  async function readPart(url: string, part: string) {
+    try {
+      return await read(url, part);
+    } catch (error) {
+      // An older Workshop deployment has no parts.
+      if (error instanceof CardOriginalsLoadError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
   return Object.freeze({
-    async load(card: CardOriginalsCard): Promise<VerifiedCardOriginals> {
+    async load(card: CardOriginalsCard): Promise<CardOriginalsLoad> {
       const verified = new Map<string, WorkshopEntryPatchJson>();
       try {
         const groups = new Map<string, CardBuiltinEntry[]>();
@@ -345,11 +398,11 @@ export function createWorkshopCardOriginalsReader(options: Readonly<{
             const path = workshopCardOriginalsPartPublicPathname(card.cardManifestHash, part);
             let document = cache.get(path);
             if (!document) {
-              const loaded = await read(new URL(path, options.workshopOrigin).href, part);
+              const loaded = await readPart(new URL(path, options.workshopOrigin).href, part);
               if (!loaded) return null;
               document = loaded.document;
               if (document.cardManifestHash !== card.cardManifestHash || document.coreVersion !== card.coreVersion) {
-                throw new Error('Card originals belong to another card');
+                throw new CardOriginalsLoadError('mismatch', 'Card originals belong to another card');
               }
               cache.put(path, document, loaded.byteLength);
             }
@@ -366,17 +419,20 @@ export function createWorkshopCardOriginalsReader(options: Readonly<{
           }));
           for (const result of batch) {
             if (!result) {
-              // Only a missing part can mean an older Workshop deployment. Never retain the full card.
+              // Never retain the full card.
               const legacy = await read(workshopCardOriginalsDocumentUrl(options.workshopOrigin, card.cardManifestHash), null);
-              return legacy ? await verifyCardOriginalsDocument(card, legacy.document, options.digestSha256Hex) : EMPTY_ORIGINALS;
+              return {
+                status: 'loaded',
+                originals: await verifyCardOriginalsDocument(card, legacy.document, options.digestSha256Hex),
+              };
             }
             for (const [id, value] of result) verified.set(id, value);
           }
         }
-        return verified;
-      } catch {
-        // A download or decoding failure leaves capture-based verification available. A later read retries.
-        return EMPTY_ORIGINALS;
+        return { status: 'loaded', originals: verified };
+      } catch (error) {
+        if (error instanceof CardOriginalsLoadError) return { status: 'unavailable', error };
+        throw error;
       }
     },
   });

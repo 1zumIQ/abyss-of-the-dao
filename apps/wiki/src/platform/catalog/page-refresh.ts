@@ -18,6 +18,7 @@ import type { PinnedWikiCatalog, PinnedWikiDataset, WikiDatasetReader } from '@d
 import { workshopCharacterNeighbours, workshopLoreList, workshopLoreNeighbours } from '@/features/workshop-dataset/projection';
 import { WORKSHOP_LORE_DIRECTORY_PATH } from '@/shared/workshop/lore-directory';
 import * as Effect from 'effect/Effect';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
@@ -199,7 +200,8 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
 /**
  * The pages to purge for a refresh target. A target whose catalogs cannot be
  * read plans a full refresh, which is always safe: a purge only makes the
- * next request render again. `onFallback` hears why a scoped target fell back.
+ * next request render again. `onFallback` hears why a scoped target fell back,
+ * and `readFailureKind` tells it a bug from a catalog that cannot be read.
  */
 export function planWikiPageRefresh(
   reader: WikiDatasetReader,
@@ -215,7 +217,7 @@ export function planWikiPageRefresh(
       }
       return true;
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => {
         onFallback(error);
         return false;

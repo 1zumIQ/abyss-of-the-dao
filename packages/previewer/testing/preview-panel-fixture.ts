@@ -168,6 +168,7 @@ export const previewDetails: WorkshopPreviewContextValue['localDetails'] = {
     };
   },
   loadEntryContent: unavailable,
+  reportFailure: () => null,
   loadReplacementBody: unavailable,
   loadRestoreChanges: unavailable,
 };
@@ -229,6 +230,7 @@ export function configurationPreviewProjection(): WorkshopPreviewContextValue['s
 export const configurationPreviewDetails: WorkshopPreviewContextValue['localDetails'] = {
   loadNode: async (request) => configurationNodeDetailFixture(heavyConfigurationGraph(), request),
   loadEntryContent: unavailable,
+  reportFailure: () => null,
   loadReplacementBody: unavailable,
   loadRestoreChanges: unavailable,
 };

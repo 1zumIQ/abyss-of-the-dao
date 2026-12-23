@@ -205,7 +205,8 @@ depend on packages. Nothing imports the kernel.
   registered contract. Explicit `context.log.info|warn|error` messages travel over
   the invocation's IPC channel to the supervisor, which redacts them and writes
   them immediately to stderr and the run log. Stdout remains one final JSON
-  envelope. These transient messages belong to the supervisor and fresh worker
+  envelope. The supervisor also writes every step that did not pass, the operation's
+  final failure and the stack of a bug to the run log. These transient messages belong to the supervisor and fresh worker
   of the same invocation; they are not persisted as an IPC protocol for replay.
 - **Migration of legacy scripts.** Moving a script into the CLI means:
   - declaring its contract;

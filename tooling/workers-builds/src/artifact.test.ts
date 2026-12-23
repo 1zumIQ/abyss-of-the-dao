@@ -62,17 +62,23 @@ describe('Workers Builds artifact', () => {
     await expect(assertWorkersBuildArtifact({ projectRoot, label: 'Test' }, 'daoyuan-app')).resolves.toBeUndefined();
   });
 
-  it('rejects another Worker, a missing entry and an invalid configuration', async () => {
+  it('tells a missing build, another Worker, a missing entry and each invalid configuration apart', async () => {
     const artifact = { projectRoot, label: 'Test' };
+    await expect(assertWorkersBuildArtifact(artifact, 'daoyuan-app')).rejects.toThrow('the build did not write it');
     await writeArtifact(validConfig);
     await expect(assertWorkersBuildArtifact(artifact, 'daoyuan-other'))
       .rejects.toThrow('Generated Test artifact targets another Workers Builds project');
     await writeArtifact({ ...validConfig, main: 'missing.js' });
     await expect(assertWorkersBuildArtifact(artifact, 'daoyuan-app'))
-      .rejects.toThrow('Generated Test Workers Builds artifact is unavailable');
+      .rejects.toThrow('Generated Test Workers Builds artifact is unavailable: the Worker entry is missing');
     await writeArtifact({ ...validConfig, keep_vars: false });
     await expect(assertWorkersBuildArtifact(artifact, 'daoyuan-app'))
-      .rejects.toThrow('Generated Test Workers Builds configuration is invalid');
+      .rejects.toMatchObject({
+        message: 'Generated Test Workers Builds configuration is invalid',
+        cause: { issues: [{ path: ['keep_vars'] }] },
+      });
+    await writeFile(join(projectRoot, 'dist/server/wrangler.json'), '{"name": ');
+    await expect(assertWorkersBuildArtifact(artifact, 'daoyuan-app')).rejects.toThrow(/is invalid: \w+ at offset \d+$/u);
   });
 
   it('publishes the generated configuration and keeps dashboard variables', () => {

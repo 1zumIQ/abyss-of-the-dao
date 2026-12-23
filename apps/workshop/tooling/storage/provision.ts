@@ -28,9 +28,10 @@ export async function workshopCloudflareCredentials(
     file = await readCloudflareEnvironment(context.workspaceRoot, target, {
       [DEPLOYMENT_ENV_FILE]: context.environment[DEPLOYMENT_ENV_FILE],
     });
-  } catch {
+  } catch (cause) {
     throw blocked(`${DEPLOYMENT_ENV_FILE} names an unreadable Cloudflare environment file`, {
       missing: [DEPLOYMENT_ENV_FILE],
+      cause,
     });
   }
   return resolveCloudflareAccountCredentials(

@@ -63,6 +63,7 @@ export function getServerCatalogSearchProvider(
   identity: CatalogSearchIdentity,
   expectedKeys: readonly string[],
   request?: Request,
+  onDegrade?: (error: unknown) => void,
 ): Promise<ArtifactSearchProvider> {
   const { sourceVersion, scope } = identity;
   return runPromise(portStep(() => assets.loadSearchRevision(sourceVersion, request)).pipe(
@@ -70,6 +71,7 @@ export function getServerCatalogSearchProvider(
       cacheNamespace: 'server', identity, expectedKeys,
       revision,
       policy: catalogSearchArtifactPolicy,
+      ...(onDegrade === undefined ? {} : { onDegrade }),
       resources: {
         loadManifest: () => runPromise(portStep(() => assets.loadManifest(sourceVersion, request)).pipe(
           Effect.map(({ manifest }) => manifest),

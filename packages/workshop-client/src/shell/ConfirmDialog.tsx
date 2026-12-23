@@ -29,6 +29,8 @@ export interface ConfirmDialogProps {
   children?: ReactNode;
   /** Failure of the confirmed action, shown inside the dialog so it can be read before retrying or cancelling. */
   error?: string | null;
+  /** The failure's copyable report, shown under `error`. */
+  errorDetails?: ReactNode;
   onConfirm: () => void;
   onCloseAutoFocus?: ComponentProps<
     typeof WorkshopModalContent
@@ -50,6 +52,7 @@ export function ConfirmDialog({
   busy = false,
   children = null,
   error = null,
+  errorDetails = null,
   onConfirm,
   onCloseAutoFocus,
 }: ConfirmDialogProps) {
@@ -67,6 +70,7 @@ export function ConfirmDialog({
           <WorkshopOverlayBody>
             {children}
             {error ? <p className="m-0 text-sm text-destructive break-words [overflow-wrap:anywhere]" role="alert">{error}</p> : null}
+            {error ? errorDetails : null}
           </WorkshopOverlayBody>
         ) : null}
         <WorkshopOverlayFooter>

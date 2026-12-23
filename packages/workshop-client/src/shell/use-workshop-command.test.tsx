@@ -4,6 +4,9 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { noteWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
+
 import { WorkshopMutationError } from './client-http';
 import { useWorkshopClientRequestId, useWorkshopCommand } from './use-workshop-command';
 
@@ -14,6 +17,13 @@ function renderCommand(options: Readonly<{ disabled?: boolean; refreshProjection
     refreshProjections,
   }), { initialProps: { disabled: options.disabled } });
   return { hook, refreshProjections };
+}
+
+/** A projection read its client filed, as every reload of Workshop data fails. */
+function failedRead(): WorkshopDataError {
+  const error = new WorkshopDataError('http-status', 'Projection unavailable', 503);
+  noteWorkshopClientFailure(error, { subsystem: 'review', operation: 'get_submission' });
+  return error;
 }
 
 describe('useWorkshopCommand', () => {
@@ -39,20 +49,26 @@ describe('useWorkshopCommand', () => {
   });
 
   it('marks a committed command stale when its refresh fails, and reloads it', async () => {
+    const unavailable = failedRead();
     const { hook, refreshProjections } = renderCommand({
-      refreshProjections: async () => { throw new Error('Projection unavailable'); },
+      refreshProjections: async () => { throw unavailable; },
     });
 
     await act(async () => { await hook.result.current.submit('approve', async () => undefined); });
-    expect(hook.result.current.state).toMatchObject({ status: 'committed', projection: 'stale', refreshing: false });
+    expect(hook.result.current.state).toMatchObject({
+      status: 'committed', projection: 'stale', refreshing: false, refreshError: unavailable,
+    });
 
     refreshProjections.mockResolvedValueOnce(undefined);
     await act(() => hook.result.current.reloadCommitted());
-    expect(hook.result.current.state).toMatchObject({ status: 'committed', projection: 'reloaded', refreshing: false });
+    expect(hook.result.current.state).toEqual({
+      status: 'committed', action: 'approve', projection: 'reloaded', refreshing: false,
+    });
 
-    refreshProjections.mockRejectedValueOnce(new Error('Projection unavailable'));
+    const laterFailure = failedRead();
+    refreshProjections.mockRejectedValueOnce(laterFailure);
     await act(() => hook.result.current.reloadCommitted());
-    expect(hook.result.current.state).toMatchObject({ status: 'committed', projection: 'stale' });
+    expect(hook.result.current.state).toMatchObject({ status: 'committed', projection: 'stale', refreshError: laterFailure });
   });
 
   it('sends nothing while disabled or while a command is in flight', async () => {

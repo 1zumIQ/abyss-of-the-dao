@@ -283,7 +283,7 @@ export function Header({
             {...(auth.dialog.kind === 'consumer'
               ? {
                   consumerPolicyId: auth.dialog.consumerPolicyId,
-                  initialErrorKey: auth.dialog.initialErrorKey,
+                  initialError: auth.dialog.initialError,
                   onConsumerAuthorized: auth.completeConsumerAuthorization,
                 }
               : {})}

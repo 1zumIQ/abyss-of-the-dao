@@ -454,7 +454,7 @@ describe('publication asset work', () => {
     const ledger = ledgerPersistence(task, { reusable: false });
     const blobs = blobPlatform();
     const decoder = imageDecoder(async () => {
-      throw new PublicationImageVerificationError();
+      throw new PublicationImageVerificationError('digest_mismatch');
     });
     const { service } = stepService(ledger.persistence, blobs, decoder.verifyImage);
 

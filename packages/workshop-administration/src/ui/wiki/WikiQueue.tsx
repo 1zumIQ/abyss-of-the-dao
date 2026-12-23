@@ -26,7 +26,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
+import { AdministrationNotice, reloadedAdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
 import { useAdministrationMutation } from '../actions/administration-mutation';
 import { useModerationReasonAction } from '../actions/moderation-reason-action';
 import { ModerationReasonDialog } from '../actions/moderation-reason-dialog';
@@ -143,9 +143,11 @@ export function WikiQueue({
       ));
       if (outcome.status === 'committed') {
         select(new Set());
-        setNotice((yield* awaitPort(outcome.reloaded))
-          ? { tone: 'success', text: selectMessage(messages, 'queue.reviewed', { count: number(outcome.value) }) }
-          : { tone: 'error', text: selectMessage(messages, 'queue.reloadFailed') });
+        setNotice(reloadedAdministrationNotice(
+          yield* awaitPort(outcome.reloaded),
+          { tone: 'success', text: selectMessage(messages, 'queue.reviewed', { count: number(outcome.value) }) },
+          { reloadFailed: selectMessage(messages, 'queue.reloadFailed'), report: WIKI_BULK_ACTION_REPORT },
+        ));
       } else if (outcome.status !== 'ignored') {
         setNotice({ tone: 'error', text: selectMessage(messages, 'queue.reviewFailed'), error: outcome.error });
       }

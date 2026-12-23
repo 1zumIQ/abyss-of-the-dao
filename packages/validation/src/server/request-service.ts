@@ -87,7 +87,7 @@ export function createWorkshopValidationRequestService<Transaction>(
     command: SubmitDraftCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
   ): Effect.fn.Return<SubmitDraftOutcomeV1, unknown> {
-    const mutation = yield* awaitPort(runCommittedWorkshopMutation(
+    const mutation = yield* portStep(() => runCommittedWorkshopMutation(
       requestIdentity,
       request,
       (actor, transaction) => validation.promoteValidatedSubmission(actor, transaction, command),
@@ -116,7 +116,6 @@ export function createWorkshopValidationRequestService<Transaction>(
     ): Effect.fn.Return<SubmitDraftOutcomeV1, unknown> {
       // Exact awaiting_review replays return here without trying to validate a frozen Draft.
       const replayed = yield* submitOnce(request, command, environment).pipe(
-        Effect.catchDefect(Effect.fail),
         Effect.catchIf(
           (error) => error instanceof WorkshopValidationError
             && (error.code === 'VALIDATION_RUN_STALE' || error.code === 'VALIDATION_BLOCKED'),

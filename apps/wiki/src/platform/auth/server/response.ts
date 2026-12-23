@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server';
 import {
   createWikiProviderCacheHeaders,
 } from '#wiki/provider/cache-headers';
+import { readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 
 export const AUTH_NO_STORE_HEADERS: Readonly<Record<string, string>> = Object.freeze({
@@ -43,6 +44,8 @@ export function authServiceUnavailable(failureId?: string): Response {
 }
 
 /** Records an unexpected Auth route failure and returns the ID for its response header. */
-export function logAuthRequestFailure(operation: string, stage: string, error: unknown): string {
-  return logWikiServerFailure({ event: 'auth_request_failure', operation, stage }, error);
+export function logAuthRequestFailure(operation: string, stage: string, request: Request, error: unknown): string {
+  return logWikiServerFailure({
+    event: 'auth_request_failure', operation, stage, rayId: readRayIdHeader(request.headers) ?? undefined,
+  }, error);
 }
