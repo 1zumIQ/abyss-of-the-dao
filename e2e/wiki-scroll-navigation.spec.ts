@@ -480,6 +480,8 @@ test('opening and closing a route modal does not leak the gallery scroll into ch
   await expect(routeModal(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/v53$/u);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1_000);
+  // The closing modal holds the restored scroll position until its background has painted.
+  await waitForSettledPage(page);
 
   // Changelog push truncates the modal forward entry without growing history.length.
   // The Navigation API still identifies a new entry, which resets scroll to the top.
