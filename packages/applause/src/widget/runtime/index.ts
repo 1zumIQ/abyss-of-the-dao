@@ -650,19 +650,24 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     this.passiveRetryAt = this.timers.now() + PASSIVE_FAILURE_COOLDOWN_MS;
     this.releaseActive(false);
     this.teardownFrame();
+    // The widget has no remote reporter; the console keeps evidence for hosts
+    // that do not listen to `daoyuan-applause-error`, and for a prewarm, which
+    // raises no event because the visitor did not ask for it. A region the
+    // prewarm finds denied is an answer rather than a failure.
+    if (!passive || !isRegionalDenialConfirmed(this.surfaceWindow, this.appOrigin)) {
+      console.warn(`[daoyuan-applause] ${message}`, {
+        code,
+        retryable,
+        ...(passive ? { prewarm: true } : {}),
+        appOrigin: this.appOrigin,
+        ...evidence,
+      });
+    }
     if (passive) {
       this.setState('idle');
       return;
     }
     this.setState('error');
-    // The widget has no remote reporter; the console keeps evidence for hosts
-    // that do not listen to `daoyuan-applause-error`.
-    console.warn(`[daoyuan-applause] ${message}`, {
-      code,
-      retryable,
-      appOrigin: this.appOrigin,
-      ...evidence,
-    });
     for (const element of this.liveElements()) {
       element.reportError('runtime', code, message, retryable, evidence);
     }
@@ -819,6 +824,7 @@ function viewportOffset(
       currentWindow = parentWindow;
     }
   } catch {
+    // A cross-origin parent hides its frame: the offset cannot be known.
     return undefined;
   }
 
@@ -840,6 +846,7 @@ function collectSourceWindows(sourceWindow: Window, surfaceWindow: Window): Wind
       currentWindow = parentWindow;
     }
   } catch {
+    // A cross-origin parent ends the chain before the surface window.
     return [];
   }
 

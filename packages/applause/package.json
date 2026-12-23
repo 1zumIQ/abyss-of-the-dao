@@ -22,7 +22,6 @@
     "./embed/applause-embed.css": "./src/embed/applause-embed.css",
     "./protocol": "./src/protocol/index.ts",
     "./rank-badge": "./src/rank-badge/ApplauseRankBadge.tsx",
-    "./server/expiry-cache": "./src/server/expiry-cache.ts",
     "./server/featured-top": "./src/server/featured-top.ts",
     "./server/http": "./src/server/http/index.ts",
     "./server/ranking-cache": "./src/server/ranking-cache.ts",

@@ -12,6 +12,7 @@ import {
   APPLAUSE_SCHEMA_VERSION,
   applausePostRequestCodec,
   applausePostResponseCodec,
+  encodeApplauseErrorResponse,
 } from '@daoyuan/applause/protocol';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
@@ -28,6 +29,8 @@ import { APPLAUSE_AUTH_REQUIRED_EVENT } from './auth-events';
 const clocks: TestRunner[] = [];
 
 beforeEach(() => {
+  // Requests that fail here leave their local console line; one test reads it.
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   window.sessionStorage.clear();
 });
 
@@ -322,6 +325,37 @@ function installSuccessfulApi(env: FakeClientEnvironment, initialWeek = 10) {
 }
 
 describe('ApplauseStore', () => {
+  it('names a refused, an undecodable and a lost request on the console, and raises a bug', async () => {
+    const env = new FakeClientEnvironment();
+    const store = new ApplauseStore(env.value);
+    const warned = () => vi.mocked(console.warn).mock.calls.map(([, facts]) => facts as unknown);
+    const bug = new TypeError('broken header');
+    const broken = jsonResponse({});
+    Object.defineProperty(broken, 'status', { get: () => { throw bug; } });
+    const reported = vi.fn();
+    vi.stubGlobal('reportError', reported);
+
+    env.fetchMock.mockResolvedValueOnce(jsonResponse(encodeApplauseErrorResponse('SERVICE_UNAVAILABLE', 60), 503, {
+      'cf-ray': '8f0123456789abcd-NRT',
+    }));
+    await store.ensureRankings();
+    await env.advance(60_000);
+    env.fetchMock.mockResolvedValueOnce(jsonResponse({ schemaVersion: 99 }));
+    await store.ensureRankings();
+    env.fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await store.ensureRankings();
+    env.fetchMock.mockResolvedValueOnce(broken);
+    await store.ensureRankings();
+    await env.flush();
+
+    expect(warned()).toEqual([
+      { stage: 'response', status: 503, reason: 'http-status', code: 'SERVICE_UNAVAILABLE', requestId: '8f0123456789abcd-NRT' },
+      { stage: 'response', status: 200, reason: 'response-incompatible', requestId: null },
+      { stage: 'request' },
+    ]);
+    expect(reported).toHaveBeenCalledExactlyOnceWith(bug);
+  });
+
 
   it.each([
     ['weekly', 'weeklyRankingsFailed'],

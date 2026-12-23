@@ -8,7 +8,7 @@ import {
   type ApplauseIncrement,
   type ApplausePeriods,
 } from '@daoyuan/applause/domain';
-import { APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION } from './contracts';
+import { APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION, APPLAUSE_SCRIPT_FAILURE_REASONS } from './contracts';
 
 const safePositiveIntegerSchema = z.number().int().safe().positive();
 const safeNonNegativeIntegerSchema = z.number().int().safe().nonnegative();
@@ -38,8 +38,12 @@ const applauseScriptQuotaSchema = z.object({
   }
 });
 
+const failureResultSchema = z.object({
+  kind: z.literal('failure'),
+  reason: z.enum(APPLAUSE_SCRIPT_FAILURE_REASONS),
+});
 const writeResultDataSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('failure') }),
+  failureResultSchema,
   z.object({ kind: z.literal('global-rate-limited'), retryAfterMs: safePositiveIntegerSchema }),
   z.object({ kind: z.literal('quota-rate-limited'), quota: applauseScriptQuotaSchema }),
   z.object({
@@ -51,7 +55,7 @@ const writeResultDataSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 const quotaResultDataSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('failure') }),
+  failureResultSchema,
   z.object({ kind: z.literal('ok'), quota: applauseScriptQuotaSchema }),
 ]);
 
@@ -81,6 +85,7 @@ function parseJsonResult(value: unknown): unknown {
   try {
     return JSON.parse(value) as unknown;
   } catch {
+    // The result schema refuses text that is not JSON.
     return value;
   }
 }

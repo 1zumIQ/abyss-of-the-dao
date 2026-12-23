@@ -812,7 +812,7 @@ describe('regional applause prewarm', () => {
     expect(postedHostMessages(postMessage)).toEqual([]);
   });
 
-  it('retains a quiet passive failure across replacement of the last button until cooldown expires', async () => {
+  it('retains a passive failure that raised no event across replacement of the last button until cooldown expires', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const button = mountButton();
     const frame = await getRuntimeFrame();
@@ -825,7 +825,7 @@ describe('regional applause prewarm', () => {
     expect(frame.isConnected).toBe(false);
     expect(document.querySelector(runtimeSelector)).toBeNull();
     expect(errors).not.toHaveBeenCalled();
-    expect(warn).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({ code: 'ready-timeout', prewarm: true }));
     replacement.remove();
     clock.advance(15_001);
     mountButton();
