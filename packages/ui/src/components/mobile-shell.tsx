@@ -195,6 +195,8 @@ export type MobileShellStatusRegistration = {
   action?: {
     label: ReactNode;
     ariaLabel?: string;
+    /** The command is running: it ignores presses but stays in place, so keyboard focus is not lost. */
+    pending?: boolean;
     onSelect: () => void;
   };
 };
@@ -814,7 +816,8 @@ function MobileStatusLine({ items }: { items: readonly MobileShellStatusRegistra
               type="button"
               className="c-mobile-topbar__status-action"
               aria-label={item.action.ariaLabel}
-              onClick={item.action.onSelect}
+              aria-disabled={item.action.pending || undefined}
+              onClick={item.action.pending ? undefined : item.action.onSelect}
             >
               {item.action.label}
             </button>

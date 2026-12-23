@@ -27,8 +27,8 @@ export function DirectoryRankingStatus({ ranking }: Readonly<{ ranking: Director
           indicator
           label={t(blocked.reason.title)}
           tone="warning"
-          action={blocked.action && !blocked.retrying
-            ? { label: t(blocked.action.label), onSelect: blocked.action.onSelect }
+          action={blocked.action
+            ? { label: t(blocked.action.label), pending: blocked.retrying, onSelect: blocked.action.onSelect }
             : undefined}
         />
       ) : null}

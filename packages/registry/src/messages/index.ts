@@ -57,7 +57,7 @@ export const registryMessages = defineMessages({
     the_public_directory_is_empty: "No works yet",
     the_first_approved_and_published_version_will_appear_here: "Published works will appear here.",
     preparing_the_full_directory_you_can_browse_with_another_sort_order: "Loading this sort. Try another sort meanwhile.",
-    loading_download_counts: "Loading download counts…",
+    loading_download_counts: "Loading counts…",
     no_matching_content: "No matching works",
     try_shorter_keywords_or_clear_filters_to_view_all_content: "Try shorter keywords, or clear filters to see every work.",
     the_directory_keeps_its_default_order: "The directory keeps its default order.",
