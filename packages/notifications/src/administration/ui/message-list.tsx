@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import useSWR from 'swr';
 import { ChevronDown, Copy, Inbox, PanelRightOpen, Pencil, Undo2 } from 'lucide-react';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import {
@@ -62,11 +62,12 @@ function ChipFilter<Value extends string>({ label, value, options, onChange }: R
   options: readonly Readonly<{ value: Value; label: string }>[];
   onChange(value: Value): void;
 }>) {
+  const { locale } = useLocale();
   const current = options.find((option) => option.value === value) ?? options[0];
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>
       <button className="c-admin-chip" data-active={value !== options[0]?.value} type="button">
-        {label}: <span>{current?.label}</span><ChevronDown aria-hidden="true" />
+        {label}{locale === 'zh' ? '：' : ': '}<span>{current?.label}</span><ChevronDown aria-hidden="true" />
       </button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="start" collisionPadding={12}>
@@ -234,7 +235,7 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
 
   /** `count` is null for a whole send, whose size the row does not know. */
   function askRetract(target: RetractNotificationsCommand['target'], count: number | null) {
-    retraction.ask({ target, heading: count === null ? copy('retractBatchHeading') : copy('retractHeading', { count: number(count) }) });
+    retraction.ask({ target, heading: count === null ? copy('retractBatchHeading') : count === 1 ? copy('retractHeadingOne') : copy('retractHeading', { count: number(count) }) });
   }
 
   return <ListState
@@ -274,7 +275,7 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
           onChange={(value) => url.update({ read: value === 'any' ? null : value })}
         />
         <AdministrationCount>{copy(
-          narrowed ? 'shown' : filter.sent === 'all' ? 'personalTotal' : `sentWindow.${filter.sent}`,
+          narrowed ? 'shown' : filter.sent === 'all' ? (data.total === 1 ? 'personalTotalOne' : 'personalTotal') : `sentWindow.${filter.sent}`,
           { count: number(data.total) },
         )}</AdministrationCount>
       </AdministrationToolbar>

@@ -3,7 +3,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 export const modalMessages = defineMessages({
   en: {
     closePreview: 'Close preview', closeDetails: 'Close details', readBody: 'Read content',
-    readEntry: 'Read entry', hideEntry: 'Hide entry',
+    readEntry: 'Show content', hideEntry: 'Hide content',
     previewLarge: 'Preview {name} at full size', imageGroups: 'Image groups',
     previousImage: 'Previous image', nextImage: 'Next image', chooseImage: 'Choose image',
     imageNumber: 'Image {index}', imagePreview: '{name} image preview',

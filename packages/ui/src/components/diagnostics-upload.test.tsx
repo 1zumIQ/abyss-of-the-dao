@@ -31,7 +31,7 @@ function describedBy(element: HTMLElement): string {
 function renderSwitch(upload: () => Promise<DiagnosticsUploadOutcome>) {
   render(<DiagnosticsDisclosure report={report}><DiagnosticsUploadSwitch upload={upload} /></DiagnosticsDisclosure>);
   fireEvent.click(screen.getByText('Diagnostics', { selector: 'summary' }));
-  return screen.getByRole('switch', { name: 'Diagnostics' });
+  return screen.getByRole('switch', { name: 'Auto-send error reports' });
 }
 
 beforeEach(() => {
@@ -132,7 +132,7 @@ describe('failure upload switch', () => {
   it('offers the switch and sends the failure in view when the deployment can send', async () => {
     const upload = vi.fn(async (): Promise<DiagnosticsUploadOutcome> => 'sent');
     render(<DiagnosticsUploadAvailability available><FailureUploadSwitch upload={upload} /></DiagnosticsUploadAvailability>);
-    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Diagnostics' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Auto-send error reports' })); });
     expect(upload).toHaveBeenCalledOnce();
     expect(readErrorReportingPreference().enabled).toBe(true);
   });

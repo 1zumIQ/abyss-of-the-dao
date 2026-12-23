@@ -130,7 +130,7 @@ describe('notification authoring', () => {
     await user.click(screen.getByRole('textbox', { name: t('body') }));
     await user.paste('Keep this message for the recipient.');
     await pickRecipient();
-    fireEvent.click(screen.getByRole('button', { name: t('sendToPeople', { count: '1' }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('sendToPerson') }));
     await screen.findByRole('button', { name: t('retry') });
     expect(screen.getByLabelText(t('notificationTitle'))).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: t('retry') }));
@@ -156,7 +156,7 @@ describe('notification authoring', () => {
     render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
     fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Personal update' } });
     await pickRecipient();
-    fireEvent.click(screen.getByRole('button', { name: t('sendToPeople', { count: '1' }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('sendToPerson') }));
     await screen.findByRole('alert');
     expect(screen.queryByRole('button', { name: t('loadCurrent') })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: t('retry') }));
@@ -190,7 +190,7 @@ describe('notification authoring', () => {
 
     onSaved.mockClear();
     render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
-    const forms = screen.getAllByRole('radio', { name: /Everyone with a role/u });
+    const forms = screen.getAllByRole('radio', { name: /By role/u });
     fireEvent.click(forms.at(-1)!);
     fireEvent.click(await screen.findByRole('button', { name: 'Administrators · 1' }));
     fireEvent.change(screen.getAllByLabelText(t('notificationTitle')).at(-1)!, { target: { value: 'For admins' } });
@@ -229,7 +229,7 @@ describe('notification authoring', () => {
     fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Hello' } });
     fireEvent.click(screen.getByRole('button', { name: t('publishAnnouncement') }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/couldn’t confirm publishing/i);
+    expect(alert).toHaveTextContent(/couldn’t confirm sending/i);
     fireEvent.click(within(alert).getByText('Diagnostics'));
     const report = within(alert).getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
     expect(report.textContent?.split('\n')).toEqual(expect.arrayContaining([

@@ -131,7 +131,7 @@ describe('notification management', () => {
     expect(rows.map((row) => within(row).getAllByRole('cell')[0]!.textContent)).toEqual([`${notification.title}Edited`, `${poll.title}by 白泽`]);
     expect(within(rows[1]!).getByText(/2 polls · open until/u)).toBeVisible();
     expect(within(rows[0]!).getByText(t('pollsNone'))).toBeVisible();
-    expect(within(rows[0]!).getByText(/Not counted/u)).toBeInTheDocument();
+    expect(within(rows[0]!).getByText(/Not tracked/u)).toBeInTheDocument();
     const tabList = screen.getByRole('navigation', { name: t('tabs') });
     expect(within(tabList).getByRole('button', { name: /Announcements\s*12/u })).toHaveAttribute('aria-current', 'page');
     expect(within(tabList).getByRole('button', { name: /Personal\s*18,406/u })).toBeVisible();
