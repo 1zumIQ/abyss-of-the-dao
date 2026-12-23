@@ -154,6 +154,7 @@ describe('ConfigurationPageWorkbench on the desktop', () => {
       detail: 'tavern.line.saving',
     },
     { session: 'prepared', tavern: { bridge: ready(true), operation: { status: 'prepared' as const, preview: planned } }, hasCard: true, title: 'tavern.line.read', detail: 'tavern.line.prepared' },
+    { session: 'failed', tavern: { bridge: { status: 'failed' as const, reason: 'bridge-unavailable' as const, failure: {} } }, hasCard: false, title: 'tavern.line.failed', detail: 'tavern.line.failedDetail' },
     { session: 'expired', tavern: { bridge: { status: 'invalidated' as const, reason: 'closed' as const, dismissible: true } }, hasCard: true, title: 'tavern.line.expired', detail: 'tavern.line.expiredDetail' },
   ] as const)('words the Tavern line while the session is $session', ({ tavern, hasCard, title, detail }) => {
     render(<TavernTaskLine preview={createPreview(tavern as Partial<WorkshopPreviewContextValue['tavern']>, hasCard)} />);

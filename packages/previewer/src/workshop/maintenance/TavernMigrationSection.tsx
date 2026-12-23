@@ -1,7 +1,6 @@
 'use client';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import * as Effect from 'effect/Effect';
 import {
   workshopTavernOwnerConcernsCurrentCard,
   type WorkshopTavernInstallationInspectionV1,
@@ -9,6 +8,7 @@ import {
   type WorkshopTavernInstallationStatusV1,
   type WorkshopTavernMaintenanceRepairV1,
   type WorkshopTavernMaintenanceSummaryV1,
+  type WorkshopTavernResetGap,
   type WorkshopTavernResetSummary,
   type WorkshopTavernGlobalResetSummaryV1,
 } from '@daoyuan/domain/tavern';
@@ -33,7 +33,6 @@ import { FailureUploadSwitch } from '@daoyuan/ui/diagnostics-upload';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Notice } from '@daoyuan/ui/notice';
 import { useRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
-import { runPromise } from '@daoyuan/effect-kit/run';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
@@ -131,7 +130,8 @@ function formatPreparedSummary(
         failures: summary.failures,
       });
     }
-    const key = summary.coreRestoreAvailable ? 'reset.summary' : 'reset.summaryWithoutCore';
+    // Only a host before v14 leaves out why the core stays; a later one names it as a gap.
+    const key = summary.coreRestoreAvailable || summary.gaps !== undefined ? 'reset.summary' : 'reset.summaryWithoutCore';
     return t(key, {
       worldbooks: summary.worldbooks,
       restored: summary.coreWorldbookEntries + summary.coreRegexes + summary.coreScripts,
@@ -689,6 +689,19 @@ function KeptWorldbooks({
   );
 }
 
+/** What a prepared reset cannot include, so an incomplete plan never reads as a complete one. */
+function ResetGaps({ gaps, t }: Readonly<{ gaps: readonly WorkshopTavernResetGap[]; t: Translate }>) {
+  const label = useId();
+  return (
+    <>
+      <p className={styles.intro} id={label}>{t('reset.gaps')}</p>
+      <ul aria-labelledby={label} className={styles.keptNames}>
+        {gaps.map((gap) => <li key={gap}>{t(`reset.gap.${gap}`)}</li>)}
+      </ul>
+    </>
+  );
+}
+
 function GlobalResetView({
   busy,
   onReset,
@@ -774,6 +787,18 @@ export function TavernMigrationSection({
   const doctor = useMemo(() => (inspection === null ? null : buildWorkshopDoctorModel(inspection)), [inspection]);
   const sources = useMemo(() => inspection === null ? [] : buildWorkshopMigrationSources(inspection), [inspection]);
 
+  if ('failure' in bridge) {
+    return (
+      <Notice
+        action={<CopyDiagnosticsButton report={formatWorkshopLocalPreviewFailureDetails([bridge.failure])} />}
+        role="alert"
+        tone="error"
+      >
+        {t('connection.failed')}
+        <FailureUploadSwitch upload={bridge.failure.upload} />
+      </Notice>
+    );
+  }
   if (bridge.status !== 'ready') {
     return (
       <Notice tone="info">
@@ -800,8 +825,8 @@ export function TavernMigrationSection({
   const activeView = visibleViews.includes(view) ? view : 'installations';
   const progress = phaseText(state, t);
   const reset = inspection === null ? null : presentWorkshopReset(inspection, null);
-  const keptByReset = inspection !== null && pending !== null && 'worldbookNames' in pending.prepared.summary
-    ? presentWorkshopReset(inspection, pending.prepared.summary).kept : [];
+  const preparedReset = pending !== null && 'worldbookNames' in pending.prepared.summary ? pending.prepared.summary : null;
+  const keptByReset = inspection === null || preparedReset === null ? [] : presentWorkshopReset(inspection, preparedReset).kept;
   const counts: Readonly<Record<View, number | null>> = {
     installations: inspection?.records.length ?? null,
     doctor: inspection === null || doctor === null ? null : problemCount(inspection, doctor),
@@ -886,21 +911,10 @@ export function TavernMigrationSection({
             <ResetView
               busy={busy}
               inspection={inspection}
-              prepared={pending?.intent.kind === 'reset' && 'worldbookNames' in pending.prepared.summary
-                ? pending.prepared.summary
-                : null}
-              onReset={() => {
-                const manifest = readCurrentCardManifest === undefined
-                  ? Effect.succeed(undefined)
-                  : Effect.tryPromise({
-                    try: () => readCurrentCardManifest(inspection.currentCard.displayName),
-                    catch: (cause) => cause,
-                  }).pipe(
-                    // A missing Registry read must leave Reset available for artifact cleanup.
-                    Effect.catch(() => Effect.succeed(undefined)),
-                  );
-                void runPromise(manifest.pipe(Effect.flatMap((value) => Effect.promise(() => store.prepareReset(value)))));
-              }}
+              prepared={preparedReset}
+              onReset={() => void store.prepareReset(readCurrentCardManifest === undefined
+                ? undefined
+                : () => readCurrentCardManifest(inspection.currentCard.displayName))}
               t={t}
             />
           ) : null}
@@ -957,6 +971,7 @@ export function TavernMigrationSection({
           irreversibility: t('reset.irreversible'),
         }}
       >
+        {preparedReset?.gaps === undefined ? null : <ResetGaps gaps={preparedReset.gaps} t={t} />}
         {keptByReset.length === 0 ? null : <KeptWorldbooks records={keptByReset} t={t} />}
       </HighRiskConfirmDialog>
       <HighRiskConfirmDialog

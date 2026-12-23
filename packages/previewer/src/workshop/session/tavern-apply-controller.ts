@@ -28,11 +28,15 @@ import type {
 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import {
   reportWorkshopTavernActionFailure,
+  reportWorkshopTavernClientFailure,
   type WorkshopLocalPreviewFailureDetails,
 } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 import { isSameBridgeSession, type WorkshopTavernBridgeSession } from '@daoyuan/previewer/workshop/client/bridge-session';
 import { settleBeforeAbort } from '@daoyuan/previewer/workshop/client/settle-before-abort';
-import { loadWorkshopTavernBridge } from '@daoyuan/previewer/workshop/client/tavern-bridge-startup';
+import {
+  loadWorkshopTavernBridge,
+  reportWorkshopTavernBridgeStartupFailure,
+} from '@daoyuan/previewer/workshop/client/tavern-bridge-startup';
 import type { WorkshopPreviewSession } from '@daoyuan/previewer/workshop/client/session';
 import {
   WorkshopPreviewActionSupersededError,
@@ -185,10 +189,23 @@ export class WorkshopTavernApplyController<
     this.#host.publish(this.#state);
   }
 
-  activateBridge(
-    operation?: WorkshopTavernBridgeOperation,
-  ): Promise<void> {
-    return runPromise(this.#activateBridge(operation));
+  /**
+   * Starts the bridge outside any action, so its failure is reported here, told
+   * to the Tavern host and kept as the bridge state. It still rejects with that
+   * failure for a caller that has its own to show.
+   */
+  activateBridge(): Promise<void> {
+    return runPromise(this.#activateBridge().pipe(
+      failWithRecordedDefects,
+      Effect.tapError((error) => Effect.sync(() => {
+        const failure = reportWorkshopTavernClientFailure(error, 'bridge_activation');
+        // A module that did not load told the host so already; the first reason stands.
+        reportWorkshopTavernBridgeStartupFailure('bridge-activation-failed');
+        if (this.#host.isActive()) {
+          this.#setBridgeState(Object.freeze({ status: 'failed', reason: 'bridge-unavailable', failure }));
+        }
+      })),
+    ));
   }
 
   #activateBridge(
@@ -394,7 +411,7 @@ export class WorkshopTavernApplyController<
       return Effect.gen({ self: this }, function* () {
         const [session] = yield* awaitPort(Promise.all([
           this.#host.getSession(),
-          this.activateBridge('capture'),
+          runPromise(this.#activateBridge('capture')),
           runPromise(this.#requireCancellations(cancellations)),
         ]));
         const bridge = this.#bridgeClient;
@@ -495,7 +512,7 @@ export class WorkshopTavernApplyController<
           { createWorkshopTavernApplyPreparation, downloadWorkshopArtifacts },
         ] = yield* settleBeforeTavernPreparationAbort(Promise.all([
           this.#host.getSession(),
-          this.activateBridge('prepare'),
+          runPromise(this.#activateBridge('prepare')),
           runPromise(importClientModule(
             'tavern_apply_client',
             () => import('@daoyuan/previewer/workshop/client/tavern-apply-client'),

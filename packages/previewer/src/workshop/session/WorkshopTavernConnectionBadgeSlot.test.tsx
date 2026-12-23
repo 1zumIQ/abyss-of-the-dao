@@ -161,7 +161,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
   it.each([
     [{ status: 'connecting' }, 'Connecting'],
     [{ status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true }, 'Connected'],
-    [{ status: 'failed', reason: 'controller-incompatible' }, 'Connection failed'],
+    [{ status: 'failed', reason: 'controller-incompatible', failure: {} }, 'Connection failed'],
     [{ status: 'invalidated', reason: 'closed', dismissible: true }, 'Connection expired'],
   ] satisfies ReadonlyArray<readonly [WorkshopTavernBridgeState, string]>)(
     'shows the %o bridge state in embed mode',

@@ -5,7 +5,7 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode, type ComponentProps, type ReactNode } from 'react';
 import { usePackageInstallationState } from './usePackageInstallationState';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { workshopTavernImportSettledCodec } from '@daoyuan/domain/tavern';
 import { uiMessages } from '@daoyuan/ui/messages';
@@ -1639,6 +1639,31 @@ describe('Workshop preview Tavern failures', () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).not.toHaveTextContent(privateDetail);
     expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(expect.any(Error), tavernReportContext);
+  });
+
+  it('reports a bridge that cannot start once, tells the host and keeps the failure as the bridge state', async () => {
+    const postMessage = vi.fn();
+    const parent = vi.spyOn(window, 'parent', 'get').mockReturnValue({ postMessage } as unknown as Window);
+    onTestFinished(() => parent.mockRestore());
+    const failure = new TypeError('Listener registration failed');
+    tavernBridge.client.connect.mockImplementationOnce(() => { throw failure; });
+    renderTavernPreview();
+
+    await act(async () => {
+      await expect(preview().actions.activateTavernBridge()).rejects.toBe(failure);
+    });
+
+    expect(preview().tavern.bridge).toMatchObject({
+      status: 'failed',
+      reason: 'bridge-unavailable',
+      failure: { operation: 'bridge_activation', failureId: expect.any(String) },
+    });
+    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledExactlyOnceWith(
+      failure, expect.objectContaining({ operation: 'bridge_activation' }),
+    );
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ data: expect.objectContaining({ type: 'startup-failed', reason: 'bridge-activation-failed' }) }), '*',
+    );
   });
 
   it('stores known Tavern prepare failures for picker projection', async () => {

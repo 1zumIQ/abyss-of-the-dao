@@ -46,6 +46,7 @@ import {
 import {
   reportWorkshopTavernClientFailure,
   WorkshopTavernClientRuntimeError,
+  type WorkshopLocalPreviewFailureDetails,
   type WorkshopTavernClientFailureOperation,
 } from './tavern-diagnostics';
 import {
@@ -72,7 +73,9 @@ export type WorkshopTavernBridgeState =
   }>
   | Readonly<{
     status: 'failed';
-    reason: 'controller-incompatible';
+    /** `bridge-unavailable` when this page could not start its bridge at all. */
+    reason: 'controller-incompatible' | 'bridge-unavailable';
+    failure: WorkshopLocalPreviewFailureDetails;
   }>
   | Readonly<{
     status: 'invalidated';
@@ -80,9 +83,14 @@ export type WorkshopTavernBridgeState =
       | 'apply-outcome-unknown'
       | 'character-changed'
       | 'closed'
-      | 'reloaded'
-      | 'protocol';
+      | 'reloaded';
     dismissible: boolean;
+  }>
+  | Readonly<{
+    status: 'invalidated';
+    reason: 'protocol';
+    dismissible: boolean;
+    failure: WorkshopLocalPreviewFailureDetails;
   }>;
 
 export type WorkshopTavernBridgeClient = Readonly<{
@@ -287,6 +295,12 @@ function namesWorkshopHost(message: unknown): boolean {
     && 'source' in data && data.source === WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE;
 }
 
+function isSameBridgeState(left: WorkshopTavernBridgeState, right: WorkshopTavernBridgeState): boolean {
+  return Object.keys({ ...left, ...right }).every((key) => (
+    Object.is(Reflect.get(left, key), Reflect.get(right, key))
+  ));
+}
+
 function randomBridgeId(prefix: 'action' | 'document'): string {
   const bytes = new Uint8Array(18);
   globalThis.crypto.getRandomValues(bytes);
@@ -332,7 +346,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   let parentOrigin: string | null = null;
   let applyOutcomeUnknown = false;
   let modalControl: ModalControl | null = null;
-  let connectionFailureReported = false;
+  /** Whether the connection being awaited was offered without exactly one port. */
+  let malformedOffer = false;
+  /** The first failure since the last working connection: the one a closed bridge shows. */
+  let connectionFailure: WorkshopLocalPreviewFailureDetails | null = null;
   let deferredInvalidation: DeferredSessionInvalidation | null = null;
   let consumedApplyTerminal: ConsumedApplyTerminal | null = null;
   let stopReportingPreferenceSubscription: (() => void) | null = null;
@@ -392,37 +409,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   }
 
   function publish(next: WorkshopTavernBridgeState): void {
-    if (
-      state.status === next.status
-      && (
-        state.status !== 'ready'
-        || next.status !== 'ready'
-        || (
-          state.releaseId === next.releaseId
-          && state.generation === next.generation
-          && state.dismissible === next.dismissible
-          && state.theme === next.theme
-          && state.installationMaintenance === next.installationMaintenance
-          && state.installationReset === next.installationReset
-          && state.installationGlobalReset === next.installationGlobalReset
-        )
-      )
-      && (
-        state.status !== 'invalidated'
-        || next.status !== 'invalidated'
-        || (
-          state.reason === next.reason
-          && state.dismissible === next.dismissible
-        )
-      )
-      && (
-        state.status !== 'failed'
-        || next.status !== 'failed'
-        || state.reason === next.reason
-      )
-    ) {
-      return;
-    }
+    if (isSameBridgeState(state, next)) return;
     state = Object.freeze(next);
     for (const listener of listeners) listener();
   }
@@ -666,22 +653,28 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     }
   }
 
+  function reportConnectionFailure(
+    operation: WorkshopTavernClientFailureOperation,
+    error: unknown,
+  ): WorkshopLocalPreviewFailureDetails {
+    connectionFailure ??= reportWorkshopTavernClientFailure(error, operation, connection?.releaseId);
+    return connectionFailure;
+  }
+
   function failConnection(
     operation: WorkshopTavernClientFailureOperation,
     error: unknown,
   ): void {
-    if (!connectionFailureReported) {
-      connectionFailureReported = true;
-      reportWorkshopTavernClientFailure(error, operation, connection?.releaseId);
-    }
+    const failure = reportConnectionFailure(operation, error);
     closeConnection(
       state.status === 'ready' || state.status === 'invalidated'
         ? {
             status: 'invalidated',
             reason: 'protocol',
             dismissible: modalControl?.dismissible ?? false,
+            failure,
           }
-        : { status: 'failed', reason: 'controller-incompatible' },
+        : { status: 'failed', reason: 'controller-incompatible', failure },
     );
   }
 
@@ -689,10 +682,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     operation: WorkshopTavernClientFailureOperation,
     error: unknown,
   ): void {
-    if (!connectionFailureReported) {
-      connectionFailureReported = true;
-      reportWorkshopTavernClientFailure(error, operation, connection?.releaseId);
-    }
+    reportConnectionFailure(operation, error);
     cancelConnectionDeadline();
     discardAttempt();
     publish(CONNECTING_STATE);
@@ -757,6 +747,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   ): void {
     cancelConnectionDeadline();
     connectionDeadlinePhase = phase;
+    malformedOffer = false;
     connectionTimer = timers.deadline(phase === 'initial-offer'
       ? WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS
       : WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS, () => {
@@ -765,7 +756,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       if (state.status === 'connecting') {
         failConnection(
           'connection_deadline',
-          new WorkshopTavernClientRuntimeError('connection-timeout'),
+          new WorkshopTavernClientRuntimeError(malformedOffer ? 'window-message-ports-invalid' : 'connection-timeout'),
         );
       }
     });
@@ -850,6 +841,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       // never becomes the business-ready session, so neither the connected
       // state nor any action can reach the host through it.
       if (message.type === 'terminal-ready') return;
+      connectionFailure = null;
       const { installationMaintenance, installationReset, installationGlobalReset } = message.capabilities;
       publish({
         status: 'ready',
@@ -1053,9 +1045,15 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       setModalDismissible(message.dismissible);
       return;
     }
-    if (event.ports.length !== 1) return;
+    if (event.ports.length !== 1) {
+      // The host may offer again, so a malformed offer only names why the wait ended.
+      malformedOffer ||= decoded.success
+        && (decoded.data.data.type === 'ready' || decoded.data.data.type === 'terminal-ready');
+      return;
+    }
+    const [port] = event.ports;
     if (!connectionIsLive) {
-      event.ports[0].close();
+      port.close();
       return;
     }
     if (
@@ -1063,11 +1061,11 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       && !(decoded.success && offersConsumedTerminal(decoded.data.data))
     ) {
       // Only the unknown mutation's own terminal may still be acknowledged.
-      event.ports[0]?.close();
+      port.close();
       return;
     }
     if (!decoded.success) {
-      event.ports[0]?.close();
+      port.close();
       failConnection(
         'window_message_decoding',
         new WorkshopTavernClientRuntimeError('window-message-invalid', { cause: decoded.error }),
@@ -1078,7 +1076,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       decoded.data.data.type !== 'ready'
       && decoded.data.data.type !== 'terminal-ready'
     ) {
-      event.ports[0]?.close();
+      port.close();
       failConnection(
         'window_message_sequencing',
         new WorkshopTavernClientRuntimeError('window-message-out-of-order'),
@@ -1096,7 +1094,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         || state.status === 'connecting'
       );
     if (state.status !== 'connecting' && !terminalRecoveryOffer) {
-      event.ports[0]?.close();
+      port.close();
       failConnection(
         'window_message_sequencing',
         new WorkshopTavernClientRuntimeError('window-message-out-of-order'),
@@ -1115,7 +1113,6 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       // The business port just closed; its replacement only replays a terminal.
       publish(CONNECTING_STATE);
     }
-    const port = event.ports[0];
     const attempt: Connection = {
       attemptId: ready.actionId,
       channelId: ready.channelId,
@@ -1206,7 +1203,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     connect(): () => void {
       leases += 1;
       if (leases === 1) {
-        connectionFailureReported = false;
+        connectionFailure = null;
         applyOutcomeUnknown = false;
         modalControl = null;
         consumedApplyTerminal = null;
